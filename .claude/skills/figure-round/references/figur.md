@@ -154,6 +154,10 @@ was schon verworfen wurde.
 - **Spät gelandeter Fuß.** Landet ein Fuß im Gehen, wenn nach der Uhr weniger als `NB_GAIT_LAND_LATE` Takt seines Stands
   übrig ist, setzt `nbSteerFeet` `landedLate` und `canLift` bleibt aus, bis die Phase einmal herum ist; die Regeln für
   verlorene Füße (`lost`, `first`) heben ihn trotzdem. `twice192.py` zählt kurze Berührungen als `brief`.
+- **Kniebeuge.** `gaitBend` beugt die Beine beim Drehen und Bremsen bis `NB_LEG_REACH_BENT` (kommt in `NB_GAIT_BEND_IN`,
+  geht in `NB_GAIT_BEND_OUT`, beim Loslaufen seit Runde 194 in `NB_GAIT_BEND_OFF`); `legReach` mal Beinlänge ist
+  `reach`, danach richten sich die Höhe der Wurzel und das Senken vor dem Landen (`gaitCrouch`). In den Regeln für
+  verlorene Füße sagt `fresh[k]`, ob ein Fuß eben gelandet ist, nach Phase oder Zeit.
 - **Messen mit Rauschband.** Seit Runde 170 kommen Änderungen in den Werkzeugen an fester Schrittphase (`SYNC`), und
   Stände werden in vier Proben mit `NUDGE` gemessen (`check170.sh`) und mit `compare170.py` verglichen. Eine Regel setzt
   ihre Toleranzen aus den Spannen und nennt eine Bedingung verfehlt, wo die Spannen sich nicht überdecken.

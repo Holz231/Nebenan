@@ -4222,6 +4222,15 @@ static void nbComeDownForGait( nbFigure* f, float timeStep )
 #define NB_GAIT_BEND_SPEED 1.0f
 #define NB_GAIT_BEND_IN 0.08f
 #define NB_GAIT_BEND_OUT 0.3f
+// While the capsule goes faster than the speed its gait follows, as it walks off after a turn or a stop, the legs
+// straighten at one over NB_GAIT_BEND_OFF seconds. At NB_GAIT_BEND_OUT there too, the knees were still bent by 0.87 at
+// the first step after a turn-about at full speed: the legs reached 0.857 instead of 0.886 m, the root went down 30
+// instead of 21.5 mm for the landing, and the pelvis got 31 mm below the lowest of its steady walk. On 8704 runs of
+// courses at a walk it got more than 20 mm below on 598 and more than 30 mm on 17, see tools/measure/twice192.py; since
+// round 194 on 239 and 1, and a shin jumps more than 37 mm on 142 instead of 128 of them, the price. Straightening in
+// 0.18 s, a shin jumped on 10 and 12 instead of 8 and 9 of 680 runs, in 0.15 s on 12 and 13, in 0.08 s on 24 and 22: a
+// leg near straight snaps as a hurried foot lifts and lands.
+#define NB_GAIT_BEND_OFF 0.22f
 
 // Once the root goes down for a swinging foot, see NB_GAIT_DESCEND, the foot does not aim lower any more: it follows the
 // capsule only where the ground lies no more than NB_GAIT_LEVEL below where it aims, in meters for the humanoid of 1.8 m,
@@ -6227,6 +6236,11 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
 	float narrowRun = NB_GAIT_NARROW + ( NB_GAIT_NARROW_STRAIGHT - NB_GAIT_NARROW ) * straight;
 	float bend = b3MinFloat( turnOrBrake / ( NB_GAIT_BEND_SPEED * scale ), 1.0f );
 	float bendOmega = bend > f->gaitBend ? 1.0f / NB_GAIT_BEND_IN : 1.0f / NB_GAIT_BEND_OUT;
+	if ( bend <= f->gaitBend && speed > f->gaitSpeed )
+	{
+		// Walking off, the legs straighten sooner, see NB_GAIT_BEND_OFF
+		bendOmega = 1.0f / NB_GAIT_BEND_OFF;
+	}
 	float bendDecay = nbDecay( bendOmega * timeStep );
 	float bendOff = f->gaitBend - bend;
 	float bendSum = f->gaitBendRate + bendOmega * bendOff;
@@ -6618,13 +6632,16 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
 				f->canLift[k] && f->footSwings[1 - k] == false && out[k] < quickest && out[k] < out[1 - k] && wants[1 - k];
 			float otherPhase = f->gaitPhase + ( k == 1 ? 0.0f : 0.5f );
 			otherPhase -= floorf( otherPhase );
-			bool otherFresh = f->footSwings[1 - k] == false && otherPhase < NB_GAIT_FRESH;
 			bool otherGoing = f->footSwings[1 - k] == false && trails[1 - k] && out[1 - k] < quickest;
 			// One that only just landed stands too where the other foot is free to lift and its own leg keeps it for long
 			// enough, or the other foot waited for it, lost, see NB_GAIT_FRESH_KEEP
 			bool otherFree = otherGoing || ( f->footSwings[1 - k] == false && f->canLift[1 - k] && fresh[1 - k] == false );
 			bool keeps = out[k] >= NB_GAIT_FRESH_KEEP * quickest || ( f->footWaited[1 - k] && lostSoon[1 - k] );
-			if ( lostSoon[k] && ( ( phase < NB_GAIT_FRESH && otherGoing ) || ( fresh[k] && keeps && otherFree ) ) )
+			// Whether a foot only just landed, the time since it landed says here too, see fresh, not its phase alone: after a
+			// turn-about a foot that had landed 0.083 s before, late in its phase, was lost 0.026 s sooner than the other one,
+			// which had stood for 0.7 s and was 0.43 m behind the hip. It lifted again, the other one was left 0.57 m behind,
+			// rolled over its toes to 1.24 rad, and the pelvis sank 47 mm, see SteerAboutDeepTest.
+			if ( lostSoon[k] && ( ( fresh[k] && otherGoing ) || ( fresh[k] && keeps && otherFree ) ) )
 			{
 				lost = false;
 				first = false;
@@ -6632,7 +6649,7 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
 			bool going = trails[k] && out[k] < quickest;
 			bool otherKeeps = out[1 - k] >= NB_GAIT_FRESH_KEEP * quickest || ( f->footWaited[k] && lostSoon[k] );
 			if ( f->canLift[k] && lostSoon[1 - k] &&
-				 ( ( otherFresh && going ) || ( fresh[1 - k] && otherKeeps && ( going || fresh[k] == false ) ) ) )
+				 ( ( fresh[1 - k] && going ) || ( fresh[1 - k] && otherKeeps && ( going || fresh[k] == false ) ) ) )
 			{
 				first = true;
 			}

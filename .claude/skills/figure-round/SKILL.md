@@ -838,6 +838,20 @@ Zehen und Fersen 37 mm, Hände 15 mm, Becken 10 mm, Becken tief ab 15 cm unter d
 - **Ein Werkzeug darf eine Größe dazubekommen, wenn die alten Größen gleich bleiben.** Runde 193: `twice192.py` zählt
   neu `brief`; `twice`, `touch`, `far` und `under` sind unverändert, ein Lauf mit altem und neuem Werkzeug gab dieselben
   Zeilen. Der alte Stand läuft dann auf allen Gruppen neu, weil seine Dateien die Größe nicht haben.
+- **Ein Symptom kann eine gewollte Eigenschaft sein, die zu lange hält.** Runde 194: „Das Becken sackt beim ersten
+  eiligen Schritt 30 bis 34 mm“ war keine Schrittregel, sondern die Kniebeuge der Wende (bis 31 mm), die in 0,3 s
+  zurückging. Erst die Bestandteile ausdrucken (Beinlänge, Wurzel, Senken vor dem Landen, je neben einem stetigen
+  Schritt), dann entscheiden, was sich ändern soll: hier nur, wie schnell die Beugung beim Loslaufen geht.
+- **Eine Zeitkonstante von der Seite her wählen, auf der der Preis liegt.** Runde 194: Schneller strecken hebt das
+  Becken, kostet aber Schienbein-Sprünge. Vier Werte gemessen, gewählt der schnellste ohne Preis auf den Sätzen der
+  Varianten (0,22 s); auf anderen Gruppen zeigte sich dann doch ein kleiner Preis (142 statt 128 von 8 704), und er
+  steht in der Regel.
+- **Eigene Umgebungsvariablen dürfen nicht heißen wie die des Labors.** Runde 194: `BEND=1` für eine Ausgabe des
+  Spur-Skripts schaltete in `lab101` die Kurve statt der Kehrtwende ein, und derselbe Lauf sah völlig anders aus.
+  `lab_env` reicht die Umgebung durch; Schalter der eigenen Skripte bekommen eigene Namen (`SHOWBEND`).
+- **Uhr oder Zeit: jede Stelle prüfen, die „eben gelandet“ fragt.** Runden 193 und 194: Dreimal fragte eine Regel nur
+  die Phase des Gangs, ob ein Fuß frisch ist. Ein Fuß, der spät abgehoben hat, landet spät in seiner Phase und ist nach
+  der Uhr nicht frisch. `fresh[k]` kennt beides.
 - **Größe der Figur.** Winkelbeschleunigungen wachsen bei kleineren Figuren mit 1 durch `nbFigureScale`, Längen
   und Geschwindigkeiten mit ihr.
 

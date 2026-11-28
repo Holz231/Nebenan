@@ -6372,15 +6372,15 @@ static int SteerRestTest( void )
 	return 0;
 }
 
-// How far the pelvis of a steered figure that faces where it moves gets below the lowest it has in its steady walk at
-// 1.05 m/s while it is steered back and forth every period seconds for 4 s, from a moment of its step, in meters
-static int RunAboutSink( float period, int part, float* sunk )
+// How far the pelvis of a steered figure that faces where it moves gets below the lowest it has in its steady walk at a
+// speed while it is steered back and forth every period seconds for 4 s, from a moment of its step, in meters
+static int RunAboutSink( float speed, float period, int part, float* sunk )
 {
 	FigureScene scene;
 	CreateFigureScene( &scene, 1 );
 	nbFigureId figure = AddSteeredFigure( &scene, b3Vec3_zero, 0.0f );
 	StepFigures( &scene, 60 );
-	nbSteer steer = { { 0.0f, 0.0f, 1.05f }, 0.0f, true };
+	nbSteer steer = { { 0.0f, 0.0f, speed }, 0.0f, true };
 	nbFigure_Steer( figure, &steer );
 	StepFigures( &scene, 120 + 5 * part );
 	float low = FLT_MAX;
@@ -6394,7 +6394,7 @@ static int RunAboutSink( float period, int part, float* sunk )
 	for ( int i = 0; i < 300; ++i )
 	{
 		int leg = ( i < 240 ? i : 239 ) / updates;
-		steer.velocity = (b3Vec3){ 0.0f, 0.0f, leg % 2 == 0 ? -1.05f : 1.05f };
+		steer.velocity = (b3Vec3){ 0.0f, 0.0f, leg % 2 == 0 ? -speed : speed };
 		nbFigure_Steer( figure, &steer );
 		StepFigures( &scene, 1 );
 		ENSURE( nbFigure_GetState( figure ) == nb_figureAnimated );
@@ -6421,7 +6421,7 @@ static int SteerAboutBackTest( void )
 		for ( int part = 0; part < 12; ++part )
 		{
 			float sunk;
-			ENSURE( RunAboutSink( period, part, &sunk ) == 0 );
+			ENSURE( RunAboutSink( 1.05f, period, part, &sunk ) == 0 );
 			most = b3MaxFloat( most, sunk );
 			sum += sunk;
 			deep += sunk > 0.030f ? 1 : 0;
@@ -6433,6 +6433,30 @@ static int SteerAboutBackTest( void )
 		ENSURE( sum / 12.0f <= ( k == 0 ? 0.020f : 0.015f ) );
 		ENSURE( k == 1 || deep == 0 );
 	}
+	return 0;
+}
+
+// A steered figure facing where it moves is steered back and forth every second, at 1.01, 1.39 and 1.51 m/s, from the
+// moments of its step at which its pelvis got deepest of 1440 such runs, 31, 35 and 47 mm below the lowest of its
+// steady walk. In the last one both feet got lost almost together after the turn-about and the one that had only just
+// landed lifted again, as only its phase said whether it had just landed: the other one was left 0.57 m behind the hip.
+// In the others the knees were still bent from the turn as the figure walked off, see NB_GAIT_BEND_OFF in figure.c.
+// Since round 194 the pelvis gets 19, 9 and 9 mm below, no more than 28 mm, and over the 1440 runs 27 mm at most.
+static int SteerAboutDeepTest( void )
+{
+	const float speeds[3] = { 1.01f, 1.39f, 1.51f };
+	const int parts[3] = { 0, 5, 3 };
+	float most = 0.0f;
+	for ( int k = 0; k < 3; ++k )
+	{
+		float sunk;
+		ENSURE( RunAboutSink( speeds[k], 1.0f, parts[k], &sunk ) == 0 );
+		printf( "  steered back and forth every second at %.2f m/s, the pelvis gets %.1f mm below the lowest of its steady "
+				"walk\n",
+				speeds[k], 1000.0f * sunk );
+		most = b3MaxFloat( most, sunk );
+	}
+	ENSURE( most <= 0.028f );
 	return 0;
 }
 
@@ -9348,7 +9372,7 @@ static int ThinBoardTest( void )
 // walking takes the steps of people, see NB_GAIT_CADENCE_WALK, and the ankle of a swinging foot bends up as far as
 // theirs, see NB_SWING_ANKLE_SOFT. Round 113: the body has the dimensions of a person, see nbMakeHumanoidBones.
 // Round 131: a foot that only just landed stands where the other foot is free to lift, see NB_GAIT_FRESH_KEEP.
-#define NB_EXPECTED_STEER_HASH 0x5731765bu
+#define NB_EXPECTED_STEER_HASH 0x68af492bu
 
 // See RunGaitClipScenario. Since round 99 as for RunSteerScenario. Since round 100 the figure that is told to turn on
 // the spot while it still walks, not facing where it moves, keeps its legs where they face as its heading turns, and
@@ -9357,7 +9381,7 @@ static int ThinBoardTest( void )
 // RunSteerScenario. Since round 111 as for RunSteerScenario. Round 112: the clips are recorded from a gait that takes
 // the steps of people, see NB_GAIT_CADENCE_WALK, and the ankle of a swinging foot bends up as far as theirs, see
 // NB_SWING_ANKLE_SOFT. Round 113 and round 131 as for RunSteerScenario.
-#define NB_EXPECTED_GAIT_CLIP_HASH 0x09b86168u
+#define NB_EXPECTED_GAIT_CLIP_HASH 0x86e2c35eu
 
 static int FigureFollowDeterminismTest( void )
 {
@@ -9496,6 +9520,7 @@ int FigureTest( void )
 	RUN_TEST( SteerLandLateTest );
 	RUN_TEST( SteerRestTest );
 	RUN_TEST( SteerAboutBackTest );
+	RUN_TEST( SteerAboutDeepTest );
 	RUN_TEST( SteerLetGoTest );
 	RUN_TEST( SteerMeetTest );
 	RUN_TEST( SteerLegsApartTest );
