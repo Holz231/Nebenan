@@ -852,6 +852,20 @@ Zehen und Fersen 37 mm, Hände 15 mm, Becken 10 mm, Becken tief ab 15 cm unter d
 - **Uhr oder Zeit: jede Stelle prüfen, die „eben gelandet“ fragt.** Runden 193 und 194: Dreimal fragte eine Regel nur
   die Phase des Gangs, ob ein Fuß frisch ist. Ein Fuß, der spät abgehoben hat, landet spät in seiner Phase und ist nach
   der Uhr nicht frisch. `fresh[k]` kennt beides.
+- **Ein Zuschlag, der von einem Winkel abhängt, braucht eine begrenzte Änderung.** Runde 195: Der zusätzliche Abstand
+  folgte dem Sinus der Drehung zwischen den Füßen, und der änderte sich im Schwung mit jedem Update: Das Landeziel
+  wanderte bis 26 mm je Update, ein Schienbein sprang. Der Wert beim Abheben, danach höchstens 0,3 m/s, nahm den Preis
+  weg (24 statt 29 Läufe).
+- **Wo eine Regel gilt, entscheidet die Messung je Art von Kurs.** Runde 195: Überall angewandt war der breitere Schritt
+  am besten für die Füße und am schlechtesten für die Schienbeine, und der ganze Preis lag in den Kreisen. Ein Werkzeug,
+  das die Kurse nach Art trennt (`feet195.py`: Kreise, Zickzack, Hin und Her, übrige), zeigt das in einer Zeile;
+  `legs167.py` allein kennt keine Kreise.
+- **Schwellen-Zählungen in kleinen Mengen bekommen denselben Raum wie in großen.** Runde 195: „Höchstens ein Lauf mehr
+  über 37 mm“ in 480 einzelnen Drehungen verfehlte der Prototyp mit zwei Läufen bei 37,6 und 38,3 mm, während über 33 mm
+  3 statt 9 lagen. Vor dem Festschreiben auf „einer von hundert Läufen“ gestellt, mit dem Grund in der Regel.
+- **Nach einem Neustart der Umgebung: Dateien prüfen, Läufe ganz wiederholen.** Runde 195: Der Arbeitsordner blieb, die
+  Hintergrundläufe nicht. Die Prüfskripte überspringen fertige Proben und rechnen angefangene neu; `pgrep` braucht das
+  Muster so, wie der Lauf gestartet wurde (`chain.sh <Stand>`), sonst endet die Warteschleife sofort.
 - **Größe der Figur.** Winkelbeschleunigungen wachsen bei kleineren Figuren mit 1 durch `nbFigureScale`, Längen
   und Geschwindigkeiten mit ihr.
 

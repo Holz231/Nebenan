@@ -5716,6 +5716,20 @@ static float nbSwingTime( const nbFigure* f, int k, float swingTime, float cycle
 #define NB_FOOT_TURN_HURRY 1.6f
 #define NB_GAIT_SIDE_GAP 0.1f
 #define NB_GAIT_SIDE_GAP_STRAIGHT 0.03f
+// A planted foot turns with the body only once the heading is NB_FOOT_TWIST from it, so while a figure turns about at a
+// walk one foot stands turned by up to 35 degrees against the way the other one lands, and an end of its sole reaches
+// toward that one by half the length of a sole times the sine of the angle, up to 6 cm. With NB_GAIT_SIDE_GAP between
+// the middles, the gap of parallel feet, the soles were 30 to 45 mm in each other as the foot landed and as it swung
+// past: steered back and forth every second in 4.37 % of the updates by more than 20 mm, in a single turn-about in 1.81
+// %, see tools/measure/legs167.py and feet195.py. While the figure turns about, see nbFigure::turnAbout, a foot that
+// lands at a walk keeps NB_GAIT_SIDE_GAP_TURN times that sine more, in meters for the humanoid of 1.8 m, and through a
+// swing that changes by NB_GAIT_SIDE_GAP_RATE meters a second at most, see nbFigure::sideGapWide: 1.82 and 0.81 % since
+// round 195. Changing freely, the place to land moved up to 26 mm in an update of the swing, and a shin jumped more
+// than 37 mm on 29 instead of 23 of 1632 runs of courses at a walk; with the rate on 24. Wherever a foot stands turned,
+// not only turning about, the feet were in each other still less, but in circles the outer foot landed wide at every
+// step and a shin jumped on 16 instead of 2 of 96 runs. With 0.15 m a shin jumped on 14 instead of 8 of 408 runs.
+#define NB_GAIT_SIDE_GAP_TURN 0.105f
+#define NB_GAIT_SIDE_GAP_RATE 0.3f
 #define NB_GAIT_FRESH 0.2f
 #define NB_GAIT_FRESH_KEEP 0.4f
 // A foot that lifts late, as one its leg loses or one that sets off after a turn-about, swings as long as any and can
@@ -5978,6 +5992,8 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
 			f->footSwings[k] = false;
 			f->canLift[k] = true;
 			f->landedLate[k] = false;
+			f->sideGapSet[k] = false;
+			f->sideGapWide[k] = 0.0f;
 			f->footRoll[k] = 0.0f;
 			f->footRolled[k] = 0.0f;
 			f->footRollGain[k] = 0.0f;
@@ -6698,6 +6714,7 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
 				// was an update ago, so it moves in this update already
 				f->footSwings[k] = true;
 				f->footRests[k] = false;
+				f->sideGapSet[k] = false;
 				f->swingHeel[k] = heel;
 				f->canLift[k] = false;
 				// Lifting more than an update before its phase says, it shows how far the cycle is behind, see NB_GAIT_KEEP
@@ -6905,6 +6922,25 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
 					side = b3Normalize( b3MulSub( side, b3Dot( side, up ), up ) );
 					float sign = k == 0 ? 1.0f : -1.0f;
 					float gap = NB_GAIT_SIDE_GAP + ( NB_GAIT_SIDE_GAP_STRAIGHT - NB_GAIT_SIDE_GAP ) * run * straight;
+					float soleLength = b3Length( toSole );
+					if ( soleLength > 0.0f )
+					{
+						// Turning about, the more the other foot stands turned against how this one lands, the farther apart
+						// their middles, see NB_GAIT_SIDE_GAP_TURN
+						float turned = f->turnAbout ? fabsf( b3Dot( toSole, side ) ) / soleLength : 0.0f;
+						float wanted = ( 1.0f - run ) * NB_GAIT_SIDE_GAP_TURN * turned;
+						if ( f->sideGapSet[k] == false )
+						{
+							f->sideGapWide[k] = wanted;
+							f->sideGapSet[k] = true;
+						}
+						else
+						{
+							float most = NB_GAIT_SIDE_GAP_RATE * timeStep;
+							f->sideGapWide[k] += b3ClampFloat( wanted - f->sideGapWide[k], -most, most );
+						}
+						gap += f->sideGapWide[k];
+					}
 					float lack = gap * scale - sign * b3Dot( b3SubPos( middle, other ), side );
 					if ( lack > 0.0f )
 					{

@@ -6564,6 +6564,75 @@ static int SteerLegsApartTest( void )
 	return 0;
 }
 
+// How far the feet of the humanoid of 1.8 m are into each other, in meters, negative where they are apart: a foot is
+// taken as a capsule of 4 cm radius from 0.035 m behind to 0.175 m ahead of its bone, as tools/measure/legs167.py has
+// it
+static float FeetOverlap( nbFigureId figure )
+{
+	b3Vec3 ends[2][2];
+	for ( int k = 0; k < 2; ++k )
+	{
+		b3BodyId body = nbFigure_GetBody( figure, k == 0 ? nb_humanoidFootLeft : nb_humanoidFootRight );
+		b3Vec3 at = b3ToVec3( b3Body_GetPosition( body ) );
+		b3Vec3 axis = b3RotateVector( b3Body_GetRotation( body ), b3Vec3_axisY );
+		ends[k][0] = b3MulAdd( at, -0.035f, axis );
+		ends[k][1] = b3MulAdd( at, 0.175f, axis );
+	}
+	return 0.08f - SegmentsApart( ends[0][0], ends[0][1], ends[1][0], ends[1][1] );
+}
+
+// In how many of the 300 updates in which a steered figure that faces where it moves is steered back and forth every
+// second out of a walk at a speed, from a moment of its step, its feet are more than 20 mm in each other
+static int RunAboutFeet( float speed, int part, int* inside )
+{
+	FigureScene scene;
+	CreateFigureScene( &scene, 1 );
+	nbFigureId figure = AddSteeredFigure( &scene, b3Vec3_zero, 0.0f );
+	StepFigures( &scene, 60 );
+	nbSteer steer = { { 0.0f, 0.0f, speed }, 0.0f, true };
+	nbFigure_Steer( figure, &steer );
+	StepFigures( &scene, 200 + 5 * part );
+	*inside = 0;
+	for ( int i = 0; i < 300; ++i )
+	{
+		int leg = ( i < 240 ? i : 239 ) / 60;
+		steer.velocity = (b3Vec3){ 0.0f, 0.0f, leg % 2 == 0 ? -speed : speed };
+		nbFigure_Steer( figure, &steer );
+		StepFigures( &scene, 1 );
+		ENSURE( nbFigure_GetState( figure ) == nb_figureAnimated );
+		*inside += FeetOverlap( figure ) > 0.020f ? 1 : 0;
+	}
+	DestroyFigureScene( &scene );
+	return 0;
+}
+
+// A steered figure facing where it moves walks at 1.05, 1.20 and 1.35 m/s and is steered back and forth every second,
+// from twelve moments five updates apart. Turning about, a foot stands turned by up to NB_FOOT_TWIST against the way
+// the other one lands, and an end of its sole reaches toward that one: with the gap of parallel feet between them the
+// soles were more than 20 mm in each other in 690 of the 10800 updates of these runs. Since round 195 a foot that lands
+// while the figure turns about keeps more room the more the other one stands turned, see NB_GAIT_SIDE_GAP_TURN in
+// figure.c: in 238 updates, no more than 350. tools/measure/legs167.py and feet195.py count the same on their scenes
+// and courses.
+static int SteerFeetApartTest( void )
+{
+	const float speeds[3] = { 1.05f, 1.20f, 1.35f };
+	int sum = 0;
+	for ( int k = 0; k < 3; ++k )
+	{
+		for ( int part = 0; part < 12; ++part )
+		{
+			int inside;
+			ENSURE( RunAboutFeet( speeds[k], part, &inside ) == 0 );
+			sum += inside;
+		}
+	}
+	printf( "  steered back and forth every second at a walk, the feet are more than 20 mm in each other in %d of 10800 "
+			"updates\n",
+			sum );
+	ENSURE( sum <= 350 );
+	return 0;
+}
+
 // A steered figure starts gently from standing, see nbFigureSteering::startAcceleration: the first pass with the start
 // these tests keep, as fast as it accelerates, see AddSteeredFigure, the second with the steering of the library, set
 // on the living figure with nbFigure_SetSteering. Steered to a walk at 1.4 m/s, after 0.15 s it goes 0.6 m/s with the
@@ -9524,6 +9593,7 @@ int FigureTest( void )
 	RUN_TEST( SteerLetGoTest );
 	RUN_TEST( SteerMeetTest );
 	RUN_TEST( SteerLegsApartTest );
+	RUN_TEST( SteerFeetApartTest );
 	RUN_TEST( SteerStartTest );
 	RUN_TEST( SteerHaltTest );
 	RUN_TEST( SteerLeadLiftTest );

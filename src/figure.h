@@ -589,6 +589,10 @@ typedef struct nbFigure
 	// Whether a foot landed with little of its stance left by the clock of the gait and waits for its phase to come round
 	// before it lifts as the phase says, see NB_GAIT_LAND_LATE in figure.c
 	bool landedLate[2];
+	// How much farther from the other foot a swinging foot lands across its own way while the figure turns about, in
+	// meters for the humanoid of 1.8 m, and whether that is set for this swing, see NB_GAIT_SIDE_GAP_TURN in figure.c
+	float sideGapWide[2];
+	bool sideGapSet[2];
 	// Which way it turns about, to its left 1 and to its right -1, 0 the shorter way, whether that is chosen for this
 	// turn-about and the way it was steered then, see NB_ABOUT_WAY in figure_steer.c; and where on its sole a planted
 	// foot turned in the last update, from the middle of the sole in meters, and whether it turned, see

@@ -158,6 +158,10 @@ was schon verworfen wurde.
   geht in `NB_GAIT_BEND_OUT`, beim Loslaufen seit Runde 194 in `NB_GAIT_BEND_OFF`); `legReach` mal Beinlänge ist
   `reach`, danach richten sich die Höhe der Wurzel und das Senken vor dem Landen (`gaitCrouch`). In den Regeln für
   verlorene Füße sagt `fresh[k]`, ob ein Fuß eben gelandet ist, nach Phase oder Zeit.
+- **Abstand der Füße beim Landen.** `nbSteerFeet` hält die Sohlenmitten quer zum landenden Fuß `NB_GAIT_SIDE_GAP`
+  auseinander; in der Kehrtwende (`turnAbout`) kommt seit Runde 195 `NB_GAIT_SIDE_GAP_TURN` mal der Sinus der Drehung
+  zwischen den Füßen dazu, im Schwung mit `NB_GAIT_SIDE_GAP_RATE` begrenzt (`sideGapWide`, `sideGapSet`).
+  `tools/measure/feet195.py` zählt Füße und Schienbeine ineinander auf allen Kursen, nach Art getrennt.
 - **Messen mit Rauschband.** Seit Runde 170 kommen Änderungen in den Werkzeugen an fester Schrittphase (`SYNC`), und
   Stände werden in vier Proben mit `NUDGE` gemessen (`check170.sh`) und mit `compare170.py` verglichen. Eine Regel setzt
   ihre Toleranzen aus den Spannen und nennt eine Bedingung verfehlt, wo die Spannen sich nicht überdecken.
