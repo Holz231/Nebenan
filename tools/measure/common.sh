@@ -331,3 +331,9 @@ SET_h254="WALK=1.0959 RUN=4.4141 DIAG=0.77 CW=1.212 CR=0.673"
 SET_h255="WALK=1.2159 RUN=3.9341 DIAG=0.86 CW=1.150 CR=0.694"
 SET_h256="WALK=1.4359 RUN=3.5041 DIAG=1.02 CW=1.059 CR=0.718"
 SET_h257="WALK=1.6259 RUN=3.1441 DIAG=1.15 CW=0.995 CR=0.742"
+# Round 194, the independent check of legs that straighten sooner as a figure walks off: chosen with speeds.py before
+# any build ran at them, group fresh194 of check170.sh, check177.sh, check186.sh and check192.sh.
+SET_h258="WALK=1.0359 RUN=4.2341 DIAG=0.73 CW=1.246 CR=0.680"
+SET_h259="WALK=1.2559 RUN=3.7941 DIAG=0.89 CW=1.132 CR=0.701"
+SET_h260="WALK=1.4159 RUN=3.3141 DIAG=1.00 CW=1.066 CR=0.730"
+SET_h261="WALK=1.6059 RUN=3.0141 DIAG=1.14 CW=1.001 CR=0.752"

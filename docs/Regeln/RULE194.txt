@@ -1,0 +1,96 @@
+Regel für Runde 194, vor jedem Lauf mit den Geschwindigkeiten der unabhängigen Prüfung festgeschrieben. Gemessen wird
+gegen active-ragdoll-193.
+
+Worum es geht. Im schnellen Zickzack sackt das Becken beim ersten eiligen Schritt 30 bis 34 mm unter den stetigen Gang,
+und im Hin und Her jede Sekunde bei 1,51 m/s in einem Lauf 47 mm. Der Nutzer hat entschieden, das als Nächstes zu
+beheben. Es sind zwei verschiedene Ursachen.
+
+Die erste Ursache, verfolgt mit Debug-Zeilen (h254, Zickzack alle 0,3 s). Dreht oder bremst die Kapsel, beugt die
+gehende Figur die Knie (NB_GAIT_BEND_SPEED): Die Beine strecken sich nur noch bis 0,96 statt 0,995 ihrer Länge
+(NB_LEG_REACH_BENT), das sind bis 31 mm. Die Beugung kommt in 0,08 s und geht in 0,3 s (NB_GAIT_BEND_OUT). Läuft die
+Figur nach einer Wende mit vollem Tempo los, sind die Knie beim ersten Schritt noch zu 0,87 gebeugt, die Beine reichen
+0,857 statt 0,886 m, und der Schritt, der 0,28 m vor der Hüfte landet, senkt die Wurzel davor um 30 statt 21,5 mm.
+Zusammen 31 mm unter dem tiefsten Punkt des stetigen Gangs. Keine Schrittregel ist falsch; die Beugung hält nur länger
+als die Wende.
+
+Die zweite Ursache (1,51 m/s, Hin und Her jede Sekunde, der Lauf des Test-Suchlaufs). Nach der Kehrtwende gehen beide
+Füße fast zugleich verloren: der rechte, der 0,083 s vorher gelandet ist, in 0,021 s, der linke, der 0,7 s steht und
+0,43 m hinter der Hüfte ist, in 0,047 s. Der zuerst verlorene hebt, also der eben gelandete, zum zweiten Mal
+hintereinander; der linke bleibt 0,57 m zurück, über die Zehen gerollt bis 1,24 rad, und das Becken sackt 47 mm. Die
+Regel, die einen eben gelandeten Fuß stehen lässt, wenn der andere zurückbleibt und verloren geht, gibt es seit langem
+(NB_GAIT_FRESH); sie fragt aber nur die Uhr des Gangs, ob der Fuß frisch ist, nicht die Zeit seit dem Landen. Dieselbe
+Art Fehler wie in Runde 193.
+
+Wie groß das Thema ist, Frage 1 des Skills. Mit tools/measure/twice192.py auf sieben Gruppen (dev1, dev2, h238 bis h257)
+mit je vier Proben, 8 704 Läufe der Kurse im Gehen: Das Becken kommt in 598 Läufen mehr als 20 mm unter den stetigen
+Gang und in 17 mehr als 30 mm, in keinem mehr als 35 mm. Im Test-Suchlauf (1 440 Läufe Hin und Her, 61 Tempi, zwölf
+Schrittmomente): 3 Läufe über 30 mm (31, 35 und 47 mm).
+
+Der Eingriff, zwei Teile. BEND: Solange die Kapsel schneller ist als das Tempo, dem der Gang folgt, also beim Loslaufen,
+strecken sich die Beine in 0,22 statt 0,3 s wieder. FRESH: Ob ein Fuß eben erst gelandet ist, entscheidet in den zwei
+Regeln für verlorene Füße auch die Zeit seit dem Landen, nicht nur die Uhr.
+
+Varianten, Frage 2, auf zehn Sätzen (dev1 und h238 bis h241): Läufe mit dem Becken über 20, 25 und 30 mm tief über vier
+Proben (2 720 Läufe), Läufe mit einem Schienbein über 37 mm bei den Proben 0 und 2 (je 680), und der Lauf mit 47 mm.
+Alt: 180, 21, 7; Schienbein 8 und 9; 47 mm. Strecken in 0,22 s: 86, 13, 0; 8 und 9; 14 mm. In 0,18 s: 56, 9, 0; 10 und
+12. In 0,15 s: 48, 6, 0; 12 und 13; 12 mm. In 0,08 s: Schienbein 24 und 22, und 7 Läufe über 30 mm bleiben. Nur FRESH:
+wie alt, aber der Lauf mit 47 mm sackt 12 mm. Gewählt: 0,22 s, die schnellste Zeit ohne mehr Schienbein-Sprünge auf
+diesen Sätzen, und FRESH dazu.
+
+Der Prototyp, Frage 3, auf den sieben Gruppen mit je vier Proben, neu zuerst. Ziel: Das Becken kommt in 239 statt 598
+Läufen mehr als 20 mm unter den stetigen Gang (je Gruppe 49, 46, 37, 28, 22, 27 und 30 statt 114, 113, 66, 90, 62, 67
+und 86) und in 1 statt 17 mehr als 30 mm. Im Test-Suchlauf 0 statt 3 Läufe über 30 mm, der tiefste 27 statt 47 mm.
+Schutz: compare170.py nennt auf keiner Gruppe etwas schlechter. Von 22 528 einzelnen Wechseln schauen 34 mehr als 0,05 s
+früher in die neue Richtung und keiner später. Von 212 Tests des Prototyps bestehen 210; es fallen die zwei Hash-Tests,
+weil sich ihre Läufe ändern.
+
+Der Preis, offen gesagt. Ein Schienbein springt in 142 statt 128 von 8 704 Läufen über 37 mm (je Gruppe 23, 29, 11, 25,
+9, 19 und 26 statt 24, 29, 11, 20, 9, 13 und 22): Auf den zehn Sätzen der Varianten zeigte sich das nicht, auf drei der
+anderen Gruppen sind es 4 bis 6 Läufe mehr. Gestrecktere Beine schnappen eher, das ist der Grund, aus dem es die Beugung
+gibt.
+
+Bedingungen, alt ist active-ragdoll-193, neu der saubere Bau, je vier Proben mit tools/measure/check170.sh, check177.sh,
+check186.sh und check192.sh auf einer Gruppe von Sätzen, gerechnet von tools/measure/eval194.py:
+Ziel:
+ Z1 Auf allen Kursen aus steer162.py im Gehen (twice192.py, under), über alle Proben: Das Becken kommt in höchstens zwei
+   Dritteln so vielen Läufen wie alt mehr als 20 mm unter den stetigen Gang.
+ Z2 Und mehr als 30 mm in höchstens halb so vielen Läufen wie alt; ein Lauf ist immer erlaubt.
+Schutz:
+ S1 tools/measure/compare170.py nennt keine Größe schlechter.
+ S2 Auf denselben Läufen, gezählt: Ein Fuß hebt nach einer kurzen Berührung (brief) höchstens bei einem von hundert
+   Läufen öfter wieder ab als alt, davon mit dem anderen Fuß zurück (touch) höchstens bei einem von zweihundert Läufen
+   öfter, und nach kurzem Stand (twice) höchstens zweimal öfter; kein stehender Fuß kommt in mehr Läufen über 0,55 m
+   hinter seine Hüfte. Auf allen Kursen aus steer162.py im Gehen springt ein Schienbein in höchstens einem von hundert
+   Läufen mehr über 37 mm als alt; das Becken sackt in höchstens einem von hundert Läufen mehr über 30 mm, in höchstens
+   einem Lauf mehr über 35 mm und in keinem Lauf mehr über 60 mm; eine Hand springt in höchstens einem Lauf mehr über 30
+   mm.
+ S3 Die Szenen turn45, turn90, turn180, start90 und start180 aus walk176.py, je Szene das Mittel der Läufe: Ein Fuß
+   gleitet auf dem, worauf er steht, in turn180 höchstens 2 mm mehr als alt, sonst höchstens 0,5 mm mehr; seine Zehen
+   gehen am Boden höchstens 2 mm weiter; die Figur schaut höchstens 0,05 s später in die neue Richtung; ein Schienbein
+   springt im Mittel höchstens 5 mm mehr; über alle Läufe springen ein Fuß und ein Schienbein über 37 mm und das Becken
+   über 20 mm in höchstens einem Lauf mehr als alt. Die einzelnen Kehrtwenden aus gait155.py: höchstens eine mehr später
+   als 1,25 s, die späteste höchstens 0,05 s später, ihr Mittel höchstens 0,01 s später.
+ S4 Von den einzelnen Wechseln aus gait155.py, alle Szenen im Gehen und im Rennen, je Probe gegen dieselbe Probe von
+   alt, schauen höchstens bei einem von fünfhundert Wechseln mehr über 0,05 s später in die neue Richtung als über 0,05
+   s früher.
+ S5 Anhalten und Weitergehen wie bisher: Im Anhalten (walk176.py, stop) und im Weitergehen nach vorn und nach hinten
+   (rest186.py) springen Fuß und Schienbein höchstens 3 mm härter, das Becken höchstens 2 mm; die Figur kommt in der
+   ersten Sekunde auf 0,02 m genauso weit, und der erste Fuß hebt höchstens 0,05 s später.
+ S6 Alle Tests bestehen, mit gcc und clang, und die Hashes des Benchmarks der Figuren sind mit 1, 2 und 4 Threads
+   gleich. Die Hashes NB_EXPECTED_STEER_HASH und NB_EXPECTED_GAIT_CLIP_HASH ändern sich. Gelockert wird keine Grenze.
+   Dazu kommt ein Test, der auf dem alten Stand fehlschlägt: die drei Läufe des Test-Suchlaufs, in denen das Becken 31,
+   35 und 47 mm sackte.
+
+Unabhängige Prüfung: die frischen Sätze h258 bis h261 aus tools/measure/common.sh, Gehen mit 1,0359, 1,2559, 1,4159 und
+1,6059 m/s, Rennen mit 4,2341, 3,7941, 3,3141 und 3,0141 m/s, mit speeds.py gegen alle Geschwindigkeiten geprüft, die je
+gelaufen sind; Gruppe fresh194. Kein Stand ist auf ihnen gelaufen, bevor diese Datei gepusht ist. Hält der saubere Bau
+dort eine Bedingung nicht, wird nicht gebaut, außer der Nutzer entscheidet es; die Regel wird danach nicht geändert, und
+eine Messung, die nicht passt, wird nicht wiederholt. Über die Bedingungen hinaus werden die tiefsten Läufe der frischen
+Sätze einzeln angesehen und im Bericht genannt.
+
+Der saubere Bau muss auf dev1 ohne Anstoß dieselben drei Tabellen schreiben wie der Prototyp (legs167, gait155,
+steer162, mit cmp verglichen).
+
+Der Prototyp steht als docs/Regeln/trial194.patch: die Bibliothek von Runde 193 und dazu die Schalter
+-DNB_X_BEND_OUT=0.22f -DNB_X_FRESH_TIME. Der alte Stand hat auf dev1, dev2 und h238 bis h253 die Tabellen des Prototyps
+von Runde 193, der dieselben schreibt wie dessen sauberer Bau.

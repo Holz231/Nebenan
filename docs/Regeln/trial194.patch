@@ -1,0 +1,91 @@
+diff --git a/src/figure.c b/src/figure.c
+index 9c4210f..228314d 100644
+--- a/src/figure.c
++++ b/src/figure.c
+@@ -14,6 +14,9 @@
+ // animation. Everything runs in the update after a step, in the order of the figures, with operations that give the
+ // same bits everywhere.
+ 
++#ifdef NB_X_DEBUG194
++#include <stdio.h>
++#endif
+ #include "figure.h"
+ 
+ #include "world.h"
+@@ -5870,6 +5873,10 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 	float speed = b3Length( velocity );
+ 	f->gaitSpeed += b3MinFloat( 1.0f, NB_GAIT_FOLLOW * timeStep ) * ( speed - f->gaitSpeed );
+ 	float crouchBefore = f->gaitCrouch;
++#ifdef NB_X_DEBUG194
++	static int dbg194 = 0;
++	fprintf( stderr, "HEAD %d\n", ++dbg194 );
++#endif
+ 	f->gaitCrouch = 0.0f;
+ 	f->gaitBob = 0.0f;
+ 
+@@ -6227,6 +6234,13 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 	float narrowRun = NB_GAIT_NARROW + ( NB_GAIT_NARROW_STRAIGHT - NB_GAIT_NARROW ) * straight;
+ 	float bend = b3MinFloat( turnOrBrake / ( NB_GAIT_BEND_SPEED * scale ), 1.0f );
+ 	float bendOmega = bend > f->gaitBend ? 1.0f / NB_GAIT_BEND_IN : 1.0f / NB_GAIT_BEND_OUT;
++#ifdef NB_X_BEND_OUT
++	// As the capsule speeds up beyond the speed of its gait, the legs straighten faster
++	if ( bend <= f->gaitBend && speed > f->gaitSpeed )
++	{
++		bendOmega = 1.0f / NB_X_BEND_OUT;
++	}
++#endif
+ 	float bendDecay = nbDecay( bendOmega * timeStep );
+ 	float bendOff = f->gaitBend - bend;
+ 	float bendSum = f->gaitBendRate + bendOmega * bendOff;
+@@ -6624,7 +6638,11 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 			// enough, or the other foot waited for it, lost, see NB_GAIT_FRESH_KEEP
+ 			bool otherFree = otherGoing || ( f->footSwings[1 - k] == false && f->canLift[1 - k] && fresh[1 - k] == false );
+ 			bool keeps = out[k] >= NB_GAIT_FRESH_KEEP * quickest || ( f->footWaited[1 - k] && lostSoon[1 - k] );
++#ifdef NB_X_FRESH_TIME
++			if ( lostSoon[k] && ( ( fresh[k] && otherGoing ) || ( fresh[k] && keeps && otherFree ) ) )
++#else
+ 			if ( lostSoon[k] && ( ( phase < NB_GAIT_FRESH && otherGoing ) || ( fresh[k] && keeps && otherFree ) ) )
++#endif
+ 			{
+ 				lost = false;
+ 				first = false;
+@@ -6632,7 +6650,11 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 			bool going = trails[k] && out[k] < quickest;
+ 			bool otherKeeps = out[1 - k] >= NB_GAIT_FRESH_KEEP * quickest || ( f->footWaited[k] && lostSoon[k] );
+ 			if ( f->canLift[k] && lostSoon[1 - k] &&
++#ifdef NB_X_FRESH_TIME
++				 ( ( fresh[1 - k] && going ) || ( fresh[1 - k] && otherKeeps && ( going || fresh[k] == false ) ) ) )
++#else
+ 				 ( ( otherFresh && going ) || ( fresh[1 - k] && otherKeeps && ( going || fresh[k] == false ) ) ) )
++#endif
+ 			{
+ 				first = true;
+ 			}
+@@ -6677,6 +6699,14 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 			if ( ( ( ( ( due || early ) && hold == false ) || steps || leads ) && rests == false ) || lost || first || floats ||
+ 				 setsOff )
+ 			{
++#ifdef NB_X_DEBUG194
++				fprintf( stderr,
++						 "LIFT k%d due%d early%d hold%d steps%d leads%d lost%d first%d floats%d setsOff%d waitedFor%d holds%d phase %.2f "
++						 "out %.3f %.3f quick %.3f trails%d%d fresh%d%d can%d%d stood %.3f %.3f\n",
++						 k, due, early, hold, steps, leads, lost, first, floats, setsOff, waitedFor, f->footHolds[k], phase, out[k],
++						 out[1 - k], quickest, trails[k], trails[1 - k], fresh[k], fresh[1 - k], f->canLift[k], f->canLift[1 - k],
++						 f->stanceTime[k], f->stanceTime[1 - k] );
++#endif
+ 				// It lifts from where it stands, as far into its swing as its phase, and swings in the rest of it, from where it
+ 				// was an update ago, so it moves in this update already
+ 				f->footSwings[k] = true;
+@@ -7229,6 +7259,12 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 				float turned = f->legTurn - f->gaitTurnSize * b3ComputeCosSin( 2.0f * B3_PI * ( then - timeStep * rate ) ).cosine;
+ 				float vault = b3MaxFloat( f->root.p.y - levels[k], 0.0f );
+ 				float deep = b3MaxFloat( nbRunNeed( f->root.p, hip, landing, turned, reach, 0.0f ), 0.0f );
++#ifdef NB_X_DEBUG_CROUCH
++				fprintf( stderr, "CROUCH k%d along %.2f until %.3f vault %.4f deep %.4f desc %.2f early %.2f reach %.3f land %.3f %.3f %.3f hip "
++								 "%.3f %.3f %.3f hurry %.2f speed %.2f turned %.2f\n",
++						 k, along, until, vault, deep, descend, early, reach, landing.x, landing.y, landing.z, hip.x, hip.y, hip.z,
++						 f->swingHurry[k], speed, turned );
++#endif
+ 				float running = 0.0f;
+ 				if ( f->runTurn > 0.0f )
+ 				{
