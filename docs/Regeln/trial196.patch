@@ -1,0 +1,83 @@
+diff --git a/src/figure.c b/src/figure.c
+index 0ac57e0..0378d6b 100644
+--- a/src/figure.c
++++ b/src/figure.c
+@@ -6031,7 +6031,24 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 	float plan =
+ 		b3MaxFloat( runs * runs * ( 3.0f - 2.0f * runs ), fast * fast * ( 3.0f - 2.0f * fast ) ) * ( 1.0f - f->stairWeight );
+ 	b3Vec3 startAcceleration = b3MulSV( b3MaxFloat( 1.0f - f->stairWeight, plan ), aimAcceleration );
++#ifdef NB_X_PLAN_TURN
++	// Walking, the feet plan with the part of the acceleration of the capsule across its way: in a curve the capsule
++	// leaves the straight line the feet aimed along
++	{
++		b3Vec3 whole = aimAcceleration;
++		b3Vec3 way = b3MulSub( aimVelocity, b3Dot( aimVelocity, up ), up );
++		float fastWay = b3Length( way );
++		b3Vec3 aside = b3Vec3_zero;
++		if ( fastWay > NB_GAIT_START * scale )
++		{
++			way = b3MulSV( 1.0f / fastWay, way );
++			aside = b3MulSub( whole, b3Dot( whole, way ), way );
++		}
++		aimAcceleration = b3MulAdd( b3MulSV( plan, whole ), ( 1.0f - plan ) * ( 1.0f - f->stairWeight ) * NB_X_PLAN_TURN, aside );
++	}
++#else
+ 	aimAcceleration = b3MulSV( plan, aimAcceleration );
++#endif
+ 	// Whether the figure wants to run, see NB_GAIT_RUN_FROM: walking, a foot left behind may then lift before the other
+ 	// one lands
+ 	bool wantsRun = b3Length( aimWish ) > NB_GAIT_RUN_FROM * sqrtf( gravity * b3MaxFloat( f->def.standHeight, 0.1f ) );
+@@ -6927,7 +6944,13 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 					{
+ 						// Turning about, the more the other foot stands turned against how this one lands, the farther apart
+ 						// their middles, see NB_GAIT_SIDE_GAP_TURN
++#ifdef NB_X_GAP_INNER
++						// and in a curve the foot on the inside of it, which lands farther in
++						bool inner = f->headingRate * sign > NB_X_GAP_INNER;
++						float turned = f->turnAbout || inner ? fabsf( b3Dot( toSole, side ) ) / soleLength : 0.0f;
++#else
+ 						float turned = f->turnAbout ? fabsf( b3Dot( toSole, side ) ) / soleLength : 0.0f;
++#endif
+ 						float wanted = ( 1.0f - run ) * NB_GAIT_SIDE_GAP_TURN * turned;
+ 						if ( f->sideGapSet[k] == false )
+ 						{
+@@ -7169,6 +7192,39 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 					}
+ 					ownSide = k == 0 ? ownSide : b3Neg( ownSide );
+ 					float beside = b3Dot( b3SubPos( foot->from, f->feet[1 - k].plant ), ownSide );
++#ifdef NB_X_CLEAR_TURN
++					// An end of the sole of the other foot reaches toward this side as far as that foot stands turned
++					if ( run <= 0.0f && f->steer.faceVelocity )
++					{
++						b3Vec3 toSole = b3Sub( clips[1 - k].sole, clips[1 - k].ankle );
++						toSole.y = 0.0f;
++						toSole = b3RotateVector( f->frame.q, b3RotateVector( nbHeadingQuat( nbWrapAngle( f->footHeading[1 - k] - f->heading ) ),
++																			  toSole ) );
++#ifdef NB_X_CLEAR_AHEAD
++						// as far as it will stand turned when this foot passes it, half the swing on, as the heading turns
++						(void)toSole;
++						float turnThen = nbWrapAngle( f->footHeading[1 - k] - f->heading ) - NB_X_CLEAR_AHEAD * f->headingRate * 0.5f * until;
++						turnThen = b3ClampFloat( turnThen, -NB_FOOT_TWIST, NB_FOOT_TWIST );
++						beside -= NB_X_CLEAR_TURN * scale * fabsf( b3ComputeCosSin( turnThen ).sine );
++#else
++						float soleLength = b3Length( toSole );
++						if ( soleLength > 0.0f )
++						{
++							beside -= NB_X_CLEAR_TURN * scale * fabsf( b3Dot( toSole, ownSide ) ) / soleLength;
++						}
++#endif
++					}
++#endif
++#ifdef NB_X_CLEAR_LAND
++					// and where it lands counts as where it lifts
++					if ( run <= 0.0f && f->steer.faceVelocity )
++					{
++						beside = b3MinFloat( beside, b3Dot( b3SubPos( foot->target, f->feet[1 - k].plant ), ownSide ) );
++					}
++#endif
++#ifdef NB_X_CLEAR_SHARE
++					share = b3MaxFloat( share, NB_X_CLEAR_SHARE );
++#endif
+ 					float need = share * b3ClampFloat( NB_SWING_CLEAR * scale - beside, 0.0f, NB_SWING_CLEAR_MOST * scale );
+ 					f->swingAside[k] = b3MulSV( need, ownSide );
+ 				}

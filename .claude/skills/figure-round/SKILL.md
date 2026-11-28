@@ -866,6 +866,21 @@ Zehen und Fersen 37 mm, Hände 15 mm, Becken 10 mm, Becken tief ab 15 cm unter d
 - **Nach einem Neustart der Umgebung: Dateien prüfen, Läufe ganz wiederholen.** Runde 195: Der Arbeitsordner blieb, die
   Hintergrundläufe nicht. Die Prüfskripte überspringen fertige Proben und rechnen angefangene neu; `pgrep` braucht das
   Muster so, wie der Lauf gestartet wurde (`chain.sh <Stand>`), sonst endet die Warteschleife sofort.
+- **Die Tests des Prototyps vor der breiten Messung lesen, jede fehlgeschlagene Zeile.** Runde 196: Drei Varianten sahen
+  in der Zählung gut aus und verletzten bestehende Tests (seitliches Losrennen mit festem Blick, mittleres Absacken,
+  Landen auf den Zehen). Eine Regel für „Blick in Laufrichtung, im Gehen“ gehört von Anfang an hinter genau diese
+  Bedingungen.
+- **Eine Annahme über die Geometrie in der Spur prüfen, bevor eine Variante sie baut.** Runde 196: „Das Trittmuster ist
+  im Kreis nach außen verschoben“ kostete eine Variante und war falsch; die Spalten quer zur Blickrichtung für Fuß und
+  Ziel hätten es in einer Zeile gezeigt (der Blick eilt der Bewegung voraus, nicht umgekehrt).
+- **Die Bedingung „kein Lauf mehr über 60 mm“ gehört in jede Auswertung der Kurse, auch vor dem Festschreiben.** Runde
+  196: Sie hat den Prototyp auf der ersten Gruppe angehalten (2 von 1 632 Läufen, 60 und 61 mm), bevor frische Sätze
+  verbraucht waren.
+- **Mittelwerte neben den Zählungen ansehen.** Runde 196 fand nachträglich, dass Runde 195 das mittlere Absacken in
+  einem Test von 11,6 auf 14,4 mm gehoben hatte; die Regel zählte nur Läufe über 20 mm. Ein Mittel je Kurs in der
+  Auswertung zeigt eine breite kleine Verschiebung, die keine Schwelle reißt.
+- **Nicht jede Runde baut.** Runde 196: zehn Varianten, jede mit einem Preis; die Ursache und der Weg, der nicht
+  versucht ist, stehen in der Roadmap. Das ist das Ergebnis, kein Fehlschlag, und frische Sätze sind nicht verbraucht.
 - **Größe der Figur.** Winkelbeschleunigungen wachsen bei kleineren Figuren mit 1 durch `nbFigureScale`, Längen
   und Geschwindigkeiten mit ihr.
 
