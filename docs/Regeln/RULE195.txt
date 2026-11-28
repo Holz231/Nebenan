@@ -1,0 +1,97 @@
+Regel für Runde 195, vor jedem Lauf mit den Geschwindigkeiten der unabhängigen Prüfung festgeschrieben. Gemessen wird
+gegen active-ragdoll-194.
+
+Worum es geht. In der Kehrtwende im Gehen stecken die Füße ineinander: Ein Fuß landet auf den Zehen des anderen, der
+gedreht steht. Das ist der größte offene Punkt im Gehen; der Nutzer hat entschieden, ihn als Nächstes zu beheben.
+
+Die Ursache, Update für Update verfolgt (h1 Hin und Her jede Sekunde aus zwei Schrittmomenten; h1 Kreis mit 90 Grad je
+Sekunde, h9 Hin und Her und h5 Zickzack für die Preise der Varianten). Ein Standfuß dreht erst mit dem Körper mit, wenn
+die Blickrichtung 35 Grad von ihm weg ist (NB_FOOT_TWIST); in der Wende steht er also bis 35 Grad gedreht, und ein Ende
+seiner Sohle ragt zum anderen Fuß hin, eine halbe Sohlenlänge mal den Sinus der Drehung, bis 6 cm. Der landende Fuß hält
+zu ihm den Abstand für parallele Füße: die Sohlenmitten 10 cm auseinander, quer zu seiner eigenen Richtung
+(NB_GAIT_SIDE_GAP). Das reicht für gedrehte Füße nicht; die Sohlen überlappen 30 bis 45 mm, beim Landen und schon im
+Schwung daran vorbei.
+
+Wie groß das Thema ist, Frage 1 des Skills. Auf sechs Gruppen (dev1, dev2, h238 bis h245, h254 bis h261) mit je vier
+Proben. legs167.py, 448 Läufe je Szene: Steuert der Spieler jede Sekunde hin und her, stecken die Füße in 4,37 % der
+Updates mehr als 20 mm ineinander, in der einzelnen Kehrtwende in 1,81 %. Mit dem neuen Werkzeug
+tools/measure/feet195.py auf allen Kursen aus steer162.py im Gehen, 7 616 Läufe: auf den Kursen, die kehrtmachen, in
+3,68 % der Updates, auf den übrigen (Kreise, Zickzack um 45 Grad, Anhalten, Gangwechsel) in 1,74 %. Richtig wäre: nie.
+
+Der Eingriff. Solange die Figur kehrtmacht (turnAbout), wächst der Abstand, den ein landender Fuß im Gehen quer hält, um
+eine halbe Sohlenlänge (0,105 m) mal den Sinus des Winkels, um den der andere Fuß gegen ihn gedreht steht. Der Zuschlag
+ändert sich während eines Schwungs höchstens mit 0,3 m/s.
+
+Varianten, Frage 2, auf dev1 ohne Anstoß: Anteil der Updates mit den Füßen ineinander in der einzelnen Kehrtwende und im
+Hin und Her, und Läufe mit einem Schienbein über 37 mm auf den Kursen (408 Läufe). Alt: 1,63 und 4,01 %; Schienbein 6.
+Zuschlag überall, halbe Sohle: 0,40 und 0,69 %, aber Schienbein 22, davon 16 statt 2 in den Kreisen: Dort landet der
+äußere Fuß bei jedem Schritt breit. Überall mit 0,05 m: 0,83 und 1,74 %; Schienbein 16. Nur wo das Sohlenende zum
+landenden Fuß zeigt: Schienbein 23. Nur in der Kehrtwende, 0,07 m: 0,67 und 2,08 %; Schienbein 6. Halbe Sohle: 0,56 und
+1,61 %; 8. Mit 0,15 m: 0,43 und 1,18 %; 14. Halbe Sohle in der Kehrtwende, dazu die begrenzte Änderung (der Prototyp):
+0,51 und 1,61 %; 7. Ohne die Begrenzung wanderte das Landeziel im Schwung bis 26 mm je Update, und über vier Proben
+sprang ein Schienbein in 29 statt 23 von 1 632 Läufen; mit ihr in 24. Mit 0,07 m und Begrenzung über vier Proben: im Hin
+und Her 2,09 statt 4,14 %, Schienbein 30 statt 23.
+
+Der Prototyp, Frage 3, auf den sechs Gruppen mit je vier Proben, neu zuerst. Ziel: Die Füße stecken im Hin und Her in
+1,82 statt 4,37 % der Updates mehr als 20 mm ineinander (je Gruppe das 0,33- bis 0,49-Fache), in der einzelnen
+Kehrtwende in 0,81 statt 1,81 % (das 0,28- bis 0,69-Fache), auf den Kursen, die kehrtmachen, in 1,86 statt 3,68 % (das
+0,48- bis 0,57-Fache). Dort auch ein Fuß und ein Schienbein in 0,61 statt 1,50 % und die Schienbeine in 0,67 statt 1,04
+%. Auf den übrigen Kursen 1,55 statt 1,74 %. Schutz: compare170.py nennt auf keiner Gruppe etwas schlechter; von 19 712
+einzelnen Wechseln schauen 116 mehr als 0,05 s früher in die neue Richtung, keiner später. Von 213 Tests des Prototyps
+bestehen alle 213, kein Hash ändert sich.
+
+Der Preis, offen gesagt. Auf den Kursen im Gehen springt ein Schienbein in 145 statt 130 von 7 616 Läufen über 37 mm (je
+Gruppe 24, 27, 13, 35, 26 und 20 statt 23, 29, 11, 25, 26 und 16); über 45 mm in 26 statt 23, über 50 mm in 9 wie alt,
+im Mittel 24,4 statt 24,3 mm. In den einzelnen Drehungen aus walk176.py springt ein Schienbein in 5 statt 0 von 2 240
+Läufen über 37 mm, alle unter 40 mm; über 33 mm sind es in der Kehrtwende auf dev1 3 statt 9. Die Schwelle 37 mm
+schneidet dort durch einzelne Läufe; die Regel zählt deshalb auch in den einzelnen Drehungen mit Raum.
+
+Bedingungen, alt ist active-ragdoll-194, neu der saubere Bau, je vier Proben mit tools/measure/check170.sh, check177.sh,
+check186.sh, check192.sh und check195.sh auf einer Gruppe von Sätzen, gerechnet von tools/measure/eval195.py:
+Ziel:
+ Z1 legs167.py im Gehen, über alle Proben: Die Füße stecken im Hin und Her (shuttle) in höchstens dem 0,6-Fachen der
+   Updates von alt mehr als 20 mm ineinander, in der einzelnen Kehrtwende (turn180) in höchstens dem 0,8-Fachen.
+ Z2 feet195.py: auf den Kursen aus steer162.py im Gehen, die kehrtmachen (shuttle und zigzag90), in höchstens zwei
+   Dritteln der Updates von alt.
+Schutz:
+ S1 tools/measure/compare170.py nennt keine Größe schlechter.
+ S2 feet195.py: Auf den übrigen Kursen stecken die Füße, ein Fuß und ein Schienbein und die Schienbeine je in höchstens
+   0,2 Prozentpunkten mehr Updates ineinander als alt, auf den Kursen, die kehrtmachen, ein Fuß und ein Schienbein und
+   die Schienbeine ebenso. twice192.py: Das Becken kommt in höchstens einem von hundert Läufen mehr über 20 mm unter den
+   stetigen Gang; ein Fuß hebt nach einer kurzen Berührung höchstens bei einem von hundert Läufen öfter wieder ab, davon
+   mit dem anderen Fuß zurück höchstens bei einem von zweihundert, und nach kurzem Stand höchstens zweimal öfter; kein
+   stehender Fuß kommt in mehr Läufen über 0,55 m hinter seine Hüfte. Auf allen Kursen aus steer162.py im Gehen springt
+   ein Schienbein in höchstens einem von hundert Läufen mehr über 37 mm als alt; das Becken sackt in höchstens einem von
+   hundert Läufen mehr über 30 mm, in höchstens einem Lauf mehr über 35 mm und in keinem Lauf mehr über 60 mm; eine Hand
+   springt in höchstens einem Lauf mehr über 30 mm.
+ S3 Die Szenen turn45, turn90, turn180, start90 und start180 aus walk176.py, je Szene das Mittel der Läufe: Ein Fuß
+   gleitet auf dem, worauf er steht, in turn180 höchstens 2 mm mehr als alt, sonst höchstens 0,5 mm mehr; seine Zehen
+   gehen am Boden höchstens 2 mm weiter; die Figur schaut höchstens 0,05 s später in die neue Richtung; ein Schienbein
+   springt im Mittel höchstens 5 mm mehr; über alle Läufe springen ein Fuß und ein Schienbein über 37 mm und das Becken
+   über 20 mm in höchstens einem von hundert Läufen mehr als alt. Die einzelnen Kehrtwenden aus gait155.py: höchstens
+   eine mehr später als 1,25 s, die späteste höchstens 0,05 s später, ihr Mittel höchstens 0,01 s später.
+ S4 Von den einzelnen Wechseln aus gait155.py, alle Szenen im Gehen und im Rennen, je Probe gegen dieselbe Probe von
+   alt, schauen höchstens bei einem von fünfhundert Wechseln mehr über 0,05 s später in die neue Richtung als über 0,05
+   s früher.
+ S5 Anhalten und Weitergehen wie bisher: Im Anhalten (walk176.py, stop) und im Weitergehen nach vorn und nach hinten
+   (rest186.py) springen Fuß und Schienbein höchstens 3 mm härter, das Becken höchstens 2 mm; die Figur kommt in der
+   ersten Sekunde auf 0,02 m genauso weit, und der erste Fuß hebt höchstens 0,05 s später.
+ S6 Alle Tests bestehen, mit gcc und clang, und die Hashes des Benchmarks der Figuren sind mit 1, 2 und 4 Threads
+   gleich. Kein Hash der Tests ändert sich. Gelockert wird keine Grenze. Dazu kommt ein Test, der auf dem alten Stand
+   fehlschlägt: Er zählt im Hin und Her die Updates mit den Füßen ineinander.
+
+Unabhängige Prüfung: die frischen Sätze h262 bis h265 aus tools/measure/common.sh, Gehen mit 1,0459, 1,2759, 1,4459 und
+1,6159 m/s, Rennen mit 4,3541, 3,8941, 3,4541 und 3,1041 m/s, mit speeds.py gegen alle Geschwindigkeiten geprüft, die je
+gelaufen sind; Gruppe fresh195. Kein Stand ist auf ihnen gelaufen, bevor diese Datei gepusht ist. Hält der saubere Bau
+dort eine Bedingung nicht, wird nicht gebaut, außer der Nutzer entscheidet es; die Regel wird danach nicht geändert, und
+eine Messung, die nicht passt, wird nicht wiederholt. Über die Bedingungen hinaus werden die tiefsten Läufe und die
+härtesten Schienbein-Sprünge der frischen Sätze einzeln angesehen und im Bericht genannt.
+
+Der saubere Bau muss auf dev1 ohne Anstoß dieselben drei Tabellen schreiben wie der Prototyp (legs167, gait155,
+steer162, mit cmp verglichen).
+
+Der Prototyp steht als docs/Regeln/trial195.patch: die Bibliothek von Runde 194 und dazu die Schalter
+-DNB_X_GAP_TURN=0.105f -DNB_X_GAP_ABOUT -DNB_X_GAP_SLEW=0.3f. Der alte Stand hat auf dev1, dev2, h238 bis h245 und h254
+bis h257 die Tabellen des Prototyps von Runde 194, der dieselben schreibt wie dessen sauberer Bau. Offen bleibt, mit
+Zahlen: In den Kreisen stecken die Füße weiter in 2,4 % der Updates ineinander (alt 2,9 %, dev1 mit vier Proben); dort
+kostet der breitere Schritt Schienbein-Sprünge und braucht einen anderen Weg.

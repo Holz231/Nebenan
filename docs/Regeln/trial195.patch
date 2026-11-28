@@ -1,0 +1,72 @@
+diff --git a/src/figure.c b/src/figure.c
+index 4aef4d1..bc04fe0 100644
+--- a/src/figure.c
++++ b/src/figure.c
+@@ -6698,6 +6698,9 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 				// was an update ago, so it moves in this update already
+ 				f->footSwings[k] = true;
+ 				f->footRests[k] = false;
++#ifdef NB_X_GAP_SLEW
++				f->gapSet[k] = false;
++#endif
+ 				f->swingHeel[k] = heel;
+ 				f->canLift[k] = false;
+ 				// Lifting more than an update before its phase says, it shows how far the cycle is behind, see NB_GAIT_KEEP
+@@ -6905,6 +6908,44 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 					side = b3Normalize( b3MulSub( side, b3Dot( side, up ), up ) );
+ 					float sign = k == 0 ? 1.0f : -1.0f;
+ 					float gap = NB_GAIT_SIDE_GAP + ( NB_GAIT_SIDE_GAP_STRAIGHT - NB_GAIT_SIDE_GAP ) * run * straight;
++#ifdef NB_X_GAP_TURN
++					// The more the other foot stands turned against how this one lands, the farther apart their middles: an end
++					// of the turned sole reaches toward this one
++					{
++						float soleLength = b3Length( toSole );
++						if ( soleLength > 0.0f )
++						{
++							float turned = fabsf( b3Dot( toSole, side ) ) / soleLength;
++#ifdef NB_X_GAP_SIDE
++							// only where this foot lands beside the end that reaches toward it
++							float beside = b3Dot( b3SubPos( middle, other ), toSole ) * b3Dot( toSole, side ) * sign;
++							turned = beside > 0.0f ? turned : 0.0f;
++#endif
++#ifdef NB_X_GAP_ABOUT
++							turned = f->turnAbout ? turned : 0.0f;
++#endif
++#ifdef NB_X_GAP_SLEW
++							// and that changes no faster than NB_X_GAP_SLEW meters a second through a swing
++							{
++								float wanted = ( 1.0f - run ) * NB_X_GAP_TURN * turned;
++								if ( f->gapSet[k] == false )
++								{
++									f->gapWide[k] = wanted;
++									f->gapSet[k] = true;
++								}
++								else
++								{
++									float most = NB_X_GAP_SLEW * timeStep;
++									f->gapWide[k] += b3ClampFloat( wanted - f->gapWide[k], -most, most );
++								}
++								gap += f->gapWide[k];
++							}
++#else
++							gap += ( 1.0f - run ) * NB_X_GAP_TURN * turned;
++#endif
++						}
++					}
++#endif
+ 					float lack = gap * scale - sign * b3Dot( b3SubPos( middle, other ), side );
+ 					if ( lack > 0.0f )
+ 					{
+diff --git a/src/figure.h b/src/figure.h
+index 82de016..9ee8f0c 100644
+--- a/src/figure.h
++++ b/src/figure.h
+@@ -586,6 +586,8 @@ typedef struct nbFigure
+ 	bool faceWaits;
+ 	// How fast the heel of a foot that turns on its ball comes up, in rad/s, see NB_FOOT_BALL_GAIN in figure.c
+ 	float ballHeelRate[2];
++	float gapWide[2];
++	bool gapSet[2];
+ 	// Whether a foot landed with little of its stance left by the clock of the gait and waits for its phase to come round
+ 	// before it lifts as the phase says, see NB_GAIT_LAND_LATE in figure.c
+ 	bool landedLate[2];

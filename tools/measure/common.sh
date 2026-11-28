@@ -337,3 +337,9 @@ SET_h258="WALK=1.0359 RUN=4.2341 DIAG=0.73 CW=1.246 CR=0.680"
 SET_h259="WALK=1.2559 RUN=3.7941 DIAG=0.89 CW=1.132 CR=0.701"
 SET_h260="WALK=1.4159 RUN=3.3141 DIAG=1.00 CW=1.066 CR=0.730"
 SET_h261="WALK=1.6059 RUN=3.0141 DIAG=1.14 CW=1.001 CR=0.752"
+# Round 195, the independent check of a foot that lands farther from one that stands turned: chosen with speeds.py
+# before any build ran at them, group fresh195 of check170.sh, check177.sh, check186.sh, check192.sh and check195.sh.
+SET_h262="WALK=1.0459 RUN=4.3541 DIAG=0.74 CW=1.240 CR=0.675"
+SET_h263="WALK=1.2759 RUN=3.8941 DIAG=0.90 CW=1.123 CR=0.696"
+SET_h264="WALK=1.4459 RUN=3.4541 DIAG=1.02 CW=1.055 CR=0.721"
+SET_h265="WALK=1.6159 RUN=3.1041 DIAG=1.14 CW=0.998 CR=0.745"
