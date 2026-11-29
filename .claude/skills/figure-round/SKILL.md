@@ -896,6 +896,24 @@ Zehen und Fersen 37 mm, Hände 15 mm, Becken 10 mm, Becken tief ab 15 cm unter d
   Abheber (Grund, Standzeit des anderen, Rollen) lässt sich den steigenden Flanken der Schwung-Spalten der Reihe nach
   zuordnen. Über 113 Abheber war zu sehen: Über 30 mm springen die, die kaum gerollt abheben, nachdem der andere eben
   erst gelandet ist.
+- **Ein Variantenname muss neu sein.** Runde 198: Vier Namen gab es schon aus einer früheren Runde, `check170.sh` behält
+  vorhandene Tabellen, und die Varianten zeigten alte Zahlen. Aufgefallen ist es, weil zwei verschiedene Schalter
+  dieselben Zeilen schrieben und derselbe Stand allein gemessen andere Zahlen gab. Das Skript der Runde verweigert
+  seitdem Namen, zu denen es `out/res/<Name>` oder `out/res/<Name>_n0` schon gibt; ein Lauf ohne Schalter, der die alten
+  Tabellen schreiben muss, prüft den Versuchsbaum.
+- **Eine Grenze zu verschieben verschiebt auch, was an ihr hängt.** Runde 198: Dreht der Standfuß ab 10 statt 35 Grad
+  mit und bleibt seine Drehung im Stand bei 45 Grad, darf die Blickrichtung je Stand nur 55 statt 80 Grad drehen; die
+  Figur folgte dem engen Kreis kaum noch, und es sah wie ein Gewinn aus (weniger Füße ineinander). Erst mit gehaltener
+  Summe war der Vergleich fair. Zu jeder Zahl, die besser wird, die Spalte ansehen, die zeigt, ob die Figur noch tut,
+  was sie soll (Tempo in Kreisrichtung).
+- **Ein Signal für „stetig“ kommt von der Eingabe, nicht vom Zustand.** Runde 198: Die Drehrate der Blickrichtung ist
+  auch in der Kehrtwende hoch; die Drehrate der gesteuerten Richtung selbst, geglättet und ohne Sprünge über 20 Grad,
+  ist nur im Kreis von null verschieden. Damit blieben Zickzack, Hin und Her und die einzelnen Drehungen Zahl für Zahl
+  wie alt.
+- **Zwei Wege zur selben Ursache zuerst einzeln messen.** Runde 198: Früher mitdrehen und vorgedreht landen heben sich
+  zusammen auf, weil die enge Grenze den vorgedrehten Fuß zurückdreht. Je Weg der Preis in der Größe, die ihm eigen ist
+  (Gleiten in den einzelnen Wenden, Schienbeine beim Vorbeischwingen), und die Tests früh: Sie nannten das Gleiten in
+  Millimetern, bevor ein Werkzeug danach gefragt wurde.
 - **Größe der Figur.** Winkelbeschleunigungen wachsen bei kleineren Figuren mit 1 durch `nbFigureScale`, Längen
   und Geschwindigkeiten mit ihr.
 
