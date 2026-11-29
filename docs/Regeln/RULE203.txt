@@ -1,0 +1,60 @@
+Regel für Runde 203, vor jedem Lauf mit den Geschwindigkeiten der unabhängigen Prüfung festgeschrieben. Gemessen wird
+gegen active-ragdoll-202; mit dem Stand-Clip der Bibliothek ist dessen Gang bitgleich zu active-ragdoll-199, dessen
+Tabellen als alter Stand dienen.
+
+Worum es geht. Die Beine der Figur sind im Gehen stärker gebeugt als die eines Menschen. Runde 201 hat gemessen, warum
+das Knie nach dem Aufsetzen einknickt: Das Becken ist beim Aufsetzen nicht zu tief, es kommt danach zu langsam wieder
+hoch (die Wurzel steigt wie eine kritisch gedämpfte Feder mit 0,05 s, NB_ROOT_SETTLE). Der Nutzer hat entschieden, die
+Wurzel im stetigen Gehen schneller hochkommen zu lassen.
+
+Wie groß das Thema ist, Frage 1 des Skills, knee200.py auf vier Gruppen mit je vier Proben: Wenn das Bein die Last
+nimmt, ist das Knie 25,6, 25,7, 24,8 und 25,1 Grad gebeugt (dev1, dev2, h266 bis h273), beim Menschen 15 bis 20.
+
+Der Eingriff. Geht die Figur stetig (zum Gehen gesteuert, Blick in Laufrichtung, seit einer Sekunde nicht gerannt, nicht
+in der Kehrtwende, nicht beim Anhalten, nicht rückwärts, keine Treppe, kein Hang, ohne aufgezeichnete Gänge) und ist der
+Boden unter ihr seit 1,5 s eben, steigt die Wurzel nach einer Landung mit 0,025 statt 0,05 s, so weit, wie die Beine
+nicht für eine Wende beugen und der Gang nicht rennt. Die Zeit der Feder wechselt von Update zu Update, ohne dass etwas
+springt. Überall sonst bleibt sie 0,05 s.
+
+Varianten, Frage 2, auf dev1: Knie, wenn das Bein die Last nimmt, und beim Aufsetzen; dazu die Tests.
+ Alt, 0,05 s: 25,6 und 18,0 Grad.
+ 0,025 s, der Prototyp: 21,8 und 16,9 Grad. Alle 217 Tests bestehen; nur die Prüfsummen des gesteuerten Gangs und der
+ Gang-Clips ändern sich, wie mit jedem geänderten Gang.
+ 0,0225 s: 21,1 und 16,6 Grad. Bei 1,8 m/s macht die Figur 131,0 statt 128,6 Schritte je Minute, beim Menschen 127,
+ erlaubt sind 3 % mehr; zwei Tests der aufgezeichneten Gänge schlagen an.
+ 0,02 s: 20,4 und 16,4 Grad. Dazu liegt das Becken im Gehen zu nah an der aufrechten Höhe (Test der Haltung).
+ 0,015 s: 18,6 und 15,7 Grad. Dazu sackt das Becken im Hin und Her im Mittel mehr als 15 mm.
+ Eben seit 0,5 statt 1,5 s, mit 0,025 s: Auf den Trümmern sind die Füße 33 statt 12 Updates ohne Boden
+ (SteerRubbleTest).
+ Ohne die Beschränkung auf ebenen Boden und ohne die aufgezeichneten Gänge auszunehmen, Runde 201: sieben Tests schlagen
+ an.
+Die schnellste Zeit, die alle Grenzen hält, ist 0,025 s.
+
+Nimmt der Prototyp das Ziel, Frage 3, auf dev1 und dev2 mit vier Proben, 48 Läufe: Das Knie ist unter Last 21,8 statt
+25,6 Grad gebeugt, in allen 48 Läufen weniger; beim Aufsetzen 16,7 statt 17,7, in der Standmitte 11,5 wie alt, beim
+Abheben 38,9 statt 39,7. Das Becken wippt 41,6 statt 39,0 mm. Das Ziel des Menschen, 15 bis 20 Grad, erreicht er nicht.
+
+Was es kostet, vor dem Lauf gesagt. Auf den Kursen außerhalb der Kreise stecken ein Fuß und ein Schienbein in 0,55 statt
+0,48 % der Updates mehr als 20 mm ineinander. Das Becken kommt in 103 statt 77 von 3 264 Läufen mehr als 20 mm unter den
+stetigen Gang; der stetige Gang, von dem aus gemessen wird, liegt rund 3 mm höher. Ein Fuß hebt nach kurzer Berührung
+58-mal statt 41-mal wieder ab, ein Schienbein springt in 65 statt 58 Läufen über 37 mm. compare170.py nennt „sink walk“
+schlechter (106,6 statt 104,2 mm, vom höheren stetigen Gang aus gemessen) und auf dev2 „pelvis extra“ (das Becken bewegt
+sich in der Summe 4 % mehr, weil es schneller hochkommt).
+
+Die Regel, eval203.py alt neu Gruppe, auf der Gruppe fresh203 (h274 bis h277, keine dieser Geschwindigkeiten ist
+gelaufen), beide Stände mit vier Proben:
+ Z1 Im stetigen Gehen ist das Knie, wenn das Bein die Last nimmt, mindestens 2,5 Grad weniger gebeugt als im alten
+ Stand, und in mindestens neun von zehn Läufen weniger.
+ Z2 Beim Aufsetzen nicht mehr als alt, in der Standmitte höchstens 0,2 Grad mehr, beim Abheben höchstens 0,5 Grad mehr.
+ Z3 Das Becken wippt höchstens 5 mm mehr.
+ S1 compare170.py nennt nichts schlechter, außer „sink walk“ um höchstens 4 mm und „pelvis extra“ um höchstens 6 %.
+ S2 Auf den vier Kreisen stecken Füße, Fuß und Schienbein, Schienbeine in höchstens 0,1 % der Updates mehr ineinander,
+ auf den anderen Kursen in höchstens 0,1, 0,1 und 0,05 % mehr; dazu die Schutzbedingungen der Runde 199 (Tempo und
+ Gleiten in den Kreisen, Becken unter dem stetigen Gang, kurze Berührungen, Schienbeine und Hände).
+ S3 bis S5 wie in Runde 199: die einzelnen Wenden und Starts, die Kehrtwenden, die einzelnen Wechsel, Anhalten und
+ Weitergehen.
+Dazu müssen alle Tests bestehen; die Prüfsummen des gesteuerten Gangs und der Gang-Clips werden neu festgeschrieben.
+
+Verfehlt der saubere Bau eine Bedingung, wird er nicht gebaut, außer der Nutzer entscheidet es; die Regel wird nicht
+nachträglich geändert, eine Messung, die nicht passt, nicht wiederholt.
+

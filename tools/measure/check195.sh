@@ -15,7 +15,8 @@ case $2 in
   fresh195) SETS="h262 h263 h264 h265";;
   fresh197) SETS="h266 h267 h268 h269";;
   fresh199) SETS="h270 h271 h272 h273";;
-  *) echo "check195.sh state dev1|dev2|fresh186|fresh188|fresh189|fresh191|fresh192|fresh193|fresh194|fresh195|fresh197|fresh199"; exit 1;;
+  fresh203) SETS="h274 h275 h276 h277";;
+  *) echo "check195.sh state dev1|dev2|fresh186|fresh188|fresh189|fresh191|fresh192|fresh193|fresh194|fresh195|fresh197|fresh199|fresh203"; exit 1;;
 esac
 [ -f "$W/res/$1/feet195.$2.json" ] && exit 0
 python3 -I "$M/feet195.py" $1 0,1,2,3 $SETS > "$W/res/$1/feet195.$2.txt" 2>&1 || { echo "feet195 failed on $1"; exit 1; }

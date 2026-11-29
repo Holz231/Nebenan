@@ -1,0 +1,62 @@
+diff --git a/src/figure.c b/src/figure.c
+index 4af7c2a..97b1fe6 100644
+--- a/src/figure.c
++++ b/src/figure.c
+@@ -3463,7 +3463,17 @@ static float nbLowerSteered( nbFigure* f, b3Transform root, const int* thighs, b
+ 	// what it lowers it by less, the root comes up from as from a landing
+ 	float crouched = b3MinFloat( f->rootCrouch, f->gaitCrouch );
+ 	float above = f->rootDrop - ( crouched + drop );
++#ifdef NB_X_SETTLE
++	// trial: walking, the root comes up at a rate of one over NB_X_SETTLE seconds
++#ifdef NB_X_SETTLE_GATE
++	float settle = NB_ROOT_SETTLE + f->settleShare * ( NB_X_SETTLE - NB_ROOT_SETTLE );
++#else
++	float settle = NB_ROOT_SETTLE + ( 1.0f - b3ClampFloat( f->gaitRun, 0.0f, 1.0f ) ) * ( NB_X_SETTLE - NB_ROOT_SETTLE );
++#endif
++	float omega = 1.0f / settle;
++#else
+ 	float omega = 1.0f / NB_ROOT_SETTLE;
++#endif
+ 	float decay = nbDecay( omega * timeStep );
+ 	float sum = f->rootDropRate + omega * above;
+ 	float held = decay * ( above + timeStep * sum );
+@@ -6314,6 +6324,25 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 	float bendSum = f->gaitBendRate + bendOmega * bendOff;
+ 	f->gaitBend = b3ClampFloat( bend + bendDecay * ( bendOff + timeStep * bendSum ), 0.0f, 1.0f );
+ 	f->gaitBendRate = bendDecay * ( f->gaitBendRate - bendOmega * timeStep * bendSum );
++#ifdef NB_X_SETTLE_EVEN
++	// trial: for how long the ground under the capsule has been even: not going up or down, no stairs, no slope
++	f->evenTime = fabsf( f->probeRate ) > 0.02f * scale || f->stairWeight > 0.0f || fabsf( f->slope ) > 0.02f
++					  ? 0.0f
++					  : b3MinFloat( f->evenTime + timeStep, 60.0f );
++#endif
++#ifdef NB_X_SETTLE_GATE
++	// trial: how far the figure walks steadily, steered at a walk and facing where it moves, not turning about or stopping
++	f->settleShare = wantsRun || f->steer.faceVelocity == false || f->sinceRun < NB_FOOT_BALL_WALKED || f->legBack || f->stops ||
++#ifdef NB_X_SETTLE_FLAT
++							 f->stairWeight > 0.0f || fabsf( f->slope ) > 0.02f ||
++#endif
++#ifdef NB_X_SETTLE_EVEN
++							 f->evenTime < NB_X_SETTLE_EVEN || nbGaitClipped( f ) ||
++#endif
++							 f->turnAbout
++						 ? 0.0f
++						 : ( 1.0f - run ) * ease * ( 1.0f - f->gaitBend );
++#endif
+ 	float stretch = NB_LEG_REACH_WALK - NB_LEG_REACH - f->gaitBend * ( NB_LEG_REACH_WALK - NB_LEG_REACH_BENT );
+ 	f->legReach = NB_LEG_REACH + ( 1.0f - run ) * ease * stretch;
+ 	// Braking at a run, the legs stretch less far, see NB_LEG_REACH_SLOW
+diff --git a/src/figure.h b/src/figure.h
+index 436f526..f505ff2 100644
+--- a/src/figure.h
++++ b/src/figure.h
+@@ -645,6 +645,9 @@ typedef struct nbFigure
+ 	float legReach;
+ 	// How much less far the legs stretch while the figure is faster than its gait, see NB_LEG_REACH_FAST
+ 	float legReachFast;
++	// trial of round 201: how far the figure walks steadily, 0 to 1
++	float settleShare;
++	float evenTime;
+ 	// How much faster the figure is than its gait, from 0 at NB_SWING_SLOW_FROM to 1 at NB_SWING_SLOW_TO, and 0 while it
+ 	// stands, see nbSteerFeet
+ 	float gaitFaster;
