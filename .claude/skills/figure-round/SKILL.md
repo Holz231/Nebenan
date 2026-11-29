@@ -940,6 +940,18 @@ Zehen und Fersen 37 mm, Hände 15 mm, Becken 10 mm, Becken tief ab 15 cm unter d
 - **Ist der saubere Schritt klein, entscheidet der Nutzer vor der Regel.** Runde 200: 2,6 von 6,5 Grad ohne Preis in
   einer Probe, mit lauter kleinen Preisen auf vier Gruppen. Die Frage mit beiden Zahlen gestellt, bevor Regel, frische
   Sätze und Abschlussläufe drei Stunden kosten.
+- **Erst nachsehen, wann etwas geschieht, dann fragen, warum.** Runde 201: „Das Knie ist beim Aufsetzen 18 Grad gebeugt,
+  das Becken geht zu tief“ stand seit Runde 112. Die Spur zeigte: Der Fuß berührt den Boden zwei Updates vor dem
+  gezählten Aufsetzen mit dem Knie an der Streckgrenze, das Becken ist dort so tief, wie der Schritt es braucht, und das
+  Einknicken kommt danach, weil die Wurzel träge steigt. Ein Werkzeug, das am gezählten Ereignis misst, misst am
+  Ereignis des Gangs, nicht an dem, was man sieht.
+- **Eine Konstante, an der viele Stellen hängen, ist kein kleiner Hebel.** Runde 201: Die Zeit, mit der die Wurzel nach
+  einer Landung steigt, gilt auf Treppen, Trümmern, beim Losrennen und mit aufgezeichneten Gängen. Im stetigen Gehen war
+  sie fast frei zu ändern, sieben Tests anderer Stellen schlugen an. Die Testreihe früh auf dem Kandidaten laufen zu
+  lassen, zeigte das in zehn Minuten.
+- **Was sich ohne Sprung umschalten lässt, darf an einer Bedingung hängen.** Runde 201: Die Zeit einer Feder kann von
+  Update zu Update wechseln, der Zustand der Feder bleibt. Die Streckgrenze eines Beins (Runde 200) kann das nicht: Sie
+  umzuschalten bewegt das Knie.
 - **Größe der Figur.** Winkelbeschleunigungen wachsen bei kleineren Figuren mit 1 durch `nbFigureScale`, Längen
   und Geschwindigkeiten mit ihr.
 
