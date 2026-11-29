@@ -5007,6 +5007,13 @@ static void nbGaitPose( const nbWorld* world, nbFigure* f, b3Vec3 up, float time
 // ankle moves along the leg: starting sideways at 1.6 m/s, the trailing leg lifted at 0.995 of its length, and its shin
 // jumped 38.5 mm in the first update of the swing. A foot that lifts over its heel keeps the fast lift: walking
 // backward as the figure turned to look to the side, a shin jumped 53 instead of 39 mm with the gentle lift.
+// Since round 197 a foot that steps round at a walk, see NB_FOOT_STEP_STOOD, lifts gently whatever the length of its
+// leg, flat or over its toes: it lifts from under the hip as soon as both feet have stood, with its leg not stretched
+// that far, and starting to the back out of standing a shin jumped 28.5 mm in the mean of 24 starts, since then 24.9
+// mm, see SteerStartBackTest and tools/measure/eval197.py. Only steered at a walk and after a second of walking, as
+// the foot that turns on its ball, see NB_FOOT_BALL_WALKED: turning by 135 degrees out of a run the figure runs again
+// while that foot swings, the gentle start was over within four updates of the faster swing, and the foot jumped more
+// than 37 mm on 25 instead of 15 of 72 turns.
 #define NB_SWING_SOFT_FROM 0.98f
 #define NB_SWING_SOFT_TO 0.995f
 #define NB_SWING_SOFT_RAMP 0.25f
@@ -6791,6 +6798,11 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
 				float soft =
 					b3ClampFloat( ( stretch - NB_SWING_SOFT_FROM ) / ( NB_SWING_SOFT_TO - NB_SWING_SOFT_FROM ), 0.0f, 1.0f );
 				f->swingSoft[k] = f->footRoll[k] > 0.0f ? soft * soft * ( 3.0f - 2.0f * soft ) : 0.0f;
+				// One that steps round at a walk lifts gently whatever its leg, see NB_SWING_SOFT_FROM
+				if ( steps && wantsRun == false && f->sinceRun >= NB_FOOT_BALL_WALKED && run <= 0.0f && f->footRoll[k] >= 0.0f )
+				{
+					f->swingSoft[k] = 1.0f;
+				}
 				// Braking at a run it lifts gently too, see NB_SWING_SLOW
 				float behind = ( f->gaitSpeed - speed ) / f->gaitUnit;
 				float slow =

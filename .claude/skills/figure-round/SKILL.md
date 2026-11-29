@@ -881,6 +881,21 @@ Zehen und Fersen 37 mm, Hände 15 mm, Becken 10 mm, Becken tief ab 15 cm unter d
   Auswertung zeigt eine breite kleine Verschiebung, die keine Schwelle reißt.
 - **Nicht jede Runde baut.** Runde 196: zehn Varianten, jede mit einem Preis; die Ursache und der Weg, der nicht
   versucht ist, stehen in der Roadmap. Das ist das Ergebnis, kein Fehlschlag, und frische Sätze sind nicht verbraucht.
+- **„Im Gehen“ heißt: soll gehen und ist seit einer Sekunde nicht gerannt.** Runde 197: Die Bedingung „rennt beim
+  Abheben nicht“ reichte nicht. In der Wende um 135 Grad aus dem Rennen bremst die Figur auf Gehen, ein Fuß setzt um,
+  und während er schwingt, rennt sie wieder: Ein Fuß sprang in 177 statt 120 Läufen über 37 mm. Die Bibliothek hat die
+  Bedingung schon (`wantsRun == false`, `sinceRun >= NB_FOOT_BALL_WALKED`); der Beweis ist, dass alle Zeilen der Szenen
+  im Rennen gleich bleiben.
+- **Bei „im Rauschen“ auch die Spannen lesen.** Runde 197: `compare170.py` nannte die Füße auf dev1 „im Rauschen“ (40
+  bis 47 gegen 33 bis 41) und erst auf dev2 schlechter. Verschieben sich beide Enden einer Spanne in dieselbe Richtung,
+  ist das ein Befund, auch wenn die Spannen sich berühren; die zweite Gruppe misst der Prototyp, bevor die Regel steht.
+- **Kleine offene Punkte zuerst neu messen.** Runde 197: Von vier Punkten trug einer. Die späten Kehrtwenden waren durch
+  die Runden danach bis auf 2 von 11 264 Wechseln weg, die Warte-Uhr änderte 60 von 1 632 Läufen ohne Gewinn. Ein Lauf
+  ohne Anstoß je Schalter zeigt das in zehn Minuten, bevor eine Regel entsteht.
+- **Warum ein Fuß springt, zeigt die Zuordnung von Abhebern zu ihren Gründen.** Runde 197: Die Zeile der Bibliothek je
+  Abheber (Grund, Standzeit des anderen, Rollen) lässt sich den steigenden Flanken der Schwung-Spalten der Reihe nach
+  zuordnen. Über 113 Abheber war zu sehen: Über 30 mm springen die, die kaum gerollt abheben, nachdem der andere eben
+  erst gelandet ist.
 - **Größe der Figur.** Winkelbeschleunigungen wachsen bei kleineren Figuren mit 1 durch `nbFigureScale`, Längen
   und Geschwindigkeiten mit ihr.
 

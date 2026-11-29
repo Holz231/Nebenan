@@ -6633,6 +6633,69 @@ static int SteerFeetApartTest( void )
 	return 0;
 }
 
+// The hardest jump of a shin in an update, in meters, as the second difference of its place, in the 1.5 s after a
+// steered figure that faces where it moves, with the steering of the library, is steered back at a speed out of
+// standing
+static int RunStartBackShin( float speed, float* jump )
+{
+	FigureScene scene;
+	CreateFigureScene( &scene, 1 );
+	nbFigureDef def = nbDefaultFigureDef();
+	def.rig = &scene.rig;
+	def.standHeight = scene.standHeight;
+	def.steered = true;
+	nbFigureId figure = nbCreateFigure( scene.world, &def );
+	StepFigures( &scene, 60 );
+	SteerVelocity( figure, (b3Vec3){ 0.0f, 0.0f, -speed } );
+	const int bones[2] = { nb_humanoidShinLeft, nb_humanoidShinRight };
+	b3Vec3 before[2], last[2];
+	for ( int k = 0; k < 2; ++k )
+	{
+		last[k] = b3ToVec3( b3Body_GetPosition( nbFigure_GetBody( figure, bones[k] ) ) );
+		before[k] = last[k];
+	}
+	*jump = 0.0f;
+	for ( int i = 0; i < 90; ++i )
+	{
+		StepFigures( &scene, 1 );
+		for ( int k = 0; k < 2; ++k )
+		{
+			b3Vec3 now = b3ToVec3( b3Body_GetPosition( nbFigure_GetBody( figure, bones[k] ) ) );
+			if ( i > 1 )
+			{
+				*jump = b3MaxFloat( *jump, b3Length( b3Add( b3Sub( now, last[k] ), b3Sub( before[k], last[k] ) ) ) );
+			}
+			before[k] = last[k];
+			last[k] = now;
+		}
+	}
+	ENSURE( nbFigure_GetInfo( figure ).state == nb_figureAnimated );
+	DestroyFigureScene( &scene );
+	return 0;
+}
+
+// A steered figure facing where it moves stands and is steered back, at eight speeds from 1.0 to 1.7 m/s: it turns
+// about out of standing, and the foot that turned with the body as far as it may steps round, see NB_FOOT_STEP_STOOD in
+// figure.c. It lifts from under the hip, flat or barely rolled over its toes, and since round 197 it lifts gently, see
+// NB_SWING_SOFT_FROM: a shin jumps 25.1 mm in an update in the mean of the eight starts and 26.8 mm at most, until then
+// 28.7 and 30.3 mm. tools/measure/gait155.py measures the same in its scene startTurn180.
+static int SteerStartBackTest( void )
+{
+	float sum = 0.0f, most = 0.0f;
+	for ( int k = 0; k < 8; ++k )
+	{
+		float jump;
+		ENSURE( RunStartBackShin( 1.0f + 0.1f * k, &jump ) == 0 );
+		sum += jump;
+		most = b3MaxFloat( most, jump );
+	}
+	printf( "  starting to the back out of standing a shin jumps %.1f mm in the mean of eight speeds, %.1f mm at most\n",
+			1000.0f * sum / 8.0f, 1000.0f * most );
+	ENSURE( sum / 8.0f <= 0.0265f );
+	ENSURE( most <= 0.0285f );
+	return 0;
+}
+
 // A steered figure starts gently from standing, see nbFigureSteering::startAcceleration: the first pass with the start
 // these tests keep, as fast as it accelerates, see AddSteeredFigure, the second with the steering of the library, set
 // on the living figure with nbFigure_SetSteering. Steered to a walk at 1.4 m/s, after 0.15 s it goes 0.6 m/s with the
@@ -9594,6 +9657,7 @@ int FigureTest( void )
 	RUN_TEST( SteerMeetTest );
 	RUN_TEST( SteerLegsApartTest );
 	RUN_TEST( SteerFeetApartTest );
+	RUN_TEST( SteerStartBackTest );
 	RUN_TEST( SteerStartTest );
 	RUN_TEST( SteerHaltTest );
 	RUN_TEST( SteerLeadLiftTest );

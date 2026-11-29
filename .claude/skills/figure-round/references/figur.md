@@ -162,6 +162,12 @@ was schon verworfen wurde.
   auseinander; in der Kehrtwende (`turnAbout`) kommt seit Runde 195 `NB_GAIT_SIDE_GAP_TURN` mal der Sinus der Drehung
   zwischen den Füßen dazu, im Schwung mit `NB_GAIT_SIDE_GAP_RATE` begrenzt (`sideGapWide`, `sideGapSet`).
   `tools/measure/feet195.py` zählt Füße und Schienbeine ineinander auf allen Kursen, nach Art getrennt.
+- **Sanftes Abheben.** `swingSoft` lässt die Höhe eines Schwungs über sein erstes Viertel ohne Geschwindigkeit,
+  Beschleunigung oder Ruck beginnen (`NB_SWING_SOFT_RAMP`): für ein Bein, das gestreckt über die Zehen abhebt
+  (`NB_SWING_SOFT_FROM`), beim Bremsen im Rennen (`NB_SWING_SLOW`), und seit Runde 197 immer für einen Fuß, der im Gehen
+  umsetzt (`steps`, mit `wantsRun == false` und `sinceRun >= NB_FOOT_BALL_WALKED`). Ein Fuß, der über die Ferse abhebt,
+  braucht das schnelle Heben. Der sanfte Anfang zählt in Anteilen des Schwungs: Wird der Schwung schneller, ist er in
+  wenigen Updates vorbei, und der Fuß ruckt.
 - **Messen mit Rauschband.** Seit Runde 170 kommen Änderungen in den Werkzeugen an fester Schrittphase (`SYNC`), und
   Stände werden in vier Proben mit `NUDGE` gemessen (`check170.sh`) und mit `compare170.py` verglichen. Eine Regel setzt
   ihre Toleranzen aus den Spannen und nennt eine Bedingung verfehlt, wo die Spannen sich nicht überdecken.
