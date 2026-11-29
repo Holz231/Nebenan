@@ -1,0 +1,384 @@
+// stance202.c: a steered humanoid whose idle clip stands in another stance than the gait walks from, as the clip of a
+// fighting stance does: a foot back, the feet wider, a foot turned out, the pelvis lower, back and turned. It stands,
+// walks and stops, beside a humanoid with the idle clip of the library that is steered the same, and one line of JSON
+// says how the two differ. stance202 back:ahead:wide:out:drop:rootBack:yaw:side speed:angle:face [name]
+//   back, ahead   how far one foot stands back and the other ahead, meters
+//   wide          how much farther from the middle each foot stands, meters
+//   out           how far the foot that stands back is turned out, degrees
+//   drop          how much lower the pelvis stands, meters; more where the legs would not reach
+//   rootBack      how far the pelvis stands back, meters
+//   yaw           how far the pelvis is turned toward the foot that stands back, degrees
+//   side          0 the left foot stands back, 1 the right
+//   speed, angle  how fast it walks, m/s, and where, degrees from ahead toward its left
+//   face          1 it faces where it walks, 0 it keeps its heading
+#include "nebenan/nebenan.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define N nb_humanoidBoneCount
+#define HZ 60
+#define STAND 30
+#define WALK 240
+#define REST 180
+#define STEPS ( STAND + WALK + REST )
+
+typedef struct Scene
+{
+	b3WorldId physics;
+	nbWorldId world;
+	nbFigureId figure;
+} Scene;
+
+typedef struct Track
+{
+	b3Vec3 pelvis[STEPS], knee[2][STEPS], ankle[2][STEPS], frame[STEPS];
+	b3Vec3 corner[2][4][STEPS];
+} Track;
+
+static nbBoneDef bones[N];
+
+static b3Quat FromAxes( b3Vec3 x, b3Vec3 y )
+{
+	b3Matrix3 m = { x, y, b3Cross( x, y ) };
+	return b3NormalizeQuat( b3MakeQuatFromMatrix( &m ) );
+}
+
+// The bones of a pose in the frame of the figure
+static void Pose( const b3Quat* rotations, b3Transform root, b3Transform* out )
+{
+	out[0] = root;
+	for ( int i = 1; i < N; ++i )
+	{
+		b3Transform local = { bones[i].restTransform.p, b3NormalizeQuat( b3MulQuat( bones[i].restTransform.q, rotations[i] ) ) };
+		out[i] = b3MulTransforms( out[bones[i].parent], local );
+	}
+}
+
+// The legs of a pose reach for two ankles in the frame, the knees toward where the feet point
+static void ReachLegs( b3Quat* rotations, b3Transform root, const b3Vec3* ankles, const b3Quat* feet, const float* yaws )
+{
+	for ( int k = 0; k < 2; ++k )
+	{
+		int thigh = k == 0 ? nb_humanoidThighLeft : nb_humanoidThighRight;
+		float upper = b3Length( bones[thigh + 1].restTransform.p ), lower = b3Length( bones[thigh + 2].restTransform.p );
+		b3Vec3 hip = b3TransformPoint( root, bones[thigh].restTransform.p );
+		b3Vec3 leg = b3Sub( ankles[k], hip );
+		float distance = b3Length( leg );
+		b3Vec3 axis = b3MulSV( 1.0f / distance, leg );
+		float along = ( upper * upper - lower * lower + distance * distance ) / ( 2.0f * distance );
+		float out = sqrtf( fmaxf( upper * upper - along * along, 0.0f ) );
+		b3Vec3 side = { sinf( yaws[k] ), 0.0f, cosf( yaws[k] ) };
+		b3Vec3 bend = b3Normalize( b3MulSub( side, b3Dot( side, axis ), axis ) );
+		b3Vec3 knee = b3Add( hip, b3Add( b3MulSV( along, axis ), b3MulSV( out, bend ) ) );
+		b3Vec3 down = b3Normalize( b3Sub( knee, hip ) );
+		b3Vec3 hinge = b3Normalize( b3Cross( down, bend ) );
+		b3Quat thighQ = FromAxes( hinge, down );
+		b3Quat shinQ = FromAxes( hinge, b3Normalize( b3Sub( ankles[k], knee ) ) );
+		rotations[thigh] = b3NormalizeQuat( b3InvMulQuat( b3MulQuat( root.q, bones[thigh].restTransform.q ), thighQ ) );
+		rotations[thigh + 1] = b3NormalizeQuat( b3InvMulQuat( b3MulQuat( thighQ, bones[thigh + 1].restTransform.q ), shinQ ) );
+		rotations[thigh + 2] = b3NormalizeQuat( b3InvMulQuat( b3MulQuat( shinQ, bones[thigh + 2].restTransform.q ), feet[k] ) );
+	}
+}
+
+static Scene MakeScene( float stand, const nbClipDef* idle )
+{
+	Scene s;
+	b3WorldDef worldDef = b3DefaultWorldDef();
+	s.physics = b3CreateWorld( &worldDef );
+	b3BodyDef bodyDef = b3DefaultBodyDef();
+	bodyDef.position = b3ToPos( ( b3Vec3 ){ 0.0f, -1.0f, 0.0f } );
+	b3BodyId ground = b3CreateBody( s.physics, &bodyDef );
+	b3BoxHull box = b3MakeBoxHull( 50.0f, 1.0f, 50.0f );
+	b3ShapeDef shapeDef = b3DefaultShapeDef();
+	b3CreateHullShape( ground, &shapeDef, &box.base );
+	nbWorldDef def = nbDefaultWorldDef();
+	def.physicsWorld = s.physics;
+	s.world = nbCreateWorld( &def );
+	static nbRigDef rig;
+	rig = nbDefaultRigDef();
+	rig.bones = bones;
+	rig.boneCount = N;
+	nbFigureDef figureDef = nbDefaultFigureDef();
+	figureDef.rig = &rig;
+	figureDef.standHeight = stand;
+	figureDef.steered = true;
+	figureDef.clips[nb_clipIdle] = idle;
+	s.figure = nbCreateFigure( s.world, &figureDef );
+	return s;
+}
+
+static b3Vec3 Flat( b3WorldTransform t )
+{
+	return ( b3Vec3 ){ (float)t.p.x, (float)t.p.y, (float)t.p.z };
+}
+
+static void Run( Scene* s, float speed, float angle, bool face, Track* track )
+{
+	for ( int step = 0; step < STEPS; ++step )
+	{
+		bool goes = step >= STAND && step < STAND + WALK;
+		nbSteer steer = { { goes ? speed * sinf( angle ) : 0.0f, 0.0f, goes ? speed * cosf( angle ) : 0.0f }, 0.0f, face };
+		nbFigure_Steer( s->figure, &steer );
+		nbWorld_Step( s->world, 1.0f / HZ, 4 );
+		b3WorldTransform tf[N];
+		nbFigure_GetBoneTransforms( s->figure, tf, N );
+		track->pelvis[step] = Flat( tf[0] );
+		track->frame[step] = Flat( nbFigure_GetFrame( s->figure ) );
+		for ( int k = 0; k < 2; ++k )
+		{
+			int foot = k == 0 ? nb_humanoidFootLeft : nb_humanoidFootRight;
+			track->knee[k][step] = Flat( tf[foot - 1] );
+			track->ankle[k][step] = Flat( tf[foot] );
+			for ( int c = 0; c < 4; ++c )
+			{
+				b3Vec3 h = bones[foot].halfExtents;
+				b3Vec3 corner = { bones[foot].center.x + ( c & 1 ? h.x : -h.x ), bones[foot].center.y + ( c & 2 ? h.y : -h.y ),
+								  bones[foot].center.z - h.z };
+				track->corner[k][c][step] = b3Add( track->ankle[k][step], b3RotateVector( tf[foot].q, corner ) );
+			}
+		}
+	}
+}
+
+static float Lowest( const b3Vec3* p, int from, int to )
+{
+	float low = 1.0e9f;
+	for ( int i = from; i < to; ++i )
+	{
+		low = fminf( low, p[i].y );
+	}
+	return low;
+}
+
+// The hardest change of how a point moves from one update to the next, in meters
+static float Jolt( const b3Vec3* p, int from, int to, int* at )
+{
+	float most = 0.0f;
+	for ( int i = from + 1; i + 1 < to; ++i )
+	{
+		float jolt = b3Length( b3Add( b3Sub( p[i + 1], p[i] ), b3Sub( p[i - 1], p[i] ) ) );
+		if ( jolt > most )
+		{
+			most = jolt;
+			*at = i;
+		}
+	}
+	return most;
+}
+
+// How far the feet move over the ground while they stand on it, in meters: of the corners of a sole that lie on the
+// ground from the update before to the one after, the one that moved least, so a foot that rolls over its toes or
+// turns on its heel does not count
+static float Slide( const Track* t, int from, int to )
+{
+	float sum = 0.0f;
+	for ( int k = 0; k < 2; ++k )
+	{
+		for ( int i = from + 2; i + 1 < to; ++i )
+		{
+			float least = 1.0e9f;
+			for ( int c = 0; c < 4; ++c )
+			{
+				b3Vec3 now = t->corner[k][c][i], was = t->corner[k][c][i - 1];
+				if ( now.y < 0.004f && was.y < 0.004f && t->corner[k][c][i - 2].y < 0.004f && t->corner[k][c][i + 1].y < 0.004f )
+				{
+					least =
+						fminf( least, sqrtf( ( now.x - was.x ) * ( now.x - was.x ) + ( now.z - was.z ) * ( now.z - was.z ) ) );
+				}
+			}
+			sum += least < 1.0e9f ? least : 0.0f;
+			if ( getenv( "SLIDES" ) != NULL && getenv( "SLIDES" )[0] == '2' && least < 1.0e9f && least > 0.002f )
+			{
+				printf( "  slides %.1f mm, foot %d at %d, ankle height %.3f\n", 1000.0f * least, k, i, t->ankle[k][i].y );
+			}
+		}
+	}
+	return sum;
+}
+
+// The middle of how far ahead and how far behind a foot gets of the frame along a way
+static float Middle( const Track* t, int k, b3Vec3 way, int from, int to )
+{
+	float least = 1.0e9f, most = -1.0e9f;
+	for ( int i = from; i < to; ++i )
+	{
+		float along = b3Dot( b3Sub( t->ankle[k][i], t->frame[i] ), way );
+		least = fminf( least, along );
+		most = fmaxf( most, along );
+	}
+	return 0.5f * ( least + most );
+}
+
+int main( int argc, char** argv )
+{
+	if ( argc < 3 )
+	{
+		fprintf( stderr, "stance202 back:ahead:wide:out:drop:rootBack:yaw:side speed:angle:face [name]\n" );
+		return 1;
+	}
+	float back = 0.0f, ahead = 0.0f, wide = 0.0f, out = 0.0f, drop = 0.0f, rootBack = 0.0f, yaw = 0.0f, speed = 1.4f,
+		  angle = 0.0f;
+	int side = 0, face = 0;
+	sscanf( argv[1], "%f:%f:%f:%f:%f:%f:%f:%d", &back, &ahead, &wide, &out, &drop, &rootBack, &yaw, &side );
+	sscanf( argv[2], "%f:%f:%d", &speed, &angle, &face );
+	const float degrees = 0.01745329f;
+	float sign = side == 0 ? 1.0f : -1.0f;
+
+	// The stance: the idle pose of the library with its feet and its pelvis moved
+	float stand = nbMakeHumanoidBones( 1.8f, 74.0f, bones, N );
+	static nbKeyframe libraryKeys[NB_HUMANOID_CLIP_KEYFRAMES];
+	static b3Quat libraryRotations[NB_HUMANOID_CLIP_KEYFRAMES * N];
+	nbClipDef library;
+	nbMakeHumanoidClip( nb_clipIdle, 1.8f, libraryKeys, libraryRotations, NB_HUMANOID_CLIP_KEYFRAMES, &library );
+	b3Quat rotations[N];
+	b3Transform root, pose[N];
+	nbSampleClip( &library, 0.0f, rotations, &root, N );
+	Pose( rotations, root, pose );
+	b3Vec3 ankles[2];
+	b3Quat feet[2];
+	float yaws[2];
+	for ( int k = 0; k < 2; ++k )
+	{
+		int foot = k == 0 ? nb_humanoidFootLeft : nb_humanoidFootRight;
+		bool isBack = k == side;
+		ankles[k] = pose[foot].p;
+		ankles[k].x += k == 0 ? wide : -wide;
+		ankles[k].z += isBack ? -back : ahead;
+		yaws[k] = isBack ? sign * out * degrees : 0.0f;
+		feet[k] = b3MulQuat( b3MakeQuatFromAxisAngle( b3Vec3_axisY, yaws[k] ), pose[foot].q );
+	}
+	root.p.z -= rootBack;
+	root.p.y -= drop;
+	root.q = b3MakeQuatFromAxisAngle( b3Vec3_axisY, sign * yaw * degrees );
+	// as low as its legs reach both ankles
+	for ( int k = 0; k < 2; ++k )
+	{
+		int thigh = k == 0 ? nb_humanoidThighLeft : nb_humanoidThighRight;
+		float reach = 0.995f * ( b3Length( bones[thigh + 1].restTransform.p ) + b3Length( bones[thigh + 2].restTransform.p ) );
+		b3Vec3 hip = b3TransformPoint( root, bones[thigh].restTransform.p );
+		b3Vec3 leg = b3Sub( ankles[k], hip );
+		float across = leg.x * leg.x + leg.z * leg.z;
+		float most = sqrtf( fmaxf( reach * reach - across, 0.0f ) );
+		if ( -leg.y > most )
+		{
+			root.p.y -= -leg.y - most;
+		}
+	}
+	ReachLegs( rotations, root, ankles, feet, yaws );
+	nbKeyframe keys[2] = { { 0.0f, rotations, root }, { 2.0f, rotations, root } };
+	nbClipDef clip = { keys, 2, N, true, true };
+	b3Transform clipPose[N];
+	Pose( rotations, root, clipPose );
+
+	static Track test, reference;
+	Scene a = MakeScene( stand, &clip );
+	Scene b = MakeScene( stand, NULL );
+	Run( &a, speed, angle * degrees, face != 0, &test );
+	Run( &b, speed, angle * degrees, face != 0, &reference );
+
+	// At rest in the end, how far the knees are from where the clip has them, in meters
+	float knee = 0.0f;
+	for ( int k = 0; k < 2; ++k )
+	{
+		int shin = k == 0 ? nb_humanoidShinLeft : nb_humanoidShinRight;
+		knee = fmaxf( knee, b3Length( b3Sub( b3Sub( test.knee[k][STEPS - 1], test.frame[STEPS - 1] ), clipPose[shin].p ) ) );
+	}
+	int go = STAND, mid = STAND + WALK / 2, stop = STAND + WALK;
+	// How much lower the pelvis gets than that of the library and than the clip stands itself
+	float startDip = fminf( Lowest( reference.pelvis, go, mid ), root.p.y ) - Lowest( test.pelvis, go, mid );
+	float walkDip = Lowest( reference.pelvis, mid, stop ) - Lowest( test.pelvis, mid, stop );
+	// Walking on, how much farther ahead one foot steps than the other, against the figure of the library
+	b3Vec3 way = { sinf( angle * degrees ), 0.0f, cosf( angle * degrees ) };
+	float stride = 0.0f, strideReference = 0.0f;
+	float skew = Middle( &test, 0, way, mid, stop ) - Middle( &test, 1, way, mid, stop ) -
+				 ( Middle( &reference, 0, way, mid, stop ) - Middle( &reference, 1, way, mid, stop ) );
+	for ( int i = go; i < mid; ++i )
+	{
+		stride = fmaxf( stride, fabsf( b3Dot( b3Sub( test.ankle[0][i], test.ankle[1][i] ), way ) ) );
+		strideReference = fmaxf( strideReference, fabsf( b3Dot( b3Sub( reference.ankle[0][i], reference.ankle[1][i] ), way ) ) );
+	}
+	// At rest in the end, how far its feet stand from where the clip has them and are turned from it, and how long
+	// they took
+	float rest = 0.0f, turn = 0.0f;
+	int last = stop, lastReference = stop;
+	for ( int k = 0; k < 2; ++k )
+	{
+		int foot = k == 0 ? nb_humanoidFootLeft : nb_humanoidFootRight;
+		b3Vec3 at = b3Sub( test.ankle[k][STEPS - 1], test.frame[STEPS - 1] );
+		rest = fmaxf( rest, b3Length( b3Sub( at, clipPose[foot].p ) ) );
+		b3Vec3 toes = b3Sub( test.corner[k][2][STEPS - 1], test.corner[k][0][STEPS - 1] );
+		b3Vec3 clipToes = b3RotateVector( clipPose[foot].q, b3Vec3_axisY );
+		float off = ( atan2f( toes.x, toes.z ) - atan2f( clipToes.x, clipToes.z ) ) / degrees;
+		off -= 360.0f * roundf( off / 360.0f );
+		turn = fmaxf( turn, fabsf( off ) );
+		for ( int i = stop + 1; i < STEPS; ++i )
+		{
+			if ( b3Length( b3Sub( test.ankle[k][i], test.ankle[k][i - 1] ) ) > 0.0005f )
+			{
+				last = i > last ? i : last;
+			}
+			if ( b3Length( b3Sub( reference.ankle[k][i], reference.ankle[k][i - 1] ) ) > 0.0005f )
+			{
+				lastReference = i > lastReference ? i : lastReference;
+			}
+		}
+	}
+	int at[6] = { 0 };
+	float pelvisJolt = Jolt( test.pelvis, go, STEPS, at ), pelvisJoltReference = Jolt( reference.pelvis, go, STEPS, at + 1 );
+	float shinJolt[2] = { Jolt( test.knee[0], go, STEPS, at + 2 ), Jolt( test.knee[1], go, STEPS, at + 3 ) };
+	float shinJoltReference = fmaxf( Jolt( reference.knee[0], go, STEPS, at + 4 ), Jolt( reference.knee[1], go, STEPS, at + 5 ) );
+	printf( "{\"name\": \"%s\", \"stance\": \"%s\", \"walk\": \"%s\", \"knee\": %.2f, \"startDip\": %.1f, \"walkDip\": %.1f, "
+			"\"skew\": %.1f, "
+			"\"stride\": %.3f, \"strideRef\": %.3f, \"pelvisJolt\": %.1f, \"pelvisJoltRef\": %.1f, \"shinJolt\": %.1f, "
+			"\"shinJoltRef\": %.1f, "
+			"\"slide\": %.1f, \"slideRef\": %.1f, \"rest\": %.1f, \"turn\": %.1f, \"restTime\": %.2f, \"restTimeRef\": %.2f, "
+			"\"rootDrop\": %.1f, "
+			"\"pelvisAt\": %.2f, \"shinAt\": %.2f}\n",
+			argc > 3 ? argv[3] : "", argv[1], argv[2], 1000.0f * knee, 1000.0f * startDip, 1000.0f * walkDip, 1000.0f * skew,
+			stride, strideReference, 1000.0f * pelvisJolt, 1000.0f * pelvisJoltReference,
+			1000.0f * fmaxf( shinJolt[0], shinJolt[1] ), 1000.0f * shinJoltReference, 1000.0f * Slide( &test, 0, STEPS ),
+			1000.0f * Slide( &reference, 0, STEPS ), 1000.0f * rest, turn, (float)( last - stop ) / HZ,
+			(float)( lastReference - stop ) / HZ, 1000.0f * ( stand + 0.018f - root.p.y ), (float)( at[0] - go ) / HZ,
+			(float)( ( shinJolt[0] > shinJolt[1] ? at[2] : at[3] ) - go ) / HZ );
+	if ( getenv( "SLIDES" ) != NULL )
+	{
+		printf( "slide standing %.1f %.1f  first second %.1f %.1f  walking %.1f %.1f  stopping %.1f %.1f mm (test, reference)\n",
+				1000.0f * Slide( &test, 0, go ), 1000.0f * Slide( &reference, 0, go ), 1000.0f * Slide( &test, go, go + HZ ),
+				1000.0f * Slide( &reference, go, go + HZ ), 1000.0f * Slide( &test, go + HZ, stop ),
+				1000.0f * Slide( &reference, go + HZ, stop ), 1000.0f * Slide( &test, stop, STEPS ),
+				1000.0f * Slide( &reference, stop, STEPS ) );
+	}
+	// TRACE=from:to writes the updates from and up to those after it starts to walk: the pelvis, the knees and the ankles
+	if ( getenv( "TRACE" ) != NULL )
+	{
+		int from = 0, to = 0;
+		sscanf( getenv( "TRACE" ), "%d:%d", &from, &to );
+		for ( int i = go + from; i < go + to && i < STEPS; ++i )
+		{
+			b3Vec3 f = test.frame[i];
+			for ( int k = 0; k < 2; ++k )
+			{
+				b3Vec3 toes = b3Sub( test.corner[k][2][i], test.corner[k][0][i] );
+				printf( "%4d foot %d heading %6.1f heel %.3f %.3f %.3f | %.3f %.3f %.3f toes %.3f %.3f %.3f | %.3f %.3f %.3f\n",
+						i - go, k, atan2f( toes.x, toes.z ) / degrees, test.corner[k][0][i].x, test.corner[k][0][i].y,
+						test.corner[k][0][i].z, test.corner[k][1][i].x, test.corner[k][1][i].y, test.corner[k][1][i].z,
+						test.corner[k][2][i].x, test.corner[k][2][i].y, test.corner[k][2][i].z, test.corner[k][3][i].x,
+						test.corner[k][3][i].y, test.corner[k][3][i].z );
+			}
+			printf( "%4d pelvis %6.3f %6.3f %6.3f  knee %6.3f %6.3f %6.3f | %6.3f %6.3f %6.3f  ankle %6.3f %6.3f %6.3f | %6.3f "
+					"%6.3f %6.3f\n",
+					i - go, test.pelvis[i].x - f.x, test.pelvis[i].y, test.pelvis[i].z - f.z, test.knee[0][i].x - f.x,
+					test.knee[0][i].y, test.knee[0][i].z - f.z, test.knee[1][i].x - f.x, test.knee[1][i].y,
+					test.knee[1][i].z - f.z, test.ankle[0][i].x - f.x, test.ankle[0][i].y, test.ankle[0][i].z - f.z,
+					test.ankle[1][i].x - f.x, test.ankle[1][i].y, test.ankle[1][i].z - f.z );
+		}
+	}
+	nbDestroyWorld( a.world );
+	b3DestroyWorld( a.physics );
+	nbDestroyWorld( b.world );
+	b3DestroyWorld( b.physics );
+	return 0;
+}

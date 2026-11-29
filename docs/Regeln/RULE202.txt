@@ -1,0 +1,81 @@
+Regel für Runde 202, vor jedem Lauf mit den Ständen der unabhängigen Prüfung festgeschrieben. Gemessen wird gegen
+active-ragdoll-199 (die Runden 200 und 201 haben die Bibliothek nicht geändert).
+
+Worum es geht. Der Nutzer hat eine Stand-Animation geliefert (ein versetzter Kampfstand: ein Fuß rund 40 cm zurück und
+45 Grad ausgedreht, das Becken 4 cm tiefer, 9 cm zurück und 13 Grad gedreht) und nach dem Befund entschieden: Das
+Losgehen aus dem Stand eines solchen Clips wird in der Bibliothek behoben, und das Knie dreht mit dem Fuß.
+
+Die Ursache, Update für Update verfolgt. Eine gesteuerte Figur nimmt für jeden Schritt den Platz des Fußes aus der Pose
+des Clips, der gerade spielt, und legt den Weg des Rahmens bis zum Aufsetzen darauf (nbSteerFeet: aim = clips[k]). Der
+Stand-Clip der Bibliothek hat die Füße nebeneinander unter der Hüfte, dann stimmt das. Mit dem Clip des Nutzers zielt
+der rechte Fuß bei jedem Schritt 29 cm zu weit hinten und der linke 13 cm zu weit vorn, solange die Figur geht: Der
+erste Schritt kommt 28 cm zu kurz, der zweite überbrückt 1,06 m, das Becken sackt auf 0,82 m (mit dem Clip der
+Bibliothek 0,93 m), und die Figur hinkt weiter. Zweitens stellt die Bibliothek das Knie immer nach vorn im Rahmen
+(nbReachAnkle), auch unter einem Fuß, der 45 Grad ausgedreht steht: Der Oberschenkel steht 56 Grad um die Linie von
+Hüfte zu Knöchel anders als im Clip.
+
+Wie groß das Thema ist, Frage 1 des Skills. Neues Werkzeug stance202.c: ein Stand (ein Fuß zurück, der andere vor,
+breiter, ausgedreht, Becken tiefer, zurück, gedreht) und ein Gang (Tempo, Richtung, Blick), daneben dieselbe Steuerung
+mit dem Clip der Bibliothek. Auf 5 Ständen mal 8 Gängen (Gruppe dev, 40 Läufe), alter Stand: Beim Losgehen kommt das
+Becken im Mittel 30,4 und höchstens 146,6 mm tiefer als das der Bibliotheksfigur und als der Clip selbst steht; im
+Weitergehen 38,9 und 208,8 mm; ein Fuß tritt im Mittel 200 und höchstens 505 mm weiter vor als der andere; das Becken
+ruckt bis 566 mm in einem Update (Bibliothek 7,2), ein Schienbein bis 379 mm (33,0); die Knie stehen am Ende bis 60 mm
+neben dem Clip. Richtig wäre: wie die Figur mit dem Clip der Bibliothek, und im Stand wie der Clip.
+
+Der Eingriff, vier Teile. (1) Der Gang hat seinen eigenen Stand: Solange eine gesteuerte Figur geht, kommen der Ort und
+die Drehung des Beckens und die Beine der Pose, von der der Gang ausgeht, aus dem Stand-Clip der Bibliothek, im Stehen
+aus dem Clip, der spielt; dazwischen blendet eine kritisch gedämpfte Feder über 0,15 s. Sie geht auf den Stand des Clips
+zurück, sobald die Figur aus dem Gehen anhält (halts) oder nicht mehr gesteuert wird und langsamer als 0,1 m/s ist: Die
+letzten Schritte des Gangs treten dann in den Stand des Clips. (2) Der Rumpf bleibt im Rahmen gedreht, wie der Clip ihn
+hat: Was das Becken an Drehung abgibt, nimmt der erste Knochen der Wirbelsäule. (3) Ein Fuß dreht von der Richtung des
+Clips zur Richtung des Gangstands nur, während er schwingt, und der Gang endet erst, wenn beide Füße so gedreht stehen,
+wie der Clip sie hat. (4) Das Knie zeigt dahin, wohin die Pose es stellt (der Teil von Hüfte zu Knie quer zur Linie von
+Hüfte zu Knöchel), mit einem Anteil nach vorn, wo das Bein fast gestreckt ist (unter 1 cm). Spielt der Stand-Clip der
+Bibliothek, bleibt alles, wie es ist, bis aufs Bit.
+
+Varianten, Frage 2, auf der Gruppe dev, jeweils Mittel und Höchstwert:
+ Alt: Becken beim Losgehen 30,4 und 146,6 mm; Hinken 200 und 505 mm; Schienbein-Ruck 50,5 und 379 mm.
+ (1) ohne die Drehung des Beckens: Im Gehen liegt das Becken in den Tälern 3 cm tiefer als mit dem Clip der Bibliothek
+ (0,897 statt 0,930 m), weil die gedrehte Hüfte die Beine verschieden weit greifen lässt.
+ (1) mit der Drehung, über 0,15 s: Becken 1,1 und 22,9 mm; Hinken 1,7 und 12,4 mm; Schienbein 36,5 und 68,5 mm.
+ Über 0,30 s: Becken 2,0 und 48,1 mm; Schienbein 36,6 und 66,1 mm.
+ Dazu das Knie auch beim Absenken auf die Ganghöhe aus der Pose: Schienbein 27,5 und 50,3 mm. Vorher sprang das Knie
+ beim Anhalten in einem Update 7 cm zur Seite, als das Becken unter die Standhöhe kam.
+ Der Stand kommt zurück, sobald nicht mehr gesteuert wird und der Gang nicht mehr rennt: Nach dem Anhalten aus 3,5 m/s
+ wird ein Fuß 12 cm mitgeschleift. Verworfen.
+ Erst unter 0,1 m/s: Der stehende Fuß dreht 35 Grad um den Knöchel, die Zehen wischen 13 cm über den Boden (155 mm in
+ dem Lauf).
+ Dazu (3), der Prototyp: 26 mm in dem Lauf; die Füße stehen am Ende in allen 40 Läufen gedreht wie im Clip.
+ Vor dem Zurückkommen im Rennen (nur halts): Die Figur stellt sich nach dem Rennen neutral hin und schiebt dann einen
+ Fuß 30 cm über den Boden in den Stand. Verworfen.
+
+Nimmt der Prototyp das Ziel, Frage 3. Auf der Gruppe dev: Becken beim Losgehen 1,1 und 24,7 mm, im Weitergehen höchstens
+0,8 mm; Hinken höchstens 12,4 mm; Becken-Ruck höchstens 13,3 mm, Schienbein 29,3 und 50,9 mm (Bibliothek 33,0); Füße am
+Ende 0,0 Grad vom Clip gedreht, Knie höchstens 0,6 mm daneben, wo der Fuß auf 5 mm an seinem Platz steht. Mit dem Clip
+der Bibliothek sind legs167, gait155 und steer162 auf dev1 ohne Anstoß bitgleich zum alten Stand, die Prüfsummen des
+gesteuerten Gangs und der Gang-Clips ebenso; 215 von 216 Tests bestehen. FigureFollowDeterminismTest meldet eine andere
+Prüfsumme (dieselbe mit 1 und 4 Threads): Sein Schlag ist ein gespielter Clip, dessen Knie jetzt aus der Pose kommt und
+im letzten Bit anders steht. Die Prüfsumme wird mit dem Bau neu festgeschrieben.
+
+Was offen bleibt, vor dem Lauf gesagt. Rückwärts aus dem Stand sinkt das Becken bis 24,7 mm. Ein Fuß, der bis 4,5 cm
+neben seinem Platz landet, bleibt wie bisher dort stehen (NB_HALT_NEAR), das Knie steht dann bis 29 mm neben dem Clip.
+Tritt ein Fuß im Stehen zurück an seinen Platz, tauchen seine Zehen bis 2 cm unter den Boden. Das Rutschmaß des
+Werkzeugs zählt auch Zehen, die in der Luft knapp über dem Boden schwingen; es steht deshalb nicht in der Regel.
+
+Die Regel, eval202.py alt neu Gruppe, auf der Gruppe fresh202 (5 Stände mal 8 Gänge, keiner davon ist gelaufen):
+ S1 Beim Losgehen kommt das Becken höchstens 35 mm und im Mittel höchstens 5 mm tiefer als das der Bibliotheksfigur und
+ als der Clip steht, und im Mittel höchstens ein Viertel so tief wie im alten Stand.
+ S2 Im Weitergehen höchstens 5 mm.
+ S3 Ein Fuß tritt höchstens 25 mm weiter vor als der andere.
+ S4 Das Becken ruckt höchstens 20 mm in einem Update, ein Schienbein höchstens 65 mm und im Mittel höchstens 35 mm.
+ S5 Am Ende stehen die Füße höchstens 5 Grad vom Clip gedreht und höchstens 46 mm von ihrem Platz, und wo sie auf 5 mm
+ an ihrem Platz stehen, die Knie höchstens 5 mm neben dem Clip.
+ S6 Die Füße stehen höchstens 0,5 s später still als die der Bibliotheksfigur im längsten Lauf.
+ S7 Keines der Mittel von S1 bis S4 liegt über dem alten Stand.
+Dazu, ohne Lauf mit neuen Ständen: Mit dem Clip der Bibliothek schreibt der saubere Bau dieselben Tabellen wie der alte
+Stand (legs167, gait155, steer162, dev1 ohne Anstoß, bitgleich), und alle Tests bestehen mit den alten Prüfsummen außer
+der einen genannten. Weil sich mit dem Clip der Bibliothek kein Bit ändert, entfällt der Vergleich an vier Anstößen.
+
+Verfehlt der saubere Bau eine Bedingung, wird er nicht gebaut, außer der Nutzer entscheidet es; die Regel wird nicht
+nachträglich geändert, eine Messung, die nicht passt, nicht wiederholt.
+
