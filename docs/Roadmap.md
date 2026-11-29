@@ -14525,7 +14525,9 @@ zurück und 13 Grad gedreht, die Arme leicht gebeugt. Der Umrechner dreht jeden 
 Bindepose dreht; Arme und Beine zeigen wie die der Datei, und weil Ellbogen und Knie der Figur nur um eine Achse beugen,
 drehen Ober- und Unterarm, Ober- und Unterschenkel um sich selbst, bis diese Achse quer zur Ebene liegt, in der sie
 beugen. Ohne das stand das rechte Knie 42 Grad neben seiner Achse. Das Becken steht so hoch, dass die Sohlen im Mittel
-am Boden stehen, auf 0,7 mm. Die Datei selbst und die Tabelle daraus liegen nicht im Repo: Das entscheidet der Nutzer.
+am Boden stehen, auf 0,7 mm. Die Tabelle daraus liegt mit der Freigabe des Nutzers als `demo/fight_idle.h` im Repo,
+Quelle und Lizenz (Quaternius über ActionForge, CC0 1.0) stehen in ihrem Kopf und in `tools/mannequin/LICENSE.txt`; die
+Datei selbst liegt nicht im Repo.
 
 Wie groß das Thema war. Neues Werkzeug `stance202.c`: ein Stand (ein Fuß zurück, der andere vor, breiter, ausgedreht,
 das Becken tiefer, zurück, gedreht) und ein Gang, daneben dieselbe Steuerung mit dem Stand-Clip der Bibliothek. Auf 5
@@ -14608,8 +14610,8 @@ Offen aus dieser Runde: Rückwärts aus einem versetzten Stand sinkt das Becken 
 Schienbein bis 69 mm. Bei 2,4 m/s, zwischen Gehen und Rennen, tritt ein Fuß bis 36 mm weiter vor als der andere. Tritt
 ein Fuß im Stehen zurück an seinen Platz, tauchen seine Zehen bis 2 cm unter den Boden. Ein Fuß, der bis 4,5 cm neben
 seinem Platz landet, bleibt wie bisher dort stehen. Das Rutschmaß von `stance202.c` zählt auch Zehen, die knapp über dem
-Boden schwingen, und taugt nur zum Vergleich. Die Demo bietet die Animation noch nicht an: Dafür muss die Tabelle ins
-Repo.
+Boden schwingen, und taugt nur zum Vergleich. Die Demo zeigt die Animation an der Spielfigur: der Haken „Kampfstand“,
+auf der Kommandozeile `--fight-stance`; die Bibliothek bekommt dabei nur `nbFigureDef::clips`.
 
 Die Reihenfolge der Themen hat der Nutzer in dieser Runde neu festgelegt: erst das Gehen, dann die Balance, dann das
 Rennen, danach Kante, Trümmer und Treppe. Offen im Gehen bleiben: die gestreckten Beine (das Knie nach dem Aufsetzen

@@ -11,6 +11,7 @@ soles stand on the ground on average. Run with python3 -I, needs numpy."""
 import json
 import os
 import sys
+import textwrap
 
 import numpy as np
 
@@ -260,11 +261,14 @@ def retarget(scene, bones):
     return frames, scale, (min(lows) - np.mean(lows), max(lows) - np.mean(lows))
 
 
-def write(frames, name, path, source):
+def write(frames, name, path, source, terms):
     count = len(frames[0]['rotations'])
     out = ['// %s: %d keyframes of %d bones at %d per second, made by tools/mannequin/make_clip.py from %s' % (
-        name, len(frames), count, FPS, source),
-        '#define %s_KEYFRAMES %d' % (name.upper(), len(frames)),
+        name, len(frames), count, FPS, source)]
+    # what the file says about where it comes from and its license
+    plain = [term.replace('\u2014', '-').replace('\u00b7', '|').encode('ascii', 'replace').decode() for term in terms]
+    out += ['// ' + line for term in plain for line in textwrap.wrap(term, 117)]
+    out += ['#define %s_KEYFRAMES %d' % (name.upper(), len(frames)),
         'static const b3Quat %sRotations[%d][%d] = {' % (name, len(frames), count)]
     for f in frames:
         out.append('\t{')
@@ -286,7 +290,10 @@ def main():
     scene = Scene(sys.argv[1])
     bones = json.load(open(os.path.join(HERE, 'bones.json')))['bones']
     frames, scale, soles = retarget(scene, bones)
-    write(frames, sys.argv[2], sys.argv[3], os.path.basename(sys.argv[1]))
+    asset = scene.js.get('asset', {})
+    terms = [str(asset[key]) for key in ('copyright',) if key in asset]
+    terms += ['License: %s' % asset['extras']['license'] for _ in (0,) if 'license' in asset.get('extras', {})]
+    write(frames, sys.argv[2], sys.argv[3], os.path.basename(sys.argv[1]), terms)
     print('%d keyframes, %.3f s, legs of the library %.3f of those of the file, soles %.1f to %.1f mm about the ground' % (
         len(frames), scene.duration, scale, 1000.0 * soles[0], 1000.0 * soles[1]))
 

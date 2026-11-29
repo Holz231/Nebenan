@@ -15,6 +15,8 @@
 #include "box3d/box3d.h"
 #include "nebenan/nebenan.h"
 
+#include "fight_idle.h"
+
 #include <algorithm>
 #include <float.h>
 #include <initializer_list>
@@ -555,6 +557,8 @@ struct App
 	// the gait of the library recorded at the speeds of the keys, see nbMakeHumanoidGaitClip, as they are and with the
 	// upper arms held forward, so a program sees the figure follow its clips. Recorded once, when first asked for.
 	bool playerGaitClips = false;
+	// The figure of the player stands in the stance of a fighter, the clip of fight_idle.h as its idle clip
+	bool playerFightStance = false;
 	bool playerClipArms = false;
 
 	// Whether the figure of the player faces where the camera looks instead of where it goes, as with Ctrl held, see
@@ -2494,6 +2498,13 @@ static void BuildPlayerScene( App& app )
 		}
 	}
 
+	// With "Kampfstand" its idle clip is an animation of a game, made by tools/mannequin/make_clip.py: the library walks
+	// it from the stance of its own gait and steps back into the stance of the clip as it stops
+	static const nbClipDef fightIdle = { fightIdleKeyframes, FIGHTIDLE_KEYFRAMES, nb_humanoidBoneCount, true, true };
+	if ( app.playerFightStance )
+	{
+		def.clips[nb_clipIdle] = &fightIdle;
+	}
 	def.position = b3ToPos( { 0.0f, 0.0f, 5.0f } );
 	def.heading = B3_PI;
 	def.steered = true;
@@ -3721,6 +3732,18 @@ static void DrawUi( App& app )
 				ImGui::SetTooltip( "Dieselben Clips mit den Oberarmen in jedem Schlüsselbild 60° nach vorn gedreht: Die\n"
 								   "Figur folgt ihren Clips, die Beine und Füße bleiben, wie die Bibliothek sie setzt." );
 			}
+			if ( ImGui::Checkbox( "Kampfstand", &app.playerFightStance ) )
+			{
+				app.rebuildFigures = true;
+			}
+			if ( ImGui::IsItemHovered() )
+			{
+				ImGui::SetTooltip( "Die Spielfigur steht in einer eigenen Stand-Animation, einem Kampfstand mit einem Fuß\n"
+								   "zurück (Quaternius, CC0, umgerechnet mit tools/mannequin/make_clip.py). Sie geht daraus\n"
+								   "los wie aus dem Stand der Bibliothek, behält den Oberkörper der Animation und tritt beim\n"
+								   "Anhalten wieder in den Stand. Mit \"Gang nach Clips\" gilt der Gang der Clips." );
+			}
+			ImGui::SameLine();
 			ImGui::Checkbox( "Blick zur Kamera", &app.playerFacesCamera );
 			if ( ImGui::IsItemHovered() )
 			{
@@ -5961,6 +5984,11 @@ int main( int argc, char** argv )
 			// them, as the menu does with "Gang nach Clips" and "Arme im Clip vorn"
 			app.playerGaitClips = true;
 			app.playerClipArms = strcmp( argv[i], "--clip-arms" ) == 0;
+		}
+		else if ( strcmp( argv[i], "--fight-stance" ) == 0 )
+		{
+			// The figure of the player stands in the stance of a fighter, as the menu does with "Kampfstand"
+			app.playerFightStance = true;
 		}
 		else if ( strcmp( argv[i], "--scene" ) == 0 && i + 1 < argc )
 		{

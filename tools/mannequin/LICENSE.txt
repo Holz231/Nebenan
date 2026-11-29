@@ -8,3 +8,12 @@ CC0 1.0 Universal: https://creativecommons.org/publicdomain/zero/1.0/legalcode
 
 src/humanoid_skin.c is made from this file by make_skin.py: the same shapes, fitted to the joints of the humanoid
 of Nebenan and bound to its bones.
+
+idle_loop.glb (not stored here), an animation of the same rig
+
+Animation by Quaternius, https://quaternius.com, exported by ActionForge, https://actionforge.app.
+The file states its own terms in its asset block: dedicated to the public domain under CC0 1.0, no attribution
+required, license "CC0-1.0".
+
+demo/fight_idle.h is made from this file by make_clip.py: the same movement on the 19 bones of the humanoid of
+Nebenan, 76 keyframes at 30 per second.

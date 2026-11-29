@@ -341,11 +341,13 @@ Bildzeit.
   kann. **W A S D** gehen relativ zum Blick, mit **Shift** rennt sie, **Q / E** und die Maus mit der rechten Taste
   drehen die Kamera, die ihr von hinten folgt. Mit gehaltener **Strg**-Taste oder dem Haken **Blick zur Kamera** schaut
   sie, wohin die Kamera schaut, und geht seitwärts, schräg und rückwärts, wohin die Tasten sie schicken. Die Tasten
-  geben nur die Geschwindigkeit, die sie will, gehen, rennen,
-  steigen und fallen tut sie in der Bibliothek, siehe Gesteuerte Figur. Gewehr, Granate und Kanone treffen sie wie jede
-  Figur. **Gang nach Clips** lässt sie nach Clips ihres Gangs gehen und rennen, dem Gang der Bibliothek, aufgezeichnet
-  mit `nbMakeHumanoidGaitClip`, **Arme im Clip vorn** dreht in diesen Clips die Oberarme 60° nach vorn, so sieht man
-  sie den Clips folgen, siehe Gehen und Rennen nach Clips
+  geben nur die Geschwindigkeit, die sie will, gehen, rennen, steigen und fallen tut sie in der Bibliothek, siehe
+  Gesteuerte Figur. Gewehr, Granate und Kanone treffen sie wie jede Figur. **Gang nach Clips** lässt sie nach Clips
+  ihres Gangs gehen und rennen, dem Gang der Bibliothek, aufgezeichnet mit `nbMakeHumanoidGaitClip`, **Arme im Clip
+  vorn** dreht in diesen Clips die Oberarme 60° nach vorn, so sieht man sie den Clips folgen, siehe Gehen und Rennen
+  nach Clips. **Kampfstand** gibt ihr eine eigene Stand-Animation, einen Kampfstand mit einem Fuß zurück
+  (`demo/fight_idle.h`, aus einer Animation von Quaternius, CC0): Sie geht daraus los wie aus dem Stand der Bibliothek
+  und tritt beim Anhalten wieder hinein
 
 **Aufrufoptionen**: `--scene 0..7` startet eine Szene, `--fragment-scale 3` setzt die Bruchstückgröße, `--vsync`
 schaltet VSync ein, `--msaa 4` schaltet Kantenglättung ein (Standard aus), `--highdpi` rendert auf hochauflösenden
@@ -361,9 +363,10 @@ Parcours gehen, die Treppe hinauf, über die Plattform rennen und von ihrer Kant
 der Seite gesehen, `--human` zeichnet die Figuren als Menschen, `--look 180 2.5` zeigt die Spielfigur stehend ohne Menü,
 mit `--look-down 40` dazu aus 40 Grad von oben, aus einem Winkel um sie und einer Entfernung in Metern, 0 von hinten und
 180 von vorn, für Bilder, `--faces-camera` setzt den Haken „Blick zur Kamera“, mit `--walk-side` geht sie den Parcours
-dann seitwärts, `--gait-clips` und `--clip-arms` schalten „Gang nach Clips“ und „Arme im Clip vorn“ ein, `--frames N`
-beendet nach N Bildern und meldet Bildzeiten, CPU-Zeiten, Uploads und Dreiecke pro Bild und einen Hash der Lagen aller
-Bruchstücke und der Knochen der Figuren, `--screenshot datei.ppm` speichert das letzte Bild (nur OpenGL).
+dann seitwärts, `--gait-clips` und `--clip-arms` schalten „Gang nach Clips“ und „Arme im Clip vorn“ ein,
+`--fight-stance` den „Kampfstand“, `--frames N` beendet nach N Bildern und meldet Bildzeiten, CPU-Zeiten, Uploads und
+Dreiecke pro Bild und einen Hash der Lagen aller Bruchstücke und der Knochen der Figuren, `--screenshot datei.ppm`
+speichert das letzte Bild (nur OpenGL).
 
 Hinkt die Physik hinterher, lässt `nbWorld_Advance` die Zeit langsamer laufen, statt Schritte nachzuholen: Mehr als
 1/60 s Physik im selben Bild kommt nur, solange der letzte Schritt weniger als 4 ms pro 1/60 s kostete, bei 60 Hz
@@ -2125,50 +2128,50 @@ Kreis landet ein Fuß vorgedreht und schwingt um den anderen aus“ in [Optimier
 Bibliothek, etwa aus einem Kampfstand mit einem Fuß zurück: Im Gehen kommen Becken und Beine aus dem Stand der
 Bibliothek, der Oberkörper bleibt in der Haltung des Clips, beim Anhalten tritt sie wieder in den Stand des Clips, und
 das Knie zeigt, wohin der Clip es stellt. Vorher zielte jeder Schritt vom Fußplatz des Clips aus: Sie sackte beim
-Losgehen bis 15 cm ab und hinkte. Siehe „Der Gang geht von seinem eigenen Stand aus“ in
-[Optimierungen.md](docs/Optimierungen.md). Am Hang und auf Treppen misst die Figur die Steigung ihres Wegs: Bergauf
-landet ein Fuß weiter vorn, bergab näher unter dem Körper, so reicht das vordere Bein so weit hinauf wie das hintere
-hinunter, und die Schritte werden kürzer, auf 20° um ein Fünftel. Die Feder unter der Kapsel folgt der Ebene, die der
-Fühler findet, statt am Hang hinterherzuhängen, und vor dem Aufsetzen geht die Hüfte so tief, wie das Bein den
-wirklichen Landepunkt braucht. Auf einer Rampe von 20° wippt die Hüfte so um 2 cm, und in einem Update bewegt sie sich
-gegen die Kapsel um höchstens 2 cm. Auf einer Treppe setzt die Figur ihre Füße Stufe für Stufe: Vor jedem Schwung sucht
-sie am Ziel mit Strahlen nach einer Kante, misst die Stufe aus und stellt die ganze Sohle darauf, und jeder Schritt
-nimmt gleich viele Stufen, so viele, wie ein Schritt auf einer Rampe gleicher Steigung lang wäre. Die Strahlen beginnen
-so viel höher, wie sie tiefer suchen dürfen, so findet ein Fuß die erste Stufe hinauf auch, solange die Kapsel noch eben
-läuft, und ein Fuß geht bis zwei Stufen weiter zu der, die der Schritt will: Wo immer die Figur rennend an einer Treppe
-ankommt, steht jeder Fuß mit der ganzen Sohle auf seiner Stufe, auf `active-ragdoll-93` bei sechs von 16 Starts hinauf
-nicht, und hinunter mit 4,5 m/s nimmt jeder Schritt drei Stufen. Damit der Fuß dort landet, geht jeder schwingende Fuß
-bis 40 % schneller oder langsamer, der Takt des Gangs mit dem, der zuerst landet, und die Hüfte folgt dem Boden zwischen
-den Fußpunkten statt der Kapsel, die Stufe für Stufe steigt, und nicht viel schneller, als dieser Boden steigt oder
-fällt: Gehend die Treppe hinauf wippt sie gegen die Linie der Treppe um höchstens 1 cm, hinunter um 3,0 bis 6,2 cm,
-rennend hinauf und hinunter bei 20 Starts über eine ganze Stufe um höchstens 7,2 und 8,3 cm, auf `active-ragdoll-94` bei
-acht Starts hinunter bis 18,1 cm. Ein Fuß behält seine Stufe, solange er sie so noch erreicht: Rennend hinunter wippt
-das Becken bei 96 Starts über 0,95 m mit 3,0 und 4,5 m/s um höchstens 5,5 und 6,6 cm, auf `active-ragdoll-101` bis 8,9
-und 20,2 cm. Landet ein Fuß neben keiner Kante oder mit der ganzen Sohle auf einem Podest, prüft ein Strahl vor seiner
-Sohle, ob der Boden dort ihre Ebene verlässt, und nur dann sieht die Figur nach, ob dort eine Treppe beginnt: Über 300
-Starts bis 3 m weiter hinten wippt das Becken rennend hinauf und hinunter um höchstens 7,5 cm, auf `active-ragdoll-103`
-an 10 Starts um mehr als 10 cm, bis 17 cm, und hinauf steht kein Fuß über einer Kante, vorher an 8. Spät im Schwung hält
-ein Fuß seine Stufe, so landet er nicht zwischen zwei Stufen, wenn sich die Stufe, die der Schritt will, spät ändert.
-Abseits von Treppen landet ein Fuß möglichst höchstens 25 cm höher oder tiefer als der andere: Liegt der Boden an seinem
-Ziel außerhalb, nimmt er die nächste Stelle in diesem Band in Schritten von 8 cm entlang seiner Zehen oder zur Seite,
-nie eine höher als eine Stufe über dem Weg der Kapsel. Auf Spitzen von Brocken, kürzer als die Sohle, stellt er sich
-nicht, und findet er am Ziel keinen Boden, zielt er auf den Weg der Kapsel statt in die Luft. Als Treppe zählt nur, wo
-die nächste Stufe passt, und findet der Fühler unter der Kapsel nur Seiten, die zu steil zum Stehen sind, hält sie sich
-am stehenden Fuß. Findet er gar nichts, hält sie ein stehender Fuß, der mehr als einen halben Schritt unter ihr steht:
-Fährt die Kapsel die Flanke eines Brockens hinauf, auf dem kein Fuß steht, fällt sie hinter dem Grat nicht mehr, auf
-`active-ragdoll-104` bis 33 cm, und an einer Kante, wo der Fuß oben noch auf ihrer Höhe steht, fällt sie wie vorher.
-Verliert die Kapsel den Boden, endet der Gang sofort, und die Wurzel geht von ihrer Höhe weiter: Von einer Kante 45 cm
-hinunter rennend springt das Becken so 4,3 statt 17,7 cm. Über die Trümmer einer gesprengten Ziegelwand gehend und
-rennend ist die Kapsel in 0,7 % der Updates ohne Boden, auf `active-ragdoll-104` in 1,6 %, und die Figur hat in 1,7 %
-eine schlechte Pose, ein Standknie über 100°, einen Oberschenkel über 90° oder ein Bein über 75° vom Lot oder beide Knie
-über 80°, auf `active-ragdoll-96` in 9,8 %, und hält den Schutt nie für eine Treppe, vorher in einem Drittel der
-Updates. Alle Abfragen einer Figur lassen ihre eigenen Knochen weg, bevor Box3D sie rechnet,
-`b3QueryFilter::excludeGroup`, siehe [`extern/README.md`](extern/README.md): Eine gesteuerte Figur kostet im Update der
-Figuren auf der VM 8 bis 10 µs, je nachdem, wie schnell die VM gerade rechnet, eine stehende 1,2 bis 1,5 µs. Treffer
-wirken wie auf jede stehende Figur, mit den Geschwindigkeiten, die ihre Knochen gerade haben: Nach einem Stoß von hinten
-mit 120 N s auf eine Figur, die mit 4,5 m/s rennt, fliegt ihr Becken mit 5,3 m/s nach vorn, und wenn sie aufgestanden
-ist, geht sie weiter, wohin das Spiel will. Ein leichter Stoß gibt der Kapsel Geschwindigkeit, statt die Figur schwanken
-zu lassen. Mit 1, 2 und 4 Threads bewegt sie sich bitgleich, Figuren ohne `steered` rechnen wie vorher.
+Losgehen bis 15 cm ab und hinkte. Die Demo zeigt es an der Spielfigur mit dem Haken „Kampfstand“. Siehe „Der Gang geht
+von seinem eigenen Stand aus“ in [Optimierungen.md](docs/Optimierungen.md). Am Hang und auf Treppen misst die Figur die
+Steigung ihres Wegs: Bergauf landet ein Fuß weiter vorn, bergab näher unter dem Körper, so reicht das vordere Bein so
+weit hinauf wie das hintere hinunter, und die Schritte werden kürzer, auf 20° um ein Fünftel. Die Feder unter der Kapsel
+folgt der Ebene, die der Fühler findet, statt am Hang hinterherzuhängen, und vor dem Aufsetzen geht die Hüfte so tief,
+wie das Bein den wirklichen Landepunkt braucht. Auf einer Rampe von 20° wippt die Hüfte so um 2 cm, und in einem Update
+bewegt sie sich gegen die Kapsel um höchstens 2 cm. Auf einer Treppe setzt die Figur ihre Füße Stufe für Stufe: Vor
+jedem Schwung sucht sie am Ziel mit Strahlen nach einer Kante, misst die Stufe aus und stellt die ganze Sohle darauf,
+und jeder Schritt nimmt gleich viele Stufen, so viele, wie ein Schritt auf einer Rampe gleicher Steigung lang wäre. Die
+Strahlen beginnen so viel höher, wie sie tiefer suchen dürfen, so findet ein Fuß die erste Stufe hinauf auch, solange
+die Kapsel noch eben läuft, und ein Fuß geht bis zwei Stufen weiter zu der, die der Schritt will: Wo immer die Figur
+rennend an einer Treppe ankommt, steht jeder Fuß mit der ganzen Sohle auf seiner Stufe, auf `active-ragdoll-93` bei
+sechs von 16 Starts hinauf nicht, und hinunter mit 4,5 m/s nimmt jeder Schritt drei Stufen. Damit der Fuß dort landet,
+geht jeder schwingende Fuß bis 40 % schneller oder langsamer, der Takt des Gangs mit dem, der zuerst landet, und die
+Hüfte folgt dem Boden zwischen den Fußpunkten statt der Kapsel, die Stufe für Stufe steigt, und nicht viel schneller,
+als dieser Boden steigt oder fällt: Gehend die Treppe hinauf wippt sie gegen die Linie der Treppe um höchstens 1 cm,
+hinunter um 3,0 bis 6,2 cm, rennend hinauf und hinunter bei 20 Starts über eine ganze Stufe um höchstens 7,2 und 8,3 cm,
+auf `active-ragdoll-94` bei acht Starts hinunter bis 18,1 cm. Ein Fuß behält seine Stufe, solange er sie so noch
+erreicht: Rennend hinunter wippt das Becken bei 96 Starts über 0,95 m mit 3,0 und 4,5 m/s um höchstens 5,5 und 6,6 cm,
+auf `active-ragdoll-101` bis 8,9 und 20,2 cm. Landet ein Fuß neben keiner Kante oder mit der ganzen Sohle auf einem
+Podest, prüft ein Strahl vor seiner Sohle, ob der Boden dort ihre Ebene verlässt, und nur dann sieht die Figur nach, ob
+dort eine Treppe beginnt: Über 300 Starts bis 3 m weiter hinten wippt das Becken rennend hinauf und hinunter um
+höchstens 7,5 cm, auf `active-ragdoll-103` an 10 Starts um mehr als 10 cm, bis 17 cm, und hinauf steht kein Fuß über
+einer Kante, vorher an 8. Spät im Schwung hält ein Fuß seine Stufe, so landet er nicht zwischen zwei Stufen, wenn sich
+die Stufe, die der Schritt will, spät ändert. Abseits von Treppen landet ein Fuß möglichst höchstens 25 cm höher oder
+tiefer als der andere: Liegt der Boden an seinem Ziel außerhalb, nimmt er die nächste Stelle in diesem Band in Schritten
+von 8 cm entlang seiner Zehen oder zur Seite, nie eine höher als eine Stufe über dem Weg der Kapsel. Auf Spitzen von
+Brocken, kürzer als die Sohle, stellt er sich nicht, und findet er am Ziel keinen Boden, zielt er auf den Weg der Kapsel
+statt in die Luft. Als Treppe zählt nur, wo die nächste Stufe passt, und findet der Fühler unter der Kapsel nur Seiten,
+die zu steil zum Stehen sind, hält sie sich am stehenden Fuß. Findet er gar nichts, hält sie ein stehender Fuß, der mehr
+als einen halben Schritt unter ihr steht: Fährt die Kapsel die Flanke eines Brockens hinauf, auf dem kein Fuß steht,
+fällt sie hinter dem Grat nicht mehr, auf `active-ragdoll-104` bis 33 cm, und an einer Kante, wo der Fuß oben noch auf
+ihrer Höhe steht, fällt sie wie vorher. Verliert die Kapsel den Boden, endet der Gang sofort, und die Wurzel geht von
+ihrer Höhe weiter: Von einer Kante 45 cm hinunter rennend springt das Becken so 4,3 statt 17,7 cm. Über die Trümmer
+einer gesprengten Ziegelwand gehend und rennend ist die Kapsel in 0,7 % der Updates ohne Boden, auf `active-ragdoll-104`
+in 1,6 %, und die Figur hat in 1,7 % eine schlechte Pose, ein Standknie über 100°, einen Oberschenkel über 90° oder ein
+Bein über 75° vom Lot oder beide Knie über 80°, auf `active-ragdoll-96` in 9,8 %, und hält den Schutt nie für eine
+Treppe, vorher in einem Drittel der Updates. Alle Abfragen einer Figur lassen ihre eigenen Knochen weg, bevor Box3D sie
+rechnet, `b3QueryFilter::excludeGroup`, siehe [`extern/README.md`](extern/README.md): Eine gesteuerte Figur kostet im
+Update der Figuren auf der VM 8 bis 10 µs, je nachdem, wie schnell die VM gerade rechnet, eine stehende 1,2 bis 1,5 µs.
+Treffer wirken wie auf jede stehende Figur, mit den Geschwindigkeiten, die ihre Knochen gerade haben: Nach einem Stoß
+von hinten mit 120 N s auf eine Figur, die mit 4,5 m/s rennt, fliegt ihr Becken mit 5,3 m/s nach vorn, und wenn sie
+aufgestanden ist, geht sie weiter, wohin das Spiel will. Ein leichter Stoß gibt der Kapsel Geschwindigkeit, statt die
+Figur schwanken zu lassen. Mit 1, 2 und 4 Threads bewegt sie sich bitgleich, Figuren ohne `steered` rechnen wie vorher.
 
 **Gehen und Rennen nach Clips.** Seit `active-ragdoll-98` folgt eine gesteuerte Figur auf Wunsch den Clips des Spiels,
 nach 27.3 der Roadmap des Spiels: Im Gehen und Rennen bestimmen Animation und IK die Pose, bei einem Treffer übernimmt

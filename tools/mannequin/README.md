@@ -69,5 +69,7 @@ Schlüsselbeine der Datei bleiben weg.
 Geprüft in Runde 202 mit einer Stand-Animation, einem versetzten Kampfstand: Eine stehende Figur spielt den Clip auf 0,5
 Grad genau ab, die Sohlen bleiben zwischen -0,7 und 2,5 mm am Boden. Eine gesteuerte Figur geht seit dieser Runde auch
 aus einem solchen Stand los, siehe „Der Gang geht von seinem eigenen Stand aus“ in
-[Optimierungen.md](../../docs/Optimierungen.md). Eine Animation gehört nur ins Repo, wenn ihre Lizenz es erlaubt und
-ihre Quelle genannt ist, wie `LICENSE.txt` es für das Modell tut.
+[Optimierungen.md](../../docs/Optimierungen.md). Die Tabelle dieser Animation liegt als `demo/fight_idle.h` im Repo, die
+Demo gibt sie ihrer Spielfigur mit dem Haken „Kampfstand“; das Werkzeug schreibt in den Kopf der Tabelle, was die Datei
+über Herkunft und Lizenz sagt. Eine Animation gehört nur ins Repo, wenn ihre Lizenz es erlaubt und ihre Quelle genannt
+ist, siehe `LICENSE.txt`.
