@@ -6633,6 +6633,83 @@ static int SteerFeetApartTest( void )
 	return 0;
 }
 
+// How far the shins of the humanoid of 1.8 m are into each other, in meters, negative where they are apart: a shin is
+// taken as a capsule of 6 cm radius from 0.06 m to 0.38 m along its bone, as tools/measure/legs167.py has it
+static float ShinsOverlap( nbFigureId figure )
+{
+	b3Vec3 ends[2][2];
+	for ( int k = 0; k < 2; ++k )
+	{
+		b3BodyId body = nbFigure_GetBody( figure, k == 0 ? nb_humanoidShinLeft : nb_humanoidShinRight );
+		b3Vec3 at = b3ToVec3( b3Body_GetPosition( body ) );
+		b3Vec3 axis = b3RotateVector( b3Body_GetRotation( body ), b3Vec3_axisY );
+		ends[k][0] = b3MulAdd( at, 0.06f, axis );
+		ends[k][1] = b3MulAdd( at, 0.38f, axis );
+	}
+	return 0.12f - SegmentsApart( ends[0][0], ends[0][1], ends[1][0], ends[1][1] );
+}
+
+// In how many of the 240 updates in which a steered figure that faces where it moves is steered round a circle at a
+// walk, the direction turning at a rate in degrees a second, from a moment of its step, its feet and its shins are more
+// than 20 mm in each other
+static int RunCircleLegs( float speed, float rate, int part, int* feet, int* shins )
+{
+	FigureScene scene;
+	CreateFigureScene( &scene, 1 );
+	nbFigureId figure = AddSteeredFigure( &scene, b3Vec3_zero, 0.0f );
+	StepFigures( &scene, 60 );
+	nbSteer steer = { { 0.0f, 0.0f, speed }, 0.0f, true };
+	nbFigure_Steer( figure, &steer );
+	StepFigures( &scene, 200 + 5 * part );
+	*feet = 0;
+	*shins = 0;
+	for ( int i = 0; i < 240; ++i )
+	{
+		b3CosSin to = b3ComputeCosSin( ( i + 1 ) * rate * ( B3_PI / 180.0f ) / 60.0f );
+		steer.velocity = (b3Vec3){ speed * to.sine, 0.0f, speed * to.cosine };
+		nbFigure_Steer( figure, &steer );
+		StepFigures( &scene, 1 );
+		ENSURE( nbFigure_GetState( figure ) == nb_figureAnimated );
+		*feet += FeetOverlap( figure ) > 0.020f ? 1 : 0;
+		*shins += ShinsOverlap( figure ) > 0.020f ? 1 : 0;
+	}
+	DestroyFigureScene( &scene );
+	return 0;
+}
+
+// A steered figure facing where it moves walks at 1.1, 1.35 and 1.6 m/s and is steered round a circle, the direction
+// turning at 90 degrees a second to either side and at 180 degrees a second, each from six moments of its step. Until
+// round 199 a foot landed along the heading and stood turned against the body by all the heading turned in its stance,
+// its toes in the way of the other foot: the feet were more than 20 mm in each other in 572 of the 12960 updates of
+// these runs and the shins in 160. Since then a foot lands turned ahead, see NB_GAIT_LAND_AHEAD in figure.c, and swings
+// out round the other one as the legs will face when it passes, see NB_SWING_CLEAR_AHEAD: the feet in 32 updates, no
+// more than 100, the shins in 45, no more than 100. tools/measure/feet195.py counts the same on its circles.
+static int SteerCircleLegsTest( void )
+{
+	const float rates[3] = { 90.0f, -90.0f, 180.0f };
+	const float speeds[3] = { 1.1f, 1.35f, 1.6f };
+	int sumFeet = 0, sumShins = 0;
+	for ( int r = 0; r < 3; ++r )
+	{
+		for ( int s = 0; s < 3; ++s )
+		{
+			for ( int part = 0; part < 6; ++part )
+			{
+				int feet, shins;
+				ENSURE( RunCircleLegs( speeds[s], rates[r], part, &feet, &shins ) == 0 );
+				sumFeet += feet;
+				sumShins += shins;
+			}
+		}
+	}
+	printf( "  steered round circles at a walk, the feet are more than 20 mm in each other in %d of 12960 updates, the shins "
+			"in %d\n",
+			sumFeet, sumShins );
+	ENSURE( sumFeet <= 100 );
+	ENSURE( sumShins <= 100 );
+	return 0;
+}
+
 // The hardest jump of a shin in an update, in meters, as the second difference of its place, in the 1.5 s after a
 // steered figure that faces where it moves, with the steering of the library, is steered back at a speed out of
 // standing
@@ -9657,6 +9734,7 @@ int FigureTest( void )
 	RUN_TEST( SteerMeetTest );
 	RUN_TEST( SteerLegsApartTest );
 	RUN_TEST( SteerFeetApartTest );
+	RUN_TEST( SteerCircleLegsTest );
 	RUN_TEST( SteerStartBackTest );
 	RUN_TEST( SteerStartTest );
 	RUN_TEST( SteerHaltTest );

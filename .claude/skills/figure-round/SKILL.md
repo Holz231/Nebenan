@@ -914,6 +914,18 @@ Zehen und Fersen 37 mm, Hände 15 mm, Becken 10 mm, Becken tief ab 15 cm unter d
   zusammen auf, weil die enge Grenze den vorgedrehten Fuß zurückdreht. Je Weg der Preis in der Größe, die ihm eigen ist
   (Gleiten in den einzelnen Wenden, Schienbeine beim Vorbeischwingen), und die Tests früh: Sie nannten das Gleiten in
   Millimetern, bevor ein Werkzeug danach gefragt wurde.
+- **Was eine Regel wegnimmt, hat vielleicht etwas anderes getragen.** Runde 199: Vorgedreht landen nahm das Drehen des
+  Standfußes am Boden weg, und mit ihm wanderte der Knöchel nicht mehr nach außen; der Fuß schwang deshalb enger am
+  anderen Bein vorbei, und die Schienbeine steckten bis 63 statt 37 mm ineinander. Den Abstand hatte bisher ein Zufall
+  geliefert. Wo ein Bau etwas abschaltet, die Größen ansehen, die davon gelebt haben, und die Lücke mit einer eigenen
+  Regel schließen.
+- **Eine verfolgte Stelle ist keine Verteilung.** Runde 198 nannte die Schienbeine im mittleren Kreis nach einer Stelle
+  „22 bis 25 statt 18 mm, die Schwelle schneidet dazwischen“; über 24 Läufe waren es im Mittel 36,5 statt 20,9 mm und
+  bis 63 mm. Vor einer Aussage über die Größe eines Preises die Tiefe über alle Läufe zählen (Mittel, Maximum, Anteile
+  über mehreren Schwellen), nicht nur den Anteil über einer.
+- **Eine Regel, die beim Abheben misst, misst im drehenden Körper das Falsche.** Runde 199: Der Platz neben dem anderen
+  Fuß gilt in der Richtung, in die die Beine schauen, wenn der Fuß vorbeikommt, einen halben Schwung später. Dieselbe
+  Frage in der Richtung von jetzt und von dann zu stellen und das Kleinere zu nehmen, kostet nichts, wo nichts dreht.
 - **Größe der Figur.** Winkelbeschleunigungen wachsen bei kleineren Figuren mit 1 durch `nbFigureScale`, Längen
   und Geschwindigkeiten mit ihr.
 

@@ -520,6 +520,11 @@ typedef struct nbFigure
 	float airTime;
 	float slope;
 	float headingRate;
+	// How fast the direction the program steers it in turns, in rad/s, see NB_STEER_TURN_SMOOTH in figure_steer.c, that
+	// direction an update ago, and whether it was steered anywhere then
+	float steerTurnRate;
+	float steerTurnWas;
+	bool steerTurnSet;
 	bool gaitOn;
 	bool gaitStarting;
 	float gaitPhase;

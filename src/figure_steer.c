@@ -167,6 +167,16 @@
 
 #define NB_FACE_KEEP 0.06f
 #define NB_FACE_HOLD 0.5f
+
+// Steered round a circle, the direction a figure is steered in turns steadily. Its rate, nbFigure::steerTurnRate, is
+// smoothed over NB_STEER_TURN_SMOOTH seconds and no faster than the figure turns; a step of more than
+// NB_STEER_TURN_STEP in radians in an update is a new direction and no turn, so steered to the side, back or in a
+// zigzag the rate stays at zero. The feet use it, see NB_GAIT_LAND_AHEAD and NB_SWING_CLEAR_AHEAD in figure.c. The rate
+// of the heading itself does not tell a circle from a turn: it is as high turning about, and landing ahead by it the
+// feet were in each other in 2.12 instead of 1.68 % of the updates steered back and forth, see
+// tools/measure/feet195.py.
+#define NB_STEER_TURN_SMOOTH 0.2f
+#define NB_STEER_TURN_STEP ( 20.0f * ( B3_PI / 180.0f ) )
 #define NB_WALK_TURN_NEW 0.866f
 #define NB_TURN_HOLD_AFTER 0.5f
 
@@ -415,6 +425,9 @@ void nbResetSteering( nbFigure* f )
 	f->airTime = 0.0f;
 	f->slope = 0.0f;
 	f->headingRate = 0.0f;
+	f->steerTurnRate = 0.0f;
+	f->steerTurnWas = 0.0f;
+	f->steerTurnSet = false;
 	f->legTurn = 0.0f;
 	f->legHeading = f->heading;
 	f->legHeadingRate = 0.0f;
@@ -1126,6 +1139,19 @@ bool nbMoveSteered( nbWorld* world, int index, nbFigure* f, float timeStep, b3Ve
 	// about at a walk it turned 18 degrees in the first 0.15 s after waiting instead of 34.
 	f->headingWant = want;
 	f->faceWaits = false;
+	// How fast the direction it is steered in turns, see NB_STEER_TURN_SMOOTH
+	{
+		b3Vec3 asked = b3InvRotateVector( b3ComputeQuatBetweenUnitVectors( b3Vec3_axisY, up ), f->steer.velocity );
+		bool goes = asked.x * asked.x + asked.z * asked.z > 0.01f * scale * scale;
+		float to = goes ? b3Atan2( asked.x, asked.z ) : f->steerTurnWas;
+		float step = nbWrapAngle( to - f->steerTurnWas );
+		float most = b3MaxFloat( def->turnRate, 0.0f );
+		bool turns = f->steerTurnSet && goes && fabsf( step ) < NB_STEER_TURN_STEP;
+		float now = turns ? b3ClampFloat( step / timeStep, -most, most ) : 0.0f;
+		f->steerTurnRate += ( now - f->steerTurnRate ) * b3MinFloat( timeStep / NB_STEER_TURN_SMOOTH, 1.0f );
+		f->steerTurnWas = to;
+		f->steerTurnSet = goes;
+	}
 	f->footHolds[0] = false;
 	f->footHolds[1] = false;
 	if ( f->gaitOn && f->boneCount == nb_humanoidBoneCount )

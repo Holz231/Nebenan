@@ -168,6 +168,12 @@ was schon verworfen wurde.
   umsetzt (`steps`, mit `wantsRun == false` und `sinceRun >= NB_FOOT_BALL_WALKED`). Ein Fuß, der über die Ferse abhebt,
   braucht das schnelle Heben. Der sanfte Anfang zählt in Anteilen des Schwungs: Wird der Schwung schneller, ist er in
   wenigen Updates vorbei, und der Fuß ruckt.
+- **Kurven.** `steerTurnRate` (`nbMoveSteered`) ist die geglättete Drehrate der gesteuerten Richtung, null bei Sprüngen
+  über `NB_STEER_TURN_STEP`: Sie unterscheidet einen Kreis von Zickzack, Wende und Kehrtwende, die Drehrate der
+  Blickrichtung (`headingRate`) tut das nicht. Seit Runde 199 landet ein Fuß im Gehen um `NB_GAIT_LAND_AHEAD` mal Rate
+  mal Standdauer vorgedreht (`landLegs`), und `NB_SWING_CLEAR` misst den Platz neben dem anderen Fuß auch in der
+  Richtung der Beine einen halben Schwung später (`NB_SWING_CLEAR_AHEAD`). Ein Standfuß dreht am Boden um einen Punkt
+  der Sohle, sein Knöchel wandert dabei; wer das Drehen wegnimmt, ändert, wo der Fuß abhebt.
 - **Messen mit Rauschband.** Seit Runde 170 kommen Änderungen in den Werkzeugen an fester Schrittphase (`SYNC`), und
   Stände werden in vier Proben mit `NUDGE` gemessen (`check170.sh`) und mit `compare170.py` verglichen. Eine Regel setzt
   ihre Toleranzen aus den Spannen und nennt eine Bedingung verfehlt, wo die Spannen sich nicht überdecken.

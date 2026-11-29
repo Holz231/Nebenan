@@ -4779,10 +4779,17 @@ static void nbTurnPoseBone( b3Quat* pose, int bone, b3Vec3 axis, float angle )
 // see NB_GAIT_NARROW_STRAIGHT, and a shin is 12 cm thick: the foot went through it, the shapes of the two legs up to
 // 60 mm into each other and over 20 mm in 16.5 % of the updates of a steady run. Now 23 mm and 0.5 %, see
 // SteerLegsApartTest and tools/measure/legs167.py. With 0.14 m instead of 0.12 a foot jumped over 37 mm in 48 runs.
+// Walking round a circle the room beside the other foot also counts as the legs will face NB_SWING_CLEAR_AHEAD of the
+// swing on, see nbFigure::steerTurnRate: a foot that stands behind the hip comes under the middle of the body as the
+// body turns. Until round 199 a standing foot turned on its ball there and its ankle went outward, so it swung wide by
+// chance; landing turned ahead, see NB_GAIT_LAND_AHEAD, it no longer turns on the ground, swung straight on, and at 90
+// degrees a second the shins were up to 63 instead of 37 mm in each other, in 1.77 instead of 0.34 % of the updates.
+// With this in 0.07 %.
 #define NB_SWING_CLEAR 0.12f
 #define NB_SWING_CLEAR_MOST 0.1f
 #define NB_SWING_CLEAR_EASE 0.4f
 #define NB_SWING_CLEAR_ASIDE 0.5f
+#define NB_SWING_CLEAR_AHEAD 0.5f
 
 // As the legs turn, the feet stay uncrossed across them: the legs turn no farther than the left foot stays NB_LEG_KEEP
 // to the left of the right one, in meters for the humanoid of 1.8 m, where the feet are now, on the ground or in the
@@ -5721,6 +5728,15 @@ static float nbSwingTime( const nbFigure* f, int k, float swingTime, float cycle
 // 0.22 s for a swing of 0.42 s. Faster from its start, not hurried on its way: hurried while the heading waited, a foot
 // jumped over 37 mm at three times as many points. At twice as fast the figure takes short hurried steps.
 #define NB_FOOT_TURN_HURRY 1.6f
+
+// Walking round a circle, a foot lands turned ahead by NB_GAIT_LAND_AHEAD of what the direction the figure is steered
+// in turns during its stance, see nbFigure::steerTurnRate, no farther than a foot may stand turned: it stands as far
+// ahead of the body at first as behind it at last, and the feet are parallel as the other one swings past. Until round
+// 199 it landed along the heading and stood turned against the body by all the heading turned in its stance, its toes
+// in the way of the other foot: steered round a circle at 90 degrees a second the feet were more than 20 mm in each
+// other in 3.07 % of the updates, at 180 degrees a second in 4.60 %, see tools/measure/feet195.py. It also no longer
+// turns on the ground there, and slides 0.8 instead of 2.1 mm in a stance. With 0.3 or 0.7 the same in all.
+#define NB_GAIT_LAND_AHEAD 0.5f
 #define NB_GAIT_SIDE_GAP 0.1f
 #define NB_GAIT_SIDE_GAP_STRAIGHT 0.03f
 // A planted foot turns with the body only once the heading is NB_FOOT_TWIST from it, so while a figure turns about at a
@@ -6910,7 +6926,15 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
 				// where the turned legs would put it, the foot on the ground got out of reach turning about at a run, and
 				// the pelvis jumped 22.7 instead of 11.3 mm.
 				float turns = b3MinFloat( b3MaxFloat( f->def.steering.turnRate, 0.0f ) * left, NB_FOOT_TWIST );
-				landLegs = nbWrapAngle( landLegs + b3ClampFloat( nbWrapAngle( f->headingWant - f->heading ), -turns, turns ) );
+				float still = b3ClampFloat( nbWrapAngle( f->headingWant - f->heading ), -turns, turns );
+				// Walking round a circle, turned ahead by a share of what the direction it is steered in turns in its stance
+				// as well, see NB_GAIT_LAND_AHEAD
+				if ( wantsRun == false && f->steer.faceVelocity && f->sinceRun >= NB_FOOT_BALL_WALKED && f->turnAbout == false )
+				{
+					float ahead = NB_GAIT_LAND_AHEAD * f->steerTurnRate * stance * cycle;
+					still = b3ClampFloat( still + ahead, -NB_FOOT_TWIST, NB_FOOT_TWIST );
+				}
+				landLegs = nbWrapAngle( landLegs + still );
 				nbClipFoot aim = clips[k];
 				aim.ankle.x *= f->swingNarrow[k];
 				aim.sole.x *= f->swingNarrow[k];
@@ -7181,6 +7205,15 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
 					}
 					ownSide = k == 0 ? ownSide : b3Neg( ownSide );
 					float beside = b3Dot( b3SubPos( foot->from, f->feet[1 - k].plant ), ownSide );
+					// Walking round a circle, also as the legs will face a share of the swing on, see NB_SWING_CLEAR_AHEAD
+					if ( f->steerTurnRate != 0.0f && run <= 0.0f && f->steer.faceVelocity )
+					{
+						float ahead = NB_SWING_CLEAR_AHEAD * f->steerTurnRate * until;
+						b3Vec3 sideThen = b3RotateVector( nbHeadingQuat( f->legTurn + ahead ), b3Vec3_axisX );
+						sideThen = b3RotateVector( f->frame.q, sideThen );
+						sideThen = k == 0 ? sideThen : b3Neg( sideThen );
+						beside = b3MinFloat( beside, b3Dot( b3SubPos( foot->from, f->feet[1 - k].plant ), sideThen ) );
+					}
 					float need = share * b3ClampFloat( NB_SWING_CLEAR * scale - beside, 0.0f, NB_SWING_CLEAR_MOST * scale );
 					f->swingAside[k] = b3MulSV( need, ownSide );
 				}
