@@ -1,0 +1,151 @@
+diff --git a/src/figure.c b/src/figure.c
+index ab17eec..070949f 100644
+--- a/src/figure.c
++++ b/src/figure.c
+@@ -6496,9 +6496,18 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 			float ball = 0.0f;
+ 			bool ballNow = false;
+ 			float twist = nbWrapAngle( f->footHeading[k] - legHeading );
+-			if ( fabsf( twist ) > NB_FOOT_TWIST )
++			if ( fabsf( twist ) > f->footTwistMost )
+ 			{
+-				float turn = ( twist > 0.0f ? NB_FOOT_TWIST : -NB_FOOT_TWIST ) - twist;
++				float turn = ( twist > 0.0f ? f->footTwistMost : -f->footTwistMost ) - twist;
++#ifdef NB_X_TWIST
++				// trial: where the limit got narrower under a foot that stands, the foot catches up at 2 rad/s past the rate
++				// of the heading
++				if ( f->footTwistMost < NB_FOOT_TWIST )
++				{
++					float most = ( fabsf( f->headingRate ) + 2.0f ) * timeStep;
++					turn = b3ClampFloat( turn, -most, most );
++				}
++#endif
+ 				b3Vec3 sole = b3Sub( clips[k].sole, clips[k].ankle );
+ 				sole.y = 0.0f;
+ 				if ( wantsRun == false && f->steer.faceVelocity && f->sinceRun >= NB_FOOT_BALL_WALKED )
+@@ -6910,6 +6919,21 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 				// where the turned legs would put it, the foot on the ground got out of reach turning about at a run, and
+ 				// the pelvis jumped 22.7 instead of 11.3 mm.
+ 				float turns = b3MinFloat( b3MaxFloat( f->def.steering.turnRate, 0.0f ) * left, NB_FOOT_TWIST );
++#ifdef NB_X_LAND_TURN
++				// trial: walking and facing where it moves, not turning about, it lands turned ahead by NB_X_LAND_TURN of what
++				// the heading turns in its stance at the rate it turns now
++				if ( wantsRun == false && f->steer.faceVelocity && f->sinceRun >= NB_FOOT_BALL_WALKED && f->turnAbout == false )
++				{
++#ifdef NB_X_LAND_WANT
++					float ahead = NB_X_LAND_TURN * f->wantRate * stance * cycle;
++#else
++					float ahead = NB_X_LAND_TURN * f->headingRate * stance * cycle;
++#endif
++					float still = b3ClampFloat( nbWrapAngle( f->headingWant - f->heading ), -turns, turns );
++					landLegs = nbWrapAngle( landLegs + b3ClampFloat( still + ahead, -NB_FOOT_TWIST, NB_FOOT_TWIST ) );
++				}
++				else
++#endif
+ 				landLegs = nbWrapAngle( landLegs + b3ClampFloat( nbWrapAngle( f->headingWant - f->heading ), -turns, turns ) );
+ 				nbClipFoot aim = clips[k];
+ 				aim.ankle.x *= f->swingNarrow[k];
+@@ -7181,6 +7205,21 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 					}
+ 					ownSide = k == 0 ? ownSide : b3Neg( ownSide );
+ 					float beside = b3Dot( b3SubPos( foot->from, f->feet[1 - k].plant ), ownSide );
++#ifdef NB_X_CLEAR_WANT
++					// trial: where the direction it is steered in turns steadily, the room beside the other foot counts as the
++					// legs will face NB_X_CLEAR_AHEAD of the swing on, (2) and where the foot lands counts as where it lifts
++					if ( f->wantRate != 0.0f && run <= 0.0f && f->steer.faceVelocity )
++					{
++						float ahead = NB_X_CLEAR_AHEAD * f->wantRate * until;
++						b3Vec3 sideThen = b3RotateVector( f->frame.q, b3RotateVector( nbHeadingQuat( f->legTurn + ahead ), b3Vec3_axisX ) );
++						sideThen = k == 0 ? sideThen : b3Neg( sideThen );
++						beside = b3MinFloat( beside, b3Dot( b3SubPos( foot->from, f->feet[1 - k].plant ), sideThen ) );
++						if ( NB_X_CLEAR_WANT == 2 )
++						{
++							beside = b3MinFloat( beside, b3Dot( b3SubPos( foot->target, f->feet[1 - k].plant ), sideThen ) );
++						}
++					}
++#endif
+ 					float need = share * b3ClampFloat( NB_SWING_CLEAR * scale - beside, 0.0f, NB_SWING_CLEAR_MOST * scale );
+ 					f->swingAside[k] = b3MulSV( need, ownSide );
+ 				}
+diff --git a/src/figure.h b/src/figure.h
+index 6afbe56..5215933 100644
+--- a/src/figure.h
++++ b/src/figure.h
+@@ -617,6 +617,13 @@ typedef struct nbFigure
+ 	// turn it bent through or turned about in has been going on, in seconds, see NB_TURN_HOLD_AFTER
+ 	b3Vec3 turnAsked;
+ 	bool turnAbout;
++	// trial of round 198: how far the heading may be from a planted foot before the foot turns with it, and the pivot it has
++	float footTwistMost;
++	float footPivotMost;
++	// trial: the rate at which the direction it is steered in turns, smoothed, in rad/s, and that direction an update ago
++	float wantRate;
++	float wantWas;
++	bool wantSet;
+ 	float turnSince;
+ 	bool footHolds[2];
+ 	float headingWant;
+diff --git a/src/figure_steer.c b/src/figure_steer.c
+index df95578..9a1b885 100644
+--- a/src/figure_steer.c
++++ b/src/figure_steer.c
+@@ -1126,6 +1126,50 @@ bool nbMoveSteered( nbWorld* world, int index, nbFigure* f, float timeStep, b3Ve
+ 	// about at a walk it turned 18 degrees in the first 0.15 s after waiting instead of 34.
+ 	f->headingWant = want;
+ 	f->faceWaits = false;
++	f->footTwistMost = NB_FOOT_TWIST;
++	f->footPivotMost = NB_FOOT_PIVOT;
++#if defined( NB_X_TWIST_WANT ) || defined( NB_X_LAND_WANT )
++	// trial: how fast the direction it is steered in turns, no faster than the figure turns, smoothed over 0.2 s
++	{
++		float most = b3MaxFloat( def->turnRate, 0.0f );
++#ifdef NB_X_LAND_RAW
++		// trial: the direction of the velocity the program asks for itself; a jump of more than 20 degrees is no turn
++		b3Vec3 asked = f->steer.velocity;
++		bool goes = asked.x * asked.x + asked.z * asked.z > 0.01f * scale * scale;
++		float to = goes ? b3Atan2( asked.x, asked.z ) : f->wantWas;
++		float step = nbWrapAngle( to - f->wantWas );
++		float now = f->wantSet && goes && fabsf( step ) < 20.0f * ( B3_PI / 180.0f ) ? b3ClampFloat( step / timeStep, -most, most ) : 0.0f;
++		f->wantRate += ( now - f->wantRate ) * b3MinFloat( timeStep / 0.2f, 1.0f );
++		f->wantWas = to;
++		f->wantSet = goes;
++#else
++		float now = f->wantSet ? b3ClampFloat( nbWrapAngle( want - f->wantWas ) / timeStep, -most, most ) : 0.0f;
++		f->wantRate += ( now - f->wantRate ) * b3MinFloat( timeStep / 0.2f, 1.0f );
++		f->wantWas = want;
++		f->wantSet = true;
++#endif
++	}
++#endif
++#ifdef NB_X_TWIST
++	// trial: walking and facing where it moves, a planted foot turns with the body from NB_X_TWIST degrees on; (ABOUT)
++	// also while it turns about; (KEEP) it may turn as much farther in a stance as it starts earlier
++	if ( f->steer.faceVelocity && f->gaitRun <= 0.0f && f->sinceRun >= 1.0f
++#ifndef NB_X_TWIST_ABOUT
++		 && f->turnAbout == false
++#endif
++	)
++	{
++		f->footTwistMost = NB_X_TWIST * ( B3_PI / 180.0f );
++#ifdef NB_X_TWIST_WANT
++		// trial: as far as the direction turns steadily, fully from NB_X_TWIST_WANT degrees a second
++		float steady = b3ClampFloat( fabsf( f->wantRate ) / ( NB_X_TWIST_WANT * ( B3_PI / 180.0f ) ), 0.0f, 1.0f );
++		f->footTwistMost = NB_FOOT_TWIST + steady * ( f->footTwistMost - NB_FOOT_TWIST );
++#endif
++#ifdef NB_X_TWIST_KEEP
++		f->footPivotMost = NB_FOOT_PIVOT + NB_FOOT_TWIST - f->footTwistMost;
++#endif
++	}
++#endif
+ 	f->footHolds[0] = false;
+ 	f->footHolds[1] = false;
+ 	if ( f->gaitOn && f->boneCount == nb_humanoidBoneCount )
+@@ -1139,7 +1183,7 @@ bool nbMoveSteered( nbWorld* world, int index, nbFigure* f, float timeStep, b3Ve
+ 				continue;
+ 			}
+ 			// turning by change takes the twist of the foot against the legs to twist - change
+-			float room = NB_FOOT_TWIST + b3MaxFloat( NB_FOOT_PIVOT - f->footPivot[k], 0.0f );
++			float room = f->footTwistMost + b3MaxFloat( f->footPivotMost - f->footPivot[k], 0.0f );
+ 			float twist = nbWrapAngle( f->footHeading[k] - f->legHeading );
+ 			float most = b3MaxFloat( room, fabsf( twist ) );
+ 			if ( change > 0.0f && twist - change < -most )
