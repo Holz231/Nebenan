@@ -926,6 +926,20 @@ Zehen und Fersen 37 mm, Hände 15 mm, Becken 10 mm, Becken tief ab 15 cm unter d
 - **Eine Regel, die beim Abheben misst, misst im drehenden Körper das Falsche.** Runde 199: Der Platz neben dem anderen
   Fuß gilt in der Richtung, in die die Beine schauen, wenn der Fuß vorbeikommt, einen halben Schwung später. Dieselbe
   Frage in der Richtung von jetzt und von dann zu stellen und das Kleinere zu nehmen, kostet nichts, wo nichts dreht.
+- **Nahe der Streckung verstärkt das Knie jede Bewegung der Hüfte.** Runde 200: Die Länge des Beins geht mit dem Kosinus
+  der halben Beugung, der Weg des Knies mit ihrem Sinus. Bei 5 statt 11,5 Grad wandert das Knie für denselben Weg der
+  Hüfte mehr als doppelt so weit, und jeder Knick der Wurzel, den es heute schon gibt, wird zum Schienbein-Sprung.
+  Gestrecktere Beine sind deshalb eine Frage der Hüfte: zuerst die Knicke finden (`rootY` und seine zweite Differenz in
+  der Spur), dann strecken.
+- **Stand- und Schwungbein getrennt ansehen.** Runde 200: „Gestreckte Beine springen“ galt seit Runde 112 für alle
+  Beine. Die Spur zeigte, dass das Schwungbein vor dem Aufsetzen schnappt (36 mm) und das Standbein kaum (9 mm); nur das
+  Standbein zu strecken halbierte den Preis.
+- **Nach jeder Änderung an `nbFigure` im Versuchsbaum alle Varianten neu bauen, bevor Tests laufen.** Runde 200: Die
+  Tests lesen Felder der Figur direkt; eine Bibliothek, die vor einem neuen Feld gebaut war, gab unmögliche Werte (kein
+  Fuß landet), fünf Tests schlugen scheinbar an. Die Werkzeuge lesen nur die Ausgabe von `lab101` und merken es nicht.
+- **Ist der saubere Schritt klein, entscheidet der Nutzer vor der Regel.** Runde 200: 2,6 von 6,5 Grad ohne Preis in
+  einer Probe, mit lauter kleinen Preisen auf vier Gruppen. Die Frage mit beiden Zahlen gestellt, bevor Regel, frische
+  Sätze und Abschlussläufe drei Stunden kosten.
 - **Größe der Figur.** Winkelbeschleunigungen wachsen bei kleineren Figuren mit 1 durch `nbFigureScale`, Längen
   und Geschwindigkeiten mit ihr.
 

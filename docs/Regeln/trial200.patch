@@ -1,0 +1,127 @@
+diff --git a/src/figure.c b/src/figure.c
+index d73e4ae..5388217 100644
+--- a/src/figure.c
++++ b/src/figure.c
+@@ -228,7 +228,11 @@
+ // not reach the ground as it landed and snapped down, shins over 37 mm at 510 instead of 355 of 1 152 points, with only
+ // what the landing needs at 431.
+ #define NB_LEG_REACH 0.98f
++#ifdef NB_X_REACH_WALK
++#define NB_LEG_REACH_WALK NB_X_REACH_WALK
++#else
+ #define NB_LEG_REACH_WALK 0.995f
++#endif
+ #define NB_LEG_REACH_BENT 0.96f
+ #define NB_GAIT_DESCEND 0.4f
+ #define NB_SWING_DROP_SHARE 0.7f
+@@ -3841,6 +3845,30 @@ static void nbPlaceFeet( nbFigure* f, const b3Transform* transforms, const nbCli
+ 		float length = b3Length( f->bones[thighs[k] + 1].rest.p ) + b3Length( f->bones[thighs[k] + 2].rest.p );
+ 		float stretch = b3Length( b3Sub( transforms[thighs[k] + 2].p, transforms[thighs[k]].p ) );
+ 		float most = f->steered && f->gaitOn ? f->legReach : NB_LEG_REACH;
++#ifdef NB_X_REACH_STANCE
++		// trial: the leg of a foot on the ground stretches farther, the more the longer the foot has stood
++#ifdef NB_X_REACH_LIFT
++		if ( f->steered && f->gaitOn )
++		{
++			most += f->reachMore[k];
++		}
++#elif defined( NB_X_REACH_RATE )
++		// trial: by its share, between the bends of the knee of the two reaches: 1 - reach goes with the square of the bend
++		if ( f->steered && f->gaitOn )
++		{
++			float from = sqrtf( b3MaxFloat( 1.0f - most, 0.0f ) );
++			float to = sqrtf( b3MaxFloat( 1.0f - most - ( NB_X_REACH_STANCE - NB_LEG_REACH_WALK ), 0.0f ) );
++			float bent = from + f->reachShare[k] * ( to - from );
++			most = 1.0f - bent * bent;
++		}
++#else
++		if ( f->steered && f->gaitOn && f->footSwings[k] == false )
++		{
++			float stood = b3ClampFloat( f->stanceTime[k] / NB_X_REACH_IN, 0.0f, 1.0f );
++			most += f->reachStance * stood * stood * ( 3.0f - 2.0f * stood );
++		}
++#endif
++#endif
+ 		reaches[k] = b3MaxFloat( most * length, stretch );
+ 	}
+ 	float lowered;
+@@ -6287,6 +6315,51 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 	f->gaitBendRate = bendDecay * ( f->gaitBendRate - bendOmega * timeStep * bendSum );
+ 	float stretch = NB_LEG_REACH_WALK - NB_LEG_REACH - f->gaitBend * ( NB_LEG_REACH_WALK - NB_LEG_REACH_BENT );
+ 	f->legReach = NB_LEG_REACH + ( 1.0f - run ) * ease * stretch;
++#ifdef NB_X_REACH_STANCE
++	// trial: how much farther the leg of a foot on the ground stretches walking, not with the legs going backward
++	f->reachStance = f->legBack ? 0.0f : ( 1.0f - run ) * ease * ( 1.0f - f->gaitBend ) * ( NB_X_REACH_STANCE - NB_LEG_REACH_WALK );
++#ifdef NB_X_REACH_RATE
++	// trial: the share of each leg comes as its foot has stood and goes as it lifts, no faster than in NB_X_REACH_RATE s
++	for ( int k = 0; k < 2; ++k )
++	{
++		float stood = f->footSwings[k] ? 0.0f : b3ClampFloat( f->stanceTime[k] / NB_X_REACH_IN, 0.0f, 1.0f );
++		float want = ( f->legBack ? 0.0f : ( 1.0f - run ) * ease * ( 1.0f - f->gaitBend ) ) * stood * stood * ( 3.0f - 2.0f * stood );
++#ifdef NB_X_REACH_GATE
++		// trial: (1) not steered to a run or to a stop, (2) only steered at a walk, facing where it moves, after a second
++		// of walking
++		if ( NB_X_REACH_GATE == 2 )
++		{
++			want = wantsRun || f->steer.faceVelocity == false || f->sinceRun < NB_FOOT_BALL_WALKED ? 0.0f : want;
++		}
++		else
++		{
++			want = wantsRun || f->stops ? 0.0f : want;
++		}
++#endif
++		float most = timeStep / NB_X_REACH_RATE;
++		f->reachShare[k] += b3ClampFloat( want - f->reachShare[k], -most, most );
++#ifdef NB_X_REACH_LIFT
++		// trial: how much farther each leg reaches, between the bends of the knee of the two reaches, and the root is as
++		// much higher as the leg that reaches farther
++		float from = sqrtf( b3MaxFloat( 1.0f - f->legReach, 0.0f ) );
++		float to = sqrtf( b3MaxFloat( 1.0f - f->legReach - ( NB_X_REACH_STANCE - NB_LEG_REACH_WALK ), 0.0f ) );
++		float bent = from + f->reachShare[k] * ( to - from );
++		f->reachMore[k] = 1.0f - bent * bent - f->legReach;
++#endif
++	}
++#endif
++#endif
++#ifdef NB_X_REACH_STEADY
++	// trial: walking steadily straight on, the legs stretch to NB_X_REACH_STEADY; the share comes and goes over
++	// NB_X_REACH_TIME seconds
++	{
++		float even = 1.0f - b3ClampFloat( fabsf( speed - f->gaitSpeed ) / ( 0.1f * f->gaitUnit ), 0.0f, 1.0f );
++		float steady = straight * ( 1.0f - f->gaitBend ) * even * ( f->gaitStarting ? 0.0f : 1.0f ) * ( f->halts ? 0.0f : 1.0f );
++		float most = timeStep / NB_X_REACH_TIME;
++		f->reachSteady += b3ClampFloat( steady - f->reachSteady, -most, most );
++		f->legReach += ( 1.0f - run ) * ease * f->reachSteady * ( NB_X_REACH_STEADY - NB_LEG_REACH_WALK );
++	}
++#endif
+ 	// Braking at a run, the legs stretch less far, see NB_LEG_REACH_SLOW
+ 	float slower = b3ClampFloat(
+ 		( ( f->gaitSpeed - speed ) / f->gaitUnit - NB_SWING_SLOW_FROM ) / ( NB_SWING_SLOW_TO - NB_SWING_SLOW_FROM ), 0.0f, 1.0f );
+@@ -6312,6 +6385,11 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 	else
+ 	{
+ 		float lift = ( f->legReach - NB_LEG_REACH ) * legLength;
++#ifdef NB_X_REACH_LIFT
++		lift += b3MaxFloat( f->reachMore[0], f->reachMore[1] ) * legLength;
++#elif defined( NB_X_REACH_STANCE )
++		lift += f->reachStance * legLength;
++#endif
+ 		f->root.p.y += f->gaitBlend * lift;
+ 	}
+ 
+diff --git a/src/figure.h b/src/figure.h
+index 04cd50b..12021c0 100644
+--- a/src/figure.h
++++ b/src/figure.h
+@@ -645,6 +645,11 @@ typedef struct nbFigure
+ 	float legReach;
+ 	// How much less far the legs stretch while the figure is faster than its gait, see NB_LEG_REACH_FAST
+ 	float legReachFast;
++	// trial of round 200: how far the legs stretch for a steady walk, 0 to 1
++	float reachSteady;
++	float reachStance;
++	float reachShare[2];
++	float reachMore[2];
+ 	// How much faster the figure is than its gait, from 0 at NB_SWING_SLOW_FROM to 1 at NB_SWING_SLOW_TO, and 0 while it
+ 	// stands, see nbSteerFeet
+ 	float gaitFaster;
