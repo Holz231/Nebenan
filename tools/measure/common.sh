@@ -343,3 +343,9 @@ SET_h262="WALK=1.0459 RUN=4.3541 DIAG=0.74 CW=1.240 CR=0.675"
 SET_h263="WALK=1.2759 RUN=3.8941 DIAG=0.90 CW=1.123 CR=0.696"
 SET_h264="WALK=1.4459 RUN=3.4541 DIAG=1.02 CW=1.055 CR=0.721"
 SET_h265="WALK=1.6159 RUN=3.1041 DIAG=1.14 CW=0.998 CR=0.745"
+# Round 197, the independent check of a foot that steps round and lifts gently: chosen with speeds.py before any build
+# ran at them, group fresh197 of check170.sh, check177.sh, check186.sh, check192.sh and check195.sh.
+SET_h266="WALK=1.0367 RUN=4.1763 DIAG=0.73 CW=1.246 CR=0.683"
+SET_h267="WALK=1.2233 RUN=3.7463 DIAG=0.87 CW=1.147 CR=0.704"
+SET_h268="WALK=1.4063 RUN=3.3363 DIAG=0.99 CW=1.070 CR=0.729"
+SET_h269="WALK=1.5763 RUN=2.9863 DIAG=1.11 CW=1.010 CR=0.755"

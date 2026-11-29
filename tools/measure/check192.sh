@@ -13,7 +13,8 @@ case $2 in
   fresh193) SETS="h254 h255 h256 h257";;
   fresh194) SETS="h258 h259 h260 h261";;
   fresh195) SETS="h262 h263 h264 h265";;
-  *) echo "check192.sh state dev1|dev2|fresh186|fresh188|fresh189|fresh191|fresh192|fresh193|fresh194|fresh195"; exit 1;;
+  fresh197) SETS="h266 h267 h268 h269";;
+  *) echo "check192.sh state dev1|dev2|fresh186|fresh188|fresh189|fresh191|fresh192|fresh193|fresh194|fresh195|fresh197"; exit 1;;
 esac
 [ -f "$W/res/$1/twice192.$2.json" ] && exit 0
 python3 -I "$M/twice192.py" $1 0,1,2,3 $SETS > "$W/res/$1/twice192.$2.txt" 2>&1 || { echo "twice192 failed on $1"; exit 1; }

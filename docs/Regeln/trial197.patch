@@ -1,0 +1,109 @@
+diff --git a/src/figure.c b/src/figure.c
+index 0ac57e0..1a72d6c 100644
+--- a/src/figure.c
++++ b/src/figure.c
+@@ -21,6 +21,9 @@
+ #include "nebenan/nebenan.h"
+ 
+ #include <float.h>
++#ifdef NB_X_DEBUG
++#include <stdio.h>
++#endif
+ #include <math.h>
+ #include <string.h>
+ 
+@@ -5694,8 +5697,16 @@ static float nbSwingTime( const nbFigure* f, int k, float swingTime, float cycle
+ 
+ // A foot that holds the heading back, see NB_FOOT_PIVOT in figure.h, steps round as soon as it stood for
+ // NB_FOOT_STEP_STOOD and the other foot for NB_FOOT_STEP_OTHER, in seconds, whatever its phase.
++#ifdef NB_X_STEP_STOOD
++#define NB_FOOT_STEP_STOOD NB_X_STEP_STOOD
++#else
+ #define NB_FOOT_STEP_STOOD 0.1f
++#endif
++#ifdef NB_X_STEP_OTHER
++#define NB_FOOT_STEP_OTHER NB_X_STEP_OTHER
++#else
+ #define NB_FOOT_STEP_OTHER 0.05f
++#endif
+ 
+ // Walking with both feet on the ground, a foot behind the hip that its leg loses no later than the other lifts as soon
+ // as it may, where the leg of the other carries it for less than NB_GAIT_LEAD of the quickest swing: it swings while
+@@ -6710,6 +6721,11 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 			if ( ( ( ( ( due || early ) && hold == false ) || steps || leads ) && rests == false ) || lost || first || floats ||
+ 				 setsOff )
+ 			{
++#ifdef NB_X_DEBUG
++				fprintf( stderr, "LIFT k%d due%d early%d hold%d steps%d leads%d lost%d first%d floats%d setsOff%d waitedFor%d holds%d phase %.2f out %.3f %.3f stood %.3f %.3f roll %.3f\n",
++						 k, due, early, hold, steps, leads, lost, first, floats, setsOff, waitedFor, f->footHolds[k], phase, out[k], out[1 - k],
++						 f->stanceTime[k], f->stanceTime[1 - k], f->footRoll[k] );
++#endif
+ 				// It lifts from where it stands, as far into its swing as its phase, and swings in the rest of it, from where it
+ 				// was an update ago, so it moves in this update already
+ 				f->footSwings[k] = true;
+@@ -6791,6 +6807,15 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 				float soft =
+ 					b3ClampFloat( ( stretch - NB_SWING_SOFT_FROM ) / ( NB_SWING_SOFT_TO - NB_SWING_SOFT_FROM ), 0.0f, 1.0f );
+ 				f->swingSoft[k] = f->footRoll[k] > 0.0f ? soft * soft * ( 3.0f - 2.0f * soft ) : 0.0f;
++#ifdef NB_X_SOFT
++				// trial: a foot that steps round because it holds the heading lifts flat from under the hip: it lifts gently
++				// too, (1) as far as its leg is stretched, (2) always, (3) and so does any foot lifting flat at a walk
++				if ( ( steps || NB_X_SOFT == 3 ) && ( wantsRun == false || NB_X_SOFT < 4 ) &&
++					 ( f->sinceRun >= NB_FOOT_BALL_WALKED || NB_X_SOFT != 5 ) && run <= 0.0f && f->footRoll[k] >= 0.0f )
++				{
++					f->swingSoft[k] = NB_X_SOFT == 2 || NB_X_SOFT >= 4 ? 1.0f : soft * soft * ( 3.0f - 2.0f * soft );
++				}
++#endif
+ 				// Braking at a run it lifts gently too, see NB_SWING_SLOW
+ 				float behind = ( f->gaitSpeed - speed ) / f->gaitUnit;
+ 				float slow =
+diff --git a/src/figure_steer.c b/src/figure_steer.c
+index df95578..6dbbabe 100644
+--- a/src/figure_steer.c
++++ b/src/figure_steer.c
+@@ -16,6 +16,7 @@
+ #include "world.h"
+ 
+ #include <float.h>
++#include <stdio.h>
+ #include <math.h>
+ #include <stdlib.h>
+ 
+@@ -1195,16 +1196,37 @@ bool nbMoveSteered( nbWorld* world, int index, nbFigure* f, float timeStep, b3Ve
+ 		{
+ 			// Once it has waited as long as it does, it stays free until it has arrived: the time does not start anew
+ 			// because the feet leave room for an update, see NB_FACE_HOLD
++#ifdef NB_X_WAIT_DOWN
++			// trial: the time runs down as fast as it ran up, times NB_X_WAIT_DOWN, instead of starting anew
++			if ( change == 0.0f )
++			{
++				f->faceHeld = 0.0f;
++			}
++			else if ( f->faceHeld <= NB_FACE_HOLD )
++			{
++				f->faceHeld = b3MaxFloat( f->faceHeld - NB_X_WAIT_DOWN * timeStep, 0.0f );
++			}
++#else
+ 			if ( f->faceHeld <= NB_FACE_HOLD || change == 0.0f )
+ 			{
+ 				f->faceHeld = 0.0f;
+ 			}
++#endif
+ 		}
+ 		else
+ 		{
+ 			f->faceHeld += timeStep;
+ 			if ( f->faceHeld <= NB_FACE_HOLD )
+ 			{
++#ifdef NB_X_DEBUG
++				{
++					b3CosSin legs = b3ComputeCosSin( f->heading );
++					b3Vec3 offset = b3SubPos( f->feet[0].plant, f->feet[1].plant );
++					fprintf( stderr, "WAIT held %.3f change %.3f room %.3f across %.3f along %.3f swings %d%d back %d\n", f->faceHeld, change, room,
++							 offset.x * legs.cosine - offset.z * legs.sine, offset.x * legs.sine + offset.z * legs.cosine, f->footSwings[0],
++							 f->footSwings[1], f->legBack );
++				}
++#endif
+ 				heading = nbWrapAngle( f->heading + ( change > 0.0f ? room : -room ) );
+ 				f->faceWaits = true;
+ 			}
