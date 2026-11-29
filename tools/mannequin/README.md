@@ -12,6 +12,7 @@ ihr, ohne eigenes Mesh, mit `nbGetHumanoidSkin` und `nbFigure_PoseSkin`, und die
 | `dump_bones.c` | schreibt die Knochen des Menschen der Bibliothek bei 1,8 m als `bones.json`: Ruhepose und Formen |
 | `bones.json` | diese Knochen, Stand `active-ragdoll-126` |
 | `make_skin.py` | passt das Modell an die Figur an, bindet jeden Punkt an ihre Knochen und schreibt `src/humanoid_skin.c`, die Haut von `nbGetHumanoidSkin` |
+| `make_clip.py` | rechnet die erste Animation einer glTF-Datei desselben Skeletts in einen Clip für die Figur um, als C-Tabellen für `nbFigureDef::clips` oder `nbFigure_PlayClip`, seit `active-ragdoll-202` |
 
 Das Modell besteht aus getrennten Schalen: Oberarm, Unterarm, Hand, Fingerglieder, Oberschenkel, Wade, Fuß, Becken und
 Bauch sind je eine, Kopf und Brust hängen zusammen, dazwischen liegen die violetten Schalen der Gelenke. Jede Schale
@@ -49,3 +50,24 @@ python3 -I tools/mannequin/make_skin.py
 
 Ändern sich die Maße des Menschen der Bibliothek, sind beide Schritte nötig, sonst passt das Mesh nicht mehr zu den
 Gelenken. Der Test `FigureSkinTest` fällt, solange die Haut nicht zu den Knochen passt.
+
+## Eine Animation als Clip
+
+`python3 -I tools/mannequin/make_clip.py <Datei.glb> <Name> <Ausgabe.h>` liest die erste Animation einer glTF-Datei,
+deren Skelett die Gelenke des Modells hat (Quaternius, in T-Pose gebunden, Blick nach +z), und schreibt sie mit 30
+Bildern je Sekunde als `nbKeyframe`-Tabelle für die 19 Knochen der Figur, `<Name>Keyframes` mit `<NAME>_KEYFRAMES`
+Einträgen. Ein Spiel gibt sie als `nbClipDef` an `nbFigureDef::clips`, etwa als Stand-Clip, oder an `nbFigure_PlayClip`.
+
+Jeder Knochen dreht, wie sein Gelenk sich aus der Bindepose dreht. Rumpf, Kopf und Füße nehmen die Bindepose als
+Ruhepose der Figur; Arme und Beine zeigen wie die der Datei, und weil Ellbogen und Knie der Figur nur um eine Achse
+beugen, drehen Ober- und Unterarm, Ober- und Unterschenkel um sich selbst, bis diese Achse quer zur Ebene liegt, in der
+sie beugen. Die Brust der Figur hat einen Knochen mehr als das Modell, er liegt halb zwischen seinen Nachbarn. Das
+Becken bewegt sich wie das der Datei, seitlich und nach vorn mit dem Verhältnis der Beinlängen, und steht so hoch, dass
+die Sohlen im Mittel am Boden stehen; das Werkzeug meldet, wie weit sie darum schwanken. Finger, Zehen und
+Schlüsselbeine der Datei bleiben weg.
+
+Geprüft in Runde 202 mit einer Stand-Animation, einem versetzten Kampfstand: Eine stehende Figur spielt den Clip auf 0,5
+Grad genau ab, die Sohlen bleiben zwischen -0,7 und 2,5 mm am Boden. Eine gesteuerte Figur geht seit dieser Runde auch
+aus einem solchen Stand los, siehe „Der Gang geht von seinem eigenen Stand aus“ in
+[Optimierungen.md](../../docs/Optimierungen.md). Eine Animation gehört nur ins Repo, wenn ihre Lizenz es erlaubt und
+ihre Quelle genannt ist, wie `LICENSE.txt` es für das Modell tut.

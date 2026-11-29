@@ -459,6 +459,11 @@ void nbResetSteering( nbFigure* f )
 	f->gaitBendRate = 0.0f;
 	f->stanceDown = 0.0f;
 	f->stanceDownRate = 0.0f;
+	f->stanceShare = 0.0f;
+	f->stanceShareRate = 0.0f;
+	f->footStance[0] = 0.0f;
+	f->footStance[1] = 0.0f;
+	f->stanceOn = false;
 	f->legRoom = FLT_MAX;
 	f->legWaits = -1;
 	f->legLead = 1;

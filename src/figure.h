@@ -675,6 +675,17 @@ typedef struct nbFigure
 	// How far a steered figure is down in the stance of its gait from where its clip stands, 0 to 1, and how fast that
 	// changes, see NB_STAND_RISE
 	float stanceDown;
+	// The stance the gait of a steered humanoid walks from, see nbWalkFromStance in figure.c: the idle clip of the
+	// library, how far root and legs of the pose are those of it instead of those of the clip that plays, 1 as it walks
+	// and 0 as it stands, and how fast that changes; how far each foot is turned as that stance has it, which changes
+	// only while the foot swings; the rotations of the feet in the frame as the clip that plays and as the stance have
+	// them; and whether a clip of another stance plays in this update
+	const struct nbClip* stanceClip;
+	float stanceShare;
+	float stanceShareRate;
+	float footStance[2];
+	b3Quat stanceFeet[2][2];
+	bool stanceOn;
 	float stanceDownRate;
 
 	// How far the feet let the legs turn in this update, see nbHoldLegs, how fast the program asks the figure to go over

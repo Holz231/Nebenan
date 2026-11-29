@@ -2923,19 +2923,41 @@ static bool nbStepFeet( const nbWorld* world, int index, nbFigure* f, const b3Tr
 #define NB_SWING_ANKLE_IN 0.4f
 #define NB_SWING_ANKLE_OUT 0.2f
 
-// A leg of the humanoid reaches for an ankle point in the frame, the knee ahead, the foot at a rotation in the frame:
-// the rotations of thigh, shin and foot against their rest, from the pelvis where it is. A foot that swings, along from
-// 0 to 1 of its swing and negative for any other, bends its ankle up softly, see NB_SWING_ANKLE_SOFT, and held keeps
-// how far it was beyond as it lifted, negative until then.
+// A leg that is this near to straight in a pose, its knee this far from the line from hip to ankle in meters for the
+// humanoid of 1.8 m, bends ahead as much as it lacks, see nbKneeSide
+#define NB_KNEE_STRAIGHT 0.01f
+
+// Where the knee of a leg bends to, in the frame: ahead, as the idle clip of the library has it, and with any other
+// clip where its pose has it, the part of hip to knee across the line from hip to ankle. A clip of a fighting stance
+// stands with a foot turned out 45 degrees and the knee over it; with the knee ahead the thigh stood turned 56 degrees
+// about that line from where the clip has it, round 202. The transforms are those of the legs of the pose in the
+// frame, see nbFrameLegs.
+static b3Vec3 nbKneeSide( const nbFigure* f, const b3Transform* transforms, int thigh )
+{
+	if ( f->stanceClip == NULL || ( f->playing == false && f->clips[nb_clipIdle] == f->stanceClip ) )
+	{
+		return b3Vec3_axisZ;
+	}
+	b3Vec3 leg = b3Sub( transforms[thigh + 2].p, transforms[thigh].p );
+	b3Vec3 toKnee = b3Sub( transforms[thigh + 1].p, transforms[thigh].p );
+	b3Vec3 out = b3MulSub( toKnee, b3Dot( toKnee, leg ) / b3MaxFloat( b3Dot( leg, leg ), 1.0e-6f ), leg );
+	float fill = b3MaxFloat( NB_KNEE_STRAIGHT * nbFigureScale( f ) - b3Length( out ), 0.0f );
+	return b3MulAdd( out, fill, b3Vec3_axisZ );
+}
+
+// A leg of the humanoid reaches for an ankle point in the frame, the knee toward a side, see nbKneeSide, the foot at a
+// rotation in the frame: the rotations of thigh, shin and foot against their rest, from the pelvis where it is. A foot
+// that swings, along from 0 to 1 of its swing and negative for any other, bends its ankle up softly, see
+// NB_SWING_ANKLE_SOFT, and held keeps how far it was beyond as it lifted, negative until then.
 static void nbReachAnkle( const nbFigure* f, int thigh, b3Transform pelvis, b3Vec3 ankle, b3Quat footRotation, b3Quat* pose,
-						  float along, float* held )
+						  float along, float* held, b3Vec3 kneeSide )
 {
 	const nbBone* thighBone = f->bones + thigh;
 	const nbBone* shinBone = f->bones + thigh + 1;
 	const nbBone* footBone = f->bones + thigh + 2;
 	b3Vec3 hip = b3TransformPoint( pelvis, thighBone->rest.p );
 	b3Vec3 knee, end;
-	b3Vec3 axis = nbSolveTwoBones( hip, ankle, b3Length( shinBone->rest.p ), b3Length( footBone->rest.p ), b3Vec3_axisZ,
+	b3Vec3 axis = nbSolveTwoBones( hip, ankle, b3Length( shinBone->rest.p ), b3Length( footBone->rest.p ), kneeSide,
 								   &knee, &end );
 	b3Quat thighRotation = nbRotationFromAxes( axis, b3Sub( knee, hip ) );
 	b3Quat shinRotation = nbRotationFromAxes( axis, b3Sub( end, knee ) );
@@ -3964,7 +3986,8 @@ static void nbPlaceFeet( nbFigure* f, const b3Transform* transforms, const nbCli
 				f->legRate[k] = 0.0f;
 				f->legKept[k] = false;
 			}
-			nbReachAnkle( f, thighs[k], root, ankles[k], rotations[k], f->pose, along, f->ankleHeld + k );
+			nbReachAnkle( f, thighs[k], root, ankles[k], rotations[k], f->pose, along, f->ankleHeld + k,
+						  nbKneeSide( f, transforms, thighs[k] ) );
 		}
 	}
 }
@@ -4016,7 +4039,8 @@ static void nbComeDownForGait( nbFigure* f, float timeStep )
 	for ( int k = 0; k < 2; ++k )
 	{
 		float held = -1.0f;
-		nbReachAnkle( f, thighs[k], root, transforms[thighs[k] + 2].p, transforms[thighs[k] + 2].q, f->pose, -1.0f, &held );
+		nbReachAnkle( f, thighs[k], root, transforms[thighs[k] + 2].p, transforms[thighs[k] + 2].q, f->pose, -1.0f, &held,
+					  nbKneeSide( f, transforms, thighs[k] ) );
 	}
 	f->root = root;
 	memcpy( f->downFrom, from, sizeof( from ) );
@@ -4134,6 +4158,11 @@ static void nbComeDownForGait( nbFigure* f, float timeStep )
 #define NB_GAIT_STOP 0.1f
 #define NB_GAIT_SLACK 0.01f
 #define NB_GAIT_TURN 0.08f
+
+// With a clip of another stance than the gait walks from, see nbWalkFromStance, a foot counts as turned as the stance
+// or the clip has it within this share of the way between the two, see nbFigure::footStance, and the gait ends no
+// sooner
+#define NB_FOOT_TURNED 0.05f
 #define NB_GAIT_FOLLOW 6.0f
 
 // A swinging foot lifts this high over the higher end of its step, walking and running, in meters for the humanoid of
@@ -6720,7 +6749,8 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
 				b3Vec3 gap = b3SubPos( nbClipAnkle( f, clips + k, foot ), foot->plant );
 				gap = b3MulSub( gap, b3Dot( gap, up ), up );
 				rests = b3Length( gap ) < NB_HALT_NEAR * scale &&
-						fabsf( nbWrapAngle( f->footHeading[k] - legHeading ) ) < NB_GAIT_TURN;
+						fabsf( nbWrapAngle( f->footHeading[k] - legHeading ) ) < NB_GAIT_TURN &&
+						( f->stanceOn == false || fabsf( f->footStance[k] - f->stanceShare ) < NB_FOOT_TURNED );
 			}
 			f->footRests[k] = rests;
 			// At a walk, with both feet on the ground behind the hip that leaves them, where the other one may not lift
@@ -7403,8 +7433,10 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
 		b3Vec3 gap = b3SubPos( nbClipAnkle( f, clips + k, foot ), foot->plant );
 		gap = b3MulSub( gap, b3Dot( gap, up ), up );
 		float nearBy = ( f->halts ? NB_HALT_NEAR : NB_GAIT_SLACK ) * scale;
+		// and turned as the clip has it, see nbFigure::footStance
 		settled = settled && f->footSwings[k] == false && b3Length( gap ) < nearBy &&
-				  fabsf( nbWrapAngle( f->footHeading[k] - legHeading ) ) < NB_GAIT_TURN;
+				  fabsf( nbWrapAngle( f->footHeading[k] - legHeading ) ) < NB_GAIT_TURN &&
+				  ( f->stanceOn == false || fabsf( f->footStance[k] - f->stanceShare ) < NB_FOOT_TURNED );
 		standsOff = standsOff || b3Length( gap ) >= NB_GAIT_SLACK * scale;
 		standsFlat = standsFlat && fabsf( f->footRoll[k] ) <= NB_FOOT_FLAT && f->ballHeel[k] <= 0.0f && f->ballToe[k] <= 0.0f;
 	}
@@ -8791,6 +8823,74 @@ static void nbGaitClipPose( const nbWorld* world, nbFigure* f, float timeStep )
 	}
 }
 
+// The gait of a steered humanoid walks from a stance of its own: the idle clip of the library, its feet side by side
+// under the hips. Until round 202 it walked from the pose of the clip that plays, and nbSteerFeet aims every step from
+// where that pose has the foot: with the clip of a fighting stance, a foot 29 cm back and the other 13 cm ahead, it
+// aimed that much off with every step. Its first step fell 28 cm short and its second went 1.06 m, the pelvis sank to
+// 0.82 instead of 0.93 m, and it limped on. Now, while it walks, the place and the rotation of the pelvis and the legs
+// of the pose are those of the stance, and while it stands those of the clip, a critically damped spring between them
+// over NB_GAIT_STANCE_TIME seconds. The stance goes back to the clip as the figure stops out of a walk, see
+// nbFigure::halts, or is no longer steered to move and slower than NB_GAIT_STOP: the last steps of the gait land in the
+// stance of the clip. Over 0.3 s the pelvis sank up to 48 instead of 23 mm starting to walk. Back while it still runs,
+// a foot was dragged 12 cm stopping from 3.5 m/s; back only once the gait had ended, the figure stood down and then
+// slid a foot 30 cm over the ground. The trunk stays turned in the frame as the clip has it: what the pelvis gives up,
+// the first bone of the spine takes. With the idle clip of the library nothing of this runs.
+#define NB_GAIT_STANCE_TIME 0.15f
+
+static void nbWalkFromStance( nbFigure* f, const nbClip* clip, float timeStep )
+{
+	f->stanceOn = false;
+	if ( f->steered == false || f->stanceClip == NULL || clip == f->stanceClip || nbGaitClipped( f ) )
+	{
+		return;
+	}
+
+	bool wishes = b3LengthSquared( f->steer.velocity ) > NB_STEER_FACE_SPEED * NB_STEER_FACE_SPEED;
+	float target = f->gaitOn && f->halts == false && ( wishes || b3Length( f->gaitVelocity ) > NB_GAIT_STOP ) ? 1.0f : 0.0f;
+	float omega = 2.0f / NB_GAIT_STANCE_TIME;
+	float decay = nbDecay( omega * timeStep );
+	float off = f->stanceShare - target;
+	float sum = f->stanceShareRate + omega * off;
+	f->stanceShare = b3ClampFloat( target + decay * ( off + timeStep * sum ), 0.0f, 1.0f );
+	f->stanceShareRate = decay * ( f->stanceShareRate - omega * timeStep * sum );
+	if ( f->stanceShare <= 0.0f && f->footStance[0] <= 0.0f && f->footStance[1] <= 0.0f )
+	{
+		return;
+	}
+
+	b3Quat stance[nb_humanoidBoneCount];
+	b3Transform stanceRoot;
+	nbSampleFigureClip( f, f->stanceClip, 0.0f, stance, &stanceRoot );
+	// The feet in the frame as the clip and as the stance have them, see nbTurnStanceFeet
+	b3Transform legs[nb_humanoidBoneCount];
+	nbFrameLegs( f, f->root, f->pose, legs );
+	f->stanceFeet[0][0] = legs[nb_humanoidFootLeft].q;
+	f->stanceFeet[1][0] = legs[nb_humanoidFootRight].q;
+	nbFrameLegs( f, stanceRoot, stance, legs );
+	f->stanceFeet[0][1] = legs[nb_humanoidFootLeft].q;
+	f->stanceFeet[1][1] = legs[nb_humanoidFootRight].q;
+	f->stanceOn = true;
+
+	// What is the same to the bit stays as it is: a clip that stands as the library does changes nothing
+	for ( int i = nb_humanoidThighLeft; i <= nb_humanoidFootRight; ++i )
+	{
+		if ( memcmp( f->pose + i, stance + i, sizeof( b3Quat ) ) != 0 )
+		{
+			f->pose[i] = b3NLerp( f->pose[i], stance[i], f->stanceShare );
+		}
+	}
+	f->root.p = b3Lerp( f->root.p, stanceRoot.p, f->stanceShare );
+	if ( memcmp( &f->root.q, &stanceRoot.q, sizeof( b3Quat ) ) != 0 )
+	{
+		b3Quat was = f->root.q;
+		f->root.q = b3NLerp( f->root.q, stanceRoot.q, f->stanceShare );
+		const nbBone* belly = f->bones + nb_humanoidBelly;
+		b3Quat keep = b3MulQuat( b3InvMulQuat( f->root.q, was ), belly->rest.q );
+		b3Quat turned = b3MulQuat( b3InvMulQuat( belly->rest.q, keep ), f->pose[nb_humanoidBelly] );
+		f->pose[nb_humanoidBelly] = b3NormalizeQuat( turned );
+	}
+}
+
 // The pose of a standing figure from its clip, the flinch of its trunk and what it blends from
 static void nbAnimate( nbWorld* world, int index, nbFigure* f, float timeStep )
 {
@@ -8804,6 +8904,7 @@ static void nbAnimate( nbWorld* world, int index, nbFigure* f, float timeStep )
 		f->clipTime = b3MinFloat( f->clipTime, nbClipDuration( clip ) );
 	}
 	nbSampleFigureClip( f, clip, f->clipTime, f->pose, &f->root );
+	nbWalkFromStance( f, clip, timeStep );
 
 	// A steered humanoid with clips of its gait moves as they have it
 	if ( f->steered && nbGaitClipped( f ) )
@@ -8994,10 +9095,31 @@ static void nbUpdateAnimated( nbWorld* world, int index, nbFigure* f, float time
 		nbFrameLegs( f, f->root, f->pose, transforms );
 		nbClipFoot clips[2] = { nbGetClipFoot( f, transforms, nb_humanoidFootLeft, scale ),
 								nbGetClipFoot( f, transforms, nb_humanoidFootRight, scale ) };
+		// With a clip of another stance than the gait walks from, see nbWalkFromStance, a foot turns from where the clip has
+		// it to where the stance has it only while it swings: turned with the pose, a foot on the ground turned 35
+		// degrees about its ankle as the figure stopped, and its toes swept 13 cm over the ground
+		if ( f->steered && f->stanceOn )
+		{
+			for ( int k = 0; k < 2; ++k )
+			{
+				b3Quat want = b3NLerp( f->stanceFeet[k][0], f->stanceFeet[k][1], f->footStance[k] );
+				b3Vec3 toSole = b3InvRotateVector( clips[k].rotation, b3Sub( clips[k].sole, clips[k].ankle ) );
+				clips[k].rotation = want;
+				clips[k].sole = b3Add( clips[k].ankle, b3RotateVector( want, toSole ) );
+			}
+		}
 		nbFollowGround( world, index, f, clips, due, timeStep, scale );
 		if ( f->steered )
 		{
 			nbSteerFeet( world, index, f, clips, up, timeStep );
+			for ( int k = 0; k < 2; ++k )
+			{
+				if ( f->stanceOn && ( f->footSwings[k] || f->gaitOn == false ) )
+				{
+					float most = timeStep / NB_GAIT_STANCE_TIME;
+					f->footStance[k] += b3ClampFloat( f->stanceShare - f->footStance[k], -most, most );
+				}
+			}
 		}
 		else if ( f->footWeight > 0.0f && nbStepFeet( world, index, f, transforms, clips, up, timeStep ) == false )
 		{
@@ -9699,6 +9821,8 @@ nbFigureId nbCreateFigure( nbWorldId worldId, const nbFigureDef* def )
 			f->clips[k] = library->clips + k;
 		}
 	}
+	// The stance its gait walks from, see nbWalkFromStance
+	f->stanceClip = boneCount == nb_humanoidBoneCount ? nbGetHumanoidClips( world, def->standHeight )->clips + nb_clipIdle : NULL;
 	nbCopyGaitClips( f, def->gaitClips, def->gaitClipCount );
 	f->gaitRoot = b3Transform_identity;
 	f->gaitBlend = 1.0f;

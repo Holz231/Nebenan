@@ -9,8 +9,9 @@ Eine Runde macht die gesteuerte Figur an einer Stelle ruhiger oder richtiger und
 schlechter wird. Sie endet mit einer eigenen Branch `active-ragdoll-N`, grüner CI, einem Windows-Zip und einem Bericht.
 Die nächste Runde beginnt erst, wenn der Nutzer sie freigibt.
 
-Die Reihenfolge der Themen hat der Nutzer festgelegt: erst das Gehen ganz abschließen, dann das Rennen, erst danach
-Kante, Schutt und Treppe. Ein Vorschlag empfiehlt kein späteres Thema, solange im früheren Punkte offen sind.
+Die Reihenfolge der Themen hat der Nutzer festgelegt, zuletzt in Runde 202: erst das Gehen ganz abschließen, dann die
+Balance, dann das Rennen, erst danach Kante, Schutt und Treppe. Ein Vorschlag empfiehlt kein späteres Thema, solange im
+früheren Punkte offen sind.
 
 Der Stand steht in `docs/Roadmap.md` (letzter Abschnitt, F84 mit dem 🔜-Rest) und in `docs/Optimierungen.md` (offene
 🔜-Zeilen, verworfene ⛔-Zeilen). Dieser Skill hält die Methode fest, nicht die Zahlen. Die Werkzeuge beschreibt
@@ -952,6 +953,18 @@ Zehen und Fersen 37 mm, Hände 15 mm, Becken 10 mm, Becken tief ab 15 cm unter d
 - **Was sich ohne Sprung umschalten lässt, darf an einer Bedingung hängen.** Runde 201: Die Zeit einer Feder kann von
   Update zu Update wechseln, der Zustand der Feder bleibt. Die Streckgrenze eines Beins (Runde 200) kann das nicht: Sie
   umzuschalten bewegt das Knie.
+- **Ein Werkzeug, das auf dev nie gedreht hat, misst frisch vielleicht falsch.** Runde 202: `stance202.c` maß Fußplatz
+  und Fußdrehung am Ende in den Achsen der Welt. Auf der Gruppe dev drehte keine Figur, auf der frischen fünf, und eine
+  Bedingung fiel durch das Werkzeug. Die frische Gruppe soll nichts enthalten, was das Werkzeug auf dev nicht mindestens
+  einmal gesehen hat: jede Art von Lauf einmal in dev.
+- **Versuchsfelder gehören nicht hinter den Schalter.** Runde 202: Felder in `nbFigure` hinter `#ifdef NB_X_…`, und die
+  Tests, ohne den Schalter gebaut, lasen falschen Speicher: drei falsche Fehlschläge. Felder im Versuchsbaum immer ohne
+  Schalter anlegen, nur den Code dahinter.
+- **Was die Pose umstellt, darf ein stehender Fuß nicht mitmachen.** Runde 202: Ort und Drehung eines stehenden Fußes
+  hält `nbSteerFeet`, aber die Drehung des Fußes im Clip (`clips[k].rotation`) geht direkt durch; blendet die Pose,
+  dreht der Fuß am Boden um den Knöchel. Drehungen eines Fußes nur im Schwung ändern.
+- **Vor einem neuen Werkzeug nachsehen, was schon da ist.** Runde 202: Der Umrechner für Animationen entstand zuerst mit
+  eigenem glTF-Leser und eigenem Knochen-Export, beides lag seit Runde 125 in `tools/mannequin`.
 - **Größe der Figur.** Winkelbeschleunigungen wachsen bei kleineren Figuren mit 1 durch `nbFigureScale`, Längen
   und Geschwindigkeiten mit ihr.
 

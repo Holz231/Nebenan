@@ -36,6 +36,8 @@ typedef struct Track
 {
 	b3Vec3 pelvis[STEPS], knee[2][STEPS], ankle[2][STEPS], frame[STEPS];
 	b3Vec3 corner[2][4][STEPS];
+	// The rotation of the frame in the end
+	b3Quat faces;
 } Track;
 
 static nbBoneDef bones[N];
@@ -127,6 +129,7 @@ static void Run( Scene* s, float speed, float angle, bool face, Track* track )
 		nbFigure_GetBoneTransforms( s->figure, tf, N );
 		track->pelvis[step] = Flat( tf[0] );
 		track->frame[step] = Flat( nbFigure_GetFrame( s->figure ) );
+		track->faces = nbFigure_GetFrame( s->figure ).q;
 		for ( int k = 0; k < 2; ++k )
 		{
 			int foot = k == 0 ? nb_humanoidFootLeft : nb_humanoidFootRight;
@@ -284,7 +287,8 @@ int main( int argc, char** argv )
 	for ( int k = 0; k < 2; ++k )
 	{
 		int shin = k == 0 ? nb_humanoidShinLeft : nb_humanoidShinRight;
-		knee = fmaxf( knee, b3Length( b3Sub( b3Sub( test.knee[k][STEPS - 1], test.frame[STEPS - 1] ), clipPose[shin].p ) ) );
+		b3Vec3 at = b3InvRotateVector( test.faces, b3Sub( test.knee[k][STEPS - 1], test.frame[STEPS - 1] ) );
+		knee = fmaxf( knee, b3Length( b3Sub( at, clipPose[shin].p ) ) );
 	}
 	int go = STAND, mid = STAND + WALK / 2, stop = STAND + WALK;
 	// How much lower the pelvis gets than that of the library and than the clip stands itself
@@ -307,9 +311,9 @@ int main( int argc, char** argv )
 	for ( int k = 0; k < 2; ++k )
 	{
 		int foot = k == 0 ? nb_humanoidFootLeft : nb_humanoidFootRight;
-		b3Vec3 at = b3Sub( test.ankle[k][STEPS - 1], test.frame[STEPS - 1] );
+		b3Vec3 at = b3InvRotateVector( test.faces, b3Sub( test.ankle[k][STEPS - 1], test.frame[STEPS - 1] ) );
 		rest = fmaxf( rest, b3Length( b3Sub( at, clipPose[foot].p ) ) );
-		b3Vec3 toes = b3Sub( test.corner[k][2][STEPS - 1], test.corner[k][0][STEPS - 1] );
+		b3Vec3 toes = b3InvRotateVector( test.faces, b3Sub( test.corner[k][2][STEPS - 1], test.corner[k][0][STEPS - 1] ) );
 		b3Vec3 clipToes = b3RotateVector( clipPose[foot].q, b3Vec3_axisY );
 		float off = ( atan2f( toes.x, toes.z ) - atan2f( clipToes.x, clipToes.z ) ) / degrees;
 		off -= 360.0f * roundf( off / 360.0f );

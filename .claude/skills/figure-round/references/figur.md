@@ -238,6 +238,13 @@ was schon verworfen wurde.
 - **Gehend steht die Wurzel höher.** `nbSteerFeet` hebt sie um (`legReach` − `NB_LEG_REACH`) mal die Länge des Beins,
   ohne Feder: Wer `legReach` kürzt, senkt die gehende Wurzel im selben Update, auch bei den ersten Schritten aus dem
   Stand (Runde 149).
+- **Eigener Stand-Clip.** `nbSteerFeet` zielt jeden Schritt vom Fußplatz der Pose aus (`aim = clips[k]`), und
+  `clips[k].rotation` geht ungebremst in den stehenden Fuß. Seit Runde 202 stellt `nbWalkFromStance` Becken und Beine
+  der Pose im Gehen auf den Stand-Clip der Bibliothek (`stanceShare`, Feder über `NB_GAIT_STANCE_TIME`), nur wenn ein
+  anderer Clip spielt als dieser; die Drehung eines Fußes folgt je Fuß und nur im Schwung (`footStance`), und der Gang
+  endet erst, wenn sie stimmt. `nbKneeSide` gibt `nbReachAnkle` die Seite des Knies aus der Pose, mit dem Stand-Clip der
+  Bibliothek genau `b3Vec3_axisZ`: Dort ändert sich kein Bit. `nbComeDownForGait` löst die Beine neu, sobald die Wurzel
+  über der Standhöhe liegt; was die Pose über das Knie sagt, muss auch dort ankommen.
 
 ## Messen an einer Stelle
 

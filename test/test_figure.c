@@ -6710,6 +6710,150 @@ static int SteerCircleLegsTest( void )
 	return 0;
 }
 
+// The idle pose of the library moved into the stance of a fighter: the right foot 30 cm back and turned out 45 degrees,
+// the left one 10 cm ahead, both 7 cm wider, the pelvis 4 cm lower, 9 cm back and turned 13 degrees, the knees toward
+// where the feet point
+static void MakeStancePose( const FigureScene* scene, b3Quat* rotations, b3Transform* root )
+{
+	static nbKeyframe keys[NB_HUMANOID_CLIP_KEYFRAMES];
+	static b3Quat poses[NB_HUMANOID_CLIP_KEYFRAMES * nb_humanoidBoneCount];
+	nbClipDef idle;
+	nbMakeHumanoidClip( nb_clipIdle, 1.8f, keys, poses, NB_HUMANOID_CLIP_KEYFRAMES, &idle );
+	nbSampleClip( &idle, 0.0f, rotations, root, nb_humanoidBoneCount );
+	const nbBoneDef* bones = scene->bones;
+	b3Transform pose[nb_humanoidBoneCount];
+	pose[0] = *root;
+	for ( int i = 1; i < nb_humanoidBoneCount; ++i )
+	{
+		b3Transform local = { bones[i].restTransform.p, b3MulQuat( bones[i].restTransform.q, rotations[i] ) };
+		pose[i] = b3MulTransforms( pose[bones[i].parent], local );
+	}
+	root->p.y -= 0.04f;
+	root->p.z -= 0.09f;
+	root->q = b3MakeQuatFromAxisAngle( b3Vec3_axisY, -13.0f * B3_PI / 180.0f );
+	for ( int k = 0; k < 2; ++k )
+	{
+		int thigh = k == 0 ? nb_humanoidThighLeft : nb_humanoidThighRight;
+		float yaw = k == 0 ? 0.0f : -45.0f * B3_PI / 180.0f;
+		b3Vec3 ankle = pose[thigh + 2].p;
+		ankle.x += k == 0 ? 0.07f : -0.07f;
+		ankle.z += k == 0 ? 0.1f : -0.3f;
+		b3Quat foot = b3MulQuat( b3MakeQuatFromAxisAngle( b3Vec3_axisY, yaw ), pose[thigh + 2].q );
+		float upper = b3Length( bones[thigh + 1].restTransform.p ), lower = b3Length( bones[thigh + 2].restTransform.p );
+		b3Vec3 hip = b3TransformPoint( *root, bones[thigh].restTransform.p );
+		b3Vec3 leg = b3Sub( ankle, hip );
+		float distance = b3Length( leg );
+		b3Vec3 axis = b3MulSV( 1.0f / distance, leg );
+		float along = ( upper * upper - lower * lower + distance * distance ) / ( 2.0f * distance );
+		float out = sqrtf( b3MaxFloat( upper * upper - along * along, 0.0f ) );
+		b3Vec3 side = { sinf( yaw ), 0.0f, cosf( yaw ) };
+		b3Vec3 bend = b3Normalize( b3MulSub( side, b3Dot( side, axis ), axis ) );
+		b3Vec3 knee = b3Add( hip, b3Add( b3MulSV( along, axis ), b3MulSV( out, bend ) ) );
+		b3Vec3 down = b3Normalize( b3Sub( knee, hip ) );
+		b3Vec3 hinge = b3Normalize( b3Cross( down, bend ) );
+		b3Vec3 shin = b3Normalize( b3Sub( ankle, knee ) );
+		b3Matrix3 thighAxes = { hinge, down, b3Cross( hinge, down ) };
+		b3Matrix3 shinAxes = { hinge, shin, b3Cross( hinge, shin ) };
+		b3Quat thighQ = b3NormalizeQuat( b3MakeQuatFromMatrix( &thighAxes ) );
+		b3Quat shinQ = b3NormalizeQuat( b3MakeQuatFromMatrix( &shinAxes ) );
+		rotations[thigh] = b3NormalizeQuat( b3InvMulQuat( b3MulQuat( root->q, bones[thigh].restTransform.q ), thighQ ) );
+		rotations[thigh + 1] = b3NormalizeQuat( b3InvMulQuat( b3MulQuat( thighQ, bones[thigh + 1].restTransform.q ), shinQ ) );
+		rotations[thigh + 2] = b3NormalizeQuat( b3InvMulQuat( b3MulQuat( shinQ, bones[thigh + 2].restTransform.q ), foot ) );
+	}
+}
+
+// A steered humanoid whose idle clip stands in the stance of a fighter, see MakeStancePose, beside one with the idle
+// clip of the library, both steered ahead at 1.4 m/s for four seconds and then to stand. Until round 202 the gait
+// walked from the pose of the clip and aimed every step from where the clip has the foot: starting, the pelvis got 86
+// mm lower than that of the other figure and than the clip stands, and walking on, the left foot stepped 321 mm farther
+// ahead than the right one. Since then the gait walks from a stance of its own, see nbWalkFromStance in figure.c: 0 mm
+// lower, no more than 35, and 1 mm farther, no more than 25, and at rest in the end the feet stand within 46 mm of
+// where the clip has them, turned as it has them within 5 degrees. tools/measure/stance202.c measures the same on more
+// stances.
+static int SteerStanceTest( void )
+{
+	FigureScene scene;
+	CreateFigureScene( &scene, 1 );
+	b3Quat rotations[nb_humanoidBoneCount];
+	b3Transform root;
+	MakeStancePose( &scene, rotations, &root );
+	nbKeyframe keys[2] = { { 0.0f, rotations, root }, { 2.0f, rotations, root } };
+	nbClipDef clip = { keys, 2, nb_humanoidBoneCount, true, true };
+	nbFigureId figures[2];
+	for ( int n = 0; n < 2; ++n )
+	{
+		nbFigureDef def = nbDefaultFigureDef();
+		def.rig = &scene.rig;
+		def.standHeight = scene.standHeight;
+		def.position = b3ToPos( (b3Vec3){ 10.0f * (float)n, 0.0f, 0.0f } );
+		def.steered = true;
+		def.clips[nb_clipIdle] = n == 0 ? &clip : NULL;
+		figures[n] = nbCreateFigure( scene.world, &def );
+	}
+
+	const int feet[2] = { nb_humanoidFootLeft, nb_humanoidFootRight };
+	float lowest[2] = { FLT_MAX, FLT_MAX }, least[2][2], most[2][2];
+	for ( int step = 0; step < 450; ++step )
+	{
+		bool goes = step >= 30 && step < 270;
+		nbSteer steer = { { 0.0f, 0.0f, goes ? 1.4f : 0.0f }, 0.0f, true };
+		for ( int n = 0; n < 2; ++n )
+		{
+			nbFigure_Steer( figures[n], &steer );
+		}
+		StepFigures( &scene, 1 );
+		for ( int n = 0; n < 2; ++n )
+		{
+			float frameZ = (float)nbFigure_GetFrame( figures[n] ).p.z;
+			if ( step >= 30 && step < 150 )
+			{
+				lowest[n] = b3MinFloat( lowest[n], BonePosition( figures[n], nb_humanoidPelvis ).y );
+			}
+			for ( int k = 0; k < 2 && step >= 150 && step < 270; ++k )
+			{
+				float ahead = BonePosition( figures[n], feet[k] ).z - frameZ;
+				least[n][k] = step == 150 ? ahead : b3MinFloat( least[n][k], ahead );
+				most[n][k] = step == 150 ? ahead : b3MaxFloat( most[n][k], ahead );
+			}
+		}
+	}
+	ENSURE( nbFigure_GetState( figures[0] ) == nb_figureAnimated && nbFigure_GetState( figures[1] ) == nb_figureAnimated );
+
+	float lower = b3MinFloat( lowest[1], root.p.y ) - lowest[0];
+	float skew[2];
+	for ( int n = 0; n < 2; ++n )
+	{
+		skew[n] = 0.5f * ( least[n][0] + most[n][0] ) - 0.5f * ( least[n][1] + most[n][1] );
+	}
+	float farther = fabsf( skew[0] - skew[1] );
+	b3Transform pose[nb_humanoidBoneCount];
+	pose[0] = root;
+	for ( int i = 1; i < nb_humanoidBoneCount; ++i )
+	{
+		b3Transform local = { scene.bones[i].restTransform.p, b3MulQuat( scene.bones[i].restTransform.q, rotations[i] ) };
+		pose[i] = b3MulTransforms( pose[scene.bones[i].parent], local );
+	}
+	b3Vec3 frame = b3ToVec3( nbFigure_GetFrame( figures[0] ).p );
+	float off = 0.0f, turned = 0.0f;
+	for ( int k = 0; k < 2; ++k )
+	{
+		off = b3MaxFloat( off, b3Length( b3Sub( b3Sub( BonePosition( figures[0], feet[k] ), frame ), pose[feet[k]].p ) ) );
+		b3Vec3 toes = b3RotateVector( b3Body_GetRotation( nbFigure_GetBody( figures[0], feet[k] ) ), b3Vec3_axisY );
+		b3Vec3 clipToes = b3RotateVector( pose[feet[k]].q, b3Vec3_axisY );
+		float across = toes.x * clipToes.z - toes.z * clipToes.x, along = toes.x * clipToes.x + toes.z * clipToes.z;
+		turned = b3MaxFloat( turned, fabsf( atan2f( across, along ) ) );
+	}
+	printf( "  from the stance of a fighter the pelvis gets %.1f mm lower starting to walk, one foot steps %.1f mm farther "
+			"than the other, and at rest the feet stand %.1f mm from the clip, turned %.1f degrees\n",
+			1000.0f * lower, 1000.0f * farther, 1000.0f * off, turned * 180.0f / B3_PI );
+	ENSURE( lower <= 0.035f );
+	ENSURE( farther <= 0.025f );
+	ENSURE( off <= 0.046f );
+	ENSURE( turned <= 5.0f * B3_PI / 180.0f );
+	DestroyFigureScene( &scene );
+	return 0;
+}
+
 // The hardest jump of a shin in an update, in meters, as the second difference of its place, in the 1.5 s after a
 // steered figure that faces where it moves, with the steering of the library, is steered back at a speed out of
 // standing
@@ -9561,8 +9705,9 @@ static int ThinBoardTest( void )
 // The hash of the figure scenario on every platform, see RunFigureScenario
 #define NB_EXPECTED_FIGURE_HASH 0xc9d1795fu
 
-// See RunFollowScenario
-#define NB_EXPECTED_FOLLOW_HASH 0x2a1eaefbu
+// See RunFollowScenario. Round 202: the knees of the punch that plays bend to where its pose has them, see nbKneeSide
+// in figure.c, which is ahead to the last bit but one.
+#define NB_EXPECTED_FOLLOW_HASH 0xc754199fu
 
 // See RunSteerScenario. Since round 97 the figure that walks sideways sets its foot before the side of the stairs, 45
 // cm high where it meets them, instead of on top of it. Since round 99 a swing that hurries keeps its aim before it
@@ -9735,6 +9880,7 @@ int FigureTest( void )
 	RUN_TEST( SteerLegsApartTest );
 	RUN_TEST( SteerFeetApartTest );
 	RUN_TEST( SteerCircleLegsTest );
+	RUN_TEST( SteerStanceTest );
 	RUN_TEST( SteerStartBackTest );
 	RUN_TEST( SteerStartTest );
 	RUN_TEST( SteerHaltTest );
