@@ -254,12 +254,12 @@ was schon verworfen wurde.
   `twice192.py`), verschiebt sich um so viel.
 - **Der erste Fuß und der Anhalteschritt aus einem eigenen Stand.** Beginnt der Gang, wählt `nbSteerFeet` den Fuß, der
   steht (`first`), nach der Seitwärtsrichtung, und seit Runde 205 aus dem Stand eines eigenen Clips (`stanceOwn`) nach
-  dem Abstand jedes Fußes von seinem Platz im Stand des Gangs entlang des Wegs (`NB_START_BEHIND`). Offen: Hält die
-  Figur an, während ein Fuß schwingt, misst der Block unter `f->halts` den Rest des Wegs als `foot->target` minus
-  `nbClipAnkle` im ungedrehten Rahmen, das Ziel steht aber in `end` mit den gedrehten Beinen (`legQ`) und `swingNarrow`.
-  Der Unterschied wächst mit dem Fußplatz des Clips und läuft bei einem Stand mit einem Fuß weit hinten schneller davon,
-  als `NB_HALT_BACK` zurücknimmt: Die Figur hockt ab. Messen mit `stance202.c`, etwa `0.40:0.05:0.05:30:0.04:0.06:12:0
-  1.1:-150:0`, Feld `pelvisJolt`.
+  dem Abstand jedes Fußes von seinem Platz im Stand des Gangs entlang des Wegs (`NB_START_BEHIND`). Hält die Figur an,
+  während ein Fuß schwingt, führt der Block unter `f->halts` den Rest des Wegs seit Runde 207 in `haltWay` mit und misst
+  ihn nur im ersten Update, im Rahmen des Ziels (`legQ`, `swingNarrow`). Bis dahin maß er ihn jedes Update als
+  `foot->target` minus `nbClipAnkle` im ungedrehten Rahmen, und was das Ziel verschob, kam wieder in die Messung: Aus
+  einem Stand mit einem Fuß weit hinten hockte die Figur ab. Messen mit `check202.sh <Variante> dev207`, Feld
+  `pelvisJolt`, und mit `eval207.py`.
 - **Der Oberkörper eines eigenen Stand-Clips.** `nbWalkFromStance` blendet im Gehen Becken und Beine mit `stanceShare`
   (`NB_GAIT_STANCE_TIME`) und seit Runde 206 Rumpf, Kopf und Arme mit `poseShare` (`NB_GAIT_POSE_TIME`) in den Stand der
   Bibliothek, den Oberkörper nur, wenn der Stand-Clip spielt (`playing == false`). Messen mit `UPPER=1` in `stance202.c`

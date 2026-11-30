@@ -6985,6 +6985,51 @@ static int SteerStanceUpperTest( void )
 	return 0;
 }
 
+// The figure of SteerStanceTest, its right foot 30 cm back in its idle clip, walks diagonally backward at 1 m/s for
+// four seconds, 140 degrees from ahead toward its left, keeping its heading, and stops. Until round 207 the step it was
+// taking as it stopped measured the way it had left against the place of the foot in the clip under the unturned frame,
+// in every update: with the legs turned and the place blending back to 30 cm behind, the way grew instead of shrinking,
+// the foot landed half a meter from its place, and the pelvis sank 89 cm below where the clip stands to reach it. Since
+// then the way is kept from update to update, see NB_HALT_BACK in figure.c: the pelvis gets 1.0 cm below the clip, no
+// more than 5.
+static int SteerStanceHaltTest( void )
+{
+	FigureScene scene;
+	CreateFigureScene( &scene, 1 );
+	b3Quat rotations[nb_humanoidBoneCount];
+	b3Transform root;
+	MakeStancePose( &scene, rotations, &root );
+	nbKeyframe keys[2] = { { 0.0f, rotations, root }, { 2.0f, rotations, root } };
+	nbClipDef clip = { keys, 2, nb_humanoidBoneCount, true, true };
+	nbFigureDef def = nbDefaultFigureDef();
+	def.rig = &scene.rig;
+	def.standHeight = scene.standHeight;
+	def.steered = true;
+	def.clips[nb_clipIdle] = &clip;
+	nbFigureId figure = nbCreateFigure( scene.world, &def );
+	StepFigures( &scene, 30 );
+	float angle = 140.0f * B3_PI / 180.0f;
+	float lowest = FLT_MAX;
+	for ( int step = 0; step < 420; ++step )
+	{
+		float speed = step < 240 ? 1.0f : 0.0f;
+		nbSteer steer = { { speed * sinf( angle ), 0.0f, speed * cosf( angle ) }, 0.0f, false };
+		nbFigure_Steer( figure, &steer );
+		StepFigures( &scene, 1 );
+		if ( step >= 240 )
+		{
+			lowest = b3MinFloat( lowest, BonePosition( figure, nb_humanoidPelvis ).y );
+		}
+	}
+	ENSURE( nbFigure_GetState( figure ) == nb_figureAnimated );
+	float below = root.p.y - lowest;
+	printf( "  stopping diagonally backward into the stance of a fighter the pelvis gets %.1f mm below the clip\n",
+			1000.0f * below );
+	ENSURE( below <= 0.05f );
+	DestroyFigureScene( &scene );
+	return 0;
+}
+
 // A steered humanoid walks ahead at 1.5 m/s on level ground for eight seconds, facing where it moves. How far its knees
 // bend at most while a foot stands flat on the ground more than 5 cm ahead of the pelvis, as the leg takes the load,
 // from the fourth second on. Until round 203 the root came up after a landing as it does everywhere, in 0.05 s, and the
@@ -10059,6 +10104,7 @@ int FigureTest( void )
 	RUN_TEST( SteerStanceTest );
 	RUN_TEST( SteerStanceBackTest );
 	RUN_TEST( SteerStanceUpperTest );
+	RUN_TEST( SteerStanceHaltTest );
 	RUN_TEST( SteerKneeLoadTest );
 	RUN_TEST( SteerStartBackTest );
 	RUN_TEST( SteerStartTest );

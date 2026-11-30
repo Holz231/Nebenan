@@ -992,6 +992,12 @@ Zehen und Fersen 37 mm, Hände 15 mm, Becken 10 mm, Becken tief ab 15 cm unter d
   Beine und nur den Unterschied, der gemessen werden soll.
 - **`cols.py` auch nach dem letzten Umbruch von Hand laufen lassen.** Runde 206: Ein Kommentar, nach der Prüfung von
   Hand neu umbrochen, ging mit 138 Spalten in den Commit der Regel und wurde im nächsten Commit behoben.
+- **Was aus dem letzten Update zurückgemessen wird, lieber mitführen.** Runde 207: Der Rest des Wegs beim Anhalten wurde
+  jedes Update aus dem Ziel zurückgemessen, und alles, was das Ziel danach noch verschob, kam wieder in die Messung. Den
+  Wert selbst von Update zu Update zu führen, nahm die Rückkopplung ganz weg; nur den Rahmen der Messung zu berichtigen,
+  ließ einen Teil stehen.
+- **Die Messzeit vorher an einem Lauf ablesen.** Runde 207: Eine ganze Kette aus sechs Prüfungen an vier Proben dauerte
+  hier zehn Minuten; die Kette für alt und neu passte damit in einen Hintergrundlauf.
 - **Größe der Figur.** Winkelbeschleunigungen wachsen bei kleineren Figuren mit 1 durch `nbFigureScale`, Längen
   und Geschwindigkeiten mit ihr.
 

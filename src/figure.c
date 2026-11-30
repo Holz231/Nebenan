@@ -5586,6 +5586,17 @@ static b3Vec3 nbPlanAhead( const nbFigure* f, nbCapsulePlan* plan, float time, f
 // says it is due: the gait goes on until its speed has faded, see NB_GAIT_STOP, and a foot that had landed at its
 // place lifted once more and came down where it was. Ending the gait at once instead, the pelvis jumped 7.7 instead of
 // 4.0 mm.
+// Since round 207 the way a foot that was on its way farther still has is kept from update to update, see
+// nbFigure::haltWay: shorter by what the capsule covers and by what NB_HALT_BACK takes back. Until then it was measured
+// again in every update, as the target less the place of the foot in the clip under the frame. But the target stands
+// under the turned legs, as narrow as the foot swings, and is moved aside to keep its side of the other foot: what of
+// that lies along the way came on top of the way in every update. With the stance of the gait that is 5 cm an update,
+// less than NB_HALT_BACK takes back. Stopping into the stance of a clip with a foot 36 cm back, see nbWalkFromStance,
+// it grew to 11 cm: the way grew from 0.49 to 0.68 m while the capsule had 4 cm left to brake, the foot landed 55 cm
+// from its place, the pelvis sank to 0.41 m to reach it and jumped 46 cm as the next step fetched it. In the first
+// update of the stop the way is measured, in the frame the target is aimed in; measured as before there, a foot stood
+// 42 mm from its place in the end, and measured in that frame in every update, the pelvis jumped 12.6 instead of 6.6
+// mm.
 #define NB_HALT_LOW 1.5f
 #define NB_HALT_WIDE 8.0f
 #define NB_HALT_WIDE_LATE 7.0f
@@ -6880,6 +6891,7 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
 					f->swingNarrow[k] *= NB_FACE_BACK_WIDE;
 				}
 				f->swingHalts[k] = f->halts;
+				f->haltWaySet[k] = false;
 				foot->from = foot->plant;
 				foot->fromTilt = foot->tilt;
 				f->swingBase[k] = foot->plant;
@@ -6977,8 +6989,24 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
 					float stop = speed * speed / ( 2.0f * f->def.steering.stopBraking );
 					if ( speed > 0.01f * scale && f->swingHalts[k] == false )
 					{
-						b3Vec3 now = b3SubPos( foot->target, nbClipAnkle( f, clips + k, foot ) );
-						stop = b3MaxFloat( stop, b3Dot( now, velocity ) / speed - NB_HALT_BACK * scale * timeStep );
+						// The way it still has, kept from update to update, see NB_HALT_BACK
+						float rest;
+						if ( f->haltWaySet[k] )
+						{
+							rest = f->haltWay[k] - speed * timeStep;
+						}
+						else
+						{
+							b3Quat tilt = clips[k].weight >= 1.0f ? foot->lean : nbPartOf( foot->lean, clips[k].weight );
+							b3Vec3 ankle = nbTiltedAnkle( clips + k, clips[k].weight * foot->lift, tilt );
+							ankle.x *= f->swingNarrow[k];
+							b3WorldTransform aimed = { f->frame.p, legQ };
+							b3Vec3 now = b3SubPos( foot->target, b3TransformWorldPoint( aimed, ankle ) );
+							rest = b3Dot( now, velocity ) / speed;
+						}
+						stop = b3MaxFloat( stop, rest - NB_HALT_BACK * scale * timeStep );
+						f->haltWay[k] = stop;
+						f->haltWaySet[k] = true;
 					}
 					way = speed > 0.01f * scale ? b3MulSV( stop / speed, velocity ) : b3Vec3_zero;
 					landVelocity = b3Vec3_zero;
@@ -6987,6 +7015,10 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
 					float wideRate = NB_HALT_WIDE + lateShare * ( NB_HALT_WIDE_LATE - NB_HALT_WIDE );
 					widerNow = b3MinFloat( 1.0f - f->swingNarrow[k], wideRate * timeStep );
 					f->swingNarrow[k] += widerNow;
+				}
+				else
+				{
+					f->haltWaySet[k] = false;
 				}
 				float guess = slope * b3Length( way );
 				float deeper = f->moverLow - f->moverRadius;

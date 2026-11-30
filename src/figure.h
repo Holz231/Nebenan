@@ -691,6 +691,10 @@ typedef struct nbFigure
 	// How far trunk, head and arms of its idle clip have gone to that stance, and how fast, see NB_GAIT_POSE_TIME
 	float poseShare;
 	float poseShareRate;
+	// Stopping out of a walk, the way a foot that swung before the stop still has along the way of the capsule, in
+	// meters, and whether it has been measured in this stop, see NB_HALT_BACK
+	float haltWay[2];
+	bool haltWaySet[2];
 	float footStance[2];
 	b3Quat stanceFeet[2][2];
 	bool stanceOn;
