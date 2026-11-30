@@ -252,6 +252,14 @@ was schon verworfen wurde.
   Schrittzahl bei 1,8 m/s springt zwischen 0,025 und 0,0225 s von 128,6 auf 131,0 je Minute. Der stetige Gang liegt mit
   der schnelleren Feder rund 3 mm höher: Alles, was vom stetigen Gang aus misst (`low` in `gait155.py`, `under` in
   `twice192.py`), verschiebt sich um so viel.
+- **Der erste Fuß und der Anhalteschritt aus einem eigenen Stand.** Beginnt der Gang, wählt `nbSteerFeet` den Fuß, der
+  steht (`first`), nach der Seitwärtsrichtung, und seit Runde 205 aus dem Stand eines eigenen Clips (`stanceOwn`) nach
+  dem Abstand jedes Fußes von seinem Platz im Stand des Gangs entlang des Wegs (`NB_START_BEHIND`). Offen: Hält die
+  Figur an, während ein Fuß schwingt, misst der Block unter `f->halts` den Rest des Wegs als `foot->target` minus
+  `nbClipAnkle` im ungedrehten Rahmen, das Ziel steht aber in `end` mit den gedrehten Beinen (`legQ`) und `swingNarrow`.
+  Der Unterschied wächst mit dem Fußplatz des Clips und läuft bei einem Stand mit einem Fuß weit hinten schneller davon,
+  als `NB_HALT_BACK` zurücknimmt: Die Figur hockt ab. Messen mit `stance202.c`, etwa `0.40:0.05:0.05:30:0.04:0.06:12:0
+  1.1:-150:0`, Feld `pelvisJolt`.
 
 ## Messen an einer Stelle
 

@@ -972,6 +972,17 @@ Zehen und Fersen 37 mm, Hände 15 mm, Becken 10 mm, Becken tief ab 15 cm unter d
 - **Die schnellste Variante, die alle Tests hält, zuerst suchen.** Runde 203: Drei Raten nebeneinander mit der ganzen
   Testreihe zeigten in einer Stunde, wo die Grenzen liegen (Schrittzahl bei 1,8 m/s, aufgezeichnete Gänge, Beckenhöhe,
   Hin und Her), und dass die Schrittzahl dazwischen springt statt zu wandern.
+- **Ein neuer Zustand kann einen alten Fehler treffen: erst zählen, wie oft der alte Stand ihn hat.** Runde 205: Ein
+  frischer Lauf hockte nach dem Anhalten ab, im alten Stand nicht. 90 Läufe rund um den Fall zeigten den Fehler im alten
+  Stand in 4 und im neuen in 2 Läufen; er hing an der Phase des Schritts beim Anhalten, nicht am Bau.
+- **Zwei Rahmen in einer Rückkopplung fallen erst mit großen Werten auf.** Runde 205: Das Ziel des Anhalteschritts steht
+  in den gedrehten Beinen, sein Abstand wird im ungedrehten Rahmen gemessen; mit Fußplätzen 9 cm neben der Mitte waren
+  das 5 cm, mit einem Stand 36 cm hinten 11 cm je Update, die Regel nimmt 6,7 cm zurück, und das Ziel lief davon. Wo ein
+  Wert aus dem letzten Update zurückgemessen wird, muss er im selben Rahmen gemessen werden, in dem er aufgestellt
+  wurde.
+- **Vor der Frage an den Nutzer die verfehlten Bedingungen auch ohne den schlimmsten Lauf rechnen.** Runde 205: Die
+  Frage nannte einen Lauf als Grund für S4 und S7; ohne ihn waren beide immer noch knapp verfehlt (65,0 statt 59,8 und
+  21,7 statt 21,0 mm). Das stand erst im Bericht.
 - **Größe der Figur.** Winkelbeschleunigungen wachsen bei kleineren Figuren mit 1 durch `nbFigureScale`, Längen
   und Geschwindigkeiten mit ihr.
 

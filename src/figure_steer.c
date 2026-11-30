@@ -466,6 +466,7 @@ void nbResetSteering( nbFigure* f )
 	f->footStance[0] = 0.0f;
 	f->footStance[1] = 0.0f;
 	f->stanceOn = false;
+	f->stanceOwn = false;
 	f->legRoom = FLT_MAX;
 	f->legWaits = -1;
 	f->legLead = 1;

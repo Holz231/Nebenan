@@ -683,13 +683,15 @@ typedef struct nbFigure
 	// library, how far root and legs of the pose are those of it instead of those of the clip that plays, 1 as it walks
 	// and 0 as it stands, and how fast that changes; how far each foot is turned as that stance has it, which changes
 	// only while the foot swings; the rotations of the feet in the frame as the clip that plays and as the stance have
-	// them; and whether a clip of another stance plays in this update
+	// them; whether a clip of another stance plays in this update and takes part in the pose, and whether one plays at
+	// all, see NB_START_BEHIND
 	const struct nbClip* stanceClip;
 	float stanceShare;
 	float stanceShareRate;
 	float footStance[2];
 	b3Quat stanceFeet[2][2];
 	bool stanceOn;
+	bool stanceOwn;
 	float stanceDownRate;
 
 	// How far the feet let the legs turn in this update, see nbHoldLegs, how fast the program asks the figure to go over

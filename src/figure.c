@@ -4182,6 +4182,10 @@ static void nbComeDownForGait( nbFigure* f, float timeStep )
 // or the clip has it within this share of the way between the two, see nbFigure::footStance, and the gait ends no
 // sooner
 #define NB_FOOT_TURNED 0.05f
+
+// Out of the stance of such a clip the foot that stands this much farther back along the way than the other lifts
+// first, see nbSteerFeet
+#define NB_START_BEHIND 0.05f
 #define NB_GAIT_FOLLOW 6.0f
 
 // A swinging foot lifts this high over the higher end of its step, walking and running, in meters for the humanoid of
@@ -6051,6 +6055,31 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
 		nbGaitSpeed( world, f, &run, &stance, &land );
 		b3Vec3 local = b3InvRotateVector( f->frame.q, velocity );
 		int first = local.x < 0.0f ? 1 : 0;
+		// Out of the stance of a clip of its own, see nbWalkFromStance, the foot that stands farther back along the way
+		// lifts first: how far each foot stands from its place in the stance of the gait, along the way, and where one
+		// is more than NB_START_BEHIND behind the other, in meters for the humanoid of 1.8 m, that one. Until round 205
+		// the side alone chose: with a foot 30 cm back in its stance and walking backward, the figure lifted that foot,
+		// it landed 39 instead of 28 cm behind the hip, and the pelvis sank 24 mm below where the clip stands. By the
+		// feet themselves instead of their places, the gap between them to the side counts on every diagonal way.
+		if ( f->stanceOwn )
+		{
+			float way = b3Length( velocity );
+			b3Quat stancePose[nb_humanoidBoneCount];
+			b3Transform stanceRoot, stanceLegs[nb_humanoidBoneCount];
+			nbSampleFigureClip( f, f->stanceClip, 0.0f, stancePose, &stanceRoot );
+			nbFrameLegs( f, stanceRoot, stancePose, stanceLegs );
+			b3Vec3 off[2];
+			for ( int k = 0; k < 2; ++k )
+			{
+				int foot = k == 0 ? nb_humanoidFootLeft : nb_humanoidFootRight;
+				off[k] = b3Sub( b3InvRotateVector( f->frame.q, b3SubPos( f->feet[k].plant, f->frame.p ) ), stanceLegs[foot].p );
+			}
+			float ahead = way > 0.0f ? b3Dot( b3Sub( off[0], off[1] ), local ) / way : 0.0f;
+			if ( fabsf( ahead ) > NB_START_BEHIND * nbFigureScale( f ) )
+			{
+				first = ahead > 0.0f ? 0 : 1;
+			}
+		}
 		f->gaitPhase = land * stance + ( first == 0 ? 0.0f : 0.5f );
 		f->gaitPhase -= floorf( f->gaitPhase );
 		f->gaitLag = 0.0f;
@@ -8868,10 +8897,12 @@ static void nbGaitClipPose( const nbWorld* world, nbFigure* f, float timeStep )
 static void nbWalkFromStance( nbFigure* f, const nbClip* clip, float timeStep )
 {
 	f->stanceOn = false;
+	f->stanceOwn = false;
 	if ( f->steered == false || f->stanceClip == NULL || clip == f->stanceClip || nbGaitClipped( f ) )
 	{
 		return;
 	}
+	f->stanceOwn = true;
 
 	bool wishes = b3LengthSquared( f->steer.velocity ) > NB_STEER_FACE_SPEED * NB_STEER_FACE_SPEED;
 	float target = f->gaitOn && f->halts == false && ( wishes || b3Length( f->gaitVelocity ) > NB_GAIT_STOP ) ? 1.0f : 0.0f;
