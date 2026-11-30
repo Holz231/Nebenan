@@ -1,4 +1,4 @@
-"""make_clip.py file.glb name out.h: the first animation of a glTF binary as a clip for the humanoid of the library,
+"""make_clip.py file.glb name out.h [gain]: the first animation of a glTF binary as a clip for the humanoid of the library,
 nbMakeHumanoidBones, as C tables to give to nbFigureDef::clips or nbFigure_PlayClip. The bones of the library come from
 bones.json, written by dump_bones.c. The file must have the joints named in MAP, those of the rig of Quaternius that the
 mannequin of this directory has, bound in a T-pose facing +z with +y up. Reads the file only, runs nothing from it.
@@ -7,7 +7,10 @@ Each bone turns as its joint turns away from the bind pose of the file. The trun
 pose for the rest pose of the library; arms and legs point as those of the file do, and since elbows and knees of the
 library bend about one axis, upper and lower bone turn about themselves so that this axis lies across the plane they bend
 in. The pelvis moves as that of the file, sideways and ahead scaled by the lengths of the legs, and as high that the
-soles stand on the ground on average. Run with python3 -I, needs numpy."""
+soles stand on the ground on average. The last keyframe becomes the first, so the clip loops without a jump. With a gain
+the clip moves that many times as far about its mean pose while its feet stand still, see exaggerate: for an idle
+animation whose movement is hard to see from the distance of a game camera; a gain of 1 only plants the feet.
+Run with python3 -I, needs numpy."""
 import json
 import os
 import sys
@@ -40,6 +43,10 @@ MAP = [('pelvis', 'pelvis', None, 'keep'), ('belly', 'spine_01', None, 'keep'), 
 # Upper bone, lower bone, the joint the lower one ends in, and to which side of the upper bone the lower one bends
 LIMBS = ((7, 8, 'hand_l', 1.0), (10, 11, 'hand_r', 1.0), (13, 14, 'foot_l', -1.0), (16, 17, 'foot_r', -1.0))
 FEET = (15, 18)
+# Thigh, shin and foot of each leg
+LEGS = ((13, 14, 15), (16, 17, 18))
+# A leg that reaches for a foot stretches to this share of its length at most, see exaggerate
+STRETCH = 0.995
 
 
 def qmul(a, b):
@@ -261,6 +268,90 @@ def retarget(scene, bones):
     return frames, scale, (min(lows) - np.mean(lows), max(lows) - np.mean(lows))
 
 
+def qpow(q, gain):
+    """A rotation about the same axis by gain times its angle"""
+    q = q if q[3] >= 0.0 else -q
+    sine = np.linalg.norm(q[:3])
+    if sine < 1e-9:
+        return np.array([0.0, 0.0, 0.0, 1.0])
+    half = np.arctan2(sine, q[3]) * gain
+    axis = q[:3] / sine * np.sin(half)
+    return np.array([axis[0], axis[1], axis[2], np.cos(half)])
+
+
+def mean_rotation(rotations):
+    total = np.zeros(4)
+    for q in rotations:
+        total += q if np.dot(q, rotations[0]) >= 0.0 else -q
+    return unit(total)
+
+
+def close_loop(frames):
+    """The last keyframe as the first: what it is off by, each keyframe gives up in proportion to its time, so a clip
+    that loops does not jump as it starts over. Returns how far the pelvis was off, in meters."""
+    last = len(frames) - 1
+    off_p = np.array(frames[last]['root_p']) - np.array(frames[0]['root_p'])
+    off_q = qmul(frames[last]['root_q'], qconj(frames[0]['root_q']))
+    off = [qmul(a, qconj(b)) for a, b in zip(frames[last]['rotations'], frames[0]['rotations'])]
+    for k, f in enumerate(frames):
+        share = -k / last
+        f['root_p'] = np.array(f['root_p']) + share * off_p
+        f['root_q'] = unit(qmul(qpow(off_q, share), f['root_q']))
+        f['rotations'] = [unit(qmul(qpow(o, share), r)) for o, r in zip(off, f['rotations'])]
+    return float(np.linalg.norm(off_p))
+
+
+def exaggerate(frames, bones, gain):
+    """The movement of a clip about its mean pose, gain times as far. The pelvis moves and turns that much more about
+    where it is on average, and trunk, head and arms turn that much more in the frame of the figure. The feet stand where
+    they stand on average, and the legs reach them from the pelvis, each knee to the side it bends to in the clip; where a
+    leg would not reach, the pelvis comes down. For a clip that stands: one whose feet move takes them along as they
+    are on average. Returns how far the ankles of the clip were from their mean places at most, in meters."""
+    count = len(bones)
+    parent = [b['parent'] for b in bones]
+    rest_q = [unit(np.array(b['q'], float)) for b in bones]
+    poses = [pose(bones, f['rotations'], f['root_p'], f['root_q']) for f in frames]
+    mean_q = [mean_rotation([q[i] for _, q in poses]) for i in range(count)]
+    mean_root = np.mean([f['root_p'] for f in frames], axis=0)
+    ankles = {foot: np.mean([p[foot] for p, _ in poses], axis=0) for _, _, foot in LEGS}
+    moved = max(float(np.linalg.norm(p[foot] - ankles[foot])) for p, _ in poses for _, _, foot in LEGS)
+    for f, (p, q) in zip(frames, poses):
+        world = [None] * count
+        for i in range(LEGS[0][0]):
+            world[i] = unit(qmul(qpow(qmul(q[i], qconj(mean_q[i])), gain), mean_q[i]))
+        root_p = mean_root + gain * (np.array(f['root_p']) - mean_root)
+        reach = [np.linalg.norm(bones[shin]['p']) + np.linalg.norm(bones[foot]['p']) for _, shin, foot in LEGS]
+        for (thigh, _, foot), length in zip(LEGS, reach):
+            to = ankles[foot] - (root_p + qrot(world[0], np.array(bones[thigh]['p'])))
+            flat = to[0] * to[0] + to[2] * to[2]
+            most = np.sqrt(max((STRETCH * length) ** 2 - flat, 0.0))
+            root_p[1] -= max(-to[1] - most, 0.0)
+        for (thigh, shin, foot), length in zip(LEGS, reach):
+            hip = root_p + qrot(world[0], np.array(bones[thigh]['p']))
+            upper, lower = np.linalg.norm(bones[shin]['p']), np.linalg.norm(bones[foot]['p'])
+            to = ankles[foot] - hip
+            distance = min(np.linalg.norm(to), STRETCH * length)
+            axis = unit(to)
+            near = (upper * upper - lower * lower + distance * distance) / (2.0 * distance)
+            out = np.sqrt(max(upper * upper - near * near, 0.0))
+            was = p[foot] - p[thigh]
+            side = (p[shin] - p[thigh]) - np.dot(p[shin] - p[thigh], was) / np.dot(was, was) * was
+            side = side if np.linalg.norm(side) > 1e-6 else qrot(q[thigh], np.array([0.0, 0.0, 1.0]))
+            side = unit(side - np.dot(side, axis) * axis)
+            knee = hip + near * axis + out * side
+            along, below = unit(knee - hip), unit(hip + distance * axis - knee)
+            hinge = unit(np.cross(along, side))
+            world[thigh] = from_axes(hinge, along, np.cross(hinge, along))
+            across = unit(np.cross(hinge, below))
+            world[shin] = from_axes(np.cross(below, across), below, across)
+            world[foot] = mean_q[foot]
+        rotations = [np.array([0.0, 0.0, 0.0, 1.0])] * count
+        for i in range(1, count):
+            rotations[i] = unit(qmul(qconj(rest_q[i]), qmul(qconj(world[parent[i]]), world[i])))
+        f['rotations'], f['root_p'], f['root_q'] = rotations, root_p, world[0]
+    return moved
+
+
 def write(frames, name, path, source, terms):
     count = len(frames[0]['rotations'])
     out = ['// %s: %d keyframes of %d bones at %d per second, made by tools/mannequin/make_clip.py from %s' % (
@@ -285,11 +376,17 @@ def write(frames, name, path, source, terms):
 
 
 def main():
-    if len(sys.argv) != 4:
-        sys.exit('make_clip.py file.glb name out.h')
+    if len(sys.argv) not in (4, 5):
+        sys.exit('make_clip.py file.glb name out.h [gain]')
     scene = Scene(sys.argv[1])
     bones = json.load(open(os.path.join(HERE, 'bones.json')))['bones']
     frames, scale, soles = retarget(scene, bones)
+    print('the last keyframe was %.1f mm off the first, now the loop is closed' % (1000.0 * close_loop(frames)))
+    if len(sys.argv) == 5:
+        gain = float(sys.argv[4])
+        moved = exaggerate(frames, bones, gain)
+        print('moves %.2f times as far about its mean pose; its ankles were within %.1f mm of where they stand now' % (
+            gain, 1000.0 * moved))
     asset = scene.js.get('asset', {})
     terms = [str(asset[key]) for key in ('copyright',) if key in asset]
     terms += ['License: %s' % asset['extras']['license'] for _ in (0,) if 'license' in asset.get('extras', {})]
@@ -298,4 +395,5 @@ def main():
         len(frames), scene.duration, scale, 1000.0 * soles[0], 1000.0 * soles[1]))
 
 
-main()
+if __name__ == '__main__':
+    main()

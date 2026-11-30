@@ -347,7 +347,8 @@ Bildzeit.
   vorn** dreht in diesen Clips die Oberarme 60° nach vorn, so sieht man sie den Clips folgen, siehe Gehen und Rennen
   nach Clips. **Kampfstand** gibt ihr eine eigene Stand-Animation, einen Kampfstand mit einem Fuß zurück
   (`demo/fight_idle.h`, aus einer Animation von Quaternius, CC0): Sie geht daraus los wie aus dem Stand der Bibliothek
-  und tritt beim Anhalten wieder hinein
+  und tritt beim Anhalten wieder hinein; ihre Bewegung ist seit `active-ragdoll-204` 2,5-mal so weit wie in der Datei,
+  damit man sie aus der Entfernung der Kamera sieht
 
 **Aufrufoptionen**: `--scene 0..7` startet eine Szene, `--fragment-scale 3` setzt die Bruchstückgröße, `--vsync`
 schaltet VSync ein, `--msaa 4` schaltet Kantenglättung ein (Standard aus), `--highdpi` rendert auf hochauflösenden

@@ -53,10 +53,11 @@ Gelenken. Der Test `FigureSkinTest` fällt, solange die Haut nicht zu den Knoche
 
 ## Eine Animation als Clip
 
-`python3 -I tools/mannequin/make_clip.py <Datei.glb> <Name> <Ausgabe.h>` liest die erste Animation einer glTF-Datei,
-deren Skelett die Gelenke des Modells hat (Quaternius, in T-Pose gebunden, Blick nach +z), und schreibt sie mit 30
-Bildern je Sekunde als `nbKeyframe`-Tabelle für die 19 Knochen der Figur, `<Name>Keyframes` mit `<NAME>_KEYFRAMES`
-Einträgen. Ein Spiel gibt sie als `nbClipDef` an `nbFigureDef::clips`, etwa als Stand-Clip, oder an `nbFigure_PlayClip`.
+`python3 -I tools/mannequin/make_clip.py <Datei.glb> <Name> <Ausgabe.h> [Verstärkung]` liest die erste Animation einer
+glTF-Datei, deren Skelett die Gelenke des Modells hat (Quaternius, in T-Pose gebunden, Blick nach +z), und schreibt sie
+mit 30 Bildern je Sekunde als `nbKeyframe`-Tabelle für die 19 Knochen der Figur, `<Name>Keyframes` mit
+`<NAME>_KEYFRAMES` Einträgen. Ein Spiel gibt sie als `nbClipDef` an `nbFigureDef::clips`, etwa als Stand-Clip, oder an
+`nbFigure_PlayClip`.
 
 Jeder Knochen dreht, wie sein Gelenk sich aus der Bindepose dreht. Rumpf, Kopf und Füße nehmen die Bindepose als
 Ruhepose der Figur; Arme und Beine zeigen wie die der Datei, und weil Ellbogen und Knie der Figur nur um eine Achse
@@ -66,10 +67,13 @@ Becken bewegt sich wie das der Datei, seitlich und nach vorn mit dem Verhältnis
 die Sohlen im Mittel am Boden stehen; das Werkzeug meldet, wie weit sie darum schwanken. Finger, Zehen und
 Schlüsselbeine der Datei bleiben weg.
 
-Geprüft in Runde 202 mit einer Stand-Animation, einem versetzten Kampfstand: Eine stehende Figur spielt den Clip auf 0,5
-Grad genau ab, die Sohlen bleiben zwischen -0,7 und 2,5 mm am Boden. Eine gesteuerte Figur geht seit dieser Runde auch
-aus einem solchen Stand los, siehe „Der Gang geht von seinem eigenen Stand aus“ in
-[Optimierungen.md](../../docs/Optimierungen.md). Die Tabelle dieser Animation liegt als `demo/fight_idle.h` im Repo, die
-Demo gibt sie ihrer Spielfigur mit dem Haken „Kampfstand“; das Werkzeug schreibt in den Kopf der Tabelle, was die Datei
-über Herkunft und Lizenz sagt. Eine Animation gehört nur ins Repo, wenn ihre Lizenz es erlaubt und ihre Quelle genannt
-ist, siehe `LICENSE.txt`.
+Das letzte Schlüsselbild wird das erste, damit die Schleife nicht springt. Mit einer Verstärkung bewegt sich der Clip um
+seine mittlere Pose so viel mal so weit: Becken, Rumpf, Kopf und Arme; die Füße stehen, wo sie im Mittel stehen, und die
+Beine greifen neu zu ihnen. Das ist für Stand-Animationen, deren Bewegung aus der Entfernung einer Spielkamera kaum zu
+sehen ist; 1 stellt nur die Füße fest. Die Tabelle der Demo ist seit Runde 204 mit 2,5 geschrieben. Geprüft in Runde 202
+mit einer Stand-Animation, einem versetzten Kampfstand: Eine stehende Figur spielt den Clip auf 0,5 Grad genau ab, die
+Sohlen bleiben zwischen -0,7 und 2,5 mm am Boden. Eine gesteuerte Figur geht seit dieser Runde auch aus einem solchen
+Stand los, siehe „Der Gang geht von seinem eigenen Stand aus“ in [Optimierungen.md](../../docs/Optimierungen.md). Die
+Tabelle dieser Animation liegt als `demo/fight_idle.h` im Repo, die Demo gibt sie ihrer Spielfigur mit dem Haken
+„Kampfstand“; das Werkzeug schreibt in den Kopf der Tabelle, was die Datei über Herkunft und Lizenz sagt. Eine Animation
+gehört nur ins Repo, wenn ihre Lizenz es erlaubt und ihre Quelle genannt ist, siehe `LICENSE.txt`.

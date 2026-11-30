@@ -14697,6 +14697,42 @@ in Kreisrichtung; in der Kehrtwende 1,0 % und im Hin und Her 2,2 %; das mittlere
 die Antwort des Nutzers, ob sich die Kehrtwende zu langsam anfühlt. Danach die Balance, dann das Rennen, dann Kante,
 Trümmer und Treppe.
 
+Die Stand-Animation der Demo bewegt sich sichtbar, Runde 204, F84. Der Nutzer hat die Demo mit dem Kampfstand aus Runde
+202 angesehen: Die Bewegung sei kaum zu sehen, und der Stand wohl auch nicht wie im Original. Geprüft und geändert sind
+der Umrechner `tools/mannequin/make_clip.py` und die Tabelle `demo/fight_idle.h`; die Bibliothek ist die von Runde 203,
+kein Test und keine Prüfsumme ändert sich.
+
+Der Stand, geprüft. Das Modell der Datei, mit ihrer eigenen Haut in der Pose der Animation, und die Figur der Bibliothek
+mit dem umgerechneten Clip, beide mit derselben Kamera ohne Perspektive gezeichnet, von vorn, von beiden Seiten und
+schräg: Die Haltung stimmt, der Kopf vorn und unten, die Brust 16 Grad nach vorn, die Hüfte zurück, die Füße versetzt.
+Auf die Hüften bezogen liegen Kopf, Hände und Füße 1 bis 3 cm von denen der Datei. Was fehlt: Die Datei zieht die
+Schultern mit den Schlüsselbeinen hoch, die Figur hat keine Schlüsselbeine, und die Schultern heben sich mit dem Atmen 9
+statt 18 bis 20 mm. Der aufrechtere Eindruck in der Demo kommt von ihrer Kamera, die aus der Nähe schräg von oben
+schaut. Eine stehende und eine gesteuerte Figur haben mit dem Clip dieselben Knochen.
+
+Die Bewegung, gemessen. In der Datei selbst bewegt sich wenig: Über die Schleife von 2,5 s wandert der Kopf 13, 13 und
+33 mm (seitlich, hoch, vor), die Hände 20 bis 37 mm, das Becken 8 mm, die Brust neigt sich um 5 Grad; die Füße stehen.
+Der Clip hatte das behalten (Kopf 14, 13, 35 mm), aus der Entfernung einer Spielkamera sind das wenige Pixel.
+
+Der Bau, im Umrechner. Erstens `exaggerate`, mit einem vierten Argument: Der Clip bewegt sich um seine mittlere Pose so
+viel mal so weit. Das Becken wandert und dreht um so viel mehr um seinen mittleren Ort, Rumpf, Kopf und Arme drehen im
+Rahmen der Figur um so viel mehr; die Füße stehen, wo sie im Mittel stehen, und die Beine greifen vom Becken zu ihnen,
+jedes Knie zu der Seite, zu der es im Clip beugt; wo ein Bein nicht reichte, käme das Becken herunter. Mit 1 stellt es
+nur die Füße fest: Vorher wanderten die Knöchel des Clips bis 1,3 mm um ihren Platz, jetzt 0,0 mm. Zweitens
+`close_loop`: Das letzte Schlüsselbild wird das erste, was fehlt (0,1 mm am Becken, 0,4 Grad an einem Knochen), geben
+die Bilder anteilig ab, und die Schleife springt nicht. Die Tabelle der Demo ist mit 2,5 neu geschrieben: Der Kopf
+wandert 35, 31 und 88 mm, die Hände 49 bis 95 mm, das Becken 21 mm, die Knie beugen 11 bis 30 statt 14 bis 27 Grad,
+Ellbogen und Knie bleiben auf 0,12 Grad in ihrer Achse.
+
+Geprüft an der Figur der Bibliothek: Stehend und gesteuert folgt sie dem neuen Clip auf 0,8 Grad, die Sohlen bleiben
+zwischen -0,1 und 1,4 mm am Boden, die Knöchel stehen still. Aus dem Stand losgehen und wieder anhalten wie in Runde
+202: Das Becken bleibt beim Losgehen auf 0,929 m, beide Füße treten beim Anhalten in den Stand. Die Demo baut; ein
+Vergleich als Schleife (Original, umgerechnet, verstärkt) ging an den Nutzer.
+
+Offen aus dieser Runde: Die Verstärkung 2,5 ist nach Augenmaß gewählt, der Nutzer kann mehr oder weniger verlangen. Geht
+die Figur, behält ihr Oberkörper die Bewegung des Stand-Clips, jetzt die verstärkte. Die Schultern heben sich nicht wie
+in der Datei. Die offenen Punkte im Gehen stehen unverändert bei Runde 203.
+
 | Nr. | Schritt | Gewinn | Voraussetzung | Stand |
 | ---: | --- | --- | --- | --- |
 | F1 | **Federn mit Grenze in Box3D**: Dreh- und Kugelgelenke ziehen mit begrenztem Drehmoment, nach 27.15 P2 der Roadmap des Spiels, bitgleich ohne Grenze | Voraussetzung der aktiven Ragdolls | – | ✅ auf `active-ragdoll-1`: `maxSpringTorque`, siehe „Federn mit Grenze“ in [`extern/README.md`](../extern/README.md) |
