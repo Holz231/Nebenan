@@ -1,0 +1,48 @@
+Regel für den zweiten Teil von Runde 210, vor jedem Lauf mit den frischen Fällen festgeschrieben. Gemessen wird gegen
+den ersten Teil der Runde, Commit 48d6eb8.
+
+Worum es geht. Der Nutzer: „wenn ich ein bisschen gehe vor dem tritt glitcht es“, und der Tritt soll doppelt so schnell
+laufen.
+
+Was es ist, Update für Update verfolgt (tools/measure/play210.c, vorher als Skizze). Spielt eine gesteuerte Figur im
+Gehen einen Clip ab (nbFigure_PlayClip), läuft ihr Gang weiter: Die Kapsel rollt aus oder geht weiter, solange der
+Stock gehalten wird (0,72 m in der ersten halben Sekunde des Tritts, 6,4 m bis zu seinem Ende), die Füße bleiben an
+ihren Plätzen im Gang und machen weiter Schritte, während der Clip die Beine führen will. Lässt der Spieler den Stock
+los, endet der Gang nach dem Anhalteschritt, und die Füße springen an den Clip: ein Schienbein bis 2,0 m in einem
+Update. Dazu drei kleinere Sprünge im ersten Update: Die Überlagerungen des Gangs (Armschwung, Vorlage des Rumpfs)
+liegen schon in der Pose, aus der der Clip einblendet, und werden noch einmal daraufgerechnet (eine Hand 145 mm); die
+Vorlage aus der Beschleunigung hängt als einzige nicht an gaitBlend; und endet der Gang mitten im Schritt, behandelt
+die Bodenanpassung des Stands den Fuß in der Luft wie einen, der steht (Becken 48 mm in einem Update).
+
+Der Prototyp (docs/Regeln/trial210b.patch, Schalter NB_X_PLAY=6). Mit nbFigure_PlayClip endet der Gang einer
+gesteuerten Figur sofort: Die Beine gehen wie der übrige Körper über die Einblendzeit (NB_CLIP_FADE) aus ihrer Pose in
+die des Clips, kein Fuß bleibt an seinem Platz im Gang. Solange der Clip spielt, gilt die gesteuerte Geschwindigkeit
+als null, kein Gang beginnt, und die Kapsel bremst so, dass sie mit dem Ende der Einblendung steht. Die Überlagerungen
+des Gangs kommen mit der Einblendung herein statt doppelt, auch die Vorlage aus der Beschleunigung, und die
+Bodenanpassung der Füße kommt mit der Einblendung herein.
+
+Maß. Der Ruck eines Updates ist die größte zweite Differenz des Orts eines Knochens, in mm; der Ruck eines Laufs der
+größte, solange der Clip spielt und eine Sekunde danach. J0 ist der Ruck desselben Tritts aus dem Stand bei demselben
+Tempo des Clips (39,6 mm bei 1, 60,4 mm bei 2). Entwicklungsfälle: 0,3 bis 2,0 s gehen in Schritten von 0,1 s,
+vorwärts mit 1,4 und 3,5 m/s, Stock gehalten. Dort alt: Ruck im Mittel 132 und 491 mm, höchstens 167 und 545 mm;
+Prototyp: im Mittel 46 und 62 mm, höchstens 64 und 108 mm.
+
+Frische Fälle (play210 fresh): 0,35 bis 2,05 s gehen in Schritten von 0,1 s; vorwärts mit 1,0, 1,8, 2,5 und 4,0 m/s,
+seitwärts mit 1,2 m/s und rückwärts mit 1,0 m/s, Blick nach vorn; Tempo des Clips 1 und 2; Stock gehalten und
+losgelassen. Das sind 4 Tabellen mit je 6 Geschwindigkeiten und 18 Zeiten.
+
+Ziel, in jeder der 4 Tabellen:
+Z1  Bis 2 m/s (vier Geschwindigkeiten): größter Ruck höchstens 2 J0, Mittel höchstens 1,5 J0.
+Z2  Über 2 m/s (2,5 und 4,0 m/s): größter Ruck höchstens 4 J0, Mittel höchstens 2 J0.
+
+Schutz, in jeder der 4 Tabellen:
+S1  Die Figur verlässt ihren Clip in keinem Lauf.
+S2  Das Becken ist eine halbe Sekunde nach Beginn des Tritts höchstens 0,05 m plus 0,12 s mal die Geschwindigkeit
+    weiter gekommen als beim Tritt aus dem Stand: Sie bleibt stehen, auch mit gehaltenem Stock.
+S3  Der Gang nach dem Tritt: größter Ruck höchstens 2 mm über dem desselben Gangs ohne Tritt.
+Und einmal:
+S4  Alle Tests bestehen, keine Prüfsumme der Tests und des Benchmarks ändert sich (1, 2, 4 Threads, gcc und clang).
+S5  Das Raster von kick210.c bei Tempo 1 und 60 N s bleibt, wie es ist (der Tritt aus dem Stand ändert sich nicht).
+
+Verfehlt der saubere Bau eine Bedingung auf den frischen Fällen, wird er nicht gebaut, außer der Nutzer entscheidet
+anders. Die Regel wird nachträglich nicht geändert.

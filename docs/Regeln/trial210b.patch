@@ -1,0 +1,216 @@
+diff --git a/src/figure.c b/src/figure.c
+index 4d405d3..fff0081 100644
+--- a/src/figure.c
++++ b/src/figure.c
+@@ -14,6 +14,9 @@
+ // animation. Everything runs in the update after a step, in the order of the figures, with operations that give the
+ // same bits everywhere.
+ 
++#ifdef NB_X_LOG
++#include <stdio.h>
++#endif
+ #include "figure.h"
+ 
+ #include "world.h"
+@@ -3787,6 +3790,9 @@ static float nbLowerSteered( nbFigure* f, b3Transform root, const int* thighs, b
+ static void nbCarryRoot( nbFigure* f, b3Transform* root, b3Vec3 up, float timeStep )
+ {
+ 	bool carried = f->stairWeight > 0.0f || f->rootCarry != 0.0f || f->onGround == false;
++#if defined( NB_X_PLAY ) && ( NB_X_PLAY == 2 || NB_X_PLAY == 3 )
++	carried = carried || f->playing;
++#endif
+ 	if ( f->gaitOn != f->carryGait && carried )
+ 	{
+ 		f->rootCarry += b3Dot( b3SubPos( f->carryFrame, f->frame.p ), up ) + f->carryRoot - root->p.y;
+@@ -3831,6 +3837,15 @@ static void nbPlaceFeet( nbFigure* f, const b3Transform* transforms, const nbCli
+ 		flat = clips[k].weight == 0.0f || ( fabsf( foot->lift ) < NB_FOOT_FLAT * scale && 1.0f - fabsf( foot->lean.s ) < 1.0e-6f );
+ 	}
+ 	f->feetFlat = flat;
++#ifdef NB_X_LOG
++	if ( f->steered && f->playing )
++	{
++		fprintf( stderr, "PF t %.3f weight %.3f carry %.4f flat %d | L w %.2f lift %.3f plant.y %.3f clipankle %.3f %.3f %.3f | R w %.2f lift %.3f plant.y %.3f clipankle %.3f %.3f %.3f\n",
++				 f->clipTime, f->footWeight, f->rootCarry, (int)flat, clips[0].weight, f->feet[0].lift, (float)f->feet[0].plant.y,
++				 clips[0].ankle.x, clips[0].ankle.y, clips[0].ankle.z, clips[1].weight, f->feet[1].lift, (float)f->feet[1].plant.y,
++				 clips[1].ankle.x, clips[1].ankle.y, clips[1].ankle.z );
++	}
++#endif
+ 	if ( flat )
+ 	{
+ 		return;
+@@ -3841,7 +3856,16 @@ static void nbPlaceFeet( nbFigure* f, const b3Transform* transforms, const nbCli
+ 		const nbClipFoot* clip = clips + k;
+ 		const nbFoot* foot = f->feet + k;
+ 		b3Quat tilt = clip->weight >= 1.0f ? foot->lean : nbPartOf( foot->lean, clip->weight );
+-		b3Vec3 ankle = nbTiltedAnkle( clip, clip->weight * foot->lift, tilt );
++		float eased = 1.0f;
++#if defined( NB_X_PLAY ) && NB_X_PLAY >= 5
++		if ( f->steered && f->playing && f->fadeFromClips && f->fadeDuration > 0.0f )
++		{
++			eased = b3ClampFloat( f->fadeTime / f->fadeDuration, 0.0f, 1.0f );
++			eased = eased * eased * ( 3.0f - 2.0f * eased );
++			tilt = nbPartOf( tilt, eased );
++		}
++#endif
++		b3Vec3 ankle = nbTiltedAnkle( clip, eased * clip->weight * foot->lift, tilt );
+ 		if ( planted > 0.0f )
+ 		{
+ 			b3Pos stand = foot->plant;
+@@ -3856,9 +3880,23 @@ static void nbPlaceFeet( nbFigure* f, const b3Transform* transforms, const nbCli
+ 				stand = b3OffsetPos( b3LerpPosition( foot->from, foot->target, smooth ), b3MulSV( lift, up ) );
+ 				standTilt = b3NLerp( foot->fromTilt, foot->targetTilt, smooth );
+ 			}
++#ifdef NB_X_LOG
++			if ( f->steered && f->playing && k == 1 )
++			{
++				b3Vec3 st = b3InvTransformWorldPoint( f->frame, stand );
++				fprintf( stderr, "PH planted %.4f tilted ankle %.3f %.3f %.3f stand %.3f %.3f %.3f swingFoot %d lean.s %.4f\n", planted, ankle.x,
++						 ankle.y, ankle.z, st.x, st.y, st.z, f->swingFoot, foot->lean.s );
++			}
++#endif
+ 			ankle = b3Lerp( ankle, b3InvTransformWorldPoint( f->frame, stand ), planted );
+ 			tilt = b3NLerp( tilt, standTilt, planted );
+ 		}
++#ifdef NB_X_LOG
++		if ( f->steered && f->playing && k == 1 && planted <= 0.0f )
++		{
++			fprintf( stderr, "PH planted 0 tilted ankle %.3f %.3f %.3f lean.s %.4f lift %.3f\n", ankle.x, ankle.y, ankle.z, foot->lean.s, foot->lift );
++		}
++#endif
+ 		ankles[k] = ankle;
+ 		b3Quat rotation = clip->rotation;
+ 		if ( f->steered && planted > 0.0f )
+@@ -4039,6 +4077,14 @@ static void nbPlaceFeet( nbFigure* f, const b3Transform* transforms, const nbCli
+ 			nbReachAnkle( f, thighs[k], root, ankles[k], rotations[k], f->pose, along, f->ankleHeld + k,
+ 						  nbKneeSide( f, transforms, thighs[k] ), floor );
+ 		}
++#ifdef NB_X_LOG
++		if ( f->steered && f->playing && k == 1 )
++		{
++			fprintf( stderr, "PG placed %d ankleR %.3f %.3f %.3f root.y %.3f (pose root %.3f) rise %.3f lowered %.3f swings %d floorset %d\n",
++					 (int)placed[k], ankles[k].x, ankles[k].y, ankles[k].z, root.p.y, transforms[0].p.y, rise, lowered,
++					 (int)f->footSwings[k], (int)( f->steered && f->footSwings[k] ) );
++		}
++#endif
+ 	}
+ }
+ 
+@@ -5009,6 +5055,10 @@ static void nbGaitPose( const nbWorld* world, nbFigure* f, b3Vec3 up, float time
+ 		b3Vec3 left = b3RotateVector( f->frame.q, b3Vec3_axisX );
+ 		float forward = tilt * b3Dot( push, ahead );
+ 		float side = tilt * b3Dot( push, left );
++#if defined( NB_X_PLAY ) && NB_X_PLAY >= 6
++		forward *= f->gaitBlend;
++		side *= f->gaitBlend;
++#endif
+ 		for ( int i = nb_humanoidBelly; i < nb_humanoidBelly + NB_SPINE_COUNT; ++i )
+ 		{
+ 			nbTurnPoseBone( f->pose, i, b3Vec3_axisX, forward / (float)NB_SPINE_COUNT );
+@@ -6017,10 +6067,19 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 	// NB_FOOT_FADE, and the root goes on from where it was, see nbCarryRoot. Until round 104 the gait ended after the
+ 	// crouch, and the root stood over the lower foot in the same update with the crouch still on it: the pelvis dropped up
+ 	// to 27 cm for that one update.
+-	if ( f->onGround == false )
++#ifdef NB_X_PLAY
++	bool plays = f->playing;
++#else
++	bool plays = false;
++#endif
++	if ( f->onGround == false || plays )
+ 	{
+ 		f->gaitOn = false;
+ 	}
++	if ( plays )
++	{
++		f->standsOff = false;
++	}
+ 
+ 	// The feet aim with the velocity of the capsule as a critically damped spring follows it, see NB_GAIT_AIM_LAG
+ 	if ( f->gaitOn )
+@@ -6049,7 +6108,7 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 		{
+ 			turned = turned || fabsf( nbWrapAngle( f->footHeading[k] - f->heading ) ) > limit;
+ 		}
+-		bool start = f->onGround && ( speed > NB_GAIT_START || turned || f->balancing );
++		bool start = f->onGround && plays == false && ( speed > NB_GAIT_START || turned || f->balancing );
+ 		if ( start == false )
+ 		{
+ 			// Standing, the feet go where the clip puts them, and once they stand there, they go along with the frame, as the
+@@ -9961,8 +10020,20 @@ void nbUpdateFigures( nbWorld* world, float timeStep )
+ 		switch ( f->state )
+ 		{
+ 			case nb_figureAnimated:
++			{
++#ifdef NB_X_PLAY
++				b3Vec3 asked = f->steer.velocity;
++				if ( f->steered && f->playing )
++				{
++					f->steer.velocity = b3Vec3_zero;
++				}
++#endif
+ 				nbUpdateAnimated( world, index, f, timeStep, up );
++#ifdef NB_X_PLAY
++				f->steer.velocity = asked;
++#endif
+ 				break;
++			}
+ 			case nb_figureRagdoll:
+ 				nbUpdateRagdoll( world, index, f, timeStep, up );
+ 				break;
+@@ -10614,9 +10685,27 @@ void nbFigure_PlayClip( nbFigureId figureId, const nbClipDef* clip, float speed
+ 	f->clipTime = 0.0f;
+ 	f->clipSpeed = speed;
+ 	f->striking = false;
++	f->playBrake = b3Length( f->moveVelocity ) / NB_CLIP_FADE;
+ 	if ( f->state == nb_figureAnimated )
+ 	{
+ 		nbStartFade( f, NB_CLIP_FADE );
++#if defined( NB_X_PLAY ) && NB_X_PLAY >= 3
++		if ( f->steered )
++		{
++			f->fadeFromClips = true;
++			f->gaitBlend = 0.0f;
++		}
++#endif
++#if defined( NB_X_PLAY ) && NB_X_PLAY >= 4
++		if ( f->steered && f->playing )
++		{
++			f->gaitOn = false;
++			f->footWeight = 0.0f;
++			f->standsOff = false;
++			f->footSwings[0] = false;
++			f->footSwings[1] = false;
++		}
++#endif
+ 	}
+ }
+ 
+diff --git a/src/figure.h b/src/figure.h
+index 047756e..f90bf07 100644
+--- a/src/figure.h
++++ b/src/figure.h
+@@ -489,6 +489,7 @@ typedef struct nbFigure
+ 	bool strikeSeen;
+ 	b3Pos strikeWas;
+ 	int strikeCount;
++	float playBrake;
+ 
+ 	// Steered by a program, see nbFigure_Steer and figure_steer.c: what it wants, the capsule it moves as over the point
+ 	// of its frame, its radius and the heights of its lower and upper center, the velocity it moves with and the one it
+diff --git a/src/figure_steer.c b/src/figure_steer.c
+index 5d201f5..0901fed 100644
+--- a/src/figure_steer.c
++++ b/src/figure_steer.c
+@@ -866,6 +866,12 @@ bool nbMoveSteered( nbWorld* world, int index, nbFigure* f, float timeStep, b3Ve
+ 			}
+ 		}
+ 	}
++#if defined( NB_X_PLAY ) && NB_X_PLAY >= 1
++	if ( f->playing )
++	{
++		rate = b3MaxFloat( rate, f->playBrake );
++	}
++#endif
+ 	float most = rate * timeStep;
+ 	float length = b3Length( change );
+ 	flat = length <= most ? wish : b3MulAdd( flat, most / length, change );
