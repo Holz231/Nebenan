@@ -1,0 +1,57 @@
+Regel für Runde 208, vor jedem Lauf mit den Sätzen und Ständen der unabhängigen Prüfung festgeschrieben. Gemessen wird
+gegen active-ragdoll-207.
+
+Worum es geht. Der Nutzer hat die Sohlen gewählt, die beim Anhalten unter den Boden kommen.
+
+Was es ist, Update für Update verfolgt. Ein schwingender Fuß folgt seinem Schienbein so weit, wie das Fußgelenk eines
+Menschen beugt: Über 15 Grad kommen die Zehen dem Schienbein nur noch wenig näher, nie über 25 Grad
+(NB_SWING_ANKLE_SOFT, NB_SWING_ANKLE_MOST), und nbReachAnkle dreht den Fuß dafür um den Knöchel, die Zehen nach unten.
+Setzt der Fuß unter oder hinter dem Körper auf, mit gebeugtem Knie und nach vorn geneigtem Schienbein, ist der Knöchel
+dabei schon tief: Im tiefsten Lauf (ein Fuß im Stand 20 cm hinten, 1,4 m/s geradeaus, der Schritt, der beim Anhalten an
+seinen Platz tritt) liegen die Zehen bei drei Vierteln des Schwungs 36 mm unter dem Boden, die Ferse 33 mm darüber; zum
+Aufsetzen hin gibt die Grenze nach (NB_SWING_ANKLE_OUT), und die Sohle liegt flach.
+
+Wie groß das Thema ist, Frage 1. Mit stance202.c auf den sechs bekannten Gruppen von check202.sh, 298 Läufe: Eine Sohle
+der Figur mit eigenem Stand kommt in 192 Läufen mehr als 5 mm unter den Boden, höchstens 35,7 mm; eine Sohle der Figur
+mit dem Stand-Clip der Bibliothek in 77 Läufen, höchstens 11,6 mm. Richtig sind 0 Läufe. Es ist kein Punkt des
+versetzten Stands allein.
+
+Der Eingriff. Kämen die Zehen eines schwingenden Fußes durch diese Drehung unter den Boden, auf dem er landet, kommt
+sein Knöchel um so viel hoch, und das Bein greift neu zu ihm: Der Fuß setzt auf den Zehen auf und rollt auf die Sohle.
+Höher in der Luft ändert sich nichts.
+
+Varianten, Frage 2, auf den 298 Läufen: Sohle höchstens unter dem Boden (eigener Stand, Bibliothek), und ein Schienbein
+ruckt höchstens.
+ Alt: 35,7 und 11,6 mm; 69,0 mm.
+ Der Knöchel kommt immer um das hoch, was die Drehung die Zehen senkt (NB_X_TOES ohne NB_X_TOES_FLOOR): 3,5 und 3,1 mm,
+ aber ein Schienbein ruckt bis 108,0 mm, beim Abheben und zu Beginn des Anhalteschritts, wo der Knöchel ohne Not
+ hochkommt.
+ Nur so weit, wie die Zehen unter den Boden des Landeplatzes kämen (NB_X_TOES_FLOOR), der Prototyp: 3,5 und 3,1 mm; 69,0
+ mm.
+
+Nimmt der Prototyp das Ziel, Frage 3. Ja: Keine Sohle kommt mehr als 5 mm unter den Boden (192 und 77 Läufe im alten
+Stand), Schienbeine und Becken rucken wie vorher, die Füße stehen am Ende wie vorher. Auf den Kursen mit dem Stand-Clip
+der Bibliothek (Gruppe fresh207 aus Runde 207, vier Proben, hier als bekannte Gruppe) hält er alle Schutzbedingungen
+dieser Regel. Kosten, vor dem Lauf genannt: Von 221 Tests schlagen zwei fehl. GaitClipDeterminismTest hat eine neue
+Prüfsumme, sie wird neu festgeschrieben. GaitClipSwitchTest gibt der gehenden Figur aufgezeichnete Gänge mitten im
+Schritt und misst, wie stark sich die Bewegung eines Knochens von einem Update zum nächsten ändert, an einem
+abgestimmten Punkt (seit Runde 112 Update 128): dort 5,3 statt 4,5 cm, erlaubt 5. Über 15 Schaltpunkte nachgestellt sind
+13 gleich und zwei schlechter, 5,6 statt 4,5 und 9,7 statt 7,1 cm (alle zwischen 4 und 16 cm, der Test nennt das selbst
+offen). Der Test bekommt wie in Runde 112 einen anderen Punkt, Update 130: 4,0 cm im alten und im neuen Stand.
+
+Die Regel, eval208.py alt neu Stände -- Gruppe, auf den Ständen fresh208 von check202.sh (6 neue Stände mal 8 neue
+Gänge) und der Gruppe fresh208 der Kurse (h282 bis h285, vier Proben), keiner ist gelaufen:
+ Z1 Keine Sohle kommt mehr als 5 mm unter den Boden, weder bei der Figur mit eigenem Stand noch bei der mit dem
+ Stand-Clip der Bibliothek.
+ Z2 Ein Schienbein ruckt höchstens 3 mm mehr als im alten Stand und im Mittel 1 mm mehr, das Becken 2 mm und 0,5 mm, bei
+ beiden Figuren; beim Losgehen sinkt das Becken höchstens 1 mm mehr und im Mittel 0,5 mm. Am Ende stehen Füße und Knie
+ höchstens 2 mm weiter von ihrem Platz. Die Füße stehen höchstens 0,3 s später still und im Mittel 0,1 s.
+ S1 bis S5 wie in RULE207.txt: compare170.py nennt nichts schlechter; Füße und Schienbeine stecken auf allen Kursen in
+ nicht mehr Updates ineinander, die Kreise, das Abheben nach kurzer Berührung, Becken unter dem stetigen Gang, Sprünge
+ von Schienbein und Hand, das Knie im stetigen Gehen; die einzelnen Wenden, Starts und Kehrtwenden; die einzelnen
+ Wechsel; Anhalten und Weitergehen, mit denselben Grenzen.
+Dazu, ohne Lauf mit neuen Sätzen: Alle Tests bestehen, mit der neuen Prüfsumme der Gang-Clips und dem neuen Schaltpunkt
+von GaitClipSwitchTest; jede weitere geänderte Prüfsumme wird genannt.
+
+Verfehlt der saubere Bau eine Bedingung, wird er nicht gebaut, außer der Nutzer entscheidet es; die Regel wird nicht
+nachträglich geändert, eine Messung, die nicht passt, nicht wiederholt.

@@ -1,0 +1,67 @@
+diff --git a/src/figure.c b/src/figure.c
+index f0a404b..b773b75 100644
+--- a/src/figure.c
++++ b/src/figure.c
+@@ -2965,6 +2965,7 @@ static b3Vec3 nbKneeSide( const nbFigure* f, const b3Transform* transforms, int
+ // rotation in the frame: the rotations of thigh, shin and foot against their rest, from the pelvis where it is. A foot
+ // that swings, along from 0 to 1 of its swing and negative for any other, bends its ankle up softly, see
+ // NB_SWING_ANKLE_SOFT, and held keeps how far it was beyond as it lifted, negative until then.
++static float nbTrialFloor = -FLT_MAX;
+ static void nbReachAnkle( const nbFigure* f, int thigh, b3Transform pelvis, b3Vec3 ankle, b3Quat footRotation, b3Quat* pose,
+ 						  float along, float* held, b3Vec3 kneeSide )
+ {
+@@ -3000,7 +3001,38 @@ static void nbReachAnkle( const nbFigure* f, int thigh, b3Transform pelvis, b3Ve
+ 			float length = b3Length( across );
+ 			across = length > 1.0e-4f ? b3MulSV( 1.0f / length, across ) : b3Neg( b3RotateVector( footRotation, b3Vec3_axisZ ) );
+ 			b3Vec3 want = b3Normalize( b3Add( b3MulSV( bent, shin ), b3MulSV( sqrtf( 1.0f - bent * bent ), across ) ) );
++#ifdef NB_X_TOES
++			b3Quat flat = footRotation;
++#endif
+ 			footRotation = b3NormalizeQuat( b3MulQuat( b3ComputeQuatBetweenUnitVectors( toes, want ), footRotation ) );
++#ifdef NB_X_TOES
++			// The toes stay as high as the pose has them: the ankle comes up by what the turn takes them down
++			b3Vec3 h = footBone->halfExtents;
++			float lower = 0.0f;
++			for ( int c = 0; c < 2; ++c )
++			{
++				b3Vec3 corner = { footBone->center.x + ( c == 0 ? h.x : -h.x ), footBone->center.y + h.y, footBone->center.z - h.z };
++#ifdef NB_X_TOES_FLOOR
++				lower = b3MaxFloat( lower, nbTrialFloor - ( ankle.y + b3RotateVector( footRotation, corner ).y ) );
++				(void)flat;
++#else
++				lower = b3MaxFloat( lower, b3RotateVector( flat, corner ).y - b3RotateVector( footRotation, corner ).y );
++#endif
++			}
++			lower *= NB_X_TOES;
++#ifdef NB_X_COUNT
++			printf( "D thigh %d along %.3f down %.4f lower %.4f ankle y %.3f\n", thigh, along, down, lower, ankle.y );
++#endif
++			if ( lower > 0.0f )
++			{
++				ankle.y += lower;
++				axis = nbSolveTwoBones( hip, ankle, b3Length( shinBone->rest.p ), b3Length( footBone->rest.p ), kneeSide, &knee, &end );
++				thighRotation = nbRotationFromAxes( axis, b3Sub( knee, hip ) );
++				shinRotation = nbRotationFromAxes( axis, b3Sub( end, knee ) );
++			}
++#elif defined( NB_X_COUNT )
++			printf( "D thigh %d along %.3f down %.4f ankle y %.3f\n", thigh, along, down, ankle.y );
++#endif
+ 		}
+ 	}
+ 	pose[thigh] = b3NormalizeQuat( b3InvMulQuat( b3MulQuat( pelvis.q, thighBone->rest.q ), thighRotation ) );
+@@ -4005,8 +4037,15 @@ static void nbPlaceFeet( nbFigure* f, const b3Transform* transforms, const nbCli
+ 				f->legRate[k] = 0.0f;
+ 				f->legKept[k] = false;
+ 			}
++			{
++				const nbBone* footBone = f->bones + thighs[k] + 2;
++				nbTrialFloor = f->steered && f->footSwings[k]
++								   ? b3InvTransformWorldPoint( f->frame, f->feet[k].target ).y + footBone->center.z - footBone->halfExtents.z
++								   : -FLT_MAX;
++			}
+ 			nbReachAnkle( f, thighs[k], root, ankles[k], rotations[k], f->pose, along, f->ankleHeld + k,
+ 						  nbKneeSide( f, transforms, thighs[k] ) );
++			nbTrialFloor = -FLT_MAX;
+ 		}
+ 	}
+ }
