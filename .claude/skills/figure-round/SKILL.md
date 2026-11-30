@@ -1012,6 +1012,16 @@ Zehen und Fersen 37 mm, Hände 15 mm, Becken 10 mm, Becken tief ab 15 cm unter d
 - **Hängen zwei Runden an denselben Testgrenzen, ist der Hebel nicht der Engpass.** Runde 209: Ein neuer Hebel für die
   Wurzel riss dieselben vier Grenzen wie die schnellere Feder in Runde 203 (Schrittzahl bei 1,8 m/s, Hin und Her,
   aufgezeichnete Gänge). Wer dort weiter will, stellt zuerst diese Dinge neu ein.
+- **Wer eine Wirkung auf andere baut, misst auch den, der sie auslöst.** Runde 210: Der Tritt ließ die Getroffene
+  taumeln, und die Tretende fiel von ihrem eigenen Tritt, weil ihr Fuß bei ihr selbst als Treffer zählte. Beide Seiten
+  zählen, über ein Raster von Plätzen.
+- **Am Rand entscheidet ein Millimeter.** Runde 210: Ob ein Schlag am Rand seiner Reichweite landet und ob die
+  Getroffene fällt, kippt mit 0,00000002 m. Solche Fragen über ein Raster zählen und nie mit einem Platz belegen.
+- **Vor Zeitmessungen nachsehen, was noch läuft.** Runde 210: Ein `rev` auf einer Tabellenzeile von 4 000 Zeichen blieb
+  hängen und lief 20 Minuten neben dem Benchmark mit. Lange Zeilen mit Python lesen, und vor `bench_pairs.sh` mit
+  `pgrep` prüfen, dass nichts anderes rechnet.
+- **Die Frage nach Veröffentlichung und Herkunft kommt, bevor etwas Hochgeladenes ins Repo geht.** Runde 210: Das Repo
+  ist öffentlich; der Nutzer hat der Tabelle zugestimmt und wollte keine Quellenangabe.
 - **Größe der Figur.** Winkelbeschleunigungen wachsen bei kleineren Figuren mit 1 durch `nbFigureScale`, Längen
   und Geschwindigkeiten mit ihr.
 

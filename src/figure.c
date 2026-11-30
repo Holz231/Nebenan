@@ -8376,6 +8376,115 @@ static float nbContactImpulse( b3BodyId bodyId, b3ShapeId shapeA, b3ShapeId shap
 	return 0.0f;
 }
 
+// The other figure a strike touches: of the bones of other figures that the shape overlaps, the one of the figure with
+// the lowest index and of that the bone with the lowest, whatever order the callbacks come in
+typedef struct nbStrikeQuery
+{
+	const nbWorld* world;
+	int index;
+	int figure;
+	int bone;
+} nbStrikeQuery;
+
+static bool nbStrikeOverlapFcn( b3ShapeId shapeId, void* context )
+{
+	nbStrikeQuery* query = context;
+	if ( b3Shape_IsSensor( shapeId ) )
+	{
+		return true;
+	}
+	int bone;
+	int figure = nbFigureOfBody( query->world, b3Shape_GetBody( shapeId ), &bone );
+	if ( figure == NB_NULL_INDEX || figure == query->index )
+	{
+		return true;
+	}
+	if ( query->figure == NB_NULL_INDEX || figure < query->figure || ( figure == query->figure && bone < query->bone ) )
+	{
+		query->figure = figure;
+		query->bone = bone;
+	}
+	return true;
+}
+
+// The strikes of the clips that play, see nbFigure_Strike: while the clip of a standing figure is between the two times
+// of its strike and the strike has not landed, the first other figure that the bone touches, within the reach of the
+// strike around its shape, takes the hit, along the way the bone came since the update before, and the strike is over.
+// Before the figures update, one after the other in the order of their indices, so the same strikes land the same way
+// with any number of threads.
+static void nbLandStrikes( nbWorld* world )
+{
+	for ( int index = 0; index < world->figures.count; ++index )
+	{
+		nbFigure* f = world->figures.data + index;
+		if ( f->isFree || f->striking == false )
+		{
+			continue;
+		}
+		bool open = f->playing && f->struck == false && f->state == nb_figureAnimated && f->clipTime >= f->strike.from &&
+					f->clipTime <= f->strike.until;
+		if ( open == false )
+		{
+			f->strikeSeen = false;
+			continue;
+		}
+
+		const nbBone* bone = f->bones + f->strike.bone;
+		b3WorldTransform transform = b3Body_GetTransform( bone->bodyId );
+		b3Vec3 local[8];
+		int count = 0;
+		float radius = b3MaxFloat( f->strike.reach, 0.0f );
+		b3Vec3 middle;
+		if ( bone->shape == nb_capsuleBone )
+		{
+			local[0] = bone->start;
+			local[1] = bone->end;
+			count = 2;
+			radius += bone->radius;
+			middle = b3MulSV( 0.5f, b3Add( bone->start, bone->end ) );
+		}
+		else
+		{
+			for ( int c = 0; c < 8; ++c )
+			{
+				b3Vec3 h = bone->halfExtents;
+				local[c] = b3Add( bone->center, ( b3Vec3 ){ c & 1 ? h.x : -h.x, c & 2 ? h.y : -h.y, c & 4 ? h.z : -h.z } );
+			}
+			count = 8;
+			middle = bone->center;
+		}
+		b3Vec3 points[8];
+		for ( int c = 0; c < count; ++c )
+		{
+			points[c] = b3RotateVector( transform.q, local[c] );
+		}
+		b3Pos center = b3TransformWorldPoint( transform, middle );
+		b3Vec3 came = f->strikeSeen ? b3SubPos( center, f->strikeWas ) : b3Vec3_zero;
+		f->strikeWas = center;
+		f->strikeSeen = true;
+		float way = b3Length( came );
+		if ( way <= 1.0e-6f )
+		{
+			// Not before the bone has moved in its strike: its way gives the hit its direction
+			continue;
+		}
+
+		b3ShapeProxy proxy = { points, count, radius };
+		nbStrikeQuery query = { world, index, NB_NULL_INDEX, 0 };
+		b3World_OverlapShape( world->physicsWorld, transform.p, &proxy, nbFigureQueryFilter( world, index ), nbStrikeOverlapFcn,
+							  &query );
+		if ( query.figure == NB_NULL_INDEX )
+		{
+			continue;
+		}
+
+		f->struck = true;
+		f->strikeCount += 1;
+		nbFigure* other = world->figures.data + query.figure;
+		nbTakeHit( world, other, query.bone, b3MulSV( f->strike.impulse / way, came ), center, false );
+	}
+}
+
 static void nbCollectDebrisHits( nbWorld* world )
 {
 	for ( int index = 0; index < world->figures.count; ++index )
@@ -8422,6 +8531,11 @@ static void nbCollectDebrisHits( nbWorld* world )
 			if ( f->following )
 			{
 				impulse = nbContactImpulse( boneBody, event->shapeIdA, event->shapeIdB );
+				// A figure whose clip strikes is not hit by the bones of the figures it runs into, see nbFigure_Strike
+				if ( f->striking && f->playing && nbFigureOfBody( world, other, NULL ) != NB_NULL_INDEX )
+				{
+					continue;
+				}
 			}
 			else
 			{
@@ -8786,7 +8900,11 @@ static bool nbUpdateFollowing( nbWorld* world, nbFigure* f, float timeStep )
 	}
 	f->stuckTime = farthest > NB_FOLLOW_STUCK * scale ? f->stuckTime + timeStep : 0.0f;
 
-	if ( distance > NB_FOLLOW_LET_GO * scale || angle > NB_FOLLOW_LET_GO_TURN || f->stuckTime >= NB_FOLLOW_STUCK_TIME )
+	// A figure whose clip strikes holds on to it, see nbFigure_Strike: its leg caught on the figure it kicked does not
+	// make it let go
+	bool strikes = f->striking && f->playing;
+	if ( strikes == false &&
+		 ( distance > NB_FOLLOW_LET_GO * scale || angle > NB_FOLLOW_LET_GO_TURN || f->stuckTime >= NB_FOLLOW_STUCK_TIME ) )
 	{
 		f->letGoCount += 1;
 		nbBeginBalancing( world, f );
@@ -9158,6 +9276,8 @@ static void nbUpdateAnimated( nbWorld* world, int index, nbFigure* f, float time
 		{
 			bool overpowered = b3Length( fighters ) >=
 							   NB_FOLLOW_OVERPOWER * nbFigureMass( f ) * b3Length( b3World_GetGravity( world->physicsWorld ) );
+			// Not while its clip strikes, see nbFigure_Strike
+			overpowered = overpowered && ( f->striking && f->playing ) == false;
 			if ( overpowered && f->overpowered )
 			{
 				f->letGoCount += 1;
@@ -9826,6 +9946,7 @@ void nbUpdateFigures( nbWorld* world, float timeStep )
 	world->figureUpdates += 1;
 	b3Vec3 up = nbUpOf( world );
 	nbCollectDebrisHits( world );
+	nbLandStrikes( world );
 	nbFindEngaged( world );
 	nbFindMeetings( world, timeStep, up );
 	for ( int index = 0; index < world->figures.count; ++index )
@@ -10492,9 +10613,27 @@ void nbFigure_PlayClip( nbFigureId figureId, const nbClipDef* clip, float speed 
 	f->playing = f->playClip.keyframeCount > 0;
 	f->clipTime = 0.0f;
 	f->clipSpeed = speed;
+	f->striking = false;
 	if ( f->state == nb_figureAnimated )
 	{
 		nbStartFade( f, NB_CLIP_FADE );
+	}
+}
+
+void nbFigure_Strike( nbFigureId figureId, const nbStrikeDef* strike )
+{
+	nbFigure* f = nbGetFigureFromId( figureId, NULL );
+	if ( f == NULL )
+	{
+		return;
+	}
+
+	f->striking = strike != NULL && f->playing && strike->bone >= 0 && strike->bone < f->boneCount;
+	f->struck = false;
+	f->strikeSeen = false;
+	if ( f->striking )
+	{
+		f->strike = *strike;
 	}
 }
 
@@ -10718,6 +10857,7 @@ nbFigureStats nbWorld_GetFigureStats( nbWorldId worldId )
 		stats.awakeRagdollCount += nbIsAwakeRagdoll( f ) ? 1 : 0;
 		stats.followingCount += f->following ? 1 : 0;
 		stats.hitCount += f->hitCount;
+		stats.strikeCount += f->strikeCount;
 		stats.knockdownCount += f->knockdownCount;
 		stats.getUpCount += f->getUpCount;
 		stats.abortCount += f->abortCount;

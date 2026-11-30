@@ -1673,6 +1673,24 @@ typedef struct nbHitDef
 	b3Pos point;
 } nbHitDef;
 
+/// A strike of the clip a figure plays, see nbFigure_Strike
+typedef struct nbStrikeDef
+{
+	/// The bone that strikes: the foot of a kick, the hand of a punch
+	int bone;
+
+	/// It strikes between these seconds of the clip
+	float from;
+	float until;
+
+	/// The impulse in newton seconds the figure it touches takes, along the way the bone moves, see nbFigure_ApplyHit:
+	/// from nbFigureDef::knockdownImpulse on it catches itself with steps or falls, below that it flinches and sways
+	float impulse;
+
+	/// How far around the bone the strike reaches, in meters
+	float reach;
+} nbStrikeDef;
+
 /// What the figures of a world do, see nbWorld_GetFigureStats
 typedef struct nbFigureStats
 {
@@ -1702,6 +1720,9 @@ typedef struct nbFigureStats
 	int catchCount;
 	int pushCount;
 	int letGoCount;
+
+	/// How often a strike of a clip landed on another figure, see nbFigure_Strike
+	int strikeCount;
 } nbFigureStats;
 
 /// The bones of the humanoid that nbMakeHumanoidBones builds, in the order of its array. The trunk runs from the pelvis

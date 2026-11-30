@@ -16,6 +16,7 @@
 #include "nebenan/nebenan.h"
 
 #include "fight_idle.h"
+#include "kick.h"
 
 #include <algorithm>
 #include <float.h>
@@ -560,6 +561,11 @@ struct App
 	// The figure of the player stands in the stance of a fighter, the clip of fight_idle.h as its idle clip. On from the
 	// start since round 205: off, a user looking for the animation saw the idle clip of the library, which moves 6 mm.
 	bool playerFightStance = true;
+	// The figure of the player plays the clip of kick.h, a high kick: how long it still plays, in seconds, the impulse
+	// of its strike in newton seconds, see nbFigure_Strike, and whether the key or the button just asked for it
+	float playerKickLeft = 0.0f;
+	float playerKickImpulse = 60.0f;
+	bool playerKickAsked = false;
 	bool playerClipArms = false;
 
 	// Whether the figure of the player faces where the camera looks instead of where it goes, as with Ctrl held, see
@@ -2487,11 +2493,15 @@ static void BuildPlayerScene( App& app )
 
 	nbRigDef rig;
 	nbFigureDef def = MakeFigureDef( app, &rig );
-	const b3Vec3 others[3] = { { 4.0f, 0.0f, 2.0f }, { 6.5f, 0.0f, 3.5f }, { -4.0f, 0.0f, 3.0f } };
-	for ( int k = 0; k < 3; ++k )
+	// Near each other the figures follow their clips with dynamic bones, so a kick meets a body and not a shape that
+	// is only moved, see nbFigureDef::engageRadius
+	def.engageRadius = 2.0f;
+	// The last one stands two steps from the figure of the player and looks at it, for the kick
+	const b3Vec3 others[4] = { { 4.0f, 0.0f, 2.0f }, { 6.5f, 0.0f, 3.5f }, { -4.0f, 0.0f, 3.0f }, { -1.2f, 0.0f, 3.4f } };
+	for ( int k = 0; k < 4; ++k )
 	{
 		def.position = b3ToPos( others[k] );
-		def.heading = 0.6f * (float)( k - 1 );
+		def.heading = k < 3 ? 0.6f * (float)( k - 1 ) : 0.64f;
 		nbFigureId figure = nbCreateFigure( app.destruction, &def );
 		if ( nbFigure_IsValid( figure ) )
 		{
@@ -2585,6 +2595,7 @@ static void DestroyScene( App& app )
 	app.figures.clear();
 	app.bodySlots.clear();
 	app.player = nb_nullFigureId;
+	app.playerKickLeft = 0.0f;
 	for ( size_t i = 0; i < app.staticMeshes.size(); ++i )
 	{
 		app.renderer.RemoveMesh( app.staticMeshes[i] );
@@ -3357,6 +3368,27 @@ static void UpdatePlayer( App& app, float dt )
 	}
 	nbFigure_Steer( app.player, &steer );
 
+	// The kick: the library plays the clip once, see nbFigure_PlayClip, and goes back to the idle clip when it is over.
+	// While the right foot is on its way out and back, it lands a hit on the first other figure it touches, see
+	// nbFigure_Strike: the game says which bone, when and how hard, the library finds whom it meets and where
+	static const nbClipDef kick = { kickKeyframes, KICK_KEYFRAMES, nb_humanoidBoneCount, false, true };
+	if ( app.playerKickAsked && app.playerKickLeft <= 0.0f )
+	{
+		nbFigure_PlayClip( app.player, &kick, 1.0f );
+		nbStrikeDef strike = { nb_humanoidFootRight, 1.0f, 2.6f, app.playerKickImpulse, 0.05f };
+		nbFigure_Strike( app.player, &strike );
+		app.playerKickLeft = kickKeyframes[KICK_KEYFRAMES - 1].time;
+	}
+	else if ( app.playerKickLeft > 0.0f )
+	{
+		app.playerKickLeft -= dt;
+		if ( app.playerKickLeft <= 0.0f )
+		{
+			nbFigure_PlayClip( app.player, nullptr, 1.0f );
+		}
+	}
+	app.playerKickAsked = false;
+
 	b3Vec3 pelvis = b3ToVec3( b3Body_GetPosition( nbFigure_GetBody( app.player, nb_humanoidPelvis ) ) );
 	// With --look the camera looks straight at the pelvis from its distance, for pictures of the whole figure
 	bool look = app.automation.look;
@@ -3743,6 +3775,26 @@ static void DrawUi( App& app )
 								   "zurück (Quaternius, CC0, umgerechnet mit tools/mannequin/make_clip.py). Sie geht daraus\n"
 								   "los wie aus dem Stand der Bibliothek, behält den Oberkörper der Animation und tritt beim\n"
 								   "Anhalten wieder in den Stand. Mit \"Gang nach Clips\" gilt der Gang der Clips." );
+			}
+			ImGui::SameLine();
+			if ( ImGui::Button( "Tritt (Linksklick, K)" ) )
+			{
+				app.playerKickAsked = true;
+			}
+			if ( ImGui::IsItemHovered() )
+			{
+				ImGui::SetTooltip( "Die Spielfigur spielt einen hohen Tritt ab, 4,5 s, mit tools/mannequin/make_clip.py aus\n"
+								   "einer BVH-Datei umgerechnet (demo/kick.h). Die Bibliothek\n"
+								   "spielt den Clip einmal und blendet danach zurück in den Stand. Trifft der rechte Fuß dabei\n"
+								   "eine andere Figur, bekommt sie einen Treffer (nbFigure_Strike). Er trifft, wer 0,9 bis\n"
+								   "1,3 m vor ihr steht, geradeaus oder links davon; rechts geht der Fuß vorbei." );
+			}
+			ImGui::SliderFloat( "Wucht des Tritts", &app.playerKickImpulse, 10.0f, 150.0f, "%.0f N s" );
+			if ( ImGui::IsItemHovered() )
+			{
+				ImGui::SetTooltip( "Der Impuls, den ein Treffer des Tritts überträgt (nbStrikeDef::impulse). Unter 50 N s zuckt\n"
+								   "die Getroffene und bleibt stehen, ab 50 fängt sie sich mit Schritten oder fällt: bei 60\n"
+								   "taumelt sie meist knapp 2 s und steht wieder, darüber fällt sie öfter." );
 			}
 			ImGui::SameLine();
 			ImGui::Checkbox( "Blick zur Kamera", &app.playerFacesCamera );
@@ -4179,7 +4231,8 @@ static void DrawUi( App& app )
 	ImGui::SeparatorText( "Steuerung" );
 	if ( app.scene == ScenePlayer )
 	{
-		ImGui::TextWrapped( "Linke Maustaste: schießen (halten = Dauerfeuer)\n"
+		ImGui::TextWrapped( "Linke Maustaste oder K: Tritt\n"
+							"F: schießen (halten = Dauerfeuer)\n"
 							"Rechte Maustaste: Kamera mit der Maus drehen\n"
 							"WASD gehen, Shift laufen, Q/E Kamera drehen,\n"
 							"Strg halten: Blick bleibt bei der Kamera (seitwärts gehen)\n"
@@ -5634,8 +5687,9 @@ static void OnFrame()
 	uint64_t impactTicks = b3GetTicks();
 	app.fireCooldown -= dt;
 	bool uiWantsMouse = ImGui::GetIO().WantCaptureMouse && app.mouseLook == false;
-	if ( app.mouseDown && uiWantsMouse == false && app.fireCooldown <= 0.0f && app.comparison.active == false &&
-		 app.tool != ToolStick )
+	// With a figure of the player the key F shoots, the left button is its kick
+	bool shoots = app.mouseDown || ( nbFigure_IsValid( app.player ) && app.keys[SAPP_KEYCODE_F] );
+	if ( shoots && uiWantsMouse == false && app.fireCooldown <= 0.0f && app.comparison.active == false && app.tool != ToolStick )
 	{
 		float x = app.mouseLook ? 0.5f * sapp_widthf() : app.mouseX;
 		float y = app.mouseLook ? 0.5f * sapp_heightf() : app.mouseY;
@@ -5802,6 +5856,11 @@ static void OnEvent( const sapp_event* event )
 			{
 				app.paused = !app.paused;
 			}
+			else if ( event->key_code == SAPP_KEYCODE_K )
+			{
+				// The figure of the player kicks, as the button "Tritt" does
+				app.playerKickAsked = true;
+			}
 			else if ( event->key_code == SAPP_KEYCODE_C )
 			{
 				nbWorld_ClearDebris( app.destruction );
@@ -5833,8 +5892,16 @@ static void OnEvent( const sapp_event* event )
 			{
 				if ( io.WantCaptureMouse == false || app.mouseLook )
 				{
-					app.mouseDown = true;
-					app.fireCooldown = 0.0f;
+					if ( nbFigure_IsValid( app.player ) )
+					{
+						// With a figure of the player the left button is its kick; F shoots there, see below
+						app.playerKickAsked = true;
+					}
+					else
+					{
+						app.mouseDown = true;
+						app.fireCooldown = 0.0f;
+					}
 				}
 			}
 			else if ( event->mouse_button == SAPP_MOUSEBUTTON_RIGHT && ( io.WantCaptureMouse == false || app.mouseLook ) )
@@ -5985,6 +6052,11 @@ int main( int argc, char** argv )
 			// them, as the menu does with "Gang nach Clips" and "Arme im Clip vorn"
 			app.playerGaitClips = true;
 			app.playerClipArms = strcmp( argv[i], "--clip-arms" ) == 0;
+		}
+		else if ( strcmp( argv[i], "--kick" ) == 0 )
+		{
+			// The figure of the player kicks as the demo starts, as the button "Tritt" does
+			app.playerKickAsked = true;
 		}
 		else if ( strcmp( argv[i], "--fight-stance" ) == 0 || strcmp( argv[i], "--no-fight-stance" ) == 0 )
 		{

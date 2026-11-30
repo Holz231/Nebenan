@@ -500,6 +500,15 @@ NB_API void nbFigure_SetSteering( nbFigureId figureId, const nbFigureSteering* s
 /// second. The clip is copied. Null goes back to the idle clip. A clip that does not loop holds its last pose.
 NB_API void nbFigure_PlayClip( nbFigureId figureId, const nbClipDef* clip, float speed );
 
+/// Let the clip a figure plays strike, see nbFigure_PlayClip: a kick or a punch of a game. Between two times of the
+/// clip the first other figure that the bone touches takes a hit of the impulse given, at the bone and along the way
+/// the bone moves, as from nbFigure_ApplyHit: it flinches, catches itself with steps or falls, by its own
+/// nbFigureDef::knockdownImpulse. The strike lands once. While its clip plays, the figure that strikes stays on it:
+/// the bodies of other figures it runs into are no hit on it and do not make it let go of its clip, see
+/// nbFigureDef::engageRadius. It holds for the clip that plays now: call it after nbFigure_PlayClip, which takes it
+/// away, as null does. Nothing while no clip plays, and nothing where the figure does not stand animated at that time.
+NB_API void nbFigure_Strike( nbFigureId figureId, const nbStrikeDef* strike );
+
 /// Give a steered humanoid clips of its gait, copied, see nbFigureDef::gaitClips. Null or zero goes back to the gait of
 /// the library. Its body blends over from what it did as a new clip blends in, see nbFigure_PlayClip.
 NB_API void nbFigure_SetGaitClips( nbFigureId figureId, const nbGaitClipDef* clips, int count );

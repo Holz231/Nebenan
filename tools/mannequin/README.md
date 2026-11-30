@@ -78,5 +78,19 @@ Kampfstand: Eine stehende Figur spielt den Clip auf 0,5 Grad genau ab, die Sohle
 Boden. Eine gesteuerte Figur geht seit dieser Runde auch aus einem solchen Stand los, siehe „Der Gang geht von seinem
 eigenen Stand aus“ in [Optimierungen.md](../../docs/Optimierungen.md). Die Tabelle dieser Animation liegt als
 `demo/fight_idle.h` im Repo, die Demo gibt sie ihrer Spielfigur mit dem Haken „Kampfstand“; das Werkzeug schreibt in den
-Kopf der Tabelle, was die Datei über Herkunft und Lizenz sagt. Eine Animation gehört nur ins Repo, wenn ihre Lizenz es
-erlaubt und ihre Quelle genannt ist, siehe `LICENSE.txt`.
+Kopf der Tabelle, was die Datei über Herkunft und Lizenz sagt. Eine fremde Animation gehört nur ins Repo, wenn ihre
+Lizenz es erlaubt und ihre Quelle genannt ist, siehe `LICENSE.txt`; eigenes Material des Projekts, wie der Tritt in
+`demo/kick.h`, braucht die Zustimmung des Nutzers.
+
+Seit Runde 210 liest das Werkzeug auch BVH-Dateien, mit `bvh.py`, das nichts aus der Datei ausführt: `python3 -I
+tools/mannequin/make_clip.py [--once] [--ground] <Datei.bvh> <Name> <Ausgabe.h>`. Das Skelett muss die Gelenke von SMPL
+oder SMPL-X haben (`MAP_SMPL`: `pelvis`, `left_hip`, `spine1` und so weiter), in T-Pose gebunden, Blick nach +z, wie
+Werkzeuge sie schreiben, die eine Bewegung aus einem Video abnehmen; die Einheit der Datei spielt keine Rolle, das
+Becken bewegt sich mit dem Verhältnis der Beinlängen. `--once` schreibt einen Clip, der endet: Das letzte Schlüsselbild
+bleibt, wie es ist, für `nbClipDef::loop` false. `--ground` führt die Höhe des Beckens nach der tiefsten Ecke der beiden
+Sohlen, geglättet über 0,2 s, für Bewegungen, deren Höhe driftet: Beim Tritt der Demo lag die Sohle des Standbeins ohne
+den Schalter zwischen 65 mm unter und 100 mm über dem Boden, mit ihm zwischen 9,5 mm darunter und 11,6 mm darüber.
+Geprüft in Runde 210: Der Leser rechnet die Gelenke der Datei auf 0,0 mm so, wie die Datei daneben sie selbst nennt, und
+die Tabelle der Stand-Animation entsteht Bit für Bit wie vorher. Die Tabelle des Tritts liegt als `demo/kick.h` im Repo
+(`make_clip.py --once --ground motion.bvh kick kick.h`), die Demo spielt sie mit der linken Maustaste ab und lässt den
+rechten Fuß treffen, siehe `nbFigure_Strike`.

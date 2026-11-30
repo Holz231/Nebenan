@@ -1,17 +1,20 @@
-"""make_clip.py file.glb name out.h [gain [slow]]: the first animation of a glTF binary as a clip for the humanoid of
-the library, nbMakeHumanoidBones, as C tables to give to nbFigureDef::clips or nbFigure_PlayClip. The bones of the
-library come from bones.json, written by dump_bones.c. The file must have the joints named in MAP, those of the rig of
-Quaternius that the mannequin of this directory has, bound in a T-pose facing +z with +y up. Reads the file only, runs
-nothing from it.
+"""make_clip.py [--once] [--ground] file name out.h [gain [slow]]: the first animation of a glTF binary, or the motion
+of a BVH file, as a clip for the humanoid of the library, nbMakeHumanoidBones, as C tables to give to nbFigureDef::clips
+or nbFigure_PlayClip. The bones of the library come from bones.json, written by dump_bones.c. A glTF file must have the
+joints named in MAP, those of the rig of Quaternius that the mannequin of this directory has; a BVH file those named in
+MAP_SMPL, the body joints of SMPL and SMPL-X, as tools write them that take a motion from a video. Either is bound in a
+T-pose facing +z with +y up. Reads the file only, runs nothing from it.
 
 Each bone turns as its joint turns away from the bind pose of the file. The trunk, the head and the feet take the bind
 pose for the rest pose of the library; arms and legs point as those of the file do, and since elbows and knees of the
-library bend about one axis, upper and lower bone turn about themselves so that this axis lies across the plane they bend
-in. The pelvis moves as that of the file, sideways and ahead scaled by the lengths of the legs, and as high that the
-soles stand on the ground on average. The last keyframe becomes the first, so the clip loops without a jump. With a gain
-the clip moves that many times as far about its mean pose while its feet stand still, see exaggerate: for an idle
-animation whose movement is hard to see from the distance of a game camera; a gain of 1 only plants the feet. With slow
-the clip takes that many times as long, its keyframes that much farther apart.
+library bend about one axis, upper and lower bone turn about themselves so that this axis lies across the plane they
+bend in. The pelvis moves as that of the file, sideways and ahead scaled by the lengths of the legs, and as high that
+the soles stand on the ground on average. The last keyframe becomes the first, so the clip loops without a jump; with
+--once it stays as it is, for a move that is played once, a strike or a kick. With --ground the lowest corner of a sole
+is on the ground in every keyframe, see ground: for a motion without a jump whose height drifts. With a gain the clip
+moves that many times as far about its mean pose while its feet stand still, see exaggerate: for an idle animation whose
+movement is hard to see from the distance of a game camera; a gain of 1 only plants the feet. With slow the clip takes
+that many times as long, its keyframes that much farther apart.
 Run with python3 -I, needs numpy."""
 import json
 import os
@@ -22,6 +25,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+from bvh import Bvh  # noqa: E402
 from glb import Glb  # noqa: E402
 
 FPS = 30
@@ -44,6 +48,21 @@ MAP = [('pelvis', 'pelvis', None, 'keep'), ('belly', 'spine_01', None, 'keep'), 
        ('foot right', 'foot_r', 'ball_r', 'yaw')]
 # Upper bone, lower bone, the joint the lower one ends in, and to which side of the upper bone the lower one bends
 LIMBS = ((7, 8, 'hand_l', 1.0), (10, 11, 'hand_r', 1.0), (13, 14, 'foot_l', -1.0), (16, 17, 'foot_r', -1.0))
+# The same for the skeleton of SMPL and SMPL-X, as tools that take a motion from a video write it to a BVH file: 22
+# body joints named like these, bound in a T-pose facing +z with +y up; fingers, jaw and eyes stay out
+MAP_SMPL = [('pelvis', 'pelvis', None, 'keep'), ('belly', 'spine1', None, 'keep'), ('ribs', 'spine2', None, 'keep'),
+            ('lower chest', 'spine3', None, 'half'), ('chest', 'spine3', None, 'keep'), ('neck', 'neck', None, 'keep'),
+            ('head', 'head', None, 'keep'),
+            ('upper arm left', 'left_shoulder', 'left_elbow', 'aim'), ('forearm left', 'left_elbow', 'left_wrist', 'aim'),
+            ('hand left', 'left_wrist', None, 'parent'),
+            ('upper arm right', 'right_shoulder', 'right_elbow', 'aim'), ('forearm right', 'right_elbow', 'right_wrist', 'aim'),
+            ('hand right', 'right_wrist', None, 'parent'),
+            ('thigh left', 'left_hip', 'left_knee', 'aim'), ('shin left', 'left_knee', 'left_ankle', 'aim'),
+            ('foot left', 'left_ankle', 'left_foot', 'yaw'),
+            ('thigh right', 'right_hip', 'right_knee', 'aim'), ('shin right', 'right_knee', 'right_ankle', 'aim'),
+            ('foot right', 'right_ankle', 'right_foot', 'yaw')]
+LIMBS_SMPL = ((7, 8, 'left_wrist', 1.0), (10, 11, 'right_wrist', 1.0), (13, 14, 'left_ankle', -1.0),
+              (16, 17, 'right_ankle', -1.0))
 FEET = (15, 18)
 # Thigh, shin and foot of each leg
 LEGS = ((13, 14, 15), (16, 17, 18))
@@ -188,6 +207,56 @@ class Scene:
         return p, q
 
 
+class BvhScene:
+    """The joints of a BVH file and its motion, as Scene has those of a glTF binary"""
+
+    def __init__(self, path):
+        self.bvh = Bvh(path)
+        self.js = {}
+        self.name = {name: i for i, name in enumerate(self.bvh.names)}
+        self.duration = (len(self.bvh.frames) - 1) * self.bvh.frame_time
+        axes = {'X': np.array([1.0, 0.0, 0.0]), 'Y': np.array([0.0, 1.0, 0.0]), 'Z': np.array([0.0, 0.0, 1.0])}
+        # per frame the place of the root and the rotation of every joint against its parent: the angles of a joint
+        # turn it in the order of its channels, the first about the axes of its parent
+        self.moves, self.turns = [], []
+        for frame in self.bvh.frames:
+            move, turns = np.zeros(3), []
+            for i, channels in enumerate(self.bvh.channels):
+                turn = np.array([0.0, 0.0, 0.0, 1.0])
+                for k, channel in enumerate(channels):
+                    value = frame[self.bvh.first[i] + k]
+                    if channel.endswith('rotation'):
+                        half = 0.5 * np.radians(value)
+                        turn = qmul(turn, np.append(np.sin(half) * axes[channel[0]], np.cos(half)))
+                    elif i == 0:
+                        move = move + value * axes[channel[0]]
+                turns.append(unit(turn))
+            self.moves.append(move)
+            self.turns.append(turns)
+
+    def world(self, time):
+        """Position and rotation of every joint at a time of the motion, or in the bind pose for None"""
+        count = len(self.bvh.names)
+        if time is None:
+            move, turns = np.array(self.bvh.offset[0]), [np.array([0.0, 0.0, 0.0, 1.0])] * count
+        else:
+            at = min(max(time / self.bvh.frame_time, 0.0), len(self.moves) - 1.0)
+            j = min(int(at), len(self.moves) - 2) if len(self.moves) > 1 else 0
+            share = at - j
+            after = min(j + 1, len(self.moves) - 1)
+            move = self.moves[j] + share * (self.moves[after] - self.moves[j])
+            turns = [slerp(a, b, share) for a, b in zip(self.turns[j], self.turns[after])]
+        p, q = [None] * count, [None] * count
+        for i in range(count):
+            up = self.bvh.parent[i]
+            if up < 0:
+                p[i], q[i] = move, turns[i]
+            else:
+                p[i] = p[up] + qrot(q[up], np.array(self.bvh.offset[i]))
+                q[i] = unit(qmul(q[up], turns[i]))
+        return p, q
+
+
 def pose(bones, rotations, root_p, root_q):
     """Position and rotation of every bone of the library in the frame of the figure"""
     p, q = [None] * len(bones), [None] * len(bones)
@@ -213,7 +282,9 @@ def lowest_sole(bones, p, q):
 
 def retarget(scene, bones):
     count = len(bones)
-    if [b['name'] for b in bones] != [m[0] for m in MAP]:
+    # the skeleton of the file: that of the mannequin, or that of SMPL
+    joints, limbs = (MAP_SMPL, LIMBS_SMPL) if 'left_hip' in scene.name else (MAP, LIMBS)
+    if [b['name'] for b in bones] != [m[0] for m in joints]:
         raise ValueError('bones.json does not have the bones of nbMakeHumanoidBones')
     parent = [b['parent'] for b in bones]
     rest_q = [unit(np.array(b['q'], float)) for b in bones]
@@ -222,10 +293,10 @@ def retarget(scene, bones):
     for i in range(count):
         rest_world[i] = identity if parent[i] < 0 else unit(qmul(rest_world[parent[i]], rest_q[i]))
     bind_p, bind_q = scene.world(None)
-    joint = [scene.name[m[1]] for m in MAP]
+    joint = [scene.name[m[1]] for m in joints]
     # how each bone at rest is turned to meet the bind pose of its joint
     meet = [None] * count
-    for i, (_, _, to, mode) in enumerate(MAP):
+    for i, (_, _, to, mode) in enumerate(joints):
         if mode in ('keep', 'half'):
             meet[i] = identity
         elif mode == 'parent':
@@ -236,8 +307,7 @@ def retarget(scene, bones):
                 direction = np.array([direction[0], 0.0, direction[2]])
             meet[i] = arc(qrot(rest_world[i], np.array([0.0, 1.0, 0.0])), direction)
     leg = bones[14]['p'][1] + bones[15]['p'][1]
-    leg_file = (np.linalg.norm(bind_p[scene.name['calf_l']] - bind_p[scene.name['thigh_l']]) +
-                np.linalg.norm(bind_p[scene.name['foot_l']] - bind_p[scene.name['calf_l']]))
+    leg_file = np.linalg.norm(bind_p[joint[14]] - bind_p[joint[13]]) + np.linalg.norm(bind_p[joint[15]] - bind_p[joint[14]])
     scale = leg / leg_file
 
     frames = []
@@ -245,7 +315,7 @@ def retarget(scene, bones):
         p, q = scene.world(min(k / FPS, scene.duration))
         world = [unit(qmul(qmul(qmul(q[joint[i]], qconj(bind_q[joint[i]])), meet[i]), rest_world[i])) for i in range(count)]
         world[3] = unit(slerp(world[2], world[4], 0.5))
-        for upper, lower, to, sign in LIMBS:
+        for upper, lower, to, sign in limbs:
             along = unit(p[joint[lower]] - p[joint[upper]])
             below = unit(p[scene.name[to]] - p[joint[lower]])
             side = sign * (below - np.dot(below, along) * along)
@@ -268,6 +338,19 @@ def retarget(scene, bones):
     for f in frames:
         f['root_p'][1] -= float(np.mean(lows))
     return frames, scale, (min(lows) - np.mean(lows), max(lows) - np.mean(lows))
+
+
+def ground(frames, bones, span=0.2):
+    """The lowest corner of a sole on the ground in every keyframe, for a motion without a jump whose height drifts, as
+    one taken from a video does: the pelvis goes down by how high that corner is, evened out over span seconds, so a
+    jitter of a frame stays out. Returns how far the pelvis went down at the least and at the most, in meters."""
+    lows = np.array([lowest_sole(bones, *pose(bones, f['rotations'], f['root_p'], f['root_q'])) for f in frames])
+    half = int(round(0.5 * span * FPS))
+    even = np.array([lows[max(k - half, 0):k + half + 1].mean() for k in range(len(lows))])
+    for f, drop in zip(frames, even):
+        f['root_p'] = np.array(f['root_p'], float)
+        f['root_p'][1] -= drop
+    return float(even.min()), float(even.max())
 
 
 def qpow(q, gain):
@@ -378,12 +461,21 @@ def write(frames, name, path, source, terms, slow):
 
 
 def main():
+    once, grounded = '--once' in sys.argv, '--ground' in sys.argv
+    sys.argv = [a for a in sys.argv if a not in ('--once', '--ground')]
     if len(sys.argv) not in (4, 5, 6):
-        sys.exit('make_clip.py file.glb name out.h [gain [slow]]')
-    scene = Scene(sys.argv[1])
+        sys.exit('make_clip.py [--once] [--ground] file.glb|file.bvh name out.h [gain [slow]]')
+    scene = BvhScene(sys.argv[1]) if sys.argv[1].lower().endswith('.bvh') else Scene(sys.argv[1])
     bones = json.load(open(os.path.join(HERE, 'bones.json')))['bones']
     frames, scale, soles = retarget(scene, bones)
-    print('the last keyframe was %.1f mm off the first, now the loop is closed' % (1000.0 * close_loop(frames)))
+    if once:
+        print('played once: the last keyframe stays %.1f mm off the first' % (
+            1000.0 * float(np.linalg.norm(frames[-1]['root_p'] - frames[0]['root_p']))))
+    else:
+        print('the last keyframe was %.1f mm off the first, now the loop is closed' % (1000.0 * close_loop(frames)))
+    if grounded:
+        print('the lowest sole on the ground in every keyframe: the pelvis went down %.1f to %.1f mm' % tuple(
+            1000.0 * d for d in ground(frames, bones)))
     slow = float(sys.argv[5]) if len(sys.argv) == 6 else 1.0
     if len(sys.argv) >= 5:
         gain = float(sys.argv[4])

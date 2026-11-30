@@ -280,6 +280,14 @@ was schon verworfen wurde.
   Stand und Stand der Bibliothek) und mit `eval208.py`. Jede Änderung am Schwung verschiebt, wie stark ein Knie springt,
   wenn Gang-Clips mitten im Schritt kommen: `GaitClipSwitchTest` misst an einem abgestimmten Punkt, seine beiden Grenzen
   vorher an Nachbarpunkten prüfen.
+- **Schlag und Tritt eines Clips.** `nbFigure_Strike` setzt `f->strike` und `f->striking` für den Clip, der spielt;
+  `nbFigure_PlayClip` nimmt beides weg. `nbLandStrikes` läuft in `nbUpdateFigures` gleich nach `nbCollectDebrisHits`,
+  seriell: im Zeitfenster sucht die Form des Knochens mit `reach` nach Knochen anderer Figuren (`nbStrikeOverlapFcn`,
+  kleinste Nummer zuerst) und ruft `nbTakeHit` mit dem Impuls entlang des Wegs des Knochens. Solange `f->striking &&
+  f->playing`, überspringen `nbCollectDebrisHits` (Kontakte mit Knochen anderer Figuren, bei folgenden Figuren), das
+  Loslassen wegen überdrückter Antriebe und das Loslassen in `nbUpdateFollowing` diese Figur. Messen mit
+  `tools/measure/kick210.c` über das Raster, nie an einem Platz; ohne `engageRadius` schiebt ein kinematischer Knochen
+  durch die Getroffene.
 
 ## Messen an einer Stelle
 

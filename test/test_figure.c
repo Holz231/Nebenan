@@ -3604,6 +3604,71 @@ static int FigurePunchTest( void )
 	return 0;
 }
 
+// The punch of FigurePunchTest as a strike, see nbFigure_Strike: the hand lands a hit of the impulse the game gives it,
+// once, on the figure it touches. With 60 N s, above nbFigureDef::knockdownImpulse, the one it lands on begins to catch
+// itself: between fighters, see nbFigureDef::engageRadius, it does so with steps and stays up; between kinematic
+// figures the arm, which nothing can hold back, goes on through it and it falls. With 20 N s it flinches and stands.
+// The one that strikes stays on its clip in all of them: what it runs into is no hit on it, and its arm held on the
+// other does not make it let go. Out of reach nothing lands, nor after nbFigure_PlayClip took the strike away.
+static int FigureStrikeTest( void )
+{
+	static PunchClip punch;
+	MakePunchClip( &punch, 1.6f );
+	for ( int pass = 0; pass < 5; ++pass )
+	{
+		FigureScene scene;
+		CreateFigureScene( &scene, 1 );
+		float radius = pass == 1 ? 2.0f : 0.0f;
+		float impulse = pass == 2 ? 20.0f : 60.0f;
+		float distance = pass == 3 ? 3.0f : 0.62f;
+		nbFigureId a = AddFighter( &scene, b3Vec3_zero, 0.0f, radius );
+		nbFigureId b = AddFighter( &scene, ( b3Vec3 ){ -0.2f, 0.0f, distance }, B3_PI, radius );
+		StepFigures( &scene, 60 );
+		b3Vec3 start = BonePosition( b, nb_humanoidPelvis );
+		nbFigure_PlayClip( a, &punch.clip, 1.0f );
+		nbStrikeDef strike = { nb_humanoidHandRight, 0.0f, 0.4f, impulse, 0.03f };
+		nbFigure_Strike( a, &strike );
+		if ( pass == 4 )
+		{
+			// Played again, the strike is gone
+			nbFigure_PlayClip( a, &punch.clip, 1.0f );
+		}
+		bool caught = false;
+		bool fell = false;
+		float pushed = 0.0f;
+		for ( int step = 0; step < 180; ++step )
+		{
+			StepFigures( &scene, 1 );
+			ENSURE( nbFigure_GetState( a ) == nb_figureAnimated );
+			caught = caught || nbFigure_GetState( b ) == nb_figureBalancing;
+			fell = fell || nbFigure_GetState( b ) == nb_figureRagdoll;
+			b3Vec3 moved = b3Sub( BonePosition( b, nb_humanoidPelvis ), start );
+			pushed = b3MaxFloat( pushed, sqrtf( moved.x * moved.x + moved.z * moved.z ) );
+		}
+		nbFigureStats stats = nbWorld_GetFigureStats( scene.world );
+		printf( "  a strike of %.0f N s, %s, %.2f m apart%s: lands %d times, the other %s, pushed %.1f cm\n", impulse,
+				radius > 0.0f ? "fighters" : "kinematic", distance, pass == 4 ? ", taken away" : "", stats.strikeCount,
+				fell ? "falls" : caught ? "catches itself" : "stands", 100.0f * pushed );
+		ENSURE( stats.strikeCount == ( pass < 3 ? 1 : 0 ) );
+		ENSURE( caught == ( pass < 2 ) );
+		if ( pass < 2 )
+		{
+			ENSURE( pushed > 0.1f );
+			ENSURE( fell == ( pass == 0 ) );
+		}
+		else
+		{
+			ENSURE( fell == false );
+		}
+		if ( pass == 3 )
+		{
+			ENSURE( stats.hitCount == 0 );
+		}
+		DestroyFigureScene( &scene );
+	}
+	return 0;
+}
+
 // A hit of the program on a fighter: as on a kinematic figure, a weaker one makes it step and a hard one makes it catch
 // itself, and then it follows its clip again
 static int FigureFollowHitTest( void )
@@ -10122,6 +10187,7 @@ int FigureTest( void )
 	RUN_TEST( FigureClipTest );
 	RUN_TEST( FigureFollowTest );
 	RUN_TEST( FigurePunchTest );
+	RUN_TEST( FigureStrikeTest );
 	RUN_TEST( FigureFollowHitTest );
 	RUN_TEST( FigureFollowBumpTest );
 	RUN_TEST( SteerSpeedTest );

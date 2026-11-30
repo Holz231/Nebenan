@@ -481,6 +481,15 @@ typedef struct nbFigure
 	bool overpowered;
 	int letGoCount;
 
+	// The strike of the clip that plays, see nbFigure_Strike: whether one is set, whether it has landed, where the bone
+	// was in the update before and whether that is known, and how often a strike of this figure landed
+	nbStrikeDef strike;
+	bool striking;
+	bool struck;
+	bool strikeSeen;
+	b3Pos strikeWas;
+	int strikeCount;
+
 	// Steered by a program, see nbFigure_Steer and figure_steer.c: what it wants, the capsule it moves as over the point
 	// of its frame, its radius and the heights of its lower and upper center, the velocity it moves with and the one it
 	// goes for, facing where it moves no faster across its heading than NB_STEER_SIDE_SPEED, and the one it goes for
