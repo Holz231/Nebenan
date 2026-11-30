@@ -6854,6 +6854,49 @@ static int SteerStanceTest( void )
 	return 0;
 }
 
+// A steered humanoid walks ahead at 1.5 m/s on level ground for eight seconds, facing where it moves. How far its knees
+// bend at most while a foot stands flat on the ground more than 5 cm ahead of the pelvis, as the leg takes the load,
+// from the fourth second on. Until round 203 the root came up after a landing as it does everywhere, in 0.05 s, and the
+// knee gave way to 26.3 degrees; a person's bends 15 to 20. Since then the root comes up faster while the figure walks
+// steadily on even ground, see NB_ROOT_SETTLE_STEADY in figure.c: 19.7 degrees, no more than 22.
+// tools/measure/knee200.py measures the same per stance, by its own count of the stance.
+static int SteerKneeLoadTest( void )
+{
+	FigureScene scene;
+	CreateFigureScene( &scene, 1 );
+	nbFigureDef def = nbDefaultFigureDef();
+	def.rig = &scene.rig;
+	def.standHeight = scene.standHeight;
+	def.steered = true;
+	nbFigureId figure = nbCreateFigure( scene.world, &def );
+	StepFigures( &scene, 30 );
+	nbSteer steer = { { 0.0f, 0.0f, 1.5f }, 0.0f, true };
+	float most = 0.0f;
+	for ( int step = 0; step < 480; ++step )
+	{
+		nbFigure_Steer( figure, &steer );
+		StepFigures( &scene, 1 );
+		b3Vec3 pelvis = BonePosition( figure, nb_humanoidPelvis );
+		for ( int k = 0; k < 2 && step >= 240; ++k )
+		{
+			int thigh = k == 0 ? nb_humanoidThighLeft : nb_humanoidThighRight;
+			b3Vec3 ankle = BonePosition( figure, thigh + 2 );
+			b3Vec3 toes = b3RotateVector( b3Body_GetRotation( nbFigure_GetBody( figure, thigh + 2 ) ), b3Vec3_axisY );
+			if ( ankle.z - pelvis.z > 0.05f && ankle.y < 0.064f && fabsf( toes.y ) < 0.02f )
+			{
+				b3Vec3 upper = b3RotateVector( b3Body_GetRotation( nbFigure_GetBody( figure, thigh ) ), b3Vec3_axisY );
+				b3Vec3 lower = b3RotateVector( b3Body_GetRotation( nbFigure_GetBody( figure, thigh + 1 ) ), b3Vec3_axisY );
+				most = b3MaxFloat( most, acosf( b3ClampFloat( b3Dot( upper, lower ), -1.0f, 1.0f ) ) );
+			}
+		}
+	}
+	ENSURE( nbFigure_GetState( figure ) == nb_figureAnimated );
+	printf( "  walking steadily at 1.5 m/s a knee bends up to %.1f degrees as its leg takes the load\n", most * 180.0f / B3_PI );
+	ENSURE( most <= 22.0f * B3_PI / 180.0f );
+	DestroyFigureScene( &scene );
+	return 0;
+}
+
 // The hardest jump of a shin in an update, in meters, as the second difference of its place, in the 1.5 s after a
 // steered figure that faces where it moves, with the steering of the library, is steered back at a speed out of
 // standing
@@ -9726,7 +9769,8 @@ static int ThinBoardTest( void )
 // walking takes the steps of people, see NB_GAIT_CADENCE_WALK, and the ankle of a swinging foot bends up as far as
 // theirs, see NB_SWING_ANKLE_SOFT. Round 113: the body has the dimensions of a person, see nbMakeHumanoidBones.
 // Round 131: a foot that only just landed stands where the other foot is free to lift, see NB_GAIT_FRESH_KEEP.
-#define NB_EXPECTED_STEER_HASH 0x68af492bu
+// Round 203: walking steadily on even ground the root comes up faster after a foot lands, see NB_ROOT_SETTLE_STEADY.
+#define NB_EXPECTED_STEER_HASH 0xacb47ca4u
 
 // See RunGaitClipScenario. Since round 99 as for RunSteerScenario. Since round 100 the figure that is told to turn on
 // the spot while it still walks, not facing where it moves, keeps its legs where they face as its heading turns, and
@@ -9734,8 +9778,9 @@ static int ThinBoardTest( void )
 // as for RunSteerScenario. Since round 102, since round 104, since round 107 and since round 108 as for
 // RunSteerScenario. Since round 111 as for RunSteerScenario. Round 112: the clips are recorded from a gait that takes
 // the steps of people, see NB_GAIT_CADENCE_WALK, and the ankle of a swinging foot bends up as far as theirs, see
-// NB_SWING_ANKLE_SOFT. Round 113 and round 131 as for RunSteerScenario.
-#define NB_EXPECTED_GAIT_CLIP_HASH 0x86e2c35eu
+// NB_SWING_ANKLE_SOFT. Round 113 and round 131 as for RunSteerScenario. Round 203: the clips are recorded from a gait
+// whose root comes up faster, see NB_ROOT_SETTLE_STEADY; the figure that walks after them is as it was.
+#define NB_EXPECTED_GAIT_CLIP_HASH 0x707969ebu
 
 static int FigureFollowDeterminismTest( void )
 {
@@ -9881,6 +9926,7 @@ int FigureTest( void )
 	RUN_TEST( SteerFeetApartTest );
 	RUN_TEST( SteerCircleLegsTest );
 	RUN_TEST( SteerStanceTest );
+	RUN_TEST( SteerKneeLoadTest );
 	RUN_TEST( SteerStartBackTest );
 	RUN_TEST( SteerStartTest );
 	RUN_TEST( SteerHaltTest );

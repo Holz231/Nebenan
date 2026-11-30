@@ -245,6 +245,13 @@ was schon verworfen wurde.
   endet erst, wenn sie stimmt. `nbKneeSide` gibt `nbReachAnkle` die Seite des Knies aus der Pose, mit dem Stand-Clip der
   Bibliothek genau `b3Vec3_axisZ`: Dort ändert sich kein Bit. `nbComeDownForGait` löst die Beine neu, sobald die Wurzel
   über der Standhöhe liegt; was die Pose über das Knie sagt, muss auch dort ankommen.
+- **Die Wurzel nach dem Aufsetzen.** `nbLowerSteered` lässt die Wurzel als kritisch gedämpfte Feder hochkommen, mit
+  `NB_ROOT_SETTLE`, und seit Runde 203 im stetigen Gehen auf ebenem Boden mit `NB_ROOT_SETTLE_STEADY`, gemischt über
+  `steadyShare` aus `nbSteerFeet` (`evenTime` zählt, wie lange `probeRate`, `stairWeight` und `slope` Ruhe geben). Jede
+  Landung auf Treppen, Trümmern, im Rennen und mit aufgezeichneten Gängen ist auf die alte Zeit eingestellt; die
+  Schrittzahl bei 1,8 m/s springt zwischen 0,025 und 0,0225 s von 128,6 auf 131,0 je Minute. Der stetige Gang liegt mit
+  der schnelleren Feder rund 3 mm höher: Alles, was vom stetigen Gang aus misst (`low` in `gait155.py`, `under` in
+  `twice192.py`), verschiebt sich um so viel.
 
 ## Messen an einer Stelle
 

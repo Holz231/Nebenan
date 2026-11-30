@@ -675,6 +675,10 @@ typedef struct nbFigure
 	// How far a steered figure is down in the stance of its gait from where its clip stands, 0 to 1, and how fast that
 	// changes, see NB_STAND_RISE
 	float stanceDown;
+	// How far the figure walks steadily on even ground, 0 to 1, and for how long the ground under its capsule has been
+	// even, in seconds: there its root comes up faster after a foot lands, see NB_ROOT_SETTLE_STEADY in figure.c
+	float steadyShare;
+	float evenTime;
 	// The stance the gait of a steered humanoid walks from, see nbWalkFromStance in figure.c: the idle clip of the
 	// library, how far root and legs of the pose are those of it instead of those of the clip that plays, 1 as it walks
 	// and 0 as it stands, and how fast that changes; how far each foot is turned as that stance has it, which changes

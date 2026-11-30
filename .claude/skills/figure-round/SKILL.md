@@ -965,6 +965,13 @@ Zehen und Fersen 37 mm, Hände 15 mm, Becken 10 mm, Becken tief ab 15 cm unter d
   dreht der Fuß am Boden um den Knöchel. Drehungen eines Fußes nur im Schwung ändern.
 - **Vor einem neuen Werkzeug nachsehen, was schon da ist.** Runde 202: Der Umrechner für Animationen entstand zuerst mit
   eigenem glTF-Leser und eigenem Knochen-Export, beides lag seit Runde 125 in `tools/mannequin`.
+- **Eine Schwelle, die vom Mittel aus misst, verschiebt sich mit dem Mittel.** Runde 203: Der stetige Gang liegt rund 3
+  mm höher, und „mehr als 20 mm unter dem stetigen Gang“ zählt damit, was vorher 17 mm war: im alten Stand 100 statt 28
+  Läufe. Auf dev blieb das unter der Grenze der Regel, frisch nicht. Wo ein Eingriff den Bezug einer Messgröße
+  verschiebt, die Grenze in der Regel vom alten Bezug aus rechnen oder die Verschiebung ausdrücklich einrechnen.
+- **Die schnellste Variante, die alle Tests hält, zuerst suchen.** Runde 203: Drei Raten nebeneinander mit der ganzen
+  Testreihe zeigten in einer Stunde, wo die Grenzen liegen (Schrittzahl bei 1,8 m/s, aufgezeichnete Gänge, Beckenhöhe,
+  Hin und Her), und dass die Schrittzahl dazwischen springt statt zu wandern.
 - **Größe der Figur.** Winkelbeschleunigungen wachsen bei kleineren Figuren mit 1 durch `nbFigureScale`, Längen
   und Geschwindigkeiten mit ihr.
 

@@ -300,6 +300,22 @@ static inline float nbBrakeStep( float room, float brake )
 #define NB_FOOT_ROLL 0.7f
 #define NB_FOOT_ROLL_MOST 1.0f
 #define NB_ROOT_SETTLE 0.05f
+
+// Walking steadily on even ground the root comes up at a rate of one over this many seconds instead, see
+// nbFigure::steadyShare. After a foot lands the root lay 25 mm below what the leg allows 0.05 s later and 19 mm after
+// 0.1 s, and the knee gave way to 25.6 degrees as the leg took the load, a person's bends 15 to 20, round 201. With
+// this, 21.8 degrees. In 0.0225 s the figure takes 131.0 instead of 128.6 steps a minute at 1.8 m/s, people take 127,
+// and the clips recorded from its gait no longer follow it; in 0.02 s, 20.4 degrees, its pelvis also gets too near the
+// height at which it stands upright; in 0.015 s, 18.6 degrees, it also sinks more going to and fro. The ground counts
+// as even once the capsule has not gone up or down faster than NB_EVEN_RATE, in meters per second for the humanoid of
+// 1.8 m, on no stairs and no slope steeper than NB_EVEN_SLOPE, for NB_STEADY_EVEN seconds: after 0.5 s, on rubble the
+// feet were without ground in 33 instead of 12 updates. On stairs, on slopes, running, turning about, stopping, going
+// backward, with a fixed heading and with clips of the gait the root comes up as ever: each of these is tuned to
+// NB_ROOT_SETTLE, and seven tests failed with the faster rate everywhere at a walk.
+#define NB_ROOT_SETTLE_STEADY 0.025f
+#define NB_STEADY_EVEN 1.5f
+#define NB_EVEN_RATE 0.02f
+#define NB_EVEN_SLOPE 0.02f
 #define NB_ROOT_SETTLE_KEEP 0.5f
 #define NB_FOOT_ROLL_RATE 12.0f
 
@@ -3463,7 +3479,10 @@ static float nbLowerSteered( nbFigure* f, b3Transform root, const int* thighs, b
 	// what it lowers it by less, the root comes up from as from a landing
 	float crouched = b3MinFloat( f->rootCrouch, f->gaitCrouch );
 	float above = f->rootDrop - ( crouched + drop );
-	float omega = 1.0f / NB_ROOT_SETTLE;
+	// faster as the figure walks steadily on even ground, see NB_ROOT_SETTLE_STEADY; the time may change from update to
+	// update, nothing jumps as it does
+	float settle = NB_ROOT_SETTLE + f->steadyShare * ( NB_ROOT_SETTLE_STEADY - NB_ROOT_SETTLE );
+	float omega = 1.0f / settle;
 	float decay = nbDecay( omega * timeStep );
 	float sum = f->rootDropRate + omega * above;
 	float held = decay * ( above + timeStep * sum );
@@ -6314,6 +6333,15 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
 	float bendSum = f->gaitBendRate + bendOmega * bendOff;
 	f->gaitBend = b3ClampFloat( bend + bendDecay * ( bendOff + timeStep * bendSum ), 0.0f, 1.0f );
 	f->gaitBendRate = bendDecay * ( f->gaitBendRate - bendOmega * timeStep * bendSum );
+	// For how long the ground under the capsule has been even, and how far the figure walks steadily on it: steered at a
+	// walk and facing where it moves, not turning about, stopping or going backward, and not after clips of its gait, as
+	// far as its legs do not bend for a turn and its gait does not run, see NB_ROOT_SETTLE_STEADY
+	bool uneven = fabsf( f->probeRate ) > NB_EVEN_RATE * scale || f->stairWeight > 0.0f || fabsf( f->slope ) > NB_EVEN_SLOPE;
+	f->evenTime = uneven ? 0.0f : b3MinFloat( f->evenTime + timeStep, 60.0f );
+	bool unsteady = wantsRun || f->steer.faceVelocity == false || f->sinceRun < NB_FOOT_BALL_WALKED || f->legBack || f->stops ||
+					f->stairWeight > 0.0f || fabsf( f->slope ) > NB_EVEN_SLOPE || f->evenTime < NB_STEADY_EVEN ||
+					nbGaitClipped( f ) || f->turnAbout;
+	f->steadyShare = unsteady ? 0.0f : ( 1.0f - run ) * ease * ( 1.0f - f->gaitBend );
 	float stretch = NB_LEG_REACH_WALK - NB_LEG_REACH - f->gaitBend * ( NB_LEG_REACH_WALK - NB_LEG_REACH_BENT );
 	f->legReach = NB_LEG_REACH + ( 1.0f - run ) * ease * stretch;
 	// Braking at a run, the legs stretch less far, see NB_LEG_REACH_SLOW
