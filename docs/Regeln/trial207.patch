@@ -1,0 +1,94 @@
+diff --git a/src/figure.c b/src/figure.c
+index 353e7d2..70b5a8c 100644
+--- a/src/figure.c
++++ b/src/figure.c
+@@ -6880,6 +6880,7 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 					f->swingNarrow[k] *= NB_FACE_BACK_WIDE;
+ 				}
+ 				f->swingHalts[k] = f->halts;
++				f->haltWaySet[k] = false;
+ 				foot->from = foot->plant;
+ 				foot->fromTilt = foot->tilt;
+ 				f->swingBase[k] = foot->plant;
+@@ -6977,8 +6978,44 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 					float stop = speed * speed / ( 2.0f * f->def.steering.stopBraking );
+ 					if ( speed > 0.01f * scale && f->swingHalts[k] == false )
+ 					{
++#if defined( NB_X_HALT ) && NB_X_HALT == 1
++						// the way itself is carried from update to update
++						float rest;
++						if ( f->haltWaySet[k] )
++						{
++							rest = f->haltWay[k] - speed * timeStep;
++						}
++						else
++						{
++#ifdef NB_X_HALT_AIMED
++							b3WorldTransform aimed = { f->frame.p, legQ };
++							b3Vec3 narrow = nbTiltedAnkle( clips + k, clips[k].weight * foot->lift,
++														   clips[k].weight >= 1.0f ? foot->lean : nbPartOf( foot->lean, clips[k].weight ) );
++							narrow.x *= f->swingNarrow[k];
++							b3Vec3 now = b3SubPos( foot->target, b3TransformWorldPoint( aimed, narrow ) );
++#else
++							b3Vec3 now = b3SubPos( foot->target, nbClipAnkle( f, clips + k, foot ) );
++#endif
++							rest = b3Dot( now, velocity ) / speed;
++						}
++						stop = b3MaxFloat( stop, rest - NB_HALT_BACK * scale * timeStep );
++						f->haltWay[k] = stop;
++						f->haltWaySet[k] = true;
++#elif defined( NB_X_HALT ) && NB_X_HALT == 2
++						// measured in the frame the target is aimed in
++						b3WorldTransform aimed = { f->frame.p, legQ };
++						b3Vec3 narrow = nbTiltedAnkle( clips + k, clips[k].weight * foot->lift,
++													   clips[k].weight >= 1.0f ? foot->lean : nbPartOf( foot->lean, clips[k].weight ) );
++						narrow.x *= f->swingNarrow[k];
++						b3Vec3 now = b3SubPos( foot->target, b3TransformWorldPoint( aimed, narrow ) );
++						stop = b3MaxFloat( stop, b3Dot( now, velocity ) / speed - NB_HALT_BACK * scale * timeStep );
++#else
+ 						b3Vec3 now = b3SubPos( foot->target, nbClipAnkle( f, clips + k, foot ) );
+ 						stop = b3MaxFloat( stop, b3Dot( now, velocity ) / speed - NB_HALT_BACK * scale * timeStep );
++#endif
++#ifdef NB_X_COUNT
++						printf( "C k %d stop %.4f brake %.4f\n", k, stop, speed * speed / ( 2.0f * f->def.steering.stopBraking ) );
++#endif
+ 					}
+ 					way = speed > 0.01f * scale ? b3MulSV( stop / speed, velocity ) : b3Vec3_zero;
+ 					landVelocity = b3Vec3_zero;
+@@ -6988,6 +7025,10 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 					widerNow = b3MinFloat( 1.0f - f->swingNarrow[k], wideRate * timeStep );
+ 					f->swingNarrow[k] += widerNow;
+ 				}
++				else
++				{
++					f->haltWaySet[k] = false;
++				}
+ 				float guess = slope * b3Length( way );
+ 				float deeper = f->moverLow - f->moverRadius;
+ 				b3WorldTransform end = { b3OffsetPos( f->frame.p, b3MulAdd( way, guess, up ) ), legQ };
+diff --git a/src/figure.h b/src/figure.h
+index 0020f87..9f0a8cf 100644
+--- a/src/figure.h
++++ b/src/figure.h
+@@ -691,6 +691,8 @@ typedef struct nbFigure
+ 	// How far trunk, head and arms of its idle clip have gone to that stance, and how fast, see NB_GAIT_POSE_TIME
+ 	float poseShare;
+ 	float poseShareRate;
++	float haltWay[2];
++	bool haltWaySet[2];
+ 	float footStance[2];
+ 	b3Quat stanceFeet[2][2];
+ 	bool stanceOn;
+diff --git a/src/figure_steer.c b/src/figure_steer.c
+index c2746ee..5d201f5 100644
+--- a/src/figure_steer.c
++++ b/src/figure_steer.c
+@@ -465,6 +465,8 @@ void nbResetSteering( nbFigure* f )
+ 	f->stanceShareRate = 0.0f;
+ 	f->poseShare = 0.0f;
+ 	f->poseShareRate = 0.0f;
++	f->haltWaySet[0] = false;
++	f->haltWaySet[1] = false;
+ 	f->footStance[0] = 0.0f;
+ 	f->footStance[1] = 0.0f;
+ 	f->stanceOn = false;

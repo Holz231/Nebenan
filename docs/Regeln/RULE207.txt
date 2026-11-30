@@ -1,0 +1,70 @@
+Regel für Runde 207, vor jedem Lauf mit den Sätzen und Ständen der unabhängigen Prüfung festgeschrieben. Gemessen wird
+gegen active-ragdoll-206.
+
+Worum es geht. Der Nutzer hat den Anhalteschritt gewählt, mit dem die Figur aus einem versetzten Stand abhockt, gefunden
+in Runde 205.
+
+Was es ist, Update für Update verfolgt. Hält die Figur an, während ein Fuß schon schwingt, landet er nicht näher, als
+sein Ziel jetzt liegt, und jedes Update 6,7 cm näher (NB_HALT_BACK), bis zum Bremsweg. Wie weit das Ziel noch liegt, maß
+nbSteerFeet als Ziel minus Fußplatz des Clips im ungedrehten Rahmen (nbClipAnkle). Das Ziel wird aber in den gedrehten
+Beinen aufgestellt, mit schmalerem Stand (swingNarrow), und danach noch zur Seite geschoben, damit der Fuß auf seiner
+Seite des anderen landet. Was davon entlang des Wegs liegt, kam jedes Update wieder oben auf den Weg. Mit dem Stand des
+Gangs sind das 5 cm je Update, weniger als die Regel zurücknimmt. Blendet der Fußplatz in einen Stand mit einem Fuß 36
+cm hinten, wächst es auf 11 cm: Der Rest des Wegs wächst von 0,49 auf 0,68 m, während der Bremsweg 4 cm ist, der Fuß
+landet 55 cm neben seinem Platz, das Becken sinkt auf 0,41 m, und der nächste Schritt reißt es wieder hoch.
+
+Wie groß das Thema ist, Frage 1. Gruppe dev207 von check202.sh, 90 Läufe rückwärts und schräg rückwärts aus Ständen mit
+einem Fuß 20 bis 40 cm hinten: Im alten Stand springt das Becken in 2 Läufen mehr als 30 mm, höchstens 455,9 mm; ein
+Schienbein springt bis 295,0 mm, eine Sohle kommt bis 58,3 mm unter den Boden. Auf den 40 Läufen von fresh205 ist es 1
+Lauf mit 221,0 mm. Richtig sind 0 Läufe. Mit dem Stand-Clip der Bibliothek kommt es nicht vor.
+
+Der Eingriff. Der Rest des Wegs wird von Update zu Update mitgeführt statt aus dem Ziel zurückgemessen: Er wird um das
+kürzer, was die Figur in dem Update zurücklegt, und um das, was NB_HALT_BACK zurücknimmt, bis zum Bremsweg. Nur im
+ersten Update des Anhaltens wird er gemessen, und dann im Rahmen, in dem das Ziel steht: in den gedrehten Beinen mit dem
+schmaleren Stand.
+
+Varianten, Frage 2, auf dev207, fresh205 und fresh206: Becken springt höchstens.
+ Alt: 455,9, 221,0 und 6,6 mm.
+ Nur mitgeführt, erste Messung wie bisher (NB_X_HALT=1): 8,3, 19,3 und 8,0 mm; auf fresh206 bleibt in einem Lauf ein Fuß
+ 42,0 mm neben seinem Platz stehen (alt 0,5).
+ Jedes Update gemessen, aber im Rahmen des Ziels (NB_X_HALT=2): 8,3, 19,3 und 12,6 mm.
+ Mitgeführt, erste Messung im Rahmen des Ziels (NB_X_HALT=1 mit NB_X_HALT_AIMED), der Prototyp: 8,3, 19,3 und 6,6 mm,
+ die Füße am Ende wie im alten Stand.
+
+Nimmt der Prototyp das Ziel, Frage 3. Ja. Auf dev207 springt das Becken in keinem Lauf mehr als 30 mm, höchstens 8,3
+statt 455,9 mm; ein Schienbein höchstens 65,4 statt 295,0 mm, eine Sohle kommt 35,0 statt 58,3 mm unter den Boden. Alle
+220 Tests bestehen ohne geänderte Prüfsumme. Auf den Kursen mit dem Stand-Clip der Bibliothek (Gruppe fresh203 aus Runde
+203, vier Proben, hier als bekannte Gruppe) hält er alle Schutzbedingungen dieser Regel, die härtesten Sprünge beim
+Anhalten und Weitergehen sind auf 0,1 mm dieselben; die Tabellen sind nicht bitgleich.
+
+Die Regel, eval207.py alt neu Stände Gruppe, auf den Ständen fresh207 von check202.sh (6 neue Stände mit einem Fuß 20
+bis 42 cm hinten mal 8 neue Gänge, sechs davon rückwärts oder schräg rückwärts) und der Gruppe fresh207 der Kurse (h278
+bis h281, vier Proben), keiner ist gelaufen:
+ Z1 Aus den Ständen springt das Becken in keinem Lauf mehr als 30 mm, und höchstens 20 mm oder so viel wie im alten
+ Stand.
+ Z2 Ein Schienbein ruckt höchstens 3 mm mehr als im alten Stand und im Mittel 2 mm mehr; eine Sohle kommt höchstens 3 mm
+ tiefer unter den Boden und im Mittel 1 mm; beim Losgehen sinkt das Becken höchstens 1 mm mehr und im Mittel 0,5 mm. Am
+ Ende stehen die Füße höchstens 46 mm von ihrem Platz und 5 Grad gedreht, und wo sie auf 5 mm an ihrem Platz stehen, die
+ Knie höchstens 5 mm neben dem Clip. Die Füße stehen höchstens 0,3 s später still als im alten Stand.
+ S1 compare170.py nennt nichts schlechter.
+ S2 Auf allen Kursen stecken Füße und Schienbeine in nicht mehr Updates ineinander (0,1 % mehr, die Schienbeine
+ außerhalb der Kreise 0,05 %), im Kreis geht die Figur so weit wie bisher (0,02 weniger) und ein Standfuß gleitet
+ höchstens 0,3 mm mehr; das Becken kommt in höchstens einem von hundert Läufen mehr über 20 und über 30 mm unter den
+ stetigen Gang, über 35 mm in einem Lauf mehr, über 60 mm in keinem mehr; Füße heben nach kurzer Berührung nicht öfter
+ wieder ab (einer von hundert, mit zurückgelassenem Fuß einer von zweihundert, nach kurzem Stand zwei mehr); kein
+ Standfuß kommt öfter mehr als 0,55 m hinter die Hüfte; ein Schienbein springt in höchstens einem von hundert Läufen
+ mehr über 37 mm, eine Hand in einem Lauf mehr über 30 mm. Das Knie ist im stetigen Gehen höchstens 0,2 Grad mehr
+ gebeugt, wenn das Bein die Last nimmt, beim Aufsetzen, in der Standmitte und beim Abheben, und das Becken wippt
+ höchstens 1 mm mehr.
+ S3 Die einzelnen Wenden und Starts von walk176.py: ein Fuß gleitet höchstens 0,5 mm mehr (Kehrtwende 2 mm), seine Zehen
+ 2 mm, die Figur blickt höchstens 0,05 s später in die neue Richtung; Fuß, Schienbein und Becken springen in höchstens
+ einem von hundert Läufen mehr über 37, 37 und 20 mm, ein Schienbein im Mittel höchstens 5 mm mehr. Die einzelnen
+ Kehrtwenden: höchstens eine mehr später als 1,25 s, die späteste höchstens 0,05 s und das Mittel 0,01 s später.
+ S4 Von den einzelnen Wechseln blicken höchstens einer von fünfhundert mehr später als früher in die neue Richtung.
+ S5 Anhalten und Weitergehen: der härteste Sprung von Fuß und Schienbein höchstens 3 mm mehr, des Beckens 2 mm; im
+ Weitergehen der Weg in der ersten Sekunde auf 0,02 m derselbe, der erste Fuß hebt höchstens 0,05 s später.
+Dazu, ohne Lauf mit neuen Sätzen: Alle Tests bestehen; ändert sich eine Prüfsumme, wird sie neu festgeschrieben und
+genannt.
+
+Verfehlt der saubere Bau eine Bedingung, wird er nicht gebaut, außer der Nutzer entscheidet es; die Regel wird nicht
+nachträglich geändert, eine Messung, die nicht passt, nicht wiederholt.
