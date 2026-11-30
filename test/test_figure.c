@@ -7030,6 +7030,68 @@ static int SteerStanceHaltTest( void )
 	return 0;
 }
 
+// The two figures of SteerStanceTest walk ahead at 1.4 m/s for four seconds and stop: how far a corner of a sole gets
+// below the ground. A swinging foot follows its shin as far as an ankle bends, and where it bends no farther its toes
+// turn down, see NB_SWING_ANKLE_SOFT in figure.c. Until round 208 they turned about an ankle that stayed where it was:
+// the foot that closes up as the figure stops, landing under the body, had its toes 10.6 mm below the ground with the
+// idle clip of the library and 6.5 mm in the stance of a fighter. Since then the ankle comes up by as much as its toes
+// would get below the ground the foot lands on, see nbReachAnkle: 0.0 and 0.4 mm, no more than 5.
+static int SteerSoleGroundTest( void )
+{
+	FigureScene scene;
+	CreateFigureScene( &scene, 1 );
+	b3Quat rotations[nb_humanoidBoneCount];
+	b3Transform root;
+	MakeStancePose( &scene, rotations, &root );
+	nbKeyframe keys[2] = { { 0.0f, rotations, root }, { 2.0f, rotations, root } };
+	nbClipDef clip = { keys, 2, nb_humanoidBoneCount, true, true };
+	nbFigureId figures[2];
+	for ( int n = 0; n < 2; ++n )
+	{
+		nbFigureDef def = nbDefaultFigureDef();
+		def.rig = &scene.rig;
+		def.standHeight = scene.standHeight;
+		def.position = b3ToPos( (b3Vec3){ 10.0f * (float)n, 0.0f, 0.0f } );
+		def.steered = true;
+		def.clips[nb_clipIdle] = n == 0 ? &clip : NULL;
+		figures[n] = nbCreateFigure( scene.world, &def );
+	}
+	StepFigures( &scene, 30 );
+	float below[2] = { 0.0f, 0.0f };
+	for ( int step = 0; step < 420; ++step )
+	{
+		nbSteer steer = { { 0.0f, 0.0f, step < 240 ? 1.4f : 0.0f }, 0.0f, false };
+		for ( int n = 0; n < 2; ++n )
+		{
+			nbFigure_Steer( figures[n], &steer );
+		}
+		StepFigures( &scene, 1 );
+		for ( int n = 0; n < 2; ++n )
+		{
+			b3WorldTransform bones[nb_humanoidBoneCount];
+			nbFigure_GetBoneTransforms( figures[n], bones, nb_humanoidBoneCount );
+			for ( int c = 0; c < 8; ++c )
+			{
+				int foot = c < 4 ? nb_humanoidFootLeft : nb_humanoidFootRight;
+				b3Vec3 h = scene.bones[foot].halfExtents;
+				b3Vec3 corner = scene.bones[foot].center;
+				corner.x += c & 1 ? h.x : -h.x;
+				corner.y += c & 2 ? h.y : -h.y;
+				corner.z -= h.z;
+				below[n] = b3MaxFloat( below[n], -( (float)bones[foot].p.y + b3RotateVector( bones[foot].q, corner ).y ) );
+			}
+		}
+	}
+	ENSURE( nbFigure_GetState( figures[0] ) == nb_figureAnimated && nbFigure_GetState( figures[1] ) == nb_figureAnimated );
+	printf( "  walking and stopping a sole gets %.1f mm below the ground out of the stance of a fighter, %.1f mm with the idle "
+			"clip of the library\n",
+			1000.0f * below[0], 1000.0f * below[1] );
+	ENSURE( below[0] <= 0.005f );
+	ENSURE( below[1] <= 0.005f );
+	DestroyFigureScene( &scene );
+	return 0;
+}
+
 // A steered humanoid walks ahead at 1.5 m/s on level ground for eight seconds, facing where it moves. How far its knees
 // bend at most while a foot stands flat on the ground more than 5 cm ahead of the pelvis, as the leg takes the load,
 // from the fourth second on. Until round 203 the root came up after a landing as it does everywhere, in 0.05 s, and the
@@ -9369,8 +9431,11 @@ static int GaitClipHitTest( void )
 // Clips of the gait given and taken while the figure walks blend in and out: the way a bone moves over the frame in an
 // update changes by less than 5 cm from the update before, as a fade from the pose the figure had starts, and taken
 // away, the arms do not swing twice, from the clips and from the gait of the library, which comes in as the body blends
-// from the clips. Walking on, it changes by less than 2 cm. That holds where the test gives and takes them, 128 and 248
-// updates in since round 112, whose gait takes the steps of people, see NB_GAIT_CADENCE_WALK, and 120 and 240 before.
+// from the clips. Walking on, it changes by less than 2 cm. That holds where the test gives and takes them, 129 and 248
+// updates in since round 208, 128 and 248 since round 112, whose gait takes the steps of people, see
+// NB_GAIT_CADENCE_WALK, and 120 and 240 before. Given at 128, it changes by 5.3 instead of 4.5 cm since the ankle of a
+// swinging foot comes up for its toes, see nbReachAnkle; given at 129, by 3.7 cm before and after, and at 130 by 4.0
+// cm, but walking on by 2.0 cm, before and after.
 // Given and taken at other points of the gait, every 4 updates over a second, it changes by 4 to 23 cm, and by 4 to
 // 22 cm before round 112, which one point did not show: open for the round on the clips.
 static int GaitClipSwitchTest( void )
@@ -9385,7 +9450,7 @@ static int GaitClipSwitchTest( void )
 	float walking = 0.0f;
 	for ( int step = 0; step < 360; ++step )
 	{
-		if ( step == 128 )
+		if ( step == 129 )
 		{
 			nbFigure_SetGaitClips( figure, s_gaitClips.clips, 2 );
 		}
@@ -9397,7 +9462,7 @@ static int GaitClipSwitchTest( void )
 		b3WorldTransform targets[nb_humanoidBoneCount];
 		nbFigure_GetTargetTransforms( figure, targets, nb_humanoidBoneCount );
 		b3Pos frame = nbFigure_GetFrame( figure ).p;
-		bool near = ( 126 <= step && step < 144 ) || ( 246 <= step && step < 264 );
+		bool near = ( 127 <= step && step < 145 ) || ( 246 <= step && step < 264 );
 		for ( int i = 0; i < nb_humanoidBoneCount; ++i )
 		{
 			b3Vec3 bone = b3SubPos( targets[i].p, frame );
@@ -9956,7 +10021,7 @@ static int ThinBoardTest( void )
 // the steps of people, see NB_GAIT_CADENCE_WALK, and the ankle of a swinging foot bends up as far as theirs, see
 // NB_SWING_ANKLE_SOFT. Round 113 and round 131 as for RunSteerScenario. Round 203: the clips are recorded from a gait
 // whose root comes up faster, see NB_ROOT_SETTLE_STEADY; the figure that walks after them is as it was.
-#define NB_EXPECTED_GAIT_CLIP_HASH 0x707969ebu
+#define NB_EXPECTED_GAIT_CLIP_HASH 0xe3387acdu
 
 static int FigureFollowDeterminismTest( void )
 {
@@ -10105,6 +10170,7 @@ int FigureTest( void )
 	RUN_TEST( SteerStanceBackTest );
 	RUN_TEST( SteerStanceUpperTest );
 	RUN_TEST( SteerStanceHaltTest );
+	RUN_TEST( SteerSoleGroundTest );
 	RUN_TEST( SteerKneeLoadTest );
 	RUN_TEST( SteerStartBackTest );
 	RUN_TEST( SteerStartTest );

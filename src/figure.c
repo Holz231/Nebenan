@@ -2964,9 +2964,15 @@ static b3Vec3 nbKneeSide( const nbFigure* f, const b3Transform* transforms, int 
 // A leg of the humanoid reaches for an ankle point in the frame, the knee toward a side, see nbKneeSide, the foot at a
 // rotation in the frame: the rotations of thigh, shin and foot against their rest, from the pelvis where it is. A foot
 // that swings, along from 0 to 1 of its swing and negative for any other, bends its ankle up softly, see
-// NB_SWING_ANKLE_SOFT, and held keeps how far it was beyond as it lifted, negative until then.
+// NB_SWING_ANKLE_SOFT, and held keeps how far it was beyond as it lifted, negative until then. Its toes stay above
+// floor, a height in the frame: where bending no farther turns them down below it, the ankle comes up by as much and
+// the leg reaches for it there. Until round 208 the foot turned about an ankle that stayed where it was. A foot that
+// landed under or behind the body, its knee bent and its shin leaning ahead, as the step does that closes up as the
+// figure stops, had its toes 36 mm below the ground at three quarters of its swing, its heel 33 mm above it; the
+// figure of the library up to 12 mm. Up by what the turn takes the toes down wherever the foot is, also high in the
+// air, a shin jolted 108 instead of 69 mm as a foot lifted.
 static void nbReachAnkle( const nbFigure* f, int thigh, b3Transform pelvis, b3Vec3 ankle, b3Quat footRotation, b3Quat* pose,
-						  float along, float* held, b3Vec3 kneeSide )
+						  float along, float* held, b3Vec3 kneeSide, float floor )
 {
 	const nbBone* thighBone = f->bones + thigh;
 	const nbBone* shinBone = f->bones + thigh + 1;
@@ -3001,6 +3007,23 @@ static void nbReachAnkle( const nbFigure* f, int thigh, b3Transform pelvis, b3Ve
 			across = length > 1.0e-4f ? b3MulSV( 1.0f / length, across ) : b3Neg( b3RotateVector( footRotation, b3Vec3_axisZ ) );
 			b3Vec3 want = b3Normalize( b3Add( b3MulSV( bent, shin ), b3MulSV( sqrtf( 1.0f - bent * bent ), across ) ) );
 			footRotation = b3NormalizeQuat( b3MulQuat( b3ComputeQuatBetweenUnitVectors( toes, want ), footRotation ) );
+			// The toes stay above the floor, see above
+			b3Vec3 h = footBone->halfExtents;
+			float below = 0.0f;
+			for ( int c = 0; c < 2; ++c )
+			{
+				b3Vec3 corner = { footBone->center.x + ( c == 0 ? h.x : -h.x ), footBone->center.y + h.y,
+								  footBone->center.z - h.z };
+				below = b3MaxFloat( below, floor - ( ankle.y + b3RotateVector( footRotation, corner ).y ) );
+			}
+			if ( below > 0.0f )
+			{
+				ankle.y += below;
+				axis = nbSolveTwoBones( hip, ankle, b3Length( shinBone->rest.p ), b3Length( footBone->rest.p ), kneeSide, &knee,
+										&end );
+				thighRotation = nbRotationFromAxes( axis, b3Sub( knee, hip ) );
+				shinRotation = nbRotationFromAxes( axis, b3Sub( end, knee ) );
+			}
 		}
 	}
 	pose[thigh] = b3NormalizeQuat( b3InvMulQuat( b3MulQuat( pelvis.q, thighBone->rest.q ), thighRotation ) );
@@ -4005,8 +4028,16 @@ static void nbPlaceFeet( nbFigure* f, const b3Transform* transforms, const nbCli
 				f->legRate[k] = 0.0f;
 				f->legKept[k] = false;
 			}
+			// The toes of a swinging foot stay above the ground it lands on, see nbReachAnkle
+			float floor = -FLT_MAX;
+			if ( f->steered && f->footSwings[k] )
+			{
+				const nbBone* footBone = f->bones + thighs[k] + 2;
+				float sole = footBone->center.z - footBone->halfExtents.z;
+				floor = b3InvTransformWorldPoint( f->frame, f->feet[k].target ).y + sole;
+			}
 			nbReachAnkle( f, thighs[k], root, ankles[k], rotations[k], f->pose, along, f->ankleHeld + k,
-						  nbKneeSide( f, transforms, thighs[k] ) );
+						  nbKneeSide( f, transforms, thighs[k] ), floor );
 		}
 	}
 }
@@ -4059,7 +4090,7 @@ static void nbComeDownForGait( nbFigure* f, float timeStep )
 	{
 		float held = -1.0f;
 		nbReachAnkle( f, thighs[k], root, transforms[thighs[k] + 2].p, transforms[thighs[k] + 2].q, f->pose, -1.0f, &held,
-					  nbKneeSide( f, transforms, thighs[k] ) );
+					  nbKneeSide( f, transforms, thighs[k] ), -FLT_MAX );
 	}
 	f->root = root;
 	memcpy( f->downFrom, from, sizeof( from ) );

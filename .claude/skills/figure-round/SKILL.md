@@ -998,6 +998,13 @@ Zehen und Fersen 37 mm, Hände 15 mm, Becken 10 mm, Becken tief ab 15 cm unter d
   ließ einen Teil stehen.
 - **Die Messzeit vorher an einem Lauf ablesen.** Runde 207: Eine ganze Kette aus sechs Prüfungen an vier Proben dauerte
   hier zehn Minuten; die Kette für alt und neu passte damit in einen Hintergrundlauf.
+- **Eine Korrektur nur dort wirken lassen, wo der Fehler entsteht.** Runde 208: Den Knöchel immer um das zu heben, was
+  die Drehung die Zehen senkt, hielt die Sohlen über dem Boden, ließ aber ein Schienbein hoch in der Luft 108 statt 69
+  mm rucken. Mit der Höhe des Bodens am Landeplatz als Grenze wirkt sie nur, wo die Zehen eintauchen würden, und alles
+  andere blieb auf 0,1 mm gleich.
+- **Einen neuen Punkt für einen abgestimmten Test gegen alle seine Grenzen prüfen, bevor er in der Regel steht.** Runde
+  208: Der Schaltpunkt 130 für `GaitClipSwitchTest` hielt die Grenze, wegen der er verschoben wurde, aber nicht die
+  zweite des Tests (2,00 statt unter 2 cm); gebaut ist 129, und die Regel nennt 130.
 - **Größe der Figur.** Winkelbeschleunigungen wachsen bei kleineren Figuren mit 1 durch `nbFigureScale`, Längen
   und Geschwindigkeiten mit ihr.
 

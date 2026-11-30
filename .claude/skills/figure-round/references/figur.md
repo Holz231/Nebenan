@@ -266,6 +266,14 @@ was schon verworfen wurde.
   (Gruppen `dev206`, `fresh206` in `check202.sh`), immer gegen die Figur im selben Stand mit dem Oberkörper der
   Bibliothek (`plain`): Die Figur mit dem Stand-Clip der Bibliothek hebt oft den anderen Fuß zuerst, und ihre Arme
   schwingen im Gegentakt. Mit aufgezeichneten Gängen (`nbGaitClipped`) läuft nichts davon.
+- **Die Zehen eines schwingenden Fußes.** `nbReachAnkle` begrenzt, wie weit die Zehen dem Schienbein näher kommen
+  (`NB_SWING_ANKLE_SOFT`, `NB_SWING_ANKLE_MOST`, weich hinein über `NB_SWING_ANKLE_IN` und hinaus über
+  `NB_SWING_ANKLE_OUT`), und dreht den Fuß dafür um den Knöchel. Seit Runde 208 bleibt dabei die Zehenkante über
+  `floor`, dem Boden des Landeplatzes im Rahmen: Der Knöchel kommt um das hoch, was fehlt, und das Bein wird neu gelöst.
+  Messen mit den Feldern `under` und `underRef` von `stance202.c` (tiefste Ecke einer Sohle unter dem Boden, eigener
+  Stand und Stand der Bibliothek) und mit `eval208.py`. Jede Änderung am Schwung verschiebt, wie stark ein Knie springt,
+  wenn Gang-Clips mitten im Schritt kommen: `GaitClipSwitchTest` misst an einem abgestimmten Punkt, seine beiden Grenzen
+  vorher an Nachbarpunkten prüfen.
 
 ## Messen an einer Stelle
 
