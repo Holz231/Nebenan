@@ -1,0 +1,59 @@
+Regel für Runde 205, vor jedem Lauf mit den Ständen der unabhängigen Prüfung festgeschrieben. Gemessen wird gegen
+active-ragdoll-204, dessen Bibliothek die von Runde 203 ist.
+
+Worum es geht. Der Nutzer hat die Reste aus dem versetzten Stand gewählt, vier Punkte aus Runde 202: rückwärts sinkt das
+Becken beim Losgehen bis 28 mm, schräg rückwärts ruckt ein Schienbein bis 69 mm, bei 2,4 m/s tritt ein Fuß bis 36 mm
+weiter vor als der andere, und beim Schritt zurück im Stehen tauchen die Zehen bis 2 cm unter den Boden.
+
+Was die vier Punkte sind, Update für Update verfolgt. Erstens, rückwärts: Der Gang hebt als ersten Fuß immer den, den
+die Seitwärtsrichtung bestimmt. Steht im Clip ein Fuß 30 cm hinten und geht die Figur rückwärts, hebt sie eben diesen
+Fuß zuerst; er landet 39 statt 28 cm hinter der Hüfte, und das Becken sinkt 24 mm unter den Stand des Clips. Zweitens,
+schräg rückwärts: Der erste Schritt des linken Fußes kommt 11,6 cm zu kurz, weil die Regel, die einen Fuß auf seiner
+eigenen Seite des anderen landen lässt (NB_GAIT_SIDE_GAP), in den gedrehten Beinen nur quer misst und der andere Fuß 15
+cm hinten steht; der Fuß bleibt dann 38 statt 25 cm zurück, und beim Abheben springt sein Knie 6,6 cm. Drittens, 2,4
+m/s: Das ist kein Punkt des Stands. Auch mit dem Clip der Bibliothek tritt bei 2,4 m/s ein Fuß 11 mm weiter vor als der
+andere, je nach Anfang 15 bis 25 mm nach der einen oder der anderen Seite; bei 1,6 m/s sind es 2 mm, bei 3,0 m/s 7 mm.
+Es gehört zum Übergang zwischen Gehen und Rennen. Viertens, die Zehen: Neues Maß in stance202.c, wie tief eine Ecke
+einer Sohle unter den Boden kommt. Auf 80 Läufen bis 48 mm, in 39 Läufen über 5 mm, immer 0,4 bis 1,8 s nach dem
+Anhalten, und mit dem Clip der Bibliothek selbst bis 10,6 mm. Beim Anhalten landet ein Fuß weit vorn unter einem tiefen
+Becken; nbReachAnkle begrenzt, wie weit das Fußgelenk nach oben beugt (NB_SWING_ANKLE_SOFT), und dreht die Zehen um den
+Knöchel nach unten, 33 mm unter den Boden. Das ist ein Punkt des Anhaltens überhaupt, nicht des versetzten Stands, und
+braucht die Messung an vier Anstößen auf allen Kursen: eine eigene Runde.
+
+Der Eingriff dieser Runde, nur der erste Punkt. Spielt ein anderer Clip als der Stand-Clip der Bibliothek und beginnt
+der Gang, misst die Bibliothek, wie weit jeder Fuß von seinem Platz im Stand des Gangs steht, entlang des Wegs. Steht
+einer mehr als 5 cm weiter zurück als der andere, hebt er zuerst; sonst bleibt die Wahl wie bisher. Mit dem Stand-Clip
+der Bibliothek ändert sich nichts.
+
+Varianten, Frage 2, auf den Gruppen dev und fresh202 (die frische Gruppe von Runde 202 ist verbraucht und dient hier als
+zweite bekannte), je 40 Läufe: Becken beim Losgehen höchstens.
+ Alt: 24,7 und 28,0 mm.
+ Der Abstand der Füße entlang des Wegs entscheidet, ab 5 cm: 2,5 und 28,0 mm. Schräg zählt der Abstand der Füße zur
+ Seite mit, der immer da ist.
+ Der Abstand jedes Fußes von seinem Platz im Stand des Gangs entscheidet, ab 5 cm, der Prototyp: 2,5 und 11,8 mm.
+ Ab 2 cm: dasselbe. Ab 10 cm: 2,5 und 28,0 mm.
+
+Nimmt der Prototyp das Ziel, Frage 3. Für den ersten Punkt ja: Das Becken sinkt beim Losgehen höchstens 2,5 und 11,8
+statt 24,7 und 28,0 mm. Die anderen Maße bleiben: Schienbein-Ruck höchstens 50,3 und 69,0 mm (alt 50,9 und 69,0), Sohlen
+unter dem Boden höchstens 35,7 und 25,5 mm (alt 48,3 und 25,5). Alle 218 Tests bestehen ohne geänderte Prüfsumme;
+legs167, gait155 und steer162 auf dev1 sind bitgleich zum alten Stand. Den zweiten Punkt nimmt er nicht: Der Ruck von 69
+mm bleibt.
+
+Die Regel, eval205.py alt neu Gruppe, auf der Gruppe fresh205 (5 neue Stände mal 8 neue Gänge, fünf davon rückwärts oder
+schräg rückwärts, keiner ist gelaufen):
+ Z1 Beim Losgehen kommt das Becken höchstens 15 mm tiefer als das der Bibliotheksfigur und als der Clip steht, und was
+ es tiefer kommt, ist im Mittel höchstens halb so viel wie im alten Stand.
+ S2 Im Weitergehen höchstens 5 mm.
+ S3 Wo die Bibliotheksfigur gleichmäßig tritt (auf 5 mm), tritt ein Fuß höchstens 25 mm weiter vor als der andere.
+ S4 Das Becken ruckt höchstens 20 mm, ein Schienbein höchstens 3 mm mehr als im alten Stand und im Mittel höchstens 2 mm
+ mehr.
+ S5 Am Ende stehen die Füße höchstens 5 Grad vom Clip gedreht und höchstens 46 mm von ihrem Platz, und wo sie auf 5 mm
+ an ihrem Platz stehen, die Knie höchstens 5 mm neben dem Clip.
+ S6 Die Füße stehen höchstens 0,5 s später still als die der Bibliotheksfigur im längsten Lauf.
+ S7 Die Sohlen kommen höchstens 3 mm tiefer unter den Boden als im alten Stand und im Mittel höchstens 1 mm tiefer.
+Dazu, ohne Lauf mit neuen Ständen: Mit dem Clip der Bibliothek schreibt der saubere Bau dieselben Tabellen wie der alte
+Stand, und alle Tests bestehen mit den alten Prüfsummen.
+
+Verfehlt der saubere Bau eine Bedingung, wird er nicht gebaut, außer der Nutzer entscheidet es; die Regel wird nicht
+nachträglich geändert, eine Messung, die nicht passt, nicht wiederholt.
+

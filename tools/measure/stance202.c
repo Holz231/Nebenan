@@ -202,6 +202,27 @@ static float Slide( const Track* t, int from, int to )
 	return sum;
 }
 
+// How far the lowest corner of a sole gets below the ground at most, in meters, and when
+static float Under( const Track* t, int from, int to, int* at )
+{
+	float most = 0.0f;
+	for ( int k = 0; k < 2; ++k )
+	{
+		for ( int c = 0; c < 4; ++c )
+		{
+			for ( int i = from; i < to; ++i )
+			{
+				if ( -t->corner[k][c][i].y > most )
+				{
+					most = -t->corner[k][c][i].y;
+					*at = i;
+				}
+			}
+		}
+	}
+	return most;
+}
+
 // The middle of how far ahead and how far behind a foot gets of the frame along a way
 static float Middle( const Track* t, int k, b3Vec3 way, int from, int to )
 {
@@ -297,8 +318,9 @@ int main( int argc, char** argv )
 	// Walking on, how much farther ahead one foot steps than the other, against the figure of the library
 	b3Vec3 way = { sinf( angle * degrees ), 0.0f, cosf( angle * degrees ) };
 	float stride = 0.0f, strideReference = 0.0f;
-	float skew = Middle( &test, 0, way, mid, stop ) - Middle( &test, 1, way, mid, stop ) -
-				 ( Middle( &reference, 0, way, mid, stop ) - Middle( &reference, 1, way, mid, stop ) );
+	float skewTest = Middle( &test, 0, way, mid, stop ) - Middle( &test, 1, way, mid, stop );
+	float skewReference = Middle( &reference, 0, way, mid, stop ) - Middle( &reference, 1, way, mid, stop );
+	float skew = skewTest - skewReference;
 	for ( int i = go; i < mid; ++i )
 	{
 		stride = fmaxf( stride, fabsf( b3Dot( b3Sub( test.ankle[0][i], test.ankle[1][i] ), way ) ) );
@@ -330,6 +352,9 @@ int main( int argc, char** argv )
 			}
 		}
 	}
+	int underAt = 0, underAtReference = 0;
+	float under = Under( &test, 0, STEPS, &underAt );
+	float underReference = Under( &reference, 0, STEPS, &underAtReference );
 	int at[6] = { 0 };
 	float pelvisJolt = Jolt( test.pelvis, go, STEPS, at ), pelvisJoltReference = Jolt( reference.pelvis, go, STEPS, at + 1 );
 	float shinJolt[2] = { Jolt( test.knee[0], go, STEPS, at + 2 ), Jolt( test.knee[1], go, STEPS, at + 3 ) };
@@ -339,14 +364,15 @@ int main( int argc, char** argv )
 			"\"stride\": %.3f, \"strideRef\": %.3f, \"pelvisJolt\": %.1f, \"pelvisJoltRef\": %.1f, \"shinJolt\": %.1f, "
 			"\"shinJoltRef\": %.1f, "
 			"\"slide\": %.1f, \"slideRef\": %.1f, \"rest\": %.1f, \"turn\": %.1f, \"restTime\": %.2f, \"restTimeRef\": %.2f, "
-			"\"rootDrop\": %.1f, "
+			"\"rootDrop\": %.1f, \"skewOwn\": %.1f, \"skewRef\": %.1f, \"under\": %.1f, \"underRef\": %.1f, \"underAt\": %.2f, "
 			"\"pelvisAt\": %.2f, \"shinAt\": %.2f}\n",
 			argc > 3 ? argv[3] : "", argv[1], argv[2], 1000.0f * knee, 1000.0f * startDip, 1000.0f * walkDip, 1000.0f * skew,
 			stride, strideReference, 1000.0f * pelvisJolt, 1000.0f * pelvisJoltReference,
 			1000.0f * fmaxf( shinJolt[0], shinJolt[1] ), 1000.0f * shinJoltReference, 1000.0f * Slide( &test, 0, STEPS ),
 			1000.0f * Slide( &reference, 0, STEPS ), 1000.0f * rest, turn, (float)( last - stop ) / HZ,
-			(float)( lastReference - stop ) / HZ, 1000.0f * ( stand + 0.018f - root.p.y ), (float)( at[0] - go ) / HZ,
-			(float)( ( shinJolt[0] > shinJolt[1] ? at[2] : at[3] ) - go ) / HZ );
+			(float)( lastReference - stop ) / HZ, 1000.0f * ( stand + 0.018f - root.p.y ), 1000.0f * skewTest,
+			1000.0f * skewReference, 1000.0f * under, 1000.0f * underReference, (float)( underAt - go ) / HZ,
+			(float)( at[0] - go ) / HZ, (float)( ( shinJolt[0] > shinJolt[1] ? at[2] : at[3] ) - go ) / HZ );
 	if ( getenv( "SLIDES" ) != NULL )
 	{
 		printf( "slide standing %.1f %.1f  first second %.1f %.1f  walking %.1f %.1f  stopping %.1f %.1f mm (test, reference)\n",

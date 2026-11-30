@@ -3,7 +3,8 @@ is typical of each measure, and per stance. Run without -I."""
 import json, os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-MEASURES = ('knee', 'startDip', 'walkDip', 'skew', 'stride', 'pelvisJolt', 'shinJolt', 'slide', 'rest', 'turn', 'restTime')
+MEASURES = ('knee', 'startDip', 'walkDip', 'skew', 'stride', 'pelvisJolt', 'shinJolt', 'slide', 'rest', 'turn', 'restTime',
+            'under')
 
 
 def load(variant, group):
