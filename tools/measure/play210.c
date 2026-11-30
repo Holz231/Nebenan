@@ -3,7 +3,7 @@
 //
 //   cc -O2 -std=gnu17 -o play210 tools/measure/play210.c -Iinclude -Iextern/box3d/include -Idemo <libnebenan.a>
 //      <libbox3d.a> -lm -lpthread
-//   ./play210 dev|fresh [speed of the clip [let]]
+//   ./play210 dev|fresh|side|fresh2 [speed of the clip [let]]
 //
 // The figure stands a second in the idle clip of demo/fight_idle.h, walks for a time at a velocity, plays the kick with
 // the stick held on, or let go with "let", stands half a second after it and walks two seconds again. The jolt of an
@@ -14,7 +14,9 @@
 // largest jolt of the walk after it against the same walk of a figure that did not kick. First the same for the kick
 // from standing.
 // dev: 0.3 to 2.0 s in steps of 0.1 s, forward at 1.4 and 3.5 m/s. fresh: 0.35 to 2.05 s, forward at 1.0, 1.8, 2.5 and
-// 4.0 m/s, to the side at 1.2 m/s and backward at 1.0 m/s, facing ahead.
+// 4.0 m/s, to the side at 1.2 m/s and backward at 1.0 m/s, facing ahead. side: 0.3 to 2.0 s, to the side at 0.8 and
+// -1.5 m/s and ahead to the side at 1.0 and 1.0 m/s. fresh2: 0.375 to 2.075 s, forward at 1.2, 2.0, 3.0 and 4.5 m/s, to
+// the side at 1.0 and -1.4 m/s, ahead to the side at 0.9 and 0.9 m/s and backward at 1.3 m/s.
 #include "nebenan/nebenan.h"
 
 #include "fight_idle.h"
@@ -121,23 +123,45 @@ static Result Run( float walk, b3Vec3 velocity, float speed, bool kicks, bool ho
 
 int main( int argc, char** argv )
 {
-	bool fresh = argc > 1 && strcmp( argv[1], "fresh" ) == 0;
+	const char* group = argc > 1 ? argv[1] : "dev";
 	float speed = argc > 2 ? (float)atof( argv[2] ) : 1.0f;
 	bool holds = argc <= 3;
 	const b3Vec3 dev[2] = { { 0.0f, 0.0f, 1.4f }, { 0.0f, 0.0f, 3.5f } };
 	const b3Vec3 other[6] = { { 0.0f, 0.0f, 1.0f }, { 0.0f, 0.0f, 1.8f }, { 0.0f, 0.0f, 2.5f },
 							  { 0.0f, 0.0f, 4.0f }, { 1.2f, 0.0f, 0.0f }, { 0.0f, 0.0f, -1.0f } };
-	const b3Vec3* velocities = fresh ? other : dev;
+	const b3Vec3 side[3] = { { 0.8f, 0.0f, 0.0f }, { -1.5f, 0.0f, 0.0f }, { 1.0f, 0.0f, 1.0f } };
+	const b3Vec3 second[8] = { { 0.0f, 0.0f, 1.2f }, { 0.0f, 0.0f, 2.0f },  { 0.0f, 0.0f, 3.0f }, { 0.0f, 0.0f, 4.5f },
+							   { 1.0f, 0.0f, 0.0f }, { -1.4f, 0.0f, 0.0f }, { 0.9f, 0.0f, 0.9f }, { 0.0f, 0.0f, -1.3f } };
+	const b3Vec3* velocities = dev;
+	int count = 2;
+	float first = 0.3f;
+	if ( strcmp( group, "fresh" ) == 0 )
+	{
+		velocities = other;
+		count = 6;
+		first = 0.35f;
+	}
+	else if ( strcmp( group, "side" ) == 0 )
+	{
+		velocities = side;
+		count = 3;
+	}
+	else if ( strcmp( group, "fresh2" ) == 0 )
+	{
+		velocities = second;
+		count = 8;
+		first = 0.375f;
+	}
 	Result stand = Run( 0.0f, b3Vec3_zero, speed, true, holds );
-	printf( "%s, clip at %.1f, stick %s: from standing jolt %.1f mm, pelvis %.2f m after 0.5 s\n", fresh ? "fresh" : "dev", speed,
+	printf( "%s, clip at %.1f, stick %s: from standing jolt %.1f mm, pelvis %.2f m after 0.5 s\n", group, speed,
 			holds ? "held" : "let go", 1000.0f * stand.jolt, stand.pelvis );
-	for ( int v = 0; v < ( fresh ? 6 : 2 ); ++v )
+	for ( int v = 0; v < count; ++v )
 	{
 		float sum = 0.0f, most = 0.0f, near = 1.0e9f, far = 0.0f, after = 0.0f, plain = 0.0f;
 		int left = 0;
 		for ( int k = 0; k < 18; ++k )
 		{
-			float walk = ( fresh ? 0.35f : 0.3f ) + 0.1f * (float)k;
+			float walk = first + 0.1f * (float)k;
 			Result r = Run( walk, velocities[v], speed, true, holds );
 			Result p = Run( walk, velocities[v], speed, false, holds );
 			sum += r.jolt;

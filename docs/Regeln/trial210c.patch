@@ -1,0 +1,163 @@
+diff --git a/src/figure.c b/src/figure.c
+index 4d405d3..0bd8a7d 100644
+--- a/src/figure.c
++++ b/src/figure.c
+@@ -3841,7 +3841,17 @@ static void nbPlaceFeet( nbFigure* f, const b3Transform* transforms, const nbCli
+ 		const nbClipFoot* clip = clips + k;
+ 		const nbFoot* foot = f->feet + k;
+ 		b3Quat tilt = clip->weight >= 1.0f ? foot->lean : nbPartOf( foot->lean, clip->weight );
+-		b3Vec3 ankle = nbTiltedAnkle( clip, clip->weight * foot->lift, tilt );
++		// As a clip the game plays blends in from the gait of a steered figure, see nbFigure_PlayClip, the feet take the
++		// ground under them as far as the fade is: a foot that was in the air mid-step counts as held down once the pose
++		// brings it near the ground, and the root went down 48 mm with it in one update
++		float eased = 1.0f;
++		if ( f->playing && f->playFromGait && f->fadeTime < f->fadeDuration )
++		{
++			eased = b3ClampFloat( f->fadeTime / f->fadeDuration, 0.0f, 1.0f );
++			eased = eased * eased * ( 3.0f - 2.0f * eased );
++			tilt = nbPartOf( tilt, eased );
++		}
++		b3Vec3 ankle = nbTiltedAnkle( clip, eased * clip->weight * foot->lift, tilt );
+ 		if ( planted > 0.0f )
+ 		{
+ 			b3Pos stand = foot->plant;
+@@ -5007,8 +5017,10 @@ static void nbGaitPose( const nbWorld* world, nbFigure* f, b3Vec3 up, float time
+ 		float tilt = b3MinFloat( b3Atan2( pushed, gravity ), NB_GAIT_LEAN_MAX ) / pushed;
+ 		b3Vec3 ahead = b3RotateVector( f->frame.q, b3Vec3_axisZ );
+ 		b3Vec3 left = b3RotateVector( f->frame.q, b3Vec3_axisX );
+-		float forward = tilt * b3Dot( push, ahead );
+-		float side = tilt * b3Dot( push, left );
++		// As the rest of what the gait lays over the pose, the lean comes in with a fade from a pose that has it, see
++		// nbFigure::gaitBlend: a clip played while the figure sped up leaned the trunk twice, the head 10 cm ahead
++		float forward = f->gaitBlend * tilt * b3Dot( push, ahead );
++		float side = f->gaitBlend * tilt * b3Dot( push, left );
+ 		for ( int i = nb_humanoidBelly; i < nb_humanoidBelly + NB_SPINE_COUNT; ++i )
+ 		{
+ 			nbTurnPoseBone( f->pose, i, b3Vec3_axisX, forward / (float)NB_SPINE_COUNT );
+@@ -5061,8 +5073,11 @@ static void nbGaitPose( const nbWorld* world, nbFigure* f, b3Vec3 up, float time
+ 	// back, each about up in the frame, see NB_GAIT_PELVIS_TURN and NB_RUN_CHEST_TURN. The pelvis turns with the legs, and
+ 	// the chest with them but for NB_LEG_TURN_SPINE of their turn.
+ 	float size = ease * ( NB_GAIT_PELVIS_TURN + running * ( NB_RUN_PELVIS_TURN - NB_GAIT_PELVIS_TURN ) );
+-	float turn = f->legTurn - size * cycle.cosine;
+-	float counter = f->legTurn * ( 1.0f - NB_LEG_TURN_SPINE ) +
++	// As the rest of what the gait lays over the pose, the turn with the legs comes in with a fade from a pose that has
++	// it, see nbFigure::gaitBlend
++	float legs = f->gaitBlend * f->legTurn;
++	float turn = legs - size * cycle.cosine;
++	float counter = legs * ( 1.0f - NB_LEG_TURN_SPINE ) +
+ 					ease * ( NB_GAIT_CHEST_TURN + running * ( NB_RUN_CHEST_TURN - NB_GAIT_CHEST_TURN ) ) * cycle.cosine;
+ 	b3CosSin sway = b3ComputeCosSin( 2.0f * B3_PI * ( f->gaitPhase - f->poseShift - NB_GAIT_SWAY_AT ) );
+ 	f->gaitTurn = turn;
+@@ -6017,10 +6032,15 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 	// NB_FOOT_FADE, and the root goes on from where it was, see nbCarryRoot. Until round 104 the gait ended after the
+ 	// crouch, and the root stood over the lower foot in the same update with the crouch still on it: the pelvis dropped up
+ 	// to 27 cm for that one update.
+-	if ( f->onGround == false )
++	// Under a clip the game plays there is no gait either, see nbFigure_PlayClip
++	if ( f->onGround == false || f->playing )
+ 	{
+ 		f->gaitOn = false;
+ 	}
++	if ( f->playing )
++	{
++		f->standsOff = false;
++	}
+ 
+ 	// The feet aim with the velocity of the capsule as a critically damped spring follows it, see NB_GAIT_AIM_LAG
+ 	if ( f->gaitOn )
+@@ -6049,7 +6069,7 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 		{
+ 			turned = turned || fabsf( nbWrapAngle( f->footHeading[k] - f->heading ) ) > limit;
+ 		}
+-		bool start = f->onGround && ( speed > NB_GAIT_START || turned || f->balancing );
++		bool start = f->onGround && f->playing == false && ( speed > NB_GAIT_START || turned || f->balancing );
+ 		if ( start == false )
+ 		{
+ 			// Standing, the feet go where the clip puts them, and once they stand there, they go along with the frame, as the
+@@ -9961,8 +9981,17 @@ void nbUpdateFigures( nbWorld* world, float timeStep )
+ 		switch ( f->state )
+ 		{
+ 			case nb_figureAnimated:
++			{
++				// Under a clip the game plays a steered figure stands, whatever it is steered to, see nbFigure_PlayClip
++				b3Vec3 asked = f->steer.velocity;
++				if ( f->steered && f->playing )
++				{
++					f->steer.velocity = b3Vec3_zero;
++				}
+ 				nbUpdateAnimated( world, index, f, timeStep, up );
++				f->steer.velocity = asked;
+ 				break;
++			}
+ 			case nb_figureRagdoll:
+ 				nbUpdateRagdoll( world, index, f, timeStep, up );
+ 				break;
+@@ -10617,6 +10646,36 @@ void nbFigure_PlayClip( nbFigureId figureId, const nbClipDef* clip, float speed
+ 	if ( f->state == nb_figureAnimated )
+ 	{
+ 		nbStartFade( f, NB_CLIP_FADE );
++		if ( f->steered )
++		{
++			// What its gait lays over the pose, see nbGaitPose, is in the pose the clip blends in from. Under a clip the
++			// game plays the gait lays nothing over the pose, and back in the idle clip it comes in with the fade, so the
++			// arms do not swing twice. Until round 210 a hand jumped 145 mm in the first update of a clip played out of a
++			// walk.
++			f->fadeFromClips = f->playing == false;
++			f->gaitBlend = 0.0f;
++		}
++		f->playFromGait = false;
++		if ( f->steered && f->playing )
++		{
++			// Its gait ends here: the legs go from their pose to that of the clip over the fade as the rest of the body does,
++			// no foot stays at its place in the gait, the legs are no longer turned from the heading, and the capsule brakes
++			// so that it stands as the clip is blended in. Until round 210 the gait went on under the clip: the feet stayed
++			// at their places and went on stepping while the clip led the legs, and jumped to the clip as the gait ended, a
++			// shin up to 2 m in one update.
++			f->playFromGait = f->gaitOn || f->footWeight > 0.0f;
++			f->playBrake = b3Length( f->moveVelocity ) / NB_CLIP_FADE;
++			f->gaitOn = false;
++			f->footWeight = 0.0f;
++			f->standsOff = false;
++			f->footSwings[0] = false;
++			f->footSwings[1] = false;
++			f->legTurn = 0.0f;
++			f->legHeading = f->heading;
++			f->legHeadingRate = 0.0f;
++			f->legAim = 0.0f;
++			f->legBack = false;
++		}
+ 	}
+ }
+ 
+diff --git a/src/figure.h b/src/figure.h
+index 047756e..7583442 100644
+--- a/src/figure.h
++++ b/src/figure.h
+@@ -490,6 +490,11 @@ typedef struct nbFigure
+ 	b3Pos strikeWas;
+ 	int strikeCount;
+ 
++	// A steered figure brakes this hard while a clip the game plays blends in, in m/s^2, and whether the clip came in
++	// while its gait was on, see nbFigure_PlayClip
++	float playBrake;
++	bool playFromGait;
++
+ 	// Steered by a program, see nbFigure_Steer and figure_steer.c: what it wants, the capsule it moves as over the point
+ 	// of its frame, its radius and the heights of its lower and upper center, the velocity it moves with and the one it
+ 	// goes for, facing where it moves no faster across its heading than NB_STEER_SIDE_SPEED, and the one it goes for
+diff --git a/src/figure_steer.c b/src/figure_steer.c
+index 5d201f5..a0a39d3 100644
+--- a/src/figure_steer.c
++++ b/src/figure_steer.c
+@@ -866,6 +866,11 @@ bool nbMoveSteered( nbWorld* world, int index, nbFigure* f, float timeStep, b3Ve
+ 			}
+ 		}
+ 	}
++	// Under a clip the game plays it stands as the clip is blended in, see nbFigure_PlayClip
++	if ( f->playing )
++	{
++		rate = b3MaxFloat( rate, f->playBrake );
++	}
+ 	float most = rate * timeStep;
+ 	float length = b3Length( change );
+ 	flat = length <= most ? wish : b3MulAdd( flat, most / length, change );

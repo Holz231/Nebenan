@@ -1,0 +1,30 @@
+Nachtrag zur Regel RULE210b.txt, vor jedem Lauf mit dem zweiten Satz frischer Fälle festgeschrieben.
+
+Was war. Der saubere Bau nach RULE210b hielt auf den frischen Fällen alle Bedingungen bis auf eine: Seitwärts mit
+1,2 m/s verfehlte er Z1 in allen vier Tabellen, der Ruck lag bei 9,9 J0 (Tempo 1) und 6,5 J0 (Tempo 2), in jedem der
+18 Läufe. Vorwärts mit 1,0 und 1,8 m/s und rückwärts mit 1,0 m/s lag der größte Ruck bei höchstens 1,98 J0, mit 2,5
+und 4,0 m/s bei höchstens 3,74 J0. Der alte Stand verfehlte Z1 oder Z2 in allen 24 Zeilen, mit bis zu 51 J0.
+
+Die Ursache, danach verfolgt. Geht die Figur seitwärts, drehen Becken und Beine in die Laufrichtung (legTurn), und die
+Brust dreht dagegen. Diese Drehung hing als einziger Teil dessen, was der Gang über die Pose legt, nicht an gaitBlend:
+Sie lag in der Pose, aus der der Clip einblendet, und wurde noch einmal ganz daraufgerechnet, eine Hand sprang 25 cm
+im ersten Update. Und legTurn blieb stehen, wo der Gang endete.
+
+Die Korrektur (docs/Regeln/trial210c.patch, der ganze saubere Bau gegen 48d6eb8). Unter einem Clip, den das Spiel
+abspielt, legt der Gang nichts über die Pose (gaitBlend bleibt null, bis der Clip endet); die Drehung mit den Beinen
+hängt an gaitBlend wie alles andere; mit dem Ende des Gangs stehen die Beine nicht mehr gedreht (legTurn null); die
+Bodenanpassung der Füße kommt nur dann mit der Einblendung herein, wenn der Clip in den Gang hinein kam. Auf neuen
+Entwicklungsfällen (play210 side: seitwärts 0,8 und -1,5 m/s, schräg 1,0 und 1,0 m/s): größter Ruck vorher 394, 411
+und 266 mm, damit 46, 69 und 63 mm; die Fälle von dev bleiben auf 0,1 mm.
+
+Der Nutzer hat entschieden: mit der Korrektur bauen, geprüft auf einem zweiten Satz frischer Fälle.
+
+Zweiter Satz (play210 fresh2), noch nie gelaufen: 0,375 bis 2,075 s gehen in Schritten von 0,1 s; vorwärts mit 1,2,
+2,0, 3,0 und 4,5 m/s, seitwärts mit 1,0 und -1,4 m/s, schräg mit 0,9 und 0,9 m/s, rückwärts mit 1,3 m/s, Blick nach
+vorn; Tempo des Clips 1 und 2; Stock gehalten und losgelassen: 4 Tabellen mit je 8 Geschwindigkeiten und 18 Zeiten.
+
+Die Bedingungen sind die von RULE210b, unverändert: Z1 bis 2 m/s (sechs Geschwindigkeiten, der Betrag zählt), Z2
+darüber (3,0 und 4,5 m/s), S1 bis S5. Ausgewertet mit tools/measure/eval210.py. Der erste Satz wird nicht noch einmal
+gelaufen.
+
+Verfehlt der Bau eine Bedingung auf dem zweiten Satz, wird er nicht gebaut, außer der Nutzer entscheidet anders.
