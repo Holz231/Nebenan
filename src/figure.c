@@ -8894,6 +8894,16 @@ static void nbGaitClipPose( const nbWorld* world, nbFigure* f, float timeStep )
 // the first bone of the spine takes. With the idle clip of the library nothing of this runs.
 #define NB_GAIT_STANCE_TIME 0.15f
 
+// Trunk, head and arms of an idle clip of its own go to the stance of the gait as well while the figure walks, and back
+// as it stops, a critically damped spring of their own over this many seconds: walking it moves as the gait of the
+// library does, its arms swinging, and the idle clip plays again once it stands. Until round 206 the upper body
+// stayed in the clip and went on playing it: with the fighting stance of the demo the hands were 18 to 21 cm and the
+// head 14 cm from where the gait has them, the guard up and swaying over the walking legs. With the share of the legs,
+// over 0.15 s, the arms dropped out of the guard in 0.3 s and a hand changed its way by 10.1 instead of 8.7 mm an
+// update on average; over 0.45 s they were not yet down 1.5 s after the start. A clip the program plays, see
+// nbFigure_PlayClip, keeps its upper body while the figure walks, as before: a strike goes on over the walking legs.
+#define NB_GAIT_POSE_TIME 0.3f
+
 static void nbWalkFromStance( nbFigure* f, const nbClip* clip, float timeStep )
 {
 	f->stanceOn = false;
@@ -8912,7 +8922,15 @@ static void nbWalkFromStance( nbFigure* f, const nbClip* clip, float timeStep )
 	float sum = f->stanceShareRate + omega * off;
 	f->stanceShare = b3ClampFloat( target + decay * ( off + timeStep * sum ), 0.0f, 1.0f );
 	f->stanceShareRate = decay * ( f->stanceShareRate - omega * timeStep * sum );
-	if ( f->stanceShare <= 0.0f && f->footStance[0] <= 0.0f && f->footStance[1] <= 0.0f )
+	// The upper body of the idle clip, see NB_GAIT_POSE_TIME
+	float poseTarget = f->playing ? 0.0f : target;
+	float poseOmega = 2.0f / NB_GAIT_POSE_TIME;
+	float poseDecay = nbDecay( poseOmega * timeStep );
+	float poseOff = f->poseShare - poseTarget;
+	float poseSum = f->poseShareRate + poseOmega * poseOff;
+	f->poseShare = b3ClampFloat( poseTarget + poseDecay * ( poseOff + timeStep * poseSum ), 0.0f, 1.0f );
+	f->poseShareRate = poseDecay * ( f->poseShareRate - poseOmega * timeStep * poseSum );
+	if ( f->stanceShare <= 0.0f && f->footStance[0] <= 0.0f && f->footStance[1] <= 0.0f && f->poseShare <= 0.0f )
 	{
 		return;
 	}
@@ -8947,6 +8965,13 @@ static void nbWalkFromStance( nbFigure* f, const nbClip* clip, float timeStep )
 		b3Quat keep = b3MulQuat( b3InvMulQuat( f->root.q, was ), belly->rest.q );
 		b3Quat turned = b3MulQuat( b3InvMulQuat( belly->rest.q, keep ), f->pose[nb_humanoidBelly] );
 		f->pose[nb_humanoidBelly] = b3NormalizeQuat( turned );
+	}
+	for ( int i = nb_humanoidBelly; i < nb_humanoidThighLeft && f->poseShare > 0.0f; ++i )
+	{
+		if ( memcmp( f->pose + i, stance + i, sizeof( b3Quat ) ) != 0 )
+		{
+			f->pose[i] = b3NLerp( f->pose[i], stance[i], f->poseShare );
+		}
 	}
 }
 

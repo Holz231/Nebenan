@@ -1,7 +1,8 @@
-"""make_clip.py file.glb name out.h [gain]: the first animation of a glTF binary as a clip for the humanoid of the library,
-nbMakeHumanoidBones, as C tables to give to nbFigureDef::clips or nbFigure_PlayClip. The bones of the library come from
-bones.json, written by dump_bones.c. The file must have the joints named in MAP, those of the rig of Quaternius that the
-mannequin of this directory has, bound in a T-pose facing +z with +y up. Reads the file only, runs nothing from it.
+"""make_clip.py file.glb name out.h [gain [slow]]: the first animation of a glTF binary as a clip for the humanoid of
+the library, nbMakeHumanoidBones, as C tables to give to nbFigureDef::clips or nbFigure_PlayClip. The bones of the
+library come from bones.json, written by dump_bones.c. The file must have the joints named in MAP, those of the rig of
+Quaternius that the mannequin of this directory has, bound in a T-pose facing +z with +y up. Reads the file only, runs
+nothing from it.
 
 Each bone turns as its joint turns away from the bind pose of the file. The trunk, the head and the feet take the bind
 pose for the rest pose of the library; arms and legs point as those of the file do, and since elbows and knees of the
@@ -9,7 +10,8 @@ library bend about one axis, upper and lower bone turn about themselves so that 
 in. The pelvis moves as that of the file, sideways and ahead scaled by the lengths of the legs, and as high that the
 soles stand on the ground on average. The last keyframe becomes the first, so the clip loops without a jump. With a gain
 the clip moves that many times as far about its mean pose while its feet stand still, see exaggerate: for an idle
-animation whose movement is hard to see from the distance of a game camera; a gain of 1 only plants the feet.
+animation whose movement is hard to see from the distance of a game camera; a gain of 1 only plants the feet. With slow
+the clip takes that many times as long, its keyframes that much farther apart.
 Run with python3 -I, needs numpy."""
 import json
 import os
@@ -352,10 +354,10 @@ def exaggerate(frames, bones, gain):
     return moved
 
 
-def write(frames, name, path, source, terms):
+def write(frames, name, path, source, terms, slow):
     count = len(frames[0]['rotations'])
-    out = ['// %s: %d keyframes of %d bones at %d per second, made by tools/mannequin/make_clip.py from %s' % (
-        name, len(frames), count, FPS, source)]
+    out = ['// %s: %d keyframes of %d bones at %g per second, made by tools/mannequin/make_clip.py from %s' % (
+        name, len(frames), count, FPS / slow, source)]
     # what the file says about where it comes from and its license
     plain = [term.replace('\u2014', '-').replace('\u00b7', '|').encode('ascii', 'replace').decode() for term in terms]
     out += ['// ' + line for term in plain for line in textwrap.wrap(term, 117)]
@@ -369,20 +371,21 @@ def write(frames, name, path, source, terms):
         out.append('\t},')
     out += ['};', 'static const nbKeyframe %sKeyframes[%d] = {' % (name, len(frames))]
     for k, f in enumerate(frames):
-        out.append('\t{ %.6ff, %sRotations[%d],' % (f['time'], name, k))
+        out.append('\t{ %.6ff, %sRotations[%d],' % (slow * f['time'], name, k))
         out.append('\t  { { %.6ff, %.6ff, %.6ff }, { { %.6ff, %.6ff, %.6ff }, %.6ff } } },' % (*f['root_p'], *f['root_q']))
     out.append('};')
     open(path, 'w').write('\n'.join(out) + '\n')
 
 
 def main():
-    if len(sys.argv) not in (4, 5):
-        sys.exit('make_clip.py file.glb name out.h [gain]')
+    if len(sys.argv) not in (4, 5, 6):
+        sys.exit('make_clip.py file.glb name out.h [gain [slow]]')
     scene = Scene(sys.argv[1])
     bones = json.load(open(os.path.join(HERE, 'bones.json')))['bones']
     frames, scale, soles = retarget(scene, bones)
     print('the last keyframe was %.1f mm off the first, now the loop is closed' % (1000.0 * close_loop(frames)))
-    if len(sys.argv) == 5:
+    slow = float(sys.argv[5]) if len(sys.argv) == 6 else 1.0
+    if len(sys.argv) >= 5:
         gain = float(sys.argv[4])
         moved = exaggerate(frames, bones, gain)
         print('moves %.2f times as far about its mean pose; its ankles were within %.1f mm of where they stand now' % (
@@ -390,9 +393,9 @@ def main():
     asset = scene.js.get('asset', {})
     terms = [str(asset[key]) for key in ('copyright',) if key in asset]
     terms += ['License: %s' % asset['extras']['license'] for _ in (0,) if 'license' in asset.get('extras', {})]
-    write(frames, sys.argv[2], sys.argv[3], os.path.basename(sys.argv[1]), terms)
+    write(frames, sys.argv[2], sys.argv[3], os.path.basename(sys.argv[1]), terms, slow)
     print('%d keyframes, %.3f s, legs of the library %.3f of those of the file, soles %.1f to %.1f mm about the ground' % (
-        len(frames), scene.duration, scale, 1000.0 * soles[0], 1000.0 * soles[1]))
+        len(frames), slow * scene.duration, scale, 1000.0 * soles[0], 1000.0 * soles[1]))
 
 
 if __name__ == '__main__':

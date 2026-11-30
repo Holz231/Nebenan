@@ -12,11 +12,11 @@
 //   speed, angle  how fast it walks, m/s, and where, degrees from ahead toward its left
 //   face          1 it faces where it walks, 0 it keeps its heading
 // UPPER=1, round 206: trunk, head and arms of the stance are those of the fighting stance of the demo,
-// demo/fight_idle.h, and move as it does, its guard up. handOff and headOff say how far hands and head are, while it walks, from those of
-// a humanoid that stands in the same stance with the upper body of the library (it lifts the same foot first, and so
-// its arms swing in step), handBack how far the hands are from the clip in the end, handJolt how much a hand changes
-// its way from one update to the next and handJoltRef the same of that other humanoid, all in the frame, in
-// millimeters.
+// demo/fight_idle.h, and move as it does, its guard up. handOff and headOff say how far hands and head are, while it
+// walks, from those of a humanoid that stands in the same stance with the upper body of the library (it lifts the same
+// foot first, and so its arms swing in step), handBack how far the hands are from the clip in the end, handJolt how
+// much a hand changes its way from one update to the next and handJoltRef the same of that other humanoid, all in the
+// frame, in millimeters.
 #include "nebenan/nebenan.h"
 
 #include <math.h>

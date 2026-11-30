@@ -463,6 +463,8 @@ void nbResetSteering( nbFigure* f )
 	f->evenTime = 0.0f;
 	f->stanceShare = 0.0f;
 	f->stanceShareRate = 0.0f;
+	f->poseShare = 0.0f;
+	f->poseShareRate = 0.0f;
 	f->footStance[0] = 0.0f;
 	f->footStance[1] = 0.0f;
 	f->stanceOn = false;

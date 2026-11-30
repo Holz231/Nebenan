@@ -1417,10 +1417,11 @@ typedef struct nbFigureDef
 	/// The clips, copied. Null takes the clip of the library for the humanoid of nbMakeHumanoidBones, see
 	/// nbMakeHumanoidClip. A rig of other bones without a clip holds its rest pose there. The idle clip may stand in a
 	/// stance of its own, as a fighter stands with a foot back and turned out: a steered humanoid walks from the stance
-	/// of the idle clip of the library all the same. While it walks, the place and the rotation of its pelvis and its
-	/// legs are those of that stance and its trunk, arms and head stay as its clip has them; as it stops, its last steps
-	/// land where its clip has the feet, and standing, its knees bend to where the clip has them. The same holds for a
-	/// clip of nbFigure_PlayClip that plays while it walks.
+	/// of the idle clip of the library all the same. While it walks, its whole pose is that of that stance: the idle
+	/// clip blends out as it starts to walk, its arms swing with the gait, and it blends in again as it stops; its last
+	/// steps land where its clip has the feet, and standing, its knees bend to where the clip has them. A clip of
+	/// nbFigure_PlayClip that plays while it walks gives up its pelvis and its legs alone: trunk, arms and head stay as
+	/// the clip has them, so a strike goes on over the walking legs.
 	const nbClipDef* clips[nb_figureClipCount];
 
 	/// Clips of the gait of a steered humanoid, copied, see nbGaitClipDef: up to NB_MAX_GAIT_CLIPS, the slower one to walk

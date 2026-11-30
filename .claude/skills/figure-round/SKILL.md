@@ -986,6 +986,12 @@ Zehen und Fersen 37 mm, Hände 15 mm, Becken 10 mm, Becken tief ab 15 cm unter d
 - **Was der Nutzer sehen soll, an der simulierten Figur und aus seiner Kamera messen, und prüfen, ob es bei ihm
   überhaupt eingeschaltet ist.** Runde 204 maß die Bewegung der Stand-Animation nur an der Tabelle; der Nutzer sah sie
   danach immer noch kaum. Aus der Kamera der Demo waren es 10 Bildpunkte, und der Haken dafür war von Anfang an aus.
+- **Gegen eine Figur vergleichen, die im selben Takt geht.** Runde 206: Die Hände gegen die Figur mit dem Stand-Clip der
+  Bibliothek zu messen, zeigte 49 cm Abstand, obwohl der Oberkörper schon gleich war: Aus dem versetzten Stand hebt die
+  Figur den anderen Fuß zuerst, und ihre Arme schwingen im Gegentakt. Die Vergleichsfigur braucht denselben Stand der
+  Beine und nur den Unterschied, der gemessen werden soll.
+- **`cols.py` auch nach dem letzten Umbruch von Hand laufen lassen.** Runde 206: Ein Kommentar, nach der Prüfung von
+  Hand neu umbrochen, ging mit 138 Spalten in den Commit der Regel und wurde im nächsten Commit behoben.
 - **Größe der Figur.** Winkelbeschleunigungen wachsen bei kleineren Figuren mit 1 durch `nbFigureScale`, Längen
   und Geschwindigkeiten mit ihr.
 

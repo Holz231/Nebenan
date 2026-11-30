@@ -6902,6 +6902,89 @@ static int SteerStanceBackTest( void )
 	return 0;
 }
 
+// How far a hand of one figure is from that of another at most, each in the frame of its figure
+static float HandsApart( nbFigureId a, nbFigureId b )
+{
+	float apart = 0.0f;
+	for ( int k = 0; k < 2; ++k )
+	{
+		int hand = k == 0 ? nb_humanoidHandLeft : nb_humanoidHandRight;
+		b3Vec3 ofA = b3SubPos( b3ToPos( BonePosition( a, hand ) ), nbFigure_GetFrame( a ).p );
+		b3Vec3 ofB = b3SubPos( b3ToPos( BonePosition( b, hand ) ), nbFigure_GetFrame( b ).p );
+		apart = b3MaxFloat( apart, b3Length( b3Sub( ofA, ofB ) ) );
+	}
+	return apart;
+}
+
+// Three steered figures walk ahead at 1.2 m/s for three seconds and stand for three more. The first stands in the
+// stance of SteerStanceTest as its idle clip. The second has that stance with its upper arms raised a radian and
+// swaying, a guard, as its idle clip. The third has the idle clip of the library and plays the clip of the second,
+// see nbFigure_PlayClip. Until round 206 the upper body of an idle clip stayed in the clip while the figure walked:
+// the hands of the second were 39 cm from those of the first, its guard up over the walking legs. Since then the
+// idle clip blends into the gait as the figure walks, see NB_GAIT_POSE_TIME in figure.c, and back as it stops: walking
+// its hands are within 5 mm of those of the first, standing again they are back in the guard, more than 20 cm away.
+// The clip the third plays keeps its upper body while it walks: its hands stay more than 20 cm away.
+static int SteerStanceUpperTest( void )
+{
+	FigureScene scene;
+	CreateFigureScene( &scene, 1 );
+	b3Quat rotations[nb_humanoidBoneCount], guard[2][nb_humanoidBoneCount];
+	b3Transform root;
+	MakeStancePose( &scene, rotations, &root );
+	for ( int key = 0; key < 2; ++key )
+	{
+		memcpy( guard[key], rotations, sizeof( rotations ) );
+		b3Quat raise = b3MakeQuatFromAxisAngle( b3Vec3_axisX, key == 0 ? -1.0f : -1.2f );
+		guard[key][nb_humanoidUpperArmLeft] = b3MulQuat( rotations[nb_humanoidUpperArmLeft], raise );
+		guard[key][nb_humanoidUpperArmRight] = b3MulQuat( rotations[nb_humanoidUpperArmRight], raise );
+	}
+	nbKeyframe plainKeys[2] = { { 0.0f, rotations, root }, { 2.0f, rotations, root } };
+	nbKeyframe guardKeys[3] = { { 0.0f, guard[0], root }, { 1.0f, guard[1], root }, { 2.0f, guard[0], root } };
+	nbClipDef plain = { plainKeys, 2, nb_humanoidBoneCount, true, true };
+	nbClipDef guarded = { guardKeys, 3, nb_humanoidBoneCount, true, true };
+	nbFigureId figures[3];
+	for ( int n = 0; n < 3; ++n )
+	{
+		nbFigureDef def = nbDefaultFigureDef();
+		def.rig = &scene.rig;
+		def.standHeight = scene.standHeight;
+		def.position = b3ToPos( (b3Vec3){ 10.0f * (float)n, 0.0f, 0.0f } );
+		def.steered = true;
+		def.clips[nb_clipIdle] = n == 0 ? &plain : n == 1 ? &guarded : NULL;
+		figures[n] = nbCreateFigure( scene.world, &def );
+	}
+	nbFigure_PlayClip( figures[2], &guarded, 1.0f );
+	StepFigures( &scene, 30 );
+	float standing = HandsApart( figures[1], figures[0] );
+	float walking = 0.0f, played = FLT_MAX;
+	for ( int step = 0; step < 360; ++step )
+	{
+		nbSteer steer = { { 0.0f, 0.0f, step < 180 ? 1.2f : 0.0f }, 0.0f, false };
+		for ( int n = 0; n < 3; ++n )
+		{
+			nbFigure_Steer( figures[n], &steer );
+		}
+		StepFigures( &scene, 1 );
+		if ( step >= 120 && step < 180 )
+		{
+			walking = b3MaxFloat( walking, HandsApart( figures[1], figures[0] ) );
+			played = b3MinFloat( played, HandsApart( figures[2], figures[0] ) );
+		}
+	}
+	float again = HandsApart( figures[1], figures[0] );
+	for ( int n = 0; n < 3; ++n )
+	{
+		ENSURE( nbFigure_GetState( figures[n] ) == nb_figureAnimated );
+	}
+	printf( "  the hands of a guard are %.1f mm from those of the gait walking, %.1f standing before, %.1f after; played %.1f\n",
+			1000.0f * walking, 1000.0f * standing, 1000.0f * again, 1000.0f * played );
+	ENSURE( standing > 0.2f && again > 0.2f );
+	ENSURE( walking <= 0.005f );
+	ENSURE( played > 0.2f );
+	DestroyFigureScene( &scene );
+	return 0;
+}
+
 // A steered humanoid walks ahead at 1.5 m/s on level ground for eight seconds, facing where it moves. How far its knees
 // bend at most while a foot stands flat on the ground more than 5 cm ahead of the pelvis, as the leg takes the load,
 // from the fourth second on. Until round 203 the root came up after a landing as it does everywhere, in 0.05 s, and the
@@ -9975,6 +10058,7 @@ int FigureTest( void )
 	RUN_TEST( SteerCircleLegsTest );
 	RUN_TEST( SteerStanceTest );
 	RUN_TEST( SteerStanceBackTest );
+	RUN_TEST( SteerStanceUpperTest );
 	RUN_TEST( SteerKneeLoadTest );
 	RUN_TEST( SteerStartBackTest );
 	RUN_TEST( SteerStartTest );

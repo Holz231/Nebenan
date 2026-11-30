@@ -688,6 +688,9 @@ typedef struct nbFigure
 	const struct nbClip* stanceClip;
 	float stanceShare;
 	float stanceShareRate;
+	// How far trunk, head and arms of its idle clip have gone to that stance, and how fast, see NB_GAIT_POSE_TIME
+	float poseShare;
+	float poseShareRate;
 	float footStance[2];
 	b3Quat stanceFeet[2][2];
 	bool stanceOn;

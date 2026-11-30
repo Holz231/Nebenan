@@ -260,6 +260,12 @@ was schon verworfen wurde.
   Der Unterschied wächst mit dem Fußplatz des Clips und läuft bei einem Stand mit einem Fuß weit hinten schneller davon,
   als `NB_HALT_BACK` zurücknimmt: Die Figur hockt ab. Messen mit `stance202.c`, etwa `0.40:0.05:0.05:30:0.04:0.06:12:0
   1.1:-150:0`, Feld `pelvisJolt`.
+- **Der Oberkörper eines eigenen Stand-Clips.** `nbWalkFromStance` blendet im Gehen Becken und Beine mit `stanceShare`
+  (`NB_GAIT_STANCE_TIME`) und seit Runde 206 Rumpf, Kopf und Arme mit `poseShare` (`NB_GAIT_POSE_TIME`) in den Stand der
+  Bibliothek, den Oberkörper nur, wenn der Stand-Clip spielt (`playing == false`). Messen mit `UPPER=1` in `stance202.c`
+  (Gruppen `dev206`, `fresh206` in `check202.sh`), immer gegen die Figur im selben Stand mit dem Oberkörper der
+  Bibliothek (`plain`): Die Figur mit dem Stand-Clip der Bibliothek hebt oft den anderen Fuß zuerst, und ihre Arme
+  schwingen im Gegentakt. Mit aufgezeichneten Gängen (`nbGaitClipped`) läuft nichts davon.
 
 ## Messen an einer Stelle
 
