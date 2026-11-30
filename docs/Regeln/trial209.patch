@@ -1,0 +1,43 @@
+diff --git a/src/figure.c b/src/figure.c
+index b0e76ad..65ea19c 100644
+--- a/src/figure.c
++++ b/src/figure.c
+@@ -3502,6 +3502,14 @@ static float nbLowerSteered( nbFigure* f, b3Transform root, const int* thighs, b
+ 	// what it lowers it by less, the root comes up from as from a landing
+ 	float crouched = b3MinFloat( f->rootCrouch, f->gaitCrouch );
+ 	float above = f->rootDrop - ( crouched + drop );
++#ifdef NB_X_FEED
++	// a share of what the legs need less than in the last update goes into the root at once, walking steadily
++	{
++		float needBefore = f->rootDrop - f->rootHeld;
++		float less = b3MaxFloat( needBefore - ( crouched + drop ), 0.0f );
++		above -= NB_X_FEED * f->steadyShare * b3MinFloat( less, b3MaxFloat( above, 0.0f ) );
++	}
++#endif
+ 	// faster as the figure walks steadily on even ground, see NB_ROOT_SETTLE_STEADY; the time may change from update to
+ 	// update, nothing jumps as it does
+ 	float settle = NB_ROOT_SETTLE + f->steadyShare * ( NB_ROOT_SETTLE_STEADY - NB_ROOT_SETTLE );
+@@ -3518,6 +3526,11 @@ static float nbLowerSteered( nbFigure* f, b3Transform root, const int* thighs, b
+ 		rate = above < 0.0f && timeStep > 0.0f ? NB_ROOT_SETTLE_KEEP * -above / timeStep : 0.0f;
+ 	}
+ 	float lowered = b3MinFloat( drop + held, limit );
++	f->rootHeld = held;
++#ifdef NB_X_TRACE
++	printf( "R drop %.4f held %.4f rate %.3f crouch %.4f %.4f swings %d %d along %.2f %.2f steady %.2f lowered %.4f\n", drop, held, rate,
++			f->rootCrouch, f->gaitCrouch, f->footSwings[0], f->footSwings[1], f->swingAlong[0], f->swingAlong[1], f->steadyShare, lowered );
++#endif
+ 
+ 	b3Transform low = root;
+ 	low.p.y -= lowered;
+diff --git a/src/figure.h b/src/figure.h
+index 163c601..23a4f80 100644
+--- a/src/figure.h
++++ b/src/figure.h
+@@ -693,6 +693,7 @@ typedef struct nbFigure
+ 	float poseShareRate;
+ 	// Stopping out of a walk, the way a foot that swung before the stop still has along the way of the capsule, in
+ 	// meters, and whether it has been measured in this stop, see NB_HALT_BACK
++	float rootHeld;
+ 	float haltWay[2];
+ 	bool haltWaySet[2];
+ 	float footStance[2];

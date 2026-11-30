@@ -1005,6 +1005,13 @@ Zehen und Fersen 37 mm, Hände 15 mm, Becken 10 mm, Becken tief ab 15 cm unter d
 - **Einen neuen Punkt für einen abgestimmten Test gegen alle seine Grenzen prüfen, bevor er in der Regel steht.** Runde
   208: Der Schaltpunkt 130 für `GaitClipSwitchTest` hielt die Grenze, wegen der er verschoben wurde, aber nicht die
   zweite des Tests (2,00 statt unter 2 cm); gebaut ist 129, und die Regel nennt 130.
+- **Einen Zielwert vom Menschen erst nehmen, wenn er zum Tempo passt.** Runde 209: Das Knie unter Last stand mit 21,7
+  Grad gegen „15 bis 20 beim Menschen“ auf der offenen Liste, gemittelt über 1,09 bis 1,61 m/s. Der Bereich gilt für
+  normales Tempo; beim Menschen wächst die Beugung von 0,75 auf 1,5 m/s um etwa 10 Grad, und bei gleichem Tempo liegt
+  die Figur ein halbes bis 2 Grad darüber. Vor dem Bau die Figur bei den Geschwindigkeiten der Quelle messen.
+- **Hängen zwei Runden an denselben Testgrenzen, ist der Hebel nicht der Engpass.** Runde 209: Ein neuer Hebel für die
+  Wurzel riss dieselben vier Grenzen wie die schnellere Feder in Runde 203 (Schrittzahl bei 1,8 m/s, Hin und Her,
+  aufgezeichnete Gänge). Wer dort weiter will, stellt zuerst diese Dinge neu ein.
 - **Größe der Figur.** Winkelbeschleunigungen wachsen bei kleineren Figuren mit 1 durch `nbFigureScale`, Längen
   und Geschwindigkeiten mit ihr.
 

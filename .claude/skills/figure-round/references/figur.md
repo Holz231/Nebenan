@@ -252,6 +252,12 @@ was schon verworfen wurde.
   Schrittzahl bei 1,8 m/s springt zwischen 0,025 und 0,0225 s von 128,6 auf 131,0 je Minute. Der stetige Gang liegt mit
   der schnelleren Feder rund 3 mm höher: Alles, was vom stetigen Gang aus misst (`low` in `gait155.py`, `under` in
   `twice192.py`), verschiebt sich um so viel.
+- **Das Knie unter Last ist, was die Wurzel nachhängt.** In `nbLowerSteered` ist die Wurzel um `drop` plus `held`
+  gesenkt: `drop` ist, was die Beine brauchen, `held` der Rest, den die Feder noch nicht hochgelassen hat. Im stetigen
+  Gehen bei 1,4 m/s sind das nach dem Aufsetzen bis 11,6 mm, und jeder Millimeter ist rund ein Grad Knie über den 11,5
+  Grad der Reichweite. Runde 209: Beim Menschen wächst diese Beugung mit dem Tempo (Sätze `k075` bis `k175` für
+  `knee200.py`), und eine höhere Hüfte im frühen Stand verschiebt die Schrittzahl bei 1,8 m/s, das Hin und Her und die
+  aufgezeichneten Gänge über ihre Testgrenzen.
 - **Der erste Fuß und der Anhalteschritt aus einem eigenen Stand.** Beginnt der Gang, wählt `nbSteerFeet` den Fuß, der
   steht (`first`), nach der Seitwärtsrichtung, und seit Runde 205 aus dem Stand eines eigenen Clips (`stanceOwn`) nach
   dem Abstand jedes Fußes von seinem Platz im Stand des Gangs entlang des Wegs (`NB_START_BEHIND`). Hält die Figur an,

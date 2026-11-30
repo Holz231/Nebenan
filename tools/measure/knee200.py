@@ -6,8 +6,10 @@
 # (swing); how far the leg is stretched at its most in the stance, hip joint to ankle against the length of the thigh
 # and shin (reach); and how far the pelvis goes up and down in the window (bob, mm). People land with the knee about 5
 # degrees bent, give to about 15 to 20 as the leg takes the weight, stretch to about 5 in the middle of the stance, lift
-# at about 40 and bend about 60 to 65 in the swing (Winter; Perry). Writes out/res/<variant>/knee200.json, a row per
-# set and nudge with the means over the stances, and prints the means per set. Needs lab101 of the variant.
+# at about 40 and bend about 60 to 65 in the swing (Winter; Perry). How far they give grows with their speed, by about
+# 10 degrees from 0.75 to 1.5 m/s, from about 12 (Lerner and others 2014), see the sets k075 to k175 of common.sh.
+# Writes out/res/<variant>/knee200.json, a row per set and nudge with the means over the stances, and prints the means
+# per set. Needs lab101 of the variant.
 import csv, json, os, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
