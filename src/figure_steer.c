@@ -866,6 +866,11 @@ bool nbMoveSteered( nbWorld* world, int index, nbFigure* f, float timeStep, b3Ve
 			}
 		}
 	}
+	// Under a clip the game plays it stands as the clip is blended in, see nbFigure_PlayClip
+	if ( f->playing )
+	{
+		rate = b3MaxFloat( rate, f->playBrake );
+	}
 	float most = rate * timeStep;
 	float length = b3Length( change );
 	flat = length <= most ? wish : b3MulAdd( flat, most / length, change );

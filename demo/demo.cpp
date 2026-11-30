@@ -565,6 +565,7 @@ struct App
 	// of its strike in newton seconds, see nbFigure_Strike, and whether the key or the button just asked for it
 	float playerKickLeft = 0.0f;
 	float playerKickImpulse = 60.0f;
+	float playerKickSpeed = 2.0f;
 	bool playerKickAsked = false;
 	bool playerClipArms = false;
 
@@ -3374,10 +3375,11 @@ static void UpdatePlayer( App& app, float dt )
 	static const nbClipDef kick = { kickKeyframes, KICK_KEYFRAMES, nb_humanoidBoneCount, false, true };
 	if ( app.playerKickAsked && app.playerKickLeft <= 0.0f )
 	{
-		nbFigure_PlayClip( app.player, &kick, 1.0f );
+		// The times of the strike are seconds of the clip, whatever its speed
+		nbFigure_PlayClip( app.player, &kick, app.playerKickSpeed );
 		nbStrikeDef strike = { nb_humanoidFootRight, 1.0f, 2.6f, app.playerKickImpulse, 0.05f };
 		nbFigure_Strike( app.player, &strike );
-		app.playerKickLeft = kickKeyframes[KICK_KEYFRAMES - 1].time;
+		app.playerKickLeft = kickKeyframes[KICK_KEYFRAMES - 1].time / app.playerKickSpeed;
 	}
 	else if ( app.playerKickLeft > 0.0f )
 	{
@@ -3783,11 +3785,17 @@ static void DrawUi( App& app )
 			}
 			if ( ImGui::IsItemHovered() )
 			{
-				ImGui::SetTooltip( "Die Spielfigur spielt einen hohen Tritt ab, 4,5 s, mit tools/mannequin/make_clip.py aus\n"
+				ImGui::SetTooltip( "Die Spielfigur spielt einen hohen Tritt ab, 2,2 s, mit tools/mannequin/make_clip.py aus\n"
 								   "einer BVH-Datei umgerechnet (demo/kick.h). Die Bibliothek\n"
 								   "spielt den Clip einmal und blendet danach zurück in den Stand. Trifft der rechte Fuß dabei\n"
 								   "eine andere Figur, bekommt sie einen Treffer (nbFigure_Strike). Er trifft, wer 0,9 bis\n"
 								   "1,3 m vor ihr steht, geradeaus oder links davon; rechts geht der Fuß vorbei." );
+			}
+			ImGui::SliderFloat( "Tempo des Tritts", &app.playerKickSpeed, 0.5f, 3.0f, "%.1f-fach" );
+			if ( ImGui::IsItemHovered() )
+			{
+				ImGui::SetTooltip( "Wie schnell der Clip des Tritts abläuft (nbFigure_PlayClip): 1 ist das Tempo der Aufnahme,\n"
+								   "4,5 s; mit 2 dauert er 2,2 s. Gilt ab dem nächsten Tritt." );
 			}
 			ImGui::SliderFloat( "Wucht des Tritts", &app.playerKickImpulse, 10.0f, 150.0f, "%.0f N s" );
 			if ( ImGui::IsItemHovered() )

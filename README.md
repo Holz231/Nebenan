@@ -341,21 +341,21 @@ Bildzeit.
   Treppe aus zehn Stufen von 15 cm zu einer Plattform von 1,5 m, ein Hang von 60°, an dem sie stehen bleibt, ein Block
   von 30 cm, auf den sie steigt, einer von 60 cm, der sie aufhält, eine Ziegelwand und vier Figuren, in die man laufen
   und die man treten kann: Die linke Maustaste, **K** oder der Knopf „Tritt“ spielt einen hohen Tritt ab, und wen der
-  rechte Fuß trifft, 0,9 bis 1,3 m voraus, geradeaus oder links, der taumelt mit der „Wucht des Tritts“ von 60 N s meist
-  knapp 2 s und steht wieder; geschossen wird in dieser Szene mit **F**. **W A S D** gehen relativ zum Blick, mit
-  **Shift** rennt sie, **Q / E** und die Maus mit der rechten Taste drehen die Kamera, die ihr von hinten folgt. Mit
-  gehaltener **Strg**-Taste oder dem Haken **Blick zur Kamera** schaut sie, wohin die Kamera schaut, und geht seitwärts,
-  schräg und rückwärts, wohin die Tasten sie schicken. Die Tasten geben nur die Geschwindigkeit, die sie will, gehen,
-  rennen, steigen und fallen tut sie in der Bibliothek, siehe Gesteuerte Figur. Gewehr, Granate und Kanone treffen sie
-  wie jede Figur. **Gang nach Clips** lässt sie nach Clips ihres Gangs gehen und rennen, dem Gang der Bibliothek,
-  aufgezeichnet mit `nbMakeHumanoidGaitClip`, **Arme im Clip vorn** dreht in diesen Clips die Oberarme 60° nach vorn, so
-  sieht man sie den Clips folgen, siehe Gehen und Rennen nach Clips. **Kampfstand** gibt ihr eine eigene
-  Stand-Animation, einen Kampfstand mit einem Fuß zurück (`demo/fight_idle.h`, aus einer Animation von Quaternius, CC0):
-  Sie geht daraus los wie aus dem Stand der Bibliothek und tritt beim Anhalten wieder hinein; ihre Bewegung ist seit
-  `active-ragdoll-204` 2,5-mal und seit `active-ragdoll-205` 4-mal und seit `active-ragdoll-206` 2,25-mal so weit wie in
-  der Datei und halb so schnell, damit man sie aus der Entfernung der Kamera sieht (Kopf und Hände 8 cm in 5 s); im
-  Gehen blendet sie seit `active-ragdoll-206` in den Gang, und der Haken ist seit `active-ragdoll-205` von Anfang an
-  gesetzt
+  rechte Fuß trifft, 0,9 bis 1,3 m voraus, geradeaus oder links, der taumelt mit der „Wucht des Tritts“ von 60 N s knapp
+  2 s und steht wieder, oder fällt; „Tempo des Tritts“ stellt, wie schnell der Clip läuft, am Anfang doppelt so schnell
+  wie die Aufnahme. Geschossen wird in dieser Szene mit **F**. **W A S D** gehen relativ zum Blick, mit **Shift** rennt
+  sie, **Q / E** und die Maus mit der rechten Taste drehen die Kamera, die ihr von hinten folgt. Mit gehaltener
+  **Strg**-Taste oder dem Haken **Blick zur Kamera** schaut sie, wohin die Kamera schaut, und geht seitwärts, schräg und
+  rückwärts, wohin die Tasten sie schicken. Die Tasten geben nur die Geschwindigkeit, die sie will, gehen, rennen,
+  steigen und fallen tut sie in der Bibliothek, siehe Gesteuerte Figur. Gewehr, Granate und Kanone treffen sie wie jede
+  Figur. **Gang nach Clips** lässt sie nach Clips ihres Gangs gehen und rennen, dem Gang der Bibliothek, aufgezeichnet
+  mit `nbMakeHumanoidGaitClip`, **Arme im Clip vorn** dreht in diesen Clips die Oberarme 60° nach vorn, so sieht man sie
+  den Clips folgen, siehe Gehen und Rennen nach Clips. **Kampfstand** gibt ihr eine eigene Stand-Animation, einen
+  Kampfstand mit einem Fuß zurück (`demo/fight_idle.h`, aus einer Animation von Quaternius, CC0): Sie geht daraus los
+  wie aus dem Stand der Bibliothek und tritt beim Anhalten wieder hinein; ihre Bewegung ist seit `active-ragdoll-204`
+  2,5-mal und seit `active-ragdoll-205` 4-mal und seit `active-ragdoll-206` 2,25-mal so weit wie in der Datei und halb
+  so schnell, damit man sie aus der Entfernung der Kamera sieht (Kopf und Hände 8 cm in 5 s); im Gehen blendet sie seit
+  `active-ragdoll-206` in den Gang, und der Haken ist seit `active-ragdoll-205` von Anfang an gesetzt
 
 **Aufrufoptionen**: `--scene 0..7` startet eine Szene, `--fragment-scale 3` setzt die Bruchstückgröße, `--vsync`
 schaltet VSync ein, `--msaa 4` schaltet Kantenglättung ein (Standard aus), `--highdpi` rendert auf hochauflösenden
@@ -995,11 +995,21 @@ Schlag (`nbStrikeDef`): einen Knochen, ein Zeitfenster in Sekunden des Clips, ei
 Form des Knochens. Die erste andere Figur, die der Knochen in dieser Zeit berührt, bekommt einmal einen Treffer wie von
 `nbFigure_ApplyHit`, am Knochen und entlang seines Wegs: Unter `knockdownImpulse` zuckt sie, darüber fängt sie sich mit
 Schritten oder fällt. Wer zuschlägt, bleibt bei seinem Clip, solange er spielt: Die Körper anderer Figuren sind für ihn
-kein Treffer und lassen ihn nicht loslassen. `nbFigureStats::strikeCount` zählt, wie oft ein Schlag gelandet ist. Der
-Tritt der Demo landet an 28 von 54 Plätzen vor der Figur, und mit 60 N s fängt sich die Getroffene an 23 davon, im
-Mittel 1,7 s und 0,72 m weit, und steht wieder; die Tretende fällt an keinem. Ohne `engageRadius` schiebt der
-kinematische Fuß durch die andere, und sie fällt öfter. Ohne `nbFigure_Strike` rechnet alles Bit für Bit wie vorher.
-Siehe „Ein Clip, der trifft“ in [Optimierungen.md](docs/Optimierungen.md).
+kein Treffer und lassen ihn nicht loslassen. `nbFigureStats::strikeCount` zählt, wie oft ein Schlag gelandet ist. Bei
+einfachem Tempo landet der Tritt der Demo an 28 von 54 Plätzen vor der Figur, und mit 60 N s fängt sich die Getroffene
+an 23 davon, im Mittel 1,7 s und 0,72 m weit, und steht wieder; die Tretende fällt an keinem. Bei doppeltem Tempo, wie
+die Demo ihn spielt, landet er an 30, 19 fangen sich und 11 fallen, und die Tretende fällt an 2 nahen Plätzen, nachdem
+ihr Clip zu Ende ist. Ohne `engageRadius` schiebt der kinematische Fuß durch die andere, und sie fällt öfter. Ohne
+`nbFigure_Strike` rechnet alles Bit für Bit wie vorher. Siehe „Ein Clip, der trifft“ in
+[Optimierungen.md](docs/Optimierungen.md). Ein Clip, den das Spiel einer gesteuerten Figur im Gehen oder Rennen
+abspielt, beendet ihren Gang: Ihr Körper geht in 0,2 s aus der Pose, die er hat, in die des Clips, sie steht, wenn der
+Clip eingeblendet ist, und bleibt unter dem Clip, wo er sie hat, auch mit gehaltenem Stock; zurück im Stand-Clip
+(`nbFigure_PlayClip` mit null) geht sie wieder, wohin sie gesteuert wird. Im ersten Teil der Runde lief der Gang unter
+dem Clip weiter, und die Füße sprangen bis 2 m in einem Update. Gemessen als Ruck gegen denselben Tritt aus dem Stand
+(J0): Nach 18 Gängen je Geschwindigkeit liegt der größte Ruck bei doppeltem Tempo des Clips bei höchstens 1,39 J0 bis 2
+m/s und 3,01 J0 darüber, vorher 2,7 bis 50,7 J0; bei einfachem Tempo sind 2,0 m/s mit 2,12 statt 2,0 J0 und der Sprint
+mit 4,59 statt 4,0 J0 knapp über der Regel. Siehe „Ein Clip, den das Spiel abspielt, beendet den Gang einer gesteuerten
+Figur“ in [Optimierungen.md](docs/Optimierungen.md).
 
 **Etwas kürzere Arme.** Seit `active-ragdoll-44` sind Oberarm und Unterarm des Menschen der Bibliothek auf Wunsch des
 Nutzers ein wenig kürzer, 35 und 26 statt 37 und 27 cm, die Hand bleibt 17 cm, zusammen 78 statt 81 cm, die Massen
@@ -3876,7 +3886,7 @@ lange die Threads im Löser rechnen und worauf sie sonst warten.
 ## Tests und Benchmark
 
 ```sh
-build/bin/nebenan_test            # 223 Tests: Geometrie, Voronoi, Hüllen, Öffnungen, Stöße, Stützgraph, Etagen, Lastprüfung, Mauern, Schutt, Ruhe, Durchschlagen, Threads, Knoten, große Blöcke, Gelenke in Paketen und Gebieten, Suchbaum, Kontaktlisten, Streaming, Stream, Laden im Hintergrund, Speichern und Zurückholen, gemeinsamer Thread-Pool, Ruhe-Prüfung auf den Workern, Schritt auf eigenem Thread, Schritte pro Bild, Takt der Physik, Wahl der Threads, Profil und Skalierung, Figuren, Ausgleichsschritt, Abfangen, rudernde Arme, Muskeln, Treffer entlang des Skeletts, Kegel je Richtung, Gelenke wie beim Menschen, Drehung um die Längsachse, Armature, ruhiger Kopf, Drücken, Füße auf dem Boden, Platz zum Aufstehen, Ragdoll durch die Wand, dünne Bretter, Determinismus …
+build/bin/nebenan_test            # 224 Tests: Geometrie, Voronoi, Hüllen, Öffnungen, Stöße, Stützgraph, Etagen, Lastprüfung, Mauern, Schutt, Ruhe, Durchschlagen, Threads, Knoten, große Blöcke, Gelenke in Paketen und Gebieten, Suchbaum, Kontaktlisten, Streaming, Stream, Laden im Hintergrund, Speichern und Zurückholen, gemeinsamer Thread-Pool, Ruhe-Prüfung auf den Workern, Schritt auf eigenem Thread, Schritte pro Bild, Takt der Physik, Wahl der Threads, Profil und Skalierung, Figuren, Ausgleichsschritt, Abfangen, rudernde Arme, Muskeln, Treffer entlang des Skeletts, Kegel je Richtung, Gelenke wie beim Menschen, Drehung um die Längsachse, Armature, ruhiger Kopf, Drücken, Füße auf dem Boden, Platz zum Aufstehen, Ragdoll durch die Wand, dünne Bretter, Determinismus …
 build/bin/nebenan_benchmark 4     # Zahl = Threads für Bruch und Physik, 0 = so viele, wie ein Spiel nähme
 build/bin/nebenan_benchmark scaling   # die Städte unter Beschuss mit 1, 2, 4 … Threads und die Tabelle der Skalierung
 build/bin/nebenan_benchmark rates     # die Städte unter Beschuss mit 30, 60 und 120 Hz, was eine simulierte Sekunde kostet

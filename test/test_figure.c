@@ -7095,6 +7095,76 @@ static int SteerStanceHaltTest( void )
 	return 0;
 }
 
+// A steered figure walks a second, ahead at 1.4 m/s, to the side at 1.2 m/s or running at 3.5 m/s, and plays the punch
+// of FigurePunchTest with the stick held on, see nbFigure_PlayClip. The jolt of an update is the farthest a bone goes
+// other than in the update before. Until round 210 its gait went on under the clip: it walked on, its feet stayed at
+// their places in the gait, and what the gait lays over the pose came on top of the pose the clip blends in from, the
+// jolt 2.4 to 4.7 times that of the punch from standing, 55.9 mm, and it was 0.85 to 2.51 m away when the punch was
+// over. Since then its gait ends with the clip: the legs go to the clip with the rest of the body, the capsule stands
+// as the clip is blended in, and the gait lays nothing over the clip: 0.9 to 1.3 times the jolt, and 0.06 to 0.38 m on.
+static int SteerPlayClipTest( void )
+{
+	static PunchClip punch;
+	MakePunchClip( &punch, 1.6f );
+	const b3Vec3 velocities[4] = { { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 1.4f }, { 1.2f, 0.0f, 0.0f }, { 0.0f, 0.0f, 3.5f } };
+	float jolts[4], ways[4];
+	for ( int pass = 0; pass < 4; ++pass )
+	{
+		FigureScene scene;
+		CreateFigureScene( &scene, 1 );
+		nbFigureDef def = nbDefaultFigureDef();
+		def.rig = &scene.rig;
+		def.standHeight = scene.standHeight;
+		def.steered = true;
+		nbFigureId figure = nbCreateFigure( scene.world, &def );
+		StepFigures( &scene, 30 );
+		b3WorldTransform now[nb_humanoidBoneCount], was[nb_humanoidBoneCount], before[nb_humanoidBoneCount];
+		b3Pos began = b3Pos_zero;
+		jolts[pass] = 0.0f;
+		for ( int step = 0; step < 60 + 43 + 30; ++step )
+		{
+			nbSteer steer = { step < 60 + 43 ? velocities[pass] : b3Vec3_zero, 0.0f, false };
+			nbFigure_Steer( figure, &steer );
+			if ( step == 60 )
+			{
+				nbFigure_PlayClip( figure, &punch.clip, 1.0f );
+			}
+			if ( step == 60 + 43 )
+			{
+				nbFigure_PlayClip( figure, NULL, 1.0f );
+			}
+			StepFigures( &scene, 1 );
+			ENSURE( nbFigure_GetState( figure ) == nb_figureAnimated );
+			nbFigure_GetBoneTransforms( figure, now, nb_humanoidBoneCount );
+			if ( step == 59 )
+			{
+				began = now[nb_humanoidPelvis].p;
+			}
+			if ( step == 60 + 42 )
+			{
+				ways[pass] = b3Length( b3SubPos( now[nb_humanoidPelvis].p, began ) );
+			}
+			for ( int i = 0; i < nb_humanoidBoneCount && step >= 60; ++i )
+			{
+				b3Vec3 change = b3Sub( b3SubPos( now[i].p, was[i].p ), b3SubPos( was[i].p, before[i].p ) );
+				jolts[pass] = b3MaxFloat( jolts[pass], b3Length( change ) );
+			}
+			memcpy( before, was, sizeof( was ) );
+			memcpy( was, now, sizeof( now ) );
+		}
+		DestroyFigureScene( &scene );
+	}
+	printf( "  a punch played from standing jolts %.1f mm; out of a walk %.1f mm and %.2f m on, to the side %.1f mm and %.2f m, "
+			"out of a run %.1f mm and %.2f m\n",
+			1000.0f * jolts[0], 1000.0f * jolts[1], ways[1], 1000.0f * jolts[2], ways[2], 1000.0f * jolts[3], ways[3] );
+	for ( int pass = 1; pass < 4; ++pass )
+	{
+		ENSURE( jolts[pass] <= 1.5f * jolts[0] );
+		ENSURE( ways[pass] <= ( pass == 3 ? 0.5f : 0.15f ) );
+	}
+	return 0;
+}
+
 // The two figures of SteerStanceTest walk ahead at 1.4 m/s for four seconds and stop: how far a corner of a sole gets
 // below the ground. A swinging foot follows its shin as far as an ankle bends, and where it bends no farther its toes
 // turn down, see NB_SWING_ANKLE_SOFT in figure.c. Until round 208 they turned about an ankle that stayed where it was:
@@ -10237,6 +10307,7 @@ int FigureTest( void )
 	RUN_TEST( SteerStanceUpperTest );
 	RUN_TEST( SteerStanceHaltTest );
 	RUN_TEST( SteerSoleGroundTest );
+	RUN_TEST( SteerPlayClipTest );
 	RUN_TEST( SteerKneeLoadTest );
 	RUN_TEST( SteerStartBackTest );
 	RUN_TEST( SteerStartTest );

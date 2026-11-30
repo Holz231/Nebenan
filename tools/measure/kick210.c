@@ -3,7 +3,7 @@
 //
 //   cc -O2 -std=gnu17 -o kick210 tools/measure/kick210.c -Iinclude -Iextern/box3d/include -Idemo <libnebenan.a>
 //      <libbox3d.a> -lm -lpthread
-//   ./kick210 [impulse [radius]]
+//   ./kick210 [impulse [radius [speed of the clip]]]
 //
 // A steered figure with the idle clip of demo/fight_idle.h stands at the origin and looks along +z, the other stands
 // at x to its left and z before it and looks back, both with nbFigureDef::engageRadius of radius, 2 m unless given.
@@ -31,7 +31,7 @@ typedef struct Result
 	float moved;
 } Result;
 
-static Result Kick( float x, float z, float impulse, float radius )
+static Result Kick( float x, float z, float impulse, float radius, float speed )
 {
 	b3WorldDef worldDef = b3DefaultWorldDef();
 	b3WorldId physics = b3CreateWorld( &worldDef );
@@ -64,7 +64,7 @@ static Result Kick( float x, float z, float impulse, float radius )
 	nbFigureId other = nbCreateFigure( world, &figureDef );
 
 	Result result = { 0 };
-	int length = (int)( 60.0f * kickKeyframes[KICK_KEYFRAMES - 1].time + 0.5f );
+	int length = (int)( 60.0f * kickKeyframes[KICK_KEYFRAMES - 1].time / speed + 0.5f );
 	b3Pos start = b3Body_GetPosition( nbFigure_GetBody( other, nb_humanoidPelvis ) );
 	for ( int step = 0; step < 60 + length + 240; ++step )
 	{
@@ -72,7 +72,7 @@ static Result Kick( float x, float z, float impulse, float radius )
 		nbFigure_Steer( kicker, &steer );
 		if ( step == 60 )
 		{
-			nbFigure_PlayClip( kicker, &kick, 1.0f );
+			nbFigure_PlayClip( kicker, &kick, speed );
 			nbStrikeDef strike = { nb_humanoidFootRight, 1.0f, 2.6f, impulse, 0.05f };
 			nbFigure_Strike( kicker, &strike );
 		}
@@ -98,16 +98,18 @@ int main( int argc, char** argv )
 {
 	float impulse = argc > 1 ? (float)atof( argv[1] ) : 60.0f;
 	float radius = argc > 2 ? (float)atof( argv[2] ) : 2.0f;
+	float speed = argc > 3 ? (float)atof( argv[3] ) : 1.0f;
 	int places = 0, landed = 0, stood = 0, caught = 0, fell = 0, bumped = 0, kickerOff = 0;
 	float time = 0.0f, moved = 0.0f;
-	printf( "a strike of %.0f N s, engageRadius %.1f m; x to the left from -0.6 to 1.0 m\n", impulse, radius );
+	printf( "a strike of %.0f N s, engageRadius %.1f m, clip at %.1f; x to the left from -0.6 to 1.0 m\n", impulse, radius,
+			speed );
 	for ( int row = 0; row < 6; ++row )
 	{
 		float z = 0.5f + 0.2f * (float)row;
 		printf( "  z %.1f m:", z );
 		for ( int column = 0; column < 9; ++column )
 		{
-			Result r = Kick( -0.6f + 0.2f * (float)column, z, impulse, radius );
+			Result r = Kick( -0.6f + 0.2f * (float)column, z, impulse, radius, speed );
 			bool steps = r.fell == false && r.balancing > 0;
 			places += 1;
 			landed += r.strikes > 0 ? 1 : 0;

@@ -497,7 +497,10 @@ NB_API void nbFigure_Steer( nbFigureId figureId, const nbSteer* steer );
 NB_API void nbFigure_SetSteering( nbFigureId figureId, const nbFigureSteering* steering );
 
 /// Play a clip while the figure stands, from its start, at this speed, 1 for real time, blended in over a fifth of a
-/// second. The clip is copied. Null goes back to the idle clip. A clip that does not loop holds its last pose.
+/// second. The clip is copied. Null goes back to the idle clip. A clip that does not loop holds its last pose. A steered
+/// figure that walks or runs ends its gait for the clip: its body goes from the pose it has to that of the clip, it
+/// stands as the clip is blended in, and while the clip plays it stays where the clip has it, whatever it is steered
+/// to. Back in the idle clip it goes where it is steered again.
 NB_API void nbFigure_PlayClip( nbFigureId figureId, const nbClipDef* clip, float speed );
 
 /// Let the clip a figure plays strike, see nbFigure_PlayClip: a kick or a punch of a game. Between two times of the

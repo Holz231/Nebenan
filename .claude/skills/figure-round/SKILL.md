@@ -1022,6 +1022,16 @@ Zehen und Fersen 37 mm, Hände 15 mm, Becken 10 mm, Becken tief ab 15 cm unter d
   `pgrep` prüfen, dass nichts anderes rechnet.
 - **Die Frage nach Veröffentlichung und Herkunft kommt, bevor etwas Hochgeladenes ins Repo geht.** Runde 210: Das Repo
   ist öffentlich; der Nutzer hat der Tabelle zugestimmt und wollte keine Quellenangabe.
+- **Der Entwicklungssatz braucht jede Richtung, die der frische Satz hat.** Runde 210: Entwickelt nur mit Vorwärtsgehen,
+  fand erst die frische Prüfung den Sprung beim Seitwärtsgehen (Drehung mit den Beinen), und der Nutzer musste
+  entscheiden. Vor der Regel einmal vorwärts, seitwärts, schräg und rückwärts ansehen.
+- **Ein hartes Ende lässt Zustand stehen.** Runde 210: Der Gang endete für einen Clip sofort, und `footSwings`,
+  `legTurn`, `standsOff` und das Gewicht der Füße blieben, wie sie mitten im Schritt waren. Bei jedem neuen Weg, einen
+  Zustand zu verlassen, die Liste in `nbResetSteering` durchgehen und für jedes Feld sagen, was daraus wird.
+- **Was über die Pose gelegt wird, muss an einem Gewicht hängen, ganz.** Runde 210: Zwei Teile der Überlagerung des
+  Gangs hingen nicht an `gaitBlend` und kamen bei jeder Einblendung aus einer Pose, die sie schon enthält, doppelt.
+- **Eine knappe Verfehlung wird gefragt wie eine große.** Runde 210: 2,12 statt 2,0 und 4,59 statt 4,0 auf dem zweiten
+  Satz; die Regel blieb, der Nutzer entschied, und beides steht offen.
 - **Größe der Figur.** Winkelbeschleunigungen wachsen bei kleineren Figuren mit 1 durch `nbFigureScale`, Längen
   und Geschwindigkeiten mit ihr.
 

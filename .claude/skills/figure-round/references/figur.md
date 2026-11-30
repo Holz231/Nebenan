@@ -288,6 +288,13 @@ was schon verworfen wurde.
   Loslassen wegen überdrückter Antriebe und das Loslassen in `nbUpdateFollowing` diese Figur. Messen mit
   `tools/measure/kick210.c` über das Raster, nie an einem Platz; ohne `engageRadius` schiebt ein kinematischer Knochen
   durch die Getroffene.
+- **Ein Clip aus dem Gang.** `nbFigure_PlayClip` beendet den Gang einer gesteuerten Figur: `gaitOn`, `footWeight`,
+  `standsOff`, `footSwings` und `legTurn` gehen auf den Stand, `playFromGait` merkt, dass der Clip in den Gang kam,
+  `playBrake` lässt die Kapsel in `nbMoveSteered` über `NB_CLIP_FADE` anhalten, und `gaitBlend` bleibt null, bis der
+  Clip endet (`fadeFromClips` erst beim Zurück in den Stand-Clip). Solange `f->playing`, ist die gesteuerte
+  Geschwindigkeit für das Update null (in `nbUpdateFigures` um `nbUpdateAnimated`), `nbSteerFeet` beginnt keinen Gang,
+  und `nbPlaceFeet` lässt die Bodenanpassung der Füße mit der Einblendung herein. Alles, was `nbGaitPose` über die Pose
+  legt, hängt an `gaitBlend`. Messen mit `tools/measure/play210.c` in allen Richtungen, auswerten mit `eval210.py`.
 
 ## Messen an einer Stelle
 

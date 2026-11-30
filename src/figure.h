@@ -490,6 +490,11 @@ typedef struct nbFigure
 	b3Pos strikeWas;
 	int strikeCount;
 
+	// A steered figure brakes this hard while a clip the game plays blends in, in m/s^2, and whether the clip came in
+	// while its gait was on, see nbFigure_PlayClip
+	float playBrake;
+	bool playFromGait;
+
 	// Steered by a program, see nbFigure_Steer and figure_steer.c: what it wants, the capsule it moves as over the point
 	// of its frame, its radius and the heights of its lower and upper center, the velocity it moves with and the one it
 	// goes for, facing where it moves no faster across its heading than NB_STEER_SIDE_SPEED, and the one it goes for
