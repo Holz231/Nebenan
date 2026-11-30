@@ -14803,6 +14803,13 @@ ab, in 2 von 90 Läufen, im alten Stand in 4); seitwärts sinkt das Becken beim 
 ruckt ein Schienbein bis 69 mm; die Sohlen kommen beim Anhalten bis 48 mm unter den Boden, mit dem Stand der Bibliothek
 bis 10,6 mm; die Füße bleiben bis 4,5 cm neben ihrem Platz stehen.
 
+Die Stand-Animation der Demo, in derselben Runde auf Wunsch des Nutzers: Er sah ihre Bewegung immer noch kaum. Gemessen
+an der simulierten Figur (nicht nur an der Tabelle wie in Runde 204): Sie bewegt sich genau so weit wie die Tabelle, der
+Kopf 88 mm vor und zurück in 2,5 s, die Hände bis 95 mm; aus der Kamera der Demo sind das rund 10 Bildpunkte. Ohne den
+Haken „Kampfstand“, der von Anfang an aus war, spielt der Stand-Clip der Bibliothek mit 6 mm am Kopf. Jetzt ist
+`demo/fight_idle.h` mit 4 statt 2,5 geschrieben, Kopf 141 mm und Hände bis 152 mm, und der Haken ist von Anfang an
+gesetzt. Nur Demo und Tabelle, die Bibliothek ist dieselbe.
+
 | Nr. | Schritt | Gewinn | Voraussetzung | Stand |
 | ---: | --- | --- | --- | --- |
 | F1 | **Federn mit Grenze in Box3D**: Dreh- und Kugelgelenke ziehen mit begrenztem Drehmoment, nach 27.15 P2 der Roadmap des Spiels, bitgleich ohne Grenze | Voraussetzung der aktiven Ragdolls | – | ✅ auf `active-ragdoll-1`: `maxSpringTorque`, siehe „Federn mit Grenze“ in [`extern/README.md`](../extern/README.md) |

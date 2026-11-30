@@ -983,6 +983,9 @@ Zehen und Fersen 37 mm, Hände 15 mm, Becken 10 mm, Becken tief ab 15 cm unter d
 - **Vor der Frage an den Nutzer die verfehlten Bedingungen auch ohne den schlimmsten Lauf rechnen.** Runde 205: Die
   Frage nannte einen Lauf als Grund für S4 und S7; ohne ihn waren beide immer noch knapp verfehlt (65,0 statt 59,8 und
   21,7 statt 21,0 mm). Das stand erst im Bericht.
+- **Was der Nutzer sehen soll, an der simulierten Figur und aus seiner Kamera messen, und prüfen, ob es bei ihm
+  überhaupt eingeschaltet ist.** Runde 204 maß die Bewegung der Stand-Animation nur an der Tabelle; der Nutzer sah sie
+  danach immer noch kaum. Aus der Kamera der Demo waren es 10 Bildpunkte, und der Haken dafür war von Anfang an aus.
 - **Größe der Figur.** Winkelbeschleunigungen wachsen bei kleineren Figuren mit 1 durch `nbFigureScale`, Längen
   und Geschwindigkeiten mit ihr.
 
