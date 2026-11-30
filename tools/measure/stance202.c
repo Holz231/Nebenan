@@ -11,12 +11,20 @@
 //   side          0 the left foot stands back, 1 the right
 //   speed, angle  how fast it walks, m/s, and where, degrees from ahead toward its left
 //   face          1 it faces where it walks, 0 it keeps its heading
+// UPPER=1, round 206: trunk, head and arms of the stance are those of the fighting stance of the demo,
+// demo/fight_idle.h, and move as it does, its guard up. handOff and headOff say how far hands and head are, while it walks, from those of
+// a humanoid that stands in the same stance with the upper body of the library (it lifts the same foot first, and so
+// its arms swing in step), handBack how far the hands are from the clip in the end, handJolt how much a hand changes
+// its way from one update to the next and handJoltRef the same of that other humanoid, all in the frame, in
+// millimeters.
 #include "nebenan/nebenan.h"
 
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#include "fight_idle.h"
 
 #define N nb_humanoidBoneCount
 #define HZ 60
@@ -36,6 +44,8 @@ typedef struct Track
 {
 	b3Vec3 pelvis[STEPS], knee[2][STEPS], ankle[2][STEPS], frame[STEPS];
 	b3Vec3 corner[2][4][STEPS];
+	// Hands and head in the frame
+	b3Vec3 hand[2][STEPS], head[STEPS];
 	// The rotation of the frame in the end
 	b3Quat faces;
 } Track;
@@ -130,6 +140,12 @@ static void Run( Scene* s, float speed, float angle, bool face, Track* track )
 		track->pelvis[step] = Flat( tf[0] );
 		track->frame[step] = Flat( nbFigure_GetFrame( s->figure ) );
 		track->faces = nbFigure_GetFrame( s->figure ).q;
+		for ( int k = 0; k < 2; ++k )
+		{
+			b3Vec3 hand = b3Sub( Flat( tf[k == 0 ? nb_humanoidHandLeft : nb_humanoidHandRight] ), track->frame[step] );
+			track->hand[k][step] = b3InvRotateVector( track->faces, hand );
+		}
+		track->head[step] = b3InvRotateVector( track->faces, b3Sub( Flat( tf[nb_humanoidHead] ), track->frame[step] ) );
 		for ( int k = 0; k < 2; ++k )
 		{
 			int foot = k == 0 ? nb_humanoidFootLeft : nb_humanoidFootRight;
@@ -294,14 +310,33 @@ int main( int argc, char** argv )
 	ReachLegs( rotations, root, ankles, feet, yaws );
 	nbKeyframe keys[2] = { { 0.0f, rotations, root }, { 2.0f, rotations, root } };
 	nbClipDef clip = { keys, 2, N, true, true };
+	nbClipDef plainClip = clip;
+	bool upper = getenv( "UPPER" ) != NULL;
+	static nbKeyframe upperKeys[FIGHTIDLE_KEYFRAMES];
+	static b3Quat upperRotations[FIGHTIDLE_KEYFRAMES][N];
+	if ( upper )
+	{
+		for ( int i = 0; i < FIGHTIDLE_KEYFRAMES; ++i )
+		{
+			memcpy( upperRotations[i], rotations, sizeof( rotations ) );
+			memcpy( upperRotations[i] + 1, fightIdleRotations[i] + 1, ( nb_humanoidThighLeft - 1 ) * sizeof( b3Quat ) );
+			upperKeys[i] = ( nbKeyframe ){ fightIdleKeyframes[i].time, upperRotations[i], root };
+		}
+		clip = ( nbClipDef ){ upperKeys, FIGHTIDLE_KEYFRAMES, N, true, true };
+	}
 	b3Transform clipPose[N];
 	Pose( rotations, root, clipPose );
 
-	static Track test, reference;
+	static Track test, reference, plain;
 	Scene a = MakeScene( stand, &clip );
 	Scene b = MakeScene( stand, NULL );
 	Run( &a, speed, angle * degrees, face != 0, &test );
 	Run( &b, speed, angle * degrees, face != 0, &reference );
+	if ( upper )
+	{
+		Scene c = MakeScene( stand, &plainClip );
+		Run( &c, speed, angle * degrees, face != 0, &plain );
+	}
 
 	// At rest in the end, how far the knees are from where the clip has them, in meters
 	float knee = 0.0f;
@@ -312,6 +347,36 @@ int main( int argc, char** argv )
 		knee = fmaxf( knee, b3Length( b3Sub( at, clipPose[shin].p ) ) );
 	}
 	int go = STAND, mid = STAND + WALK / 2, stop = STAND + WALK;
+	// Hands and head against those of the library walking, the hands against the clip in the end, and their jolts
+	float handOff = 0.0f, headOff = 0.0f, handBack = 0.0f, handJolt = 0.0f, handJoltReference = 0.0f;
+	for ( int step = go + 90; upper && step < stop; ++step )
+	{
+		for ( int k = 0; k < 2; ++k )
+		{
+			handOff = fmaxf( handOff, b3Length( b3Sub( test.hand[k][step], plain.hand[k][step] ) ) );
+		}
+		headOff = fmaxf( headOff, b3Length( b3Sub( test.head[step], plain.head[step] ) ) );
+	}
+	if ( upper )
+	{
+		b3Quat endRotations[N];
+		b3Transform endRoot, endPose[N];
+		nbSampleClip( &clip, fmodf( (float)STEPS / HZ, clip.keyframes[clip.keyframeCount - 1].time ), endRotations, &endRoot, N );
+		Pose( endRotations, endRoot, endPose );
+		for ( int k = 0; k < 2; ++k )
+		{
+			int hand = k == 0 ? nb_humanoidHandLeft : nb_humanoidHandRight;
+			handBack = fmaxf( handBack, b3Length( b3Sub( test.hand[k][STEPS - 1], endPose[hand].p ) ) );
+			for ( int step = 1; step + 1 < STEPS; ++step )
+			{
+				b3Vec3 a = b3Sub( b3Add( test.hand[k][step + 1], test.hand[k][step - 1] ), b3MulSV( 2.0f, test.hand[k][step] ) );
+				b3Vec3 b =
+					b3Sub( b3Add( plain.hand[k][step + 1], plain.hand[k][step - 1] ), b3MulSV( 2.0f, plain.hand[k][step] ) );
+				handJolt = fmaxf( handJolt, b3Length( a ) );
+				handJoltReference = fmaxf( handJoltReference, b3Length( b ) );
+			}
+		}
+	}
 	// How much lower the pelvis gets than that of the library and than the clip stands itself
 	float startDip = fminf( Lowest( reference.pelvis, go, mid ), root.p.y ) - Lowest( test.pelvis, go, mid );
 	float walkDip = Lowest( reference.pelvis, mid, stop ) - Lowest( test.pelvis, mid, stop );
@@ -365,14 +430,16 @@ int main( int argc, char** argv )
 			"\"shinJoltRef\": %.1f, "
 			"\"slide\": %.1f, \"slideRef\": %.1f, \"rest\": %.1f, \"turn\": %.1f, \"restTime\": %.2f, \"restTimeRef\": %.2f, "
 			"\"rootDrop\": %.1f, \"skewOwn\": %.1f, \"skewRef\": %.1f, \"under\": %.1f, \"underRef\": %.1f, \"underAt\": %.2f, "
-			"\"pelvisAt\": %.2f, \"shinAt\": %.2f}\n",
+			"\"pelvisAt\": %.2f, \"shinAt\": %.2f, \"handOff\": %.1f, \"headOff\": %.1f, \"handBack\": %.1f, \"handJolt\": %.1f, "
+			"\"handJoltRef\": %.1f}\n",
 			argc > 3 ? argv[3] : "", argv[1], argv[2], 1000.0f * knee, 1000.0f * startDip, 1000.0f * walkDip, 1000.0f * skew,
 			stride, strideReference, 1000.0f * pelvisJolt, 1000.0f * pelvisJoltReference,
 			1000.0f * fmaxf( shinJolt[0], shinJolt[1] ), 1000.0f * shinJoltReference, 1000.0f * Slide( &test, 0, STEPS ),
 			1000.0f * Slide( &reference, 0, STEPS ), 1000.0f * rest, turn, (float)( last - stop ) / HZ,
 			(float)( lastReference - stop ) / HZ, 1000.0f * ( stand + 0.018f - root.p.y ), 1000.0f * skewTest,
 			1000.0f * skewReference, 1000.0f * under, 1000.0f * underReference, (float)( underAt - go ) / HZ,
-			(float)( at[0] - go ) / HZ, (float)( ( shinJolt[0] > shinJolt[1] ? at[2] : at[3] ) - go ) / HZ );
+			(float)( at[0] - go ) / HZ, (float)( ( shinJolt[0] > shinJolt[1] ? at[2] : at[3] ) - go ) / HZ, 1000.0f * handOff,
+			1000.0f * headOff, 1000.0f * handBack, 1000.0f * handJolt, 1000.0f * handJoltReference );
 	if ( getenv( "SLIDES" ) != NULL )
 	{
 		printf( "slide standing %.1f %.1f  first second %.1f %.1f  walking %.1f %.1f  stopping %.1f %.1f mm (test, reference)\n",

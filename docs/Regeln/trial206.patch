@@ -1,0 +1,76 @@
+diff --git a/src/figure.c b/src/figure.c
+index 3c3a82c..3072fb7 100644
+--- a/src/figure.c
++++ b/src/figure.c
+@@ -8912,10 +8912,30 @@ static void nbWalkFromStance( nbFigure* f, const nbClip* clip, float timeStep )
+ 	float sum = f->stanceShareRate + omega * off;
+ 	f->stanceShare = b3ClampFloat( target + decay * ( off + timeStep * sum ), 0.0f, 1.0f );
+ 	f->stanceShareRate = decay * ( f->stanceShareRate - omega * timeStep * sum );
++#ifdef NB_X_POSE
++	float poseShare = f->playing ? 0.0f : f->stanceShare;
++#ifdef NB_X_POSE_TIME
++	{
++		float poseTarget = f->playing ? 0.0f : target;
++		float poseOmega = 2.0f / NB_X_POSE_TIME;
++		float poseDecay = nbDecay( poseOmega * timeStep );
++		float poseOff = f->poseShare - poseTarget;
++		float poseSum = f->poseShareRate + poseOmega * poseOff;
++		f->poseShare = b3ClampFloat( poseTarget + poseDecay * ( poseOff + timeStep * poseSum ), 0.0f, 1.0f );
++		f->poseShareRate = poseDecay * ( f->poseShareRate - poseOmega * timeStep * poseSum );
++		poseShare = f->poseShare;
++	}
++#endif
++	if ( f->stanceShare <= 0.0f && f->footStance[0] <= 0.0f && f->footStance[1] <= 0.0f && poseShare <= 0.0f )
++	{
++		return;
++	}
++#else
+ 	if ( f->stanceShare <= 0.0f && f->footStance[0] <= 0.0f && f->footStance[1] <= 0.0f )
+ 	{
+ 		return;
+ 	}
++#endif
+ 
+ 	b3Quat stance[nb_humanoidBoneCount];
+ 	b3Transform stanceRoot;
+@@ -8948,6 +8968,15 @@ static void nbWalkFromStance( nbFigure* f, const nbClip* clip, float timeStep )
+ 		b3Quat turned = b3MulQuat( b3InvMulQuat( belly->rest.q, keep ), f->pose[nb_humanoidBelly] );
+ 		f->pose[nb_humanoidBelly] = b3NormalizeQuat( turned );
+ 	}
++#ifdef NB_X_POSE
++	for ( int i = 1; i < nb_humanoidThighLeft; ++i )
++	{
++		if ( poseShare > 0.0f && memcmp( f->pose + i, stance + i, sizeof( b3Quat ) ) != 0 )
++		{
++			f->pose[i] = b3NLerp( f->pose[i], stance[i], poseShare );
++		}
++	}
++#endif
+ }
+ 
+ // The pose of a standing figure from its clip, the flinch of its trunk and what it blends from
+diff --git a/src/figure.h b/src/figure.h
+index 959a447..c1ee2c1 100644
+--- a/src/figure.h
++++ b/src/figure.h
+@@ -691,6 +691,7 @@ typedef struct nbFigure
+ 	float footStance[2];
+ 	b3Quat stanceFeet[2][2];
+ 	bool stanceOn;
++	float poseShare, poseShareRate;
+ 	bool stanceOwn;
+ 	float stanceDownRate;
+ 
+diff --git a/src/figure_steer.c b/src/figure_steer.c
+index 399cc3b..c2746ee 100644
+--- a/src/figure_steer.c
++++ b/src/figure_steer.c
+@@ -463,6 +463,8 @@ void nbResetSteering( nbFigure* f )
+ 	f->evenTime = 0.0f;
+ 	f->stanceShare = 0.0f;
+ 	f->stanceShareRate = 0.0f;
++	f->poseShare = 0.0f;
++	f->poseShareRate = 0.0f;
+ 	f->footStance[0] = 0.0f;
+ 	f->footStance[1] = 0.0f;
+ 	f->stanceOn = false;

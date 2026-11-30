@@ -1,0 +1,46 @@
+Regel für Runde 206, vor jedem Lauf mit den Ständen der unabhängigen Prüfung festgeschrieben. Gemessen wird gegen
+active-ragdoll-205.
+
+Worum es geht. Der Nutzer fragt, ob die Stand-Animation beim Gehen weiterspielt, und will, dass sie es nicht tut: Sie
+soll überblenden. Außerdem soll sie sich ein Viertel weniger bewegen; die Tabelle der Demo, demo/fight_idle.h, ist dafür
+mit 3 statt 4 geschrieben, vor allen Läufen dieser Runde.
+
+Wie groß das Thema ist, Frage 1. Seit Runde 202 kommen beim Gehen aus einem eigenen Stand-Clip nur Becken und Beine aus
+dem Stand der Bibliothek, der Oberkörper bleibt in der Haltung des Clips und spielt ihn weiter. Gemessen mit stance202.c
+und UPPER=1 (Rumpf, Kopf und Arme des Kampfstands der Demo samt seiner Bewegung auf den Ständen von dev, Gruppe dev206,
+40 Läufe), gegen eine Figur im selben Stand mit dem Oberkörper der Bibliothek, die denselben Fuß zuerst hebt: Im Gehen
+sind die Hände im Mittel 183 und höchstens 208 mm, der Kopf 145 mm von dort, wo der Gang der Bibliothek sie hat. Richtig
+wären nach dem Wunsch des Nutzers 0. Gegen die Figur mit dem Stand-Clip der Bibliothek selbst lässt sich das nicht
+messen: Sie hebt aus dem versetzten Stand oft den anderen Fuß zuerst, ihre Arme schwingen dann im Gegentakt, und die
+Hände liegen bis 49 cm auseinander, ohne dass der Oberkörper anders wäre.
+
+Der Eingriff. Spielt der Stand-Clip der Figur (nicht ein Clip, den das Spiel abspielt, nbFigure::playing: der behält
+seinen Oberkörper im Gehen wie bisher), blendet nbWalkFromStance im Gehen auch Rumpf, Kopf und Arme in den Stand der
+Bibliothek und beim Anhalten zurück in den Clip, mit einer eigenen kritisch gedämpften Feder. Der Rumpf dreht dabei mit
+nach vorn. Mit dem Stand-Clip der Bibliothek läuft nichts davon.
+
+Varianten, Frage 2, auf dev206: Hände im Gehen höchstens von der Bibliothek entfernt, und wie stark eine Hand ihren Weg
+von einem Update zum nächsten ändert, höchstens und im Mittel.
+ Alt: 207,7 mm; 18,7 und 8,73 mm (die Figur mit dem Oberkörper der Bibliothek: 17,6).
+ Mit dem Anteil der Beine, 0,15 s (NB_X_POSE): 0,0 mm; 20,5 und 10,09 mm. Die Arme fallen in 0,3 s aus der Deckung.
+ Mit eigener Feder, 0,3 s (NB_X_POSE_TIME=0.3f), der Prototyp: 0,1 mm; 19,0 und 8,82 mm.
+ Mit 0,45 s: 1,3 mm, anderthalb Sekunden nach dem Losgehen noch nicht ganz im Gang; 18,4 und 8,67 mm.
+
+Nimmt der Prototyp das Ziel, Frage 3. Ja: Im Gehen sind Hände und Kopf 0,1 mm von denen der Bibliothek, am Ende stehen
+die Hände 1,4 mm vom Clip wie im alten Stand, und was Beine und Becken tun, ist in allen 440 Werten dasselbe wie im
+alten Stand. Alle 219 Tests bestehen ohne geänderte Prüfsumme.
+
+Die Regel, eval206.py alt neu Gruppe, auf der Gruppe fresh206 (5 neue Stände mal 8 neue Gänge mit UPPER=1, keiner ist
+gelaufen):
+ Z1 Im Gehen, von anderthalb Sekunden nach dem Losgehen bis zum Anhalten, sind Hände und Kopf höchstens 2 mm von denen
+ der Figur im selben Stand mit dem Oberkörper der Bibliothek.
+ S2 Am Ende, drei Sekunden nach dem Anhalten, sind die Hände höchstens 5 mm von dort, wo der Clip sie hat.
+ S3 Eine Hand ändert ihren Weg von einem Update zum nächsten höchstens 3 mm mehr als im alten Stand und im Mittel
+ höchstens 1 mm mehr.
+ S4 Was Beine und Becken tun (knee, startDip, walkDip, skew, stride, pelvisJolt, shinJolt, rest, turn, restTime, under),
+ ist in jedem Lauf dasselbe wie im alten Stand.
+Dazu, ohne Lauf mit neuen Ständen: Mit dem Clip der Bibliothek schreibt der saubere Bau dieselben Tabellen wie der alte
+Stand, und alle Tests bestehen mit den alten Prüfsummen.
+
+Verfehlt der saubere Bau eine Bedingung, wird er nicht gebaut, außer der Nutzer entscheidet es; die Regel wird nicht
+nachträglich geändert, eine Messung, die nicht passt, nicht wiederholt.
