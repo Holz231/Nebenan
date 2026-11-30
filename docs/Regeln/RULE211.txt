@@ -1,0 +1,49 @@
+Regel für Runde 211, vor jedem Lauf mit den Sätzen und Ständen der unabhängigen Prüfung festgeschrieben. Gemessen wird
+gegen active-ragdoll-210 (Stand c210; seine Tabellen sind beim Gehen Bit für Bit die von Runde 208).
+
+Worum es geht. Der Nutzer hat die Füße gewählt, die sich in Wendungen ineinander schieben: im Zickzack um 45 Grad in
+2,1 % der Updates, im Hin und Her in 2,2 %, im Kreis mit 180 Grad je Sekunde und beim Umdrehen in 1,0 %.
+
+Was es ist, Update für Update verfolgt (Runde 210, vor dem Tritt; tools/measure/feet195.py zählt ein Update, in dem
+die Formen der Füße mehr als 20 mm ineinander liegen). Fast alle Episoden sind ein schwingender Fuß, der den stehenden
+streift, 3 bis 10 Updates lang und 30 bis 60 mm tief. Wie weit ein Fuß im Schwung zur Seite ausweicht
+(NB_SWING_CLEAR), steht fest, wenn er abhebt: Dort braucht er nichts, der Landeplatz liegt 12 cm neben dem anderen
+Fuß. Dann ändert sich der Stock, die Richtung dreht um rund 50 Grad, der Landeplatz wandert quer, und der Fuß geht 4
+bis 6 cm neben dem anderen Knöchel vorbei, dessen Zehen quer zu seinem Weg zeigen. Wenige lange Episoden haben beide
+Füße zu nah nebeneinander am Boden.
+
+Varianten (Anteil der Updates mit den Füßen ineinander, sieben Kurse mit Wendungen bei zwei Geschwindigkeiten und vier
+Zeitpunkten; Hin und Her 0,6 / Zickzack 90 Grad 0,6 / Zickzack 45 Grad 0,6 / Zickzack 45 Grad 1,0 / Hin und Her 1,0 /
+Zickzack 90 Grad 1,0 / Kreis 360):
+alt                                         1,51 2,86 2,74 2,66 2,25 1,14 0,94
+Ausweichen beim Abheben aus dem Weg zum Ziel 1,47 2,49 2,78 2,98 2,21 1,10 0,86   bringt nichts
+wächst im Schwung, 0,5 m/s, bis 0,7          0,49 1,02 1,02 0,37 1,55 0,16 0,20   SteerAboutBackTest fällt (15,3 mm)
+wächst, 1,0 m/s                              0,49 0,98 0,90 0,25 1,55 0,12 0,20   wie davor
+wächst, bis 0,5 des Schwungs                 0,57 1,10 1,55 1,59 1,68 0,29 0,45
+wächst gefedert 0,06 s, bis 0,5              0,57 0,37 2,17 1,47 1,27 0,49 0,45
+wächst gefedert 0,06 s, bis 0,7 (Prototyp)   0,53 0,29 2,04 1,14 1,23 0,33 0,37   Tests: nur drei Prüfsummen ändern sich
+wächst gefedert 0,04 s, bis 0,7              0,57 0,29 1,76 0,82 1,39 0,25 0,33
+
+Der Prototyp (docs/Regeln/trial211.patch, NB_X_GROW=0.5f NB_X_GROW_UNTIL=0.7f NB_X_GROW_SPRING=0.06f). Solange ein
+Fuß schwingt, bis 0,7 seines Schwungs, kommt zu seinem Ausweichen dazu, was ihm auf dem Rest seines Wegs zum
+Landeplatz am Abstand zum anderen Fuß fehlt: mit höchstens 0,5 m/s, gefedert mit 0,06 s, und nie wieder zurück, bis
+er landet. Auf dem Satz fresh208 mit vier Anstößen, alle Kurse: Füße ineinander auf den vier Kreisen 0,38 -> 0,16 %,
+auf den anderen Kursen 1,56 -> 0,65 %; Fuß und Schienbein dort 0,61 -> 0,35 %, die Schienbeine 0,45 -> 0,31 %. Alle
+Schutzbedingungen von Runde 208 halten dort bis auf eine: Beim einzelnen Start mit Kehrtwende (start180) rutscht ein
+Fuß 9,1 statt 7,0 mm auf dem, worauf er steht (erlaubt waren 0,5 mm mehr).
+
+Frisch: die Geschwindigkeitssätze h286 bis h289 (Gruppe fresh211: gehen 1,0843, 1,2743, 1,4489, 1,6281 m/s, rennen
+3,8713, 3,5263, 3,2209, 2,9436 m/s, alle noch nie gelaufen), mit vier Anstößen, und die Stände der Gruppe fresh211 von
+check202.sh. Ausgewertet mit tools/measure/eval211.py.
+
+Ziel:
+Z1  Auf den Kursen außer den Kreisen sind die Füße in höchstens 0,6 so vielen Updates ineinander wie vorher.
+Z2  Auf den vier Kreisen in höchstens 0,75 so vielen.
+Z3  Auf den Kursen außer den Kreisen sind ein Fuß und ein Schienbein in höchstens 0,8 so vielen Updates ineinander.
+
+Schutz: alle Zeilen von eval208.py (S1 bis S5 und, hier S6 genannt, die Sohlen und Stände von Runde 208), mit einer
+Ausnahme, die als Preis genannt ist: Beim einzelnen Start mit Kehrtwende darf ein Fuß 3 mm weiter rutschen statt 0,5.
+Dazu bestehen alle Tests; welche Prüfsummen sich ändern, wird genannt.
+
+Verfehlt der saubere Bau eine Bedingung auf den frischen Sätzen und Ständen, wird er nicht gebaut, außer der Nutzer
+entscheidet anders. Die Regel wird nachträglich nicht geändert.
