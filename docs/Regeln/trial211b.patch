@@ -1,0 +1,199 @@
+diff --git a/src/figure.c b/src/figure.c
+index 0bd8a7d..d0c3b38 100644
+--- a/src/figure.c
++++ b/src/figure.c
+@@ -4860,6 +4860,46 @@ static void nbTurnPoseBone( b3Quat* pose, int bone, b3Vec3 axis, float angle )
+ #define NB_LEG_FAR_RATE 2.0f
+ #define NB_LEG_FAR_END 0.35f
+ 
++// trial 210: how near the way from a point to where a foot lands comes to the other foot, heel to toes, on the ground,
++// and where along the way, 0 to 1
++static float nbTrialApart( const nbFigure* f, int k, b3Pos from, b3Vec3 up, float* on )
++{
++	int j = 1 - k;
++	const nbBone* otherBone = f->bones + ( j == 0 ? nb_humanoidFootLeft : nb_humanoidFootRight );
++	b3Vec3 forward =
++		b3RotateVector( f->frame.q, b3RotateVector( nbHeadingQuat( nbWrapAngle( f->footHeading[j] - f->heading ) ), b3Vec3_axisZ ) );
++	b3Vec3 toOther = b3SubPos( f->feet[j].plant, from );
++	b3Vec3 heel = b3MulAdd( toOther, otherBone->center.y - otherBone->halfExtents.y, forward );
++	b3Vec3 toes = b3MulAdd( toOther, otherBone->center.y + otherBone->halfExtents.y, forward );
++	b3Vec3 way = b3SubPos( f->feet[k].target, from );
++	heel = b3MulSub( heel, b3Dot( heel, up ), up );
++	toes = b3MulSub( toes, b3Dot( toes, up ), up );
++	way = b3MulSub( way, b3Dot( way, up ), up );
++	b3Vec3 d2 = b3Sub( toes, heel );
++	b3Vec3 r = b3Neg( heel );
++	float aa = b3Dot( way, way ), ee = b3Dot( d2, d2 ), ff = b3Dot( d2, r );
++	float sOn = 0.0f, tOn = 0.0f;
++	if ( aa > 1.0e-8f && ee > 1.0e-8f )
++	{
++		float bb = b3Dot( way, d2 ), cc = b3Dot( way, r );
++		float den = aa * ee - bb * bb;
++		sOn = den > 1.0e-8f ? b3ClampFloat( ( bb * ff - cc * ee ) / den, 0.0f, 1.0f ) : 0.0f;
++		tOn = ( bb * sOn + ff ) / ee;
++		if ( tOn < 0.0f )
++		{
++			tOn = 0.0f;
++			sOn = b3ClampFloat( -cc / aa, 0.0f, 1.0f );
++		}
++		else if ( tOn > 1.0f )
++		{
++			tOn = 1.0f;
++			sOn = b3ClampFloat( ( bb - cc ) / aa, 0.0f, 1.0f );
++		}
++	}
++	*on = sOn;
++	return b3Length( b3Sub( b3MulSV( sOn, way ), b3MulAdd( heel, tOn, d2 ) ) );
++}
++
+ // A foot that lifts beside the other one swings out round it: lifting nearer than NB_SWING_CLEAR beside the other foot,
+ // in meters for the humanoid of 1.8 m, across the legs, it swings what is missing, NB_SWING_CLEAR_MOST at most, out to
+ // its own side and comes back until it lands, eased over NB_SWING_CLEAR_EASE of the swing each. Where it lands stays.
+@@ -5957,6 +5997,16 @@ static float nbHoldLegs( nbFigure* f, float from, float to, float scale, float t
+ 		// legs.
+ 		b3CosSin legs = b3ComputeCosSin( from );
+ 		b3Vec3 offset = b3SubPos( f->feet[0].plant, f->feet[1].plant );
++#ifdef NB_X_KEEP
++		// trial 211: the feet as they would be without what the clearance grew by
++		for ( int k = 0; k < 2; ++k )
++		{
++			if ( f->footSwings[k] )
++			{
++				offset = k == 0 ? b3Sub( offset, f->swingGrown[k] ) : b3Add( offset, f->swingGrown[k] );
++			}
++		}
++#endif
+ 		float across = offset.x * legs.cosine - offset.z * legs.sine;
+ 		float along = offset.x * legs.sine + offset.z * legs.cosine;
+ 		float apart = sqrtf( across * across + along * along );
+@@ -7362,6 +7412,10 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 			if ( f->swingAsideSet[k] == false )
+ 			{
+ 				f->swingAsideSet[k] = true;
++				f->swingGrow[k] = 0.0f;
++				f->swingGrown[k] = b3Vec3_zero;
++				f->swingGrowRate[k] = 0.0f;
++				f->swingGrowWant[k] = 0.0f;
+ 				if ( along <= 0.1f )
+ 				{
+ 					b3Vec3 ownSide = b3RotateVector( f->frame.q, b3RotateVector( nbHeadingQuat( f->legTurn ), b3Vec3_axisX ) );
+@@ -7384,14 +7438,86 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 						sideThen = k == 0 ? sideThen : b3Neg( sideThen );
+ 						beside = b3MinFloat( beside, b3Dot( b3SubPos( foot->from, f->feet[1 - k].plant ), sideThen ) );
+ 					}
++#ifdef NB_X_PATH
++					{
++						float sOn;
++						float apart = nbTrialApart( f, k, foot->from, up, &sOn );
++						if ( sOn > 0.05f && sOn < 0.95f )
++						{
++							beside = b3MinFloat( beside, apart );
++						}
++					}
++#endif
++#ifdef NB_X_MOST
++					float need = share * b3ClampFloat( NB_SWING_CLEAR * scale - beside, 0.0f, NB_X_MOST * scale );
++#else
+ 					float need = share * b3ClampFloat( NB_SWING_CLEAR * scale - beside, 0.0f, NB_SWING_CLEAR_MOST * scale );
++#endif
+ 					f->swingAside[k] = b3MulSV( need, ownSide );
++#ifdef NB_X_COUNT
++					printf( "N t %.3f k %d share %.2f beside %.3f need %.3f legTurn %.2f heading %.2f want %.2f turnRate %.2f until %.3f\n",
++							f->clipTime, k, share, beside, need, f->legTurn, f->heading, f->headingWant, f->steerTurnRate, until );
++#endif
+ 				}
+ 			}
++#ifdef NB_X_COUNT
++			{
++				b3Vec3 tg = b3InvRotateVector( f->frame.q, b3SubPos( foot->target, f->frame.p ) );
++				b3Vec3 ot = b3InvRotateVector( f->frame.q, b3SubPos( f->feet[1 - k].plant, f->frame.p ) );
++				b3Vec3 pl = b3InvRotateVector( f->frame.q, b3SubPos( foot->plant, f->frame.p ) );
++				printf( "W t %.3f k %d along %.2f target %.3f %.3f plant %.3f %.3f other %.3f %.3f legTurn %.2f heading %.2f\n", f->clipTime, k, along,
++						tg.x, tg.z, pl.x, pl.z, ot.x, ot.z, f->legTurn, f->heading );
++			}
++#endif
++#ifdef NB_X_GROW
++			// what is missing as the way to where it lands changes under the swing comes in on the way, never out again
++			if ( along > 0.1f && along < NB_X_GROW_UNTIL )
++			{
++				b3Vec3 ownNow = b3RotateVector( f->frame.q, b3RotateVector( nbHeadingQuat( f->legTurn ), b3Vec3_axisX ) );
++				ownNow = k == 0 ? ownNow : b3Neg( ownNow );
++				float sOn;
++				float apart = nbTrialApart( f, k, f->swingBase[k], up, &sOn );
++				if ( sOn > 0.0f && sOn < 0.95f )
++				{
++					float wants = b3ClampFloat( NB_SWING_CLEAR * scale - apart, 0.0f, NB_SWING_CLEAR_MOST * scale );
++#ifdef NB_X_WALK
++					wants *= 1.0f - f->gaitRun;
++#endif
++#ifdef NB_X_GROW_SPRING
++					f->swingGrowWant[k] = b3MaxFloat( f->swingGrowWant[k], wants - b3Dot( f->swingAside[k], ownNow ) );
++#else
++					float more = b3MinFloat( wants - b3Dot( f->swingAside[k], ownNow ), NB_X_GROW * scale * timeStep );
++					if ( more > 0.0f )
++					{
++						f->swingAside[k] = b3MulAdd( f->swingAside[k], more, ownNow );
++					}
++#endif
++				}
++			}
++#endif
++#ifdef NB_X_GROW_SPRING
++			b3Vec3 grown = b3Vec3_zero;
++			if ( f->swingGrowWant[k] > 0.0f )
++			{
++				float omegaGrow = 2.0f / NB_X_GROW_SPRING;
++				float decayGrow = nbDecay( omegaGrow * timeStep );
++				float offGrow = f->swingGrow[k] - f->swingGrowWant[k];
++				float sumGrow = f->swingGrowRate[k] + omegaGrow * offGrow;
++				f->swingGrow[k] = f->swingGrowWant[k] + decayGrow * ( offGrow + timeStep * sumGrow );
++				f->swingGrowRate[k] = decayGrow * ( f->swingGrowRate[k] - omegaGrow * timeStep * sumGrow );
++				b3Vec3 ownGrow = b3RotateVector( f->frame.q, b3RotateVector( nbHeadingQuat( f->legTurn ), b3Vec3_axisX ) );
++				grown = b3MulSV( k == 0 ? f->swingGrow[k] : -f->swingGrow[k], ownGrow );
++			}
++#endif
+ 			float rise = b3ClampFloat( along / NB_SWING_CLEAR_EASE, 0.0f, 1.0f );
+ 			float fall = b3ClampFloat( ( 1.0f - along ) / NB_SWING_CLEAR_EASE, 0.0f, 1.0f );
+ 			float out = rise * rise * ( 3.0f - 2.0f * rise ) * fall * fall * ( 3.0f - 2.0f * fall );
++#ifdef NB_X_GROW_SPRING
++			foot->plant = b3OffsetPos( foot->plant, b3MulSV( out, b3Add( f->swingAside[k], grown ) ) );
++			f->swingGrown[k] = b3MulSV( out, grown );
++#else
+ 			foot->plant = b3OffsetPos( foot->plant, b3MulSV( out, f->swingAside[k] ) );
++#endif
+ 			foot->tilt = b3NLerp( foot->fromTilt, foot->targetTilt, smooth );
+ 			float turn = nbWrapAngle( f->landHeading[k] - f->footHeading[k] );
+ 			turn = nbSwingTurn( turn, f->swingTurnRate + k, until + timeStep, timeStep );
+diff --git a/src/figure.h b/src/figure.h
+index 7583442..ee51839 100644
+--- a/src/figure.h
++++ b/src/figure.h
+@@ -707,6 +707,8 @@ typedef struct nbFigure
+ 	float poseShareRate;
+ 	// Stopping out of a walk, the way a foot that swung before the stop still has along the way of the capsule, in
+ 	// meters, and whether it has been measured in this stop, see NB_HALT_BACK
++	float swingGrow[2], swingGrowRate[2], swingGrowWant[2];
++	b3Vec3 swingGrown[2];
+ 	float haltWay[2];
+ 	bool haltWaySet[2];
+ 	float footStance[2];
+diff --git a/src/figure_steer.c b/src/figure_steer.c
+index a0a39d3..6d1feae 100644
+--- a/src/figure_steer.c
++++ b/src/figure_steer.c
+@@ -1213,6 +1213,15 @@ bool nbMoveSteered( nbWorld* world, int index, nbFigure* f, float timeStep, b3Ve
+ 			// for the legs: its angle there, from ahead toward the left, stays between low and pi - low
+ 			b3CosSin legs = b3ComputeCosSin( f->heading );
+ 			b3Vec3 offset = b3SubPos( f->feet[0].plant, f->feet[1].plant );
++#ifdef NB_X_KEEP
++			for ( int k = 0; k < 2; ++k )
++			{
++				if ( f->footSwings[k] )
++				{
++					offset = k == 0 ? b3Sub( offset, f->swingGrown[k] ) : b3Add( offset, f->swingGrown[k] );
++				}
++			}
++#endif
+ 			float across = offset.x * legs.cosine - offset.z * legs.sine;
+ 			float along = offset.x * legs.sine + offset.z * legs.cosine;
+ 			float apart = sqrtf( across * across + along * along );

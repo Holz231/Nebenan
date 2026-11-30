@@ -1,0 +1,36 @@
+Nachtrag zur Regel RULE211.txt, vor jedem Lauf mit dem zweiten Satz frischer Sätze und Stände festgeschrieben.
+
+Was war. Der saubere Bau nach RULE211 hielt auf den frischen Sätzen h286 bis h289 und den Ständen fresh211 das Ziel:
+Füße ineinander auf den Kursen außer den Kreisen 1,39 -> 0,72 % der Updates (erlaubt 0,84), auf den vier Kreisen
+0,39 -> 0,09 %, Fuß und Schienbein 0,44 -> 0,25 %. Von 75 Bedingungen hielten 72. Verfehlt: Beim einzelnen Start mit
+Kehrtwende rutscht ein Fuß 11,2 statt 7,0 mm (erlaubt 3 mm mehr), bei der einzelnen Wendung um 90 Grad 23,0 statt
+22,3 mm (erlaubt 0,5 mm mehr), und compare170.py nennt den härtesten Fußsprung, 49,1 statt 46,6 mm. Der Nutzer hat
+entschieden: erst nachbessern.
+
+Die Ursache, danach verfolgt (Start mit Kehrtwende bei 1,0843 m/s, Update für Update). Wie weit die Richtung des
+Körpers drehen darf, hängt daran, wo die Füße gerade sind, auch der in der Luft: Sie dreht nur so weit, wie die Füße
+quer zu ihr nicht kreuzen (NB_FACE_KEEP in figure_steer.c, für die Beine NB_LEG_KEEP in nbHoldLegs). Weicht der
+schwingende Fuß weiter aus, hat die Drehung früher Platz: Der Körper dreht zwei Updates früher und schneller, der
+stehende Fuß dreht schneller auf dem Ballen und rutscht dabei 15,8 statt 6,8 mm. Mit der Drehung nach den Füßen ohne
+das, was dazugewachsen ist (Zwischenstand pg9), rutscht er wieder 6,8 mm, und beide Rutsch-Bedingungen halten; dafür
+schauen 44 von 2816 einzelnen Richtungswechseln mehr als 0,05 s später in die neue Richtung und nur 2 früher, alle im
+Rennen (beim ersten Bau 19 später und 81 früher, auch alle im Rennen). Das Ausweichen im Schwung ist für das Gehen
+verfolgt und gemessen; im Rennen ist es nicht untersucht.
+
+Die Korrektur (docs/Regeln/trial211b.patch, Schalter NB_X_GROW=0.5f NB_X_GROW_UNTIL=0.7f NB_X_GROW_SPRING=0.06f
+NB_X_KEEP NB_X_WALK, Zwischenstand pg10). Erstens: Die beiden Stellen, die die Drehung nach den Füßen halten, nehmen
+einen schwingenden Fuß ohne das, was sein Ausweichen im Schwung dazugewachsen ist. Zweitens: Das Ausweichen wächst nur
+mit dem Anteil, zu dem die Figur geht (1 - gaitRun); im Rennen bleibt alles, wie es war. Auf den jetzt bekannten
+Sätzen, alle 75 Bedingungen: fresh211 hält alle, Füße ineinander 1,39 -> 0,71 %, Kreise 0,39 -> 0,16 %, Fuß und
+Schienbein 0,44 -> 0,26 %, kein Richtungswechsel später oder früher; fresh208 hält alle, 1,56 -> 0,84 % (erlaubt
+0,94), 0,38 -> 0,12 %, 0,61 -> 0,42 %. Tests: Es ändern sich noch zwei Prüfsummen (Steuerung, Gang nach Clips).
+
+Zweiter Satz, noch nie gelaufen: die Geschwindigkeitssätze h290 bis h293 (Gruppe fresh211b: gehen 1,1907, 1,3963,
+1,5407, 1,6713 m/s, rennen 3,7481, 3,4619, 3,1387, 2,8913 m/s), mit vier Anstößen, und die Stände der Gruppe
+fresh211b von check202.sh.
+
+Die Bedingungen sind die von RULE211, unverändert: Z1, Z2, Z3 und alle Schutzzeilen mit dem dort genannten Preis beim
+Start mit Kehrtwende. Ausgewertet mit tools/measure/eval211.py. Die Sätze h286 bis h289 werden für die Entscheidung
+nicht noch einmal herangezogen.
+
+Verfehlt der Bau eine Bedingung auf dem zweiten Satz, wird er nicht gebaut, außer der Nutzer entscheidet anders.

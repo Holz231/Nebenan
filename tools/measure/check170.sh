@@ -3,8 +3,8 @@
 # lab101.c and "-DLAB_BEND") at each nudge, default 0 1 2 3 percent, into <state>_n<p>, for compare170.py. A run that is
 # there already is kept. The groups as in check167.sh, and fresh167, fresh169, fresh172, fresh174, fresh175,
 # fresh177, fresh178, fresh179, fresh182, fresh183, fresh184, fresh185, fresh186, fresh188, fresh189, fresh191,
-# fresh192, fresh193, fresh194, fresh195, fresh197, fresh199, fresh203, fresh207, fresh208 and fresh211 for the fresh
-# sets of those rounds.
+# fresh192, fresh193, fresh194, fresh195, fresh197, fresh199, fresh203, fresh207, fresh208, fresh211 and fresh211b for
+# the fresh sets of those rounds.
 . "$(dirname "$0")/common.sh"
 case $2 in
   dev1) SETS="h1 h2 h5 h6 h9 h10";;
@@ -35,6 +35,7 @@ case $2 in
   fresh207) SETS="h278 h279 h280 h281";;
   fresh208) SETS="h282 h283 h284 h285";;
   fresh211) SETS="h286 h287 h288 h289";;
+  fresh211b) SETS="h290 h291 h292 h293";;
   *) echo "check170.sh state group [nudges], group: dev1, dev2 or fresh<round>, see the case above"; exit 1;;
 esac
 for k in ${3:-0 1 2 3}; do
