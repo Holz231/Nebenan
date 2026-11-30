@@ -24,13 +24,13 @@ wächst gefedert 0,06 s, bis 0,5              0,57 0,37 2,17 1,47 1,27 0,49 0,45
 wächst gefedert 0,06 s, bis 0,7 (Prototyp)   0,53 0,29 2,04 1,14 1,23 0,33 0,37   Tests: nur drei Prüfsummen ändern sich
 wächst gefedert 0,04 s, bis 0,7              0,57 0,29 1,76 0,82 1,39 0,25 0,33
 
-Der Prototyp (docs/Regeln/trial211.patch, NB_X_GROW=0.5f NB_X_GROW_UNTIL=0.7f NB_X_GROW_SPRING=0.06f). Solange ein
-Fuß schwingt, bis 0,7 seines Schwungs, kommt zu seinem Ausweichen dazu, was ihm auf dem Rest seines Wegs zum
-Landeplatz am Abstand zum anderen Fuß fehlt: mit höchstens 0,5 m/s, gefedert mit 0,06 s, und nie wieder zurück, bis
-er landet. Auf dem Satz fresh208 mit vier Anstößen, alle Kurse: Füße ineinander auf den vier Kreisen 0,38 -> 0,16 %,
-auf den anderen Kursen 1,56 -> 0,65 %; Fuß und Schienbein dort 0,61 -> 0,35 %, die Schienbeine 0,45 -> 0,31 %. Alle
-Schutzbedingungen von Runde 208 halten dort bis auf eine: Beim einzelnen Start mit Kehrtwende (start180) rutscht ein
-Fuß 9,1 statt 7,0 mm auf dem, worauf er steht (erlaubt waren 0,5 mm mehr).
+Der Prototyp (docs/Regeln/trial211.patch, NB_X_GROW=0.5f NB_X_GROW_UNTIL=0.7f NB_X_GROW_SPRING=0.06f). Solange ein Fuß
+schwingt, bis 0,7 seines Schwungs, kommt zu seinem Ausweichen dazu, was ihm auf dem Rest seines Wegs zum Landeplatz am
+Abstand zum anderen Fuß fehlt: gefedert mit 0,06 s (die Grenze von 0,5 m/s gilt mit der Feder nicht, der Schalter
+NB_X_GROW schaltet nur ein), und nie wieder zurück, bis er landet. Auf dem Satz fresh208 mit vier Anstößen, alle Kurse:
+Füße ineinander auf den vier Kreisen 0,38 -> 0,16 %, auf den anderen Kursen 1,56 -> 0,65 %; Fuß und Schienbein dort 0,61
+-> 0,35 %, die Schienbeine 0,45 -> 0,31 %. Alle Schutzbedingungen von Runde 208 halten dort bis auf eine: Beim einzelnen
+Start mit Kehrtwende (start180) rutscht ein Fuß 9,1 statt 7,0 mm auf dem, worauf er steht (erlaubt waren 0,5 mm mehr).
 
 Frisch: die Geschwindigkeitssätze h286 bis h289 (Gruppe fresh211: gehen 1,0843, 1,2743, 1,4489, 1,6281 m/s, rennen
 3,8713, 3,5263, 3,2209, 2,9436 m/s, alle noch nie gelaufen), mit vier Anstößen, und die Stände der Gruppe fresh211 von
