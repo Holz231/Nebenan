@@ -262,6 +262,20 @@
 // 4.41 m/s on.
 #define NB_LEG_LET_GO 85.0f
 
+// Both, braking a swinging leg to its length and letting go of one, are measured for the length of the leg. How far the
+// knee stands off the line from the hip to the ankle follows from that length, see nbKneeOff, and near stretched it
+// changes 2.5 times as fast: out of a stance with a foot back, see nbWalkFromStance, that foot lifts with its leg at
+// its reach, is held at that length for three updates as it swings on, and let go 20 mm shorter in one update its knee
+// snapped 6 cm ahead; and as the leg came to its length, its knee stopped out of 58 mm an update in one. Walking
+// backward and diagonally backward out of such stances a shin jolted more than 37 mm in 92 of 203 runs, in none out of
+// the stance of the library. So beside the two limits for its length, a held leg lets go only so that the knee stands
+// off by no more in an update than in the update before and NB_KNEE_LET_GO m/s^2 more, and it comes to the length it
+// stops at only so that the knee brakes to where it stands there with NB_KNEE_BRAKE m/s^2, for a figure of scale 1: in
+// 25 of those runs, round 212. With 40 and 20 m/s^2 for letting go it was weaker, braking with 150 m/s^2 did nothing
+// more.
+#define NB_KNEE_LET_GO 85.0f
+#define NB_KNEE_BRAKE 45.0f
+
 // How far something that slows down by brake in every update may move in this update to stop within room: its moves
 // from here on, this one, one shorter by brake, and so on, add up to room. Within brake of where it stops, it gets
 // there, and without a brake at once.
@@ -3805,6 +3819,13 @@ static void nbCarryRoot( nbFigure* f, b3Transform* root, b3Vec3 up, float timeSt
 	f->carryRoot = root->p.y;
 }
 
+// How far the knee of a leg stands off the line from its hip to its ankle, with the leg as long as it is stretched and
+// the ankle that far from the hip, its two bones taken as equally long
+static float nbKneeOff( float length, float distance )
+{
+	return 0.5f * sqrtf( b3MaxFloat( length * length - distance * distance, 0.0f ) );
+}
+
 // The legs of the humanoid reach for its feet. Standing, a foot that the clip holds down takes the height and the slope of
 // the ground under its sole, turned about the middle of the sole, and a foot that the clip lifts keeps its pose. As far as
 // the figure steps, a foot stands where it planted, or goes on the way of its step, which starts and ends slowly and
@@ -3974,6 +3995,11 @@ static void nbPlaceFeet( nbFigure* f, const b3Transform* transforms, const nbCli
 						float stop = b3MinFloat( most, b3Length( b3Sub( there, hip ) ) );
 						float room = b3MaxFloat( stop - f->legLong[k], 0.0f );
 						limit = b3MinFloat( limit, f->legLong[k] + nbBrakeStep( room, brake ) );
+						// And its knee comes to where it stands with that length, braking, see NB_KNEE_BRAKE
+						float kneeNow = nbKneeOff( length, f->legLong[k] );
+						float kneeRoom = b3MaxFloat( kneeNow - nbKneeOff( length, stop ), 0.0f );
+						float knee = kneeNow - nbBrakeStep( kneeRoom, NB_KNEE_BRAKE * scale * timeStep * timeStep );
+						limit = b3MinFloat( limit, sqrtf( b3MaxFloat( length * length - 4.0f * knee * knee, 0.0f ) ) );
 					}
 					bool held = false;
 					if ( distance > limit )
@@ -3987,6 +4013,12 @@ static void nbPlaceFeet( nbFigure* f, const b3Transform* transforms, const nbCli
 						// A leg that was held in this swing lets go gently, see NB_LEG_LET_GO: it gets shorter by no more than in
 						// the last update and that more, its ankle no lower than where it lands
 						float least = f->legLong[k] + f->legRate[k] - NB_LEG_LET_GO * scale * timeStep * timeStep;
+						// And its knee stands off by no more than in the last update and that more, see NB_KNEE_LET_GO
+						float kneeNow = nbKneeOff( length, f->legLong[k] );
+						float kneeWas = nbKneeOff( length, f->legLong[k] - f->legRate[k] );
+						float knee =
+							kneeNow + b3MaxFloat( kneeNow - kneeWas, 0.0f ) + NB_KNEE_LET_GO * scale * timeStep * timeStep;
+						least = b3MaxFloat( least, sqrtf( b3MaxFloat( length * length - 4.0f * knee * knee, 0.0f ) ) );
 						least = b3MinFloat( least, most );
 						if ( offset.y < 0.0f )
 						{

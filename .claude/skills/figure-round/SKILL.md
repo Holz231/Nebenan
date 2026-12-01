@@ -1041,6 +1041,11 @@ Zehen und Fersen 37 mm, Hände 15 mm, Becken 10 mm, Becken tief ab 15 cm unter d
 - **Ein Preis, den die Regel vorab nennt, kann sich als unnötig erweisen.** Runde 211: 3 mm mehr Rutschen beim Start mit
   Kehrtwende standen in der Regel, weil der Prototyp sie hatte. Die Ursache zu suchen kostete eine Stunde und nahm den
   Preis weg. Erst suchen, dann einen Preis nennen.
+- **Ein Maß für eine Länge ist keins für den Winkel, der daraus folgt.** Runde 212: Loslassen und Bremsen eines Beins
+  waren für seine Länge bemessen; fast gestreckt bewegt sich das Knie 2,5-mal so weit, und ein Schienbein ruckte bis 69
+  mm. Wo eine Grenze auf eine Länge wirkt, nachsehen, was sie nahe der Streckung am Gelenk bedeutet.
+- **Ein Ruck hat oft einen Zwilling.** Runde 212: Zum Loslassen gehörte das Ankommen auf der Länge; nur das eine zu
+  beheben nahm 40 % der Rucke, beide 73 %.
 - **Größe der Figur.** Winkelbeschleunigungen wachsen bei kleineren Figuren mit 1 durch `nbFigureScale`, Längen
   und Geschwindigkeiten mit ihr.
 

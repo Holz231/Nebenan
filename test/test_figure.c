@@ -7027,6 +7027,83 @@ static int SteerStanceBackTest( void )
 	return 0;
 }
 
+// How far a shin of a steered figure changes its way at most in an update, over the next updates, in meters: the length
+// of the second difference of the place of its middle
+static float StepShinJolt( FigureScene* scene, nbFigureId figure, b3Vec3 velocity, int steps )
+{
+	b3Vec3 was[2], before[2];
+	float most = 0.0f;
+	for ( int step = 0; step < steps; ++step )
+	{
+		nbSteer steer = { velocity, 0.0f, false };
+		nbFigure_Steer( figure, &steer );
+		StepFigures( scene, 1 );
+		for ( int k = 0; k < 2; ++k )
+		{
+			b3Vec3 now = BonePosition( figure, k == 0 ? nb_humanoidShinLeft : nb_humanoidShinRight );
+			if ( step >= 2 )
+			{
+				most = b3MaxFloat( most, b3Length( b3Add( b3Sub( now, was[k] ), b3Sub( before[k], was[k] ) ) ) );
+			}
+			before[k] = was[k];
+			was[k] = now;
+		}
+	}
+	return most;
+}
+
+// The two figures of SteerStanceTest, one after the other, start backward and diagonally backward, 125 to 180 degrees
+// from ahead to either side, at 0.8, 1.0 and 1.2 m/s, and walk for a second. The foot that stands back lifts with its
+// leg at its reach, is held at that length as it swings on, and is let go. Letting go and braking a swinging leg to its
+// length were measured for the length of the leg, and near stretched its knee moves 2.5 times as far: a shin jolted
+// more than 37 mm in 14 of the 18 starts, up to 71.6 mm, out of the stance of the library 29.0 mm. Since round 212 the
+// knee lets go and brakes as gently, see NB_KNEE_LET_GO in figure.c: in 1, 39.2 mm at most, no more than 3 and 45 mm.
+static int SteerStanceShinTest( void )
+{
+	const float angles[6] = { 150.0f, -150.0f, 180.0f, 125.0f, -125.0f, 165.0f };
+	const float speeds[3] = { 0.8f, 1.0f, 1.2f };
+	float most[2] = { 0.0f, 0.0f };
+	int over = 0;
+	for ( int a = 0; a < 6; ++a )
+	{
+		for ( int v = 0; v < 3; ++v )
+		{
+			FigureScene scene;
+			CreateFigureScene( &scene, 1 );
+			b3Quat rotations[nb_humanoidBoneCount];
+			b3Transform root;
+			MakeStancePose( &scene, rotations, &root );
+			nbKeyframe keys[2] = { { 0.0f, rotations, root }, { 2.0f, rotations, root } };
+			nbClipDef clip = { keys, 2, nb_humanoidBoneCount, true, true };
+			float jolts[2];
+			for ( int n = 0; n < 2; ++n )
+			{
+				nbFigureDef def = nbDefaultFigureDef();
+				def.rig = &scene.rig;
+				def.standHeight = scene.standHeight;
+				def.position = b3ToPos( ( b3Vec3 ){ 10.0f * (float)n, 0.0f, 0.0f } );
+				def.steered = true;
+				def.clips[nb_clipIdle] = n == 0 ? &clip : NULL;
+				nbFigureId figure = nbCreateFigure( scene.world, &def );
+				StepFigures( &scene, 30 );
+				b3CosSin way = b3ComputeCosSin( angles[a] * B3_PI / 180.0f );
+				jolts[n] = StepShinJolt( &scene, figure, ( b3Vec3 ){ speeds[v] * way.sine, 0.0f, speeds[v] * way.cosine }, 60 );
+				ENSURE( nbFigure_GetState( figure ) == nb_figureAnimated );
+				nbDestroyFigure( figure );
+			}
+			most[0] = b3MaxFloat( most[0], jolts[0] );
+			most[1] = b3MaxFloat( most[1], jolts[1] );
+			over += jolts[0] > 0.037f ? 1 : 0;
+			DestroyFigureScene( &scene );
+		}
+	}
+	printf( "  backward and diagonally backward out of the stance of a fighter a shin jolts more than 37 mm in %d of 18 starts, "
+			"%.1f mm at most; out of the stance of the library %.1f mm\n",
+			over, 1000.0f * most[0], 1000.0f * most[1] );
+	ENSURE( over <= 3 && most[0] <= 0.045f );
+	return 0;
+}
+
 // How far a hand of one figure is from that of another at most, each in the frame of its figure
 static float HandsApart( nbFigureId a, nbFigureId b )
 {
@@ -10365,6 +10442,7 @@ int FigureTest( void )
 	RUN_TEST( SteerCircleLegsTest );
 	RUN_TEST( SteerStanceTest );
 	RUN_TEST( SteerStanceBackTest );
+	RUN_TEST( SteerStanceShinTest );
 	RUN_TEST( SteerStanceUpperTest );
 	RUN_TEST( SteerStanceHaltTest );
 	RUN_TEST( SteerSoleGroundTest );

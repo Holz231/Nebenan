@@ -302,6 +302,12 @@ was schon verworfen wurde.
   hat; `nbFeetOffset` in `figure.h` zieht es ab, wo `nbHoldLegs` und `NB_FACE_KEEP` in `figure_steer.c` die Drehung nach
   den Füßen halten. Wer `feet[k].plant` eines schwingenden Fußes liest, bekommt den Ort mit dem Ausweichen. Messen mit
   `check195.sh` und `eval211.py`.
+- **Länge und Knie eines schwingenden Beins.** In `nbPlaceFeet` wird ein schwingendes Bein an `legLong[k]` gehalten,
+  gebremst auf die Länge, bei der es anhält (`NB_LEG_BRAKE`, `nbBrakeStep`), und sanft losgelassen (`NB_LEG_LET_GO`,
+  `legRate[k]`, `legKept[k]`). Seit Runde 212 gelten dieselben Grenzen auch für den Abstand des Knies von der Linie
+  Hüfte–Knöchel (`nbKneeOff`, `NB_KNEE_BRAKE`, `NB_KNEE_LET_GO`), weil sich das Knie nahe der Streckung viel weiter
+  bewegt als die Länge. Messen mit `check202.sh` (`shinJolt`, `shinAt`) und `eval212.py`; `TRACE=von:bis` in
+  `stance202.c` schreibt Becken, Knie und Knöchel Update für Update.
 
 ## Messen an einer Stelle
 
