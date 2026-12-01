@@ -295,6 +295,13 @@ was schon verworfen wurde.
   Geschwindigkeit für das Update null (in `nbUpdateFigures` um `nbUpdateAnimated`), `nbSteerFeet` beginnt keinen Gang,
   und `nbPlaceFeet` lässt die Bodenanpassung der Füße mit der Einblendung herein. Alles, was `nbGaitPose` über die Pose
   legt, hängt an `gaitBlend`. Messen mit `tools/measure/play210.c` in allen Richtungen, auswerten mit `eval210.py`.
+- **Das Ausweichen eines schwingenden Fußes.** `swingAside[k]` steht fest, wenn der Fuß abhebt (`NB_SWING_CLEAR`). Seit
+  Runde 211 kommt im Schwung dazu, was auf dem Rest des Wegs fehlt: `nbSwingApart` misst den Weg von `swingBase[k]` zum
+  Landeplatz gegen den anderen Fuß, `swingGrowWant[k]` hält das Größte fest, die Feder `NB_SWING_GROW_TIME` führt
+  `swingGrow[k]` hin, gewichtet mit `1 - gaitRun`. `swingGrown[k]` ist, was das den Fuß im letzten Update verschoben
+  hat; `nbFeetOffset` in `figure.h` zieht es ab, wo `nbHoldLegs` und `NB_FACE_KEEP` in `figure_steer.c` die Drehung nach
+  den Füßen halten. Wer `feet[k].plant` eines schwingenden Fußes liest, bekommt den Ort mit dem Ausweichen. Messen mit
+  `check195.sh` und `eval211.py`.
 
 ## Messen an einer Stelle
 

@@ -6698,6 +6698,66 @@ static int SteerFeetApartTest( void )
 	return 0;
 }
 
+// In how many of the 300 updates in which a steered figure that faces where it moves is steered to the left and to the
+// right of its way by an angle in turn, every 0.6 s for 4 s, out of a walk at a speed, from a moment of its step, its
+// feet are more than 20 mm in each other. With 180 degrees it is steered back and forth.
+static int RunZigzagFeet( float speed, int part, float degrees, int* inside )
+{
+	FigureScene scene;
+	CreateFigureScene( &scene, 1 );
+	nbFigureId figure = AddSteeredFigure( &scene, b3Vec3_zero, 0.0f );
+	StepFigures( &scene, 60 );
+	nbSteer steer = { { 0.0f, 0.0f, speed }, 0.0f, true };
+	nbFigure_Steer( figure, &steer );
+	StepFigures( &scene, 200 + 5 * part );
+	b3CosSin turn = b3ComputeCosSin( degrees * B3_PI / 180.0f );
+	*inside = 0;
+	for ( int i = 0; i < 300; ++i )
+	{
+		int leg = ( i < 240 ? i : 239 ) / 36;
+		float side = leg % 2 == 0 ? 1.0f : -1.0f;
+		steer.velocity = degrees < 180.0f ? ( b3Vec3 ){ side * speed * turn.sine, 0.0f, speed * turn.cosine }
+										  : ( b3Vec3 ){ 0.0f, 0.0f, -side * speed };
+		nbFigure_Steer( figure, &steer );
+		StepFigures( &scene, 1 );
+		ENSURE( nbFigure_GetState( figure ) == nb_figureAnimated );
+		*inside += FeetOverlap( figure ) > 0.020f ? 1 : 0;
+	}
+	DestroyFigureScene( &scene );
+	return 0;
+}
+
+// A steered figure facing where it moves walks at 1.14 and 1.52 m/s and is steered 45 or 90 degrees to the left and to
+// the right in turn, or back and forth, every 0.6 s, from twelve moments five updates apart. How far a swinging foot
+// goes out round the other one was fixed as it lifted, see NB_SWING_CLEAR in figure.c; then the stick changed, where
+// the foot lands moved across, and it brushed the standing foot: the feet were more than 20 mm in each other in 154,
+// 292 and 153 of the 7200 updates of each course. Since round 211 the foot goes out by what it lacks on the rest of
+// its way while it swings, see NB_SWING_GROW_TIME: in 82, 206 and 100, no more than 120, 260 and 135.
+// tools/measure/feet195.py counts the same on its courses.
+static int SteerTurnFeetTest( void )
+{
+	const float speeds[2] = { 1.14f, 1.52f };
+	const float angles[3] = { 45.0f, 90.0f, 180.0f };
+	int sums[3] = { 0, 0, 0 };
+	for ( int a = 0; a < 3; ++a )
+	{
+		for ( int k = 0; k < 2; ++k )
+		{
+			for ( int part = 0; part < 12; ++part )
+			{
+				int inside;
+				ENSURE( RunZigzagFeet( speeds[k], part, angles[a], &inside ) == 0 );
+				sums[a] += inside;
+			}
+		}
+	}
+	printf( "  steered every 0.6 s at a walk, the feet are more than 20 mm in each other in %d of 7200 updates of a zigzag of 45 "
+			"degrees, %d of one of 90 degrees and %d back and forth\n",
+			sums[0], sums[1], sums[2] );
+	ENSURE( sums[0] <= 120 && sums[1] <= 260 && sums[2] <= 135 );
+	return 0;
+}
+
 // How far the shins of the humanoid of 1.8 m are into each other, in meters, negative where they are apart: a shin is
 // taken as a capsule of 6 cm radius from 0.06 m to 0.38 m along its bone, as tools/measure/legs167.py has it
 static float ShinsOverlap( nbFigureId figure )
@@ -10146,7 +10206,7 @@ static int ThinBoardTest( void )
 // theirs, see NB_SWING_ANKLE_SOFT. Round 113: the body has the dimensions of a person, see nbMakeHumanoidBones.
 // Round 131: a foot that only just landed stands where the other foot is free to lift, see NB_GAIT_FRESH_KEEP.
 // Round 203: walking steadily on even ground the root comes up faster after a foot lands, see NB_ROOT_SETTLE_STEADY.
-#define NB_EXPECTED_STEER_HASH 0xacb47ca4u
+#define NB_EXPECTED_STEER_HASH 0x97664248u
 
 // See RunGaitClipScenario. Since round 99 as for RunSteerScenario. Since round 100 the figure that is told to turn on
 // the spot while it still walks, not facing where it moves, keeps its legs where they face as its heading turns, and
@@ -10156,7 +10216,7 @@ static int ThinBoardTest( void )
 // the steps of people, see NB_GAIT_CADENCE_WALK, and the ankle of a swinging foot bends up as far as theirs, see
 // NB_SWING_ANKLE_SOFT. Round 113 and round 131 as for RunSteerScenario. Round 203: the clips are recorded from a gait
 // whose root comes up faster, see NB_ROOT_SETTLE_STEADY; the figure that walks after them is as it was.
-#define NB_EXPECTED_GAIT_CLIP_HASH 0xe3387acdu
+#define NB_EXPECTED_GAIT_CLIP_HASH 0x6c6fb183u
 
 static int FigureFollowDeterminismTest( void )
 {
@@ -10301,6 +10361,7 @@ int FigureTest( void )
 	RUN_TEST( SteerMeetTest );
 	RUN_TEST( SteerLegsApartTest );
 	RUN_TEST( SteerFeetApartTest );
+	RUN_TEST( SteerTurnFeetTest );
 	RUN_TEST( SteerCircleLegsTest );
 	RUN_TEST( SteerStanceTest );
 	RUN_TEST( SteerStanceBackTest );

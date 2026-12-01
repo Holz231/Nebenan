@@ -1212,7 +1212,7 @@ bool nbMoveSteered( nbWorld* world, int index, nbFigure* f, float timeStep, b3Ve
 			// Where the left foot is from the right one across and along the heading, as nbHoldLegs in figure.c has it
 			// for the legs: its angle there, from ahead toward the left, stays between low and pi - low
 			b3CosSin legs = b3ComputeCosSin( f->heading );
-			b3Vec3 offset = b3SubPos( f->feet[0].plant, f->feet[1].plant );
+			b3Vec3 offset = nbFeetOffset( f );
 			float across = offset.x * legs.cosine - offset.z * legs.sine;
 			float along = offset.x * legs.sine + offset.z * legs.cosine;
 			float apart = sqrtf( across * across + along * along );

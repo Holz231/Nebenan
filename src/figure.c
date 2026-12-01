@@ -4884,6 +4884,20 @@ static void nbTurnPoseBone( b3Quat* pose, int bone, b3Vec3 axis, float angle )
 #define NB_SWING_CLEAR_ASIDE 0.5f
 #define NB_SWING_CLEAR_AHEAD 0.5f
 
+// How far a swinging foot goes out round the other one is fixed as it lifts, and there it often needs nothing: where it
+// lands lies 12 cm beside the other foot. Then the stick changes, the heading turns by some 50 degrees, where the foot
+// lands moves across, and the foot passes 4 to 6 cm beside the ankle of the other, whose toes point across its way: in
+// a zigzag and going to and fro the feet were in each other in 1.5 to 2.9 % of the updates. So from a tenth to
+// NB_SWING_GROW_UNTIL of its swing the foot goes out by what it lacks on the rest of its way, from where it is to where
+// it lands now, see nbSwingApart, as a critically damped spring with a time of NB_SWING_GROW_TIME seconds gets there,
+// and by no less again before it lands. Taking the way at the lift alone changed nothing, the way changes after it;
+// growing at a fixed 0.5 m/s was stronger and let a foot jump 15.3 instead of 15 mm in SteerAboutBackTest, round 211.
+// It grows as far as the figure walks, by 1 - nbFigure::gaitRun: running it is as it was, there it turned into a new
+// way more than 0.05 s later in 19 to 44 of 2816 single changes. And what holds a turn by the feet takes a swinging
+// foot without it, see nbFeetOffset.
+#define NB_SWING_GROW_UNTIL 0.7f
+#define NB_SWING_GROW_TIME 0.06f
+
 // As the legs turn, the feet stay uncrossed across them: the legs turn no farther than the left foot stays NB_LEG_KEEP
 // to the left of the right one, in meters for the humanoid of 1.8 m, where the feet are now, on the ground or in the
 // air, and wait for that no longer than NB_LEG_HOLD in seconds in a row, counted while the feet leave them less room
@@ -5956,7 +5970,7 @@ static float nbHoldLegs( nbFigure* f, float from, float to, float scale, float t
 		// left, stays between low and pi - low, so it stays keep to the left. Feet nearer each other than keep hold no
 		// legs.
 		b3CosSin legs = b3ComputeCosSin( from );
-		b3Vec3 offset = b3SubPos( f->feet[0].plant, f->feet[1].plant );
+		b3Vec3 offset = nbFeetOffset( f );
 		float across = offset.x * legs.cosine - offset.z * legs.sine;
 		float along = offset.x * legs.sine + offset.z * legs.cosine;
 		float apart = sqrtf( across * across + along * along );
@@ -6016,6 +6030,48 @@ static float nbHoldLegs( nbFigure* f, float from, float to, float scale, float t
 		return to;
 	}
 	return nbWrapAngle( from + ( turn > 0.0f ? room : -room ) );
+}
+
+// How near the way of a swinging foot comes to the other foot on the ground, from a place to where it lands against the
+// line from the heel to the toes of the other, as that one stands, and where on the way it is nearest, from 0 to 1
+static float nbSwingApart( const nbFigure* f, int k, b3Pos from, b3Vec3 up, float* on )
+{
+	int j = 1 - k;
+	const nbBone* otherBone = f->bones + ( j == 0 ? nb_humanoidFootLeft : nb_humanoidFootRight );
+	b3Quat stands = nbHeadingQuat( nbWrapAngle( f->footHeading[j] - f->heading ) );
+	b3Vec3 forward = b3RotateVector( f->frame.q, b3RotateVector( stands, b3Vec3_axisZ ) );
+	b3Vec3 toOther = b3SubPos( f->feet[j].plant, from );
+	b3Vec3 heel = b3MulAdd( toOther, otherBone->center.y - otherBone->halfExtents.y, forward );
+	b3Vec3 toes = b3MulAdd( toOther, otherBone->center.y + otherBone->halfExtents.y, forward );
+	b3Vec3 way = b3SubPos( f->feet[k].target, from );
+	heel = b3MulSub( heel, b3Dot( heel, up ), up );
+	toes = b3MulSub( toes, b3Dot( toes, up ), up );
+	way = b3MulSub( way, b3Dot( way, up ), up );
+
+	// The nearest points of two segments, the way and the foot
+	b3Vec3 sole = b3Sub( toes, heel );
+	b3Vec3 back = b3Neg( heel );
+	float wayWay = b3Dot( way, way ), soleSole = b3Dot( sole, sole ), soleBack = b3Dot( sole, back );
+	float onWay = 0.0f, onSole = 0.0f;
+	if ( wayWay > 1.0e-8f && soleSole > 1.0e-8f )
+	{
+		float waySole = b3Dot( way, sole ), wayBack = b3Dot( way, back );
+		float across = wayWay * soleSole - waySole * waySole;
+		onWay = across > 1.0e-8f ? b3ClampFloat( ( waySole * soleBack - wayBack * soleSole ) / across, 0.0f, 1.0f ) : 0.0f;
+		onSole = ( waySole * onWay + soleBack ) / soleSole;
+		if ( onSole < 0.0f )
+		{
+			onSole = 0.0f;
+			onWay = b3ClampFloat( -wayBack / wayWay, 0.0f, 1.0f );
+		}
+		else if ( onSole > 1.0f )
+		{
+			onSole = 1.0f;
+			onWay = b3ClampFloat( ( waySole - wayBack ) / wayWay, 0.0f, 1.0f );
+		}
+	}
+	*on = onWay;
+	return b3Length( b3Sub( b3MulSV( onWay, way ), b3MulAdd( heel, onSole, sole ) ) );
 }
 
 static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbClipFoot* clips, b3Vec3 up, float timeStep )
@@ -7362,6 +7418,10 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
 			if ( f->swingAsideSet[k] == false )
 			{
 				f->swingAsideSet[k] = true;
+				f->swingGrow[k] = 0.0f;
+				f->swingGrowRate[k] = 0.0f;
+				f->swingGrowWant[k] = 0.0f;
+				f->swingGrown[k] = b3Vec3_zero;
 				if ( along <= 0.1f )
 				{
 					b3Vec3 ownSide = b3RotateVector( f->frame.q, b3RotateVector( nbHeadingQuat( f->legTurn ), b3Vec3_axisX ) );
@@ -7388,10 +7448,38 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
 					f->swingAside[k] = b3MulSV( need, ownSide );
 				}
 			}
+			// And what it lacks as its way changes under the swing, see NB_SWING_GROW_UNTIL: against the way from where the
+			// foot is to where it lands now, never less again before it lands
+			if ( along > 0.1f && along < NB_SWING_GROW_UNTIL )
+			{
+				b3Vec3 ownNow = b3RotateVector( f->frame.q, b3RotateVector( nbHeadingQuat( f->legTurn ), b3Vec3_axisX ) );
+				ownNow = k == 0 ? ownNow : b3Neg( ownNow );
+				float on;
+				float apart = nbSwingApart( f, k, f->swingBase[k], up, &on );
+				if ( on > 0.0f && on < 0.95f )
+				{
+					float wants = b3ClampFloat( NB_SWING_CLEAR * scale - apart, 0.0f, NB_SWING_CLEAR_MOST * scale );
+					wants *= 1.0f - f->gaitRun;
+					f->swingGrowWant[k] = b3MaxFloat( f->swingGrowWant[k], wants - b3Dot( f->swingAside[k], ownNow ) );
+				}
+			}
+			b3Vec3 grown = b3Vec3_zero;
+			if ( f->swingGrowWant[k] > 0.0f )
+			{
+				float omegaGrow = 2.0f / NB_SWING_GROW_TIME;
+				float decayGrow = nbDecay( omegaGrow * timeStep );
+				float offGrow = f->swingGrow[k] - f->swingGrowWant[k];
+				float sumGrow = f->swingGrowRate[k] + omegaGrow * offGrow;
+				f->swingGrow[k] = f->swingGrowWant[k] + decayGrow * ( offGrow + timeStep * sumGrow );
+				f->swingGrowRate[k] = decayGrow * ( f->swingGrowRate[k] - omegaGrow * timeStep * sumGrow );
+				b3Vec3 ownGrow = b3RotateVector( f->frame.q, b3RotateVector( nbHeadingQuat( f->legTurn ), b3Vec3_axisX ) );
+				grown = b3MulSV( k == 0 ? f->swingGrow[k] : -f->swingGrow[k], ownGrow );
+			}
 			float rise = b3ClampFloat( along / NB_SWING_CLEAR_EASE, 0.0f, 1.0f );
 			float fall = b3ClampFloat( ( 1.0f - along ) / NB_SWING_CLEAR_EASE, 0.0f, 1.0f );
 			float out = rise * rise * ( 3.0f - 2.0f * rise ) * fall * fall * ( 3.0f - 2.0f * fall );
-			foot->plant = b3OffsetPos( foot->plant, b3MulSV( out, f->swingAside[k] ) );
+			foot->plant = b3OffsetPos( foot->plant, b3MulSV( out, b3Add( f->swingAside[k], grown ) ) );
+			f->swingGrown[k] = b3MulSV( out, grown );
 			foot->tilt = b3NLerp( foot->fromTilt, foot->targetTilt, smooth );
 			float turn = nbWrapAngle( f->landHeading[k] - f->footHeading[k] );
 			turn = nbSwingTurn( turn, f->swingTurnRate + k, until + timeStep, timeStep );

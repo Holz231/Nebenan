@@ -1032,6 +1032,15 @@ Zehen und Fersen 37 mm, Hände 15 mm, Becken 10 mm, Becken tief ab 15 cm unter d
   Gangs hingen nicht an `gaitBlend` und kamen bei jeder Einblendung aus einer Pose, die sie schon enthält, doppelt.
 - **Eine knappe Verfehlung wird gefragt wie eine große.** Runde 210: 2,12 statt 2,0 und 4,59 statt 4,0 auf dem zweiten
   Satz; die Regel blieb, der Nutzer entschied, und beides steht offen.
+- **Was eine Größe verschiebt, verschiebt alles, was sie liest.** Runde 211: Der schwingende Fuß wich weiter aus, und
+  zwei Stellen, die die Drehung nach den Füßen halten, lasen denselben Ort und ließen den Körper früher drehen. Vor dem
+  Bau mit grep suchen, wer `feet[k].plant` eines schwingenden Fußes noch liest.
+- **Eine Änderung gilt dort, wo sie verfolgt und gemessen ist.** Runde 211: Das Streifen war im Gehen verfolgt; im
+  Rennen wirkte die Änderung mit und verspätete Wendungen. Mit dem Anteil des Gehens gewichtet blieb das Rennen Bit für
+  Bit, wie es war.
+- **Ein Preis, den die Regel vorab nennt, kann sich als unnötig erweisen.** Runde 211: 3 mm mehr Rutschen beim Start mit
+  Kehrtwende standen in der Regel, weil der Prototyp sie hatte. Die Ursache zu suchen kostete eine Stunde und nahm den
+  Preis weg. Erst suchen, dann einen Preis nennen.
 - **Größe der Figur.** Winkelbeschleunigungen wachsen bei kleineren Figuren mit 1 durch `nbFigureScale`, Längen
   und Geschwindigkeiten mit ihr.
 

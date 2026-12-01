@@ -669,6 +669,14 @@ typedef struct nbFigure
 	// How far each foot swings out round the other one in this swing, fixed as it lifts, see NB_SWING_CLEAR in figure.c
 	b3Vec3 swingAside[2];
 	bool swingAsideSet[2];
+
+	// What the clearance of a swinging foot grows by on its way, see NB_SWING_GROW_TIME: how far it is out by now, how
+	// fast it gets there, and how far it is to get, in meters toward its own side, and by how much that moved the foot
+	// in its last update, in the world
+	float swingGrow[2];
+	float swingGrowRate[2];
+	float swingGrowWant[2];
+	b3Vec3 swingGrown[2];
 	// Stopping out of a walk, see nbFigureSteering::stopBraking: how long it had walked when it last wanted to move,
 	// whether the capsule stops that way and whether the gait does, how hard the capsule brakes for the foot ahead, in
 	// meters per second squared and zero while it does not, and the swings that lifted while it stopped
@@ -828,6 +836,23 @@ void nbFindMeetings( nbWorld* world, float timeStep, b3Vec3 up );
 
 // A steered figure stands again or is placed: still, on the ground, its feet where they stand
 void nbResetSteering( nbFigure* f );
+
+// From the right foot to the left one, each where it is, a swinging one without what its clearance grew by on its way,
+// see NB_SWING_GROW_TIME in figure.c. What holds a turn by the feet, see NB_LEG_KEEP and NB_FACE_KEEP, takes them so:
+// with the foot where it is, the turn found room sooner, the body turned two updates earlier and faster, and a standing
+// foot slid 15.8 instead of 6.8 mm as it turned on its ball in a start turned about, round 211.
+static inline b3Vec3 nbFeetOffset( const nbFigure* f )
+{
+	b3Vec3 offset = b3SubPos( f->feet[0].plant, f->feet[1].plant );
+	for ( int k = 0; k < 2; ++k )
+	{
+		if ( f->footSwings[k] )
+		{
+			offset = k == 0 ? b3Sub( offset, f->swingGrown[k] ) : b3Add( offset, f->swingGrown[k] );
+		}
+	}
+	return offset;
+}
 
 // An angle from minus pi to pi
 float nbWrapAngle( float angle );
