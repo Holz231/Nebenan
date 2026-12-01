@@ -24,7 +24,7 @@ und besser):
 alt                                             92   38,8 mm    -     -
 Loslassen am Knie bemessen, 85 m/s^2            56   34,0 mm    0    76   keine Prüfsumme der Tests ändert sich
 dasselbe mit 40 und 20 m/s^2                 68, 64  34,6, 34,2 14   80   schwächer und einzelne Läufe schlechter
-dazu Bremsen am Knie zum Ziel, 45 m/s^2         25   32,0 mm    5   122   Prototyp; keine Prüfsumme der Tests ändert sich
+dazu Bremsen am Knie zum Ziel, 45 m/s^2         25   32,0 mm    5   122   Prototyp; keine Prüfsumme ändert sich
 dazu Bremsen am Knie, 25, 70, 100 m/s^2         25   32,1-32,3  3-5 109-124
 dazu Bremsen am Knie, 150 m/s^2                 56   33,9 mm    0    87   wirkt nicht mehr
 
