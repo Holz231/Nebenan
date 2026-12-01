@@ -1046,6 +1046,13 @@ Zehen und Fersen 37 mm, Hände 15 mm, Becken 10 mm, Becken tief ab 15 cm unter d
   mm. Wo eine Grenze auf eine Länge wirkt, nachsehen, was sie nahe der Streckung am Gelenk bedeutet.
 - **Ein Ruck hat oft einen Zwilling.** Runde 212: Zum Loslassen gehörte das Ankommen auf der Länge; nur das eine zu
   beheben nahm 40 % der Rucke, beide 73 %.
+- **Wo eine Toleranz die Messung begrenzt, steht die Verteilung an ihr an.** Runde 213: Die Füße standen am Ende
+  entweder an ihrem Platz oder bis 45 mm daneben, weil 45 mm die Spanne war, ab der ein Fuß nachtritt. Acht Varianten,
+  die das Landen genauer machen wollten, schoben Läufe nur über und unter diese Grenze. Vor dem Umbau nachsehen, ob eine
+  Schwelle das Ergebnis formt.
+- **Einen Preis, den eine frühere Runde nicht wollte, bewusst neu fragen.** Runde 213: Nachtippeln war seit Runde 186
+  ausgeschlossen. Für den eigenen Stand hat der Nutzer es zugelassen; die Mechanik gab es schon, und die Figur der
+  Bibliothek blieb Bit für Bit, wie sie war.
 - **Größe der Figur.** Winkelbeschleunigungen wachsen bei kleineren Figuren mit 1 durch `nbFigureScale`, Längen
   und Geschwindigkeiten mit ihr.
 

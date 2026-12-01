@@ -5712,6 +5712,18 @@ static b3Vec3 nbPlanAhead( const nbFigure* f, nbCapsulePlan* plan, float time, f
 // the gait ended with a heel 0.04 rad up, and walking on a shin jumped 61 mm.
 #define NB_HALT_NEAR 0.045f
 
+// How near its place a foot that stops stays, see NB_HALT_NEAR. With an idle clip of its own, see nbWalkFromStance, as
+// near as the gait lets a foot stand, NB_GAIT_SLACK, and farther away it steps to its place once more. The last step of
+// a stop into such a stance lands short: its place in the frame moves while the stance goes from that of the gait to
+// that of the clip, up to 7.6 cm for the foot ahead, while late in its swing the foot keeps where it aimed, and the
+// capsule rolls on for the foot that stands, see NB_HALT_LOW. A foot stood up to 44.5 mm from its place in the end, in
+// 42 of 462 stops more than 10 mm, a knee up to 40.5 mm from where the clip has it. Planning the stop anew traded every
+// gain for other stops as bad; with this, 0.8 mm at most, round 213. Those 42 stand up to 0.64 s later.
+static float nbHaltNear( const nbFigure* f )
+{
+	return f->stanceOwn ? NB_GAIT_SLACK : NB_HALT_NEAR;
+}
+
 // Facing where it moves, a figure that turns about at a walk, see NB_WALK_ABOUT in figure_steer.c, rolls out and then
 // creeps the new way while it still faces the old one: its capsule goes against the way it faces. Until round 189 its
 // legs went on walking forward there. The foot ahead of the hip, which the hip leaves, counted as the leading one: it
@@ -6955,7 +6967,7 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
 			{
 				b3Vec3 gap = b3SubPos( nbClipAnkle( f, clips + k, foot ), foot->plant );
 				gap = b3MulSub( gap, b3Dot( gap, up ), up );
-				rests = b3Length( gap ) < NB_HALT_NEAR * scale &&
+				rests = b3Length( gap ) < nbHaltNear( f ) * scale &&
 						fabsf( nbWrapAngle( f->footHeading[k] - legHeading ) ) < NB_GAIT_TURN &&
 						( f->stanceOn == false || fabsf( f->footStance[k] - f->stanceShare ) < NB_FOOT_TURNED );
 			}
@@ -7692,7 +7704,7 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
 
 		b3Vec3 gap = b3SubPos( nbClipAnkle( f, clips + k, foot ), foot->plant );
 		gap = b3MulSub( gap, b3Dot( gap, up ), up );
-		float nearBy = ( f->halts ? NB_HALT_NEAR : NB_GAIT_SLACK ) * scale;
+		float nearBy = ( f->halts ? nbHaltNear( f ) : NB_GAIT_SLACK ) * scale;
 		// and turned as the clip has it, see nbFigure::footStance
 		settled = settled && f->footSwings[k] == false && b3Length( gap ) < nearBy &&
 				  fabsf( nbWrapAngle( f->footHeading[k] - legHeading ) ) < NB_GAIT_TURN &&

@@ -308,6 +308,11 @@ was schon verworfen wurde.
   Hüfte–Knöchel (`nbKneeOff`, `NB_KNEE_BRAKE`, `NB_KNEE_LET_GO`), weil sich das Knie nahe der Streckung viel weiter
   bewegt als die Länge. Messen mit `check202.sh` (`shinJolt`, `shinAt`) und `eval212.py`; `TRACE=von:bis` in
   `stance202.c` schreibt Becken, Knie und Knöchel Update für Update.
+- **Anhalten in einen eigenen Stand.** Beim Anhalten (`f->halts`) zielt der letzte Schritt über `haltWay` und die Füße
+  des Clips (`clips[k]`, mit `stanceShare` im Übergang vom Stand des Gangs zum eigenen); die Kapsel bremst in `haltRate`
+  für den Fuß, der am weitesten vorn ist, auch den, der steht. Ein Fuß, der danach nahe genug steht, bleibt
+  (`nbHaltNear`: mit eigenem Stand `NB_GAIT_SLACK`, sonst `NB_HALT_NEAR`), sonst tritt er nach. Messen mit `check202.sh`
+  (`rest`, `knee`, `restTime`) und `eval213.py`; `TRACE` in `stance202.c` zeigt Füße und Becken je Update.
 
 ## Messen an einer Stelle
 

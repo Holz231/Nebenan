@@ -7027,6 +7027,77 @@ static int SteerStanceBackTest( void )
 	return 0;
 }
 
+// How far the feet of a figure stand from where they stood in the frame before, at most, in meters
+static float FeetMoved( nbFigureId figure, const b3Vec3* before )
+{
+	float most = 0.0f;
+	b3WorldTransform frame = nbFigure_GetFrame( figure );
+	for ( int k = 0; k < 2; ++k )
+	{
+		b3Pos foot = b3ToPos( BonePosition( figure, k == 0 ? nb_humanoidFootLeft : nb_humanoidFootRight ) );
+		b3Vec3 at = b3InvRotateVector( frame.q, b3SubPos( foot, frame.p ) );
+		most = b3MaxFloat( most, b3Length( b3Sub( at, before[k] ) ) );
+	}
+	return most;
+}
+
+// The figure of SteerStanceTest in its stance, steered six ways for four seconds and let go, stands three seconds. Its
+// last step lands short, and until round 213 a foot that stood nearer its place than NB_HALT_NEAR, 45 mm, stayed where
+// it was: in all six a foot stood more than 10 mm from where it stood before, up to 29.0 mm. Since then, with an idle
+// clip of its own, it steps to its place once more from 10 mm on, see nbHaltNear in figure.c: 0.0 mm.
+static int SteerStanceRestTest( void )
+{
+	// Speed, degrees from ahead toward the left, and whether it faces where it walks
+	const float walks[6][3] = {
+		{ 1.0f, -90.0f, 1.0f }, { 0.8f, 150.0f, 1.0f }, { 0.8f, 120.0f, 1.0f },
+		{ 1.0f, 180.0f, 1.0f }, { 1.4f, 60.0f, 1.0f },	{ 1.2f, -150.0f, 0.0f },
+	};
+	float most = 0.0f;
+	int off = 0;
+	for ( int w = 0; w < 6; ++w )
+	{
+		FigureScene scene;
+		CreateFigureScene( &scene, 1 );
+		b3Quat rotations[nb_humanoidBoneCount];
+		b3Transform root;
+		MakeStancePose( &scene, rotations, &root );
+		nbKeyframe keys[2] = { { 0.0f, rotations, root }, { 2.0f, rotations, root } };
+		nbClipDef clip = { keys, 2, nb_humanoidBoneCount, true, true };
+		nbFigureDef def = nbDefaultFigureDef();
+		def.rig = &scene.rig;
+		def.standHeight = scene.standHeight;
+		def.steered = true;
+		def.clips[nb_clipIdle] = &clip;
+		nbFigureId figure = nbCreateFigure( scene.world, &def );
+		StepFigures( &scene, 30 );
+		b3Vec3 before[2];
+		b3WorldTransform frame = nbFigure_GetFrame( figure );
+		for ( int k = 0; k < 2; ++k )
+		{
+			b3Pos foot = b3ToPos( BonePosition( figure, k == 0 ? nb_humanoidFootLeft : nb_humanoidFootRight ) );
+			before[k] = b3InvRotateVector( frame.q, b3SubPos( foot, frame.p ) );
+		}
+		b3CosSin way = b3ComputeCosSin( walks[w][1] * B3_PI / 180.0f );
+		b3Vec3 velocity = { walks[w][0] * way.sine, 0.0f, walks[w][0] * way.cosine };
+		for ( int step = 0; step < 420; ++step )
+		{
+			nbSteer steer = { step < 240 ? velocity : b3Vec3_zero, 0.0f, walks[w][2] > 0.0f };
+			nbFigure_Steer( figure, &steer );
+			StepFigures( &scene, 1 );
+		}
+		ENSURE( nbFigure_GetState( figure ) == nb_figureAnimated );
+		float moved = FeetMoved( figure, before );
+		most = b3MaxFloat( most, moved );
+		off += moved > 0.01f ? 1 : 0;
+		DestroyFigureScene( &scene );
+	}
+	printf( "  stopping into the stance of a fighter from six ways, a foot stands %.1f mm from its place at most, more than 10 "
+			"mm in %d\n",
+			1000.0f * most, off );
+	ENSURE( off == 0 && most <= 0.01f );
+	return 0;
+}
+
 // How far a shin of a steered figure changes its way at most in an update, over the next updates, in meters: the length
 // of the second difference of the place of its middle
 static float StepShinJolt( FigureScene* scene, nbFigureId figure, b3Vec3 velocity, int steps )
@@ -10443,6 +10514,7 @@ int FigureTest( void )
 	RUN_TEST( SteerStanceTest );
 	RUN_TEST( SteerStanceBackTest );
 	RUN_TEST( SteerStanceShinTest );
+	RUN_TEST( SteerStanceRestTest );
 	RUN_TEST( SteerStanceUpperTest );
 	RUN_TEST( SteerStanceHaltTest );
 	RUN_TEST( SteerSoleGroundTest );
