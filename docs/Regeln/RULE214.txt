@@ -1,0 +1,51 @@
+Regel für Runde 214, vor jedem Lauf mit den Sätzen und Ständen der unabhängigen Prüfung festgeschrieben. Gemessen wird
+gegen active-ragdoll-213 (Stand c213).
+
+Worum es geht. Der Nutzer hat das Becken bei Stop-and-go und im Zickzack gewählt. Dort sackt es 20 bis 30 mm unter den
+tiefsten Punkt des stetigen Gehens.
+
+Wie groß es ist (tools/measure/twice192.py, 1088 Läufe aller Kurse im Gehen, Sätze h294 bis h297 mit vier Anstößen). In
+51 Läufen kommt das Becken mehr als 20 mm unter das stetige Gehen, bis 28,1 mm: Stop-and-go 18 (bis 20,6 mm), Zickzack
+um 90 Grad alle 0,6 s 14 (bis 23,8 mm), Hin und Her 13 (bis 28,1 mm).
+
+Was es ist, Update für Update verfolgt. Beim Bremsen und Wenden beugt die Bibliothek die Knie (gaitBend, seit Runde
+199), damit die Figur tiefer steht und die Füße weiter greifen. Sie beugt sie mit 0,08 s (NB_GAIT_BEND_IN) und streckt
+sie mit 0,3 s (NB_GAIT_BEND_OUT). Ein Bremsen von nur 0,2 s beugt sie darum fast ganz, das Strecken danach dauert, und
+die Landungen beim Wiederanlaufen kommen 13 bis 19 mm tiefer. Der Wechsel bei Stop-and-go und im Zickzack ist etwa so
+groß wie das Tempo; die Kehrtwende, für die das schnelle Beugen da ist, ist etwa doppelt so groß.
+
+Varianten (mehr als 20 mm unter dem stetigen Gehen / größter Ruck eines Schienbeins im Gehen in mm / des Beckens):
+alt 51 / 46,9 / 11,0. Die gebeugte Reichweite 0,97 statt 0,96 (NB_LEG_REACH_BENT): 5 / 62,4 / 21,0; 0,975: 2 / 51,5 /
+20,9. Erst ab dem 1,5-fachen Tempo beugen: 12 / 64,7 / 21,4. Langsamer beugen, 0,15 s: 6 / 64,4 / 11,0, das Becken
+sackt dafür bis 47,6 mm; 0,12 s: 9 / 56,0 / 16,3; 0,10 s: 16 / 48,2 / 11,0, hält alle 72 Zeilen von eval208.py, aber
+SteerKneeTest fällt (in der Kehrtwende 0,65 gebeugt statt mehr als 0,7); 0,09 s: 16 / 44,8 / 11,0, SteerAboutBackTest
+fällt (im Mittel 15,3 mm Absacken statt höchstens 15). Schneller strecken, 0,15 s: 18 / 55,5 / 11,0; 0,10 s: 7 / 50,1 /
+20,5. Keine Variante ohne gleich großen Preis.
+
+Der Prototyp (docs/Regeln/trial214.patch, NB_X_IN_SLOW=0.12f, NB_X_IN_FROM=1.2f, NB_X_IN_TO=1.6f). Wie schnell die
+Knie beugen, hängt davon ab, wie groß der Wechsel ist, gemessen am Tempo, ab dem sie ganz beugen (NB_GAIT_BEND_SPEED):
+bis zum 1,2-fachen mit 0,12 s, ab dem 1,6-fachen wie bisher mit 0,08 s, dazwischen gleitend. Gestreckt wird wie
+bisher. Auf den bekannten Sätzen h294 bis h297: 12 Läufe mehr als 20 mm unter dem stetigen Gehen statt 51, bis 25,1
+statt 28,1 mm; Stop-and-go 0 statt 18, Zickzack um 90 Grad alle 0,6 s 4, Hin und Her 6. Ein Schienbein springt in 10
+statt 16 Läufen mehr als 37 mm. Alle 72 Zeilen von eval208.py halten, auf den Sätzen h294 bis h297 und den zehn
+bekannten Gruppen von Ständen. Alle Tests bestehen, in der Kehrtwende sind die Knie 0,75 gebeugt; die Prüfsummen
+NB_EXPECTED_STEER_HASH und NB_EXPECTED_GAIT_CLIP_HASH ändern sich.
+
+Frisch: die Geschwindigkeitssätze h298 bis h301 (Gruppe fresh214: gehen 1,0612, 1,2382, 1,3812, 1,5217 m/s, rennen
+3,7033, 3,4161, 3,1527, 2,8846 m/s, alle noch nie gelaufen) mit vier Anstößen und die Stände der Gruppe fresh214 von
+check202.sh (sechs Stände, acht Wege aus allen Richtungen, 48 Läufe). Ausgewertet mit tools/measure/eval214.py.
+
+Ziel, auf den Sätzen fresh214:
+Z1  In höchstens halb so vielen Läufen aller Kurse im Gehen wie vorher kommt das Becken mehr als 20 mm unter das
+    stetige Gehen.
+Z2  Bei Stop-and-go in höchstens einem Viertel so vielen wie vorher.
+
+Schutz: alle Zeilen von eval208.py, unverändert (S1 bis S5 auf den Kursen, und, hier S6 genannt, die Sohlen und Stände
+von Runde 208), auf den Sätzen fresh214 und den Ständen fresh214. Dazu bestehen alle Tests; welche Prüfsummen sich
+ändern, wird genannt.
+
+Nicht Teil dieser Regel und weiter offen: das Absacken beim Losgehen zur Seite, je ein Ruck beim Anhalten nach
+Rückwärtsgehen und beim Losgehen schräg rückwärts, die Füße ineinander im schnellen Hin und Her und Zickzack.
+
+Verfehlt der saubere Bau eine Bedingung auf den frischen Sätzen und Ständen, wird er nicht gebaut, außer der Nutzer
+entscheidet anders. Die Regel wird nachträglich nicht geändert.

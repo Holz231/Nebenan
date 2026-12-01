@@ -21,7 +21,8 @@ case $2 in
   fresh211) SETS="h286 h287 h288 h289";;
   fresh211b) SETS="h290 h291 h292 h293";;
   fresh212) SETS="h294 h295 h296 h297";;
-  *) echo "check186.sh state dev1|dev2|fresh186|fresh188|fresh189|fresh191|fresh192|fresh193|fresh194|fresh195|fresh197|fresh199|fresh203|fresh207|fresh208|fresh211|fresh211b|fresh212"; exit 1;;
+  fresh214) SETS="h298 h299 h300 h301";;
+  *) echo "check186.sh state dev1|dev2|fresh186|fresh188|fresh189|fresh191|fresh192|fresh193|fresh194|fresh195|fresh197|fresh199|fresh203|fresh207|fresh208|fresh211|fresh211b|fresh212|fresh214"; exit 1;;
 esac
 [ -f "$W/res/$1/rest186.$2.json" ] && exit 0
 python3 -I "$M/rest186.py" $1 0,1,2,3 $SETS > "$W/res/$1/rest186.$2.txt" 2>&1 || { echo "rest186 failed on $1"; exit 1; }

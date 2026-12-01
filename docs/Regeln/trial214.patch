@@ -1,0 +1,63 @@
+diff --git a/src/figure.c b/src/figure.c
+index abc4e09..121c1fe 100644
+--- a/src/figure.c
++++ b/src/figure.c
+@@ -229,7 +229,11 @@
+ // what the landing needs at 431.
+ #define NB_LEG_REACH 0.98f
+ #define NB_LEG_REACH_WALK 0.995f
++#ifdef NB_X_BENT
++#define NB_LEG_REACH_BENT NB_X_BENT
++#else
+ #define NB_LEG_REACH_BENT 0.96f
++#endif
+ #define NB_GAIT_DESCEND 0.4f
+ #define NB_SWING_DROP_SHARE 0.7f
+ #define NB_MAX_DROP 0.3f
+@@ -4344,8 +4348,16 @@ static void nbComeDownForGait( nbFigure* f, float timeStep )
+ // from the one the feet aim with by NB_GAIT_BEND_SPEED across it or against it, in meters per second for the humanoid of
+ // 1.8 m, not as it speeds up, critically damped at a rate of one over NB_GAIT_BEND_IN seconds, and straightens again at
+ // one over NB_GAIT_BEND_OUT seconds.
++#ifdef NB_X_BEND_SPEED
++#define NB_GAIT_BEND_SPEED NB_X_BEND_SPEED
++#else
+ #define NB_GAIT_BEND_SPEED 1.0f
++#endif
++#ifdef NB_X_BEND_IN
++#define NB_GAIT_BEND_IN NB_X_BEND_IN
++#else
+ #define NB_GAIT_BEND_IN 0.08f
++#endif
+ #define NB_GAIT_BEND_OUT 0.3f
+ // While the capsule goes faster than the speed its gait follows, as it walks off after a turn or a stop, the legs
+ // straighten at one over NB_GAIT_BEND_OFF seconds. At NB_GAIT_BEND_OUT there too, the knees were still bent by 0.87 at
+@@ -4355,7 +4367,11 @@ static void nbComeDownForGait( nbFigure* f, float timeStep )
+ // round 194 on 239 and 1, and a shin jumps more than 37 mm on 142 instead of 128 of them, the price. Straightening in
+ // 0.18 s, a shin jumped on 10 and 12 instead of 8 and 9 of 680 runs, in 0.15 s on 12 and 13, in 0.08 s on 24 and 22: a
+ // leg near straight snaps as a hurried foot lifts and lands.
++#ifdef NB_X_BEND_OFF
++#define NB_GAIT_BEND_OFF NB_X_BEND_OFF
++#else
+ #define NB_GAIT_BEND_OFF 0.22f
++#endif
+ 
+ // Once the root goes down for a swinging foot, see NB_GAIT_DESCEND, the foot does not aim lower any more: it follows the
+ // capsule only where the ground lies no more than NB_GAIT_LEVEL below where it aims, in meters for the humanoid of 1.8 m,
+@@ -6513,7 +6529,16 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 	}
+ 	float narrowRun = NB_GAIT_NARROW + ( NB_GAIT_NARROW_STRAIGHT - NB_GAIT_NARROW ) * straight;
+ 	float bend = b3MinFloat( turnOrBrake / ( NB_GAIT_BEND_SPEED * scale ), 1.0f );
+-	float bendOmega = bend > f->gaitBend ? 1.0f / NB_GAIT_BEND_IN : 1.0f / NB_GAIT_BEND_OUT;
++	float bendIn = NB_GAIT_BEND_IN;
++#ifdef NB_X_IN_SLOW
++	{
++		// trial 214: a change about as large as the speed bends in more slowly than one that turns the figure about
++		float size = turnOrBrake / ( NB_GAIT_BEND_SPEED * scale );
++		float hard = b3ClampFloat( ( size - NB_X_IN_FROM ) / ( NB_X_IN_TO - NB_X_IN_FROM ), 0.0f, 1.0f );
++		bendIn = NB_X_IN_SLOW + hard * ( NB_GAIT_BEND_IN - NB_X_IN_SLOW );
++	}
++#endif
++	float bendOmega = bend > f->gaitBend ? 1.0f / bendIn : 1.0f / NB_GAIT_BEND_OUT;
+ 	if ( bend <= f->gaitBend && speed > f->gaitSpeed )
+ 	{
+ 		// Walking off, the legs straighten sooner, see NB_GAIT_BEND_OFF
