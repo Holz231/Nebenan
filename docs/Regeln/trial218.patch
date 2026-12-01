@@ -1,0 +1,59 @@
+diff --git a/src/figure.c b/src/figure.c
+index 8b5ef76..0c48ba9 100644
+--- a/src/figure.c
++++ b/src/figure.c
+@@ -4833,10 +4833,14 @@ static float nbCadenceModel( float u, float wants )
+ // stayed in the stance; lifting 0.4 times as high, a shin jolted 33 to 35 instead of 33 to 43 mm, against 30 to 31 mm
+ // out of the stance of the gait. At 0.6 m/s a shin still jolted 47.5 mm, see docs/Regeln/RULE217.txt.
+ #define NB_STANCE_WALK_AHEAD 0.5f
++#ifdef NB_X_RATE
++#define NB_STANCE_WALK_RATE NB_X_RATE
++#else
+ #define NB_STANCE_WALK_RATE 2.0f
++#endif
+ #define NB_STANCE_WALK_LIFT 0.4f
+ 
+-static bool nbWalksInStance( const nbFigure* f )
++static bool nbStanceWalkWanted( const nbFigure* f )
+ {
+ 	if ( f->steered == false || f->stanceClip == NULL || nbGaitClipped( f ) )
+ 	{
+@@ -4848,6 +4852,18 @@ static bool nbWalksInStance( const nbFigure* f )
+ 		   b3Dot( f->steer.velocity, ahead ) > NB_STANCE_WALK_AHEAD * speed;
+ }
+ 
++static bool nbWalksInStance( const nbFigure* f )
++{
++#ifdef NB_X_LATCH
++	// trial 218: stopping out of a walk in its stance, it stops in its stance
++	if ( f->stanceWalks && f->gaitOn && b3LengthSquared( f->steer.velocity ) <= NB_STEER_FACE_SPEED * NB_STEER_FACE_SPEED )
++	{
++		return true;
++	}
++#endif
++	return nbStanceWalkWanted( f );
++}
++
+ static float nbGaitCadence( const nbFigure* f, float omega, float u, float run )
+ {
+ 	float unit = omega * b3MaxFloat( f->def.standHeight, 0.1f );
+@@ -9298,6 +9314,7 @@ static void nbWalkFromStance( nbFigure* f, const nbClip* clip, float timeStep )
+ 	bool wishes = b3LengthSquared( f->steer.velocity ) > NB_STEER_FACE_SPEED * NB_STEER_FACE_SPEED;
+ 	float target = f->gaitOn && f->halts == false && ( wishes || b3Length( f->gaitVelocity ) > NB_GAIT_STOP ) ? 1.0f : 0.0f;
+ 	// Slowly ahead it walks in its own stance, see NB_STANCE_WALK_AHEAD
++	f->stanceWalks = f->gaitOn && ( nbStanceWalkWanted( f ) || ( f->stanceWalks && wishes == false ) );
+ 	if ( nbWalksInStance( f ) )
+ 	{
+ 		target = 0.0f;
+diff --git a/src/figure.h b/src/figure.h
+index 4341359..8c8c4e9 100644
+--- a/src/figure.h
++++ b/src/figure.h
+@@ -721,6 +721,7 @@ typedef struct nbFigure
+ 	b3Quat stanceFeet[2][2];
+ 	bool stanceOn;
+ 	bool stanceOwn;
++	bool stanceWalks;
+ 	float stanceDownRate;
+ 
+ 	// How far the feet let the legs turn in this update, see nbHoldLegs, how fast the program asks the figure to go over

@@ -1,0 +1,50 @@
+Regel für Runde 218, vor jedem Lauf mit den Ständen der unabhängigen Prüfung festgeschrieben. Gemessen wird gegen
+active-ragdoll-217 (Stand c217) und gegen den Stand ohne das Gehen im Stand (c214).
+
+Worum es geht. Der Nutzer hat die Schienbeine des Nachstellschritts gewählt, den Preis von Runde 217: frisch ruckte ein
+Schienbein dort bis 17,1 mm mehr als ohne das Gehen im Stand, im Mittel 5,6 mm mehr, aus erzeugten Ständen mit 30 bis 34
+cm Versatz, mitten im Gehen und beim Anhalten.
+
+Was es ist, Update für Update verfolgt (Gruppe shuffle217s). Beim Anhalten: Hält das Spiel die Figur an, ist ihre
+gewünschte Geschwindigkeit null, und sie ging mitten im Anhalten vom Gehen im Stand zurück zu den Schritten des Gangs,
+doppelt so lang und 2,5-mal so hoch. Die letzten Schritte landeten neben ihrem Platz, und ein Nachsetzschritt hob den
+Fuß schnell an: ein Knie ruckte 30,7 mm. Mitten im Gehen: Mit doppelt so vielen Schritten läuft jeder Schwung in der
+halben Zeit, und beim Abheben ruckte das Knie bis 30,8 mm.
+
+Varianten (28 langsame Läufe vorwärts der Gruppen shuffle217 und shuffle217s; ein Schienbein im Mittel, ohne das Gehen
+im Stand 20,9 und 31,0 mm): Runde 217: 24,75 und 33,48 mm. Wer im Stand geht, hält auch im Stand an, bis er wieder
+gesteuert wird (NB_X_LATCH): 22,86 und 33,48 mm, die Figur steht 0,80 statt 1,42 s nach dem Halt still. Dazu 1,7-mal
+statt doppelt so oft: 20,38 und 30,40 mm; 1,5-mal: 19,73 und 31,23 mm.
+
+Der Prototyp (docs/Regeln/trial218.patch, NB_X_LATCH, NB_X_RATE=1.5f). Eine Figur, die im eigenen Stand geht, bleibt
+darin, solange sie danach nicht wieder gesteuert wird, bis ihr Gang endet, und tritt im Stand 1,5-mal so oft wie ihr
+Gang. Gegen Runde 217 ruckt ein Schienbein in den 28 langsamen Läufen im Mittel 21,37 statt 26,00 mm, gegen den Stand
+ohne das Gehen im Stand höchstens 9,9 mm mehr in einem Lauf (ein Drehschritt des hinteren, 60 Grad ausgedrehten Fußes
+0,85 s nach dem Halt), im Mittel 0,94 mm weniger. Aus Ständen mit 25 cm Versatz oder mehr fällt der vordere Fuß in
+keinem Lauf zurück, er bleibt mindestens 31,8 statt 68,4 mm vorn; aus dem Stand mit 15 cm in drei von vier. Das Becken
+sinkt beim Losgehen höchstens 2,9 statt 10,2 mm tiefer als ohne. Kein bekannter Lauf ändert sich (591), alle 229 Tests
+bestehen, keine Prüfsumme ändert sich.
+
+Frisch: die Gruppen fresh218 (der Aggro-Stand) und fresh218s (fünf erzeugte Stände mit 32 bis 44 cm Versatz) von
+check202.sh, je acht Wege, sechs davon langsamer als 0,55 m/s vorwärts und schräg vorwärts, mit Geschwindigkeiten, die
+noch nie gelaufen sind (0,28, 0,37, 0,49, 0,52, 0,39, 0,26 m/s; dazu 0,59 und 0,66 m/s, die wie mit Runde 217 bleiben
+müssen). Ausgewertet mit tools/measure/eval218.py.
+
+Ziel, in den langsamen Läufen vorwärts der frischen Gruppen:
+Z1  Ein Schienbein ruckt im Mittel mindestens 2 mm weniger als mit Runde 217.
+Z2  In einem Lauf höchstens 10 mm mehr als ohne das Gehen im Stand,
+Z3  im Mittel höchstens 1 mm mehr.
+Z4  Aus Ständen mit 25 cm Versatz oder mehr fällt der vordere Fuß nach der ersten Sekunde in keinem Lauf zurück.
+Z5  Beim Losgehen sinkt das Becken in einem Lauf höchstens 12 mm tiefer als ohne, im Mittel höchstens 2 mm.
+Z6  Keine Sohle kommt mehr als 5 mm unter den Boden.
+
+Schutz:
+S1  Alle anderen Läufe der frischen Gruppen sind Bit für Bit wie mit Runde 217.
+S2  Alle Läufe der zwölf bekannten Gruppen sind Bit für Bit wie mit Runde 217.
+Dazu bestehen alle Tests, und keine Prüfsumme ändert sich.
+
+Nicht Teil dieser Regel und weiter offen: der Drehschritt eines ausgedrehten hinteren Fußes nach dem Halt, rückwärts und
+seitwärts im Stand, Stände mit weniger als 25 cm Versatz, schneller als 0,55 m/s.
+
+Verfehlt der saubere Bau eine Bedingung auf den frischen Ständen, wird er nicht gebaut, außer der Nutzer entscheidet
+anders. Die Regel wird nachträglich nicht geändert.
