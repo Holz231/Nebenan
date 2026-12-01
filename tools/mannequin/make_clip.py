@@ -1,9 +1,10 @@
-"""make_clip.py [--once] [--ground] file name out.h [gain [slow]]: the first animation of a glTF binary, or the motion
-of a BVH file, as a clip for the humanoid of the library, nbMakeHumanoidBones, as C tables to give to nbFigureDef::clips
-or nbFigure_PlayClip. The bones of the library come from bones.json, written by dump_bones.c. A glTF file must have the
-joints named in MAP, those of the rig of Quaternius that the mannequin of this directory has; a BVH file those named in
-MAP_SMPL, the body joints of SMPL and SMPL-X, as tools write them that take a motion from a video. Either is bound in a
-T-pose facing +z with +y up. Reads the file only, runs nothing from it.
+"""make_clip.py [--once] [--ground] [--from=s] [--to=s] [--turn=deg] [--gait] file name out.h [gain [slow]]: the first
+animation of a glTF binary, or the motion of a BVH file, as a clip for the humanoid of the library,
+nbMakeHumanoidBones, as C tables to give to nbFigureDef::clips or nbFigure_PlayClip. The bones of the library come
+from bones.json, written by dump_bones.c. A glTF file must have the joints named in MAP, those of the rig of
+Quaternius that the mannequin of this directory has; a BVH file those named in MAP_SMPL, the body joints of SMPL and
+SMPL-X, as tools write them that take a motion from a video. Either is bound in a T-pose facing +z with +y up. Reads
+the file only, runs nothing from it.
 
 Each bone turns as its joint turns away from the bind pose of the file. The trunk, the head and the feet take the bind
 pose for the rest pose of the library; arms and legs point as those of the file do, and since elbows and knees of the
@@ -14,7 +15,13 @@ the soles stand on the ground on average. The last keyframe becomes the first, s
 is on the ground in every keyframe, see ground: for a motion without a jump whose height drifts. With a gain the clip
 moves that many times as far about its mean pose while its feet stand still, see exaggerate: for an idle animation whose
 movement is hard to see from the distance of a game camera; a gain of 1 only plants the feet. With slow the clip takes
-that many times as long, its keyframes that much farther apart.
+that many times as long, its keyframes that much farther apart. With --from and --to only that part of the motion
+becomes the clip, in seconds from its start, moved over the ground so that the middle between the ankles is under the
+origin on average, see center: a part from the middle of a motion that goes somewhere stands where the figure stands.
+With --turn the clip turns about up by that many degrees, toward the left, before: for a motion that goes ahead in
+another direction than +z. With --gait it is one cycle of a gait, from a foot touching down to the
+same foot touching down again: the file also gets an nbGaitClipDef with the speed the clip goes over the ground and
+when each foot touches down and lifts off, see gait, for nbFigureDef::gaitClips.
 Run with python3 -I, needs numpy."""
 import json
 import os
@@ -207,6 +214,20 @@ class Scene:
         return p, q
 
 
+class Window:
+    """A part of the motion of a scene, from start to end in seconds, as a scene of its own"""
+
+    def __init__(self, scene, start, end):
+        self.scene, self.start = scene, start
+        self.duration = min(end, scene.duration) - start
+        self.name, self.js = scene.name, scene.js
+        if self.duration <= 0.0:
+            raise ValueError('--from must be before --to and within the motion')
+
+    def world(self, time):
+        return self.scene.world(None if time is None else self.start + time)
+
+
 class BvhScene:
     """The joints of a BVH file and its motion, as Scene has those of a glTF binary"""
 
@@ -353,6 +374,45 @@ def ground(frames, bones, span=0.2):
     return float(even.min()), float(even.max())
 
 
+def center(frames, bones, turn):
+    """Turn the clip about up by turn radians, toward the left, and move it over the ground so that the middle between
+    the ankles is under the origin on average. Returns how far it moved, in meters."""
+    spin = np.array([0.0, np.sin(0.5 * turn), 0.0, np.cos(0.5 * turn)])
+    for f in frames:
+        f['root_p'] = qrot(spin, np.array(f['root_p'], float))
+        f['root_q'] = unit(qmul(spin, f['root_q']))
+    middle = np.mean([0.5 * (p[LEGS[0][2]] + p[LEGS[1][2]]) for p, _ in
+                      (pose(bones, f['rotations'], f['root_p'], f['root_q']) for f in frames)], axis=0)
+    for f in frames:
+        f['root_p'] = f['root_p'] - np.array([middle[0], 0.0, middle[2]])
+    return float(np.hypot(middle[0], middle[2]))
+
+
+def gait(frames, bones, lift=0.02):
+    """The speed of a cycle of a gait over the ground, from the way of the pelvis, and when each foot touches down and
+    lifts off, in seconds from the first keyframe: a foot stands while the lowest corner of its sole is less than lift
+    above where it is lowest in the cycle. Before close_loop, which takes the way out."""
+    way = np.array(frames[-1]['root_p']) - np.array(frames[0]['root_p'])
+    speed = float(np.hypot(way[0], way[2])) / (frames[-1]['time'] - frames[0]['time'])
+    down, up = [], []
+    for foot in FEET:
+        heights = []
+        for f in frames:
+            p, q = pose(bones, f['rotations'], f['root_p'], f['root_q'])
+            center, half = np.array(bones[foot]['center']), np.array(bones[foot]['half'])
+            heights.append(min((p[foot] + qrot(q[foot], center + np.array([sx * half[0], sy * half[1], -half[2]])))[1]
+                               for sx in (-1.0, 1.0) for sy in (-1.0, 1.0)))
+        stands = [h < min(heights) + lift for h in heights[:-1]]
+        n = len(stands)
+        touch = [frames[k]['time'] for k in range(n) if stands[k] and not stands[k - 1]]
+        leave = [frames[k]['time'] for k in range(n) if not stands[k] and stands[k - 1]]
+        if len(touch) != 1 or len(leave) != 1:
+            raise ValueError('a foot does not touch down and lift off once in the cycle')
+        down.append(touch[0])
+        up.append(leave[0])
+    return speed, down, up
+
+
 def qpow(q, gain):
     """A rotation about the same axis by gain times its angle"""
     q = q if q[3] >= 0.0 else -q
@@ -437,7 +497,7 @@ def exaggerate(frames, bones, gain):
     return moved
 
 
-def write(frames, name, path, source, terms, slow):
+def write(frames, name, path, source, terms, slow, cycle=None):
     count = len(frames[0]['rotations'])
     out = ['// %s: %d keyframes of %d bones at %g per second, made by tools/mannequin/make_clip.py from %s' % (
         name, len(frames), count, FPS / slow, source)]
@@ -457,23 +517,49 @@ def write(frames, name, path, source, terms, slow):
         out.append('\t{ %.6ff, %sRotations[%d],' % (slow * f['time'], name, k))
         out.append('\t  { { %.6ff, %.6ff, %.6ff }, { { %.6ff, %.6ff, %.6ff }, %.6ff } } },' % (*f['root_p'], *f['root_q']))
     out.append('};')
+    if cycle:
+        speed, down, up = cycle
+        out += ['static const nbGaitClipDef %sGait = {' % name,
+                '\t{ %sKeyframes, %s_KEYFRAMES, nb_humanoidBoneCount, true, true },' % (name, name.upper()),
+                '\t%.6ff,' % (speed / slow),
+                '\t{ %.6ff, %.6ff },' % tuple(slow * t for t in down),
+                '\t{ %.6ff, %.6ff },' % tuple(slow * t for t in up), '};']
     open(path, 'w').write('\n'.join(out) + '\n')
 
 
 def main():
-    once, grounded = '--once' in sys.argv, '--ground' in sys.argv
-    sys.argv = [a for a in sys.argv if a not in ('--once', '--ground')]
+    once, grounded, cyclic = '--once' in sys.argv, '--ground' in sys.argv, '--gait' in sys.argv
+    window = {a.split('=')[0]: float(a.split('=')[1]) for a in sys.argv if a.startswith(('--from=', '--to=', '--turn='))}
+    turn = np.radians(window.pop('--turn', 0.0))
+    sys.argv = [a for a in sys.argv if not a.startswith(('--once', '--ground', '--gait', '--from=', '--to=', '--turn='))]
     if len(sys.argv) not in (4, 5, 6):
-        sys.exit('make_clip.py [--once] [--ground] file.glb|file.bvh name out.h [gain [slow]]')
+        sys.exit('make_clip.py [--once] [--ground] [--from=s] [--to=s] [--turn=deg] [--gait] file.glb|file.bvh name out.h '
+                 '[gain [slow]]')
     scene = BvhScene(sys.argv[1]) if sys.argv[1].lower().endswith('.bvh') else Scene(sys.argv[1])
+    if window:
+        scene = Window(scene, window.get('--from', 0.0), window.get('--to', scene.duration))
     bones = json.load(open(os.path.join(HERE, 'bones.json')))['bones']
     frames, scale, soles = retarget(scene, bones)
+    if window or turn:
+        print('moved %.1f mm over the ground to stand between its ankles' % (1000.0 * center(frames, bones, turn)))
+    cycle = None
+    if cyclic:
+        if grounded:
+            ground(frames, bones)
+        cycle = gait(frames, bones)
+        print('a cycle of a gait at %.3f m/s: the feet touch down at %.3f and %.3f s and lift off at %.3f and %.3f s' % (
+            cycle[0], *cycle[1], *cycle[2]))
     if once:
         print('played once: the last keyframe stays %.1f mm off the first' % (
             1000.0 * float(np.linalg.norm(frames[-1]['root_p'] - frames[0]['root_p']))))
     else:
         print('the last keyframe was %.1f mm off the first, now the loop is closed' % (1000.0 * close_loop(frames)))
-    if grounded:
+    if cyclic:
+        # with its way over the ground taken out, the pelvis of a gait is over the origin on average
+        mean = np.mean([f['root_p'] for f in frames], axis=0)
+        for f in frames:
+            f['root_p'] = f['root_p'] - np.array([mean[0], 0.0, mean[2]])
+    if grounded and not cyclic:
         print('the lowest sole on the ground in every keyframe: the pelvis went down %.1f to %.1f mm' % tuple(
             1000.0 * d for d in ground(frames, bones)))
     slow = float(sys.argv[5]) if len(sys.argv) == 6 else 1.0
@@ -485,7 +571,7 @@ def main():
     asset = scene.js.get('asset', {})
     terms = [str(asset[key]) for key in ('copyright',) if key in asset]
     terms += ['License: %s' % asset['extras']['license'] for _ in (0,) if 'license' in asset.get('extras', {})]
-    write(frames, sys.argv[2], sys.argv[3], os.path.basename(sys.argv[1]), terms, slow)
+    write(frames, sys.argv[2], sys.argv[3], os.path.basename(sys.argv[1]), terms, slow, cycle)
     print('%d keyframes, %.3f s, legs of the library %.3f of those of the file, soles %.1f to %.1f mm about the ground' % (
         len(frames), slow * scene.duration, scale, 1000.0 * soles[0], 1000.0 * soles[1]))
 

@@ -93,4 +93,12 @@ den Schalter zwischen 65 mm unter und 100 mm über dem Boden, mit ihm zwischen 9
 Geprüft in Runde 210: Der Leser rechnet die Gelenke der Datei auf 0,0 mm so, wie die Datei daneben sie selbst nennt, und
 die Tabelle der Stand-Animation entsteht Bit für Bit wie vorher. Die Tabelle des Tritts liegt als `demo/kick.h` im Repo
 (`make_clip.py --once --ground motion.bvh kick kick.h`), die Demo spielt sie mit der linken Maustaste ab und lässt den
-rechten Fuß treffen, siehe `nbFigure_Strike`.
+rechten Fuß treffen, siehe `nbFigure_Strike`. Seit Runde 215 schneidet `--from=<s>` und `--to=<s>` einen Teil der
+Bewegung heraus und stellt ihn so, dass die Mitte zwischen den Knöcheln im Mittel über dem Ursprung steht,
+`--turn=<Grad>` dreht ihn vorher um die Hochachse nach links, für eine Bewegung, die nicht nach +z geht, und `--gait`
+schreibt einen Zyklus eines Gangs, von einem Aufsetzen eines Fußes bis zum nächsten desselben Fußes, mit einem
+`nbGaitClipDef` für `nbFigureDef::gaitClips`: die Geschwindigkeit über den Boden aus dem Weg des Beckens und die Zeiten,
+zu denen jeder Fuß aufsetzt und abhebt (er steht, solange die tiefste Ecke seiner Sohle weniger als 2 cm über ihrem
+tiefsten Punkt im Zyklus ist); das Becken steht danach im Mittel über dem Ursprung. So entstanden `demo/aggro_idle.h`
+(`--ground --from=4.4 --to=5.17 --turn=-30`, Verstärkung 1,5, halb so schnell) und `demo/normal_walk.h` (`--ground
+--gait --from=0.55 --to=1.35`), aus eigenem Material des Projekts.

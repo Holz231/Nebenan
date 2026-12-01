@@ -17,6 +17,10 @@
 // foot first, and so its arms swing in step), handBack how far the hands are from the clip in the end, handJolt how
 // much a hand changes its way from one update to the next and handJoltRef the same of that other humanoid, all in the
 // frame, in millimeters.
+// CLIP=aggro, round 215: the idle clip is the aggressive stance of the demo, demo/aggro_idle.h, as it is; the stance
+// given is not used, and the feet and knees in the end are measured against the first keyframe of that clip.
+// GAIT=walk, round 215: the figure walks after the clip of demo/normal_walk.h and runs after the gait of the library
+// recorded at 4.8 m/s, see nbFigureDef::gaitClips, as the demo has it with "Normaler Gang".
 #include "nebenan/nebenan.h"
 
 #include <math.h>
@@ -24,7 +28,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "aggro_idle.h"
 #include "fight_idle.h"
+#include "normal_walk.h"
 
 #define N nb_humanoidBoneCount
 #define HZ 60
@@ -51,6 +57,9 @@ typedef struct Track
 } Track;
 
 static nbBoneDef bones[N];
+// With GAIT=walk, the clips of the gait of the figure that is measured
+static nbGaitClipDef gaitClips[2];
+static int gaitClipCount;
 
 static b3Quat FromAxes( b3Vec3 x, b3Vec3 y )
 {
@@ -118,6 +127,11 @@ static Scene MakeScene( float stand, const nbClipDef* idle )
 	figureDef.standHeight = stand;
 	figureDef.steered = true;
 	figureDef.clips[nb_clipIdle] = idle;
+	if ( idle != NULL )
+	{
+		figureDef.gaitClips = gaitClipCount > 0 ? gaitClips : NULL;
+		figureDef.gaitClipCount = gaitClipCount;
+	}
 	s.figure = nbCreateFigure( s.world, &figureDef );
 	return s;
 }
@@ -311,7 +325,7 @@ int main( int argc, char** argv )
 	nbKeyframe keys[2] = { { 0.0f, rotations, root }, { 2.0f, rotations, root } };
 	nbClipDef clip = { keys, 2, N, true, true };
 	nbClipDef plainClip = clip;
-	bool upper = getenv( "UPPER" ) != NULL;
+	bool upper = getenv( "UPPER" ) != NULL || getenv( "CLIP" ) != NULL;
 	static nbKeyframe upperKeys[FIGHTIDLE_KEYFRAMES];
 	static b3Quat upperRotations[FIGHTIDLE_KEYFRAMES][N];
 	if ( upper )
@@ -323,6 +337,20 @@ int main( int argc, char** argv )
 			upperKeys[i] = ( nbKeyframe ){ fightIdleKeyframes[i].time, upperRotations[i], root };
 		}
 		clip = ( nbClipDef ){ upperKeys, FIGHTIDLE_KEYFRAMES, N, true, true };
+	}
+	static const nbClipDef aggro = { aggroIdleKeyframes, AGGROIDLE_KEYFRAMES, N, true, true };
+	if ( getenv( "CLIP" ) != NULL )
+	{
+		clip = aggro;
+		nbSampleClip( &clip, 0.0f, rotations, &root, N );
+	}
+	static nbKeyframe runKeys[128];
+	static b3Quat runRotations[128 * N];
+	if ( getenv( "GAIT" ) != NULL )
+	{
+		gaitClips[0] = normalWalkGait;
+		nbMakeHumanoidGaitClip( 4.8f, 1.8f, runKeys, runRotations, 128, gaitClips + 1 );
+		gaitClipCount = 2;
 	}
 	b3Transform clipPose[N];
 	Pose( rotations, root, clipPose );

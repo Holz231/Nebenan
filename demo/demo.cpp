@@ -15,8 +15,10 @@
 #include "box3d/box3d.h"
 #include "nebenan/nebenan.h"
 
+#include "aggro_idle.h"
 #include "fight_idle.h"
 #include "kick.h"
+#include "normal_walk.h"
 
 #include <algorithm>
 #include <float.h>
@@ -558,9 +560,12 @@ struct App
 	// the gait of the library recorded at the speeds of the keys, see nbMakeHumanoidGaitClip, as they are and with the
 	// upper arms held forward, so a program sees the figure follow its clips. Recorded once, when first asked for.
 	bool playerGaitClips = false;
-	// The figure of the player stands in the stance of a fighter, the clip of fight_idle.h as its idle clip. On from the
-	// start since round 205: off, a user looking for the animation saw the idle clip of the library, which moves 6 mm.
-	bool playerFightStance = true;
+	// With playerGaitClips, it walks after the clip of normal_walk.h and runs after the gait of the library recorded
+	bool playerNormalWalk = false;
+	// The stance of the figure of the player, its idle clip: 0 that of the library, 1 the stance of a fighter of
+	// fight_idle.h, 2 the aggressive stance of aggro_idle.h. The fighter from the start since round 205: with the
+	// library, a user looking for the animation saw the idle clip of the library, which moves 6 mm.
+	int playerStance = 1;
 	// The figure of the player plays the clip of kick.h, a high kick: how long it still plays, in seconds, the impulse
 	// of its strike in newton seconds, see nbFigure_Strike, and whether the key or the button just asked for it
 	float playerKickLeft = 0.0f;
@@ -580,6 +585,8 @@ struct App
 	nbKeyframe gaitKeyframes[2][2][128];
 	b3Quat gaitRotations[2][2][128 * nb_humanoidBoneCount];
 	nbGaitClipDef gaitClips[2][2];
+	// The walk of normal_walk.h and the run of gaitClips, see playerNormalWalk
+	nbGaitClipDef normalClips[2];
 
 	// Every part of the body of a figure in its own color, or each figure in one. The menu asks for the figures to be
 	// drawn again, and the next frame does it before the steps start.
@@ -2510,12 +2517,13 @@ static void BuildPlayerScene( App& app )
 		}
 	}
 
-	// With "Kampfstand" its idle clip is an animation of a game, made by tools/mannequin/make_clip.py: the library walks
-	// it from the stance of its own gait and steps back into the stance of the clip as it stops
+	// With "Kampfstand" and "Aggro" its idle clip is an animation, made by tools/mannequin/make_clip.py: the library
+	// walks it from the stance of its own gait and steps back into the stance of the clip as it stops
 	static const nbClipDef fightIdle = { fightIdleKeyframes, FIGHTIDLE_KEYFRAMES, nb_humanoidBoneCount, true, true };
-	if ( app.playerFightStance )
+	static const nbClipDef aggroIdle = { aggroIdleKeyframes, AGGROIDLE_KEYFRAMES, nb_humanoidBoneCount, true, true };
+	if ( app.playerStance > 0 )
 	{
-		def.clips[nb_clipIdle] = &fightIdle;
+		def.clips[nb_clipIdle] = app.playerStance == 1 ? &fightIdle : &aggroIdle;
 	}
 	def.position = b3ToPos( { 0.0f, 0.0f, 5.0f } );
 	def.heading = B3_PI;
@@ -3306,6 +3314,13 @@ static void ApplyPlayerGaitClips( App& app )
 	}
 
 	MakePlayerGaitClips( app );
+	if ( app.playerNormalWalk )
+	{
+		app.normalClips[0] = normalWalkGait;
+		app.normalClips[1] = app.gaitClips[app.playerClipArms ? 1 : 0][1];
+		nbFigure_SetGaitClips( app.player, app.normalClips, 2 );
+		return;
+	}
 	nbFigure_SetGaitClips( app.player, app.gaitClips[app.playerClipArms ? 1 : 0], 2 );
 }
 
@@ -3767,16 +3782,32 @@ static void DrawUi( App& app )
 				ImGui::SetTooltip( "Dieselben Clips mit den Oberarmen in jedem Schlüsselbild 60° nach vorn gedreht: Die\n"
 								   "Figur folgt ihren Clips, die Beine und Füße bleiben, wie die Bibliothek sie setzt." );
 			}
-			if ( ImGui::Checkbox( "Kampfstand", &app.playerFightStance ) )
+			ImGui::SameLine();
+			ImGui::BeginDisabled( app.playerGaitClips == false );
+			if ( ImGui::Checkbox( "Normaler Gang", &app.playerNormalWalk ) )
+			{
+				ApplyPlayerGaitClips( app );
+			}
+			ImGui::EndDisabled();
+			if ( ImGui::IsItemHovered( ImGuiHoveredFlags_AllowWhenDisabled ) )
+			{
+				ImGui::SetTooltip(
+					"Gehen nach einem eigenen Clip, einem ruhigen Gang mit 0,62 m/s (eigenes Material des\n"
+					"Projekts, ein Doppelschritt, umgerechnet mit tools/mannequin/make_clip.py --gait). Schneller\n"
+					"tritt die Figur öfter; rennen tut sie nach dem aufgezeichneten Gang der Bibliothek." );
+			}
+			ImGui::SetNextItemWidth( 130.0f );
+			if ( ImGui::Combo( "Stand", &app.playerStance, "Bibliothek\0Kampfstand\0Aggro\0" ) )
 			{
 				app.rebuildFigures = true;
 			}
 			if ( ImGui::IsItemHovered() )
 			{
-				ImGui::SetTooltip( "Die Spielfigur steht in einer eigenen Stand-Animation, einem Kampfstand mit einem Fuß\n"
-								   "zurück (Quaternius, CC0, umgerechnet mit tools/mannequin/make_clip.py). Sie geht daraus\n"
-								   "los wie aus dem Stand der Bibliothek, behält den Oberkörper der Animation und tritt beim\n"
-								   "Anhalten wieder in den Stand. Mit \"Gang nach Clips\" gilt der Gang der Clips." );
+				ImGui::SetTooltip( "Die Stand-Animation der Spielfigur. Bibliothek: der Stand der Bibliothek. Kampfstand:\n"
+								   "ein Fuß zurück (Quaternius, CC0, umgerechnet mit tools/mannequin/make_clip.py). Aggro:\n"
+								   "ein tiefer, seitlicher Kampfstand (eigenes Material des Projekts). Sie geht daraus los wie\n"
+								   "aus dem Stand der Bibliothek, behält den Oberkörper der Animation und tritt beim Anhalten\n"
+								   "wieder in den Stand. Mit \"Gang nach Clips\" gilt der Gang der Clips." );
 			}
 			ImGui::SameLine();
 			if ( ImGui::Button( "Tritt (Linksklick, K)" ) )
@@ -6066,11 +6097,19 @@ int main( int argc, char** argv )
 			// The figure of the player kicks as the demo starts, as the button "Tritt" does
 			app.playerKickAsked = true;
 		}
-		else if ( strcmp( argv[i], "--fight-stance" ) == 0 || strcmp( argv[i], "--no-fight-stance" ) == 0 )
+		else if ( strcmp( argv[i], "--fight-stance" ) == 0 || strcmp( argv[i], "--no-fight-stance" ) == 0 ||
+				  strcmp( argv[i], "--aggro-stance" ) == 0 )
 		{
-			// The figure of the player stands in the stance of a fighter or in that of the library, as the menu does with
-			// "Kampfstand"
-			app.playerFightStance = strcmp( argv[i], "--fight-stance" ) == 0;
+			// The figure of the player stands in the stance of a fighter, in that of the library or in the aggressive
+			// one, as the menu does with "Stand"
+			bool aggro = strcmp( argv[i], "--aggro-stance" ) == 0;
+			app.playerStance = strcmp( argv[i], "--fight-stance" ) == 0 ? 1 : aggro ? 2 : 0;
+		}
+		else if ( strcmp( argv[i], "--normal-walk" ) == 0 )
+		{
+			// The figure of the player walks after the clip of normal_walk.h, as the menu does with "Normaler Gang"
+			app.playerGaitClips = true;
+			app.playerNormalWalk = true;
 		}
 		else if ( strcmp( argv[i], "--scene" ) == 0 && i + 1 < argc )
 		{

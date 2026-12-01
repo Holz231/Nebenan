@@ -42,6 +42,21 @@ case $G in
     STANCES="$STANCES 0.31:0.02:0.08:52:0.05:0.07:22:1 0.08:0.17:0.02:12:0.01:0.02:5:1 0.26:0.10:0.06:28:0.03:0.05:16:0"
     STANCES="$STANCES 0.19:0:0:0:0:0:0:1"
     WALKS="1.12:0:1 0.92:0:0 1.32:0:0 0.88:175:0 1.08:-160:0 1.18:85:0 0.98:-105:0 0.72:40:0 1.28:-35:0 2.3:0:1" ;;
+  aggro215)
+    # Round 215: the aggressive stance of the demo as it is, see CLIP in stance202.c, walking with the gait of the library
+    export CLIP=1
+    STANCES="0:0:0:0:0:0:0:0"
+    WALKS="0.6:0:0 1.0:0:1 1.4:0:1 1.4:0:0 1.0:90:0 1.0:-90:0 0.9:180:0 1.0:45:0 1.0:-135:0 2.0:0:1 3.5:0:1" ;;
+  aggro215g)
+    # Round 215: the same with the walk of demo/normal_walk.h, see GAIT in stance202.c
+    export CLIP=1 GAIT=1
+    STANCES="0:0:0:0:0:0:0:0"
+    WALKS="0.6:0:0 1.0:0:1 1.4:0:1 1.4:0:0 1.0:90:0 1.0:-90:0 0.9:180:0 1.0:45:0 1.0:-135:0 2.0:0:1 3.5:0:1" ;;
+  walk215)
+    # Round 215: the walk of demo/normal_walk.h from the stance of the library
+    export GAIT=1
+    STANCES="0:0:0:0:0:0:0:0"
+    WALKS="0.6:0:0 1.0:0:1 1.4:0:1 1.4:0:0 1.0:90:0 1.0:-90:0 0.9:180:0 1.0:45:0 1.0:-135:0 2.0:0:1 3.5:0:1" ;;
   fresh214)
     # Round 214: walks and runs out of stances of their own and back into them, from every direction
     STANCES="0.27:0.08:0.05:34:0.04:0.06:14:1 0.16:0.11:0.03:16:0.02:0.04:8:0 0.39:0.04:0.06:44:0.03:0.08:21:0"

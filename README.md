@@ -349,13 +349,16 @@ Bildzeit.
   rückwärts, wohin die Tasten sie schicken. Die Tasten geben nur die Geschwindigkeit, die sie will, gehen, rennen,
   steigen und fallen tut sie in der Bibliothek, siehe Gesteuerte Figur. Gewehr, Granate und Kanone treffen sie wie jede
   Figur. **Gang nach Clips** lässt sie nach Clips ihres Gangs gehen und rennen, dem Gang der Bibliothek, aufgezeichnet
-  mit `nbMakeHumanoidGaitClip`, **Arme im Clip vorn** dreht in diesen Clips die Oberarme 60° nach vorn, so sieht man sie
-  den Clips folgen, siehe Gehen und Rennen nach Clips. **Kampfstand** gibt ihr eine eigene Stand-Animation, einen
-  Kampfstand mit einem Fuß zurück (`demo/fight_idle.h`, aus einer Animation von Quaternius, CC0): Sie geht daraus los
-  wie aus dem Stand der Bibliothek und tritt beim Anhalten wieder hinein; ihre Bewegung ist seit `active-ragdoll-204`
-  2,5-mal und seit `active-ragdoll-205` 4-mal und seit `active-ragdoll-206` 2,25-mal so weit wie in der Datei und halb
-  so schnell, damit man sie aus der Entfernung der Kamera sieht (Kopf und Hände 8 cm in 5 s); im Gehen blendet sie seit
-  `active-ragdoll-206` in den Gang, und der Haken ist seit `active-ragdoll-205` von Anfang an gesetzt
+  mit `nbMakeHumanoidGaitClip`, **Normaler Gang** nimmt seit `active-ragdoll-215` zum Gehen einen eigenen Clip, einen
+  ruhigen Gang mit 0,62 m/s (`demo/normal_walk.h`, eigenes Material des Projekts), **Arme im Clip vorn** dreht, so sieht
+  man sie den Clips folgen, siehe Gehen und Rennen nach Clips. **Kampfstand** gibt ihr eine eigene Stand-Animation,
+  einen Kampfstand mit einem Fuß zurück (`demo/fight_idle.h`, aus einer Animation von Quaternius, CC0): Sie geht daraus
+  los wie aus dem Stand der Bibliothek und tritt beim Anhalten wieder hinein; ihre Bewegung ist seit
+  `active-ragdoll-204` 2,5-mal und seit `active-ragdoll-205` 4-mal und seit `active-ragdoll-206` 2,25-mal so weit wie in
+  der Datei und halb so schnell, **Stand** wählt ihre Stand-Animation: die der Bibliothek, **Kampfstand** oder seit
+  `active-ragdoll-215` **Aggro**, einen tiefen, seitlichen Kampfstand (`demo/aggro_idle.h`, eigenes Material des
+  Projekts). Der Kampfstand ist eine eigene Stand-Animation; im Gehen blendet sie seit `active-ragdoll-206` in den Gang,
+  und der Haken ist seit `active-ragdoll-205` von Anfang an gesetzt
 
 **Aufrufoptionen**: `--scene 0..7` startet eine Szene, `--fragment-scale 3` setzt die Bruchstückgröße, `--vsync`
 schaltet VSync ein, `--msaa 4` schaltet Kantenglättung ein (Standard aus), `--highdpi` rendert auf hochauflösenden
@@ -372,10 +375,11 @@ der Seite gesehen, `--human` zeichnet die Figuren als Menschen, `--look 180 2.5`
 mit `--look-down 40` dazu aus 40 Grad von oben, aus einem Winkel um sie und einer Entfernung in Metern, 0 von hinten und
 180 von vorn, für Bilder, `--faces-camera` setzt den Haken „Blick zur Kamera“, mit `--walk-side` geht sie den Parcours
 dann seitwärts, `--gait-clips` und `--clip-arms` schalten „Gang nach Clips“ und „Arme im Clip vorn“ ein,
-`--fight-stance` und `--no-fight-stance` den „Kampfstand“ an und aus (seit `active-ragdoll-205` ist er an), `--kick`
-lässt die Spielfigur beim Start treten, `--frames N` beendet nach N Bildern und meldet Bildzeiten, CPU-Zeiten, Uploads
-und Dreiecke pro Bild und einen Hash der Lagen aller Bruchstücke und der Knochen der Figuren, `--screenshot datei.ppm`
-speichert das letzte Bild (nur OpenGL).
+`--fight-stance`, `--aggro-stance` und `--no-fight-stance` wählen im Menü „Stand“ Kampfstand, Aggro oder den Stand der
+Bibliothek (seit `active-ragdoll-205` ist der Kampfstand gewählt), `--normal-walk` schaltet „Gang nach Clips“ mit
+„Normaler Gang“ ein (seit `active-ragdoll-205` ist er an), `--kick` lässt die Spielfigur beim Start treten, `--frames N`
+beendet nach N Bildern und meldet Bildzeiten, CPU-Zeiten, Uploads und Dreiecke pro Bild und einen Hash der Lagen aller
+Bruchstücke und der Knochen der Figuren, `--screenshot datei.ppm` speichert das letzte Bild (nur OpenGL).
 
 Hinkt die Physik hinterher, lässt `nbWorld_Advance` die Zeit langsamer laufen, statt Schritte nachzuholen: Mehr als
 1/60 s Physik im selben Bild kommt nur, solange der letzte Schritt weniger als 4 ms pro 1/60 s kostete, bei 60 Hz
