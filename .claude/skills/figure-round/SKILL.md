@@ -1053,6 +1053,10 @@ Zehen und Fersen 37 mm, Hände 15 mm, Becken 10 mm, Becken tief ab 15 cm unter d
 - **Einen Preis, den eine frühere Runde nicht wollte, bewusst neu fragen.** Runde 213: Nachtippeln war seit Runde 186
   ausgeschlossen. Für den eigenen Stand hat der Nutzer es zugelassen; die Mechanik gab es schon, und die Figur der
   Bibliothek blieb Bit für Bit, wie sie war.
+- **Eine Zeitkonstante für Ereignisse verschiedener Größe trifft oft keines richtig.** Runde 214: Die Knie beugten bei
+  jedem Bremsen gleich schnell, abgestimmt auf die Kehrtwende. Kleine Wechsel bekamen dieselbe volle Beuge und kamen
+  nicht mehr heraus. Jede einzelne Zeit brach einen Test; erst die Zeit nach der Größe des Wechsels hielt alle. Vor dem
+  Verstellen einer Zahl fragen, ob sie für Fälle verschiedener Größe dieselbe sein muss.
 - **Größe der Figur.** Winkelbeschleunigungen wachsen bei kleineren Figuren mit 1 durch `nbFigureScale`, Längen
   und Geschwindigkeiten mit ihr.
 

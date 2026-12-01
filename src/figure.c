@@ -4347,6 +4347,16 @@ static void nbComeDownForGait( nbFigure* f, float timeStep )
 #define NB_GAIT_BEND_SPEED 1.0f
 #define NB_GAIT_BEND_IN 0.08f
 #define NB_GAIT_BEND_OUT 0.3f
+// A change of the way up to NB_GAIT_BEND_SMALL times NB_GAIT_BEND_SPEED bends the knees at one over NB_GAIT_BEND_IN_SMALL
+// seconds instead, from NB_GAIT_BEND_LARGE times on at one over NB_GAIT_BEND_IN, and in between in a blend. Stopping and
+// going and a zigzag of 90 degrees change the way by about the speed, a turn-about by twice as much. Bending in 0.08 s
+// there too, a release of 0.2 s bent the knees nearly fully, they straightened slowly after it, and the pelvis got more
+// than 20 mm below the lowest of its steady walk on 51 of 1088 runs of courses at a walk, up to 28.1 mm; now on 12, up to
+// 25.1 mm, and a shin jumps more than 37 mm on 10 instead of 16, see docs/Regeln/RULE214.txt. Bending in 0.10 s for every
+// change, the knees bent 0.65 instead of more than 0.7 in a turn-about, see SteerKneeTest.
+#define NB_GAIT_BEND_IN_SMALL 0.12f
+#define NB_GAIT_BEND_SMALL 1.2f
+#define NB_GAIT_BEND_LARGE 1.6f
 // While the capsule goes faster than the speed its gait follows, as it walks off after a turn or a stop, the legs
 // straighten at one over NB_GAIT_BEND_OFF seconds. At NB_GAIT_BEND_OUT there too, the knees were still bent by 0.87 at
 // the first step after a turn-about at full speed: the legs reached 0.857 instead of 0.886 m, the root went down 30
@@ -6512,8 +6522,12 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
 		straight = 0.0f;
 	}
 	float narrowRun = NB_GAIT_NARROW + ( NB_GAIT_NARROW_STRAIGHT - NB_GAIT_NARROW ) * straight;
-	float bend = b3MinFloat( turnOrBrake / ( NB_GAIT_BEND_SPEED * scale ), 1.0f );
-	float bendOmega = bend > f->gaitBend ? 1.0f / NB_GAIT_BEND_IN : 1.0f / NB_GAIT_BEND_OUT;
+	float bendSize = turnOrBrake / ( NB_GAIT_BEND_SPEED * scale );
+	float bend = b3MinFloat( bendSize, 1.0f );
+	// A small change bends the knees more slowly than a turn-about, see NB_GAIT_BEND_IN_SMALL
+	float bendLarge = b3ClampFloat( ( bendSize - NB_GAIT_BEND_SMALL ) / ( NB_GAIT_BEND_LARGE - NB_GAIT_BEND_SMALL ), 0.0f, 1.0f );
+	float bendIn = NB_GAIT_BEND_IN_SMALL + bendLarge * ( NB_GAIT_BEND_IN - NB_GAIT_BEND_IN_SMALL );
+	float bendOmega = bend > f->gaitBend ? 1.0f / bendIn : 1.0f / NB_GAIT_BEND_OUT;
 	if ( bend <= f->gaitBend && speed > f->gaitSpeed )
 	{
 		// Walking off, the legs straighten sooner, see NB_GAIT_BEND_OFF

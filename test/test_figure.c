@@ -4872,6 +4872,50 @@ static int SteerKneeTest( void )
 	return 0;
 }
 
+// A steered figure that lets go for 0.2 s every 0.7 s bends its knees more slowly than for a turn-about, see
+// NB_GAIT_BEND_IN_SMALL. Walking at 1.3 m/s and letting go at eight points of its gait, its knees bend at most 0.8 (0.87
+// before, 0.72 now) and its pelvis gets at most 18.5 mm below the lowest of its steady walk (20.7 before, 16.7 now).
+static int SteerStopGoTest( void )
+{
+	float most = 0.0f;
+	float under = 0.0f;
+	for ( int k = 0; k < 8; ++k )
+	{
+		FigureScene scene;
+		CreateFigureScene( &scene, 1 );
+		nbFigureId figure = AddSteeredFigureBend( &scene, b3Vec3_zero, 0.0f, 0.0f );
+		int from = 150 + ( k * 85 ) / 8;
+		float steady = 1.0f;
+		float low = 1.0f;
+		for ( int i = 0; i < from + 240; ++i )
+		{
+			bool off = i >= from && ( i - from ) % 42 < 12;
+			b3Vec3 wish = { 0.0f, 0.0f, off ? 0.0f : 1.3f };
+			SteerVelocity( figure, wish );
+			StepFigures( &scene, 1 );
+			float height = BonePosition( figure, nb_humanoidPelvis ).y;
+			if ( i >= 90 && i < from )
+			{
+				steady = b3MinFloat( steady, height );
+			}
+			else if ( i >= from )
+			{
+				low = b3MinFloat( low, height );
+				most = b3MaxFloat( most, GetSteered( &scene, figure )->gaitBend );
+			}
+		}
+		under = b3MaxFloat( under, steady - low );
+		ENSURE( nbFigure_GetState( figure ) == nb_figureAnimated );
+		DestroyFigureScene( &scene );
+	}
+	printf( "  let go for 0.2 s every 0.7 s at eight points of its gait: bent %.2f at most, the pelvis %.1f mm below the "
+			"steady walk\n",
+			most, 1000.0f * under );
+	ENSURE( most <= 0.8f );
+	ENSURE( under <= 0.0185f );
+	return 0;
+}
+
 // The lean of the trunk of a steered figure, the line from its pelvis to its neck, in degrees: forward along its heading
 // and to its left
 static void TrunkLean( nbFigureId figure, float* forward, float* left )
@@ -10354,7 +10398,8 @@ static int ThinBoardTest( void )
 // theirs, see NB_SWING_ANKLE_SOFT. Round 113: the body has the dimensions of a person, see nbMakeHumanoidBones.
 // Round 131: a foot that only just landed stands where the other foot is free to lift, see NB_GAIT_FRESH_KEEP.
 // Round 203: walking steadily on even ground the root comes up faster after a foot lands, see NB_ROOT_SETTLE_STEADY.
-#define NB_EXPECTED_STEER_HASH 0x97664248u
+// Round 214: a small change of the way bends the knees more slowly than a turn-about, see NB_GAIT_BEND_IN_SMALL.
+#define NB_EXPECTED_STEER_HASH 0xac2baaadu
 
 // See RunGaitClipScenario. Since round 99 as for RunSteerScenario. Since round 100 the figure that is told to turn on
 // the spot while it still walks, not facing where it moves, keeps its legs where they face as its heading turns, and
@@ -10363,8 +10408,9 @@ static int ThinBoardTest( void )
 // RunSteerScenario. Since round 111 as for RunSteerScenario. Round 112: the clips are recorded from a gait that takes
 // the steps of people, see NB_GAIT_CADENCE_WALK, and the ankle of a swinging foot bends up as far as theirs, see
 // NB_SWING_ANKLE_SOFT. Round 113 and round 131 as for RunSteerScenario. Round 203: the clips are recorded from a gait
-// whose root comes up faster, see NB_ROOT_SETTLE_STEADY; the figure that walks after them is as it was.
-#define NB_EXPECTED_GAIT_CLIP_HASH 0x6c6fb183u
+// whose root comes up faster, see NB_ROOT_SETTLE_STEADY; the figure that walks after them is as it was. Round 214 as
+// for RunSteerScenario.
+#define NB_EXPECTED_GAIT_CLIP_HASH 0x032f78d4u
 
 static int FigureFollowDeterminismTest( void )
 {
@@ -10482,6 +10528,7 @@ int FigureTest( void )
 	RUN_TEST( SteerTurnTest );
 	RUN_TEST( SteerInStepTest );
 	RUN_TEST( SteerKneeTest );
+	RUN_TEST( SteerStopGoTest );
 	RUN_TEST( SteerLeanTest );
 	RUN_TEST( SteerRunTest );
 	RUN_TEST( SteerHumanGaitTest );

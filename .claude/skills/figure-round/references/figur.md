@@ -313,6 +313,10 @@ was schon verworfen wurde.
   für den Fuß, der am weitesten vorn ist, auch den, der steht. Ein Fuß, der danach nahe genug steht, bleibt
   (`nbHaltNear`: mit eigenem Stand `NB_GAIT_SLACK`, sonst `NB_HALT_NEAR`), sonst tritt er nach. Messen mit `check202.sh`
   (`rest`, `knee`, `restTime`) und `eval213.py`; `TRACE` in `stance202.c` zeigt Füße und Becken je Update.
+- **Knie beim Bremsen und Wenden.** `gaitBend` in `src/figure.c` folgt der Größe des Wechsels (`turnOrBrake` durch
+  `NB_GAIT_BEND_SPEED`) als gedämpfte Feder: hinein mit `NB_GAIT_BEND_IN_SMALL` bis `NB_GAIT_BEND_IN`, je nach Größe,
+  heraus mit `NB_GAIT_BEND_OUT` oder `NB_GAIT_BEND_OFF`; die Wurzel geht mit `legReach` hoch und runter. Messen mit
+  `check192.sh` (`under` von `twice192.py`) und `SteerKneeTest`, `SteerAboutBackTest`, `SteerStopGoTest`.
 
 ## Messen an einer Stelle
 
