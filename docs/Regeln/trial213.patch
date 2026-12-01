@@ -1,0 +1,43 @@
+diff --git a/src/figure.c b/src/figure.c
+index 8b7909f..b43a849 100644
+--- a/src/figure.c
++++ b/src/figure.c
+@@ -5712,6 +5712,20 @@ static b3Vec3 nbPlanAhead( const nbFigure* f, nbCapsulePlan* plan, float time, f
+ // the gait ended with a heel 0.04 rad up, and walking on a shin jumped 61 mm.
+ #define NB_HALT_NEAR 0.045f
+ 
++// trial 213: with a stance of its own a foot steps to its place once more from nearer
++static float nbHaltNear( const nbFigure* f )
++{
++#ifdef NB_X_NEAR
++	if ( f->stanceOwn )
++	{
++		return NB_X_NEAR;
++	}
++#else
++	NB_UNUSED( f );
++#endif
++	return NB_HALT_NEAR;
++}
++
+ // Facing where it moves, a figure that turns about at a walk, see NB_WALK_ABOUT in figure_steer.c, rolls out and then
+ // creeps the new way while it still faces the old one: its capsule goes against the way it faces. Until round 189 its
+ // legs went on walking forward there. The foot ahead of the hip, which the hip leaves, counted as the leading one: it
+@@ -6955,7 +6969,7 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 			{
+ 				b3Vec3 gap = b3SubPos( nbClipAnkle( f, clips + k, foot ), foot->plant );
+ 				gap = b3MulSub( gap, b3Dot( gap, up ), up );
+-				rests = b3Length( gap ) < NB_HALT_NEAR * scale &&
++				rests = b3Length( gap ) < nbHaltNear( f ) * scale &&
+ 						fabsf( nbWrapAngle( f->footHeading[k] - legHeading ) ) < NB_GAIT_TURN &&
+ 						( f->stanceOn == false || fabsf( f->footStance[k] - f->stanceShare ) < NB_FOOT_TURNED );
+ 			}
+@@ -7692,7 +7706,7 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 
+ 		b3Vec3 gap = b3SubPos( nbClipAnkle( f, clips + k, foot ), foot->plant );
+ 		gap = b3MulSub( gap, b3Dot( gap, up ), up );
+-		float nearBy = ( f->halts ? NB_HALT_NEAR : NB_GAIT_SLACK ) * scale;
++		float nearBy = ( f->halts ? nbHaltNear( f ) : NB_GAIT_SLACK ) * scale;
+ 		// and turned as the clip has it, see nbFigure::footStance
+ 		settled = settled && f->footSwings[k] == false && b3Length( gap ) < nearBy &&
+ 				  fabsf( nbWrapAngle( f->footHeading[k] - legHeading ) ) < NB_GAIT_TURN &&

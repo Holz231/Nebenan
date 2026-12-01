@@ -1,0 +1,59 @@
+Regel für Runde 213, vor jedem Lauf mit den Ständen der unabhängigen Prüfung festgeschrieben. Gemessen wird gegen
+active-ragdoll-212 (Stand c212).
+
+Worum es geht. Der Nutzer hat den Rest des versetzten Stands gewählt. Verfolgt und gemessen sind zwei Reste: Am Ende
+stehen die Füße bis 44,5 mm neben dem Platz, den ihnen der eigene Stand gibt, und beim Losgehen zur Seite sackt das
+Becken in 7 von 462 Läufen über 10 mm, bis 20,5 mm. Diese Regel gilt dem ersten; der zweite bleibt offen.
+
+Wie groß es ist (tools/measure/stance202.c, 462 Läufe der neun bekannten Gruppen von Ständen). In 42 Läufen steht ein
+Fuß am Ende mehr als 10 mm neben seinem Platz, in 20 mehr als 20 mm, bis 44,5 mm; ein Knie in 24 mehr als 10 mm neben
+dem, wo der Clip es hat, bis 40,5 mm. Von den 20 Läufen über 20 mm steht mit dem Stand der Bibliothek nach demselben Weg
+in 13 der Fuß an seinem Platz, in den übrigen 7, alle rückwärts, bis 22,7 mm daneben.
+
+Was es ist, Update für Update verfolgt. Zwei Gründe lassen den letzten Schritt beim Anhalten zu kurz landen. Erstens
+wandert der Platz des Fußes im Rahmen, während der Stand vom Stand des Gangs in den eigenen geht (nbWalkFromStance,
+NB_GAIT_STANCE_TIME): der vordere Fuß bis 7,6 cm, und spät im Schwung hält der Fuß fest, wohin er zielt
+(NB_GAIT_AIM_FADE). Zweitens rollt die Kapsel weiter, als der Schritt annahm, weil sie auch für den Fuß bremst, der
+steht (NB_HALT_LOW). Was danach weniger als 45 mm neben seinem Platz steht, bleibt stehen (NB_HALT_NEAR, seit Runde
+186, damit die Figur nicht nachtippelt); was weiter weg steht, tritt noch einmal und landet genau. Darum steht ein Fuß
+am Ende entweder an seinem Platz oder bis 45 mm daneben.
+
+Varianten, die das Anhalten neu planen (462 Läufe: mehr als 20 mm neben dem Platz, Mittel, um mehr als 2 mm
+schlechtere Läufe): alt 20, 1,88 mm. Der eigene Stand als Ziel des Bremsens, des restlichen Wegs und des Schritts: 12,
+1,45 mm, 12 schlechter, das Becken ruckt bis 23,8 statt 19,3 mm. Nur zum Bremsen: 20, 1,84 mm, 8 schlechter. Dazu der
+restliche Weg: 20, 1,80 mm, 10 schlechter. Nur der schwingende Fuß bestimmt, wo die Kapsel hält: 18, 1,71 mm, 2
+schlechter; zusammen mit dem eigenen Stand als Ziel 9, 1,12 mm, 10 schlechter, das Becken bis 23,8 mm. Das Ziel nur so
+weit zum eigenen Stand, wie es festgehalten wird: 17 und 13, 13 schlechter. Keine Variante ohne gleich großen Preis.
+Der Nutzer hat entschieden: ein Nachsetzschritt ist erlaubt.
+
+Der Prototyp (docs/Regeln/trial213.patch, NB_X_NEAR=0.01f). Hat eine gesteuerte Figur einen eigenen Stand-Clip, gilt
+beim Anhalten für einen Fuß, der an seinem Platz stehen bleiben darf, statt 45 mm die Spanne des Gangs, 10 mm
+(NB_GAIT_SLACK): Steht er weiter weg, tritt er noch einmal an seinen Platz. Mit dem Stand der Bibliothek ändert sich
+nichts. Auf den 462 bekannten Läufen: kein Fuß mehr als 10 mm neben seinem Platz, höchstens 0,8 mm; kein Knie mehr als
+10 mm neben dem Clip, höchstens 1,3 mm. 42 Läufe machen den Schritt; sie stehen bis 0,64 s später, im Mittel 1,60 statt
+1,55 s; ein Fuß gleitet dabei in einem Lauf bis 47,6 mm mehr. Schienbeine, Becken, das Absacken beim Losgehen und die
+Sohlen ändern sich nicht. Mit 15 mm stehen noch 16 Läufe über 10 mm, mit 20 mm 22. Alle 226 Tests bestehen, keine
+Prüfsumme ändert sich.
+
+Frisch: die Stände der Gruppe fresh213 von check202.sh (sieben Stände, zehn Wege aus allen Richtungen, 70 Läufe).
+Ausgewertet mit tools/measure/eval213.py.
+
+Ziel:
+Z1  Am Ende steht in keinem Lauf ein Fuß mehr als 10 mm neben seinem Platz.
+Z2  In keinem Lauf ein Knie mehr als 10 mm neben dem, wo der Clip es hat.
+
+Schutz:
+S1  Schienbein und Becken rucken und das Becken sackt beim Losgehen höchstens 1 mm mehr als vorher, im Mittel höchstens
+    0,2 mm.
+S2  In keinem Lauf kommt eine Sohle mehr als 5 mm unter den Boden.
+S3  Die Figur steht höchstens 0,7 s später still, im Mittel höchstens 0,2 s.
+S4  Ein Fuß gleitet in einem Lauf höchstens 50 mm mehr, im Mittel höchstens 2 mm.
+S5  Die Figur mit dem Stand der Bibliothek daneben bewegt sich Bit für Bit wie vorher.
+Dazu bestehen alle Tests, und keine Prüfsumme der Tests und des Benchmarks ändert sich: Ohne eigenen Stand rechnet die
+Bibliothek wie vorher, die Kurse von check170.sh bis check200.sh laufen ohne ihn und brauchen keinen neuen Satz.
+
+Nicht Teil dieser Regel und weiter offen: das Absacken beim Losgehen zur Seite, und je ein Ruck beim Anhalten nach
+Rückwärtsgehen und beim Losgehen schräg rückwärts.
+
+Verfehlt der saubere Bau eine Bedingung auf den frischen Ständen, wird er nicht gebaut, außer der Nutzer entscheidet
+anders. Die Regel wird nachträglich nicht geändert.
