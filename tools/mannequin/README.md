@@ -101,4 +101,7 @@ schreibt einen Zyklus eines Gangs, von einem Aufsetzen eines Fußes bis zum näc
 zu denen jeder Fuß aufsetzt und abhebt (er steht, solange die tiefste Ecke seiner Sohle weniger als 2 cm über ihrem
 tiefsten Punkt im Zyklus ist); das Becken steht danach im Mittel über dem Ursprung. So entstanden `demo/aggro_idle.h`
 (`--ground --from=4.4 --to=5.17 --turn=-30`, Verstärkung 1,5, halb so schnell) und `demo/normal_walk.h` (`--ground
---gait --from=0.55 --to=1.35`), aus eigenem Material des Projekts.
+--gait --from=0.55 --to=1.35`), aus eigenem Material des Projekts. Seit Runde 216 stellt `--feet` mit einer Verstärkung
+jeden Fuß auf den Boden: Sein Knöchel geht so weit hinunter, wie die tiefste Ecke seiner Sohle im Mittel über dem Boden
+ist. Ohne das schwebte der vordere Fuß des Aggro-Stands 33,7 mm, und das Becken der Figur sprang am Ende des Gangs so
+weit; `demo/aggro_idle.h` ist seitdem mit `--feet` geschrieben.

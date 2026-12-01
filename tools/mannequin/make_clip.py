@@ -1,5 +1,5 @@
-"""make_clip.py [--once] [--ground] [--from=s] [--to=s] [--turn=deg] [--gait] file name out.h [gain [slow]]: the first
-animation of a glTF binary, or the motion of a BVH file, as a clip for the humanoid of the library,
+"""make_clip.py [--once] [--ground] [--from=s] [--to=s] [--turn=deg] [--gait] [--feet] file name out.h [gain [slow]]:
+the first animation of a glTF binary, or the motion of a BVH file, as a clip for the humanoid of the library,
 nbMakeHumanoidBones, as C tables to give to nbFigureDef::clips or nbFigure_PlayClip. The bones of the library come
 from bones.json, written by dump_bones.c. A glTF file must have the joints named in MAP, those of the rig of
 Quaternius that the mannequin of this directory has; a BVH file those named in MAP_SMPL, the body joints of SMPL and
@@ -21,7 +21,8 @@ origin on average, see center: a part from the middle of a motion that goes some
 With --turn the clip turns about up by that many degrees, toward the left, before: for a motion that goes ahead in
 another direction than +z. With --gait it is one cycle of a gait, from a foot touching down to the
 same foot touching down again: the file also gets an nbGaitClipDef with the speed the clip goes over the ground and
-when each foot touches down and lifts off, see gait, for nbFigureDef::gaitClips.
+when each foot touches down and lifts off, see gait, for nbFigureDef::gaitClips. With --feet and a gain each foot
+stands on the ground, see exaggerate.
 Run with python3 -I, needs numpy."""
 import json
 import os
@@ -446,12 +447,14 @@ def close_loop(frames):
     return float(np.linalg.norm(off_p))
 
 
-def exaggerate(frames, bones, gain):
+def exaggerate(frames, bones, gain, feet=False):
     """The movement of a clip about its mean pose, gain times as far. The pelvis moves and turns that much more about
     where it is on average, and trunk, head and arms turn that much more in the frame of the figure. The feet stand where
     they stand on average, and the legs reach them from the pelvis, each knee to the side it bends to in the clip; where a
     leg would not reach, the pelvis comes down. For a clip that stands: one whose feet move takes them along as they
-    are on average. Returns how far the ankles of the clip were from their mean places at most, in meters."""
+    are on average. With feet each foot stands on the ground: its ankle goes down as far as the lowest corner of its sole
+    is above the ground on average, for a motion taken from a video whose feet float. Returns how far the ankles of the
+    clip were from their mean places at most, in meters."""
     count = len(bones)
     parent = [b['parent'] for b in bones]
     rest_q = [unit(np.array(b['q'], float)) for b in bones]
@@ -459,6 +462,12 @@ def exaggerate(frames, bones, gain):
     mean_q = [mean_rotation([q[i] for _, q in poses]) for i in range(count)]
     mean_root = np.mean([f['root_p'] for f in frames], axis=0)
     ankles = {foot: np.mean([p[foot] for p, _ in poses], axis=0) for _, _, foot in LEGS}
+    if feet:
+        for _, _, foot in LEGS:
+            center, half = np.array(bones[foot]['center']), np.array(bones[foot]['half'])
+            above = np.mean([min((p[foot] + qrot(mean_q[foot], center + np.array([sx * half[0], sy * half[1], -half[2]])))[1]
+                                 for sx in (-1.0, 1.0) for sy in (-1.0, 1.0)) for p, _ in poses])
+            ankles[foot] = ankles[foot] - np.array([0.0, above, 0.0])
     moved = max(float(np.linalg.norm(p[foot] - ankles[foot])) for p, _ in poses for _, _, foot in LEGS)
     for f, (p, q) in zip(frames, poses):
         world = [None] * count
@@ -528,13 +537,14 @@ def write(frames, name, path, source, terms, slow, cycle=None):
 
 
 def main():
-    once, grounded, cyclic = '--once' in sys.argv, '--ground' in sys.argv, '--gait' in sys.argv
+    once, grounded, cyclic, feet = '--once' in sys.argv, '--ground' in sys.argv, '--gait' in sys.argv, '--feet' in sys.argv
     window = {a.split('=')[0]: float(a.split('=')[1]) for a in sys.argv if a.startswith(('--from=', '--to=', '--turn='))}
     turn = np.radians(window.pop('--turn', 0.0))
-    sys.argv = [a for a in sys.argv if not a.startswith(('--once', '--ground', '--gait', '--from=', '--to=', '--turn='))]
+    flags = ('--once', '--ground', '--gait', '--feet', '--from=', '--to=', '--turn=')
+    sys.argv = [a for a in sys.argv if not a.startswith(flags)]
     if len(sys.argv) not in (4, 5, 6):
-        sys.exit('make_clip.py [--once] [--ground] [--from=s] [--to=s] [--turn=deg] [--gait] file.glb|file.bvh name out.h '
-                 '[gain [slow]]')
+        sys.exit('make_clip.py [--once] [--ground] [--from=s] [--to=s] [--turn=deg] [--gait] [--feet] file.glb|file.bvh '
+                 'name out.h [gain [slow]]')
     scene = BvhScene(sys.argv[1]) if sys.argv[1].lower().endswith('.bvh') else Scene(sys.argv[1])
     if window:
         scene = Window(scene, window.get('--from', 0.0), window.get('--to', scene.duration))
@@ -565,7 +575,7 @@ def main():
     slow = float(sys.argv[5]) if len(sys.argv) == 6 else 1.0
     if len(sys.argv) >= 5:
         gain = float(sys.argv[4])
-        moved = exaggerate(frames, bones, gain)
+        moved = exaggerate(frames, bones, gain, feet)
         print('moves %.2f times as far about its mean pose; its ankles were within %.1f mm of where they stand now' % (
             gain, 1000.0 * moved))
     asset = scene.js.get('asset', {})
