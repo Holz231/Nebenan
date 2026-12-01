@@ -27,6 +27,7 @@ case $2 in
   fresh208) SETS="h282 h283 h284 h285";;
   fresh211) SETS="h286 h287 h288 h289";;
   fresh211b) SETS="h290 h291 h292 h293";;
+  fresh212) SETS="h294 h295 h296 h297";;
   *) echo "check177.sh state group, group: dev1, dev2 or fresh<round>, see the case above"; exit 1;;
 esac
 [ -f "$W/res/$1/walk176.$2.json" ] && exit 0

@@ -1,0 +1,60 @@
+Regel für Runde 212, vor jedem Lauf mit den Sätzen und Ständen der unabhängigen Prüfung festgeschrieben. Gemessen wird
+gegen active-ragdoll-211 (Stand c211b).
+
+Worum es geht. Der Nutzer hat die Reste des versetzten Stands gewählt: aus einem Stand mit einem Fuß zurück, wie dem
+Kampfstand, seitwärts, rückwärts und schräg rückwärts losgehen.
+
+Wie groß es ist (tools/measure/stance202.c, 402 Läufe der acht bekannten Gruppen von Ständen; daneben geht dieselbe
+Figur aus dem Stand der Bibliothek). Rückwärts und schräg rückwärts (110 Grad und mehr von vorn, 203 Läufe) ruckt ein
+Schienbein in 92 Läufen mehr als 37 mm, bis 69,0 mm, im Mittel 38,8 mm; aus dem Stand der Bibliothek in keinem, im
+Mittel 29,7 mm. In den übrigen 199 Läufen sind es 18, aus dem Stand der Bibliothek 21. Beim Losgehen zur Seite sackt
+das Becken bis 20,1 mm; am Ende stehen die Füße bis 44,5 mm neben ihrem Platz.
+
+Was es ist, Update für Update verfolgt. 83 der 92 Rucke fallen 0,4 bis 0,5 s nach dem Losgehen: Der Fuß, der im Stand
+hinten steht, hebt mit fast gestrecktem Bein ab (0,887 m von der Hüfte, die Reichweite ist 0,886 m). Der Schwung will
+ihn zuerst weiter weg führen, das Bein wird drei Updates an seiner Länge gehalten, dann fällt der Weg darunter, und
+das Bein wird losgelassen: NB_LEG_LET_GO lässt es je Update um 23,6 mm mehr kürzer werden als im Update davor. Das ist
+für die Länge des Beins bemessen. Bei einem fast gestreckten Bein steht das Knie aber 2,5-mal so weit heraus, wie das
+Bein kürzer wird: 20 mm kürzer, und das Knie schnappt 6 cm nach vorn. Dasselbe spiegelbildlich 0,65 s nach dem
+Losgehen: Das Bein kommt gebremst auf seine Länge (NB_LEG_BRAKE, für die Länge bemessen), und das Knie hält aus 58 mm
+je Update in einem Update an.
+
+Varianten (Läufe rückwärts mit einem Ruck über 37 mm, deren Mittel; von allen 402 Läufen um mehr als 1 mm schlechter
+und besser):
+alt                                             92   38,8 mm    -     -
+Loslassen am Knie bemessen, 85 m/s^2            56   34,0 mm    0    76   keine Prüfsumme der Tests ändert sich
+dasselbe mit 40 und 20 m/s^2                 68, 64  34,6, 34,2 14   80   schwächer und einzelne Läufe schlechter
+dazu Bremsen am Knie zum Ziel, 45 m/s^2         25   32,0 mm    5   122   Prototyp; keine Prüfsumme der Tests ändert sich
+dazu Bremsen am Knie, 25, 70, 100 m/s^2         25   32,1-32,3  3-5 109-124
+dazu Bremsen am Knie, 150 m/s^2                 56   33,9 mm    0    87   wirkt nicht mehr
+
+Der Prototyp (docs/Regeln/trial212.patch, NB_X_BEND=85.0f NB_X_STRAIGHT=45.0f). Wie weit das Knie von der Linie von
+der Hüfte zum Knöchel absteht, folgt aus der Länge des Beins. Ein gehaltenes Bein wird nur so losgelassen, dass dieser
+Abstand je Update um höchstens das wächst, was er im Update davor gewachsen ist, und 85 m/s^2 mehr; und es kommt nur
+so auf die Länge, bei der es anhält, dass dieser Abstand dorthin mit 45 m/s^2 bremst. Beides gilt neben den beiden
+Grenzen für die Länge. Auf den 402 Läufen: rückwärts 92 -> 25 Läufe über 37 mm, im Mittel 38,8 -> 32,0 mm; die
+übrigen 18 -> 17; 122 Läufe um mehr als 1 mm besser, 5 schlechter, um höchstens 6,3 mm: drei Starts nach vorn aus
+einem tiefen Stand (ein Fuß 35 bis 41 cm zurück), 0,15 bis 0,18 s nach dem Losgehen. Aus dem Stand der Bibliothek
+21 -> 11 Läufe über 37 mm. Auf dem bekannten Satz h290 bis h293 mit vier Anstößen halten alle 72 Schutzzeilen von
+eval208.py; alle 225 Tests bestehen.
+
+Frisch: die Stände der Gruppe fresh212 von check202.sh (sechs Stände, zehn Wege, sechs davon rückwärts und schräg
+rückwärts: 36 und 24 Läufe) und die Geschwindigkeitssätze h294 bis h297 (Gruppe fresh212: gehen 1,0291, 1,2187,
+1,4319, 1,5839 m/s, rennen 3,8127, 3,5589, 3,2843, 2,9781 m/s, alle noch nie gelaufen) mit vier Anstößen.
+Ausgewertet mit tools/measure/eval212.py.
+
+Ziel, auf den Ständen fresh212:
+Z1  Von den Läufen rückwärts und schräg rückwärts ruckt ein Schienbein in höchstens halb so vielen mehr als 37 mm wie
+    vorher.
+Z2  In ihrem Mittel ruckt es mindestens 3 mm weniger.
+Z3  Mit dem Preis, der oben steht: Von den übrigen Läufen ruckt ein Schienbein in höchstens zwei mehr als vorher über
+    37 mm, und in keinem um mehr als 8 mm mehr.
+
+Schutz: alle Zeilen von eval208.py, unverändert (S1 bis S5 auf den Kursen, und, hier S6 genannt, die Sohlen und Stände
+von Runde 208). Dazu bestehen alle Tests; welche Prüfsummen sich ändern, wird genannt.
+
+Nicht Teil dieser Regel und weiter offen: das Absacken beim Losgehen zur Seite, die Füße neben ihrem Platz am Ende,
+und die Rucke beim Anhalten (57,6 mm in einem Lauf nach 4,1 s).
+
+Verfehlt der saubere Bau eine Bedingung auf den frischen Sätzen und Ständen, wird er nicht gebaut, außer der Nutzer
+entscheidet anders. Die Regel wird nachträglich nicht geändert.

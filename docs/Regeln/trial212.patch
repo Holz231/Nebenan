@@ -1,0 +1,65 @@
+diff --git a/src/figure.c b/src/figure.c
+index 1cffc01..5f756e8 100644
+--- a/src/figure.c
++++ b/src/figure.c
+@@ -14,6 +14,9 @@
+ // animation. Everything runs in the update after a step, in the order of the figures, with operations that give the
+ // same bits everywhere.
+ 
++#ifdef NB_X_LOG
++#include <stdio.h>
++#endif
+ #include "figure.h"
+ 
+ #include "world.h"
+@@ -3974,6 +3977,16 @@ static void nbPlaceFeet( nbFigure* f, const b3Transform* transforms, const nbCli
+ 						float stop = b3MinFloat( most, b3Length( b3Sub( there, hip ) ) );
+ 						float room = b3MaxFloat( stop - f->legLong[k], 0.0f );
+ 						limit = b3MinFloat( limit, f->legLong[k] + nbBrakeStep( room, brake ) );
++#ifdef NB_X_STRAIGHT
++						{
++							// trial 212: the knee comes to where it is as the leg has the length it stops at, braking
++							float bendNow = 0.5f * sqrtf( b3MaxFloat( length * length - f->legLong[k] * f->legLong[k], 0.0f ) );
++							float bendStop = 0.5f * sqrtf( b3MaxFloat( length * length - stop * stop, 0.0f ) );
++							float bendRoom = b3MaxFloat( bendNow - bendStop, 0.0f );
++							float bend = bendNow - nbBrakeStep( bendRoom, NB_X_STRAIGHT * scale * timeStep * timeStep );
++							limit = b3MinFloat( limit, sqrtf( b3MaxFloat( length * length - 4.0f * bend * bend, 0.0f ) ) );
++						}
++#endif
+ 					}
+ 					bool held = false;
+ 					if ( distance > limit )
+@@ -3987,6 +4000,16 @@ static void nbPlaceFeet( nbFigure* f, const b3Transform* transforms, const nbCli
+ 						// A leg that was held in this swing lets go gently, see NB_LEG_LET_GO: it gets shorter by no more than in
+ 						// the last update and that more, its ankle no lower than where it lands
+ 						float least = f->legLong[k] + f->legRate[k] - NB_LEG_LET_GO * scale * timeStep * timeStep;
++#ifdef NB_X_BEND
++						{
++							// trial 212: the knee stands off the line from the hip to the ankle no faster
++							float was = f->legLong[k] - f->legRate[k];
++							float bendNow = 0.5f * sqrtf( b3MaxFloat( length * length - f->legLong[k] * f->legLong[k], 0.0f ) );
++							float bendWas = 0.5f * sqrtf( b3MaxFloat( length * length - was * was, 0.0f ) );
++							float bend = bendNow + b3MaxFloat( bendNow - bendWas, 0.0f ) + NB_X_BEND * scale * timeStep * timeStep;
++							least = b3MaxFloat( least, sqrtf( b3MaxFloat( length * length - 4.0f * bend * bend, 0.0f ) ) );
++						}
++#endif
+ 						least = b3MinFloat( least, most );
+ 						if ( offset.y < 0.0f )
+ 						{
+@@ -4046,6 +4069,16 @@ static void nbPlaceFeet( nbFigure* f, const b3Transform* transforms, const nbCli
+ 				float sole = footBone->center.z - footBone->halfExtents.z;
+ 				floor = b3InvTransformWorldPoint( f->frame, f->feet[k].target ).y + sole;
+ 			}
++#ifdef NB_X_LOG
++			b3Vec3 ks = nbKneeSide( f, transforms, thighs[k] );
++			b3Vec3 hipL = b3TransformPoint( root, f->bones[thighs[k]].rest.p );
++			if ( f->steered && f->stanceClip != NULL && k == 0 )
++			{
++				fprintf( stderr, "LG swings %d along %.3f ankle %.3f %.3f %.3f hip %.3f %.3f %.3f kneeSide %.3f %.3f %.3f share %.3f footStance %.3f held %.3f reach %.3f long %.3f gap %.3f\n",
++						 (int)f->footSwings[k], along, ankles[k].x, ankles[k].y, ankles[k].z, hipL.x, hipL.y, hipL.z, ks.x, ks.y, ks.z,
++						 f->stanceShare, f->footStance[k], f->ankleHeld[k], reaches[k], f->legLong[k], f->legGap[k] );
++			}
++#endif
+ 			nbReachAnkle( f, thighs[k], root, ankles[k], rotations[k], f->pose, along, f->ankleHeld + k,
+ 						  nbKneeSide( f, transforms, thighs[k] ), floor );
+ 		}
