@@ -1057,6 +1057,10 @@ Zehen und Fersen 37 mm, Hände 15 mm, Becken 10 mm, Becken tief ab 15 cm unter d
   jedem Bremsen gleich schnell, abgestimmt auf die Kehrtwende. Kleine Wechsel bekamen dieselbe volle Beuge und kamen
   nicht mehr heraus. Jede einzelne Zeit brach einen Test; erst die Zeit nach der Größe des Wechsels hielt alle. Vor dem
   Verstellen einer Zahl fragen, ob sie für Fälle verschiedener Größe dieselbe sein muss.
+- **Vor dem Umbau prüfen, ob die Daten stimmen.** Runde 216 und 217: Zweimal lag ein Fehler, den die Figur zeigte, in
+  der Tabelle des Clips, nicht in der Bibliothek: ein Fuß, der 33,7 mm schwebte, und danach ein Bein, das das Werkzeug
+  fast gestreckt hatte. Drei Varianten der Bibliothek suchten an der falschen Stelle. Vor Varianten Haltung und
+  Bodenkontakt des Clips selbst messen.
 - **Größe der Figur.** Winkelbeschleunigungen wachsen bei kleineren Figuren mit 1 durch `nbFigureScale`, Längen
   und Geschwindigkeiten mit ihr.
 

@@ -7089,6 +7089,59 @@ static float FeetMoved( nbFigureId figure, const b3Vec3* before )
 // last step lands short, and until round 213 a foot that stood nearer its place than NB_HALT_NEAR, 45 mm, stayed where
 // it was: in all six a foot stood more than 10 mm from where it stood before, up to 29.0 mm. Since then, with an idle
 // clip of its own, it steps to its place once more from 10 mm on, see nbHaltNear in figure.c: 0.0 mm.
+// A steered figure with the stance of a fighter of MakeStancePose, its left foot 40 cm ahead of the right one, walks
+// slowly ahead in that stance, see nbFigureSteering::stanceWalkSpeed: walking 0.3 to 0.5 m/s ahead and up to 30
+// degrees off it, after its first second the left foot is never behind the right one along where the figure faces
+// and stays at least 10 cm ahead of it. Before, as it walked from the stance of its gait, it was behind in about half
+// of the updates.
+static int SteerStanceWalkTest( void )
+{
+	// Speed, degrees from ahead toward the left, and whether it faces where it walks
+	const float walks[4][3] = { { 0.3f, 0.0f, 0.0f }, { 0.45f, 0.0f, 1.0f }, { 0.4f, 30.0f, 0.0f }, { 0.5f, -30.0f, 1.0f } };
+	float least = 1.0f;
+	int behind = 0;
+	for ( int w = 0; w < 4; ++w )
+	{
+		FigureScene scene;
+		CreateFigureScene( &scene, 1 );
+		b3Quat rotations[nb_humanoidBoneCount];
+		b3Transform root;
+		MakeStancePose( &scene, rotations, &root );
+		nbKeyframe keys[2] = { { 0.0f, rotations, root }, { 2.0f, rotations, root } };
+		nbClipDef clip = { keys, 2, nb_humanoidBoneCount, true, true };
+		nbFigureDef def = nbDefaultFigureDef();
+		def.rig = &scene.rig;
+		def.standHeight = scene.standHeight;
+		def.steered = true;
+		def.clips[nb_clipIdle] = &clip;
+		nbFigureId figure = nbCreateFigure( scene.world, &def );
+		StepFigures( &scene, 30 );
+		b3CosSin way = b3ComputeCosSin( walks[w][1] * B3_PI / 180.0f );
+		b3Vec3 velocity = { walks[w][0] * way.sine, 0.0f, walks[w][0] * way.cosine };
+		for ( int step = 0; step < 240; ++step )
+		{
+			nbSteer steer = { velocity, 0.0f, walks[w][2] > 0.0f };
+			nbFigure_Steer( figure, &steer );
+			StepFigures( &scene, 1 );
+			if ( step >= 60 )
+			{
+				b3Vec3 facing = b3RotateVector( nbFigure_GetFrame( figure ).q, b3Vec3_axisZ );
+				b3Vec3 apart = b3Sub( BonePosition( figure, nb_humanoidFootLeft ), BonePosition( figure, nb_humanoidFootRight ) );
+				float ahead = b3Dot( apart, facing );
+				least = b3MinFloat( least, ahead );
+				behind += ahead < 0.0f ? 1 : 0;
+			}
+		}
+		ENSURE( nbFigure_GetState( figure ) == nb_figureAnimated );
+		DestroyFigureScene( &scene );
+	}
+	printf( "  walking slowly ahead in the stance of a fighter, the foot ahead is behind in %d of 720 updates and %.1f cm "
+			"ahead at least\n",
+			behind, 100.0f * least );
+	ENSURE( behind == 0 && least >= 0.1f );
+	return 0;
+}
+
 static int SteerStanceRestTest( void )
 {
 	// Speed, degrees from ahead toward the left, and whether it faces where it walks
@@ -10562,6 +10615,7 @@ int FigureTest( void )
 	RUN_TEST( SteerStanceBackTest );
 	RUN_TEST( SteerStanceShinTest );
 	RUN_TEST( SteerStanceRestTest );
+	RUN_TEST( SteerStanceWalkTest );
 	RUN_TEST( SteerStanceUpperTest );
 	RUN_TEST( SteerStanceHaltTest );
 	RUN_TEST( SteerSoleGroundTest );

@@ -545,6 +545,7 @@ nbFigureDef nbDefaultFigureDef( void )
 	def.steering.walkBend = 0.7f;
 	def.steering.startAcceleration = 4.0f;
 	def.steering.stopBraking = 4.0f;
+	def.steering.stanceWalkSpeed = 0.55f;
 	def.internalValue = NB_SECRET_COOKIE;
 	return def;
 }
@@ -4822,6 +4823,31 @@ static float nbCadenceModel( float u, float wants )
 // NB_GAIT_CADENCE_MAX. With clips of its gait, as many more or fewer as the clips take at the speed they were made at
 // than the gait of the library going steadily at that speed, blended from the slower to the faster as far as it runs,
 // so it steps as often as the clip at its speed.
+// A steered humanoid with an idle clip of its own stance walks in that stance while it is steered slower than
+// nbFigureSteering::stanceWalkSpeed and within NB_STANCE_WALK_AHEAD of where it faces, the cosine of 60 degrees: its
+// pose stays in the stance, see nbWalkFromStance, its steps aim where the stance has its feet, and where they are shorter
+// than the feet stand apart, the foot ahead stays ahead, as a fighter steps up. It steps NB_STANCE_WALK_RATE times as
+// often as its gait, see nbGaitCadence, and lifts its feet NB_STANCE_WALK_LIFT times as high. Out of the stance of its
+// gait, the foot ahead was behind in 72 to 103 of 180 updates walking slowly ahead. Only in the stance, at the steps of
+// the gait, the pelvis went 44 mm below the stance at 0.7 m/s as the legs reached for the steps; twice as often, it
+// stayed in the stance; lifting 0.4 times as high, a shin jolted 33 to 35 instead of 33 to 43 mm, against 30 to 31 mm
+// out of the stance of the gait. At 0.6 m/s a shin still jolted 47.5 mm, see docs/Regeln/RULE217.txt.
+#define NB_STANCE_WALK_AHEAD 0.5f
+#define NB_STANCE_WALK_RATE 2.0f
+#define NB_STANCE_WALK_LIFT 0.4f
+
+static bool nbWalksInStance( const nbFigure* f )
+{
+	if ( f->steered == false || f->stanceClip == NULL || nbGaitClipped( f ) )
+	{
+		return false;
+	}
+	b3Vec3 ahead = b3RotateVector( f->frame.q, b3Vec3_axisZ );
+	float speed = b3Length( f->steer.velocity );
+	return speed > 0.0f && speed < f->def.steering.stanceWalkSpeed &&
+		   b3Dot( f->steer.velocity, ahead ) > NB_STANCE_WALK_AHEAD * speed;
+}
+
 static float nbGaitCadence( const nbFigure* f, float omega, float u, float run )
 {
 	float unit = omega * b3MaxFloat( f->def.standHeight, 0.1f );
@@ -4837,6 +4863,10 @@ static float nbGaitCadence( const nbFigure* f, float omega, float u, float run )
 			scale[k] = 2.0f / ( gait->cycle * omega * nbCadenceModel( made, made ) );
 		}
 		cadence *= f->gaitClipCount > 1 ? scale[0] + ( scale[1] - scale[0] ) * run : scale[0];
+	}
+	if ( nbWalksInStance( f ) )
+	{
+		cadence *= NB_STANCE_WALK_RATE;
 	}
 	return cadence;
 }
@@ -7043,6 +7073,10 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
 				float heightLow = b3MinFloat( run, springRun );
 				float heightRun = springRun + ( heightLow - springRun ) * slower * slower * ( 3.0f - 2.0f * slower );
 				f->swingHeight[k] = ( NB_GAIT_LIFT_WALK + ( NB_GAIT_LIFT_RUN - NB_GAIT_LIFT_WALK ) * heightRun ) * scale;
+				if ( nbWalksInStance( f ) )
+				{
+					f->swingHeight[k] *= NB_STANCE_WALK_LIFT;
+				}
 				f->swingRun[k] = run;
 				f->swingBack[k] = runsBack;
 				f->stepBack[k] = f->legBack;
@@ -9263,6 +9297,11 @@ static void nbWalkFromStance( nbFigure* f, const nbClip* clip, float timeStep )
 
 	bool wishes = b3LengthSquared( f->steer.velocity ) > NB_STEER_FACE_SPEED * NB_STEER_FACE_SPEED;
 	float target = f->gaitOn && f->halts == false && ( wishes || b3Length( f->gaitVelocity ) > NB_GAIT_STOP ) ? 1.0f : 0.0f;
+	// Slowly ahead it walks in its own stance, see NB_STANCE_WALK_AHEAD
+	if ( nbWalksInStance( f ) )
+	{
+		target = 0.0f;
+	}
 	float omega = 2.0f / NB_GAIT_STANCE_TIME;
 	float decay = nbDecay( omega * timeStep );
 	float off = f->stanceShare - target;

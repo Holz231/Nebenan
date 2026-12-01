@@ -3257,6 +3257,9 @@ static void UpdateCamera( App& app, float dt )
 // How fast the figure of the player walks and runs, in meters per second, how far the camera stays behind it and right of
 // it, how high over its pelvis it looks, how fast it follows, and how fast Q and E turn it, in radians per second
 static const float PlayerWalkSpeed = 1.6f;
+// With Alt held the figure of the player walks this slowly: in a stance of its own it steps up in it, see
+// nbFigureSteering::stanceWalkSpeed
+static const float PlayerSlowSpeed = 0.45f;
 static const float PlayerRunSpeed = 4.8f;
 static const float PlayerCameraDistance = 4.0f;
 static const float PlayerCameraShoulder = 0.45f;
@@ -3369,6 +3372,10 @@ static void UpdatePlayer( App& app, float dt )
 			app.camera.yaw += PlayerCameraTurn * dt;
 		}
 		speed = app.keys[SAPP_KEYCODE_LEFT_SHIFT] ? PlayerRunSpeed : PlayerWalkSpeed;
+		if ( app.keys[SAPP_KEYCODE_LEFT_ALT] )
+		{
+			speed = PlayerSlowSpeed;
+		}
 	}
 	nbSteer steer = { b3Vec3_zero, 0.0f, true };
 	if ( b3LengthSquared( move ) > 0.0f )
@@ -4273,7 +4280,8 @@ static void DrawUi( App& app )
 		ImGui::TextWrapped( "Linke Maustaste oder K: Tritt\n"
 							"F: schießen (halten = Dauerfeuer)\n"
 							"Rechte Maustaste: Kamera mit der Maus drehen\n"
-							"WASD gehen, Shift laufen, Q/E Kamera drehen,\n"
+							"WASD gehen, Shift laufen, Alt langsam (im Kampfstand\n"
+							"Nachstellschritt), Q/E Kamera drehen,\n"
 							"Strg halten: Blick bleibt bei der Kamera (seitwärts gehen)\n"
 							"1-3 Werkzeug, R neu laden, P Pause, C Trümmer weg,\n"
 							"V VSync, F1 Menü" );
