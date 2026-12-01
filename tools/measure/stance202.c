@@ -445,6 +445,18 @@ int main( int argc, char** argv )
 			}
 		}
 	}
+	// Walking, how far the foot the clip has ahead stays ahead of the other along the way the figure faces in the end, the
+	// least over the walk after its first second, in millimeters, and in how many updates it is behind
+	int front = clipPose[nb_humanoidFootLeft].p.z >= clipPose[nb_humanoidFootRight].p.z ? 0 : 1;
+	b3Vec3 facing = b3RotateVector( test.faces, b3Vec3_axisZ );
+	float lead = 1.0e9f;
+	int behind = 0;
+	for ( int i = go + HZ; i < stop; ++i )
+	{
+		float ahead = b3Dot( b3Sub( test.ankle[front][i], test.ankle[1 - front][i] ), facing );
+		lead = fminf( lead, ahead );
+		behind += ahead < 0.0f ? 1 : 0;
+	}
 	int underAt = 0, underAtReference = 0;
 	float under = Under( &test, 0, STEPS, &underAt );
 	float underReference = Under( &reference, 0, STEPS, &underAtReference );
@@ -459,7 +471,7 @@ int main( int argc, char** argv )
 			"\"slide\": %.1f, \"slideRef\": %.1f, \"rest\": %.1f, \"turn\": %.1f, \"restTime\": %.2f, \"restTimeRef\": %.2f, "
 			"\"rootDrop\": %.1f, \"skewOwn\": %.1f, \"skewRef\": %.1f, \"under\": %.1f, \"underRef\": %.1f, \"underAt\": %.2f, "
 			"\"pelvisAt\": %.2f, \"shinAt\": %.2f, \"handOff\": %.1f, \"headOff\": %.1f, \"handBack\": %.1f, \"handJolt\": %.1f, "
-			"\"handJoltRef\": %.1f}\n",
+			"\"handJoltRef\": %.1f, \"lead\": %.1f, \"behind\": %d}\n",
 			argc > 3 ? argv[3] : "", argv[1], argv[2], 1000.0f * knee, 1000.0f * startDip, 1000.0f * walkDip, 1000.0f * skew,
 			stride, strideReference, 1000.0f * pelvisJolt, 1000.0f * pelvisJoltReference,
 			1000.0f * fmaxf( shinJolt[0], shinJolt[1] ), 1000.0f * shinJoltReference, 1000.0f * Slide( &test, 0, STEPS ),
@@ -467,7 +479,7 @@ int main( int argc, char** argv )
 			(float)( lastReference - stop ) / HZ, 1000.0f * ( stand + 0.018f - root.p.y ), 1000.0f * skewTest,
 			1000.0f * skewReference, 1000.0f * under, 1000.0f * underReference, (float)( underAt - go ) / HZ,
 			(float)( at[0] - go ) / HZ, (float)( ( shinJolt[0] > shinJolt[1] ? at[2] : at[3] ) - go ) / HZ, 1000.0f * handOff,
-			1000.0f * headOff, 1000.0f * handBack, 1000.0f * handJolt, 1000.0f * handJoltReference );
+			1000.0f * headOff, 1000.0f * handBack, 1000.0f * handJolt, 1000.0f * handJoltReference, 1000.0f * lead, behind );
 	if ( getenv( "SLIDES" ) != NULL )
 	{
 		printf( "slide standing %.1f %.1f  first second %.1f %.1f  walking %.1f %.1f  stopping %.1f %.1f mm (test, reference)\n",

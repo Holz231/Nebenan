@@ -1,0 +1,91 @@
+diff --git a/src/figure.c b/src/figure.c
+index b67702c..90508f3 100644
+--- a/src/figure.c
++++ b/src/figure.c
+@@ -4822,6 +4822,21 @@ static float nbCadenceModel( float u, float wants )
+ // NB_GAIT_CADENCE_MAX. With clips of its gait, as many more or fewer as the clips take at the speed they were made at
+ // than the gait of the library going steadily at that speed, blended from the slower to the faster as far as it runs,
+ // so it steps as often as the clip at its speed.
++#ifdef NB_X_SHUFFLE
++// trial 217: a steered figure with a stance of its own walks slowly ahead in that stance
++static bool nbShuffles( const nbFigure* f )
++{
++	if ( f->steered == false || f->stanceClip == NULL || nbGaitClipped( f ) )
++	{
++		return false;
++	}
++	b3Vec3 ahead = b3RotateVector( f->frame.q, b3Vec3_axisZ );
++	float speed = b3Length( f->steer.velocity );
++	bool forward = speed > 0.0f && b3Dot( f->steer.velocity, ahead ) > NB_X_SHUFFLE_COS * speed;
++	return speed < NB_X_SHUFFLE * nbFigureScale( f ) && forward;
++}
++#endif
++
+ static float nbGaitCadence( const nbFigure* f, float omega, float u, float run )
+ {
+ 	float unit = omega * b3MaxFloat( f->def.standHeight, 0.1f );
+@@ -4838,6 +4853,12 @@ static float nbGaitCadence( const nbFigure* f, float omega, float u, float run )
+ 		}
+ 		cadence *= f->gaitClipCount > 1 ? scale[0] + ( scale[1] - scale[0] ) * run : scale[0];
+ 	}
++#if defined( NB_X_SHUFFLE ) && defined( NB_X_SHUFFLE_RATE )
++	if ( nbShuffles( f ) )
++	{
++		cadence *= NB_X_SHUFFLE_RATE;
++	}
++#endif
+ 	return cadence;
+ }
+ 
+@@ -7043,12 +7064,24 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 				float heightLow = b3MinFloat( run, springRun );
+ 				float heightRun = springRun + ( heightLow - springRun ) * slower * slower * ( 3.0f - 2.0f * slower );
+ 				f->swingHeight[k] = ( NB_GAIT_LIFT_WALK + ( NB_GAIT_LIFT_RUN - NB_GAIT_LIFT_WALK ) * heightRun ) * scale;
++#if defined( NB_X_SHUFFLE ) && defined( NB_X_SHUFFLE_LIFT )
++				if ( nbShuffles( f ) )
++				{
++					f->swingHeight[k] *= NB_X_SHUFFLE_LIFT;
++				}
++#endif
+ 				f->swingRun[k] = run;
+ 				f->swingBack[k] = runsBack;
+ 				f->stepBack[k] = f->legBack;
+ 				f->swingShare[k] = 1.0f - stance;
+ 				f->swingLift[k] = swingTime;
+ 				f->swingNarrow[k] = 1.0f - narrowRun * run - NB_GAIT_NARROW_WALK * ( 1.0f - run ) * ease;
++#if defined( NB_X_SHUFFLE ) && defined( NB_X_SHUFFLE_WIDE )
++				if ( nbShuffles( f ) )
++				{
++					f->swingNarrow[k] = 1.0f;
++				}
++#endif
+ 				// A step of legs that walk backward under a figure that faces where it moves lands wider, see
+ 				// NB_FACE_BACK_WIDE
+ 				if ( f->steer.faceVelocity && f->legBack )
+@@ -7083,6 +7116,12 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 				{
+ 					f->swingSoft[k] = 1.0f;
+ 				}
++#if defined( NB_X_SHUFFLE ) && defined( NB_X_SHUFFLE_SOFT )
++				if ( nbShuffles( f ) )
++				{
++					f->swingSoft[k] = 1.0f;
++				}
++#endif
+ 				// Braking at a run it lifts gently too, see NB_SWING_SLOW
+ 				float behind = ( f->gaitSpeed - speed ) / f->gaitUnit;
+ 				float slow =
+@@ -9263,6 +9302,13 @@ static void nbWalkFromStance( nbFigure* f, const nbClip* clip, float timeStep )
+ 
+ 	bool wishes = b3LengthSquared( f->steer.velocity ) > NB_STEER_FACE_SPEED * NB_STEER_FACE_SPEED;
+ 	float target = f->gaitOn && f->halts == false && ( wishes || b3Length( f->gaitVelocity ) > NB_GAIT_STOP ) ? 1.0f : 0.0f;
++#ifdef NB_X_SHUFFLE
++	// trial 217: slow, the figure walks in the stance of its clip
++	if ( nbShuffles( f ) )
++	{
++		target = 0.0f;
++	}
++#endif
+ 	float omega = 2.0f / NB_GAIT_STANCE_TIME;
+ 	float decay = nbDecay( omega * timeStep );
+ 	float off = f->stanceShare - target;

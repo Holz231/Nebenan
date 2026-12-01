@@ -453,8 +453,9 @@ def exaggerate(frames, bones, gain, feet=False):
     they stand on average, and the legs reach them from the pelvis, each knee to the side it bends to in the clip; where a
     leg would not reach, the pelvis comes down. For a clip that stands: one whose feet move takes them along as they
     are on average. With feet each foot stands on the ground: its ankle goes down as far as the lowest corner of its sole
-    is above the ground on average, for a motion taken from a video whose feet float. Returns how far the ankles of the
-    clip were from their mean places at most, in meters."""
+    is above the ground on average, for a motion taken from a video whose feet float, and the pelvis as far as the foot
+    that floats most, so no leg stretches more than in the file. Returns how far the ankles of the clip were from their
+    mean places at most, in meters."""
     count = len(bones)
     parent = [b['parent'] for b in bones]
     rest_q = [unit(np.array(b['q'], float)) for b in bones]
@@ -462,18 +463,20 @@ def exaggerate(frames, bones, gain, feet=False):
     mean_q = [mean_rotation([q[i] for _, q in poses]) for i in range(count)]
     mean_root = np.mean([f['root_p'] for f in frames], axis=0)
     ankles = {foot: np.mean([p[foot] for p, _ in poses], axis=0) for _, _, foot in LEGS}
+    drop = 0.0
     if feet:
         for _, _, foot in LEGS:
             center, half = np.array(bones[foot]['center']), np.array(bones[foot]['half'])
             above = np.mean([min((p[foot] + qrot(mean_q[foot], center + np.array([sx * half[0], sy * half[1], -half[2]])))[1]
                                  for sx in (-1.0, 1.0) for sy in (-1.0, 1.0)) for p, _ in poses])
             ankles[foot] = ankles[foot] - np.array([0.0, above, 0.0])
+            drop = max(drop, above)
     moved = max(float(np.linalg.norm(p[foot] - ankles[foot])) for p, _ in poses for _, _, foot in LEGS)
     for f, (p, q) in zip(frames, poses):
         world = [None] * count
         for i in range(LEGS[0][0]):
             world[i] = unit(qmul(qpow(qmul(q[i], qconj(mean_q[i])), gain), mean_q[i]))
-        root_p = mean_root + gain * (np.array(f['root_p']) - mean_root)
+        root_p = mean_root + gain * (np.array(f['root_p']) - mean_root) - np.array([0.0, drop, 0.0])
         reach = [np.linalg.norm(bones[shin]['p']) + np.linalg.norm(bones[foot]['p']) for _, shin, foot in LEGS]
         for (thigh, _, foot), length in zip(LEGS, reach):
             to = ankles[foot] - (root_p + qrot(world[0], np.array(bones[thigh]['p'])))

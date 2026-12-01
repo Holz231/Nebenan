@@ -47,6 +47,26 @@ case $G in
     export CLIP=1
     STANCES="0:0:0:0:0:0:0:0"
     WALKS="0.6:0:0 1.0:0:1 1.4:0:1 1.4:0:0 1.0:90:0 1.0:-90:0 0.9:180:0 1.0:45:0 1.0:-135:0 2.0:0:1 3.5:0:1" ;;
+  shuffle217s)
+    # Round 217: slow walks ahead out of the known stances of dev and fresh202, for development
+    STANCES="0.30:0.10:0.07:45:0.04:0.09:13:1 0.40:0.15:0.05:60:0.06:0.05:25:0 0.10:0.05:0.02:15:0:0.03:5:1"
+    STANCES="$STANCES 0.25:0.05:0.04:30:0.02:0.06:10:0 0.15:0.10:0:0:0.05:0:0:1 0.35:0:0.10:50:0.03:0.10:20:1"
+    WALKS="0.3:0:0 0.45:0:0 0.4:30:0 0.5:-30:1" ;;
+  fresh217)
+    # Round 217: the aggressive stance, slow walks ahead and diagonally ahead at speeds and angles that have not run
+    export CLIP=1
+    STANCES="0:0:0:0:0:0:0:0"
+    WALKS="0.27:0:0 0.35:10:0 0.46:-20:0 0.55:35:0 0.62:0:1 0.41:-50:1 0.57:-10:0 0.31:45:1" ;;
+  fresh217s)
+    # Round 217: the same walks out of staggered stances of their own, made as stance202.c makes them
+    STANCES="0.24:0.09:0.05:30:0.03:0.06:12:0 0.36:0.07:0.04:42:0.04:0.08:18:1 0.18:0.12:0.03:20:0.02:0.04:9:1"
+    STANCES="$STANCES 0.30:0.04:0.06:48:0.05:0.07:21:0 0.21:0.10:0.02:15:0.01:0.03:6:0"
+    WALKS="0.27:0:0 0.35:10:0 0.46:-20:0 0.55:35:0 0.62:0:1 0.41:-50:1 0.57:-10:0 0.31:45:1" ;;
+  shuffle217)
+    # Round 217: slow walks ahead and diagonally ahead in the aggressive stance, and faster and other ways beside them
+    export CLIP=1
+    STANCES="0:0:0:0:0:0:0:0"
+    WALKS="0.3:0:0 0.5:0:0 0.7:0:0 0.4:30:0 0.6:-40:0 0.5:0:1 0.7:20:1 1.0:0:0 1.2:0:1 0.6:180:0 0.6:90:0 0.6:-90:0" ;;
   aggro215g)
     # Round 215: the same with the walk of demo/normal_walk.h, see GAIT in stance202.c
     export CLIP=1 GAIT=1

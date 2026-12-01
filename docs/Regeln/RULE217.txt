@@ -1,0 +1,66 @@
+Regel für Runde 217, vor jedem Lauf mit den Ständen der unabhängigen Prüfung festgeschrieben. Gemessen wird gegen
+active-ragdoll-216 (Stand c214: die Bibliothek ist seit Runde 214 dieselbe).
+
+Worum es geht. Der Nutzer hat das Gehen aus seinem Aggro-Clip gewählt: Im Clip rückt der Kämpfer mit Nachstellschritten
+vor, der vordere Fuß setzt vor, der hintere zieht nach. Die Bibliothek ging bisher aus jedem eigenen Stand in den Stand
+ihres Gangs über und setzte die Füße abwechselnd, der Nutzer sah es so: „der Aggro-Gang ist mit dem normalen Gang
+verbunden und blendet immer über“.
+
+Wie groß es ist (stance202.c, neues Feld lead: wie weit der Fuß, den der Clip vorn hat, nach der ersten Sekunde
+mindestens vorn bleibt, und behind: in wie vielen Updates er hinten ist). Langsam vorwärts und schräg vorwärts ist er im
+Aggro-Stand in 72 bis 103 von 180 Updates hinten, bis 39 cm (Gruppe shuffle217), in den bekannten erzeugten Ständen
+ebenso (Gruppe shuffle217s).
+
+Was es ist. nbWalkFromStance blendet Wurzel und Beine der Pose beim Gehen in den Stand des Gangs der Bibliothek
+(stanceShare 1) und den Oberkörper in den Gang (poseShare 1). Die Schritte zielen dorthin, wo die Füße dieser Pose
+stehen. Bleibt die Pose im eigenen Stand, zielen die Schritte auf dessen Fußplätze, und ist der Schritt kürzer als der
+Versatz der Füße, überholen sie sich nie: Aus dem Wechselschritt wird ein Nachstellschritt.
+
+Vorher behoben, im Werkzeug, nicht in der Bibliothek: Mit --feet aus Runde 216 war das vordere Bein des Aggro-Clips fast
+gestreckt, 97,2 bis 99,5 % seiner Länge statt 93,6 bis 97,1 % in der Datei, und das Knie schnellte beim Abheben bis 58
+mm in einem Update nach vorn. make_clip.py --feet senkt jetzt auch das Becken so weit, wie der Fuß schwebte, der am
+meisten schwebte; demo/aggro_idle.h ist damit neu geschrieben, das Becken steht 34 mm tiefer. Alle Zahlen hier mit
+dieser Tabelle.
+
+Varianten (Gruppe shuffle217, langsame Wege vorwärts; Schienbeinruck ohne Nachstellschritt 30 bis 31 mm): nur im Stand
+bleiben bis 0,8 m/s: der vordere Fuß bleibt 14 bis 39 cm vorn, die Schienbeine 30 bis 42 mm, das Becken sinkt bei 0,7
+m/s 44 mm unter den Stand; dazu doppelt so schnelle Schritte: 33 bis 47 mm, das Becken sinkt nicht; dazu Schritte, die
+0,4-mal so hoch heben: 33 bis 46 mm, bis 0,6 m/s 33 bis 35 mm. Ohne die schnelleren Schritte, nur flacher: 30 bis 45 mm,
+das Becken sinkt wie ohne. Sanfter abheben (swingSoft) und die Breite des Stands halten brachten nichts, gemessen mit
+der Tabelle vor der Korrektur. Mit der Grenze 0,65 m/s ruckte im Aggro-Stand mit 0,6 m/s geradeaus ein Schienbein 47,5
+statt 31 mm.
+
+Der Prototyp (docs/Regeln/trial217.patch, NB_X_SHUFFLE=0.55f, NB_X_SHUFFLE_COS=0.5f, NB_X_SHUFFLE_RATE=2.0f,
+NB_X_SHUFFLE_LIFT=0.4f). Will eine gesteuerte Figur mit eigenem Stand-Clip langsamer als 0,55 m/s (beim Menschen von 1,8
+m) gehen und weniger als 60 Grad von vorn, bleiben Wurzel, Beine und Oberkörper im eigenen Stand, sie tritt doppelt so
+oft und hebt die Füße 0,4-mal so hoch. Entwicklung, Gruppen shuffle217 und shuffle217s, 28 langsame Läufe vorwärts: Aus
+Ständen mit 25 cm Versatz oder mehr fällt der vordere Fuß in keinem zurück (vorher in allen 24), er bleibt mindestens 68
+mm vorn; aus einem Stand mit 15 cm in zwei von vier. Die Schienbeine rucken bis 9,3 mm mehr, im Mittel 3,7; beim
+Losgehen sinkt das Becken in einem Lauf 10,2 mm tiefer, im Mittel 0,7. Kein Lauf der zwölf bekannten Gruppen ändert sich
+(591 Läufe), alle schnelleren Läufe und alle anderen Richtungen sind Bit für Bit gleich. Alle 228 Tests bestehen, keine
+Prüfsumme ändert sich.
+
+Frisch: die Gruppen fresh217 (der Aggro-Stand) und fresh217s (fünf erzeugte Stände mit 30 bis 43 cm Versatz) von
+check202.sh, je acht Wege, fünf davon langsamer als 0,55 m/s vorwärts und schräg vorwärts, mit Geschwindigkeiten, die
+noch nie gelaufen sind (0,27, 0,35, 0,46, 0,41, 0,31 m/s; dazu 0,55, 0,57, 0,62 m/s, die unverändert bleiben müssen).
+Ausgewertet mit tools/measure/eval217.py, der Schutz auf den zwölf bekannten Gruppen.
+
+Ziel, in den langsamen Läufen vorwärts der frischen Gruppen:
+Z1  Aus Ständen mit 25 cm Versatz oder mehr fällt der vordere Fuß nach der ersten Sekunde in keinem Lauf zurück.
+Z2  Ein Schienbein ruckt in einem Lauf höchstens 10 mm mehr als vorher, im Mittel höchstens 5 mm.
+Z3  Beim Losgehen sinkt das Becken in einem Lauf höchstens 12 mm tiefer als vorher, im Mittel höchstens 2 mm.
+Z4  Keine Sohle kommt mehr als 5 mm unter den Boden.
+
+Schutz:
+S1  Alle anderen Läufe der frischen Gruppen sind Bit für Bit wie vorher.
+S2  In den zwölf bekannten Gruppen rucken Schienbeine höchstens 3 mm und Becken höchstens 2 mm mehr, keine Sohle kommt
+    mehr als 5 mm unter den Boden, die Füße stehen am Ende höchstens 2 mm weiter von ihrem Platz, die Figur steht
+    höchstens 0,3 s später still.
+Dazu bestehen alle Tests. Die Kurse von check170.sh bis check200.sh gehen ohne eigenen Stand; ihre Tabellen bleiben auf
+h298 bis h301 Bit für Bit gleich, und keine Prüfsumme ändert sich.
+
+Nicht Teil dieser Regel und weiter offen: rückwärts kreuzen sich die Füße, seitwärts drehen sich die Beine in die
+Gehrichtung und der Versatz geht verloren; Stände mit weniger als 25 cm Versatz; schneller als 0,55 m/s.
+
+Verfehlt der saubere Bau eine Bedingung auf den frischen Ständen, wird er nicht gebaut, außer der Nutzer entscheidet
+anders. Die Regel wird nachträglich nicht geändert.
