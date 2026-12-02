@@ -1,0 +1,49 @@
+Regel für Runde 220b, vor jedem Lauf mit den Ständen der unabhängigen Prüfung festgeschrieben. Gemessen wird gegen
+active-ragdoll-219 (Stand c219c).
+
+Warum eine neue Regel. Der saubere Bau von Regel 220 verfehlte auf den frischen Ständen Z4: Beim Losgehen rückwärts sank
+das Becken im Mittel 4,1 mm tiefer als vorher, erlaubt waren 2, im Aggro-Stand im Mittel 6,8 mm. Alles andere hielt.
+Der Nutzer hat entschieden, weiter zu suchen. Regel 220 bleibt, wie sie ist; diese Regel hat neue frische Stände.
+
+Was es ist, Update für Update verfolgt (Aggro-Stand, 0,45 m/s rückwärts). Das Becken sinkt nicht beim ersten Schritt,
+sondern bei jedem zweiten, 7 bis 10 mm unter den Stand: Der hintere Fuß ist zurückgesetzt und gelandet, der vordere
+steht noch und ist inzwischen 7,6 cm weiter vorn als sein Platz im Stand, weil sich die Figur über ihn hinweg nach
+hinten bewegt hat. Die Füße stehen 68 statt 57 cm auseinander, und das Becken kommt tiefer. Vorwärts im Stand geschieht
+das nicht, das Becken bleibt über dem Stand.
+
+Varianten (Gruppen shuffle220 und shuffle220s, 35 langsame Läufe rückwärts; wie viel tiefer das Becken beim Losgehen
+sinkt als vorher, höchstens und im Mittel, im Aggro-Stand und in den erzeugten Ständen; wie viel mehr ein Schienbein
+ruckt, im Mittel): Regel 220 im Aggro-Stand 10,8 / 7,5 mm, erzeugt 11,8 / 0,2 mm, Schienbein 3,4 und -0,6 mm.
+Rückwärts 2,5-mal so oft treten: 9,2 / 3,7 und 4,8 / -1,6 mm, Schienbein 9,1 und 10,2 mm; dreimal so oft: 3,7 / 1,1
+und 5,1 / -1,9 mm, Schienbein 21,5 und 16,7 mm. Rückwärts die Füße 1,5- oder 0,75-mal so hoch heben: das Becken genau
+wie ohne. Beide Schritte rückwärts näher zur Mitte des Stands landen lassen, um 0,1 s mal das Tempo: im Aggro-Stand
+0,7 / 0,1 mm, Schienbein 1,1 mm, aber aus einem Stand mit 15 cm Versatz kreuzen sich die Füße in vier von fünf Läufen,
+bis 3,3 cm, mit Regel 220 nie; begrenzt auf ein Viertel des Versatzes ebenso, auf 0,15 nicht mehr, der vordere Fuß
+bleibt dort mindestens 8,8 mm vorn, auf 0,1 mindestens 21,1 mm.
+
+Der Prototyp (docs/Regeln/trial220b.patch, NB_X_BACK, NB_X_LEAD=0.0f, NB_X_LEAD_ALL=0, NB_X_BACK_RATE=2.0f,
+NB_X_PULL=0.1f, NB_X_PULL_CAP=0.1f). Wie Regel 220, dazu: Geht die Figur rückwärts in ihrem Stand, landet der Schritt
+des vorderen Fußes um 0,1 s mal das Tempo weiter hinten, der des hinteren um so viel weiter vorn, beide also näher zur
+Mitte, höchstens um ein Zehntel dessen, was der Stand die Füße auseinander hat. Vorwärts bleibt alles wie in Runde
+219. Entwicklung, 35 langsame Läufe rückwärts: Aus Ständen mit 25 cm Versatz oder mehr fällt der vordere Fuß in keinem
+zurück (vorher in allen 30), er bleibt mindestens 93 mm vorn, aus dem Stand mit 15 cm mindestens 21 mm. Ein
+Schienbein ruckt bis 32,8 mm statt 32,4, in einem Lauf bis 8,4 mm mehr, im Mittel 25,17 statt 25,77 mm. Beim Losgehen
+sinkt das Becken in einem Lauf höchstens 1,0 mm tiefer als vorher, im Mittel 1,9 mm weniger tief. Keine Sohle kommt
+mehr als 3,6 mm unter den Boden, die Füße stehen am Ende höchstens 0,2 mm von ihrem Platz, die Figur steht nicht
+später still. Kein Lauf der zwölf bekannten Gruppen und von shuffle217 und shuffle217s ändert sich (627 Läufe). Alle
+232 Tests bestehen, mit dem neuen SteerStanceBackwardTest, keine Prüfsumme ändert sich.
+
+Frisch: die Gruppen fresh220b (der Aggro-Stand) und fresh220bs (fünf erzeugte Stände mit 29 bis 48 cm Versatz) von
+check202.sh, je acht Wege, fünf davon langsamer als 0,55 m/s rückwärts und schräg rückwärts, mit Geschwindigkeiten,
+die noch nie gelaufen sind (0,295, 0,365, 0,445, 0,3165, 0,5085 m/s); dazu 0,4235 m/s schräg vorwärts, 0,9315 m/s
+rückwärts und 0,6485 m/s seitwärts, die unverändert bleiben müssen. Ausgewertet mit tools/measure/eval220.py, wie es
+ist, der Schutz auf den zwölf bekannten Gruppen und shuffle217 und shuffle217s.
+
+Ziel und Schutz sind die von Regel 220, unverändert (Z1 bis Z6, S1 und S2 von eval220.py), auf den Gruppen fresh220b
+und fresh220bs. Dazu bestehen alle Tests, und keine Prüfsumme ändert sich.
+
+Nicht Teil dieser Regel und weiter offen: seitwärts drehen sich die Beine in die Gehrichtung und der Versatz geht
+verloren; Stände mit weniger als 25 cm Versatz; schneller als 0,55 m/s im Stand.
+
+Verfehlt der saubere Bau eine Bedingung auf den frischen Ständen, wird er nicht gebaut, außer der Nutzer entscheidet
+anders. Die Regel wird nachträglich nicht geändert.

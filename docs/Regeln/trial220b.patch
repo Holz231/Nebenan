@@ -1,0 +1,86 @@
+diff --git a/src/figure.c b/src/figure.c
+index 1bbc33f..a39802f 100644
+--- a/src/figure.c
++++ b/src/figure.c
+@@ -4866,8 +4866,14 @@ static bool nbStanceWalkWanted( const nbFigure* f )
+ 	}
+ 	b3Vec3 ahead = b3RotateVector( f->frame.q, b3Vec3_axisZ );
+ 	float speed = b3Length( f->steer.velocity );
++#ifdef NB_X_BACK
++	// trial 220: also backward and diagonally backward
++	return speed > 0.0f && speed < f->def.steering.stanceWalkSpeed &&
++		   fabsf( b3Dot( f->steer.velocity, ahead ) ) > NB_STANCE_WALK_AHEAD * speed;
++#else
+ 	return speed > 0.0f && speed < f->def.steering.stanceWalkSpeed &&
+ 		   b3Dot( f->steer.velocity, ahead ) > NB_STANCE_WALK_AHEAD * speed;
++#endif
+ }
+ 
+ // Whether it walks in its own stance: as the program wants, or stopping out of that walk until its gait ends
+@@ -4898,7 +4904,15 @@ static float nbGaitCadence( const nbFigure* f, float omega, float u, float run )
+ 		cadence *= f->gaitClipCount > 1 ? scale[0] + ( scale[1] - scale[0] ) * run : scale[0];
+ 	}
+ 	// going over to it and back gently, see NB_STANCE_RATE_TIME
++#ifdef NB_X_BACK_RATE
++	{
++		b3Vec3 ahead = b3RotateVector( f->frame.q, b3Vec3_axisZ );
++		float rate = b3Dot( f->steer.velocity, ahead ) < 0.0f ? NB_X_BACK_RATE : NB_STANCE_WALK_RATE;
++		cadence *= 1.0f + f->stanceRateShare * ( rate - 1.0f );
++	}
++#else
+ 	cadence *= 1.0f + f->stanceRateShare * ( NB_STANCE_WALK_RATE - 1.0f );
++#endif
+ 	return cadence;
+ }
+ 
+@@ -7120,6 +7134,14 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 				if ( nbWalksInStance( f ) )
+ 				{
+ 					f->swingHeight[k] *= NB_STANCE_WALK_LIFT;
++#ifdef NB_X_BACK_LIFT
++					// trial 220b: backward it lifts its feet otherwise
++					b3Vec3 aheadL = b3RotateVector( f->frame.q, b3Vec3_axisZ );
++					if ( b3Dot( f->steer.velocity, aheadL ) < 0.0f )
++					{
++						f->swingHeight[k] *= NB_X_BACK_LIFT;
++					}
++#endif
+ 				}
+ 				f->swingRun[k] = run;
+ 				f->swingBack[k] = runsBack;
+@@ -7217,6 +7239,35 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 				{
+ 					leadThen = b3MinFloat( leadThen, nbGaitLead( world, f, b3Length( landVelocity ) ) );
+ 				}
++#ifdef NB_X_LEAD
++				// trial 220: walking in its stance, a step leads the hip less
++				if ( nbWalksInStance( f ) )
++				{
++					b3Vec3 ahead = b3RotateVector( f->frame.q, b3Vec3_axisZ );
++					bool back = b3Dot( f->steer.velocity, ahead ) < 0.0f;
++					if ( back || NB_X_LEAD_ALL )
++					{
++						leadThen *= NB_X_LEAD;
++					}
++#ifdef NB_X_PULL
++					// trial 220b: backward both steps land nearer the middle of the stance, so the feet stand no wider
++					// apart than the stance as the foot ahead lifts
++					if ( back )
++					{
++#ifdef NB_X_PULL_CAP
++						// no farther than a share of how far the stance has them apart
++						float apart = fabsf( clips[k].ankle.z - clips[1 - k].ankle.z );
++						float pace = b3Length( landVelocity );
++						float pull = b3MinFloat( NB_X_PULL * pace, NB_X_PULL_CAP * apart );
++						pull = pace > 0.0f ? pull / pace : 0.0f;
++						leadThen = clips[k].ankle.z > clips[1 - k].ankle.z ? pull : -pull;
++#else
++						leadThen = clips[k].ankle.z > clips[1 - k].ankle.z ? NB_X_PULL : -NB_X_PULL;
++#endif
++					}
++#endif
++				}
++#endif
+ 				way = b3MulAdd( way, leadThen, landVelocity );
+ 				// How much farther it lands as the legs turn on and let the capsule go faster, see NB_PLAN_LOOK
+ 				b3Vec3 farther = b3Vec3_zero;
