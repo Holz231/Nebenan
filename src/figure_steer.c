@@ -537,7 +537,7 @@ void nbResetSteering( nbFigure* f )
 void nbInitSteering( nbFigure* f, const b3WorldTransform* transforms )
 {
 	f->steered = f->def.steered;
-	f->steer = (nbSteer){ b3Vec3_zero, f->heading, false };
+	f->steer = ( nbSteer ){ b3Vec3_zero, f->heading, false, false };
 	f->gaitPhase = 0.0f;
 	f->gaitLag = 0.0f;
 	f->gaitLagRate = 0.0f;

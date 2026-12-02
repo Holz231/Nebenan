@@ -74,7 +74,7 @@ int nbMakeHumanoidGaitClip( float speed, float height, nbKeyframe* keyframes, b3
 	// the cycle
 	figureDef.steering.startAcceleration = 0.0f;
 	nbFigureId figureId = nbCreateFigure( worldId, &figureDef );
-	nbSteer steer = { { 0.0f, 0.0f, speed }, 0.0f, true };
+	nbSteer steer = { { 0.0f, 0.0f, speed }, 0.0f, true, false };
 	nbFigure_Steer( figureId, &steer );
 
 	// The idle clip holds its first pose, so the breath it takes does not run through the cycle and the clip loops

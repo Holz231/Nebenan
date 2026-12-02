@@ -10048,6 +10048,50 @@ static bool nbCheckWakeStanding( const nbWorld* world, int index, const nbFigure
 	return true;
 }
 
+// A steered humanoid with an idle clip of its own catches itself in the stance of the gait of the library, as it walks
+// from it, see NB_GAIT_STANCE_TIME, unless the program keeps it in its own stance, see nbSteer::keepStance: legs and root
+// (stanceShare) and the upper body (poseShare) go over to the stance of the library, a critically damped spring each
+// over NB_CATCH_STANCE_TIME seconds, and back to the clip as after walking once it stands again. Until round 222 it
+// caught itself in the pose of its clip: with the aggressive stance of the demo, hit on chest, belly or pelvis with 50
+// to 110 N s, its hands were 519 and its head 266 mm from where those of the figure of the library are, against the
+// pelvis, in the mean while both caught themselves. Over 0.5 s 287 and 124 mm, and over both stances of the demo 5
+// instead of 7 of 192 hits threw it over; over 0.15 and 0.3 s it came nearer, but a hand jolted up to 105 and 83 mm, more
+// than one of the figure of the library, 74 mm at most, see docs/Regeln/RULE222.txt.
+#define NB_CATCH_STANCE_TIME 0.5f
+
+static void nbCatchFromStance( nbFigure* f, const nbClip* clip, float timeStep )
+{
+	if ( f->steered == false || f->stanceClip == NULL || f->playing || clip == f->stanceClip )
+	{
+		return;
+	}
+	float target = f->steer.keepStance ? 0.0f : 1.0f;
+	float omega = 2.0f / NB_CATCH_STANCE_TIME;
+	float decay = nbDecay( omega * timeStep );
+	float off = f->stanceShare - target;
+	float sum = f->stanceShareRate + omega * off;
+	f->stanceShare = b3ClampFloat( target + decay * ( off + timeStep * sum ), 0.0f, 1.0f );
+	f->stanceShareRate = decay * ( f->stanceShareRate - omega * timeStep * sum );
+	off = f->poseShare - target;
+	sum = f->poseShareRate + omega * off;
+	f->poseShare = b3ClampFloat( target + decay * ( off + timeStep * sum ), 0.0f, 1.0f );
+	f->poseShareRate = decay * ( f->poseShareRate - omega * timeStep * sum );
+	if ( f->stanceShare <= 0.0f && f->poseShare <= 0.0f )
+	{
+		return;
+	}
+	b3Quat stance[nb_humanoidBoneCount];
+	b3Transform stanceRoot;
+	nbSampleFigureClip( f, f->stanceClip, 0.0f, stance, &stanceRoot );
+	for ( int i = 1; i < nb_humanoidBoneCount; ++i )
+	{
+		float share = i >= nb_humanoidThighLeft ? f->stanceShare : f->poseShare;
+		f->pose[i] = b3NLerp( f->pose[i], stance[i], share );
+	}
+	f->root.p = b3Lerp( f->root.p, stanceRoot.p, f->stanceShare );
+	f->root.q = b3NLerp( f->root.q, stanceRoot.q, f->stanceShare );
+}
+
 // A figure that catches itself: the pose of its clip goes on, balance sets its legs, and it falls or stands again. What
 // presses on it from above knocks it down from a quarter of the crush force, as a figure that gets up: catching itself it
 // does not carry debris.
@@ -10076,6 +10120,7 @@ static void nbUpdateBalancing( nbWorld* world, int index, nbFigure* f, float tim
 		f->clipTime = b3MinFloat( f->clipTime, nbClipDuration( clip ) );
 	}
 	nbSampleFigureClip( f, clip, f->clipTime, f->pose, &f->root );
+	nbCatchFromStance( f, clip, timeStep );
 
 	nbBalanceResult result = nbUpdateBalance( world, index, f, timeStep, f->pose );
 	if ( result == nb_balanceFell )

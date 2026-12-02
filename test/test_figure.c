@@ -7246,6 +7246,86 @@ static int SteerStanceSideTest( void )
 	return 0;
 }
 
+// A steered figure with the stance of a fighter of MakeStancePose and its upper arms raised 1.2 rad into a guard,
+// steered to stand, takes a hit of 60 N s on the chest from the front, and beside it in a world of its own the same
+// figure with the idle clip of the library. While both catch themselves, its hands are in the mean less than 29 cm
+// from where those of the other one are against the pelvis, see nbSteer::keepStance: 23.6 cm. Before round 222 a
+// figure with an idle clip of its own caught itself in the pose of that clip, its guard up, and they were 34.4 cm away.
+static int SteerCatchStanceTest( void )
+{
+	FigureScene scenes[2];
+	nbFigureId figures[2];
+	static nbKeyframe keys[2];
+	static b3Quat rotations[nb_humanoidBoneCount];
+	for ( int s = 0; s < 2; ++s )
+	{
+		CreateFigureScene( scenes + s, 1 );
+		nbFigureDef def = nbDefaultFigureDef();
+		def.rig = &scenes[s].rig;
+		def.standHeight = scenes[s].standHeight;
+		def.steered = true;
+		if ( s == 0 )
+		{
+			b3Transform root;
+			MakeStancePose( scenes + s, rotations, &root );
+			const int arms[2] = { nb_humanoidUpperArmLeft, nb_humanoidUpperArmRight };
+			for ( int k = 0; k < 2; ++k )
+			{
+				rotations[arms[k]] = b3MulQuat( b3MakeQuatFromAxisAngle( b3Vec3_axisX, -1.2f ), rotations[arms[k]] );
+			}
+			keys[0] = ( nbKeyframe ){ 0.0f, rotations, root };
+			keys[1] = ( nbKeyframe ){ 2.0f, rotations, root };
+			static nbClipDef clip;
+			clip = ( nbClipDef ){ keys, 2, nb_humanoidBoneCount, true, true };
+			def.clips[nb_clipIdle] = &clip;
+		}
+		figures[s] = nbCreateFigure( scenes[s].world, &def );
+	}
+	float sum = 0.0f;
+	int count = 0;
+	for ( int step = 0; step < 300; ++step )
+	{
+		for ( int s = 0; s < 2; ++s )
+		{
+			nbSteer steer = { b3Vec3_zero, 0.0f, false };
+			nbFigure_Steer( figures[s], &steer );
+			if ( step == 30 )
+			{
+				b3BodyId chest = nbFigure_GetBody( figures[s], nb_humanoidChest );
+				nbHitDef hit = { 1, nb_humanoidChest, { 0.0f, 0.0f, -60.0f }, b3Body_GetPosition( chest ) };
+				ENSURE( nbFigure_ApplyHit( figures[s], &hit ) );
+			}
+			StepFigures( scenes + s, 1 );
+		}
+		if ( nbFigure_GetState( figures[0] ) == nb_figureBalancing && nbFigure_GetState( figures[1] ) == nb_figureBalancing )
+		{
+			b3Vec3 local[2][2];
+			for ( int s = 0; s < 2; ++s )
+			{
+				b3WorldTransform pelvis = b3Body_GetTransform( nbFigure_GetBody( figures[s], nb_humanoidPelvis ) );
+				for ( int k = 0; k < 2; ++k )
+				{
+					b3Vec3 hand = BonePosition( figures[s], k == 0 ? nb_humanoidHandLeft : nb_humanoidHandRight );
+					local[s][k] = b3InvRotateVector( pelvis.q, b3Sub( hand, b3ToVec3( pelvis.p ) ) );
+				}
+			}
+			sum += 0.5f * ( b3Length( b3Sub( local[0][0], local[1][0] ) ) + b3Length( b3Sub( local[0][1], local[1][1] ) ) );
+			count += 1;
+		}
+	}
+	for ( int s = 0; s < 2; ++s )
+	{
+		ENSURE( nbFigure_GetState( figures[s] ) != nb_figureRagdoll );
+		DestroyFigureScene( scenes + s );
+	}
+	float mean = count > 0 ? sum / (float)count : 1.0f;
+	printf( "  catching itself after a hit, the hands of a figure in a guard of its own are %.1f cm from those of the figure "
+			"of the library in the mean, over %d updates\n",
+			100.0f * mean, count );
+	ENSURE( count >= 30 && mean < 0.29f );
+	return 0;
+}
+
 // The figure of SteerStanceWalkTest walks slowly ahead in its stance on four ways and stops, see NB_STANCE_WALK_RATE:
 // the hardest jolt of a shin, how much its way changes from one update to the next, is 22.3 mm in the mean over the
 // four ways, at most 24. Stepping twice as often as its gait and going back to the steps of its gait as it
@@ -10836,6 +10916,7 @@ int FigureTest( void )
 	RUN_TEST( SteerStanceStopJoltTest );
 	RUN_TEST( SteerStanceBackwardTest );
 	RUN_TEST( SteerStanceSideTest );
+	RUN_TEST( SteerCatchStanceTest );
 	RUN_TEST( SteerStanceUpperTest );
 	RUN_TEST( SteerStanceHaltTest );
 	RUN_TEST( SteerSoleGroundTest );

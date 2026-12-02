@@ -1662,6 +1662,11 @@ typedef struct nbSteer
 	/// a second at most: it faces a new way up to 0.4 s later than its turn rate alone would let it, and its legs do not
 	/// go through each other as it turns.
 	bool faceVelocity;
+
+	/// Catch itself in its own stance. A steered humanoid with an idle clip of its own that catches itself after a hit
+	/// goes over to the stance of the gait of the library as it does walking, see nbFigure_ApplyHit, and back to its clip
+	/// once it stands again; with this, it catches itself in the pose of its clip, its guard up, as before round 222.
+	bool keepStance;
 } nbSteer;
 
 /// A hit on a bone, see nbFigure_ApplyHit

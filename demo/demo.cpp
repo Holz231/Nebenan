@@ -3382,6 +3382,8 @@ static void UpdatePlayer( App& app, float dt )
 	{
 		steer.velocity = b3MulSV( speed, b3Normalize( move ) );
 	}
+	// With Alt held it also catches itself in its own stance after a hit, else in the stance of the gait
+	steer.keepStance = ImGui::GetIO().WantCaptureKeyboard == false && app.keys[SAPP_KEYCODE_LEFT_ALT];
 	bool ctrl = ImGui::GetIO().WantCaptureKeyboard == false && app.keys[SAPP_KEYCODE_LEFT_CONTROL];
 	if ( app.playerFacesCamera || ctrl )
 	{
@@ -4281,7 +4283,8 @@ static void DrawUi( App& app )
 							"F: schießen (halten = Dauerfeuer)\n"
 							"Rechte Maustaste: Kamera mit der Maus drehen\n"
 							"WASD gehen, Shift laufen, Alt langsam (im Kampfstand\n"
-							"Nachstellschritt), Q/E Kamera drehen,\n"
+							"Nachstellschritt, getroffen taumelt sie im Stand),\n"
+							"Q/E Kamera drehen,\n"
 							"Strg halten: Blick bleibt bei der Kamera (seitwärts gehen)\n"
 							"1-3 Werkzeug, R neu laden, P Pause, C Trümmer weg,\n"
 							"V VSync, F1 Menü" );

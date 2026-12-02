@@ -15707,6 +15707,46 @@ UBSan und TSan finden nichts, in allen 233 Tests und in 29 Läufen des Labors.
 
 Offen beim Nachstellschritt: Stände mit weniger als 25 cm Versatz, schneller als 0,55 m/s.
 
+Taumeln im Stand des Gangs, Runde 222. Der Nutzer stieß die Figur in der Demo mit F an, und sie taumelte im Aggro-Stand;
+er will, dass sie im normalen Gang taumelt, außer man hält Alt. Gebaut, mit der vorher festgeschriebenen Regel
+`docs/Regeln/RULE222.txt` und Auswertung `tools/measure/eval222.py`; auf ihren frischen Treffern halten alle Bedingungen
+beim ersten Anlauf.
+
+Was es war. Ab etwa 60 N s fängt sich eine Figur nicht mit dem Gang, sondern mit dem Gleichgewicht von
+`figure_balance.c`. `nbUpdateBalancing` nahm dafür die Pose des eigenen Idle-Clips und setzte nur die Beine neu: Die
+Figur fing sich mit Deckung und Kauerhaltung. Beim Gehen geht eine Figur mit eigenem Stand seit den Runden 202 und 206
+in den Stand des Gangs der Bibliothek über, beim Fangen nicht. Gemessen mit dem neuen `tools/measure/catch222.c`
+(Aggro-Stand und Kampfstand der Demo, Treffer aus acht Richtungen, daneben dieselbe Figur mit dem Idle-Clip der
+Bibliothek): Solange sich beide fangen, waren die Hände im Mittel 357 mm von denen der anderen entfernt, der Kopf 203
+mm, im Aggro-Stand 519 und 266 mm.
+
+Varianten, wie schnell die Pose beim Fangen in den Stand des Gangs übergeht: 0,15 s kommt am nächsten, aber eine Hand
+ruckt bis 105 mm, mehr als bei der Figur der Bibliothek (bis 74); 0,3 s bis 83 mm; 0,5 s bis 73 mm, gewählt; 0,8 s
+bleibt weiter weg.
+
+Was jetzt gilt. `nbSteer` hat das neue Feld `keepStance`. Ohne es fängt sich eine gesteuerte Figur mit eigenem Idle-Clip
+im Stand des Gangs der Bibliothek: Beine, Wurzel und Oberkörper gehen über eine Feder von 0,5 s dorthin
+(`NB_CATCH_STANCE_TIME`, `nbCatchFromStance`) und nach dem Fangen wie nach dem Gehen zurück in den Clip. Mit
+`keepStance` fängt sie sich wie bisher im eigenen Stand. Die Demo setzt es, solange Alt gedrückt ist.
+
+Frische Prüfung von Regel 222 (Gruppen `fresh222` und `fresh222k` von `check222.sh`: Treffer auf Rippen, untere Brust
+und Kopf aus acht anderen Richtungen mit 55, 75, 95 und 115 N s, 192 Treffer): Die Hände sind im Mittel 246 statt 360 mm
+von denen der Figur der Bibliothek entfernt, der Kopf 110 statt 210 mm; 13 statt 16 Treffer werfen sie um; eine Hand
+ruckt höchstens 48,1 mm mehr als eine der Figur der Bibliothek im selben Lauf, im Mittel 34,4 mm, die der Bibliothek
+37,1; Schienbeine und Becken wie vorher; in der Sekunde danach ruckt eine Hand höchstens 26,1 mm. Mit `keepStance` sind
+alle 192 Treffer Bit für Bit wie vorher, und alle 899 Läufe von `check202.sh` ohne Treffer auch.
+
+Der neue Test `SteerCatchStanceTest`: eine Figur mit eigener Deckung, Treffer mit 60 N s auf die Brust; ihre Hände sind
+im Mittel 23,6 cm von denen der Figur der Bibliothek entfernt, auf dem Stand davor 34,4 cm, dort fällt er an der Grenze
+von 29 cm. 234 Tests, mit gcc und clang; keine Prüfsumme der Tests und des Benchmarks ändert sich.
+
+Kosten: Die Befehle des Updates der Figuren ändern sich um +0,016 bis +0,022 % (`cost_count.sh`), der Benchmark läuft
+gepaart mit 0,87- bis 1,14-mal der Zeit davor, Median der Szenen 0,96 bis 1,03, die Endzustände sind dieselben; ASan,
+UBSan und TSan finden nichts, in allen 234 Tests und in 29 Läufen des Labors.
+
+Offen: Aufstehen nach einem Sturz im Stand der Bibliothek; kleine Treffer, die der Gang mit Schritten auffängt; Figuren,
+die nicht gesteuert werden.
+
 | Nr. | Schritt | Gewinn | Voraussetzung | Stand |
 | ---: | --- | --- | --- | --- |
 | F1 | **Federn mit Grenze in Box3D**: Dreh- und Kugelgelenke ziehen mit begrenztem Drehmoment, nach 27.15 P2 der Roadmap des Spiels, bitgleich ohne Grenze | Voraussetzung der aktiven Ragdolls | – | ✅ auf `active-ragdoll-1`: `maxSpringTorque`, siehe „Federn mit Grenze“ in [`extern/README.md`](../extern/README.md) |
