@@ -148,9 +148,18 @@ static b3Vec3 Flat( b3WorldTransform t )
 
 static void Run( Scene* s, float speed, float angle, bool face, Track* track )
 {
+	// CHANGE=speed:from:to, round 224: from and up to those seconds after it starts to walk it is steered at that speed
+	float change = 0.0f, from = 1.0e9f, to = 1.0e9f;
+	if ( getenv( "CHANGE" ) != NULL )
+	{
+		sscanf( getenv( "CHANGE" ), "%f:%f:%f", &change, &from, &to );
+	}
+	float base = speed;
 	for ( int step = 0; step < STEPS; ++step )
 	{
 		bool goes = step >= STAND && step < STAND + WALK;
+		float at = (float)( step - STAND ) / HZ;
+		speed = at >= from && at < to ? change : base;
 		nbSteer steer = { { goes ? speed * sinf( angle ) : 0.0f, 0.0f, goes ? speed * cosf( angle ) : 0.0f }, 0.0f, face };
 		nbFigure_Steer( s->figure, &steer );
 		nbWorld_Step( s->world, 1.0f / HZ, 4 );
@@ -469,22 +478,45 @@ int main( int argc, char** argv )
 	float pelvisJolt = Jolt( test.pelvis, go, STEPS, at ), pelvisJoltReference = Jolt( reference.pelvis, go, STEPS, at + 1 );
 	float shinJolt[2] = { Jolt( test.knee[0], go, STEPS, at + 2 ), Jolt( test.knee[1], go, STEPS, at + 3 ) };
 	float shinJoltReference = fmaxf( Jolt( reference.knee[0], go, STEPS, at + 4 ), Jolt( reference.knee[1], go, STEPS, at + 5 ) );
-	printf( "{\"name\": \"%s\", \"stance\": \"%s\", \"walk\": \"%s\", \"knee\": %.2f, \"startDip\": %.1f, \"walkDip\": %.1f, "
-			"\"skew\": %.1f, "
-			"\"stride\": %.3f, \"strideRef\": %.3f, \"pelvisJolt\": %.1f, \"pelvisJoltRef\": %.1f, \"shinJolt\": %.1f, "
-			"\"shinJoltRef\": %.1f, "
-			"\"slide\": %.1f, \"slideRef\": %.1f, \"rest\": %.1f, \"turn\": %.1f, \"restTime\": %.2f, \"restTimeRef\": %.2f, "
-			"\"rootDrop\": %.1f, \"skewOwn\": %.1f, \"skewRef\": %.1f, \"under\": %.1f, \"underRef\": %.1f, \"underAt\": %.2f, "
-			"\"pelvisAt\": %.2f, \"shinAt\": %.2f, \"handOff\": %.1f, \"headOff\": %.1f, \"handBack\": %.1f, \"handJolt\": %.1f, "
-			"\"handJoltRef\": %.1f, \"lead\": %.1f, \"behind\": %d}\n",
-			argc > 3 ? argv[3] : "", argv[1], argv[2], 1000.0f * knee, 1000.0f * startDip, 1000.0f * walkDip, 1000.0f * skew,
-			stride, strideReference, 1000.0f * pelvisJolt, 1000.0f * pelvisJoltReference,
-			1000.0f * fmaxf( shinJolt[0], shinJolt[1] ), 1000.0f * shinJoltReference, 1000.0f * Slide( &test, 0, STEPS ),
-			1000.0f * Slide( &reference, 0, STEPS ), 1000.0f * rest, turn, (float)( last - stop ) / HZ,
-			(float)( lastReference - stop ) / HZ, 1000.0f * ( stand + 0.018f - root.p.y ), 1000.0f * skewTest,
-			1000.0f * skewReference, 1000.0f * under, 1000.0f * underReference, (float)( underAt - go ) / HZ,
-			(float)( at[0] - go ) / HZ, (float)( ( shinJolt[0] > shinJolt[1] ? at[2] : at[3] ) - go ) / HZ, 1000.0f * handOff,
-			1000.0f * headOff, 1000.0f * handBack, 1000.0f * handJolt, 1000.0f * handJoltReference, 1000.0f * lead, behind );
+	// With CHANGE, in the second after each change of the speed: the hardest jolt of a shin and of the pelvis, of the
+	// figure and of the one of the library, and how far a sole gets below the ground
+	char shift[256] = "";
+	if ( getenv( "CHANGE" ) != NULL )
+	{
+		float change = 0.0f, from = 0.0f, to = 0.0f;
+		sscanf( getenv( "CHANGE" ), "%f:%f:%f", &change, &from, &to );
+		float most[5] = { 0.0f };
+		int when[2] = { go + (int)( from * HZ + 0.5f ), go + (int)( to * HZ + 0.5f ) };
+		for ( int w = 0; w < 2; ++w )
+		{
+			int a = when[w] - 1, b = when[w] + HZ + 1, i = 0;
+			most[0] = fmaxf( most[0], fmaxf( Jolt( test.knee[0], a, b, &i ), Jolt( test.knee[1], a, b, &i ) ) );
+			most[1] = fmaxf( most[1], fmaxf( Jolt( reference.knee[0], a, b, &i ), Jolt( reference.knee[1], a, b, &i ) ) );
+			most[2] = fmaxf( most[2], Jolt( test.pelvis, a, b, &i ) );
+			most[3] = fmaxf( most[3], Jolt( reference.pelvis, a, b, &i ) );
+			most[4] = fmaxf( most[4], Under( &test, a + 1, b - 1, &i ) );
+		}
+		snprintf( shift, sizeof( shift ),
+				  ", \"shiftShin\": %.1f, \"shiftShinRef\": %.1f, \"shiftPelvis\": %.1f, \"shiftPelvisRef\": %.1f, "
+				  "\"shiftUnder\": %.1f",
+				  1000.0f * most[0], 1000.0f * most[1], 1000.0f * most[2], 1000.0f * most[3], 1000.0f * most[4] );
+	}
+	printf(
+		"{\"name\": \"%s\", \"stance\": \"%s\", \"walk\": \"%s\", \"knee\": %.2f, \"startDip\": %.1f, \"walkDip\": %.1f, "
+		"\"skew\": %.1f, "
+		"\"stride\": %.3f, \"strideRef\": %.3f, \"pelvisJolt\": %.1f, \"pelvisJoltRef\": %.1f, \"shinJolt\": %.1f, "
+		"\"shinJoltRef\": %.1f, "
+		"\"slide\": %.1f, \"slideRef\": %.1f, \"rest\": %.1f, \"turn\": %.1f, \"restTime\": %.2f, \"restTimeRef\": %.2f, "
+		"\"rootDrop\": %.1f, \"skewOwn\": %.1f, \"skewRef\": %.1f, \"under\": %.1f, \"underRef\": %.1f, \"underAt\": %.2f, "
+		"\"pelvisAt\": %.2f, \"shinAt\": %.2f, \"handOff\": %.1f, \"headOff\": %.1f, \"handBack\": %.1f, \"handJolt\": %.1f, "
+		"\"handJoltRef\": %.1f, \"lead\": %.1f, \"behind\": %d%s}\n",
+		argc > 3 ? argv[3] : "", argv[1], argv[2], 1000.0f * knee, 1000.0f * startDip, 1000.0f * walkDip, 1000.0f * skew, stride,
+		strideReference, 1000.0f * pelvisJolt, 1000.0f * pelvisJoltReference, 1000.0f * fmaxf( shinJolt[0], shinJolt[1] ),
+		1000.0f * shinJoltReference, 1000.0f * Slide( &test, 0, STEPS ), 1000.0f * Slide( &reference, 0, STEPS ), 1000.0f * rest,
+		turn, (float)( last - stop ) / HZ, (float)( lastReference - stop ) / HZ, 1000.0f * ( stand + 0.018f - root.p.y ),
+		1000.0f * skewTest, 1000.0f * skewReference, 1000.0f * under, 1000.0f * underReference, (float)( underAt - go ) / HZ,
+		(float)( at[0] - go ) / HZ, (float)( ( shinJolt[0] > shinJolt[1] ? at[2] : at[3] ) - go ) / HZ, 1000.0f * handOff,
+		1000.0f * headOff, 1000.0f * handBack, 1000.0f * handJolt, 1000.0f * handJoltReference, 1000.0f * lead, behind, shift );
 	if ( getenv( "SLIDES" ) != NULL )
 	{
 		printf( "slide standing %.1f %.1f  first second %.1f %.1f  walking %.1f %.1f  stopping %.1f %.1f mm (test, reference)\n",

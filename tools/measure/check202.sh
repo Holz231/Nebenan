@@ -156,25 +156,62 @@ case $G in
     WALKS="0.3:90:0 0.45:-90:0 0.4:100:0 0.5:-75:0 0.35:115:0 0.42:-105:0" ;;
   fast223)
     # Round 223: faster walks in the aggressive stance, run with STANCE=1.1 for walking in the stance, for development
-    export CLIP=1
+    export CLIP=1 STANCE=1.1
     STANCES="0:0:0:0:0:0:0:0"
     WALKS="0.6:0:0 0.75:0:0 0.9:20:0 1.05:-15:0 0.7:180:0 0.85:150:0 0.7:90:0 0.9:-100:0 1.2:0:0" ;;
   fast223s)
     # Round 223: the same out of the known stances of dev and fresh202, for development
+    export STANCE=1.1
     STANCES="0.30:0.10:0.07:45:0.04:0.09:13:1 0.40:0.15:0.05:60:0.06:0.05:25:0 0.25:0.05:0.04:30:0.02:0.06:10:0"
     STANCES="$STANCES 0.35:0:0.10:50:0.03:0.10:20:1"
     WALKS="0.6:0:0 0.75:0:0 0.9:20:0 1.05:-15:0 0.7:180:0 0.85:150:0 0.7:90:0 0.9:-100:0 1.2:0:0" ;;
   fresh223)
     # Round 223: faster walks in the aggressive stance at speeds that have not run, with STANCE=1.1, and a slower and a
     # faster one beside them
-    export CLIP=1
+    export CLIP=1 STANCE=1.1
     STANCES="0:0:0:0:0:0:0:0"
     WALKS="0.6535:0:0 0.7815:15:0 0.9265:-25:0 1.0215:0:0 0.7135:170:0 0.8615:-150:0 0.6915:95:0 0.9835:-80:0 0.3865:0:0 1.2615:0:0" ;;
   fresh223s)
     # Round 223: the same walks out of staggered stances of their own, made as stance202.c makes them
+    export STANCE=1.1
     STANCES="0.33:0.09:0.05:44:0.04:0.06:19:1 0.41:0.12:0.04:58:0.05:0.08:24:0 0.37:0.06:0.06:50:0.03:0.07:21:1"
     STANCES="$STANCES 0.44:0.10:0.03:62:0.06:0.05:26:0 0.31:0.08:0.05:40:0.03:0.06:17:1"
     WALKS="0.6535:0:0 0.7815:15:0 0.9265:-25:0 1.0215:0:0 0.7135:170:0 0.8615:-150:0 0.6915:95:0 0.9835:-80:0 0.3865:0:0 1.2615:0:0" ;;
+  shift224)
+    # Round 224: walking in the aggressive stance with STANCE=1.1, it walks at 1.6 m/s from 1.5 to 3 s, out of the
+    # stance, for development
+    export CLIP=1 STANCE=1.1 CHANGE=1.6:1.5:3.0
+    STANCES="0:0:0:0:0:0:0:0"
+    WALKS="1.0:0:0 0.8:20:0 0.9:-30:0 1.0:0:1 0.7:180:0 0.8:90:0" ;;
+  shift224s)
+    # Round 224: the same out of the known stances of dev and fresh202
+    export STANCE=1.1 CHANGE=1.6:1.5:3.0
+    STANCES="0.30:0.10:0.07:45:0.04:0.09:13:1 0.40:0.15:0.05:60:0.06:0.05:25:0 0.35:0:0.10:50:0.03:0.10:20:1"
+    WALKS="1.0:0:0 0.8:20:0 0.9:-30:0 1.0:0:1 0.7:180:0 0.8:90:0" ;;
+  run224)
+    # Round 224: walking in the aggressive stance with STANCE=1.1, it runs at 3.5 m/s from 1.5 to 3 s, for development
+    export CLIP=1 STANCE=1.1 CHANGE=3.5:1.5:3.0
+    STANCES="0:0:0:0:0:0:0:0"
+    WALKS="1.0:0:0 0.8:20:0 0.9:-30:0 1.0:0:1 0.7:180:0 0.8:90:0" ;;
+  fresh224)
+    # Round 224: changes of the speed out of the stance and back at speeds that have not run, the aggressive stance
+    export CLIP=1 STANCE=1.1 CHANGE=1.7245:1.2:2.6
+    STANCES="0:0:0:0:0:0:0:0"
+    WALKS="0.6865:180:0 0.8235:-160:0 0.7565:100:0 0.9135:-75:0 0.6395:135:0 0.8765:10:0 0.9515:-20:0 1.0485:0:1" ;;
+  fresh224s)
+    # Round 224: the same out of staggered stances of their own, made as stance202.c makes them
+    export STANCE=1.1 CHANGE=1.7245:1.2:2.6
+    STANCES="0.32:0.11:0.06:47:0.04:0.07:20:1 0.38:0.09:0.04:55:0.05:0.06:23:0 0.36:0.13:0.05:51:0.03:0.08:22:1"
+    WALKS="0.6865:180:0 0.8235:-160:0 0.7565:100:0 0.9135:-75:0 0.6395:135:0 0.8765:10:0 0.9515:-20:0 1.0485:0:1" ;;
+  fresh224r)
+    # Round 224: the same, running at a speed that has not run, the aggressive stance and the staggered stances
+    export STANCE=1.1 CHANGE=3.2435:1.3:2.7
+    STANCES="0.32:0.11:0.06:47:0.04:0.07:20:1 0.38:0.09:0.04:55:0.05:0.06:23:0 0.36:0.13:0.05:51:0.03:0.08:22:1"
+    WALKS="0.6865:180:0 0.8235:-160:0 0.7565:100:0 0.9135:-75:0 0.6395:135:0 0.8765:10:0 0.9515:-20:0 1.0485:0:1" ;;
+  fresh224ra)
+    export CLIP=1 STANCE=1.1 CHANGE=3.2435:1.3:2.7
+    STANCES="0:0:0:0:0:0:0:0"
+    WALKS="0.6865:180:0 0.8235:-160:0 0.7565:100:0 0.9135:-75:0 0.6395:135:0 0.8765:10:0 0.9515:-20:0 1.0485:0:1" ;;
   shuffle220)
     # Round 220: slow walks backward and diagonally backward in the aggressive stance, for development
     export CLIP=1

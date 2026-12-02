@@ -1,0 +1,56 @@
+Regel für Runde 224, vor jedem Lauf mit den Ständen der unabhängigen Prüfung festgeschrieben. Gemessen wird gegen
+active-ragdoll-223 (Stand c223).
+
+Worum es geht. Der Nutzer hat den weichen Wechsel zwischen Nachstellschritt und Gang gewählt: In der Demo geht die
+Figur im eigenen Stand mit W im Nachstellschritt, mit Shift oder über 1,1 m/s geht sie in den Gang, zurück wieder in den
+Stand.
+
+Wie groß es ist (stance202.c mit der neuen Wahl CHANGE=Tempo:von:bis, in der Sekunde nach jedem Wechsel die neuen
+Felder shiftShin, shiftPelvis, shiftUnder; Gruppen shift224 und shift224s, im Stand mit 0,7 bis 1,0 m/s und von 1,5 bis
+3 s mit 1,6 m/s, und run224 mit 3,5 m/s; Grenze 1,1). Ein Schienbein ruckt nach einem Wechsel im Mittel 33 bis 40 mm,
+die Figur der Bibliothek beim selben Wechsel 24 bis 28; höchstens 70,6 mm, rückwärts zurück in den Stand. Aus dem
+Rennen zurück kommt eine Sohle bis 12,7 mm unter den Boden, bei der Figur der Bibliothek bis 2,2.
+
+Was es ist, Update für Update verfolgt (Stand mit 40 cm Versatz, rückwärts, zurück von 1,6 auf 0,7 m/s). Im Gang greift
+ein Schritt rückwärts der Hüfte voraus, im Stand landet er näher zur Mitte (Runde 220). Beim Wechsel in den Stand ist
+ein Fuß mitten im Schwung, sein Ziel springt in einem Update um, der Fuß kehrt um, das Knie schnellt 5 cm in einem
+Update zurück. Aus dem Rennen landet ein Fuß, während er sich zum Stand dreht, mit den Zehen 13 mm im Boden.
+
+Varianten (in der Sekunde nach einem Wechsel; Schienbein höchstens und im Mittel in shift224s; Becken höchstens): jeder
+Schritt geht nach den Regeln zu Ende, mit denen er begann: 52,8 / 33,3 mm, das Becken bis 21,7 statt 9,0 mm. Das
+Vorausgreifen gleitet beim Wechsel in den Stand und aus ihm über 0,3 s: 51,0 / 31,8 mm, Becken bis 20,7; über 0,6 s:
+51,9 / 31,4, Becken 21,2. Es gleitet nur beim Wechsel in den Stand, aus dem Stand gilt sofort der Gang: über 0,3 s 45,8
+/ 30,8 mm, Becken 9,2; über 0,6 s 48,9 / 31,0, Becken 9,8. Die Landung aus dem Rennen ändert keine Variante.
+
+Der Prototyp (docs/Regeln/trial224.patch, NB_X_LEADRAMP=0.3f). Geht eine Figur aus dem Gang, mit dem sie nicht im Stand
+ging, wieder im Stand, gleitet das Vorausgreifen ihrer Schritte über 0,3 s von dem des Gangs zu dem des Stands; aus dem
+Stehen und aus dem Stand heraus wie bisher. Entwicklung (shift224, shift224s, run224, 30 Läufe): Nach einem Wechsel
+ruckt ein Schienbein in den 10 Läufen rückwärts und seitwärts im Mittel 38,61 statt 43,77 mm, höchstens 50,9 statt
+70,6; in keinem Lauf mehr als 0,2 mm mehr als vorher; das Becken höchstens 1,8 mm mehr, im Mittel 8,05 statt 7,99; die
+Sohlen nicht tiefer; der vordere Fuß in 1523 statt 1498 Updates hinten. Die Läufe vorwärts sind Bit für Bit wie vorher,
+alle 1004 bekannten Läufe von check202.sh auch (mit den Gruppen von Runde 223, jetzt mit STANCE=1.1 in check202.sh), und
+die Treffer von check222.sh. Alle 235 Tests bestehen, keine Prüfsumme ändert sich.
+
+Frisch: die Gruppen fresh224 und fresh224ra (der Aggro-Stand) und fresh224s und fresh224r (drei erzeugte Stände mit 43
+bis 51 cm Versatz) von check202.sh, je acht Wege im Stand mit Geschwindigkeiten, die noch nie gelaufen sind (0,6395
+bis 1,0485 m/s, vier rückwärts und schräg rückwärts, zwei seitwärts, zwei vorwärts), Wechsel von 1,2 bis 2,6 s auf
+1,7245 m/s und von 1,3 bis 2,7 s auf 3,2435 m/s, beide noch nie gelaufen; 64 Läufe. Ausgewertet mit
+tools/measure/eval224.py, der Schutz auf allen bekannten Gruppen von check202.sh.
+
+Ziel, in der Sekunde nach jedem Wechsel, auf den frischen Gruppen:
+Z1  In den Läufen rückwärts und seitwärts ruckt ein Schienbein im Mittel weniger als vorher und höchstens nicht mehr.
+Z2  In keinem Lauf ruckt ein Schienbein mehr als 2 mm mehr als vorher.
+Z3  In keinem Lauf ruckt das Becken mehr als 3 mm mehr als vorher, im Mittel höchstens 0,5 mm mehr.
+Z4  In keinem Lauf kommt eine Sohle mehr als 1 mm tiefer unter den Boden als vorher.
+Z5  Über alle Läufe ist der vordere Fuß in höchstens 1,05-mal so vielen Updates hinten wie vorher.
+
+Schutz:
+S1  Die Läufe vorwärts, weniger als 60 Grad von vorn, sind Bit für Bit wie vorher.
+S2  Alle Läufe der bekannten Gruppen von check202.sh sind Bit für Bit wie vorher.
+Dazu bestehen alle Tests, und keine Prüfsumme ändert sich.
+
+Nicht Teil dieser Regel und weiter offen: die Landung aus dem Rennen zurück in den Stand (eine Sohle bis 12,7 mm unter
+dem Boden); der Ruck nach dem Wechsel vorwärts, der so groß bleibt, wie er ist; Oberkörper und Arme beim Wechsel.
+
+Verfehlt der saubere Bau eine Bedingung auf den frischen Ständen, wird er nicht gebaut, außer der Nutzer entscheidet
+anders. Die Regel wird nachträglich nicht geändert.

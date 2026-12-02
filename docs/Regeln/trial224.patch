@@ -1,0 +1,112 @@
+diff --git a/src/figure.c b/src/figure.c
+index 3f64a66..45ab17f 100644
+--- a/src/figure.c
++++ b/src/figure.c
+@@ -7189,6 +7189,10 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 				float heightLow = b3MinFloat( run, springRun );
+ 				float heightRun = springRun + ( heightLow - springRun ) * slower * slower * ( 3.0f - 2.0f * slower );
+ 				f->swingHeight[k] = ( NB_GAIT_LIFT_WALK + ( NB_GAIT_LIFT_RUN - NB_GAIT_LIFT_WALK ) * heightRun ) * scale;
++#ifdef NB_X_SWING
++				// trial 224: whether this step began walking in the stance
++				f->swingInStance[k] = nbWalksInStance( f );
++#endif
+ 				if ( nbWalksInStance( f ) )
+ 				{
+ 					f->swingHeight[k] *= NB_STANCE_WALK_LIFT;
+@@ -7290,7 +7294,16 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 					leadThen = b3MinFloat( leadThen, nbGaitLead( world, f, b3Length( landVelocity ) ) );
+ 				}
+ 				// walking sideways in its stance both steps land nearer the middle of the stance across, see nbStanceWay
+-				if ( nbWalksInStance( f ) )
++#ifdef NB_X_SWING
++				bool inStance = f->swingInStance[k];
++#elif defined( NB_X_LEADRAMP )
++				// trial 224b: the lead of the stance goes over from that of the gait and back gently
++				float gaitLead = leadThen;
++				bool inStance = nbWalksInStance( f );
++#else
++				bool inStance = nbWalksInStance( f );
++#endif
++				if ( inStance )
+ 				{
+ 					float back;
+ 					float side = nbStanceWay( f, &back );
+@@ -7307,7 +7320,7 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 				}
+ 				// walking backward in its stance a step does not lead the hip but lands nearer the middle of the stance, see
+ 				// NB_STANCE_BACK_PULL, as far as it walks backward
+-				if ( nbWalksInStance( f ) && nbSteeredBack( f ) )
++				if ( inStance && nbSteeredBack( f ) )
+ 				{
+ 					float apart = clips[k].ankle.z - clips[1 - k].ankle.z;
+ 					float pace = b3Length( landVelocity );
+@@ -7317,6 +7330,12 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 					nbStanceWay( f, &back );
+ 					leadThen = leadThen * ( 1.0f - back ) + ( apart > 0.0f ? pull : -pull ) * back;
+ 				}
++#ifdef NB_X_LEADRAMP
++				if ( inStance && f->stanceLeadRamps )
++				{
++					leadThen = gaitLead * ( 1.0f - f->stanceLeadShare ) + leadThen * f->stanceLeadShare;
++				}
++#endif
+ 				way = b3MulAdd( way, leadThen, landVelocity );
+ 				// How much farther it lands as the legs turn on and let the capsule go faster, see NB_PLAN_LOOK
+ 				b3Vec3 farther = b3Vec3_zero;
+@@ -9438,6 +9457,9 @@ static void nbWalkFromStance( nbFigure* f, const nbClip* clip, float timeStep )
+ 	if ( f->steered == false || f->stanceClip == NULL || clip == f->stanceClip || nbGaitClipped( f ) )
+ 	{
+ 		f->stanceRateShare = 0.0f;
++#ifdef NB_X_LEADRAMP
++		f->stanceLeadShare = 0.0f;
++#endif
+ 	}
+ 	if ( f->steered == false || f->stanceClip == NULL || clip == f->stanceClip || nbGaitClipped( f ) )
+ 	{
+@@ -9450,6 +9472,32 @@ static void nbWalkFromStance( nbFigure* f, const nbClip* clip, float timeStep )
+ 	// Slowly ahead it walks in its own stance and stops in it, see NB_STANCE_WALK_AHEAD
+ 	f->stanceWalks = f->gaitOn && ( nbStanceWalkWanted( f ) || ( walked && wishes == false ) );
+ 	float rateWant = nbStanceWalkWanted( f ) ? 1.0f : 0.0f;
++#ifdef NB_X_LEADRAMP
++	// trial 224b: standing or starting it is ready for what the program wants; walking out of the stance, it goes over
++	// to the stance within NB_X_LEADRAMP seconds as it walks in it again
++	{
++		float leadWant = nbWalksInStance( f ) ? 1.0f : 0.0f;
++		if ( f->gaitOn == false )
++		{
++			f->stanceLeadShare = rateWant;
++			f->stanceLeadRamps = false;
++		}
++		else if ( leadWant == 0.0f )
++		{
++			f->stanceLeadShare = 0.0f;
++			f->stanceLeadRamps = true;
++		}
++		else if ( f->stanceLeadRamps )
++		{
++			f->stanceLeadShare = b3MinFloat( f->stanceLeadShare + timeStep / NB_X_LEADRAMP, 1.0f );
++			f->stanceLeadRamps = f->stanceLeadShare < 1.0f;
++		}
++		else
++		{
++			f->stanceLeadShare = 1.0f;
++		}
++	}
++#endif
+ 	float rateMost = timeStep / NB_STANCE_RATE_TIME;
+ 	f->stanceRateShare += b3ClampFloat( rateWant - f->stanceRateShare, -rateMost, rateMost );
+ 	if ( nbWalksInStance( f ) )
+diff --git a/src/figure.h b/src/figure.h
+index 1d1c393..749d769 100644
+--- a/src/figure.h
++++ b/src/figure.h
+@@ -724,6 +724,9 @@ typedef struct nbFigure
+ 	// Whether it walks in its own stance or stops out of that walk, and how far its steps have gone over to the rate of
+ 	// that walk, 0 to 1, see NB_STANCE_WALK_AHEAD in figure.c
+ 	bool stanceWalks;
++	bool swingInStance[2];
++	float stanceLeadShare;
++	bool stanceLeadRamps;
+ 	float stanceRateShare;
+ 	float stanceDownRate;
+ 
