@@ -1,0 +1,47 @@
+Regel für Runde 220c, vor jedem Lauf mit den Ständen der unabhängigen Prüfung festgeschrieben. Gemessen wird gegen
+active-ragdoll-219 (Stand c219c).
+
+Warum eine neue Regel. Der saubere Bau von Regel 220b verfehlte auf den frischen Ständen Z2 und Z3: Ein Schienbein
+ruckte in einem Lauf bis 11,6 mm mehr als vorher, erlaubt waren 10, im Mittel 1,2 mm mehr, erlaubt war 1. Die drei
+schlimmsten Läufe gingen mit 0,445 m/s schräg rückwärts, 140 Grad von vorn, aus erzeugten Ständen. Das Becken hielt
+dort. Der Nutzer hat entschieden, weiter zu suchen. Die Regeln 220 und 220b bleiben, wie sie sind; diese Regel hat neue
+frische Stände.
+
+Was es ist. Aus denselben drei Ständen mit 0,445 m/s und 130 bis 150 Grad ruckt ein Schienbein mit Regel 220 (ohne den
+Zug zur Mitte) genauso, 27,7 bis 35,4 mm statt 22,9 bis 30,8 mm vorher, und tritt die Figur rückwärts 2,5-mal so oft
+wie im Gang, 39 bis 47 mm. Der Ruck kommt von den doppelt so schnellen Schritten rückwärts, nicht vom Zug zur Mitte.
+Die doppelte Rate war in Regel 220 nur gegen das Absacken des Beckens gewählt; das behebt seit 220b der Zug zur Mitte.
+
+Varianten, auf den Gruppen shuffle220, shuffle220s und den schon benutzten fresh220, fresh220s, fresh220b, fresh220bs
+(wie viel tiefer das Becken beim Losgehen sinkt als vorher, höchstens in einer Gruppe in einem Lauf und im Mittel einer
+Gruppe; wie viel mehr ein Schienbein ruckt, höchstens in einem Lauf): rückwärts doppelt so oft 2,3 / 0,5 mm, 11,6 mm;
+1,5-mal so oft wie vorwärts 15,5 / 9,7 mm, 6,1 mm; dazu der Zug 0,15 s, höchstens 0,15 des Versatzes, 10,2 / 5,5 mm,
+6,3 mm, und aus dem Stand mit 15 cm Versatz kreuzen sich die Füße in vier Läufen; 1,75-mal so oft mit dem Zug von
+220b: 6,9 / 1,2 mm, 6,8 mm.
+
+Der Prototyp (docs/Regeln/trial220b.patch, wie er ist, mit NB_X_BACK, NB_X_LEAD=0.0f, NB_X_LEAD_ALL=0,
+NB_X_BACK_RATE=1.75f, NB_X_PULL=0.1f, NB_X_PULL_CAP=0.1f). Wie Regel 220b, aber rückwärts tritt die Figur 1,75-mal so
+oft wie im Gang statt doppelt so oft. Entwicklung, Gruppen shuffle220 und shuffle220s, 35 langsame Läufe rückwärts: Aus
+Ständen mit 25 cm Versatz oder mehr fällt der vordere Fuß in keinem zurück (vorher in allen 30), er bleibt mindestens
+81,7 mm vorn, auch aus dem Stand mit 15 cm in keinem. Ein Schienbein ruckt bis 31,1 mm statt 32,4, in einem Lauf bis
+5,4 mm mehr, im Mittel 22,49 statt 25,77 mm. Beim Losgehen sinkt das Becken in einem Lauf bis 6,2 mm tiefer als vorher,
+im Mittel 1,0 mm weniger tief. Keine Sohle kommt mehr als 3,5 mm unter den Boden, die Füße stehen am Ende höchstens
+0,2 mm von ihrem Platz, die Figur steht nicht später still. Auf den benutzten Gruppen fresh220 und fresh220s und
+fresh220b und fresh220bs halten alle Bedingungen von eval220.py. Kein Lauf der zwölf bekannten Gruppen und von
+shuffle217 und shuffle217s ändert sich (627 Läufe). Alle 232 Tests bestehen, auch SteerStanceBackwardTest, keine
+Prüfsumme ändert sich.
+
+Frisch: die Gruppen fresh220c (der Aggro-Stand) und fresh220cs (fünf erzeugte Stände mit 29 bis 46 cm Versatz) von
+check202.sh, je acht Wege, fünf davon langsamer als 0,55 m/s rückwärts und schräg rückwärts, mit Geschwindigkeiten,
+die noch nie gelaufen sind (0,2855, 0,3745, 0,4535, 0,3325, 0,4965 m/s); dazu 0,3935 m/s schräg vorwärts, 0,9535 m/s
+rückwärts und 0,6715 m/s seitwärts, die unverändert bleiben müssen. Ausgewertet mit tools/measure/eval220.py, wie es
+ist, der Schutz auf den zwölf bekannten Gruppen und shuffle217 und shuffle217s.
+
+Ziel und Schutz sind die von Regel 220, unverändert (Z1 bis Z6, S1 und S2 von eval220.py), auf den Gruppen fresh220c
+und fresh220cs. Dazu bestehen alle Tests, und keine Prüfsumme ändert sich.
+
+Nicht Teil dieser Regel und weiter offen: seitwärts drehen sich die Beine in die Gehrichtung und der Versatz geht
+verloren; Stände mit weniger als 25 cm Versatz; schneller als 0,55 m/s im Stand.
+
+Verfehlt der saubere Bau eine Bedingung auf den frischen Ständen, wird er nicht gebaut, außer der Nutzer entscheidet
+anders. Die Regel wird nachträglich nicht geändert.
