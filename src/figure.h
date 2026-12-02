@@ -721,8 +721,10 @@ typedef struct nbFigure
 	b3Quat stanceFeet[2][2];
 	bool stanceOn;
 	bool stanceOwn;
-	// Whether it walks in its own stance or stops out of that walk, see NB_STANCE_WALK_AHEAD in figure.c
+	// Whether it walks in its own stance or stops out of that walk, and how far its steps have gone over to the rate of
+	// that walk, 0 to 1, see NB_STANCE_WALK_AHEAD in figure.c
 	bool stanceWalks;
+	float stanceRateShare;
 	float stanceDownRate;
 
 	// How far the feet let the legs turn in this update, see nbHoldLegs, how fast the program asks the figure to go over

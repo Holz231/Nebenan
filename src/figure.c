@@ -4836,10 +4836,26 @@ static float nbCadenceModel( float u, float wants )
 // each swing took half the time, and lifting a foot a knee jolted up to 30.8 mm; and it stops in its stance: going back
 // to the steps of the gait as it stopped, its last steps landed beside their places and a foot that stepped to its place
 // after jolted its knee 30.7 mm. On 28 slow walks ahead a shin jolted 21.37 instead of 26.00 mm in the mean, against
-// 22.31 mm out of the stance of the gait, see docs/Regeln/RULE218.txt.
+// 22.31 mm out of the stance of the gait, see docs/Regeln/RULE218.txt. Since round 219 it stops at the steps of its gait:
+// the feet land 4 cm narrower than the stance, and stopping, a foot that stood stepped out to its place after the gait
+// ended, in a hurry at 1.5 times the steps, and its knee jolted 9.9 mm more than out of the stance of the gait; now
+// 6.1 mm, and the feet stand still 1.09 instead of 1.22 s after the stop in the mean, see docs/Regeln/RULE219.txt. A
+// step that begins once the capsule is slower than NB_STANCE_SETTLE_SPEED takes 1 over NB_STANCE_SETTLE_RATE times as
+// long and lifts NB_STANCE_SETTLE_LIFT times as high: a shin jolts 4.8 instead of 6.1 mm more than out of the stance of
+// the gait, and the feet stand still 0.48 s later at most; at 0.6 they stood still 0.53 s later, see RULE219b.txt. Its
+// steps go over to the rate of the walk in its stance and back within NB_STANCE_RATE_TIME seconds: the rate jumped as
+// it stopped, with a foot in the air, and a shin jolted 44.2 instead of 32.4 mm; within 0.6 s, 12.6 mm more than out of
+// the stance of the gait. And its legs face where it faces, as the stance has them: turned toward where it went
+// diagonally, they turned the stance with them, the foot behind landed 8 cm too far out and slid back as they turned
+// back after the stop. Now a shin jolts 6.7 mm more at most, 21.01 instead of 22.16 mm in the mean, and the feet stand
+// still sooner than out of the stance of the gait, see RULE219c.txt.
 #define NB_STANCE_WALK_AHEAD 0.5f
 #define NB_STANCE_WALK_RATE 1.5f
 #define NB_STANCE_WALK_LIFT 0.4f
+#define NB_STANCE_SETTLE_SPEED 0.1f
+#define NB_STANCE_SETTLE_RATE 0.8f
+#define NB_STANCE_SETTLE_LIFT 0.5f
+#define NB_STANCE_RATE_TIME 0.3f
 
 // Whether the program wants a steered humanoid to walk in its own stance, see NB_STANCE_WALK_AHEAD
 static bool nbStanceWalkWanted( const nbFigure* f )
@@ -4881,10 +4897,8 @@ static float nbGaitCadence( const nbFigure* f, float omega, float u, float run )
 		}
 		cadence *= f->gaitClipCount > 1 ? scale[0] + ( scale[1] - scale[0] ) * run : scale[0];
 	}
-	if ( nbWalksInStance( f ) )
-	{
-		cadence *= NB_STANCE_WALK_RATE;
-	}
+	// going over to it and back gently, see NB_STANCE_RATE_TIME
+	cadence *= 1.0f + f->stanceRateShare * ( NB_STANCE_WALK_RATE - 1.0f );
 	return cadence;
 }
 
@@ -6385,6 +6399,12 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
 		{
 			float across;
 			f->legAim = nbLegTurnFor( f, local, &f->legBack, &across );
+			// Walking in its stance, its legs face where it faces, see NB_STANCE_RATE_TIME
+			if ( nbWalksInStance( f ) )
+			{
+				f->legAim = 0.0f;
+				f->legBack = false;
+			}
 		}
 		float from = still ? nbWrapAngle( f->heading + f->legTurn ) : f->legHeading;
 		float to = nbHoldLegs( f, from, nbWrapAngle( f->heading + f->legAim ), scale, timeStep );
@@ -7075,6 +7095,13 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
 				f->swingAlong[k] = 0.0f;
 				f->swingRate[k] = 1.0f;
 				f->swingHurry[k] = late * NB_GAIT_HURRY < NB_GAIT_HURRY - 1.0f ? 1.0f / ( 1.0f - late ) : NB_GAIT_HURRY;
+				// Stopped out of the walk in its stance, a foot steps to its place slowly and low, see NB_STANCE_SETTLE_SPEED
+				if ( f->stanceWalks && f->halts && speed < NB_STANCE_SETTLE_SPEED * scale )
+				{
+					f->swingRate[k] = NB_STANCE_SETTLE_RATE;
+					f->swingHurry[k] = 1.0f;
+					f->swingHeight[k] *= NB_STANCE_SETTLE_LIFT;
+				}
 				// Lifting while the figure still has far to turn, it swings faster from the start, see NB_FOOT_TURN_HURRY
 				if ( fabsf( nbWrapAngle( f->headingWant - f->heading ) ) > NB_FOOT_TWIST )
 				{
@@ -9310,6 +9337,10 @@ static void nbWalkFromStance( nbFigure* f, const nbClip* clip, float timeStep )
 	f->stanceWalks = false;
 	if ( f->steered == false || f->stanceClip == NULL || clip == f->stanceClip || nbGaitClipped( f ) )
 	{
+		f->stanceRateShare = 0.0f;
+	}
+	if ( f->steered == false || f->stanceClip == NULL || clip == f->stanceClip || nbGaitClipped( f ) )
+	{
 		return;
 	}
 	f->stanceOwn = true;
@@ -9318,6 +9349,9 @@ static void nbWalkFromStance( nbFigure* f, const nbClip* clip, float timeStep )
 	float target = f->gaitOn && f->halts == false && ( wishes || b3Length( f->gaitVelocity ) > NB_GAIT_STOP ) ? 1.0f : 0.0f;
 	// Slowly ahead it walks in its own stance and stops in it, see NB_STANCE_WALK_AHEAD
 	f->stanceWalks = f->gaitOn && ( nbStanceWalkWanted( f ) || ( walked && wishes == false ) );
+	float rateWant = nbStanceWalkWanted( f ) ? 1.0f : 0.0f;
+	float rateMost = timeStep / NB_STANCE_RATE_TIME;
+	f->stanceRateShare += b3ClampFloat( rateWant - f->stanceRateShare, -rateMost, rateMost );
 	if ( nbWalksInStance( f ) )
 	{
 		target = 0.0f;
