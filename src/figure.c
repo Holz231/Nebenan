@@ -4827,16 +4827,22 @@ static float nbCadenceModel( float u, float wants )
 // nbFigureSteering::stanceWalkSpeed and within NB_STANCE_WALK_AHEAD of where it faces, the cosine of 60 degrees: its
 // pose stays in the stance, see nbWalkFromStance, its steps aim where the stance has its feet, and where they are shorter
 // than the feet stand apart, the foot ahead stays ahead, as a fighter steps up. It steps NB_STANCE_WALK_RATE times as
-// often as its gait, see nbGaitCadence, and lifts its feet NB_STANCE_WALK_LIFT times as high. Out of the stance of its
-// gait, the foot ahead was behind in 72 to 103 of 180 updates walking slowly ahead. Only in the stance, at the steps of
-// the gait, the pelvis went 44 mm below the stance at 0.7 m/s as the legs reached for the steps; twice as often, it
-// stayed in the stance; lifting 0.4 times as high, a shin jolted 33 to 35 instead of 33 to 43 mm, against 30 to 31 mm
-// out of the stance of the gait. At 0.6 m/s a shin still jolted 47.5 mm, see docs/Regeln/RULE217.txt.
+// often as its gait, see nbGaitCadence, and lifts its feet NB_STANCE_WALK_LIFT times as high. Stopping out of that walk,
+// it walks in its stance until its gait ends or it is steered again. Out of the stance of its gait, the foot ahead was
+// behind in 72 to 103 of 180 updates walking slowly ahead. Only in the stance, at the steps of the gait, the pelvis went
+// 44 mm below the stance at 0.7 m/s as the legs reached for the steps; stepping more often, it stays in the stance;
+// lifting 0.4 times as high, a shin jolted 33 to 35 instead of 33 to 43 mm, against 30 to 31 mm out of the stance of the
+// gait, at 0.6 m/s still 47.5 mm, see docs/Regeln/RULE217.txt. Since round 218 it steps 1.5 instead of 2 times as often:
+// each swing took half the time, and lifting a foot a knee jolted up to 30.8 mm; and it stops in its stance: going back
+// to the steps of the gait as it stopped, its last steps landed beside their places and a foot that stepped to its place
+// after jolted its knee 30.7 mm. On 28 slow walks ahead a shin jolted 21.37 instead of 26.00 mm in the mean, against
+// 22.31 mm out of the stance of the gait, see docs/Regeln/RULE218.txt.
 #define NB_STANCE_WALK_AHEAD 0.5f
-#define NB_STANCE_WALK_RATE 2.0f
+#define NB_STANCE_WALK_RATE 1.5f
 #define NB_STANCE_WALK_LIFT 0.4f
 
-static bool nbWalksInStance( const nbFigure* f )
+// Whether the program wants a steered humanoid to walk in its own stance, see NB_STANCE_WALK_AHEAD
+static bool nbStanceWalkWanted( const nbFigure* f )
 {
 	if ( f->steered == false || f->stanceClip == NULL || nbGaitClipped( f ) )
 	{
@@ -4846,6 +4852,17 @@ static bool nbWalksInStance( const nbFigure* f )
 	float speed = b3Length( f->steer.velocity );
 	return speed > 0.0f && speed < f->def.steering.stanceWalkSpeed &&
 		   b3Dot( f->steer.velocity, ahead ) > NB_STANCE_WALK_AHEAD * speed;
+}
+
+// Whether it walks in its own stance: as the program wants, or stopping out of that walk until its gait ends
+static bool nbWalksInStance( const nbFigure* f )
+{
+	bool stops = b3LengthSquared( f->steer.velocity ) <= NB_STEER_FACE_SPEED * NB_STEER_FACE_SPEED;
+	if ( f->stanceWalks && f->gaitOn && stops )
+	{
+		return true;
+	}
+	return nbStanceWalkWanted( f );
 }
 
 static float nbGaitCadence( const nbFigure* f, float omega, float u, float run )
@@ -9289,6 +9306,8 @@ static void nbWalkFromStance( nbFigure* f, const nbClip* clip, float timeStep )
 {
 	f->stanceOn = false;
 	f->stanceOwn = false;
+	bool walked = f->stanceWalks;
+	f->stanceWalks = false;
 	if ( f->steered == false || f->stanceClip == NULL || clip == f->stanceClip || nbGaitClipped( f ) )
 	{
 		return;
@@ -9297,7 +9316,8 @@ static void nbWalkFromStance( nbFigure* f, const nbClip* clip, float timeStep )
 
 	bool wishes = b3LengthSquared( f->steer.velocity ) > NB_STEER_FACE_SPEED * NB_STEER_FACE_SPEED;
 	float target = f->gaitOn && f->halts == false && ( wishes || b3Length( f->gaitVelocity ) > NB_GAIT_STOP ) ? 1.0f : 0.0f;
-	// Slowly ahead it walks in its own stance, see NB_STANCE_WALK_AHEAD
+	// Slowly ahead it walks in its own stance and stops in it, see NB_STANCE_WALK_AHEAD
+	f->stanceWalks = f->gaitOn && ( nbStanceWalkWanted( f ) || ( walked && wishes == false ) );
 	if ( nbWalksInStance( f ) )
 	{
 		target = 0.0f;

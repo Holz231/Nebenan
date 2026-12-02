@@ -7142,6 +7142,62 @@ static int SteerStanceWalkTest( void )
 	return 0;
 }
 
+// The figure of SteerStanceWalkTest walks slowly ahead in its stance on four ways and stops, see NB_STANCE_WALK_RATE:
+// the hardest jolt of a shin, how much its way changes from one update to the next, is 22.3 mm in the mean over the
+// four ways, at most 24. Stepping twice as often as its gait and going back to the steps of its gait as it
+// stopped, before round 218, it was 26.1 mm.
+static int SteerStanceJoltTest( void )
+{
+	// Speed, degrees from ahead toward the left, and whether it faces where it walks
+	const float walks[4][3] = { { 0.3f, 0.0f, 0.0f }, { 0.45f, 0.0f, 1.0f }, { 0.4f, 30.0f, 0.0f }, { 0.5f, -30.0f, 1.0f } };
+	float sum = 0.0f;
+	for ( int w = 0; w < 4; ++w )
+	{
+		FigureScene scene;
+		CreateFigureScene( &scene, 1 );
+		b3Quat rotations[nb_humanoidBoneCount];
+		b3Transform root;
+		MakeStancePose( &scene, rotations, &root );
+		nbKeyframe keys[2] = { { 0.0f, rotations, root }, { 2.0f, rotations, root } };
+		nbClipDef clip = { keys, 2, nb_humanoidBoneCount, true, true };
+		nbFigureDef def = nbDefaultFigureDef();
+		def.rig = &scene.rig;
+		def.standHeight = scene.standHeight;
+		def.steered = true;
+		def.clips[nb_clipIdle] = &clip;
+		nbFigureId figure = nbCreateFigure( scene.world, &def );
+		StepFigures( &scene, 30 );
+		b3CosSin way = b3ComputeCosSin( walks[w][1] * B3_PI / 180.0f );
+		b3Vec3 velocity = { walks[w][0] * way.sine, 0.0f, walks[w][0] * way.cosine };
+		b3Vec3 last[2] = { b3Vec3_zero, b3Vec3_zero };
+		b3Vec3 before[2] = { b3Vec3_zero, b3Vec3_zero };
+		float hardest = 0.0f;
+		for ( int step = 0; step < 420; ++step )
+		{
+			nbSteer steer = { step < 240 ? velocity : b3Vec3_zero, 0.0f, walks[w][2] > 0.0f };
+			nbFigure_Steer( figure, &steer );
+			StepFigures( &scene, 1 );
+			for ( int k = 0; k < 2; ++k )
+			{
+				b3Vec3 knee = BonePosition( figure, k == 0 ? nb_humanoidShinLeft : nb_humanoidShinRight );
+				if ( step >= 2 )
+				{
+					hardest = b3MaxFloat( hardest, b3Length( b3Add( b3Sub( knee, last[k] ), b3Sub( before[k], last[k] ) ) ) );
+				}
+				before[k] = last[k];
+				last[k] = knee;
+			}
+		}
+		ENSURE( nbFigure_GetState( figure ) == nb_figureAnimated );
+		sum += hardest;
+		DestroyFigureScene( &scene );
+	}
+	printf( "  walking slowly ahead in the stance of a fighter and stopping, a shin jolts %.1f mm at most in the mean\n",
+			250.0f * sum );
+	ENSURE( 0.25f * sum <= 0.024f );
+	return 0;
+}
+
 static int SteerStanceRestTest( void )
 {
 	// Speed, degrees from ahead toward the left, and whether it faces where it walks
@@ -10616,6 +10672,7 @@ int FigureTest( void )
 	RUN_TEST( SteerStanceShinTest );
 	RUN_TEST( SteerStanceRestTest );
 	RUN_TEST( SteerStanceWalkTest );
+	RUN_TEST( SteerStanceJoltTest );
 	RUN_TEST( SteerStanceUpperTest );
 	RUN_TEST( SteerStanceHaltTest );
 	RUN_TEST( SteerSoleGroundTest );
