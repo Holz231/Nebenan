@@ -1,0 +1,58 @@
+Regel für Runde 222, vor jedem Lauf mit den Treffern der unabhängigen Prüfung festgeschrieben. Gemessen wird gegen
+active-ragdoll-221 (Stand c221).
+
+Worum es geht. Der Nutzer stößt die Figur in der Demo mit F an, und sie taumelt im Aggro-Stand. Er will: Sie taumelt im
+normalen Gang, außer sie soll im Aggro-Stand bleiben; in der Demo, solange Alt gedrückt ist.
+
+Was es ist. Ab etwa 60 N s fängt sich eine Figur nicht mit dem Gang, sondern mit dem Gleichgewicht von figure_balance.c
+(Zustand nb_figureBalancing). nbUpdateBalancing nimmt dafür die Pose des Clips, der spielt, also des eigenen Idle-Clips,
+und setzt nur die Beine neu: Die Figur fängt sich mit Deckung und Kauerhaltung des Clips. Beim Gehen geht eine Figur
+mit eigenem Stand seit Runde 202 und 206 in den Stand des Gangs der Bibliothek über (stanceShare, poseShare), beim
+Fangen nicht.
+
+Wie groß es ist (tools/measure/catch222.c und check222.sh, Gruppe dev222: der Aggro-Stand von demo/aggro_idle.h und
+der Kampfstand von demo/fight_idle.h, Treffer auf Brust, Bauch und Becken aus acht Richtungen mit 50, 70, 90 und 110 N
+s, 192 Treffer; daneben in einer eigenen Welt dieselbe Figur mit dem Idle-Clip der Bibliothek und demselben Treffer).
+Solange sich beide fangen, sind die Hände der Figur mit eigenem Stand gegen das Becken im Mittel 357 mm von denen der
+anderen entfernt, der Kopf 203 mm; im Aggro-Stand 519 und 266 mm. 7 der 192 Treffer werfen sie um.
+
+Varianten (ein neuer Schalter nbSteer::keepStance; ohne ihn geht die Pose beim Fangen in den Stand des Gangs über, mit
+denselben Federn wie beim Gehen, in so vielen Sekunden; Hände und Kopf im Mittel, wie viele fallen, wie stark eine
+Hand höchstens ruckt im Aggro-Stand und im Kampfstand): 0,15 s: 195 / 73 mm, 3 fallen, 105 und 78 mm; 0,3 s: 201 / 84
+mm, 4, 63 und 83 mm; 0,5 s: 222 / 99 mm, 5, 60 und 73 mm; 0,8 s: 261 / 124 mm, 5, 55 und 77 mm. Die Hände der Figur der
+Bibliothek rucken bei denselben Treffern bis 74 mm, im Mittel 34,5. Mit dem Schalter sind alle 192 Treffer Bit für Bit
+wie vorher.
+
+Der Prototyp (docs/Regeln/trial222.patch, NB_X_CATCH=0.5f). nbSteer bekommt keepStance. Ohne ihn fängt sich eine
+gesteuerte Figur mit eigenem Idle-Clip im Stand des Gangs der Bibliothek: Beine und Wurzel (stanceShare) und
+Oberkörper (poseShare) gehen über eine kritisch gedämpfte Feder von 0,5 s zum Stand der Bibliothek, und nach dem Fangen
+gehen sie wie nach dem Gehen zurück in den Clip. Mit keepStance fängt sie sich wie bisher. Entwicklung, dev222: die
+Hände im Mittel 222 statt 357 mm von denen der Figur der Bibliothek, der Kopf 99 statt 203 mm; 5 statt 7 Treffer
+werfen sie um; eine Hand ruckt höchstens 41,7 mm mehr als eine der Figur der Bibliothek im selben Lauf (vorher 38,6),
+im Mittel 30,7 mm, die der Bibliothek 34,5; Schienbeine 32,76 statt 33,24 mm im Mittel, Becken 28,94 statt 29,00; in der
+Sekunde, nachdem sie wieder animiert steht, ruckt eine Hand höchstens 26,5 mm (vorher 29,4). Mit keepStance (dev222k)
+sind alle 192 Treffer Bit für Bit wie vorher; die Läufe von check202.sh ohne Treffer ändern sich nicht (dev, fresh202,
+shuffle217, shuffle220, shuffle221, shuffle221s, 142 Läufe). Alle 233 Tests bestehen, keine Prüfsumme ändert sich.
+
+Frisch: die Gruppen fresh222 und fresh222k von check222.sh: beide Stände, Treffer auf Rippen, untere Brust und Kopf aus
+den acht Richtungen dazwischen (22,5 Grad versetzt) mit 55, 75, 95 und 115 N s, alle noch nie gelaufen, 192 Treffer,
+ohne und mit keepStance. Ausgewertet mit tools/measure/eval222.py, der Schutz S2 auf den Gruppen von check202.sh oben.
+
+Ziel, in fresh222, ohne keepStance, in den Läufen, in denen sie sich fängt:
+Z1  Die Hände sind im Mittel höchstens 0,75-mal so weit von denen der Figur der Bibliothek wie vorher.
+Z2  Der Kopf höchstens 0,6-mal so weit.
+Z3  Sie fällt nicht öfter als vorher.
+Z4  Eine Hand ruckt in einem Lauf höchstens 50 mm mehr als eine der Figur der Bibliothek und im Mittel nicht mehr.
+Z5  Schienbeine und Becken rucken im Mittel höchstens 1 mm mehr als vorher.
+Z6  In der Sekunde, nachdem sie wieder animiert steht, ruckt eine Hand höchstens 40 mm.
+
+Schutz:
+S1  Mit keepStance (fresh222k) ist jeder Treffer Bit für Bit wie vorher.
+S2  Die Läufe von check202.sh ohne Treffer sind Bit für Bit wie vorher.
+Dazu bestehen alle Tests, und keine Prüfsumme ändert sich.
+
+Nicht Teil dieser Regel und weiter offen: Aufstehen nach einem Sturz im Stand der Bibliothek; kleine Treffer, die der
+Gang mit Schritten auffängt; Figuren, die nicht gesteuert werden.
+
+Verfehlt der saubere Bau eine Bedingung auf den frischen Treffern, wird er nicht gebaut, außer der Nutzer entscheidet
+anders. Die Regel wird nachträglich nicht geändert.

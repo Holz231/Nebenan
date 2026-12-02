@@ -1,0 +1,56 @@
+diff --git a/include/nebenan/types.h b/include/nebenan/types.h
+index ee913c1..73710c3 100644
+--- a/include/nebenan/types.h
++++ b/include/nebenan/types.h
+@@ -1662,6 +1662,9 @@ typedef struct nbSteer
+ 	/// a second at most: it faces a new way up to 0.4 s later than its turn rate alone would let it, and its legs do not
+ 	/// go through each other as it turns.
+ 	bool faceVelocity;
++
++	/// trial 222: catch itself in its own stance
++	bool keepStance;
+ } nbSteer;
+ 
+ /// A hit on a bone, see nbFigure_ApplyHit
+diff --git a/src/figure.c b/src/figure.c
+index 5166ac7..45e7203 100644
+--- a/src/figure.c
++++ b/src/figure.c
+@@ -10076,6 +10076,37 @@ static void nbUpdateBalancing( nbWorld* world, int index, nbFigure* f, float tim
+ 		f->clipTime = b3MinFloat( f->clipTime, nbClipDuration( clip ) );
+ 	}
+ 	nbSampleFigureClip( f, clip, f->clipTime, f->pose, &f->root );
++#ifdef NB_X_CATCH
++	// trial 222: unless the program keeps it in its own stance, a figure with an idle clip of its own catches itself
++	// in the stance of the gait of the library, going over to it as it does walking
++	if ( f->steered && f->stanceClip != NULL && f->playing == false && clip != f->stanceClip )
++	{
++		float target = f->steer.keepStance ? 0.0f : 1.0f;
++		float omega = 2.0f / NB_X_CATCH;
++		float decay = nbDecay( omega * timeStep );
++		float off = f->stanceShare - target;
++		float sum = f->stanceShareRate + omega * off;
++		f->stanceShare = b3ClampFloat( target + decay * ( off + timeStep * sum ), 0.0f, 1.0f );
++		f->stanceShareRate = decay * ( f->stanceShareRate - omega * timeStep * sum );
++		off = f->poseShare - target;
++		sum = f->poseShareRate + omega * off;
++		f->poseShare = b3ClampFloat( target + decay * ( off + timeStep * sum ), 0.0f, 1.0f );
++		f->poseShareRate = decay * ( f->poseShareRate - omega * timeStep * sum );
++		if ( f->stanceShare > 0.0f || f->poseShare > 0.0f )
++		{
++			b3Quat stance[nb_humanoidBoneCount];
++			b3Transform stanceRoot;
++			nbSampleFigureClip( f, f->stanceClip, 0.0f, stance, &stanceRoot );
++			for ( int i = 1; i < nb_humanoidBoneCount; ++i )
++			{
++				float share = i >= nb_humanoidThighLeft ? f->stanceShare : f->poseShare;
++				f->pose[i] = b3NLerp( f->pose[i], stance[i], share );
++			}
++			f->root.p = b3Lerp( f->root.p, stanceRoot.p, f->stanceShare );
++			f->root.q = b3NLerp( f->root.q, stanceRoot.q, f->stanceShare );
++		}
++	}
++#endif
+ 
+ 	nbBalanceResult result = nbUpdateBalance( world, index, f, timeStep, f->pose );
+ 	if ( result == nb_balanceFell )
