@@ -52,6 +52,16 @@ case $G in
     STANCES="0.30:0.10:0.07:45:0.04:0.09:13:1 0.40:0.15:0.05:60:0.06:0.05:25:0 0.10:0.05:0.02:15:0:0.03:5:1"
     STANCES="$STANCES 0.25:0.05:0.04:30:0.02:0.06:10:0 0.15:0.10:0:0:0.05:0:0:1 0.35:0:0.10:50:0.03:0.10:20:1"
     WALKS="0.3:0:0 0.45:0:0 0.4:30:0 0.5:-30:1" ;;
+  fresh219c)
+    # Round 219c: the aggressive stance, slow walks ahead and diagonally ahead and stopping, at speeds that have not run
+    export CLIP=1
+    STANCES="0:0:0:0:0:0:0:0"
+    WALKS="0.285:0:0 0.395:30:0 0.475:-20:0 0.545:0:1 0.435:45:1 0.645:-10:0 0.745:0:1" ;;
+  fresh219cs)
+    # Round 219c: the same walks out of staggered stances of their own, made as stance202.c makes them
+    STANCES="0.30:0.08:0.05:48:0.04:0.07:18:0 0.26:0.11:0.04:32:0.03:0.05:13:1 0.35:0.07:0.06:40:0.05:0.08:21:1"
+    STANCES="$STANCES 0.23:0.13:0.03:24:0.02:0.04:8:0 0.33:0.09:0.02:55:0.03:0.06:23:0"
+    WALKS="0.285:0:0 0.395:30:0 0.475:-20:0 0.545:0:1 0.435:45:1 0.645:-10:0 0.745:0:1" ;;
   fresh219b)
     # Round 219b: the aggressive stance, slow walks ahead and diagonally ahead and stopping, at speeds that have not run
     export CLIP=1
