@@ -1,0 +1,54 @@
+diff --git a/src/figure.c b/src/figure.c
+index 1bbc33f..46b4ce2 100644
+--- a/src/figure.c
++++ b/src/figure.c
+@@ -4866,8 +4866,14 @@ static bool nbStanceWalkWanted( const nbFigure* f )
+ 	}
+ 	b3Vec3 ahead = b3RotateVector( f->frame.q, b3Vec3_axisZ );
+ 	float speed = b3Length( f->steer.velocity );
++#ifdef NB_X_BACK
++	// trial 220: also backward and diagonally backward
++	return speed > 0.0f && speed < f->def.steering.stanceWalkSpeed &&
++		   fabsf( b3Dot( f->steer.velocity, ahead ) ) > NB_STANCE_WALK_AHEAD * speed;
++#else
+ 	return speed > 0.0f && speed < f->def.steering.stanceWalkSpeed &&
+ 		   b3Dot( f->steer.velocity, ahead ) > NB_STANCE_WALK_AHEAD * speed;
++#endif
+ }
+ 
+ // Whether it walks in its own stance: as the program wants, or stopping out of that walk until its gait ends
+@@ -4898,7 +4904,15 @@ static float nbGaitCadence( const nbFigure* f, float omega, float u, float run )
+ 		cadence *= f->gaitClipCount > 1 ? scale[0] + ( scale[1] - scale[0] ) * run : scale[0];
+ 	}
+ 	// going over to it and back gently, see NB_STANCE_RATE_TIME
++#ifdef NB_X_BACK_RATE
++	{
++		b3Vec3 ahead = b3RotateVector( f->frame.q, b3Vec3_axisZ );
++		float rate = b3Dot( f->steer.velocity, ahead ) < 0.0f ? NB_X_BACK_RATE : NB_STANCE_WALK_RATE;
++		cadence *= 1.0f + f->stanceRateShare * ( rate - 1.0f );
++	}
++#else
+ 	cadence *= 1.0f + f->stanceRateShare * ( NB_STANCE_WALK_RATE - 1.0f );
++#endif
+ 	return cadence;
+ }
+ 
+@@ -7217,6 +7231,18 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 				{
+ 					leadThen = b3MinFloat( leadThen, nbGaitLead( world, f, b3Length( landVelocity ) ) );
+ 				}
++#ifdef NB_X_LEAD
++				// trial 220: walking in its stance, a step leads the hip less
++				if ( nbWalksInStance( f ) )
++				{
++					b3Vec3 ahead = b3RotateVector( f->frame.q, b3Vec3_axisZ );
++					bool back = b3Dot( f->steer.velocity, ahead ) < 0.0f;
++					if ( back || NB_X_LEAD_ALL )
++					{
++						leadThen *= NB_X_LEAD;
++					}
++				}
++#endif
+ 				way = b3MulAdd( way, leadThen, landVelocity );
+ 				// How much farther it lands as the legs turn on and let the capsule go faster, see NB_PLAN_LOOK
+ 				b3Vec3 farther = b3Vec3_zero;

@@ -1,0 +1,60 @@
+Regel für Runde 220, vor jedem Lauf mit den Ständen der unabhängigen Prüfung festgeschrieben. Gemessen wird gegen
+active-ragdoll-219 (Stand c219c).
+
+Worum es geht. Der Nutzer hat den Nachstellschritt rückwärts gewählt. Seit Runde 217 geht eine Figur mit eigenem
+Stand-Clip langsam vorwärts in diesem Stand, der vordere Fuß bleibt vorn. Rückwärts geht sie aus dem Stand ihres Gangs
+mit Wechselschritten, die Füße kreuzen sich.
+
+Wie groß es ist (stance202.c, Felder lead und behind). Langsam rückwärts und schräg rückwärts ist der vordere Fuß im
+Aggro-Stand in 84 bis 144 von 180 Updates hinten (Gruppe shuffle220), aus den bekannten erzeugten Ständen mit 25 cm
+Versatz oder mehr in allen Läufen (Gruppe shuffle220s), zusammen 30 von 30.
+
+Was es ist, Update für Update verfolgt. nbStanceWalkWanted lässt nur Wege bis 60 Grad von vorn im Stand gehen. Lässt man
+auch rückwärts zu, bleibt der vordere Fuß vorn, aber das Becken sinkt beim Losgehen: Der Schritt landet um die Zeit
+voraus, die er der Hüfte vorausgeht (leadThen mal die Geschwindigkeit), rückwärts also hinter dem hinteren Fuß, und das
+Bein greift gestreckt nach hinten.
+
+Varianten (Gruppen shuffle220 und shuffle220s, 35 langsame Läufe rückwärts; der vordere Fuß fällt in keiner zurück;
+wie viel tiefer das Becken beim Losgehen sinkt als vorher, höchstens in einem Lauf und im Mittel): nur rückwärts im
+Stand gehen 59 / 18,2 mm; dazu rückwärts ohne Vorausgreifen des Schritts 29,4 mm; dazu rückwärts doppelt statt 1,5-mal
+so schnelle Schritte 11,8 / 1,3 mm. Die Füße enger an den Versatz des Stands binden (der Schritt landet höchstens um
+einen Rand weiter vom stehenden Fuß, als der Stand sie auseinander hat) brach mit Rucken von Hunderten Millimetern ab:
+Die Füße des Clips stehen nach Schritten nicht mehr dort, wo der Stand sie hat. Verworfen.
+
+Der Prototyp (docs/Regeln/trial220.patch, NB_X_BACK, NB_X_LEAD=0.0f, NB_X_LEAD_ALL=0, NB_X_BACK_RATE=2.0f). Will eine
+gesteuerte Figur mit eigenem Stand-Clip langsamer als 0,55 m/s gehen und weniger als 60 Grad von vorn oder von hinten,
+bleibt sie im eigenen Stand. Rückwärts greift der Schritt der Hüfte nicht voraus, und sie tritt doppelt so oft wie im
+Gang statt 1,5-mal. Vorwärts bleibt alles wie in Runde 219. Entwicklung, 35 langsame Läufe rückwärts: Aus Ständen mit
+25 cm Versatz oder mehr fällt der vordere Fuß in keinem zurück (vorher in allen 30), er bleibt mindestens 137 mm vorn.
+Ein Schienbein ruckt bis 35,7 mm statt 32,4, in einem Lauf bis 8,5 mm mehr, im Mittel gleich (25,77 mm). Beim Losgehen
+sinkt das Becken in einem Lauf bis 11,8 mm tiefer, im Mittel 1,3. Keine Sohle kommt mehr als 3,0 mm unter den Boden, die
+Füße stehen am Ende höchstens 0,2 mm von ihrem Platz, die Figur steht nicht später still. Kein Lauf der zwölf bekannten
+Gruppen und von shuffle217 und shuffle217s ändert sich (627 Läufe), alle schnelleren Läufe und alle anderen Richtungen
+sind Bit für Bit gleich. Alle 231 Tests bestehen, keine Prüfsumme ändert sich.
+
+Frisch: die Gruppen fresh220 (der Aggro-Stand) und fresh220s (fünf erzeugte Stände mit 22 bis 37 cm Versatz) von
+check202.sh, je acht Wege, fünf davon langsamer als 0,55 m/s rückwärts und schräg rückwärts, mit Geschwindigkeiten,
+die noch nie gelaufen sind (0,275, 0,385, 0,485, 0,335, 0,525 m/s); dazu 0,405 m/s schräg vorwärts, 0,8735 m/s
+rückwärts und 0,615 m/s seitwärts, die unverändert bleiben müssen. Ausgewertet mit tools/measure/eval220.py, der Schutz
+auf den zwölf bekannten Gruppen und shuffle217 und shuffle217s.
+
+Ziel, in den langsamen Läufen rückwärts der frischen Gruppen:
+Z1  Aus Ständen mit 25 cm Versatz oder mehr fällt der vordere Fuß nach der ersten Sekunde in keinem Lauf zurück.
+Z2  Ein Schienbein ruckt in einem Lauf höchstens 10 mm mehr als vorher.
+Z3  Im Mittel ruckt es höchstens 1 mm mehr als vorher.
+Z4  Beim Losgehen sinkt das Becken in einem Lauf höchstens 15 mm tiefer als vorher, im Mittel höchstens 2 mm.
+Z5  Keine Sohle kommt mehr als 5 mm unter den Boden.
+Z6  Die Füße stehen am Ende höchstens 2 mm von ihrem Platz, die Figur steht höchstens 0,5 s später still.
+
+Schutz:
+S1  Alle anderen Läufe der frischen Gruppen sind Bit für Bit wie vorher.
+S2  Alle Läufe der bekannten Gruppen sind Bit für Bit wie vorher.
+Dazu bestehen alle Tests, und keine Prüfsumme ändert sich.
+
+Die Grenze in Z2 ist 10 mm wie in den Runden 217 und 218; in der Entwicklung waren es 8,5 mm.
+
+Nicht Teil dieser Regel und weiter offen: seitwärts drehen sich die Beine in die Gehrichtung und der Versatz geht
+verloren; Stände mit weniger als 25 cm Versatz; schneller als 0,55 m/s im Stand.
+
+Verfehlt der saubere Bau eine Bedingung auf den frischen Ständen, wird er nicht gebaut, außer der Nutzer entscheidet
+anders. Die Regel wird nachträglich nicht geändert.
