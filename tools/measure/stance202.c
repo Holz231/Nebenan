@@ -127,6 +127,11 @@ static Scene MakeScene( float stand, const nbClipDef* idle )
 	figureDef.standHeight = stand;
 	figureDef.steered = true;
 	figureDef.clips[nb_clipIdle] = idle;
+	// STANCE=speed, round 223: it walks in its own stance up to that speed, see nbFigureSteering::stanceWalkSpeed
+	if ( getenv( "STANCE" ) != NULL )
+	{
+		figureDef.steering.stanceWalkSpeed = (float)atof( getenv( "STANCE" ) );
+	}
 	if ( idle != NULL )
 	{
 		figureDef.gaitClips = gaitClipCount > 0 ? gaitClips : NULL;

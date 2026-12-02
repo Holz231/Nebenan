@@ -1,0 +1,66 @@
+Regel für Runde 223, vor jedem Lauf mit den Ständen der unabhängigen Prüfung festgeschrieben. Gemessen wird gegen
+active-ragdoll-222 (Stand c222).
+
+Worum es geht. Der Nutzer will, dass die Figur im Aggro-Stand auch mit W im Nachstellschritt geht, nicht nur mit Alt
+(0,45 m/s). Eine Figur mit eigenem Stand geht bis nbFigureSteering::stanceWalkSpeed, 0,55 m/s, im Stand, schneller aus
+dem Stand ihres Gangs; ein Spiel kann die Grenze schon heben, aber geprüft ist sie nur bis 0,55.
+
+Wie groß es ist (stance202.c mit der neuen Wahl STANCE=1.1, Gruppen fast223 mit dem Aggro-Stand und fast223s mit vier
+bekannten erzeugten Ständen, Wege von 0,6 bis 1,05 m/s in allen Richtungen). Mit der Grenze 0,55 ist der vordere Fuß
+in 28 von 32 Läufen aus Ständen mit 35 cm Versatz oder mehr zeitweise hinten. Mit der Grenze 1,1 und sonst nichts
+bleibt er bis auf 2 vorn, aber im Aggro-Stand sinkt das Becken beim Losgehen bis 26,5 mm tiefer, im Mittel 6,5, und
+bei 0,9 m/s ruckt ein Schienbein 54,9 statt 30,9 mm.
+
+Was es ist, Update für Update verfolgt (Aggro-Stand, 0,9 m/s, 20 Grad). Dasselbe Muster wie rückwärts und seitwärts in
+den Runden 220 und 221, nach vorn: Der hintere Fuß steht zu lange, er ist 26 cm hinter seinem Platz im Stand, als er
+abhebt, die Füße stehen 99 statt 57 cm auseinander, das Becken sinkt 20 mm, und beim Abheben schnellt das Knie 6 cm zur
+Seite.
+
+Varianten (oberhalb von 0,55 m/s gleitend bis 0,75; wie viel tiefer das Becken beim Losgehen sinkt, höchstens, im
+Aggro-Stand / in den erzeugten Ständen; wie viel mehr ein Schienbein ruckt, höchstens): ohne Änderung 26,5 / 11,5 mm,
+24,0 / 6,9 mm. Beide Schritte vorwärts zur Mitte ziehen wie rückwärts, 0,1 s, höchstens ein Zehntel des Versatzes: 51,4
+/ 4,7 mm, 14,4 / 23,0 mm; 0,15 s: 23,9 / 4,7 mm, 10,1 / 21,9 mm, und der vordere Fuß fällt öfter zurück; dazu 1,75-mal
+so oft treten: 27,9 / 4,7 mm, 16,9 / 30,8 mm. Nur 1,75-mal so oft treten statt 1,5: 4,5 / 4,7 mm, 14,5 / 9,8 mm, der
+vordere Fuß bleibt aus allen Ständen mit 35 cm oder mehr vorn; ab 0,5 bis 0,8 m/s gleitend gleich, nur in den erzeugten
+Ständen 14,4 mm; doppelt so oft: 25,1 / 17,8 mm mehr Ruck, bis 0,95 m/s gleitend 21,5 / 17,3 mm; 2,25-mal: 33,5 / 24,4
+mm.
+
+Der Prototyp (docs/Regeln/trial223.patch, NB_X_FFROM=0.55f, NB_X_FRAMP=0.2f, NB_X_FRATE=1.75f). Geht eine Figur im
+eigenen Stand schneller als 0,55 m/s, tritt sie bis 0,75 m/s gleitend 1,75-mal so oft wie im Gang statt 1,5-mal,
+rückwärts wie bisher. Bis 0,55 m/s bleibt alles wie in Runde 222; die Grenze nbFigureSteering::stanceWalkSpeed bleibt
+0,55, ein Spiel hebt sie, die Demo im eigenen Stand auf 1,1. Entwicklung, fast223 und fast223s mit STANCE=1.1, 40 Läufe
+von 0,55 bis 1,1 m/s: Aus Ständen mit 35 cm Versatz oder mehr fällt der vordere Fuß in keinem zurück (vorher in 28 von
+32), er bleibt mindestens 1,7 mm vorn. Ein Schienbein ruckt bis 45,4 statt 39,8 mm, in einem Lauf bis 14,5 mm mehr, im
+Mittel 25,04 statt 26,24 mm. Beim Losgehen sinkt das Becken in einem Lauf bis 4,7 mm tiefer, im Mittel 0,3. Keine
+Sohle kommt mehr als 3,6 mm unter den Boden, die Füße stehen am Ende höchstens 0,5 mm von ihrem Platz, die Figur steht
+früher still. Ohne STANCE ändert sich kein Lauf der bekannten Gruppen von check202.sh (899 Läufe). Alle 234 Tests
+bestehen, keine Prüfsumme ändert sich.
+
+Frisch: die Gruppen fresh223 (der Aggro-Stand) und fresh223s (fünf erzeugte Stände mit 39 bis 54 cm Versatz) von
+check202.sh, neu mit STANCE=1.1 gemessen, je zehn Wege, acht davon von 0,55 bis 1,1 m/s in allen Richtungen mit
+Geschwindigkeiten, die noch nie gelaufen sind (0,6535, 0,7815, 0,9265, 1,0215, 0,7135, 0,8615, 0,6915, 0,9835 m/s);
+dazu 0,3865 und 1,2615 m/s geradeaus, die unverändert bleiben müssen. Alt ist der Stand c222 ohne STANCE. Ausgewertet
+mit tools/measure/eval223.py, der Schutz auf allen bekannten Gruppen von check202.sh, ohne STANCE.
+
+Ziel, in den Läufen von 0,55 bis 1,1 m/s der frischen Gruppen:
+Z1  Aus Ständen mit 35 cm Versatz oder mehr fällt der vordere Fuß nach der ersten Sekunde in keinem Lauf zurück.
+Z2  Ein Schienbein ruckt in einem Lauf höchstens 18 mm mehr als vorher.
+Z3  Im Mittel ruckt es höchstens 1 mm mehr als vorher.
+Z4  Beim Losgehen sinkt das Becken in einem Lauf höchstens 15 mm tiefer als vorher, im Mittel höchstens 2 mm.
+Z5  Keine Sohle kommt mehr als 5 mm unter den Boden.
+Z6  Die Füße stehen am Ende höchstens 2 mm von ihrem Platz, die Figur steht höchstens 0,5 s später still.
+
+Schutz:
+S1  Die anderen Läufe der frischen Gruppen sind Bit für Bit wie vorher.
+S2  Alle Läufe der bekannten Gruppen von check202.sh, ohne STANCE, sind Bit für Bit wie vorher.
+Dazu bestehen alle Tests, und keine Prüfsumme ändert sich.
+
+Die Grenze in Z2 ist 18 mm: Schneller als 0,55 m/s gemessen gegen das Gehen aus dem Stand des Gangs, in der
+Entwicklung 14,5 mm. Z1 gilt ab 35 statt 25 cm: Bei 1 m/s ist ein Schritt länger als 25 cm, aus Ständen mit 25 bis 30
+cm fiel der vordere Fuß in jeder Variante zurück.
+
+Nicht Teil dieser Regel und weiter offen: der Übergang zwischen Nachstellschritt und Gang an der Grenze; Stände mit
+weniger als 35 cm Versatz schneller als 0,55 m/s; schneller als 1,1 m/s im Stand.
+
+Verfehlt der saubere Bau eine Bedingung auf den frischen Ständen, wird er nicht gebaut, außer der Nutzer entscheidet
+anders. Die Regel wird nachträglich nicht geändert.

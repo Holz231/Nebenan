@@ -1,0 +1,44 @@
+diff --git a/src/figure.c b/src/figure.c
+index e9c6daa..7e5ed20 100644
+--- a/src/figure.c
++++ b/src/figure.c
+@@ -4949,6 +4949,12 @@ static float nbGaitCadence( const nbFigure* f, float omega, float u, float run )
+ 	float rate = nbSteeredBack( f ) ? NB_STANCE_WALK_BACK_RATE : NB_STANCE_WALK_RATE;
+ 	float back;
+ 	rate += nbStanceWay( f, &back ) * ( NB_STANCE_WALK_BACK_RATE - rate );
++#ifdef NB_X_FRATE
++	{
++		float speed = b3Length( f->steer.velocity );
++		rate += b3ClampFloat( ( speed - NB_X_FFROM ) / NB_X_FRAMP, 0.0f, 1.0f ) * ( NB_X_FRATE - rate ) * ( 1.0f - back );
++	}
++#endif
+ 	cadence *= 1.0f + f->stanceRateShare * ( rate - 1.0f );
+ 	return cadence;
+ }
+@@ -7290,6 +7296,26 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 						leadThen = leadThen * ( 1.0f - side ) + ( apart > 0.0f ? -pull : pull ) * side;
+ 					}
+ 				}
++#ifdef NB_X_FPULL
++				// trial 223: walking ahead in its stance faster than NB_X_FFROM both steps land nearer the middle of the
++				// stance, the one of the foot ahead less far, the other one farther
++				if ( nbWalksInStance( f ) )
++				{
++					b3Vec3 ahead = b3RotateVector( f->frame.q, b3Vec3_axisZ );
++					float speed = b3Length( f->steer.velocity );
++					float c = speed > 0.0f ? b3Dot( f->steer.velocity, ahead ) / speed : 0.0f;
++					float fore = b3ClampFloat( c / NB_STANCE_WALK_AHEAD, 0.0f, 1.0f );
++					fore *= b3ClampFloat( ( speed - NB_X_FFROM ) / NB_X_FRAMP, 0.0f, 1.0f );
++					if ( fore > 0.0f )
++					{
++						float apart = clips[k].ankle.z - clips[1 - k].ankle.z;
++						float pace = b3Length( landVelocity );
++						float pull = b3MinFloat( NB_X_FPULL * pace, NB_X_FSHARE * fabsf( apart ) );
++						pull = pace > 0.0f ? pull / pace : 0.0f;
++						leadThen = leadThen * ( 1.0f - fore ) + ( apart > 0.0f ? -pull : pull ) * fore;
++					}
++				}
++#endif
+ 				// walking backward in its stance a step does not lead the hip but lands nearer the middle of the stance, see
+ 				// NB_STANCE_BACK_PULL, as far as it walks backward
+ 				if ( nbWalksInStance( f ) && nbSteeredBack( f ) )
