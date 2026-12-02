@@ -1,0 +1,56 @@
+diff --git a/src/figure.c b/src/figure.c
+index b485edf..2e75cd7 100644
+--- a/src/figure.c
++++ b/src/figure.c
+@@ -4836,7 +4836,10 @@ static float nbCadenceModel( float u, float wants )
+ // each swing took half the time, and lifting a foot a knee jolted up to 30.8 mm; and it stops in its stance: going back
+ // to the steps of the gait as it stopped, its last steps landed beside their places and a foot that stepped to its place
+ // after jolted its knee 30.7 mm. On 28 slow walks ahead a shin jolted 21.37 instead of 26.00 mm in the mean, against
+-// 22.31 mm out of the stance of the gait, see docs/Regeln/RULE218.txt.
++// 22.31 mm out of the stance of the gait, see docs/Regeln/RULE218.txt. Since round 219 it stops at the steps of its gait:
++// the feet land 4 cm narrower than the stance, and stopping, a foot that stood stepped out to its place after the gait
++// ended, in a hurry at 1.5 times the steps, and its knee jolted 9.9 mm more than out of the stance of the gait; now
++// 6.1 mm, and the feet stand still 1.09 instead of 1.22 s after the stop in the mean, see docs/Regeln/RULE219.txt.
+ #define NB_STANCE_WALK_AHEAD 0.5f
+ #define NB_STANCE_WALK_RATE 1.5f
+ #define NB_STANCE_WALK_LIFT 0.4f
+@@ -4881,7 +4884,8 @@ static float nbGaitCadence( const nbFigure* f, float omega, float u, float run )
+ 		}
+ 		cadence *= f->gaitClipCount > 1 ? scale[0] + ( scale[1] - scale[0] ) * run : scale[0];
+ 	}
+-	if ( nbWalksInStance( f ) )
++	// stopping out of that walk, as often as the gait, see NB_STANCE_WALK_RATE
++	if ( nbStanceWalkWanted( f ) )
+ 	{
+ 		cadence *= NB_STANCE_WALK_RATE;
+ 	}
+@@ -7075,6 +7079,15 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 				f->swingAlong[k] = 0.0f;
+ 				f->swingRate[k] = 1.0f;
+ 				f->swingHurry[k] = late * NB_GAIT_HURRY < NB_GAIT_HURRY - 1.0f ? 1.0f / ( 1.0f - late ) : NB_GAIT_HURRY;
++#ifdef NB_X_SETTLE
++				// trial 219c: stopped out of the walk in its stance, a foot steps to its place slowly and low
++				if ( f->stanceWalks && f->halts && speed < NB_X_SETTLE_SPEED * scale )
++				{
++					f->swingRate[k] = NB_X_SETTLE_RATE;
++					f->swingHurry[k] = 1.0f;
++					f->swingHeight[k] *= NB_X_SETTLE_LIFT;
++				}
++#endif
+ 				// Lifting while the figure still has far to turn, it swings faster from the start, see NB_FOOT_TURN_HURRY
+ 				if ( fabsf( nbWrapAngle( f->headingWant - f->heading ) ) > NB_FOOT_TWIST )
+ 				{
+@@ -7100,6 +7113,13 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 				f->swingShare[k] = 1.0f - stance;
+ 				f->swingLift[k] = swingTime;
+ 				f->swingNarrow[k] = 1.0f - narrowRun * run - NB_GAIT_NARROW_WALK * ( 1.0f - run ) * ease;
++#ifdef NB_X_WIDE_SHARE
++				// trial 219b: walking in its stance it steps part of the way to as wide as the stance
++				if ( nbWalksInStance( f ) )
++				{
++					f->swingNarrow[k] += NB_X_WIDE_SHARE * ( 1.0f - f->swingNarrow[k] );
++				}
++#endif
+ 				// A step of legs that walk backward under a figure that faces where it moves lands wider, see
+ 				// NB_FACE_BACK_WIDE
+ 				if ( f->steer.faceVelocity && f->legBack )

@@ -1,0 +1,43 @@
+Regel 219b, vor jedem Lauf mit den Ständen der unabhängigen Prüfung festgeschrieben. Gemessen wird gegen
+active-ragdoll-218 (Stand c218) und gegen den Stand ohne das Gehen im Stand (c214). Die Regel 219 bleibt, wie sie war:
+Ihr sauberer Bau verfehlte auf den frischen Ständen zwei Bedingungen (ein Schienbein 9,8 statt höchstens 8 mm mehr als
+ohne in einem Lauf, im Mittel 22,27 statt höchstens 22,14 mm), und der Nutzer hat entschieden, weiter zu suchen. Die
+Ziele hier sind dieselben, die frischen Stände neu.
+
+Was noch war. Nach dem Halt aus einem schrägen Weg im Stand tritt ein Fuß zur Seite an seinen Platz, weil die Füße im
+Nachstellschritt 4 cm enger landen als der Stand. Die Füße breiter zu setzen half nicht: zur Hälfte des Unterschieds
+ruckte ein Schienbein im Aggro-Stand mitten im Gehen bis 55,1 mm, zu drei Vierteln bis 61,1 mm (NB_X_WIDE_SHARE).
+
+Der Prototyp (docs/Regeln/trial219b.patch: der Bau von Regel 219, dazu NB_X_SETTLE, NB_X_SETTLE_SPEED=0.1f,
+NB_X_SETTLE_RATE=0.8f, NB_X_SETTLE_LIFT=0.5f). Hält eine Figur aus dem Gehen im Stand an, tritt sie im Takt ihres Gangs
+wie in Regel 219; ein Schritt, der beginnt, wenn die Kapsel langsamer als 0,1 m/s ist, dauert 1/0,8-mal so lang und hebt
+den Fuß halb so hoch. Entwicklung (28 langsame Läufe der Gruppen shuffle217 und shuffle217s): ein Schienbein in einem
+Lauf höchstens 4,8 mm mehr als ohne das Gehen im Stand, statt 6,1 mm mit Regel 219 und 9,9 mm mit Runde 218, im Mittel
+20,90 statt 22,31 mm ohne; die Füße stehen in einem Lauf höchstens 0,48 s später still als ohne, im Mittel 0,09 s
+früher. Mit 0,6 statt 0,8 standen sie 0,53 s später. Kein bekannter Lauf ändert sich (591), alle 230 Tests bestehen,
+keine Prüfsumme ändert sich.
+
+Frisch: die Gruppen fresh219b (der Aggro-Stand) und fresh219bs (fünf erzeugte Stände mit 36 bis 42 cm Versatz) von
+check202.sh, je sieben Wege, fünf davon langsamer als 0,55 m/s vorwärts und schräg vorwärts, mit Geschwindigkeiten, die
+noch nie gelaufen sind (0,315, 0,38, 0,465, 0,535, 0,425 m/s; dazu 0,63 und 0,725 m/s, die wie mit Runde 218 bleiben
+müssen). Ausgewertet mit tools/measure/eval219.py, unverändert.
+
+Ziel, in den langsamen Läufen vorwärts der frischen Gruppen, wie in Regel 219:
+Z1  Ein Schienbein ruckt in einem Lauf höchstens 8 mm mehr als ohne das Gehen im Stand,
+Z2  im Mittel nicht mehr als ohne.
+Z3  Am Ende stehen die Füße höchstens 2 mm neben ihrem Platz und stehen in einem Lauf höchstens 0,5 s später still als
+    ohne, im Mittel nicht später.
+Z4  Aus Ständen mit 25 cm Versatz oder mehr fällt der vordere Fuß nach der ersten Sekunde in keinem Lauf zurück.
+Z5  Beim Losgehen sinkt das Becken in einem Lauf höchstens 12 mm tiefer als ohne, im Mittel höchstens 2 mm.
+Z6  Keine Sohle kommt mehr als 5 mm unter den Boden.
+
+Schutz:
+S1  Alle anderen Läufe der frischen Gruppen sind Bit für Bit wie mit Runde 218.
+S2  Alle Läufe der zwölf bekannten Gruppen sind Bit für Bit wie mit Runde 218.
+Dazu bestehen alle Tests, und keine Prüfsumme ändert sich.
+
+Nicht Teil dieser Regel und weiter offen: dass die Füße im Nachstellschritt enger landen als der Stand, rückwärts und
+seitwärts im Stand, Stände mit weniger als 25 cm Versatz, schneller als 0,55 m/s.
+
+Verfehlt der saubere Bau eine Bedingung auf den frischen Ständen, wird er nicht gebaut, außer der Nutzer entscheidet
+anders. Die Regel wird nachträglich nicht geändert.
