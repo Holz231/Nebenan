@@ -4861,12 +4861,23 @@ static float nbCadenceModel( float u, float wants )
 // stance of the gait at most; at a quarter of the stance the feet crossed out of a stance 15 cm apart, see RULE220b.txt.
 // Since then it steps 1.75 instead of 2 times as often backward: walking diagonally backward a shin jolted up to 11.6 mm
 // more than out of the stance of the gait, at 2.5 times up to 47 mm; at 1.5 times the pelvis went 15.5 mm lower again.
-// Now a shin jolts 5.4 mm more at most and 3.3 mm less in the mean, see RULE220c.txt.
+// Now a shin jolts 5.4 mm more at most and 3.3 mm less in the mean, see RULE220c.txt. Since round 221 it walks in its
+// stance slowly in every direction, see nbStanceWay: walking sideways from the stance of its gait, its legs turned
+// toward where it went and the foot ahead was behind in 16 of 36 slow walks sideways out of stances 25 cm apart or
+// more. Sideways it steps NB_STANCE_WALK_BACK_RATE times as often as its gait, going over to it from where the figure
+// faces gently, and both steps land nearer the middle of the stance across, the one of the foot on the side it walks
+// to NB_STANCE_BACK_PULL seconds times the speed less far, the other one as much farther, no more than
+// NB_STANCE_BACK_SHARE of how far the stance has them apart across; and starting to walk more sideways than
+// NB_STANCE_SIDE_FIRST, the foot it walks away from lifts first. As the foot behind stood on, the feet came 50 instead
+// of 38 cm apart across and the pelvis went 12 mm below the stance; with the steps of walking ahead a shin jolted 60
+// instead of 30 mm; at twice as often 29.6 mm more. Now a shin jolts 9.9 mm more at most and less in the mean, and the
+// pelvis gets 11.6 mm lower at most, 0.6 mm in the mean, see RULE221.txt.
 #define NB_STANCE_WALK_AHEAD 0.5f
 #define NB_STANCE_WALK_RATE 1.5f
 #define NB_STANCE_WALK_BACK_RATE 1.75f
 #define NB_STANCE_BACK_PULL 0.1f
 #define NB_STANCE_BACK_SHARE 0.1f
+#define NB_STANCE_SIDE_FIRST 0.5f
 #define NB_STANCE_WALK_LIFT 0.4f
 #define NB_STANCE_SETTLE_SPEED 0.1f
 #define NB_STANCE_SETTLE_RATE 0.8f
@@ -4880,6 +4891,22 @@ static bool nbSteeredBack( const nbFigure* f )
 	return b3Dot( f->steer.velocity, ahead ) < 0.0f;
 }
 
+// How far a steered humanoid is steered sideways, 1 straight sideways and 0 within NB_STANCE_WALK_AHEAD, the cosine of
+// 60 degrees, of where it faces or of behind it, and in back how far backward, 0 sideways and 1 within it of behind
+static float nbStanceWay( const nbFigure* f, float* back )
+{
+	b3Vec3 ahead = b3RotateVector( f->frame.q, b3Vec3_axisZ );
+	float speed = b3Length( f->steer.velocity );
+	if ( speed <= 0.0f )
+	{
+		*back = 0.0f;
+		return 0.0f;
+	}
+	float c = b3Dot( f->steer.velocity, ahead ) / speed;
+	*back = b3ClampFloat( -c / NB_STANCE_WALK_AHEAD, 0.0f, 1.0f );
+	return b3ClampFloat( 1.0f - fabsf( c ) / NB_STANCE_WALK_AHEAD, 0.0f, 1.0f );
+}
+
 // Whether the program wants a steered humanoid to walk in its own stance, see NB_STANCE_WALK_AHEAD
 static bool nbStanceWalkWanted( const nbFigure* f )
 {
@@ -4887,10 +4914,8 @@ static bool nbStanceWalkWanted( const nbFigure* f )
 	{
 		return false;
 	}
-	b3Vec3 ahead = b3RotateVector( f->frame.q, b3Vec3_axisZ );
 	float speed = b3Length( f->steer.velocity );
-	return speed > 0.0f && speed < f->def.steering.stanceWalkSpeed &&
-		   fabsf( b3Dot( f->steer.velocity, ahead ) ) > NB_STANCE_WALK_AHEAD * speed;
+	return speed > 0.0f && speed < f->def.steering.stanceWalkSpeed;
 }
 
 // Whether it walks in its own stance: as the program wants, or stopping out of that walk until its gait ends
@@ -4922,6 +4947,8 @@ static float nbGaitCadence( const nbFigure* f, float omega, float u, float run )
 	}
 	// going over to it and back gently, see NB_STANCE_RATE_TIME
 	float rate = nbSteeredBack( f ) ? NB_STANCE_WALK_BACK_RATE : NB_STANCE_WALK_RATE;
+	float back;
+	rate += nbStanceWay( f, &back ) * ( NB_STANCE_WALK_BACK_RATE - rate );
 	cadence *= 1.0f + f->stanceRateShare * ( rate - 1.0f );
 	return cadence;
 }
@@ -6337,6 +6364,12 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
 				first = ahead > 0.0f ? 0 : 1;
 			}
 		}
+		// walking sideways in its own stance the foot it walks away from lifts first, see NB_STANCE_SIDE_FIRST
+		float back;
+		if ( nbStanceWalkWanted( f ) && nbStanceWay( f, &back ) >= NB_STANCE_SIDE_FIRST )
+		{
+			first = local.x < 0.0f ? 0 : 1;
+		}
 		f->gaitPhase = land * stance + ( first == 0 ? 0.0f : 0.5f );
 		f->gaitPhase -= floorf( f->gaitPhase );
 		f->gaitLag = 0.0f;
@@ -7241,15 +7274,33 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
 				{
 					leadThen = b3MinFloat( leadThen, nbGaitLead( world, f, b3Length( landVelocity ) ) );
 				}
+				// walking sideways in its stance both steps land nearer the middle of the stance across, see nbStanceWay
+				if ( nbWalksInStance( f ) )
+				{
+					float back;
+					float side = nbStanceWay( f, &back );
+					if ( side > 0.0f )
+					{
+						b3Vec3 across = b3RotateVector( f->frame.q, b3Vec3_axisX );
+						float to = b3Dot( f->steer.velocity, across ) >= 0.0f ? 1.0f : -1.0f;
+						float apart = ( clips[k].ankle.x - clips[1 - k].ankle.x ) * to;
+						float pace = b3Length( landVelocity );
+						float pull = b3MinFloat( NB_STANCE_BACK_PULL * pace, NB_STANCE_BACK_SHARE * fabsf( apart ) );
+						pull = pace > 0.0f ? pull / pace : 0.0f;
+						leadThen = leadThen * ( 1.0f - side ) + ( apart > 0.0f ? -pull : pull ) * side;
+					}
+				}
 				// walking backward in its stance a step does not lead the hip but lands nearer the middle of the stance, see
-				// NB_STANCE_BACK_PULL
+				// NB_STANCE_BACK_PULL, as far as it walks backward
 				if ( nbWalksInStance( f ) && nbSteeredBack( f ) )
 				{
 					float apart = clips[k].ankle.z - clips[1 - k].ankle.z;
 					float pace = b3Length( landVelocity );
 					float pull = b3MinFloat( NB_STANCE_BACK_PULL * pace, NB_STANCE_BACK_SHARE * fabsf( apart ) );
 					pull = pace > 0.0f ? pull / pace : 0.0f;
-					leadThen = apart > 0.0f ? pull : -pull;
+					float back;
+					nbStanceWay( f, &back );
+					leadThen = leadThen * ( 1.0f - back ) + ( apart > 0.0f ? pull : -pull ) * back;
 				}
 				way = b3MulAdd( way, leadThen, landVelocity );
 				// How much farther it lands as the legs turn on and let the capsule go faster, see NB_PLAN_LOOK

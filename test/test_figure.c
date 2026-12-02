@@ -7194,6 +7194,58 @@ static int SteerStanceBackwardTest( void )
 	return 0;
 }
 
+// The figure of SteerStanceWalkTest walks slowly sideways in its stance, see NB_STANCE_BACK_PULL: walking 0.3 to 0.5 m/s
+// to either side and up to 15 degrees off it, after its first second the left foot is never behind the right one along
+// where the figure faces and stays at least 10 cm ahead of it. Before round 221, as it walked sideways from the stance
+// of its gait, its legs turned toward where it walked and on one side the left foot was behind all the time.
+static int SteerStanceSideTest( void )
+{
+	// Speed and degrees from ahead toward the left
+	const float walks[4][2] = { { 0.3f, 90.0f }, { 0.45f, -90.0f }, { 0.4f, 105.0f }, { 0.5f, -75.0f } };
+	float least = 1.0f;
+	int behind = 0;
+	for ( int w = 0; w < 4; ++w )
+	{
+		FigureScene scene;
+		CreateFigureScene( &scene, 1 );
+		b3Quat rotations[nb_humanoidBoneCount];
+		b3Transform root;
+		MakeStancePose( &scene, rotations, &root );
+		nbKeyframe keys[2] = { { 0.0f, rotations, root }, { 2.0f, rotations, root } };
+		nbClipDef clip = { keys, 2, nb_humanoidBoneCount, true, true };
+		nbFigureDef def = nbDefaultFigureDef();
+		def.rig = &scene.rig;
+		def.standHeight = scene.standHeight;
+		def.steered = true;
+		def.clips[nb_clipIdle] = &clip;
+		nbFigureId figure = nbCreateFigure( scene.world, &def );
+		StepFigures( &scene, 30 );
+		b3CosSin way = b3ComputeCosSin( walks[w][1] * B3_PI / 180.0f );
+		b3Vec3 velocity = { walks[w][0] * way.sine, 0.0f, walks[w][0] * way.cosine };
+		for ( int step = 0; step < 240; ++step )
+		{
+			nbSteer steer = { velocity, 0.0f, false };
+			nbFigure_Steer( figure, &steer );
+			StepFigures( &scene, 1 );
+			if ( step >= 60 )
+			{
+				b3Vec3 facing = b3RotateVector( nbFigure_GetFrame( figure ).q, b3Vec3_axisZ );
+				b3Vec3 apart = b3Sub( BonePosition( figure, nb_humanoidFootLeft ), BonePosition( figure, nb_humanoidFootRight ) );
+				float ahead = b3Dot( apart, facing );
+				least = b3MinFloat( least, ahead );
+				behind += ahead < 0.0f ? 1 : 0;
+			}
+		}
+		ENSURE( nbFigure_GetState( figure ) == nb_figureAnimated );
+		DestroyFigureScene( &scene );
+	}
+	printf( "  walking slowly sideways in the stance of a fighter, the foot ahead is behind in %d of 720 updates and %.1f "
+			"cm ahead at least\n",
+			behind, 100.0f * least );
+	ENSURE( behind == 0 && least >= 0.1f );
+	return 0;
+}
+
 // The figure of SteerStanceWalkTest walks slowly ahead in its stance on four ways and stops, see NB_STANCE_WALK_RATE:
 // the hardest jolt of a shin, how much its way changes from one update to the next, is 22.3 mm in the mean over the
 // four ways, at most 24. Stepping twice as often as its gait and going back to the steps of its gait as it
@@ -10783,6 +10835,7 @@ int FigureTest( void )
 	RUN_TEST( SteerStanceJoltTest );
 	RUN_TEST( SteerStanceStopJoltTest );
 	RUN_TEST( SteerStanceBackwardTest );
+	RUN_TEST( SteerStanceSideTest );
 	RUN_TEST( SteerStanceUpperTest );
 	RUN_TEST( SteerStanceHaltTest );
 	RUN_TEST( SteerSoleGroundTest );
