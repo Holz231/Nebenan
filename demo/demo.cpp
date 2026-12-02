@@ -2479,6 +2479,10 @@ static void AddRamp( App& app, float x0, float x1, float z, float angle, float h
 // it the velocity it wants and the library moves it on its own feet, see UpdatePlayer.
 static void ApplyPlayerGaitClips( App& app );
 
+// In a stance of its own it walks this fast in that stance, up to the speed it walks in it at most, since round 223
+static const float PlayerStanceSpeed = 1.0f;
+static const float PlayerStanceLimit = 1.1f;
+
 static void BuildPlayerScene( App& app )
 {
 	const float platform = 1.5f;
@@ -2531,6 +2535,11 @@ static void BuildPlayerScene( App& app )
 	def.steering.acceleration = app.playerAcceleration;
 	def.steering.startAcceleration = app.playerStartAcceleration;
 	def.steering.stopBraking = app.playerStopBraking;
+	// In a stance of its own it walks in that stance up to PlayerStanceLimit, see nbFigureSteering::stanceWalkSpeed
+	if ( app.playerStance > 0 )
+	{
+		def.steering.stanceWalkSpeed = PlayerStanceLimit;
+	}
 	app.player = nbCreateFigure( app.destruction, &def );
 	if ( nbFigure_IsValid( app.player ) )
 	{
@@ -3371,7 +3380,7 @@ static void UpdatePlayer( App& app, float dt )
 		{
 			app.camera.yaw += PlayerCameraTurn * dt;
 		}
-		speed = app.keys[SAPP_KEYCODE_LEFT_SHIFT] ? PlayerRunSpeed : PlayerWalkSpeed;
+		speed = app.keys[SAPP_KEYCODE_LEFT_SHIFT] ? PlayerRunSpeed : app.playerStance > 0 ? PlayerStanceSpeed : PlayerWalkSpeed;
 		if ( app.keys[SAPP_KEYCODE_LEFT_ALT] )
 		{
 			speed = PlayerSlowSpeed;
@@ -4282,8 +4291,8 @@ static void DrawUi( App& app )
 		ImGui::TextWrapped( "Linke Maustaste oder K: Tritt\n"
 							"F: schießen (halten = Dauerfeuer)\n"
 							"Rechte Maustaste: Kamera mit der Maus drehen\n"
-							"WASD gehen, Shift laufen, Alt langsam (im Kampfstand\n"
-							"Nachstellschritt, getroffen taumelt sie im Stand),\n"
+							"WASD gehen (im Kampfstand im Nachstellschritt), Shift\n"
+							"laufen, Alt langsam (getroffen taumelt sie im Stand),\n"
 							"Q/E Kamera drehen,\n"
 							"Strg halten: Blick bleibt bei der Kamera (seitwärts gehen)\n"
 							"1-3 Werkzeug, R neu laden, P Pause, C Trümmer weg,\n"

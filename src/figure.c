@@ -4878,6 +4878,19 @@ static float nbCadenceModel( float u, float wants )
 #define NB_STANCE_BACK_PULL 0.1f
 #define NB_STANCE_BACK_SHARE 0.1f
 #define NB_STANCE_SIDE_FIRST 0.5f
+
+// Walking in its stance faster than NB_STANCE_FAST_FROM, in meters per second, a figure steps up to NB_STANCE_FAST_RATE
+// times as often as its gait, from NB_STANCE_WALK_RATE over the next NB_STANCE_FAST_RAMP m/s, backward as it does
+// there. Up to 0.55 m/s nothing changes; a program that raises nbFigureSteering::stanceWalkSpeed walks that fast in the
+// stance. At 1.5 times the foot behind stood on as the figure went over it: at 0.9 m/s it was 26 cm behind its place
+// as it lifted, the feet stood 99 instead of 57 cm apart, the pelvis went 20 mm down and the knee flicked 6 cm aside as
+// the foot lifted, in the aggressive stance of the demo a shin jolted 54.9 instead of 30.9 mm and the pelvis got 26.5
+// mm lower than out of the stance of the gait starting to walk. Pulling both steps toward the middle of the stance, as
+// walking backward, made it worse, up to 51.4 mm; twice as often a shin jolted up to 25.1 mm more. Now 14.5 mm more at
+// most and less in the mean, the pelvis 4.7 mm lower at most, see docs/Regeln/RULE223.txt.
+#define NB_STANCE_FAST_FROM 0.55f
+#define NB_STANCE_FAST_RAMP 0.2f
+#define NB_STANCE_FAST_RATE 1.75f
 #define NB_STANCE_WALK_LIFT 0.4f
 #define NB_STANCE_SETTLE_SPEED 0.1f
 #define NB_STANCE_SETTLE_RATE 0.8f
@@ -4949,6 +4962,8 @@ static float nbGaitCadence( const nbFigure* f, float omega, float u, float run )
 	float rate = nbSteeredBack( f ) ? NB_STANCE_WALK_BACK_RATE : NB_STANCE_WALK_RATE;
 	float back;
 	rate += nbStanceWay( f, &back ) * ( NB_STANCE_WALK_BACK_RATE - rate );
+	float fast = b3ClampFloat( ( b3Length( f->steer.velocity ) - NB_STANCE_FAST_FROM ) / NB_STANCE_FAST_RAMP, 0.0f, 1.0f );
+	rate += fast * ( NB_STANCE_FAST_RATE - rate ) * ( 1.0f - back );
 	cadence *= 1.0f + f->stanceRateShare * ( rate - 1.0f );
 	return cadence;
 }

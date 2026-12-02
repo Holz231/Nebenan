@@ -7326,6 +7326,59 @@ static int SteerCatchStanceTest( void )
 	return 0;
 }
 
+// The figure of SteerStanceWalkTest walks in its stance up to 1.1 m/s, see nbFigureSteering::stanceWalkSpeed, 0.9 and
+// 1.05 m/s ahead, and up to 20 degrees off it: after its first second its feet stand at most 75 cm apart along where it
+// faces, 72.5 cm, and its pelvis gets no more than 6 mm lower than where it stands, 0.0 mm, see NB_STANCE_FAST_RATE.
+// Stepping 1.5 times as often as its gait before round 223, the foot behind stood on as the figure went over it: 78.5
+// cm and 13 mm.
+static int SteerStanceFastTest( void )
+{
+	// Speed and degrees from ahead toward the left
+	const float walks[4][2] = { { 0.9f, 0.0f }, { 1.05f, 0.0f }, { 0.9f, 20.0f }, { 1.05f, -15.0f } };
+	float widest = 0.0f, lowest = 0.0f;
+	for ( int w = 0; w < 4; ++w )
+	{
+		FigureScene scene;
+		CreateFigureScene( &scene, 1 );
+		b3Quat rotations[nb_humanoidBoneCount];
+		b3Transform root;
+		MakeStancePose( &scene, rotations, &root );
+		nbKeyframe keys[2] = { { 0.0f, rotations, root }, { 2.0f, rotations, root } };
+		nbClipDef clip = { keys, 2, nb_humanoidBoneCount, true, true };
+		nbFigureDef def = nbDefaultFigureDef();
+		def.rig = &scene.rig;
+		def.standHeight = scene.standHeight;
+		def.steered = true;
+		def.steering.stanceWalkSpeed = 1.1f;
+		def.clips[nb_clipIdle] = &clip;
+		nbFigureId figure = nbCreateFigure( scene.world, &def );
+		StepFigures( &scene, 30 );
+		float stand = BonePosition( figure, nb_humanoidPelvis ).y;
+		b3CosSin way = b3ComputeCosSin( walks[w][1] * B3_PI / 180.0f );
+		b3Vec3 velocity = { walks[w][0] * way.sine, 0.0f, walks[w][0] * way.cosine };
+		for ( int step = 0; step < 240; ++step )
+		{
+			nbSteer steer = { velocity, 0.0f, false };
+			nbFigure_Steer( figure, &steer );
+			StepFigures( &scene, 1 );
+			if ( step >= 60 )
+			{
+				b3Vec3 facing = b3RotateVector( nbFigure_GetFrame( figure ).q, b3Vec3_axisZ );
+				b3Vec3 apart = b3Sub( BonePosition( figure, nb_humanoidFootLeft ), BonePosition( figure, nb_humanoidFootRight ) );
+				widest = b3MaxFloat( widest, fabsf( b3Dot( apart, facing ) ) );
+				lowest = b3MaxFloat( lowest, stand - BonePosition( figure, nb_humanoidPelvis ).y );
+			}
+		}
+		ENSURE( nbFigure_GetState( figure ) == nb_figureAnimated );
+		DestroyFigureScene( &scene );
+	}
+	printf( "  walking in the stance of a fighter at 0.9 and 1.05 m/s, the feet stand %.1f cm apart at most along where it "
+			"faces and the pelvis gets %.1f cm lower at most\n",
+			100.0f * widest, 100.0f * lowest );
+	ENSURE( widest <= 0.75f && lowest <= 0.006f );
+	return 0;
+}
+
 // The figure of SteerStanceWalkTest walks slowly ahead in its stance on four ways and stops, see NB_STANCE_WALK_RATE:
 // the hardest jolt of a shin, how much its way changes from one update to the next, is 22.3 mm in the mean over the
 // four ways, at most 24. Stepping twice as often as its gait and going back to the steps of its gait as it
@@ -10917,6 +10970,7 @@ int FigureTest( void )
 	RUN_TEST( SteerStanceBackwardTest );
 	RUN_TEST( SteerStanceSideTest );
 	RUN_TEST( SteerCatchStanceTest );
+	RUN_TEST( SteerStanceFastTest );
 	RUN_TEST( SteerStanceUpperTest );
 	RUN_TEST( SteerStanceHaltTest );
 	RUN_TEST( SteerSoleGroundTest );

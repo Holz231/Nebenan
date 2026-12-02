@@ -1399,12 +1399,12 @@ typedef struct nbFigureSteering
 	float stopBraking;
 
 	/// With an idle clip of its own stance, see nbFigureDef::clips, a humanoid steered slower than this, in meters per
-	/// second, and less than 60 degrees from where it faces walks in that stance, as a fighter steps up with a foot ahead:
-	/// its root, legs and upper body stay as the clip has them, it steps twice as often as its gait and lifts its feet
-	/// 0.4 times as high, and the foot ahead in the clip stays ahead. Out of stances whose feet stand 25 cm or more apart
-	/// along the way it does on every slow walk ahead tried in round 217; before, the foot ahead was behind the other
-	/// in 72 to 103 of 180 updates, as the figure walked from the stance of its gait. Faster or another way it walks from
-	/// the stance of its gait as before. Zero never walks in its stance. The default is 0.55.
+	/// second, walks in that stance in every direction, as a fighter steps up with a foot ahead: its root, legs and upper
+	/// body stay as the clip has them, it steps 1.5 times as often as its gait ahead and 1.75 times sideways, backward and
+	/// faster than 0.55 m/s, and lifts its feet 0.4 times as high, and the foot ahead in the clip stays ahead: out of
+	/// stances whose feet stand 25 cm or more apart on every slow walk tried since round 217, and up to 1.1 m/s out of
+	/// stances 35 cm or more apart since round 223. Faster it walks from the stance of its gait as before. Zero never
+	/// walks in its stance. The default is 0.55; the demo walks its fighter in its stance up to 1.1.
 	float stanceWalkSpeed;
 } nbFigureSteering;
 

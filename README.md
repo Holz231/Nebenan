@@ -376,12 +376,12 @@ mit `--look-down 40` dazu aus 40 Grad von oben, aus einem Winkel um sie und eine
 180 von vorn, für Bilder, `--faces-camera` setzt den Haken „Blick zur Kamera“, mit `--walk-side` geht sie den Parcours
 dann seitwärts, `--gait-clips` und `--clip-arms` schalten „Gang nach Clips“ und „Arme im Clip vorn“ ein, mit gehaltener
 Alt-Taste geht die Spielfigur seit `active-ragdoll-217` langsam, 0,45 m/s, im Kampfstand und im Aggro-Stand mit
-Nachstellschritten und fängt sich seit `active-ragdoll-222` nach einem Treffer im eigenen Stand, `--normal-walk`
-schaltet „Stand“ Kampfstand, Aggro oder den Stand der Bibliothek (seit `active-ragdoll-205` ist der Kampfstand gewählt),
-`--normal-walk` schaltet „Gang nach Clips“ mit „Normaler Gang“ ein (seit `active-ragdoll-205` ist er an), `--kick` lässt
-die Spielfigur beim Start treten, `--frames N` beendet nach N Bildern und meldet Bildzeiten, CPU-Zeiten, Uploads und
-Dreiecke pro Bild und einen Hash der Lagen aller Bruchstücke und der Knochen der Figuren, `--screenshot datei.ppm`
-speichert das letzte Bild (nur OpenGL).
+Nachstellschritten (seit `active-ragdoll-223` geht sie dort auch mit W im Nachstellschritt, 1,0 m/s) und fängt sich seit
+`active-ragdoll-222` nach einem Treffer im eigenen Stand, `--normal-walk` schaltet „Stand“ Kampfstand, Aggro oder den
+Stand der Bibliothek (seit `active-ragdoll-205` ist der Kampfstand gewählt), `--normal-walk` schaltet „Gang nach Clips“
+mit „Normaler Gang“ ein (seit `active-ragdoll-205` ist er an), `--kick` lässt die Spielfigur beim Start treten,
+`--frames N` beendet nach N Bildern und meldet Bildzeiten, CPU-Zeiten, Uploads und Dreiecke pro Bild und einen Hash der
+Lagen aller Bruchstücke und der Knochen der Figuren, `--screenshot datei.ppm` speichert das letzte Bild (nur OpenGL).
 
 Hinkt die Physik hinterher, lässt `nbWorld_Advance` die Zeit langsamer laufen, statt Schritte nachzuholen: Mehr als
 1/60 s Physik im selben Bild kommt nur, solange der letzte Schritt weniger als 4 ms pro 1/60 s kostete, bei 60 Hz
@@ -2256,7 +2256,9 @@ Stand gehen“ in [Optimierungen.md](docs/Optimierungen.md). Seit `active-ragdol
 im Stand, auch seitwärts. Siehe „Seitwärts im eigenen Stand gehen“ in [Optimierungen.md](docs/Optimierungen.md).
 Getroffen fängt sie sich seit `active-ragdoll-222` im Stand des Gangs der Bibliothek, außer das Spiel setzt
 `nbSteer::keepStance`; dann fängt sie sich im eigenen Stand. Siehe „Im Stand des Gangs taumeln“ in
-[Optimierungen.md](docs/Optimierungen.md).
+[Optimierungen.md](docs/Optimierungen.md). Hebt das Spiel `nbFigureSteering::stanceWalkSpeed`, geht sie seit
+`active-ragdoll-223` bis 1,1 m/s im Stand, oberhalb von 0,55 m/s mit schnelleren Schritten. Siehe „Schneller im eigenen
+Stand gehen“ in [Optimierungen.md](docs/Optimierungen.md).
 
 **Gehen und Rennen nach Clips.** Seit `active-ragdoll-98` folgt eine gesteuerte Figur auf Wunsch den Clips des Spiels,
 nach 27.3 der Roadmap des Spiels: Im Gehen und Rennen bestimmen Animation und IK die Pose, bei einem Treffer übernimmt
@@ -3923,7 +3925,7 @@ lange die Threads im Löser rechnen und worauf sie sonst warten.
 ## Tests und Benchmark
 
 ```sh
-build/bin/nebenan_test            # 234 Tests: Geometrie, Voronoi, Hüllen, Öffnungen, Stöße, Stützgraph, Etagen, Lastprüfung, Mauern, Schutt, Ruhe, Durchschlagen, Threads, Knoten, große Blöcke, Gelenke in Paketen und Gebieten, Suchbaum, Kontaktlisten, Streaming, Stream, Laden im Hintergrund, Speichern und Zurückholen, gemeinsamer Thread-Pool, Ruhe-Prüfung auf den Workern, Schritt auf eigenem Thread, Schritte pro Bild, Takt der Physik, Wahl der Threads, Profil und Skalierung, Figuren, Ausgleichsschritt, Abfangen, rudernde Arme, Muskeln, Treffer entlang des Skeletts, Kegel je Richtung, Gelenke wie beim Menschen, Drehung um die Längsachse, Armature, ruhiger Kopf, Drücken, Füße auf dem Boden, Platz zum Aufstehen, Ragdoll durch die Wand, dünne Bretter, Determinismus …
+build/bin/nebenan_test            # 235 Tests: Geometrie, Voronoi, Hüllen, Öffnungen, Stöße, Stützgraph, Etagen, Lastprüfung, Mauern, Schutt, Ruhe, Durchschlagen, Threads, Knoten, große Blöcke, Gelenke in Paketen und Gebieten, Suchbaum, Kontaktlisten, Streaming, Stream, Laden im Hintergrund, Speichern und Zurückholen, gemeinsamer Thread-Pool, Ruhe-Prüfung auf den Workern, Schritt auf eigenem Thread, Schritte pro Bild, Takt der Physik, Wahl der Threads, Profil und Skalierung, Figuren, Ausgleichsschritt, Abfangen, rudernde Arme, Muskeln, Treffer entlang des Skeletts, Kegel je Richtung, Gelenke wie beim Menschen, Drehung um die Längsachse, Armature, ruhiger Kopf, Drücken, Füße auf dem Boden, Platz zum Aufstehen, Ragdoll durch die Wand, dünne Bretter, Determinismus …
 build/bin/nebenan_benchmark 4     # Zahl = Threads für Bruch und Physik, 0 = so viele, wie ein Spiel nähme
 build/bin/nebenan_benchmark scaling   # die Städte unter Beschuss mit 1, 2, 4 … Threads und die Tabelle der Skalierung
 build/bin/nebenan_benchmark rates     # die Städte unter Beschuss mit 30, 60 und 120 Hz, was eine simulierte Sekunde kostet
