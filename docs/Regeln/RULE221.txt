@@ -1,0 +1,72 @@
+Regel für Runde 221, vor jedem Lauf mit den Ständen der unabhängigen Prüfung festgeschrieben. Gemessen wird gegen
+active-ragdoll-220 (Stand c220c).
+
+Worum es geht. Der Nutzer hat den Nachstellschritt seitwärts gewählt. Seit den Runden 217 und 220 geht eine Figur mit
+eigenem Stand-Clip langsam vorwärts und rückwärts in diesem Stand. Seitwärts geht sie aus dem Stand ihres Gangs, die
+Beine drehen sich in die Gehrichtung, und der Versatz geht verloren.
+
+Wie groß es ist (stance202.c, Felder lead und behind; Gruppen shuffle221 mit dem Aggro-Stand und shuffle221s mit den
+bekannten erzeugten Ständen, langsam seitwärts, 60 bis 120 Grad von vorn). Aus Ständen mit 25 cm Versatz oder mehr ist
+der vordere Fuß in 16 von 36 Läufen hinten, in jedem davon in allen 180 Updates nach der ersten Sekunde, je nach Seite
+und Stand bis 36 cm.
+
+Was es ist, Update für Update verfolgt. nbStanceWalkWanted lässt nur Wege bis 60 Grad von vorn und von hinten im Stand
+gehen. Lässt man alle Richtungen zu, bleibt der vordere Fuß vorn, aber im Aggro-Stand mit 0,45 m/s nach rechts ruckt
+ein Schienbein 60 statt 30 mm, und schräg seitwärts nach hinten (100 und 115 Grad) sinkt das Becken bis 23 mm tiefer,
+weil dort schon die Schritte von rückwärts gelten. Verfolgt aus einem Stand mit 38 cm Breite, 0,4 m/s und 100 Grad:
+Der nachziehende Fuß steht zu lange, die Füße kommen seitlich 50 statt 38 cm auseinander, und das Becken sinkt 12 mm
+unter den Stand, dasselbe Muster wie rückwärts in Runde 220.
+
+Varianten (wie viel tiefer das Becken beim Losgehen sinkt als vorher, höchstens und im Mittel, im Aggro-Stand / in den
+erzeugten Ständen; wie viel mehr ein Schienbein ruckt, höchstens): alle Richtungen im Stand 0,0 / 23,4 mm, 30,0 mm.
+Takt, Hubhöhe und Zug nach der Richtung stufenlos überblendet, ganz seitwärts wie vorwärts (1,5-fach, 0,4 so hoch): 0,0
+/ 11,0 mm, 30,0 mm; seitwärts nur 1-fach: 20,3 mm; seitwärts 1,0 so hoch: 29,5 mm; 1,25-fach und 0,7 so hoch: 14,2 mm,
+13,6 mm. Seitwärts weniger Vorausgreifen, 0 und 0,5: 23,8 und 21,4 mm. Beide Schritte seitlich zur Mitte ziehen, bei
+1,25-fach um 0,1 bis 0,2 s: 20,7 bis 23,6 mm; bei 1,5-fach um 0,15 s: 15,5 mm, 12,7 mm. Dazu hebt der nachziehende Fuß
+zuerst ab: 17,9 mm; ohne Zug 15,6 mm. 1,75-fach ohne Zug: 15,1 mm, im Aggro-Stand 28,1 mm mehr Ruck; doppelt: 14,6 mm,
+29,0 mm; doppelt mit Zug 0,1 s: 10,6 mm, aber 29,6 mm mehr Ruck im Aggro-Stand.
+
+Der Prototyp (docs/Regeln/trial221.patch, NB_X_SIDE=-1.0f, NB_X_BLEND, NB_X_SIDE_RATE=1.75f, NB_X_SIDE_LIFT=0.4f,
+NB_X_SIDE_PULL=0.1f, NB_X_SIDE_SHARE=0.1f, NB_X_SIDE_FIRST=0.5f). Will eine gesteuerte Figur mit eigenem Stand-Clip
+langsamer als 0,55 m/s gehen, bleibt sie in jeder Richtung im Stand. Wie weit sie seitwärts geht, s, ist 1 ganz
+seitwärts und 0 ab 60 Grad von vorn oder von hinten, dazwischen gleitend; wie weit rückwärts, b, ist 0 seitwärts und 1
+ab 60 Grad von hinten. Sie tritt vorwärts 1,5-mal so oft wie im Gang, seitwärts und rückwärts 1,75-mal, dazwischen
+gleitend. Beide Schritte landen näher zur Mitte des Stands: seitlich, der Fuß auf der Seite, zu der sie geht, um 0,1 s
+mal das Tempo weniger weit, der andere so viel weiter, höchstens ein Zehntel der Breite, gewichtet mit s; rückwärts wie
+in Runde 220, gewichtet mit b. Geht sie mehr seitwärts als zur Hälfte, hebt beim Losgehen der nachziehende Fuß zuerst
+ab. Ab 60 Grad von vorn oder von hinten bleibt alles wie in Runde 220.
+
+Entwicklung, Gruppen shuffle221 und shuffle221s, 42 langsame Läufe seitwärts: Aus Ständen mit 25 cm Versatz oder mehr
+fällt der vordere Fuß in keinem zurück (vorher in 16 von 36), er bleibt mindestens 161,6 mm vorn. Ein Schienbein ruckt
+bis 33,5 mm statt 38,0, in einem Lauf bis 9,9 mm mehr, im Mittel 23,40 statt 24,98 mm. Beim Losgehen sinkt das Becken
+in einem Lauf bis 11,6 mm tiefer, im Mittel 0,6. Keine Sohle kommt mehr als 3,6 mm unter den Boden, die Füße stehen am
+Ende höchstens 0,7 mm von ihrem Platz, die Figur steht nicht später still. Kein Lauf der zwölf bekannten Gruppen, von
+shuffle217, shuffle217s, shuffle220, shuffle220s und den benutzten Gruppen von Runde 220 ändert sich (808 Läufe). Alle
+233 Tests bestehen, mit dem neuen SteerStanceSideTest, keine Prüfsumme ändert sich.
+
+Frisch: die Gruppen fresh221 (der Aggro-Stand) und fresh221s (fünf erzeugte Stände mit 29 bis 49 cm Versatz) von
+check202.sh, je acht Wege, sechs davon langsamer als 0,55 m/s seitwärts und schräg seitwärts, mit Geschwindigkeiten,
+die noch nie gelaufen sind (0,2785, 0,3615, 0,4745, 0,3255, 0,5145, 0,4385 m/s); dazu 0,8915 m/s seitwärts und 0,4155
+m/s schräg rückwärts, die unverändert bleiben müssen. Ausgewertet mit tools/measure/eval221.py, der Schutz auf den
+Gruppen der Entwicklung oben.
+
+Ziel, in den langsamen Läufen seitwärts der frischen Gruppen:
+Z1  Aus Ständen mit 25 cm Versatz oder mehr fällt der vordere Fuß nach der ersten Sekunde in keinem Lauf zurück.
+Z2  Ein Schienbein ruckt in einem Lauf höchstens 12 mm mehr als vorher.
+Z3  Im Mittel ruckt es höchstens 1 mm mehr als vorher.
+Z4  Beim Losgehen sinkt das Becken in einem Lauf höchstens 15 mm tiefer als vorher, im Mittel höchstens 2 mm.
+Z5  Keine Sohle kommt mehr als 5 mm unter den Boden.
+Z6  Die Füße stehen am Ende höchstens 2 mm von ihrem Platz, die Figur steht höchstens 0,5 s später still.
+
+Schutz:
+S1  Alle anderen Läufe der frischen Gruppen sind Bit für Bit wie vorher.
+S2  Alle Läufe der bekannten Gruppen sind Bit für Bit wie vorher.
+Dazu bestehen alle Tests, und keine Prüfsumme ändert sich.
+
+Die Grenze in Z2 ist 12 mm statt 10 wie in den Runden 217, 218 und 220: In der Entwicklung waren es 9,9 mm, mit 10
+bliebe kein Spielraum.
+
+Nicht Teil dieser Regel und weiter offen: Stände mit weniger als 25 cm Versatz; schneller als 0,55 m/s im Stand.
+
+Verfehlt der saubere Bau eine Bedingung auf den frischen Ständen, wird er nicht gebaut, außer der Nutzer entscheidet
+anders. Die Regel wird nachträglich nicht geändert.

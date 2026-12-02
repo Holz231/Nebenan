@@ -134,6 +134,26 @@ case $G in
     STANCES="0.30:0.07:0.05:42:0.04:0.06:18:1 0.26:0.11:0.03:30:0.02:0.05:13:0 0.38:0.08:0.04:54:0.05:0.07:24:1"
     STANCES="$STANCES 0.23:0.06:0.05:22:0.03:0.04:10:0 0.32:0.13:0.02:36:0.03:0.08:15:1"
     WALKS="0.2855:180:0 0.3745:-165:0 0.4535:140:0 0.3325:-135:0 0.4965:150:0 0.3935:-35:0 0.9535:180:0 0.6715:-95:0" ;;
+  fresh221)
+    # Round 221: the aggressive stance, slow walks sideways, at speeds that have not run, and other ways beside them
+    export CLIP=1
+    STANCES="0:0:0:0:0:0:0:0"
+    WALKS="0.2785:90:0 0.3615:-90:0 0.4745:110:0 0.3255:-70:0 0.5145:-115:0 0.4385:80:0 0.8915:90:0 0.4155:160:0" ;;
+  fresh221s)
+    # Round 221: the same walks out of staggered stances of their own, made as stance202.c makes them
+    STANCES="0.29:0.09:0.04:38:0.03:0.06:16:1 0.34:0.07:0.06:48:0.05:0.07:21:0 0.26:0.12:0.03:27:0.02:0.05:12:0"
+    STANCES="$STANCES 0.39:0.10:0.05:56:0.04:0.08:24:1 0.21:0.08:0.04:21:0.02:0.04:9:1"
+    WALKS="0.2785:90:0 0.3615:-90:0 0.4745:110:0 0.3255:-70:0 0.5145:-115:0 0.4385:80:0 0.8915:90:0 0.4155:160:0" ;;
+  shuffle221)
+    # Round 221: slow walks sideways in the aggressive stance, for development
+    export CLIP=1
+    STANCES="0:0:0:0:0:0:0:0"
+    WALKS="0.3:90:0 0.45:-90:0 0.4:100:0 0.5:-75:0 0.35:115:0 0.42:-105:0 0.8:90:0" ;;
+  shuffle221s)
+    # Round 221: the same out of the known stances of dev and fresh202, for development
+    STANCES="0.30:0.10:0.07:45:0.04:0.09:13:1 0.40:0.15:0.05:60:0.06:0.05:25:0 0.10:0.05:0.02:15:0:0.03:5:1"
+    STANCES="$STANCES 0.25:0.05:0.04:30:0.02:0.06:10:0 0.15:0.10:0:0:0.05:0:0:1 0.35:0:0.10:50:0.03:0.10:20:1"
+    WALKS="0.3:90:0 0.45:-90:0 0.4:100:0 0.5:-75:0 0.35:115:0 0.42:-105:0" ;;
   shuffle220)
     # Round 220: slow walks backward and diagonally backward in the aggressive stance, for development
     export CLIP=1
