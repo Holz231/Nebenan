@@ -1,0 +1,17 @@
+diff --git a/src/figure.c b/src/figure.c
+index b485edf..c2cc47f 100644
+--- a/src/figure.c
++++ b/src/figure.c
+@@ -4881,7 +4881,12 @@ static float nbGaitCadence( const nbFigure* f, float omega, float u, float run )
+ 		}
+ 		cadence *= f->gaitClipCount > 1 ? scale[0] + ( scale[1] - scale[0] ) * run : scale[0];
+ 	}
++#ifdef NB_X_HALT_RATE
++	// trial 219: stopping out of the walk in its stance, it steps as often as its gait
++	if ( nbStanceWalkWanted( f ) )
++#else
+ 	if ( nbWalksInStance( f ) )
++#endif
+ 	{
+ 		cadence *= NB_STANCE_WALK_RATE;
+ 	}
