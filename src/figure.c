@@ -4848,14 +4848,37 @@ static float nbCadenceModel( float u, float wants )
 // the stance of the gait. And its legs face where it faces, as the stance has them: turned toward where it went
 // diagonally, they turned the stance with them, the foot behind landed 8 cm too far out and slid back as they turned
 // back after the stop. Now a shin jolts 6.7 mm more at most, 21.01 instead of 22.16 mm in the mean, and the feet stand
-// still sooner than out of the stance of the gait, see RULE219c.txt.
+// still sooner than out of the stance of the gait, see RULE219c.txt. Since round 220 it also walks in its stance slowly
+// backward, within 60 degrees of behind: out of the stance of the gait the feet crossed and the foot ahead was behind in
+// all 30 slow walks backward out of stances 25 cm apart or more. Backward a step does not lead the hip, see nbGaitLead,
+// and it steps NB_STANCE_WALK_BACK_RATE times as often as its gait: leading, a step landed behind the foot behind, the
+// leg reached for it straight and the pelvis went down 29.4 mm more than out of the stance of the gait as it started to
+// walk, at 1.5 times the steps; at 2 times 11.8 mm, see RULE220.txt. And both steps land nearer the middle of the
+// stance, the one of the foot ahead NB_STANCE_BACK_PULL seconds times the speed farther back, the one of the foot
+// behind as much farther ahead, no more than NB_STANCE_BACK_SHARE of how far the stance has the feet apart: the foot
+// ahead stood on as the figure went back over it, and as the foot behind landed the feet stood 68 instead of 57 cm
+// apart and the pelvis went 7 to 10 mm below the stance at every other step. Now it gets 1.0 mm lower than out of the
+// stance of the gait at most; at a quarter of the stance the feet crossed out of a stance 15 cm apart, see RULE220b.txt.
+// Since then it steps 1.75 instead of 2 times as often backward: walking diagonally backward a shin jolted up to 11.6 mm
+// more than out of the stance of the gait, at 2.5 times up to 47 mm; at 1.5 times the pelvis went 15.5 mm lower again.
+// Now a shin jolts 5.4 mm more at most and 3.3 mm less in the mean, see RULE220c.txt.
 #define NB_STANCE_WALK_AHEAD 0.5f
 #define NB_STANCE_WALK_RATE 1.5f
+#define NB_STANCE_WALK_BACK_RATE 1.75f
+#define NB_STANCE_BACK_PULL 0.1f
+#define NB_STANCE_BACK_SHARE 0.1f
 #define NB_STANCE_WALK_LIFT 0.4f
 #define NB_STANCE_SETTLE_SPEED 0.1f
 #define NB_STANCE_SETTLE_RATE 0.8f
 #define NB_STANCE_SETTLE_LIFT 0.5f
 #define NB_STANCE_RATE_TIME 0.3f
+
+// Whether a steered humanoid is steered backward, against where it faces
+static bool nbSteeredBack( const nbFigure* f )
+{
+	b3Vec3 ahead = b3RotateVector( f->frame.q, b3Vec3_axisZ );
+	return b3Dot( f->steer.velocity, ahead ) < 0.0f;
+}
 
 // Whether the program wants a steered humanoid to walk in its own stance, see NB_STANCE_WALK_AHEAD
 static bool nbStanceWalkWanted( const nbFigure* f )
@@ -4867,7 +4890,7 @@ static bool nbStanceWalkWanted( const nbFigure* f )
 	b3Vec3 ahead = b3RotateVector( f->frame.q, b3Vec3_axisZ );
 	float speed = b3Length( f->steer.velocity );
 	return speed > 0.0f && speed < f->def.steering.stanceWalkSpeed &&
-		   b3Dot( f->steer.velocity, ahead ) > NB_STANCE_WALK_AHEAD * speed;
+		   fabsf( b3Dot( f->steer.velocity, ahead ) ) > NB_STANCE_WALK_AHEAD * speed;
 }
 
 // Whether it walks in its own stance: as the program wants, or stopping out of that walk until its gait ends
@@ -4898,7 +4921,8 @@ static float nbGaitCadence( const nbFigure* f, float omega, float u, float run )
 		cadence *= f->gaitClipCount > 1 ? scale[0] + ( scale[1] - scale[0] ) * run : scale[0];
 	}
 	// going over to it and back gently, see NB_STANCE_RATE_TIME
-	cadence *= 1.0f + f->stanceRateShare * ( NB_STANCE_WALK_RATE - 1.0f );
+	float rate = nbSteeredBack( f ) ? NB_STANCE_WALK_BACK_RATE : NB_STANCE_WALK_RATE;
+	cadence *= 1.0f + f->stanceRateShare * ( rate - 1.0f );
 	return cadence;
 }
 
@@ -7216,6 +7240,16 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
 				if ( f->stairWeight <= 0.0f )
 				{
 					leadThen = b3MinFloat( leadThen, nbGaitLead( world, f, b3Length( landVelocity ) ) );
+				}
+				// walking backward in its stance a step does not lead the hip but lands nearer the middle of the stance, see
+				// NB_STANCE_BACK_PULL
+				if ( nbWalksInStance( f ) && nbSteeredBack( f ) )
+				{
+					float apart = clips[k].ankle.z - clips[1 - k].ankle.z;
+					float pace = b3Length( landVelocity );
+					float pull = b3MinFloat( NB_STANCE_BACK_PULL * pace, NB_STANCE_BACK_SHARE * fabsf( apart ) );
+					pull = pace > 0.0f ? pull / pace : 0.0f;
+					leadThen = apart > 0.0f ? pull : -pull;
 				}
 				way = b3MulAdd( way, leadThen, landVelocity );
 				// How much farther it lands as the legs turn on and let the capsule go faster, see NB_PLAN_LOOK
