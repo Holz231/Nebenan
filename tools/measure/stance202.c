@@ -190,6 +190,21 @@ static void Run( Scene* s, float speed, float angle, bool face, Track* track )
 	}
 }
 
+// Round 225: how long after the change of speed out of the stance the frame first goes 95 % as fast as it is steered,
+// searched up to the change back, in seconds
+static float Reach( const Track* t, int from, int to, float speed )
+{
+	for ( int i = from + 1; i <= to && i < STEPS; ++i )
+	{
+		float dx = t->frame[i].x - t->frame[i - 1].x, dz = t->frame[i].z - t->frame[i - 1].z;
+		if ( sqrtf( dx * dx + dz * dz ) * HZ >= 0.95f * speed )
+		{
+			return (float)( i - from ) / HZ;
+		}
+	}
+	return (float)( to - from ) / HZ;
+}
+
 static float Lowest( const b3Vec3* p, int from, int to )
 {
 	float low = 1.0e9f;
@@ -525,15 +540,19 @@ int main( int argc, char** argv )
 		float steadyShin =
 			fmaxf( Jolt( test.knee[0], steadyFrom, when[0] + 1, &k ), Jolt( test.knee[1], steadyFrom, when[0] + 1, &k ) );
 		float steadyPelvis = Jolt( test.pelvis, steadyFrom, when[0] + 1, &k );
+		// Round 225: how soon it goes as fast as it is steered out of the stance, see Reach
+		float reach = Reach( &test, when[0], when[1], changeSpeed );
+		float reachReference = Reach( &reference, when[0], when[1], changeSpeed );
 		snprintf( shift, sizeof( shift ),
 				  ", \"shiftShin\": %.1f, \"shiftShinRef\": %.1f, \"shiftPelvis\": %.1f, \"shiftPelvisRef\": %.1f, "
 				  "\"shiftUnder\": %.1f, \"outShin\": %.1f, \"outShinRef\": %.1f, \"outPelvis\": %.1f, \"outUnder\": %.1f, "
 				  "\"outAt\": %.2f, \"inShin\": %.1f, \"inShinRef\": %.1f, \"inPelvis\": %.1f, \"inUnder\": %.1f, "
-				  "\"inAt\": %.2f, \"steadyShin\": %.1f, \"steadyPelvis\": %.1f",
+				  "\"inAt\": %.2f, \"steadyShin\": %.1f, \"steadyPelvis\": %.1f, \"outReach\": %.3f, \"outReachRef\": %.3f",
 				  1000.0f * most[0], 1000.0f * most[1], 1000.0f * most[2], 1000.0f * most[3], 1000.0f * most[4],
 				  1000.0f * window[0][0], 1000.0f * window[0][1], 1000.0f * window[0][2], 1000.0f * window[0][3],
 				  (float)hardest[0] / HZ, 1000.0f * window[1][0], 1000.0f * window[1][1], 1000.0f * window[1][2],
-				  1000.0f * window[1][3], (float)hardest[1] / HZ, 1000.0f * steadyShin, 1000.0f * steadyPelvis );
+				  1000.0f * window[1][3], (float)hardest[1] / HZ, 1000.0f * steadyShin, 1000.0f * steadyPelvis, reach,
+				  reachReference );
 	}
 	printf(
 		"{\"name\": \"%s\", \"stance\": \"%s\", \"walk\": \"%s\", \"knee\": %.2f, \"startDip\": %.1f, \"walkDip\": %.1f, "

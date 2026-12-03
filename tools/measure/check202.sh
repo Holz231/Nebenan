@@ -255,6 +255,35 @@ case $G in
     # The walks of the group in the stance at their speed, the change at eight times 0.1 s apart over a step
     WALKS=""; for w in $BASE; do for i in 0 1 2 3 4 5 6 7; do
       WALKS="$WALKS $w:$TO:$(echo "1.0 + 0.1 * $i" | bc):$(echo "2.3 + 0.1 * $i" | bc)"; done; done ;;
+  turn225 | turn225r | turn225x)
+    # Round 225: walking in stances whose foot behind turns out 64 to 82 degrees, out of the stance at 1.6, 3.5 and
+    # 4.8 m/s, the change at eight times 0.1 s apart over a step, for development
+    export STANCE=1.1
+    STANCES="0.34:0.10:0.06:64:0.04:0.07:16:1 0.38:0.08:0.07:70:0.05:0.08:20:0 0.30:0.12:0.05:76:0.04:0.06:14:1"
+    STANCES="$STANCES 0.42:0.09:0.08:82:0.05:0.09:23:0"
+    case $G in turn225) TO=1.6 ;; turn225r) TO=3.5 ;; *) TO=4.8 ;; esac
+    BASE="0.7:180:0 0.8:150:0 0.8:90:0 0.9:-110:0 0.9:0:0 0.8:20:0"
+    WALKS=""; for w in $BASE; do for i in 0 1 2 3 4 5 6 7; do
+      WALKS="$WALKS $w:$TO:$(echo "1.0 + 0.1 * $i" | bc):$(echo "2.3 + 0.1 * $i" | bc)"; done; done ;;
+  fresh225 | fresh225r | fresh225x)
+    # Round 225: walking in the aggressive stance with STANCE=1.1, out of it at 1.5845 m/s (walking), 3.2415 and
+    # 4.7365 m/s (running) at eight times 0.1 s apart from 1.04 s, back 1.33 s later, speeds and times never run
+    export CLIP=1 STANCE=1.1
+    STANCES="0:0:0:0:0:0:0:0"
+    case $G in fresh225) TO=1.5845 ;; fresh225r) TO=3.2415 ;; *) TO=4.7365 ;; esac
+    BASE="0.6885:5:0 0.8445:-25:0 0.7735:75:0 0.9145:-105:0 0.7055:140:0 0.8605:-160:0"
+    WALKS=""; for w in $BASE; do for i in 0 1 2 3 4 5 6 7; do
+      WALKS="$WALKS $w:$TO:$(echo "1.04 + 0.1 * $i" | bc):$(echo "2.37 + 0.1 * $i" | bc)"; done; done ;;
+  fresh225s | fresh225rs | fresh225xs)
+    # Round 225: the same out of three made stances whose foot behind turns out 57, 68 and 79 degrees, and one to guard,
+    # 36 degrees, all never run
+    export STANCE=1.1
+    STANCES="0.33:0.08:0.07:57:0.04:0.08:18:1 0.41:0.11:0.05:68:0.05:0.07:22:0 0.36:0.09:0.06:79:0.04:0.09:16:1"
+    STANCES="$STANCES 0.28:0.10:0.06:36:0.03:0.06:13:0"
+    case $G in fresh225s) TO=1.5845 ;; fresh225rs) TO=3.2415 ;; *) TO=4.7365 ;; esac
+    BASE="0.6885:5:0 0.8445:-25:0 0.7735:75:0 0.9145:-105:0 0.7055:140:0 0.8605:-160:0"
+    WALKS=""; for w in $BASE; do for i in 0 1 2 3 4 5 6 7; do
+      WALKS="$WALKS $w:$TO:$(echo "1.04 + 0.1 * $i" | bc):$(echo "2.37 + 0.1 * $i" | bc)"; done; done ;;
   phase224xs)
     # Round 224b: as phase224s, running at 4.8 m/s as the demo
     export STANCE=1.1
