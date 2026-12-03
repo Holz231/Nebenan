@@ -1,0 +1,83 @@
+Regel für Runde 225b, vor jedem Lauf mit den frischen Gruppen festgeschrieben. Gemessen wird gegen active-ragdoll-224
+(Stand r224, gebaut aus 217f691), die Figur der Bibliothek auch gegen active-ragdoll-214 (Stand c214).
+
+Worum es geht. Der saubere Bau von Regel 225 (docs/Regeln/RULE225.txt) hat auf deren frischen Gruppen eine Bedingung
+verfehlt, der Bau unterblieb: Z5, das Becken ruckte über alle Läufe höchstens 101,2 statt 88,7 mm, 3 mm mehr waren
+erlaubt. Alles andere hielt: rennend nach vorn aus verdrehten Ständen 29,96 statt 33,10 mm, seitwärts und rückwärts
+38,18 statt 39,71, über 50 mm in 28 statt 43 von 384 Läufen, gehend und aus dem Stand mit 36 Grad Bit für Bit wie
+vorher. Der Nutzer hat „weiter suchen“ verlangt: die perfekte Lösung.
+
+Was die Verfehlung zeigt, Update für Update verfolgt.
+1. Der Lauf von Z5, aus dem Stand mit 68 Grad mit 4,7 m/s rückwärts schräg hinaus, ruckte schon vorher mit 82,4 mm, sein
+   Nachbar 0,1 s später mit 88,7 mm und einem Schienbein von 158,7 mm. In beiden Ständen geschieht dasselbe: Bei voller
+   Geschwindigkeit bleibt ein Fuß 17 Updates stehen, bis 1,1 m vom Körper, und das Bein holt ihn mit einem Ruck. Die
+   Figur der Bibliothek läuft denselben Weg mit höchstens 18 mm.
+2. Der Fuß ist längst verloren (nbFigure::footOut 0 ab dem fünften Update), schwebt rückwärts auf den Zehen
+   (NB_GAIT_FLOAT) und zählt deshalb nicht als nachgezogen. So hält ihn die Regel des Gehens, nach der ein Fuß steht,
+   solange der andere schwingt: Der Anteil des Stands am Schritt kommt erst langsam von 0,6 auf den des Rennens, und die
+   Ausnahme für die Figur, die rennen will, gilt nur für nachgezogene Füße.
+3. Den Rest der großen Rucke seitwärts und rückwärts machen Schwünge, deren Ziel spät um bis 25 cm springt, während die
+   Beine drehen: Der Fuß steigt noch einmal und schlägt im nächsten Update 29 mm tiefer auf (ein Schienbein bis 116,4
+   mm, die Figur der Bibliothek 29,3). Das ändern weder Regel 225 noch der Prototyp unten.
+
+Varianten, auf den Gruppen der Entwicklung von Regel 225 (phase224, fresh224b bis fresh224dxs und turn225 bis turn225x,
+2880 Läufe):
+- Ein Fuß, der rückwärts auf den Zehen schwebt und den das Bein verloren hat, hebt ab wie ein nachgezogener, wo die
+  Figur rennen will (NB_X_LOSTFLOAT): Becken höchstens 59,0 statt 84,8 mm, über 40 mm in 10 statt 26 Läufen; die zwei
+  Läufe von Z5 101,2 und 70,6 mm Becken jetzt 23,6 und 9,8, die Schienbeine 44,1 und 29,1 statt 99,7 und 65,3; in
+  Ständen unter 43 Grad wurden genau 8 Läufe anders, alle weicher, bis 119,3 statt 39,9 mm. Die Figur der Bibliothek ist
+  in allen 2880 Läufen Bit für Bit gleich.
+
+Der Prototyp (docs/Regeln/trial225b.patch, die Schalter von Regel 225 und NB_X_LOSTFLOAT): wie in Regel 225 wird eine
+Figur, die das Gehen im eigenen Stand verlässt und zum Rennen gesteuert wird, 0,15 s lang höchstens mit 2 m/s²
+schneller, solange ein Fuß steht, den ihr Stand mehr als 45 Grad gegen den Gang dreht. Dazu hebt ein Fuß, der rückwärts
+auf den Zehen schwebt und den das Bein verloren hat, ab, wo die Figur rennen will, auch während der andere schwingt.
+
+Entwicklung, die 2880 Läufe oben, ausgewertet wie unten (alle 105 Zeilen halten): aus den verdrehten Ständen rennend
+nach vorn 32,96 statt 38,41 mm (416 Läufe); aus allen Ständen rennend seitwärts und rückwärts 36,70 statt 37,95 mm, im
+90. Perzentil 51,8 statt 54,9; über 50 mm in 174 statt 263 von 1920 Läufen; 317 Läufe mehr als 5 mm weicher, 124 härter;
+zurück im Stand 26,56 statt 26,64 mm, über 50 mm in 7 statt 3 Läufen; das Becken höchstens 59,0 statt 84,8 mm, über 40
+mm in 10 statt 26; eine Sohle tiefer als 5 mm in 34 statt 33; so schnell wie gesteuert höchstens 0,167 s später; aus den
+Ständen unter 43 Grad kein Lauf härter. Gehend aus dem Stand Bit für Bit wie vorher, die 1004 bekannten Läufe ohne
+Wechsel des Tempos, die 803 Läufe der Figur der Bibliothek, die c214 kennt, die 768 Treffer von check222.sh und alle 238
+Tests wie vorher.
+
+Frisch: die Gruppen fresh225b, fresh225br und fresh225bx (der Aggro-Stand) und fresh225bs, fresh225brs und fresh225bxs
+(drei erzeugte Stände mit 52, 63 und 74 Grad nach außen und einer mit 31 Grad zum Schutz) von check202.sh. Je zwei Wege
+nach vorn, seitwärts und rückwärts im Stand mit Geschwindigkeiten, die noch nie gelaufen sind (0,6945 bis 0,9015 m/s:
+12, -32, 64, -86, 128 und -172 Grad), der Wechsel zu acht Zeitpunkten von 1,06 bis 1,76 s, zurück nach 1,29 s, hinaus
+mit 1,6215 m/s (gehend), 3,3155 und 4,6045 m/s (rennend), alle noch nie gelaufen; 720 Läufe. Ausgewertet mit
+tools/measure/eval225b.py, der Schutz auf den bekannten Gruppen ohne Wechsel des Tempos von check202.sh und auf
+check222.sh.
+
+Ziel, rennend, über alle frischen Läufe und je Gruppe, in der Sekunde nach dem Verlassen und zurück im Stand:
+Z1  Aus den verdrehten Ständen beim Verlassen nach vorn, weniger als 60 Grad von vorn, ruckt ein Schienbein über alle
+    Läufe im Mittel mindestens 3,0 mm weniger als vorher, je Gruppe höchstens 2,0 mm mehr.
+Z2  Aus allen Ständen seitwärts und rückwärts über alle Läufe im Mittel nicht mehr als vorher und im 90. Perzentil
+    höchstens 1,0 mm mehr, je Gruppe im Mittel höchstens 2,0 mm mehr.
+Z3  Beim Verlassen rucken nicht mehr Läufe als vorher über 50 mm, und mindestens 1,5-mal so viele Läufe mehr als 5 mm
+    weniger als vorher wie mehr als 5 mm mehr.
+Z4  Zurück im Stand über alle Läufe im Mittel höchstens 0,5 mm mehr, je Gruppe höchstens 2,0 mm, und höchstens 4 Läufe
+    mehr über 50 mm.
+Z5  Das Becken ruckt über alle Läufe im Mittel höchstens 0,3 mm mehr, je Gruppe höchstens 1,0 mm, höchstens nicht mehr
+    als 3 mm mehr, und über 40 mm in weniger Läufen als vorher.
+Z6  Eine Sohle kommt über alle Läufe im Mittel höchstens 0,1 mm tiefer unter den Boden, je Gruppe höchstens 0,4 mm, und
+    in höchstens 2 Läufen mehr mehr als 5 mm darunter.
+Z7  Aus den verdrehten Ständen geht die Figur in jedem Lauf höchstens 0,17 s später so schnell, wie sie gesteuert wird,
+    als vorher.
+
+Schutz:
+S1  In allen Läufen der bekannten Gruppen von check202.sh ohne Wechsel des Tempos ist die Figur mit dem eigenen Stand
+    Bit für Bit wie vorher.
+S2  Die Beine der Figur der Bibliothek sind in allen bekannten Läufen, die c214 kennt, Bit für Bit die von c214.
+S3  Alle Treffer von check222.sh sind Bit für Bit wie vorher.
+S4  Aus dem Stand mit 31 Grad ruckt kein frischer Lauf beim Verlassen mehr als 5 mm mehr als vorher.
+S5  Gehend aus dem Stand, mit 1,6215 m/s, ist jeder frische Lauf Bit für Bit wie vorher.
+Dazu bestehen alle Tests, und keine Prüfsumme ändert sich.
+
+Nicht Teil dieser Regel und weiter offen: Schwünge, deren Ziel beim Loslaufen seitwärts und rückwärts spät springt,
+während die Beine drehen (3. oben); seitwärts im Aggro-Stand geht die Figur 0,30 statt 0,8 m/s; der Schritt des Stands,
+der beim Wechsel noch in der Luft ist; der Ruck im Aggro-Stand selbst, Oberkörper und Arme beim Wechsel.
+
+Verfehlt der saubere Bau eine Bedingung auf den frischen Ständen, wird er nicht gebaut, außer der Nutzer entscheidet
+anders. Die Regel wird nachträglich nicht geändert.
