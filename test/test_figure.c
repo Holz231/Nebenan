@@ -7379,6 +7379,148 @@ static int SteerStanceFastTest( void )
 	return 0;
 }
 
+// The figure of SteerStanceFastTest walks backward and diagonally backward in its stance at 0.7 m/s, walks at 1.6 m/s
+// out of it for 1.5 s and in it again: in the second after it walks in its stance again a shin jolts at most 50 mm, how
+// much its way changes from one update to the next, see NB_STANCE_LEAVE_TIME: 33.9 mm. Before round 224 it went to its
+// stance as soon as it was steered slower, still at 1.6 m/s, and a foot that swung then stepped to the place of the
+// stance at once: 70.6 mm.
+static int SteerStanceBackAgainTest( void )
+{
+	const float angles[3] = { 180.0f, 150.0f, -160.0f };
+	float most = 0.0f;
+	for ( int w = 0; w < 3; ++w )
+	{
+		FigureScene scene;
+		CreateFigureScene( &scene, 1 );
+		b3Quat rotations[nb_humanoidBoneCount];
+		b3Transform root;
+		MakeStancePose( &scene, rotations, &root );
+		nbKeyframe keys[2] = { { 0.0f, rotations, root }, { 2.0f, rotations, root } };
+		nbClipDef clip = { keys, 2, nb_humanoidBoneCount, true, true };
+		nbFigureDef def = nbDefaultFigureDef();
+		def.rig = &scene.rig;
+		def.standHeight = scene.standHeight;
+		def.steered = true;
+		def.steering.stanceWalkSpeed = 1.1f;
+		def.clips[nb_clipIdle] = &clip;
+		nbFigureId figure = nbCreateFigure( scene.world, &def );
+		StepFigures( &scene, 30 );
+		b3CosSin way = b3ComputeCosSin( angles[w] * B3_PI / 180.0f );
+		b3Vec3 last[2][2];
+		for ( int step = 0; step < 300; ++step )
+		{
+			float speed = step >= 90 && step < 180 ? 1.6f : 0.7f;
+			nbSteer steer = { { speed * way.sine, 0.0f, speed * way.cosine }, 0.0f, false };
+			nbFigure_Steer( figure, &steer );
+			StepFigures( &scene, 1 );
+			for ( int k = 0; k < 2; ++k )
+			{
+				b3Vec3 knee = BonePosition( figure, k == 0 ? nb_humanoidShinLeft : nb_humanoidShinRight );
+				if ( step > 180 && step <= 240 )
+				{
+					b3Vec3 bend = b3Add( b3Sub( knee, last[k][1] ), b3Sub( last[k][0], last[k][1] ) );
+					most = b3MaxFloat( most, b3Length( bend ) );
+				}
+				last[k][0] = last[k][1];
+				last[k][1] = knee;
+			}
+		}
+		ENSURE( nbFigure_GetState( figure ) == nb_figureAnimated );
+		DestroyFigureScene( &scene );
+	}
+	printf( "  walking backward in the stance of a fighter again after walking out of it, a shin jolts %.1f mm at most\n",
+			1000.0f * most );
+	ENSURE( most <= 0.05f );
+	return 0;
+}
+
+// The figure of SteerStanceFastTest walks ahead in its stance at 0.9 m/s and walks off out of it at 1.6 m/s, at eight
+// times 0.1 s apart over a step: in the second after it is steered off, a shin jolts 21.9 mm in the mean of the eight
+// at most, how much its way changes from one update to the next, see NB_STANCE_LEAVE_TIME. Before round 224 the foot
+// behind, turned out 45 degrees, turned to the gait at once as it lifted: 28.4 mm.
+static int SteerStanceLeaveTest( void )
+{
+	float sum = 0.0f;
+	for ( int t = 0; t < 8; ++t )
+	{
+		FigureScene scene;
+		CreateFigureScene( &scene, 1 );
+		b3Quat rotations[nb_humanoidBoneCount];
+		b3Transform root;
+		MakeStancePose( &scene, rotations, &root );
+		nbKeyframe keys[2] = { { 0.0f, rotations, root }, { 2.0f, rotations, root } };
+		nbClipDef clip = { keys, 2, nb_humanoidBoneCount, true, true };
+		nbFigureDef def = nbDefaultFigureDef();
+		def.rig = &scene.rig;
+		def.standHeight = scene.standHeight;
+		def.steered = true;
+		def.steering.stanceWalkSpeed = 1.1f;
+		def.clips[nb_clipIdle] = &clip;
+		nbFigureId figure = nbCreateFigure( scene.world, &def );
+		StepFigures( &scene, 30 );
+		int change = 60 + 6 * t;
+		float most = 0.0f;
+		b3Vec3 last[2][2];
+		for ( int step = 0; step < change + 62; ++step )
+		{
+			float speed = step >= change ? 1.6f : 0.9f;
+			nbSteer steer = { { 0.0f, 0.0f, speed }, 0.0f, false };
+			nbFigure_Steer( figure, &steer );
+			StepFigures( &scene, 1 );
+			for ( int k = 0; k < 2; ++k )
+			{
+				b3Vec3 knee = BonePosition( figure, k == 0 ? nb_humanoidShinLeft : nb_humanoidShinRight );
+				if ( step > change && step < change + 60 )
+				{
+					b3Vec3 bend = b3Add( b3Sub( knee, last[k][1] ), b3Sub( last[k][0], last[k][1] ) );
+					most = b3MaxFloat( most, b3Length( bend ) );
+				}
+				last[k][0] = last[k][1];
+				last[k][1] = knee;
+			}
+		}
+		ENSURE( nbFigure_GetState( figure ) == nb_figureAnimated );
+		sum += most;
+		DestroyFigureScene( &scene );
+	}
+	printf( "  walking off out of the stance of a fighter, a shin jolts %.1f mm in the mean\n", 1000.0f * sum / 8.0f );
+	ENSURE( sum / 8.0f <= 0.025f );
+	return 0;
+}
+
+// A humanoid with the idle clip of the library steered sideways at 0.4 m/s with a fixed heading goes that fast, its
+// legs turned to the way: 0.408 m/s over its third and fourth second. From round 217 to 223 it walked in the stance of
+// its gait, see nbStanceWalkWanted, its legs ahead and its steps low: 0.294 m/s.
+static int SteerLibrarySlowAsideTest( void )
+{
+	FigureScene scene;
+	CreateFigureScene( &scene, 1 );
+	nbFigureDef def = nbDefaultFigureDef();
+	def.rig = &scene.rig;
+	def.standHeight = scene.standHeight;
+	def.steered = true;
+	nbFigureId figure = nbCreateFigure( scene.world, &def );
+	StepFigures( &scene, 30 );
+	b3Vec3 from = b3Vec3_zero;
+	for ( int step = 0; step < 240; ++step )
+	{
+		nbSteer steer = { { 0.4f, 0.0f, 0.0f }, 0.0f, false };
+		nbFigure_Steer( figure, &steer );
+		StepFigures( &scene, 1 );
+		if ( step == 119 )
+		{
+			from = BonePosition( figure, nb_humanoidPelvis );
+		}
+	}
+	b3Vec3 to = BonePosition( figure, nb_humanoidPelvis );
+	float speed = sqrtf( ( to.x - from.x ) * ( to.x - from.x ) + ( to.z - from.z ) * ( to.z - from.z ) ) / 2.0f;
+	printf( "  steered sideways at 0.4 m/s, the figure of the library goes %.3f m/s\n", speed );
+	ENSURE( nbFigure_GetState( figure ) == nb_figureAnimated );
+	ENSURE( speed >= 0.37f );
+	DestroyFigureScene( &scene );
+	return 0;
+}
+
 // The figure of SteerStanceWalkTest walks slowly ahead in its stance on four ways and stops, see NB_STANCE_WALK_RATE:
 // the hardest jolt of a shin, how much its way changes from one update to the next, is 22.3 mm in the mean over the
 // four ways, at most 24. Stepping twice as often as its gait and going back to the steps of its gait as it
@@ -10971,6 +11113,9 @@ int FigureTest( void )
 	RUN_TEST( SteerStanceSideTest );
 	RUN_TEST( SteerCatchStanceTest );
 	RUN_TEST( SteerStanceFastTest );
+	RUN_TEST( SteerStanceBackAgainTest );
+	RUN_TEST( SteerStanceLeaveTest );
+	RUN_TEST( SteerLibrarySlowAsideTest );
 	RUN_TEST( SteerStanceUpperTest );
 	RUN_TEST( SteerStanceHaltTest );
 	RUN_TEST( SteerSoleGroundTest );

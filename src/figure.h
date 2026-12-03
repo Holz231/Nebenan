@@ -725,6 +725,18 @@ typedef struct nbFigure
 	// that walk, 0 to 1, see NB_STANCE_WALK_AHEAD in figure.c
 	bool stanceWalks;
 	float stanceRateShare;
+	// Where that stance goes, 1 or 0, see stanceShare; for how long a swing that begins still turns its foot over its
+	// first half, in seconds, after the figure left walking in its own stance while it walked, and whether it walked in
+	// its stance in the last update with its gait on, see NB_STANCE_LEAVE_TIME in figure.c
+	float stanceGoal;
+	float stanceLeft;
+	bool stanceWalked;
+	// For each swing whether it began while the figure walked in its own stance, whether it began within
+	// NB_STANCE_LEAVE_TIME of the figure leaving that walk, and how far its foot was turned as the stance has it as it
+	// lifted, see footStance
+	bool swingInStance[2];
+	bool swingLeft[2];
+	float swingFromStance[2];
 	float stanceDownRate;
 
 	// How far the feet let the legs turn in this update, see nbHoldLegs, how fast the program asks the figure to go over

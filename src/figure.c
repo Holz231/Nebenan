@@ -4897,6 +4897,23 @@ static float nbCadenceModel( float u, float wants )
 #define NB_STANCE_SETTLE_LIFT 0.5f
 #define NB_STANCE_RATE_TIME 0.3f
 
+// Since round 224 a figure walks in its stance only once it goes slower than nbFigureSteering::stanceWalkSpeed as well,
+// not as soon as it is steered so, see nbStanceWalkWanted: changing from running at 4.8 m/s back to walking in the
+// aggressive stance of the demo, it went to its stance at once, and a shin jolted up to 139.3 mm in the second after,
+// 38.3 mm in the mean against 27.8 for the figure of the library. A swing that began before the figure went to walk in
+// its stance does not turn its foot to that stance, see nbFigure::footStance: turning in the last updates of its swing,
+// after the gait held where it lands, see NB_GAIT_AIM_FADE, the foot needed its ankle 17 mm higher and landed with its
+// toes in the ground. And a swing that begins within NB_STANCE_LEAVE_TIME seconds of the figure leaving that walk turns
+// its foot to how the gait has it over NB_STANCE_TURN_DONE of its way, eased in and out, toward where the stance goes
+// and not behind it: turned as it lifted, rolled over its toes, the foot behind of that stance, 80 degrees out, swung
+// the knee aside, and a shin jolted up to 81.2 mm leaving the stance to run, 22.3 mm for the figure of the library.
+// Over 576 runs at speeds that had not run, a shin jolts back in the stance 1.7 to 9.0 mm less in the mean and over 50
+// mm in 1 instead of 43 runs, leaving the stance ahead 5.7 mm less, and a sole gets more than 5 mm below the ground in
+// 7 instead of 41 runs, see docs/Regeln/RULE224d.txt. Leaving it sideways and backward stays as it was: the legs, ahead
+// in the stance, turn up to 90 degrees to the way as the figure leaves it.
+#define NB_STANCE_LEAVE_TIME 0.5f
+#define NB_STANCE_TURN_DONE 0.5f
+
 // Whether a steered humanoid is steered backward, against where it faces
 static bool nbSteeredBack( const nbFigure* f )
 {
@@ -4920,10 +4937,18 @@ static float nbStanceWay( const nbFigure* f, float* back )
 	return b3ClampFloat( 1.0f - fabsf( c ) / NB_STANCE_WALK_AHEAD, 0.0f, 1.0f );
 }
 
-// Whether the program wants a steered humanoid to walk in its own stance, see NB_STANCE_WALK_AHEAD
+// Whether the program wants a steered humanoid to walk in its own stance, see NB_STANCE_WALK_AHEAD: one with an idle
+// clip of its own, once it also goes as slowly, see NB_STANCE_LEAVE_TIME. Every steered humanoid has a stance its gait
+// walks from, see nbFigure::stanceClip, the idle clip of the library: from round 217 to 223 one with that clip walked
+// in its stance too, steered slower than nbFigureSteering::stanceWalkSpeed, its legs ahead and its steps 0.4 times as
+// high: steered sideways at 0.4 m/s it went 0.30 m/s. Now its legs walk as in round 214 to the bit, see RULE224d.txt.
 static bool nbStanceWalkWanted( const nbFigure* f )
 {
-	if ( f->steered == false || f->stanceClip == NULL || nbGaitClipped( f ) )
+	if ( f->steered == false || f->stanceClip == NULL || nbGaitClipped( f ) || f->clips[nb_clipIdle] == f->stanceClip )
+	{
+		return false;
+	}
+	if ( b3Length( f->gaitVelocity ) >= f->def.steering.stanceWalkSpeed )
 	{
 		return false;
 	}
@@ -7198,6 +7223,9 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
 				f->stepBack[k] = f->legBack;
 				f->swingShare[k] = 1.0f - stance;
 				f->swingLift[k] = swingTime;
+				f->swingLeft[k] = f->stanceLeft > 0.0f;
+				f->swingFromStance[k] = f->footStance[k];
+				f->swingInStance[k] = nbWalksInStance( f );
 				f->swingNarrow[k] = 1.0f - narrowRun * run - NB_GAIT_NARROW_WALK * ( 1.0f - run ) * ease;
 				// A step of legs that walk backward under a figure that faces where it moves lands wider, see
 				// NB_FACE_BACK_WIDE
@@ -9456,6 +9484,23 @@ static void nbWalkFromStance( nbFigure* f, const nbClip* clip, float timeStep )
 	{
 		target = 0.0f;
 	}
+	// Leaving walking in its stance while it walks, its next steps turn their feet over their first half, see
+	// NB_STANCE_LEAVE_TIME
+	bool inStance = nbWalksInStance( f );
+	if ( f->gaitOn && f->stanceWalked && inStance == false )
+	{
+		f->stanceLeft = NB_STANCE_LEAVE_TIME;
+	}
+	else if ( f->gaitOn == false || inStance )
+	{
+		f->stanceLeft = 0.0f;
+	}
+	else
+	{
+		f->stanceLeft = b3MaxFloat( f->stanceLeft - timeStep, 0.0f );
+	}
+	f->stanceWalked = f->gaitOn && inStance;
+	f->stanceGoal = target;
 	float omega = 2.0f / NB_GAIT_STANCE_TIME;
 	float decay = nbDecay( omega * timeStep );
 	float off = f->stanceShare - target;
@@ -9740,9 +9785,28 @@ static void nbUpdateAnimated( nbWorld* world, int index, nbFigure* f, float time
 			nbSteerFeet( world, index, f, clips, up, timeStep );
 			for ( int k = 0; k < 2; ++k )
 			{
+				float most = timeStep / NB_GAIT_STANCE_TIME;
+				if ( f->stanceOn && f->footSwings[k] && f->gaitOn )
+				{
+					// A swing that began before the figure went to walk in its stance does not turn its foot to that
+					// stance, and one that began as it left that walk turns it over its first half, eased in and out,
+					// toward where the stance goes, see NB_STANCE_LEAVE_TIME
+					bool walks = nbWalksInStance( f );
+					if ( walks && f->swingInStance[k] == false )
+					{
+						continue;
+					}
+					if ( f->swingLeft[k] )
+					{
+						float part = b3ClampFloat( f->swingAlong[k] / NB_STANCE_TURN_DONE, 0.0f, 1.0f );
+						float from = f->swingFromStance[k];
+						float want = from + ( f->stanceGoal - from ) * part * part * ( 3.0f - 2.0f * part );
+						f->footStance[k] += b3ClampFloat( want - f->footStance[k], -most, most );
+						continue;
+					}
+				}
 				if ( f->stanceOn && ( f->footSwings[k] || f->gaitOn == false ) )
 				{
-					float most = timeStep / NB_GAIT_STANCE_TIME;
 					f->footStance[k] += b3ClampFloat( f->stanceShare - f->footStance[k], -most, most );
 				}
 			}
