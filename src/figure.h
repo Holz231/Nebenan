@@ -734,6 +734,9 @@ typedef struct nbFigure
 	// Whether a foot stands that its stance turns from how the gait has it, as the figure leaves walking in its own
 	// stance, see NB_STANCE_HOLD_RATE in figure.c
 	bool stanceTurnedStands;
+	// How much of the turn its stance gives a foot it gave up standing as the figure left walking in its own stance, from
+	// 0 to 1, until it lands, see nbGiveStanceTurn in figure.c
+	float stanceGiven[2];
 	// For each swing whether it began while the figure walked in its own stance, whether it began within
 	// NB_STANCE_LEAVE_TIME of the figure leaving that walk, and how far its foot was turned as the stance has it as it
 	// lifted, see footStance

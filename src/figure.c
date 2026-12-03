@@ -6184,6 +6184,77 @@ static bool nbChooseFoothold( const nbWorld* world, int index, const nbFigure* f
 	return found;
 }
 
+// How far the idle clip turns a foot of the humanoid against its pelvis, in radians from where the pelvis faces toward
+// its left
+static float nbIdleTwist( const nbFigure* f, int k )
+{
+	b3Quat pose[nb_humanoidBoneCount];
+	b3Transform root, legs[nb_humanoidBoneCount];
+	nbSampleFigureClip( f, f->clips[nb_clipIdle], 0.0f, pose, &root );
+	nbFrameLegs( f, root, pose, legs );
+	b3Vec3 toes = b3RotateVector( legs[k == 0 ? nb_humanoidFootLeft : nb_humanoidFootRight].q, b3Vec3_axisY );
+	b3Vec3 side = b3RotateVector( root.q, b3Vec3_axisX );
+	return nbWrapAngle( b3Atan2( toes.x, toes.z ) - b3Atan2( side.x, side.z ) + 0.5f * B3_PI );
+}
+
+// A foot of the humanoid in the frame as its stance turns it now, see footStance, and turned about the up of the frame
+// toward how the gait has it by the part of that turn it gave up standing, see nbGiveStanceTurn
+static b3Quat nbStanceFoot( const nbFigure* f, int k )
+{
+	b3Quat q = b3NLerp( f->stanceFeet[k][0], f->stanceFeet[k][1], f->footStance[k] );
+	if ( f->stanceGiven[k] > 0.0f )
+	{
+		b3Vec3 toes = b3RotateVector( q, b3Vec3_axisY );
+		b3Vec3 gait = b3RotateVector( f->stanceFeet[k][1], b3Vec3_axisY );
+		float rest = nbWrapAngle( b3Atan2( gait.x, gait.z ) - b3Atan2( toes.x, toes.z ) );
+		q = b3NormalizeQuat( b3MulQuat( nbHeadingQuat( f->stanceGiven[k] * rest ), q ) );
+	}
+	return q;
+}
+
+// Leaving the walk in its own stance, a planted foot that its stance turns from how the gait has it as
+// NB_STANCE_HOLD_TURN says counts that turn against the pelvis, as the stance turns them now, where it turns with the
+// body, see NB_FOOT_TWIST, from twist, how far it stands turned in the gait against the legs: beyond NB_FOOT_TWIST, or
+// as far as the idle clip turns the foot against its pelvis where that is more, it gives up as much of that turn, about
+// the up of the frame and about its ankle, and keeps how it leans; what it gave up stays until it lands. Before, the
+// gait knew only where the foot points in it: the foot behind of the aggressive stance of the demo, 81 degrees out with
+// the pelvis turned 35 degrees toward it, stood while the stance turned the pelvis back and the legs turned the other
+// way to run off to the side, its leg twisted 101 degrees as it lifted, where the hip turns it 45 degrees out, and its
+// knee sprang 72 mm ahead in one update. Turned on the middle of its sole, its ankle moved, the leg lost it early and
+// it lifted with the other foot in the air, a shin jolting up to 84.3 mm; giving up its turn as the stance has it, the
+// foot came up flat off its edge, 9 degrees, and its ankle rose 3 cm. A foot its stance turns less keeps its way: out
+// of stances turned 31 to 38 degrees, 8 in 288 runs jolted more than 5 mm more and 3 less. Over 720 runs at speeds that
+// had not run, out of the stance of the demo and stances turned 53 to 78 degrees at a run, a shin now jolts 34.9
+// instead of 37.0 mm in the mean leaving sideways and backward, over 50 mm in 22 instead of 36 of 384 runs, leaving
+// ahead 28.9 instead of 31.3 mm, and the pelvis 28.9 instead of 51.0 mm at most, see docs/Regeln/RULE226.txt.
+static void nbGiveStanceTurn( nbFigure* f, int k, float twist )
+{
+	if ( f->stanceOn == false || f->stanceLeft <= 0.0f || f->footStance[k] >= 1.0f ||
+		 fabsf( b3DotQuat( f->stanceFeet[k][0], f->stanceFeet[k][1] ) ) >= NB_STANCE_HOLD_TURN )
+	{
+		return;
+	}
+	b3Quat now = b3NLerp( f->stanceFeet[k][0], f->stanceFeet[k][1], f->footStance[k] );
+	b3Vec3 toes = b3RotateVector( now, b3Vec3_axisY );
+	b3Vec3 gait = b3RotateVector( f->stanceFeet[k][1], b3Vec3_axisY );
+	float turned = b3Atan2( toes.x, toes.z );
+	float rest = nbWrapAngle( b3Atan2( gait.x, gait.z ) - turned );
+	b3Vec3 side = b3RotateVector( f->root.q, b3Vec3_axisX );
+	float pelvis = b3Atan2( side.x, side.z ) - 0.5f * B3_PI;
+	float whole = nbWrapAngle( twist + turned + f->stanceGiven[k] * rest - pelvis );
+	float given = nbWrapAngle( twist + turned + rest - pelvis );
+	if ( fabsf( whole ) <= NB_FOOT_TWIST || fabsf( given ) >= fabsf( whole ) || fabsf( rest ) <= 1.0e-3f )
+	{
+		return;
+	}
+	float most = b3MaxFloat( NB_FOOT_TWIST, fabsf( nbIdleTwist( f, k ) ) );
+	if ( fabsf( whole ) > most )
+	{
+		float goal = whole > 0.0f ? most : -most;
+		f->stanceGiven[k] = b3ClampFloat( f->stanceGiven[k] + ( goal - whole ) / rest, f->stanceGiven[k], 1.0f );
+	}
+}
+
 // Where the legs may turn to on their way from where they face to where they turn to, both in the world, see
 // NB_LEG_KEEP: no farther than the feet stay uncrossed across them, until they waited for the feet longer than
 // NB_LEG_HOLD. It marks the foot on the ground that steps out for them, see NB_LEG_LEAD_SPEED, and the foot in the air
@@ -6908,7 +6979,7 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
 	f->stanceTurnedStands = false;
 	for ( int k = 0; k < 2 && f->stanceLeft > 0.0f && f->stanceOn; ++k )
 	{
-		b3Quat now = b3NLerp( f->stanceFeet[k][0], f->stanceFeet[k][1], f->footStance[k] );
+		b3Quat now = nbStanceFoot( f, k );
 		bool turned = fabsf( b3DotQuat( now, f->stanceFeet[k][1] ) ) < NB_STANCE_HOLD_TURN;
 		f->stanceTurnedStands = f->stanceTurnedStands || ( f->footSwings[k] == false && turned );
 	}
@@ -6965,6 +7036,7 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
 				foot->plant = foot->target;
 				foot->tilt = foot->targetTilt;
 				f->footHeading[k] = f->landHeading[k];
+				f->stanceGiven[k] = 0.0f;
 			}
 		}
 		else
@@ -6974,6 +7046,7 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
 			float ball = 0.0f;
 			bool ballNow = false;
 			float twist = nbWrapAngle( f->footHeading[k] - legHeading );
+			nbGiveStanceTurn( f, k, twist );
 			if ( fabsf( twist ) > NB_FOOT_TWIST )
 			{
 				float turn = ( twist > 0.0f ? NB_FOOT_TWIST : -NB_FOOT_TWIST ) - twist;
@@ -9815,7 +9888,7 @@ static void nbUpdateAnimated( nbWorld* world, int index, nbFigure* f, float time
 		{
 			for ( int k = 0; k < 2; ++k )
 			{
-				b3Quat want = b3NLerp( f->stanceFeet[k][0], f->stanceFeet[k][1], f->footStance[k] );
+				b3Quat want = nbStanceFoot( f, k );
 				b3Vec3 toSole = b3InvRotateVector( clips[k].rotation, b3Sub( clips[k].sole, clips[k].ankle ) );
 				clips[k].rotation = want;
 				clips[k].sole = b3Add( clips[k].ankle, b3RotateVector( want, toSole ) );

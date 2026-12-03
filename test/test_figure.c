@@ -7441,7 +7441,7 @@ static int SteerStanceBackAgainTest( void )
 }
 
 // The figure of SteerStanceFastTest walks ahead in its stance at 0.9 m/s and walks off out of it at 1.6 m/s, at eight
-// times 0.1 s apart over a step: in the second after it is steered off, a shin jolts 21.9 mm in the mean of the eight
+// times 0.1 s apart over a step: in the second after it is steered off, a shin jolts 21.8 mm in the mean of the eight
 // at most, how much its way changes from one update to the next, see NB_STANCE_LEAVE_TIME. Before round 224 the foot
 // behind, turned out 45 degrees, turned to the gait at once as it lifted: 28.4 mm.
 static int SteerStanceLeaveTest( void )
@@ -7545,8 +7545,9 @@ static float LeaveTurnedStance( float out, float back, float walk, float angle, 
 }
 
 // A figure whose foot behind stands 35 cm back and turned out 80 degrees runs off ahead out of its stance at 4.8 m/s:
-// in the second after, a shin jolts 38.4 mm in the mean of eight times at most, see NB_STANCE_HOLD_RATE. Before round
-// 225 it sped up at once while that foot stood, which cannot roll over its toes going ahead: 45.4 mm.
+// in the second after, a shin jolts 35.6 mm in the mean of eight times at most, see NB_STANCE_HOLD_RATE and
+// nbGiveStanceTurn. Before round 225 it sped up at once while that foot stood, which cannot roll over its toes going
+// ahead: 45.4 mm; before round 226 the foot stood turned as its stance has it while the pelvis turned from it: 38.4 mm.
 static int SteerStanceTurnedRunTest( void )
 {
 	float sum = 0.0f;
@@ -7573,6 +7574,26 @@ static int SteerStanceBackSprintTest( void )
 	}
 	printf( "  running off backward out of the stance of a fighter, the pelvis jolts %.1f mm at most\n", 1000.0f * most );
 	ENSURE( most <= 0.035f );
+	return 0;
+}
+
+// A figure whose foot behind stands 35 cm back and turned out 80 degrees runs off at 4.6 m/s 70 degrees to its left,
+// away from where that foot points: in the second after, a shin jolts 35.5 mm in the mean of eight times and the pelvis
+// 12.0 mm at most, see nbGiveStanceTurn. Before round 226 that foot stood turned as its stance has it while the pelvis
+// turned from it, its leg twisted far beyond what the hip turns, and sprang back as the foot lifted: 44.3 and 33.4 mm.
+static int SteerStanceTwistSideTest( void )
+{
+	float sum = 0.0f, most = 0.0f;
+	for ( int t = 0; t < 8; ++t )
+	{
+		sum += LeaveTurnedStance( 80.0f, 0.35f, 0.8f, 70.0f, 4.6f, 60 + 6 * t, false );
+		most = b3MaxFloat( most, LeaveTurnedStance( 80.0f, 0.35f, 0.8f, 70.0f, 4.6f, 60 + 6 * t, true ) );
+	}
+	printf( "  running off to the side away from a foot behind turned out 80 degrees, a shin jolts %.1f mm in the mean, "
+			"the pelvis %.1f mm at most\n",
+			1000.0f * sum / 8.0f, 1000.0f * most );
+	ENSURE( sum / 8.0f <= 0.040f );
+	ENSURE( most <= 0.020f );
 	return 0;
 }
 
@@ -11206,6 +11227,7 @@ int FigureTest( void )
 	RUN_TEST( SteerLibrarySlowAsideTest );
 	RUN_TEST( SteerStanceTurnedRunTest );
 	RUN_TEST( SteerStanceBackSprintTest );
+	RUN_TEST( SteerStanceTwistSideTest );
 	RUN_TEST( SteerStanceUpperTest );
 	RUN_TEST( SteerStanceHaltTest );
 	RUN_TEST( SteerSoleGroundTest );
