@@ -212,6 +212,104 @@ case $G in
     export CLIP=1 STANCE=1.1 CHANGE=3.2435:1.3:2.7
     STANCES="0:0:0:0:0:0:0:0"
     WALKS="0.6865:180:0 0.8235:-160:0 0.7565:100:0 0.9135:-75:0 0.6395:135:0 0.8765:10:0 0.9515:-20:0 1.0485:0:1" ;;
+  phase224a)
+    # Round 224b: walking in the aggressive stance with STANCE=1.1, it walks at 1.6 m/s for 1.3 s out of the stance,
+    # for development
+    export CLIP=1 STANCE=1.1
+    STANCES="0:0:0:0:0:0:0:0"; TO=1.6
+    BASE="0.7:180:0 0.8:150:0 0.8:90:0 0.9:-110:0 0.9:0:0 0.8:20:0"
+    # The walks of the group in the stance at their speed, the change at eight times 0.1 s apart over a step
+    WALKS=""; for w in $BASE; do for i in 0 1 2 3 4 5 6 7; do
+      WALKS="$WALKS $w:$TO:$(echo "1.0 + 0.1 * $i" | bc):$(echo "2.3 + 0.1 * $i" | bc)"; done; done ;;
+  phase224s)
+    # Round 224b: the same out of the known stances of dev and fresh202
+    export STANCE=1.1
+    STANCES="0.30:0.10:0.07:45:0.04:0.09:13:1 0.40:0.15:0.05:60:0.06:0.05:25:0 0.35:0:0.10:50:0.03:0.10:20:1"
+    TO=1.6
+    BASE="0.7:180:0 0.8:150:0 0.8:90:0 0.9:-110:0 0.9:0:0 0.8:20:0"
+    # The walks of the group in the stance at their speed, the change at eight times 0.1 s apart over a step
+    WALKS=""; for w in $BASE; do for i in 0 1 2 3 4 5 6 7; do
+      WALKS="$WALKS $w:$TO:$(echo "1.0 + 0.1 * $i" | bc):$(echo "2.3 + 0.1 * $i" | bc)"; done; done ;;
+  phase224ra)
+    # Round 224b: as phase224a, running at 3.5 m/s
+    export CLIP=1 STANCE=1.1
+    STANCES="0:0:0:0:0:0:0:0"; TO=3.5
+    BASE="0.7:180:0 0.8:150:0 0.8:90:0 0.9:-110:0 0.9:0:0 0.8:20:0"
+    # The walks of the group in the stance at their speed, the change at eight times 0.1 s apart over a step
+    WALKS=""; for w in $BASE; do for i in 0 1 2 3 4 5 6 7; do
+      WALKS="$WALKS $w:$TO:$(echo "1.0 + 0.1 * $i" | bc):$(echo "2.3 + 0.1 * $i" | bc)"; done; done ;;
+  phase224rs)
+    # Round 224b: as phase224s, running at 3.5 m/s
+    export STANCE=1.1
+    STANCES="0.30:0.10:0.07:45:0.04:0.09:13:1 0.40:0.15:0.05:60:0.06:0.05:25:0 0.35:0:0.10:50:0.03:0.10:20:1"
+    TO=3.5
+    BASE="0.7:180:0 0.8:150:0 0.8:90:0 0.9:-110:0 0.9:0:0 0.8:20:0"
+    # The walks of the group in the stance at their speed, the change at eight times 0.1 s apart over a step
+    WALKS=""; for w in $BASE; do for i in 0 1 2 3 4 5 6 7; do
+      WALKS="$WALKS $w:$TO:$(echo "1.0 + 0.1 * $i" | bc):$(echo "2.3 + 0.1 * $i" | bc)"; done; done ;;
+  phase224xa)
+    # Round 224b: as phase224a, running at 4.8 m/s as the demo
+    export CLIP=1 STANCE=1.1
+    STANCES="0:0:0:0:0:0:0:0"; TO=4.8
+    BASE="0.7:180:0 0.8:150:0 0.8:90:0 0.9:-110:0 0.9:0:0 0.8:20:0"
+    # The walks of the group in the stance at their speed, the change at eight times 0.1 s apart over a step
+    WALKS=""; for w in $BASE; do for i in 0 1 2 3 4 5 6 7; do
+      WALKS="$WALKS $w:$TO:$(echo "1.0 + 0.1 * $i" | bc):$(echo "2.3 + 0.1 * $i" | bc)"; done; done ;;
+  phase224xs)
+    # Round 224b: as phase224s, running at 4.8 m/s as the demo
+    export STANCE=1.1
+    STANCES="0.30:0.10:0.07:45:0.04:0.09:13:1 0.40:0.15:0.05:60:0.06:0.05:25:0 0.35:0:0.10:50:0.03:0.10:20:1"
+    TO=4.8
+    BASE="0.7:180:0 0.8:150:0 0.8:90:0 0.9:-110:0 0.9:0:0 0.8:20:0"
+    # The walks of the group in the stance at their speed, the change at eight times 0.1 s apart over a step
+    WALKS=""; for w in $BASE; do for i in 0 1 2 3 4 5 6 7; do
+      WALKS="$WALKS $w:$TO:$(echo "1.0 + 0.1 * $i" | bc):$(echo "2.3 + 0.1 * $i" | bc)"; done; done ;;
+  fresh224b)
+    # Round 224b: changes at speeds that have not run out of six walks in the stance at speeds that have not run, the
+    # change at eight times 0.1 s apart over a step, back 1.25 s later; walking at 1.5265 m/s, the aggressive stance
+    export CLIP=1 STANCE=1.1
+    STANCES="0:0:0:0:0:0:0:0"; TO=1.5265
+    BASE="0.7045:165:0 0.8255:135:0 0.7635:100:0 0.9465:-80:0 0.8845:-145:0 0.7325:30:0"
+    WALKS=""; for w in $BASE; do for i in 0 1 2 3 4 5 6 7; do
+      WALKS="$WALKS $w:$TO:$(echo "1.05 + 0.1 * $i" | bc):$(echo "2.3 + 0.1 * $i" | bc)"; done; done ;;
+  fresh224bs)
+    # Round 224b: as fresh224b, the same out of three staggered stances made as stance202.c makes them
+    export STANCE=1.1
+    STANCES="0.33:0.08:0.06:40:0.05:0.08:17:0 0.42:0.12:0.04:55:0.04:0.06:22:1 0.27:0.05:0.09:35:0.03:0.07:11:1"
+    TO=1.5265
+    BASE="0.7045:165:0 0.8255:135:0 0.7635:100:0 0.9465:-80:0 0.8845:-145:0 0.7325:30:0"
+    WALKS=""; for w in $BASE; do for i in 0 1 2 3 4 5 6 7; do
+      WALKS="$WALKS $w:$TO:$(echo "1.05 + 0.1 * $i" | bc):$(echo "2.3 + 0.1 * $i" | bc)"; done; done ;;
+  fresh224br)
+    # Round 224b: as fresh224b, running out of it at 3.2965 m/s, the aggressive stance
+    export CLIP=1 STANCE=1.1
+    STANCES="0:0:0:0:0:0:0:0"; TO=3.2965
+    BASE="0.7045:165:0 0.8255:135:0 0.7635:100:0 0.9465:-80:0 0.8845:-145:0 0.7325:30:0"
+    WALKS=""; for w in $BASE; do for i in 0 1 2 3 4 5 6 7; do
+      WALKS="$WALKS $w:$TO:$(echo "1.05 + 0.1 * $i" | bc):$(echo "2.3 + 0.1 * $i" | bc)"; done; done ;;
+  fresh224brs)
+    # Round 224b: as fresh224b, the same out of the staggered stances
+    export STANCE=1.1
+    STANCES="0.33:0.08:0.06:40:0.05:0.08:17:0 0.42:0.12:0.04:55:0.04:0.06:22:1 0.27:0.05:0.09:35:0.03:0.07:11:1"
+    TO=3.2965
+    BASE="0.7045:165:0 0.8255:135:0 0.7635:100:0 0.9465:-80:0 0.8845:-145:0 0.7325:30:0"
+    WALKS=""; for w in $BASE; do for i in 0 1 2 3 4 5 6 7; do
+      WALKS="$WALKS $w:$TO:$(echo "1.05 + 0.1 * $i" | bc):$(echo "2.3 + 0.1 * $i" | bc)"; done; done ;;
+  fresh224bx)
+    # Round 224b: as fresh224b, running out of it at 4.6635 m/s, the aggressive stance
+    export CLIP=1 STANCE=1.1
+    STANCES="0:0:0:0:0:0:0:0"; TO=4.6635
+    BASE="0.7045:165:0 0.8255:135:0 0.7635:100:0 0.9465:-80:0 0.8845:-145:0 0.7325:30:0"
+    WALKS=""; for w in $BASE; do for i in 0 1 2 3 4 5 6 7; do
+      WALKS="$WALKS $w:$TO:$(echo "1.05 + 0.1 * $i" | bc):$(echo "2.3 + 0.1 * $i" | bc)"; done; done ;;
+  fresh224bxs)
+    # Round 224b: as fresh224b, the same out of the staggered stances
+    export STANCE=1.1
+    STANCES="0.33:0.08:0.06:40:0.05:0.08:17:0 0.42:0.12:0.04:55:0.04:0.06:22:1 0.27:0.05:0.09:35:0.03:0.07:11:1"
+    TO=4.6635
+    BASE="0.7045:165:0 0.8255:135:0 0.7635:100:0 0.9465:-80:0 0.8845:-145:0 0.7325:30:0"
+    WALKS=""; for w in $BASE; do for i in 0 1 2 3 4 5 6 7; do
+      WALKS="$WALKS $w:$TO:$(echo "1.05 + 0.1 * $i" | bc):$(echo "2.3 + 0.1 * $i" | bc)"; done; done ;;
   shuffle220)
     # Round 220: slow walks backward and diagonally backward in the aggressive stance, for development
     export CLIP=1

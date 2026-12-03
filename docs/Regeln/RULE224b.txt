@@ -1,0 +1,94 @@
+Regel für Runde 224b, vor jedem Lauf mit den frischen Gruppen festgeschrieben. Gemessen wird gegen active-ragdoll-223
+(Stand c223), die Figur der Bibliothek auch gegen active-ragdoll-214 (Stand c214), vor dem Gehen im Stand.
+
+Worum es geht. Regel 224 (das Vorausgreifen gleitet zurück in den Stand) hat auf den frischen Ständen verfehlt, der Bau
+unterblieb. Der Nutzer hat zweimal „weiter suchen“ gewählt und dann „mit Aufwand: maximal lösen“. Gesucht ist weiter
+der weiche Wechsel zwischen dem Gehen im eigenen Stand und dem Gang, in beide Richtungen.
+
+Wie groß es ist. Die Messung von Runde 224 hing an der Phase: Wo der Wechsel in den Schritt fällt, entscheidet, welcher
+Fuß gerade schwingt. stance202.c nimmt jetzt den Wechsel in den Weg selbst (Tempo:Winkel:Blick:Wechseltempo:von:bis),
+und die Gruppen phase224a, phase224s, phase224ra, phase224rs, phase224xa und phase224xs von check202.sh legen ihn auf
+acht Zeitpunkte 0,1 s auseinander, über einen Schritt: sechs Wege im Stand mit 0,7 bis 0,9 m/s, hinaus mit 1,6 m/s
+(gehend), 3,5 und 4,8 m/s (rennend, wie die Demo), nach 1,3 s zurück, im Aggro-Stand und in drei bekannten Ständen; 576
+Läufe. In der Sekunde zurück im Stand ruckt ein Schienbein im Mittel 27,8 bis 38,3 mm, die Figur der Bibliothek beim
+selben Wechsel 19,5 bis 27,8; höchstens 139,3 mm. In der Sekunde nach dem Verlassen 34,1 bis 49,4 mm, die Figur der
+Bibliothek 25,2 bis 27,2. Eine Sohle kommt bis 15,6 mm unter den Boden, das Becken ruckt bis 80,0 mm.
+
+Was es ist, Update für Update verfolgt.
+1. Ein Fehler der Bibliothek seit Runde 217: nbStanceWalkWanted fragt, ob die Figur einen Stand hat (stanceClip), aber
+   jede gesteuerte Figur hat einen, bei der Figur der Bibliothek ist es ihr Ruhe-Clip. So geht seit Runde 217 jede
+   gesteuerte Figur ohne eigenen Stand langsamer als nbFigureSteering::stanceWalkSpeed im Stand: mit nicht gedrehten
+   Beinen (seitwärts mit 0,4 m/s gesteuert kommt sie auf 0,30 m/s), mit 0,4-mal so hohen Schritten, mit dem Zug zur
+   Mitte von Runde 220 und dem Fuß zuerst von Runde 221.
+2. Zurück in den Stand wechselt die Figur, sobald sie langsamer gesteuert wird, auch wenn sie noch mit 4,8 m/s rennt:
+   Ein Schienbein ruckt dabei bis 139,3 mm.
+3. Aus dem Stand dreht der hintere Fuß des Aggro-Stands, 80 Grad nach außen, im ersten Schwung vom Abheben an mit voller
+   Geschwindigkeit auf den Gang, gerollt über die Zehen: Das Knie schwenkt seitlich mit, ein Schienbein ruckt bis
+   81,2 mm, bei der Figur der Bibliothek 22,3.
+4. Geht die Figur spät in einem Schwung in den Stand, dreht der Fuß in dessen letzten Updates auf den Stand, nachdem der
+   Gang die Landestelle schon festhält: Der gedrehte Fuß braucht den Knöchel 17 mm höher, als die festgehaltene Landung
+   ihn setzt, und steht mit den Zehen 17 mm im Boden.
+
+Varianten, auf den Gruppen phase224 (Mittel in der Sekunde zurück im Stand / nach dem Verlassen, Aggro-Stand rennend
+mit 4,8 m/s, wo nicht anders gesagt; alle mit 1. und 2.):
+- 1. und 2. allein: 27,9 / 49,4 mm statt 38,3 / 49,4; die Sohle aber bis 17,2 mm unter dem Boden (4.).
+- Der Schritt kehrt nach dem Verlassen schneller zum Takt des Gangs zurück (über 0,05 und 0,12 s statt 0,3 s): ein
+  Schienbein bis 200,1 mm, das Becken bis 165,1 mm. Langsamer: schlechter.
+- Der hintere Fuß rollt nach dem Verlassen voraus über die Zehen: unverändert, 49,2 mm.
+- Er hebt nach dem Verlassen ab, sobald der andere steht und das Bein ihn bald verliert (in 0,05, 0,1, 0,2 s):
+  48,7 / 46,4 / 46,9 mm, aber in den anderen Ständen rennend bis 112,5 statt 98,0 mm.
+- Ein Schritt nach dem Verlassen dauert so lange wie im Gang: in den anderen Ständen bis 178,1 mm, Becken bis 125,0.
+- Das Abrollen nach dem Abheben dauert mindestens 0,45 s: in allen Gruppen schlechter, 50,3 mm.
+- Die Füße drehen in jedem Schwung über dessen erste Hälfte, langsam ein und aus: 44,0 mm, aber beim Anhalten schleift
+  ein Fuß mit den Zehen über den Boden, die Füße rutschen beim Stoppen bis 60 mm mehr.
+- Ein Schwung, der vor dem Wechsel begann, dreht in beide Richtungen nicht: die Sohle beim Verlassen bis 19,0 mm unter
+  dem Boden. Die Sohle aus dem tiefsten Punkt des gedrehten Fußes statt aus dem mitgedrehten Sohlenpunkt der Pose: 1 mm
+  weniger Ruck zurück im Stand, aber in den anderen Ständen beim Verlassen bis 13,1 statt 9,5 mm tief, nur im Stand
+  genutzt eine Bedingung mehr für 1 mm.
+- Die Stand-Pose gleitet beim Wechsel im Gehen über 0,6 statt 0,15 s: gehend besser, rennend schlechter.
+
+Der Prototyp (docs/Regeln/trial224b.patch, NB_X_OWNONLY, NB_X_ACTUAL=0.0f, NB_X_TURNMODEIN, NB_X_TURNSWING=0.5f,
+NB_X_TURNFINAL, NB_X_LEAVE=0.5f, NB_X_TURNWINDOW, NB_X_TURNLEAVE):
+- Im Stand geht nur eine Figur mit eigenem Ruhe-Clip (1.).
+- Eine Figur geht erst im Stand, wenn sie auch so langsam geht, nicht schon, wenn sie so gesteuert wird (2.).
+- Ein Schwung, der begann, bevor die Figur in den Stand ging, dreht seinen Fuß nicht auf den Stand; der Fuß dreht in
+  seinem nächsten Schwung (4.).
+- Ein Schwung, der in den 0,5 s nach dem Verlassen des Stands beginnt, dreht seinen Fuß über seine erste Hälfte auf die
+  Lage des Gangs, langsam ein und aus, gleich auf die Endlage statt hinter dem Gleiten des Stands her (3.).
+Entwicklung (die 576 Läufe der Gruppen phase224): zurück im Stand ruckt ein Schienbein im Mittel 30,00 / 26,31 / 27,55
+/ 24,84 / 27,88 / 27,92 mm statt 35,38 / 29,88 / 30,17 / 27,77 / 38,28 / 38,29 (a, s, ra, rs, xa, xs), höchstens 56,1
+statt 139,3; nach dem Verlassen 36,71 / 31,93 / 41,17 / 35,15 / 44,35 / 37,32 statt 39,37 / 34,15 / 44,25 / 37,54 /
+49,39 / 40,41, höchstens nicht mehr als vorher; das Becken im Mittel weniger, höchstens 53,2 statt 80,0; die Sohle
+höchstens 1,6 / 5,0 / 7,6 / 8,3 / 11,2 / 11,1 mm statt 11,5 / 4,9 / 15,6 / 8,3 / 12,9 / 11,1 unter dem Boden. In allen
+1328 Läufen der bekannten Gruppen von check202.sh ist die Figur mit dem eigenen Stand Bit für Bit wie vorher, die Beine
+der Figur der Bibliothek sind in allen 1047 Läufen, die c214 kennt, Bit für Bit die von c214, die 384 Treffer von
+check222.sh sind wie vorher. Alle 235 Tests bestehen, keine Prüfsumme ändert sich.
+
+Frisch: die Gruppen fresh224b, fresh224br und fresh224bx (der Aggro-Stand) und fresh224bs, fresh224brs und fresh224bxs
+(drei erzeugte Stände mit 32 bis 54 cm Versatz, 35 bis 55 Grad nach außen) von check202.sh. Sechs Wege im Stand mit
+Geschwindigkeiten, die noch nie gelaufen sind (0,7045 bis 0,9465 m/s: 165, 135, 100, -80, -145 und 30 Grad), der
+Wechsel zu acht Zeitpunkten von 1,05 bis 1,75 s, zurück nach 1,25 s, hinaus mit 1,5265, 3,2965 und 4,6635 m/s, alle
+noch nie gelaufen; 576 Läufe. Ausgewertet mit tools/measure/eval224b.py, der Schutz auf allen bekannten Gruppen von
+check202.sh und check222.sh.
+
+Ziel, je frischer Gruppe, in der Sekunde zurück im Stand und in der Sekunde nach dem Verlassen:
+Z1  Zurück im Stand ruckt ein Schienbein im Mittel mindestens 1,5 mm weniger als vorher, im 90. Perzentil und höchstens
+    nicht mehr.
+Z2  Nach dem Verlassen im Mittel mindestens 1,0 mm weniger, im 90. Perzentil nicht mehr, höchstens nicht mehr als 2 mm
+    mehr.
+Z3  Höchstens 15 % der Läufe rucken in einer der beiden Sekunden mehr als 5 mm mehr als vorher.
+Z4  Das Becken ruckt im Mittel höchstens 0,3 mm mehr als vorher und höchstens nicht mehr als 3 mm mehr.
+Z5  Eine Sohle kommt höchstens nicht mehr als 1 mm tiefer unter den Boden als vorher, im Mittel höchstens 0,2 mm.
+
+Schutz:
+S1  In allen Läufen der bekannten Gruppen von check202.sh ist die Figur mit dem eigenen Stand Bit für Bit wie vorher.
+S2  Die Beine der Figur der Bibliothek sind in allen bekannten Läufen, die c214 kennt, Bit für Bit die von c214.
+S3  Alle Treffer von check222.sh sind Bit für Bit wie vorher.
+Dazu bestehen alle Tests, und keine Prüfsumme ändert sich.
+
+Nicht Teil dieser Regel: wie oft der vordere Fuß hinten ist (behind). Die Figur geht jetzt beim Langsamerwerden länger
+im Gang, und da wechseln die Füße wie in jedem Gang; im Stand gehend ändert sich nichts (S1). Weiter offen: der Ruck im
+Aggro-Stand selbst, gehend im Mittel 33 mm gegen 20 in den anderen Ständen; Oberkörper und Arme beim Wechsel.
+
+Verfehlt der saubere Bau eine Bedingung auf den frischen Ständen, wird er nicht gebaut, außer der Nutzer entscheidet
+anders. Die Regel wird nachträglich nicht geändert.

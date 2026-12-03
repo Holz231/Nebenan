@@ -146,14 +146,14 @@ static b3Vec3 Flat( b3WorldTransform t )
 	return ( b3Vec3 ){ (float)t.p.x, (float)t.p.y, (float)t.p.z };
 }
 
+// CHANGE=speed:from:to, round 224, or a walk speed:angle:face:speed:from:to: from and up to those seconds after it
+// starts to walk it is steered at that speed
+static bool changes = false;
+static float changeSpeed = 0.0f, changeFrom = 1.0e9f, changeTo = 1.0e9f;
+
 static void Run( Scene* s, float speed, float angle, bool face, Track* track )
 {
-	// CHANGE=speed:from:to, round 224: from and up to those seconds after it starts to walk it is steered at that speed
-	float change = 0.0f, from = 1.0e9f, to = 1.0e9f;
-	if ( getenv( "CHANGE" ) != NULL )
-	{
-		sscanf( getenv( "CHANGE" ), "%f:%f:%f", &change, &from, &to );
-	}
+	float change = changeSpeed, from = changeFrom, to = changeTo;
 	float base = speed;
 	for ( int step = 0; step < STEPS; ++step )
 	{
@@ -291,7 +291,19 @@ int main( int argc, char** argv )
 		  angle = 0.0f;
 	int side = 0, face = 0;
 	sscanf( argv[1], "%f:%f:%f:%f:%f:%f:%f:%d", &back, &ahead, &wide, &out, &drop, &rootBack, &yaw, &side );
-	sscanf( argv[2], "%f:%f:%d", &speed, &angle, &face );
+	float walkChange[3];
+	if ( sscanf( argv[2], "%f:%f:%d:%f:%f:%f", &speed, &angle, &face, walkChange, walkChange + 1, walkChange + 2 ) == 6 )
+	{
+		changes = true;
+		changeSpeed = walkChange[0];
+		changeFrom = walkChange[1];
+		changeTo = walkChange[2];
+	}
+	else if ( getenv( "CHANGE" ) != NULL )
+	{
+		changes = true;
+		sscanf( getenv( "CHANGE" ), "%f:%f:%f", &changeSpeed, &changeFrom, &changeTo );
+	}
 	const float degrees = 0.01745329f;
 	float sign = side == 0 ? 1.0f : -1.0f;
 
@@ -480,11 +492,10 @@ int main( int argc, char** argv )
 	float shinJoltReference = fmaxf( Jolt( reference.knee[0], go, STEPS, at + 4 ), Jolt( reference.knee[1], go, STEPS, at + 5 ) );
 	// With CHANGE, in the second after each change of the speed: the hardest jolt of a shin and of the pelvis, of the
 	// figure and of the one of the library, and how far a sole gets below the ground
-	char shift[256] = "";
-	if ( getenv( "CHANGE" ) != NULL )
+	char shift[640] = "";
+	if ( changes )
 	{
-		float change = 0.0f, from = 0.0f, to = 0.0f;
-		sscanf( getenv( "CHANGE" ), "%f:%f:%f", &change, &from, &to );
+		float from = changeFrom, to = changeTo;
 		float most[5] = { 0.0f };
 		int when[2] = { go + (int)( from * HZ + 0.5f ), go + (int)( to * HZ + 0.5f ) };
 		for ( int w = 0; w < 2; ++w )
@@ -496,10 +507,33 @@ int main( int argc, char** argv )
 			most[3] = fmaxf( most[3], Jolt( reference.pelvis, a, b, &i ) );
 			most[4] = fmaxf( most[4], Under( &test, a + 1, b - 1, &i ) );
 		}
+		// Round 224b: each window apart, out of the stance and into it again, when in it a shin jolts hardest, and how hard
+		// a shin and the pelvis jolt walking steadily in the stance in the second before the first change
+		float window[2][4] = { { 0.0f } };
+		int hardest[2] = { 0, 0 };
+		for ( int w = 0; w < 2; ++w )
+		{
+			int a = when[w] - 1, b = when[w] + HZ + 1, i = 0, j = 0;
+			float left = Jolt( test.knee[0], a, b, &i ), right = Jolt( test.knee[1], a, b, &j );
+			window[w][0] = fmaxf( left, right );
+			hardest[w] = ( left > right ? i : j ) - when[w];
+			window[w][1] = fmaxf( Jolt( reference.knee[0], a, b, &i ), Jolt( reference.knee[1], a, b, &i ) );
+			window[w][2] = Jolt( test.pelvis, a, b, &i );
+			window[w][3] = Under( &test, a + 1, b - 1, &i );
+		}
+		int steadyFrom = when[0] - HZ > go + HZ / 2 ? when[0] - HZ : go + HZ / 2, k = 0;
+		float steadyShin =
+			fmaxf( Jolt( test.knee[0], steadyFrom, when[0] + 1, &k ), Jolt( test.knee[1], steadyFrom, when[0] + 1, &k ) );
+		float steadyPelvis = Jolt( test.pelvis, steadyFrom, when[0] + 1, &k );
 		snprintf( shift, sizeof( shift ),
 				  ", \"shiftShin\": %.1f, \"shiftShinRef\": %.1f, \"shiftPelvis\": %.1f, \"shiftPelvisRef\": %.1f, "
-				  "\"shiftUnder\": %.1f",
-				  1000.0f * most[0], 1000.0f * most[1], 1000.0f * most[2], 1000.0f * most[3], 1000.0f * most[4] );
+				  "\"shiftUnder\": %.1f, \"outShin\": %.1f, \"outShinRef\": %.1f, \"outPelvis\": %.1f, \"outUnder\": %.1f, "
+				  "\"outAt\": %.2f, \"inShin\": %.1f, \"inShinRef\": %.1f, \"inPelvis\": %.1f, \"inUnder\": %.1f, "
+				  "\"inAt\": %.2f, \"steadyShin\": %.1f, \"steadyPelvis\": %.1f",
+				  1000.0f * most[0], 1000.0f * most[1], 1000.0f * most[2], 1000.0f * most[3], 1000.0f * most[4],
+				  1000.0f * window[0][0], 1000.0f * window[0][1], 1000.0f * window[0][2], 1000.0f * window[0][3],
+				  (float)hardest[0] / HZ, 1000.0f * window[1][0], 1000.0f * window[1][1], 1000.0f * window[1][2],
+				  1000.0f * window[1][3], (float)hardest[1] / HZ, 1000.0f * steadyShin, 1000.0f * steadyPelvis );
 	}
 	printf(
 		"{\"name\": \"%s\", \"stance\": \"%s\", \"walk\": \"%s\", \"knee\": %.2f, \"startDip\": %.1f, \"walkDip\": %.1f, "
