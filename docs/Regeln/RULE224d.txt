@@ -1,0 +1,73 @@
+Regel für Runde 224d, vor jedem Lauf mit den frischen Gruppen festgeschrieben. Gemessen wird gegen active-ragdoll-223
+(Stand c223), die Figur der Bibliothek auch gegen active-ragdoll-214 (Stand c214).
+
+Worum es geht. Der Prototyp von Regel 224c (docs/Regeln/RULE224c.txt) hat auf deren frischen Gruppen zwei Bedingungen
+knapp verfehlt, der Bau unterblieb: Z8 in fresh224cs, eine Sohle in 2 der 144 Läufe 6,7 mm unter dem Boden, vorher
+höchstens 2,2, 1 mm mehr war erlaubt; Z6 in fresh224cx, 8 der 48 Läufe rucken zurück im Stand mehr als 5 mm mehr als
+vorher, 7 waren erlaubt. Alles andere hielt mit Abstand. Der Nutzer hat „weiter suchen“ gewählt und „mit Aufwand:
+maximal lösen“ verlangt.
+
+Was weiter gesucht wurde, auf den Gruppen phase224 und den frischen Gruppen von 224b und 224c, jetzt bekannt, zusammen
+1728 Läufe:
+1. Die Sohle von Z8: Gleich nach dem Wechsel in den Stand hebt ein Fuß ab, der vom Bremsen noch schnell über die Zehen
+   rollt; im Stand hebt er nur 0,4-mal so hoch, und die Zehenkante geht 7 mm unter den Boden. Mit der Höhe des Gangs
+   gleich nach dem Wechsel, über 0,5 s auf die des Stands (NB_X_LIFTIN): die Sohle höchstens 2,6 statt 6,7 mm tief,
+   aber zurück im Stand rucken in 8 der 18 Gruppen mehr als 15 % der Läufe mehr als 5 mm mehr, bis 25,7 %. Der Fuß
+   dreht auch nach dem Wechsel in den Stand langsam ein und aus (NB_X_TURNWINDOW ohne NB_X_TURNLEAVE): unverändert.
+2. Die Läufe von Z6: Die Figur bremst aus dem Rennen jetzt im Gang, bis sie so langsam ist wie im Stand, und ruckt dabei
+   wie die Figur der Bibliothek beim selben Bremsen (31 bis 40 mm gegen 23 bis 36). Vorher wechselte sie bei voller
+   Geschwindigkeit in den Stand; das war in manchen Läufen weicher, in anderen bis 139 mm. In den Stand schon unter
+   1,5 und 1,9 m/s statt unter 1,1 (NB_X_ACTUAL=0.4f und 0.8f): zurück im Stand gehend kaum besser als vorher, in 2
+   und in 6 der 18 Gruppen nicht 1 mm weniger.
+3. Über alle 1728 Läufe: zurück im Stand eine Sohle in 3 statt 97 Läufen tiefer als 5 mm, in keinem statt 63 tiefer als
+   8; beim Verlassen in 24 statt 29 tiefer als 5 mm. Ein Schienbein ruckt zurück im Stand in 7 statt 120 Läufen über
+   50 mm, beim Verlassen in 179 statt 222. Je 576 Läufe werden zurück im Stand 4- bis 6-mal so viele Läufe mehr als 5 mm
+   weicher wie härter, beim Verlassen 7- bis 12-mal. Zurück im Stand liegt die Figur rennend im Mittel 1,1 mm unter
+   bis 3,4 mm über der Figur der Bibliothek im selben Lauf, vorher 1,9 bis 12,1 mm darüber.
+Die Verfehlungen von 224b und 224c hängen alle an einem einzelnen Lauf oder an wenigen Läufen einer Gruppe von 48 oder
+144: ein Höchstwert, der in einer Gruppe vorher zufällig niedrig lag, 8 statt 7 Läufe. Regel 224d prüft deshalb die
+Ränder über alle frischen Läufe zusammen, die Mittel weiter je Gruppe.
+
+Der Prototyp ist der von Regel 224b und 224c (docs/Regeln/trial224d.patch, derselbe Patch mit dem Schalter
+NB_X_LIFTIN dazu; NB_X_OWNONLY, NB_X_ACTUAL=0.0f, NB_X_TURNMODEIN, NB_X_TURNSWING=0.5f, NB_X_TURNFINAL,
+NB_X_LEAVE=0.5f, NB_X_TURNWINDOW, NB_X_TURNLEAVE). Auf den 1728 bekannten Läufen halten alle Ziele unten, je Satz
+von 576 Läufen. Die 1328 Läufe der bekannten Gruppen von check202.sh, die 1047, die c214 kennt, die 384 Treffer von
+check222.sh und die Tests: wie in Regel 224b.
+
+Frisch: die Gruppen fresh224d, fresh224dr und fresh224dx (der Aggro-Stand) und fresh224ds, fresh224drs und
+fresh224dxs (drei erzeugte Stände mit 38 bis 45 cm Versatz, 33 bis 58 Grad nach außen) von check202.sh. Je zwei Wege
+nach vorn, seitwärts und rückwärts im Stand mit Geschwindigkeiten, die noch nie gelaufen sind (0,6825 bis 0,9365 m/s:
+-10, 45, -95, 110, -150 und 175 Grad), der Wechsel zu acht Zeitpunkten von 1,02 bis 1,72 s, zurück nach 1,27 s, hinaus
+mit 1,6185, 3,0735 und 4,6865 m/s, alle noch nie gelaufen; 576 Läufe. Ausgewertet mit tools/measure/eval224d.py, der
+Schutz auf allen bekannten Gruppen von check202.sh und check222.sh.
+
+Ziel, in der Sekunde zurück im Stand und in der Sekunde nach dem Verlassen:
+Z1  Zurück im Stand ruckt ein Schienbein je frischer Gruppe im Mittel mindestens 1,0 mm weniger als vorher, im 90.
+    Perzentil nicht mehr.
+Z2  Über alle frischen Läufe rucken zurück im Stand höchstens halb so viele Läufe wie vorher über 50 mm.
+Z3  Beim Verlassen nach vorn, weniger als 60 Grad von vorn, ruckt ein Schienbein über alle frischen Läufe im Mittel
+    mindestens 2,0 mm weniger als vorher, je Gruppe höchstens 1,0 mm mehr.
+Z4  Beim Verlassen seitwärts und rückwärts je Gruppe im Mittel höchstens 1,5 mm mehr, im 90. Perzentil höchstens 3,0 mm
+    mehr.
+Z5  Über alle frischen Läufe rucken beim Verlassen nicht mehr Läufe als vorher über 50 mm.
+Z6  Über alle frischen Läufe rucken mindestens dreimal so viele Läufe mehr als 5 mm weniger als vorher wie mehr als 5 mm
+    mehr, zurück im Stand und beim Verlassen.
+Z7  Das Becken ruckt je Gruppe im Mittel höchstens 0,3 mm mehr als vorher, über alle Läufe höchstens nicht mehr als
+    3 mm mehr.
+Z8  Eine Sohle kommt je Gruppe im Mittel höchstens 0,2 mm tiefer unter den Boden als vorher, und über alle frischen
+    Läufe in nicht mehr Läufen als vorher mehr als 5 mm darunter.
+
+Schutz:
+S1  In allen Läufen der bekannten Gruppen von check202.sh ist die Figur mit dem eigenen Stand Bit für Bit wie vorher.
+S2  Die Beine der Figur der Bibliothek sind in allen bekannten Läufen, die c214 kennt, Bit für Bit die von c214.
+S3  Alle Treffer von check222.sh sind Bit für Bit wie vorher.
+Dazu bestehen alle Tests, und keine Prüfsumme ändert sich.
+
+Nicht Teil dieser Regel und weiter offen: das Verlassen des Stands seitwärts und rückwärts. Seitwärts stehen die Beine
+im Stand geradeaus und drehen beim Loslaufen bis 90 Grad; so lange halten sie die Figur zurück (mit 3,3 m/s gesteuert
+0,7 m/s nach 0,33 s), und der erste Schritt des anderen Fußes greift dann 1,6 m weit. Das ist eine Frage der Bauart
+des Gehens im Stand und gehört auf eine eigene Runde. Ebenso wie oft der vordere Fuß hinten ist, siehe Regel 224b, der
+Ruck im Aggro-Stand selbst, Oberkörper und Arme beim Wechsel.
+
+Verfehlt der saubere Bau eine Bedingung auf den frischen Ständen, wird er nicht gebaut, außer der Nutzer entscheidet
+anders. Die Regel wird nachträglich nicht geändert.
