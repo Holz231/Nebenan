@@ -1,0 +1,109 @@
+Regel für Runde 226, vor jedem Lauf mit den frischen Gruppen festgeschrieben. Gemessen wird gegen active-ragdoll-225
+(Stand c225b, gebaut aus 3ac692c), die Figur der Bibliothek auch gegen active-ragdoll-214 (Stand c214).
+
+Worum es geht. Verlässt eine Figur mit eigenem Stand das Gehen darin und rennt seitwärts oder rückwärts los, ruckt ein
+Schienbein mehr als bei der Figur der Bibliothek auf demselben Weg: aus den verdrehten Ständen auf den Gruppen der
+Entwicklung im Mittel 36,77 statt 29,57 mm, über 50 mm in 122 von 1344 Läufen. Der Nutzer hat als Runde 226 die Schwünge
+gewählt, deren Ziel beim Loslaufen spät springt, während die Beine drehen.
+
+Was die Verfolgung zeigt, Update für Update.
+1. Der späte Sprung des Ziels ist echt, aber selten. Im schlimmsten Lauf (Stand mit 76 Grad, rückwärts schräg mit 3,5
+   m/s) wird der schwingende Fuß in Update 96 selbst zum Fuß, der für die Beine hinaustritt (nbFigure::legLead), seine
+   geplante Drehung bis zur Landung springt von 0 auf 30,8 Grad, das Ziel um 25 cm, ein Schienbein ruckt 116,4 mm, die
+   Figur der Bibliothek 29,3. Darf die geplante Drehung nur so schnell wachsen, wie die Beine drehen, sind es 31,2 mm;
+   über alle Läufe von fresh225 und fresh225b ändert das seitwärts und rückwärts aber nur -0,2 und +0,1 mm, und es rührt
+   die Stände zum Schutz an.
+2. Die großen Rucke macht meist ein Fuß, den sein Stand verdreht und der zu lange steht. Im Aggro-Stand steht der
+   hintere Fuß 81 Grad nach außen, das Becken 35 Grad zu ihm gedreht, der Clip selbst also 44 Grad an der Grenze der
+   Hüfte, die das Bein 45 Grad nach außen dreht. Beim Loslaufen nach links dreht der Stand das Becken zurück und die
+   Beine drehen dorthin, wohin die Figur läuft: Als der Fuß abhebt, hat sich das Becken 58 Grad von ihm weggedreht, das
+   Bein ist 101 Grad verdreht, das Fußgelenk allein 65 Grad. Beim Abheben springt die Verdrehung zurück, das Knie in
+   einem Update 72 mm nach vorn, ein Schienbein ruckt 68,4 mm, die Figur der Bibliothek 23,8. In 43 von 512 Läufen von
+   fresh225 und fresh225b ist das Bein beim Abheben 90 Grad oder mehr verdreht: 43,3 statt 27,8 mm.
+3. Die Bibliothek hat dafür schon eine Regel: Ein stehender Fuß dreht mit dem Körper, sobald er mehr als NB_FOOT_TWIST,
+   35 Grad, gegen die Beine steht, damit die Hüfte sich nie weiter verdreht. Sie kennt aber nur die Richtung des Fußes
+   im Gang (nbFigure::footHeading), nicht die Drehung, die der Stand dazugibt, und nicht die Drehung des Beckens im
+   Stand.
+
+Varianten, auf den Gruppen der Entwicklung (phase224, fresh224b bis fresh224dxs und turn225 bis turn225x, 2880 Läufe)
+und auf den jetzt bekannten fresh225 bis fresh225bxs (1440 Läufe), rennend aus den verdrehten Ständen seitwärts und
+rückwärts:
+- Die geplante Drehung eines Schwungs ändert sich höchstens so schnell, wie die Beine drehen (NB_X_AHEADRATE): in allen
+  Schwüngen 36,77 zu 35,95 mm, aber auch die Figur der Bibliothek ändert sich, und ein Test schlägt fehl (34,7 zu 37,4
+  mm); nur in Schwüngen beim Verlassen 36,10 mm, frisch -0,2 und +0,1 mm.
+- Der stehende Fuß dreht in fester Zeit auf dem Ballen zum Gang (NB_X_PIVOT aus Runde 225): nach vorn 6 bis 9 mm mehr.
+  Verworfen.
+- Die Regel der Bibliothek zählt die Drehung des Stands mit und dreht die Richtung im Gang (NB_X_TWISTSTANCE): über 50
+  mm in 15 statt 26 Läufen von fresh225, aber der Schwung baut die Drehung des Stands trotzdem noch ab, der Fuß landet
+  doppelt gedreht, die Beine kreuzen, bis 106,9 statt 43,9 mm.
+- Der stehende Fuß gibt die Drehung seines Stands über nbFigure::footStance auf (NB_X_TWISTSHARE): der hintere Fuß des
+  Aggro-Stands steht 9 Grad auf der Kante, flach gedreht hebt er das Fußgelenk 3 cm, bis 99,3 mm.
+- Nur um die Senkrechte, auf der Mitte der Sohle (NB_X_TWISTYAW): das Fußgelenk wandert, das Bein verliert den Fuß
+  früher, beide Füße in der Luft, bis 84,3 statt 68,4 mm. Nicht in den letzten 0,1 s vor dem Abheben (NB_X_TWISTSOON),
+  höchstens 3 rad/s (NB_X_TWISTRATE) oder die Drehung im Schwung weiter (NB_X_TWISTCARRY): nicht besser.
+- Um das Fußgelenk (NB_X_TWISTANKLE), so dass das Bein den Fuß weiter erreicht: fresh225 37,77 zu 35,50, fresh225b 34,50
+  zu 33,05 mm, über 50 mm in 15 statt 26 und 14 statt 22 Läufen.
+- Nur Füße, die ihr Stand mehr als 45 Grad gegen den Gang dreht (NB_X_TWISTTURNED, wie in Runde 225): die 1008 Läufe aus
+  den Ständen unter 43 Grad Bit für Bit wie vorher; ohne das wurden dort frisch 8 Läufe mehr als 5 mm härter und 3
+  weicher.
+
+Der Prototyp (docs/Regeln/trial226.patch, die Schalter von Regel 225b und NB_X_TWISTYAW, NB_X_TWISTANKLE und
+NB_X_TWISTTURNED=0.9239f): Verlässt die Figur das Gehen im eigenen Stand, zählt ein stehender Fuß, den sein Stand mehr
+als 45 Grad gegen den Gang dreht, diese Drehung gegen das Becken mit, wie der Stand es gerade dreht. Würde die Hüfte ihn
+weiter verdrehen als NB_FOOT_TWIST oder als der Idle-Clip selbst, je nachdem, was mehr ist, gibt der Fuß so viel von der
+Drehung seines Stands auf, um die Senkrechte und um sein Fußgelenk, und behält, wie er sich neigt. Was er aufgegeben
+hat, bleibt, bis er landet.
+
+Entwicklung, ausgewertet wie unten (alle 105 Zeilen halten): aus den verdrehten Ständen rennend seitwärts und rückwärts
+35,90 statt 36,77 mm, im 90. Perzentil 49,3 statt 51,3; über 50 mm in 88 statt 122 von 1344 Läufen; 133 Läufe mehr als 5
+mm weicher, 67 härter; aus allen Ständen rennend nach vorn 31,44 statt 32,34 mm; das Becken höchstens 48,3 statt 59,0
+mm; so schnell wie gesteuert höchstens 0,134 s später. Auf fresh225 bis fresh225bxs (alle 55 Zeilen halten): seitwärts
+und rückwärts 34,27 statt 36,14 mm, im 90. Perzentil 46,1 statt 48,2; über 50 mm in 29 statt 48 von 768 Läufen; 78
+weicher, 26 härter; gehend hinaus 29,55 statt 30,73 mm. Die 1004 bekannten Läufe ohne Wechsel des Tempos, die 803 Läufe
+der Figur der Bibliothek, die c214 kennt, die 768 Treffer von check222.sh und alle 240 Tests wie vorher; zwei Tests
+messen weniger (rennend aus dem Stand mit 80 Grad 35,6 statt 38,4 mm).
+
+Frisch: die Gruppen fresh226, fresh226r und fresh226x (der Aggro-Stand) und fresh226s, fresh226rs und fresh226xs (drei
+erzeugte Stände mit 53, 66 und 78 Grad nach außen und einer mit 37 Grad zum Schutz) von check202.sh. Je zwei Wege nach
+vorn, seitwärts und rückwärts im Stand mit Geschwindigkeiten, die noch nie gelaufen sind (0,7015 bis 0,9085 m/s: 29,
+-43, 71, -99, 133 und -161 Grad), der Wechsel zu acht Zeitpunkten von 1,07 bis 1,77 s, zurück nach 1,31 s, hinaus mit
+1,6075 m/s (gehend), 3,3485 und 4,6355 m/s (rennend), alle noch nie gelaufen; 720 Läufe. Ausgewertet mit
+tools/measure/eval226.py, der Schutz auf den bekannten Gruppen ohne Wechsel des Tempos von check202.sh und auf
+check222.sh.
+
+Ziel, über alle frischen Läufe und je Gruppe, in der Sekunde nach dem Verlassen und zurück im Stand. Aus den verdrehten
+Ständen rennend:
+Z1  Seitwärts und rückwärts, 60 Grad oder mehr von vorn, ruckt ein Schienbein über alle Läufe im Mittel mindestens 0,75
+    mm und im 90. Perzentil mindestens 1,0 mm weniger als vorher, je Gruppe im Mittel höchstens 1,0 mm mehr.
+Z2  Beim Verlassen rucken höchstens 0,8-mal so viele Läufe wie vorher über 50 mm, und mindestens 1,5-mal so viele Läufe
+    mehr als 5 mm weniger als vorher wie mehr als 5 mm mehr.
+Aus allen Ständen rennend:
+Z3  Nach vorn, weniger als 60 Grad von vorn, über alle Läufe im Mittel höchstens 0,5 mm mehr, je Gruppe höchstens 2,0
+    mm.
+Z4  Zurück im Stand über alle Läufe im Mittel höchstens 0,5 mm mehr, je Gruppe höchstens 2,0 mm, und höchstens 4 Läufe
+    mehr über 50 mm.
+Z5  Das Becken ruckt über alle Läufe im Mittel höchstens 0,3 mm mehr, je Gruppe höchstens 1,0 mm, höchstens nicht mehr
+    als 3 mm mehr, und über 40 mm in nicht mehr Läufen als vorher.
+Z6  Eine Sohle kommt über alle Läufe im Mittel höchstens 0,1 mm tiefer unter den Boden, je Gruppe höchstens 0,4 mm, und
+    in höchstens 2 Läufen mehr mehr als 5 mm darunter.
+Z7  Aus den verdrehten Ständen geht die Figur in jedem Lauf höchstens 0,17 s später so schnell, wie sie gesteuert wird,
+    als vorher.
+Z8  Gehend aus dem Stand, langsamer als 3 m/s, ruckt ein Schienbein über alle Läufe im Mittel beim Verlassen und zurück
+    im Stand höchstens 0,5 mm mehr.
+
+Schutz:
+S1  In allen Läufen der bekannten Gruppen von check202.sh ohne Wechsel des Tempos ist die Figur mit dem eigenen Stand
+    Bit für Bit wie vorher.
+S2  Die Beine der Figur der Bibliothek sind in allen bekannten Läufen, die c214 kennt, Bit für Bit die von c214.
+S3  Alle Treffer von check222.sh sind Bit für Bit wie vorher.
+S4  Aus dem Stand mit 37 Grad ruckt kein frischer Lauf beim Verlassen mehr als 5 mm mehr als vorher.
+Dazu bestehen alle Tests, und keine Prüfsumme ändert sich.
+
+Nicht Teil dieser Regel und weiter offen: der späte Sprung des Schwungziels (1. oben), den die Begrenzung der geplanten
+Drehung nur in der Entwicklung behebt (dort höchstens 82,8 statt 112,0 mm, das Becken 32,1 statt 48,3); seitwärts im
+Aggro-Stand geht die Figur 0,30 statt 0,8 m/s; der Schritt des Stands, der beim Wechsel noch in der Luft ist; der Ruck
+im Aggro-Stand selbst, Oberkörper und Arme beim Wechsel; dieselbe Regel für Füße beim Drehen im Stand, außerhalb des
+Verlassens.
+
+Verfehlt der saubere Bau eine Bedingung auf den frischen Ständen, wird er nicht gebaut, außer der Nutzer entscheidet
+anders. Die Regel wird nachträglich nicht geändert.
