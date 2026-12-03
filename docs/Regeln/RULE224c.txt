@@ -1,0 +1,66 @@
+Regel für Runde 224c, vor jedem Lauf mit den frischen Gruppen festgeschrieben. Gemessen wird gegen active-ragdoll-223
+(Stand c223), die Figur der Bibliothek auch gegen active-ragdoll-214 (Stand c214).
+
+Worum es geht. Der Prototyp von Regel 224b (docs/Regeln/RULE224b.txt) hat auf deren frischen Gruppen drei Bedingungen
+verfehlt, der Bau unterblieb: Z2 in fresh224b, gehend aus dem Aggro-Stand im Mittel 34,36 statt 34,42 mm, verlangt
+war 1 mm weniger, im 90. Perzentil 47,1 statt 45,5; Z1 in fresh224bs, ein Lauf zurück im Stand höchstens 67,2 statt
+62,7 mm; Z2 in fresh224bx höchstens 86,5 statt 83,6 mm, 2 mm mehr waren erlaubt. Alles andere hielt, auch der Schutz.
+Der Nutzer hat „mit Aufwand: maximal lösen“ verlangt: weiter gesucht, mit neuer Regel und neuen frischen Gruppen.
+
+Was die Verfehlung zeigt (die Gruppen phase224 und die frischen Gruppen von 224b, jetzt bekannt, zusammen 1152 Läufe).
+1. Beim Verlassen des Stands wird es nur nach vorn weicher, weniger als 60 Grad von vorn: im Mittel 3,4 bis 9,8 mm
+   weniger in 10 der 12 Gruppen, gehend und schnell rennend aus dem Aggro-Stand nur 0,7 und 1,3 mm. Seitwärts und
+   rückwärts bleibt es, wie es war, je Gruppe zwischen 2,7 mm weniger und 0,8 mm mehr. Dort müssen die Beine, die im
+   Stand geradeaus stehen, beim Loslaufen bis 70 Grad auf den Weg drehen, und der erste Schwung ruckt beim Abheben; das
+   ändert der Prototyp nicht. Die Gruppen phase224 haben mehr Wege nach vorn als die frischen von 224b, daher sah die
+   Verbesserung dort allgemeiner aus.
+2. Ein einzelner Höchstwert je Gruppe hängt an einer Spitze in einem Lauf: Mit späterem Wechsel in den Stand dreht im
+   Lauf von Z1 das Standbein bei 0,6 statt 1,1 m/s mit dem Ausrichten der Beine, und das Schienbein ruckt in einem
+   Update 67 mm. Über alle 1152 Läufe ruckt ein Schienbein zurück im Stand in 5 statt 78 Läufen über 50 mm, in 2 statt
+   32 über 60 mm, in keinem statt 4 über 80 mm; beim Verlassen in 119 statt 154 über 50 mm, in 43 statt 67 über 60 mm.
+Varianten, auf den 1152 Läufen: das Ausrichten der Beine gleitet beim Wechsel in den Stand und aus ihm über 0,3 und
+0,5 s (NB_X_AIMRAMP): beim Verlassen deutlich schlechter, bis 147,9 mm, in bis 33 % der Läufe mehr als 5 mm mehr; nur
+beim Wechsel in den Stand (NB_X_AIMIN): zurück im Stand bis 78,9 mm und die Sohle bis 16,3 mm tief.
+
+Der Prototyp ist der von Regel 224b (docs/Regeln/trial224c.patch, derselbe Patch mit dem Schalter NB_X_AIMIN dazu;
+NB_X_OWNONLY, NB_X_ACTUAL=0.0f, NB_X_TURNMODEIN, NB_X_TURNSWING=0.5f, NB_X_TURNFINAL, NB_X_LEAVE=0.5f,
+NB_X_TURNWINDOW, NB_X_TURNLEAVE): Im Stand geht nur eine Figur mit eigenem Ruhe-Clip; sie geht erst im Stand, wenn sie
+auch so langsam geht; ein Schwung, der vor dem Wechsel in den Stand begann, dreht seinen Fuß nicht auf den Stand; ein
+Schwung in den 0,5 s nach dem Verlassen dreht ihn über seine erste Hälfte auf die Endlage des Gangs, langsam ein und
+aus. Auf den 1152 bekannten Läufen halten alle Ziele unten. Die 1328 Läufe der bekannten Gruppen von check202.sh, die
+1047, die c214 kennt, die 384 Treffer von check222.sh und die Tests: wie in Regel 224b.
+
+Frisch: die Gruppen fresh224c, fresh224cr und fresh224cx (der Aggro-Stand) und fresh224cs, fresh224crs und
+fresh224cxs (drei erzeugte Stände mit 40 bis 53 cm Versatz, 38 bis 52 Grad nach außen) von check202.sh. Je zwei Wege
+nach vorn, seitwärts und rückwärts im Stand mit Geschwindigkeiten, die noch nie gelaufen sind (0,6955 bis 0,9235 m/s:
+15, -40, 85, -115, 155 und -170 Grad), der Wechsel zu acht Zeitpunkten von 0,98 bis 1,68 s, zurück nach 1,3 s, hinaus
+mit 1,5585, 3,1885 und 4,5215 m/s, alle noch nie gelaufen; 576 Läufe. Ausgewertet mit tools/measure/eval224c.py, der
+Schutz auf allen bekannten Gruppen von check202.sh und check222.sh.
+
+Ziel, in der Sekunde zurück im Stand und in der Sekunde nach dem Verlassen:
+Z1  Zurück im Stand ruckt ein Schienbein je frischer Gruppe im Mittel mindestens 1,0 mm weniger als vorher, im 90.
+    Perzentil nicht mehr.
+Z2  Über alle frischen Läufe rucken zurück im Stand höchstens halb so viele Läufe wie vorher über 50 mm.
+Z3  Beim Verlassen nach vorn, weniger als 60 Grad von vorn, ruckt ein Schienbein über alle frischen Läufe im Mittel
+    mindestens 2,0 mm weniger als vorher, je Gruppe höchstens 1,0 mm mehr.
+Z4  Beim Verlassen seitwärts und rückwärts je Gruppe im Mittel höchstens 1,5 mm mehr, im 90. Perzentil höchstens 3,0 mm
+    mehr: Ein Mittel über 32 Läufe schwankt ohne jede Änderung um etwa 1 mm.
+Z5  Über alle frischen Läufe rucken beim Verlassen nicht mehr Läufe als vorher über 50 mm.
+Z6  Höchstens 15 % der Läufe einer Gruppe rucken in einer der beiden Sekunden mehr als 5 mm mehr als vorher.
+Z7  Das Becken ruckt je Gruppe im Mittel höchstens 0,3 mm mehr als vorher, über alle Läufe höchstens nicht mehr als
+    3 mm mehr.
+Z8  Eine Sohle kommt je Gruppe höchstens nicht mehr als 1 mm tiefer unter den Boden als vorher, im Mittel höchstens
+    0,2 mm.
+
+Schutz:
+S1  In allen Läufen der bekannten Gruppen von check202.sh ist die Figur mit dem eigenen Stand Bit für Bit wie vorher.
+S2  Die Beine der Figur der Bibliothek sind in allen bekannten Läufen, die c214 kennt, Bit für Bit die von c214.
+S3  Alle Treffer von check222.sh sind Bit für Bit wie vorher.
+Dazu bestehen alle Tests, und keine Prüfsumme ändert sich.
+
+Nicht Teil dieser Regel und weiter offen: das Verlassen des Stands seitwärts und rückwärts, wo die Beine beim Loslaufen
+auf den Weg drehen; wie oft der vordere Fuß hinten ist, siehe Regel 224b; der Ruck im Aggro-Stand selbst; Oberkörper
+und Arme beim Wechsel.
+
+Verfehlt der saubere Bau eine Bedingung auf den frischen Ständen, wird er nicht gebaut, außer der Nutzer entscheidet
+anders. Die Regel wird nachträglich nicht geändert.
