@@ -4914,6 +4914,23 @@ static float nbCadenceModel( float u, float wants )
 #define NB_STANCE_LEAVE_TIME 0.5f
 #define NB_STANCE_TURN_DONE 0.5f
 
+// Leaving that walk at a run, faster than people change from walking to running, see NB_GAIT_RUN_TO, a figure gets
+// faster no quicker than NB_STANCE_HOLD_RATE in meters per second squared for NB_STANCE_HOLD_TIME seconds while a foot
+// stands that its stance turns from how the gait has it by more than the angle whose half has the cosine
+// NB_STANCE_HOLD_TURN, see nbStanceRate. Turned so, the foot cannot roll over its toes as the hip goes past it ahead,
+// see nbLowerSteered: the foot behind of the aggressive stance of the demo, 81 degrees out, stood while the figure sped
+// up at 10 m/s2, its leg twisted it to 110 degrees out, and it lifted with a jolt; lifted within five updates of the
+// change a shin jolted 22 to 26 mm, lifted 8 to 15 updates later 42 to 53 mm. Over 480 runs at speeds that had not run,
+// out of the stance of the demo and stances turned 52 to 74 degrees, a shin now jolts 29.8 instead of 32.5 mm in the
+// mean leaving to run ahead and 34.6 instead of 36.2 sideways and backward, over 50 mm in 30 instead of 38 runs, and
+// the figure goes as fast as it is steered 0.13 s later at most, see docs/Regeln/RULE225b.txt; the rule asked for 3.0
+// mm less ahead. Held back for longer it jolts less, up to 17 mm in stances turned 64 to 82 degrees, but gets to its
+// speed up to 0.25 s later. Swinging the foot behind first helped only the stance of the demo, and lifting it at once,
+// without its push, or turning it on its ball on the ground made it harder.
+#define NB_STANCE_HOLD_RATE 2.0f
+#define NB_STANCE_HOLD_TIME 0.15f
+#define NB_STANCE_HOLD_TURN 0.9239f
+
 // Whether a steered humanoid is steered backward, against where it faces
 static bool nbSteeredBack( const nbFigure* f )
 {
@@ -4965,6 +4982,16 @@ static bool nbWalksInStance( const nbFigure* f )
 		return true;
 	}
 	return nbStanceWalkWanted( f );
+}
+
+// How fast a steered humanoid that leaves walking in its own stance may get faster, asked to go at asked, see
+// NB_STANCE_HOLD_RATE, and FLT_MAX where nothing holds it back
+float nbStanceRate( const nbFigure* f, b3Vec3 asked )
+{
+	float run = NB_GAIT_RUN_TO * f->gaitUnit;
+	bool holds = f->stanceTurnedStands && f->onGround && f->stanceLeft > NB_STANCE_LEAVE_TIME - NB_STANCE_HOLD_TIME &&
+				 b3LengthSquared( asked ) >= run * run;
+	return holds ? NB_STANCE_HOLD_RATE : FLT_MAX;
 }
 
 static float nbGaitCadence( const nbFigure* f, float omega, float u, float run )
@@ -6876,6 +6903,15 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
 			f->footWaited[k] = true;
 		}
 	}
+	// Leaving the walk in its own stance, whether a foot stands that the stance turns from how the gait has it, see
+	// NB_STANCE_HOLD_RATE
+	f->stanceTurnedStands = false;
+	for ( int k = 0; k < 2 && f->stanceLeft > 0.0f && f->stanceOn; ++k )
+	{
+		b3Quat now = b3NLerp( f->stanceFeet[k][0], f->stanceFeet[k][1], f->footStance[k] );
+		bool turned = fabsf( b3DotQuat( now, f->stanceFeet[k][1] ) ) < NB_STANCE_HOLD_TURN;
+		f->stanceTurnedStands = f->stanceTurnedStands || ( f->footSwings[k] == false && turned );
+	}
 	bool settled = f->legTurn == 0.0f;
 	bool standsOff = false;
 	bool standsFlat = true;
@@ -7051,9 +7087,15 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
 			// the figure wants to run and the leg no longer reaches it behind the hip even rolled over its toes, it lifts, and
 			// for a moment both feet are off the ground, as where a walker breaks into a run: it pulled the root down after it,
 			// without the root coming down more softly, see nbLowerSteered, 12 cm in two updates running round about.
-			bool hold =
-				f->footSwings[1 - k] && stance >= 0.5f && ( wantsRun == false || trails[k] == false || f->footOut[k] > 0.0f );
-			bool early = ( f->canLift[k] || f->footOut[k] <= 0.0f ) && trails[k] && f->footOut[k] <= timeStep;
+			// Going backward, a foot that stays on its toes while the hip leaves it does not trail, see NB_GAIT_FLOAT, but
+			// once its leg has lost it, where the figure wants to run, it lifts as a trailing one does. Held while the other
+			// swung, running backward out of a stance of its own a foot stood 17 updates up to 1.1 m from the body, and the
+			// pelvis jolted up to 101.2 mm; over 480 runs at speeds that had not run the pelvis now jolts 27.5 instead of
+			// 69.5 mm at most, see docs/Regeln/RULE225b.txt and SteerStanceBackSprintTest.
+			bool floatsLost = f->legBack && f->outToes[k] && f->footOut[k] <= 0.0f && wantsRun && f->canLift[k];
+			bool hold = f->footSwings[1 - k] && stance >= 0.5f &&
+						( wantsRun == false || ( trails[k] == false && floatsLost == false ) || f->footOut[k] > 0.0f );
+			bool early = ( ( f->canLift[k] || f->footOut[k] <= 0.0f ) && trails[k] && f->footOut[k] <= timeStep ) || floatsLost;
 			// Steered against the way it moves, with its legs going backward, a trailing foot lifts as soon as its hip goes away
 			// from it faster than its leg can brake before its reach, where NB_SWING_PULL would start to pull it along. Turning
 			// from running backward at 4.44 m/s to running forward, a foot ahead of the hip stood until its leg no longer

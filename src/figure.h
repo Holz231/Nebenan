@@ -731,6 +731,9 @@ typedef struct nbFigure
 	float stanceGoal;
 	float stanceLeft;
 	bool stanceWalked;
+	// Whether a foot stands that its stance turns from how the gait has it, as the figure leaves walking in its own
+	// stance, see NB_STANCE_HOLD_RATE in figure.c
+	bool stanceTurnedStands;
 	// For each swing whether it began while the figure walked in its own stance, whether it began within
 	// NB_STANCE_LEAVE_TIME of the figure leaving that walk, and how far its foot was turned as the stance has it as it
 	// lifted, see footStance
@@ -886,6 +889,9 @@ float nbLegTurnFor( const nbFigure* f, b3Vec3 local, bool* back, float* across )
 // The same for a velocity at an angle from its heading and with a speed, its legs walking backward before or not.
 // across may be NULL.
 float nbLegTurnAt( const nbFigure* f, float theta, float speed, bool wasBack, bool* back, float* across );
+
+// How fast a steered humanoid that leaves walking in its own stance may get faster, see NB_STANCE_HOLD_RATE in figure.c
+float nbStanceRate( const nbFigure* f, b3Vec3 asked );
 
 // How fast the legs of a steered humanoid that does not face where it moves let it go at an angle from its heading, of
 // the speed it wants there, turned by legTurn from its heading and walking backward or not, see nbMoveSteered in

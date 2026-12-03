@@ -6879,10 +6879,10 @@ static int SteerCircleLegsTest( void )
 	return 0;
 }
 
-// The idle pose of the library moved into the stance of a fighter: the right foot 30 cm back and turned out 45 degrees,
-// the left one 10 cm ahead, both 7 cm wider, the pelvis 4 cm lower, 9 cm back and turned 13 degrees, the knees toward
-// where the feet point
-static void MakeStancePose( const FigureScene* scene, b3Quat* rotations, b3Transform* root )
+// The idle pose of the library moved into the stance of a fighter: the right foot back by back meters and turned out by
+// out degrees, the left one 10 cm ahead, both 7 cm wider, the pelvis 4 cm lower, 9 cm back and turned 13 degrees, the
+// knees toward where the feet point
+static void MakeTurnedStancePose( const FigureScene* scene, b3Quat* rotations, b3Transform* root, float out, float back )
 {
 	static nbKeyframe keys[NB_HUMANOID_CLIP_KEYFRAMES];
 	static b3Quat poses[NB_HUMANOID_CLIP_KEYFRAMES * nb_humanoidBoneCount];
@@ -6903,10 +6903,10 @@ static void MakeStancePose( const FigureScene* scene, b3Quat* rotations, b3Trans
 	for ( int k = 0; k < 2; ++k )
 	{
 		int thigh = k == 0 ? nb_humanoidThighLeft : nb_humanoidThighRight;
-		float yaw = k == 0 ? 0.0f : -45.0f * B3_PI / 180.0f;
+		float yaw = k == 0 ? 0.0f : -out * B3_PI / 180.0f;
 		b3Vec3 ankle = pose[thigh + 2].p;
 		ankle.x += k == 0 ? 0.07f : -0.07f;
-		ankle.z += k == 0 ? 0.1f : -0.3f;
+		ankle.z += k == 0 ? 0.1f : -back;
 		b3Quat foot = b3MulQuat( b3MakeQuatFromAxisAngle( b3Vec3_axisY, yaw ), pose[thigh + 2].q );
 		float upper = b3Length( bones[thigh + 1].restTransform.p ), lower = b3Length( bones[thigh + 2].restTransform.p );
 		b3Vec3 hip = b3TransformPoint( *root, bones[thigh].restTransform.p );
@@ -6929,6 +6929,12 @@ static void MakeStancePose( const FigureScene* scene, b3Quat* rotations, b3Trans
 		rotations[thigh + 1] = b3NormalizeQuat( b3InvMulQuat( b3MulQuat( thighQ, bones[thigh + 1].restTransform.q ), shinQ ) );
 		rotations[thigh + 2] = b3NormalizeQuat( b3InvMulQuat( b3MulQuat( shinQ, bones[thigh + 2].restTransform.q ), foot ) );
 	}
+}
+
+// The stance of a fighter of MakeTurnedStancePose with the right foot 30 cm back and turned out 45 degrees
+static void MakeStancePose( const FigureScene* scene, b3Quat* rotations, b3Transform* root )
+{
+	MakeTurnedStancePose( scene, rotations, root, 45.0f, 0.3f );
 }
 
 // A steered humanoid whose idle clip stands in the stance of a fighter, see MakeStancePose, beside one with the idle
@@ -7485,6 +7491,88 @@ static int SteerStanceLeaveTest( void )
 	}
 	printf( "  walking off out of the stance of a fighter, a shin jolts %.1f mm in the mean\n", 1000.0f * sum / 8.0f );
 	ENSURE( sum / 8.0f <= 0.025f );
+	return 0;
+}
+
+// Steered off out of a stance of its own, the hardest jolt of a shin, or of the pelvis, in the second after, at eight
+// times 0.1 s apart over a step: the right foot of MakeTurnedStancePose turned out by out degrees and back meters
+// back, walking in the stance at walk m/s at angle degrees from ahead toward its left, with a fixed heading
+static float LeaveTurnedStance( float out, float back, float walk, float angle, float to, int change, bool pelvis )
+{
+	FigureScene scene;
+	CreateFigureScene( &scene, 1 );
+	b3Quat rotations[nb_humanoidBoneCount];
+	b3Transform root;
+	MakeTurnedStancePose( &scene, rotations, &root, out, back );
+	nbKeyframe keys[2] = { { 0.0f, rotations, root }, { 2.0f, rotations, root } };
+	nbClipDef clip = { keys, 2, nb_humanoidBoneCount, true, true };
+	nbFigureDef def = nbDefaultFigureDef();
+	def.rig = &scene.rig;
+	def.standHeight = scene.standHeight;
+	def.steered = true;
+	def.steering.stanceWalkSpeed = 1.1f;
+	def.clips[nb_clipIdle] = &clip;
+	nbFigureId figure = nbCreateFigure( scene.world, &def );
+	StepFigures( &scene, 30 );
+	float a = angle * B3_PI / 180.0f;
+	float most = 0.0f;
+	b3Vec3 last[3][2];
+	for ( int step = 0; step < change + 62; ++step )
+	{
+		float speed = step >= change ? to : walk;
+		nbSteer steer = { { speed * sinf( a ), 0.0f, speed * cosf( a ) }, 0.0f, false };
+		nbFigure_Steer( figure, &steer );
+		StepFigures( &scene, 1 );
+		for ( int k = 0; k < 3; ++k )
+		{
+			int bone = k == 0 ? nb_humanoidShinLeft : ( k == 1 ? nb_humanoidShinRight : nb_humanoidPelvis );
+			b3Vec3 at = BonePosition( figure, bone );
+			if ( step > change && step < change + 60 && ( k == 2 ) == pelvis )
+			{
+				most = b3MaxFloat( most, b3Length( b3Add( b3Sub( at, last[k][1] ), b3Sub( last[k][0], last[k][1] ) ) ) );
+			}
+			last[k][0] = last[k][1];
+			last[k][1] = at;
+		}
+	}
+	// A figure that fell is no answer: it fails the test that asked
+	if ( nbFigure_GetState( figure ) != nb_figureAnimated )
+	{
+		most = FLT_MAX;
+	}
+	DestroyFigureScene( &scene );
+	return most;
+}
+
+// A figure whose foot behind stands 35 cm back and turned out 80 degrees runs off ahead out of its stance at 4.8 m/s:
+// in the second after, a shin jolts 38.4 mm in the mean of eight times at most, see NB_STANCE_HOLD_RATE. Before round
+// 225 it sped up at once while that foot stood, which cannot roll over its toes going ahead: 45.4 mm.
+static int SteerStanceTurnedRunTest( void )
+{
+	float sum = 0.0f;
+	for ( int t = 0; t < 8; ++t )
+	{
+		sum += LeaveTurnedStance( 80.0f, 0.35f, 0.9f, 0.0f, 4.8f, 60 + 6 * t, false );
+	}
+	printf( "  running off ahead out of a stance with the foot behind turned out 80 degrees, a shin jolts %.1f mm in the "
+			"mean\n",
+			1000.0f * sum / 8.0f );
+	ENSURE( sum / 8.0f <= 0.041f );
+	return 0;
+}
+
+// A figure in a stance whose foot behind turns out 40 degrees, too little to hold it back, runs off backward to its
+// right at 4.7 m/s: the pelvis jolts 26.3 mm at most over eight times. Before round 225 a foot its leg had lost, on its
+// toes going backward, stood until the other landed, and the pelvis jolted 93.7 mm, a shin 114.9 mm.
+static int SteerStanceBackSprintTest( void )
+{
+	float most = 0.0f;
+	for ( int t = 0; t < 8; ++t )
+	{
+		most = b3MaxFloat( most, LeaveTurnedStance( 40.0f, 0.35f, 0.75f, -125.0f, 4.7f, 60 + 6 * t, true ) );
+	}
+	printf( "  running off backward out of the stance of a fighter, the pelvis jolts %.1f mm at most\n", 1000.0f * most );
+	ENSURE( most <= 0.035f );
 	return 0;
 }
 
@@ -11116,6 +11204,8 @@ int FigureTest( void )
 	RUN_TEST( SteerStanceBackAgainTest );
 	RUN_TEST( SteerStanceLeaveTest );
 	RUN_TEST( SteerLibrarySlowAsideTest );
+	RUN_TEST( SteerStanceTurnedRunTest );
+	RUN_TEST( SteerStanceBackSprintTest );
 	RUN_TEST( SteerStanceUpperTest );
 	RUN_TEST( SteerStanceHaltTest );
 	RUN_TEST( SteerSoleGroundTest );

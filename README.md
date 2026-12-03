@@ -2262,7 +2262,11 @@ Stand gehen“ in [Optimierungen.md](docs/Optimierungen.md). Seit `active-ragdol
 Gehen im Stand und dem Gang: Sie geht erst im Stand, wenn sie auch so langsam geht, und ihre Füße drehen beim Wechsel
 ruhiger; zurück im Stand ruckt ein Schienbein in 1 statt 43 von 576 Läufen über 50 mm. Eine Figur mit dem Ruhe-Clip der
 Bibliothek geht nicht mehr im Stand, ein Fehler seit `active-ragdoll-217`. Siehe „Weicher Wechsel zwischen dem Gehen im
-Stand und dem Gang“ in [Optimierungen.md](docs/Optimierungen.md).
+Stand und dem Gang“ in [Optimierungen.md](docs/Optimierungen.md). Seit `active-ragdoll-225` läuft sie aus einem Stand,
+dessen Fuß weit nach außen gedreht ist, sanft los: 0,15 s lang höchstens mit 2 m/s², solange dieser Fuß steht; rennend
+nach vorn ruckt ein Schienbein frisch 29,8 statt 32,5 mm, und ein Fuß, den sie rückwärts rennend verloren hat, bleibt
+nicht mehr bis 1,1 m zurück. Siehe „Aus einem verdrehten Stand rennend loslaufen“ in
+[Optimierungen.md](docs/Optimierungen.md).
 
 **Gehen und Rennen nach Clips.** Seit `active-ragdoll-98` folgt eine gesteuerte Figur auf Wunsch den Clips des Spiels,
 nach 27.3 der Roadmap des Spiels: Im Gehen und Rennen bestimmen Animation und IK die Pose, bei einem Treffer übernimmt
@@ -3929,7 +3933,7 @@ lange die Threads im Löser rechnen und worauf sie sonst warten.
 ## Tests und Benchmark
 
 ```sh
-build/bin/nebenan_test            # 238 Tests: Geometrie, Voronoi, Hüllen, Öffnungen, Stöße, Stützgraph, Etagen, Lastprüfung, Mauern, Schutt, Ruhe, Durchschlagen, Threads, Knoten, große Blöcke, Gelenke in Paketen und Gebieten, Suchbaum, Kontaktlisten, Streaming, Stream, Laden im Hintergrund, Speichern und Zurückholen, gemeinsamer Thread-Pool, Ruhe-Prüfung auf den Workern, Schritt auf eigenem Thread, Schritte pro Bild, Takt der Physik, Wahl der Threads, Profil und Skalierung, Figuren, Ausgleichsschritt, Abfangen, rudernde Arme, Muskeln, Treffer entlang des Skeletts, Kegel je Richtung, Gelenke wie beim Menschen, Drehung um die Längsachse, Armature, ruhiger Kopf, Drücken, Füße auf dem Boden, Platz zum Aufstehen, Ragdoll durch die Wand, dünne Bretter, Determinismus …
+build/bin/nebenan_test            # 240 Tests: Geometrie, Voronoi, Hüllen, Öffnungen, Stöße, Stützgraph, Etagen, Lastprüfung, Mauern, Schutt, Ruhe, Durchschlagen, Threads, Knoten, große Blöcke, Gelenke in Paketen und Gebieten, Suchbaum, Kontaktlisten, Streaming, Stream, Laden im Hintergrund, Speichern und Zurückholen, gemeinsamer Thread-Pool, Ruhe-Prüfung auf den Workern, Schritt auf eigenem Thread, Schritte pro Bild, Takt der Physik, Wahl der Threads, Profil und Skalierung, Figuren, Ausgleichsschritt, Abfangen, rudernde Arme, Muskeln, Treffer entlang des Skeletts, Kegel je Richtung, Gelenke wie beim Menschen, Drehung um die Längsachse, Armature, ruhiger Kopf, Drücken, Füße auf dem Boden, Platz zum Aufstehen, Ragdoll durch die Wand, dünne Bretter, Determinismus …
 build/bin/nebenan_benchmark 4     # Zahl = Threads für Bruch und Physik, 0 = so viele, wie ein Spiel nähme
 build/bin/nebenan_benchmark scaling   # die Städte unter Beschuss mit 1, 2, 4 … Threads und die Tabelle der Skalierung
 build/bin/nebenan_benchmark rates     # die Städte unter Beschuss mit 30, 60 und 120 Hz, was eine simulierte Sekunde kostet

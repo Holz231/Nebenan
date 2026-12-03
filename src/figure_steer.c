@@ -817,6 +817,12 @@ bool nbMoveSteered( nbWorld* world, int index, nbFigure* f, float timeStep, b3Ve
 	{
 		rate = b3MinFloat( rate, def->startAcceleration );
 	}
+	// Leaving the walk in its own stance at a run, it gets faster slowly for a moment while a foot stands that the stance
+	// turns, see nbStanceRate
+	if ( b3LengthSquared( wish ) > b3LengthSquared( flat ) )
+	{
+		rate = b3MinFloat( rate, nbStanceRate( f, asked ) );
+	}
 	// A turn ends where the velocity it wants is no longer capped for its heading, see nbFigureSteering::walkBend
 	f->turnCapped = capped;
 	f->turnBends = f->turnBends && capped;
