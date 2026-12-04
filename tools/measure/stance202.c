@@ -401,6 +401,23 @@ int main( int argc, char** argv )
 	Scene b = MakeScene( stand, NULL );
 	Run( &a, speed, angle * degrees, face != 0, &test );
 	Run( &b, speed, angle * degrees, face != 0, &reference );
+	if ( getenv( "SPEED" ) != NULL )
+	{
+		// SPEED=1, round 229: how fast both go over the last two seconds of the walk, along and across the way they are
+		// steered, in meters per second, one line of JSON instead of the other measures
+		Track* tracks[2] = { &test, &reference };
+		float along[2], across[2];
+		for ( int t = 0; t < 2; ++t )
+		{
+			b3Vec3 d = b3Sub( tracks[t]->frame[STAND + WALK - 1], tracks[t]->frame[STAND + WALK - 121] );
+			along[t] = 0.5f * ( d.x * sinf( angle * degrees ) + d.z * cosf( angle * degrees ) );
+			across[t] = 0.5f * ( d.x * cosf( angle * degrees ) - d.z * sinf( angle * degrees ) );
+		}
+		printf( "{\"name\": \"%s\", \"stance\": \"%s\", \"walk\": \"%s\", \"along\": %.3f, \"across\": %.3f, "
+				"\"alongRef\": %.3f, \"acrossRef\": %.3f}\n",
+				argc > 3 ? argv[3] : "", argv[1], argv[2], along[0], across[0], along[1], across[1] );
+		return 0;
+	}
 	if ( upper )
 	{
 		Scene c = MakeScene( stand, &plainClip );

@@ -1,0 +1,155 @@
+Regel für Runde 229, vor jedem Lauf mit den frischen Gruppen festgeschrieben. Gemessen wird gegen active-ragdoll-228
+(Stand c228, gebaut aus 194a4da), die Figur der Bibliothek auch gegen active-ragdoll-214 (Stand c214).
+
+Worum es geht. Der Nutzer hat als Runde 229 den schnellen Seitschritt im Stand gewählt: Geht die Figur in einem eigenen
+Stand, etwa dem Aggro-Stand der Demo, hielt nbLegCapAcross sie quer zu den Beinen bei 0,3 m/s. Auf die Frage, wie weit,
+hat er entschieden: „Voll bauen, bis 1,1 m/s“, mit Beinen, die sich zur Seite drehen, und einem Verlassen des Stands,
+das aus dem schnellen Seitschritt nicht härter wird. Als sich zeigte, dass schnelle Seitwege aus dem Aggro-Stand viel
+härter rucken als die Figur der Bibliothek (auf den 27 Wegen mit mehr als 0,5 m/s quer, 9 davon aus dem Aggro-Stand, ein
+Schienbein dort 44,8 statt 30,3 mm), entschied er „Erst Aggro schnell verbessern“, danach, als zwei tiefe Einbrüche des
+Beckens blieben, „Erst das Absacken beheben“. Zuletzt zeigte sich, dass schnelle schräge Wege nach vorn aus dem
+Aggro-Stand härter beginnen. Er entschied, das als Preis in die Regel zu schreiben; der Anfang schneller Wege aus dem
+Aggro-Stand wird eine eigene Runde.
+
+Was die Verfolgung zeigt:
+- nbLegCapAcross (figure_steer.c) begrenzt das Tempo quer zu den Beinen auf NB_STEER_SIDE_SPEED, 0,3 m/s. Im Gehen im
+  eigenen Stand drehen sich die Beine nie, so bindet die Grenze in jedem Seitweg: Die Figur ging auf den bekannten
+  Seitwegen 0,690 des Tempos, mit dem sie gesteuert wurde, schräg nach vorn 0,63 bis 0,97.
+- Endet das Gehen im Stand, während die Figur weitergeht, springt die Hocke des Gangs (gaitCrouch) in einem Update von 0
+  auf 41 mm: Der Stick springt um weniger als 1 m/s, und NB_CROUCH_EASE greift erst darüber. Beim Anhalten aus einem
+  schnellen Weg im Stand ebenso (der Stick springt von 0,7 m/s auf 0): Das Becken ruckt 13 bis 20 mm.
+- Im schnellen Seitweg aus dem Aggro-Stand kreuzt der erste Schritt des vorderen Fußes zur Seite des hinteren, und der
+  Schlussschritt des Fußes, der auf dem Ballen steht, hebt sich 27 mm in einem Update.
+- Ein erzeugter Stand mit einem 60 Grad ausgedrehten Fuß, 0,9 m/s bei −100 Grad: Das Becken sinkt 212 mm unter das der
+  Figur der Bibliothek (walkDip). Ein weit gedrehter Fuß verliert sein Rollen über die Zehen, sobald die Hüfte quer über
+  seine Zehen geht, und nbLowerSteered senkt die Wurzel sofort; nur das Heben ist geglättet.
+- Läuft die Figur aus dem schnellen Seitschritt los, verliert sie den Fuß, der weit draußen steht, während der andere
+  landet, und die Wurzel sinkt 27 bis 29 cm.
+- Schräge Wege nach vorn mit mehr als 0,3 m/s quer gehen nun so schnell wie gesteuert, und ihr erster Schritt muss einen
+  schnelleren Körper einholen: In fresh228 bei 0,7465 m/s und −40 Grad zielt er 24 cm weiter zur Seite, ein Schienbein
+  ruckt 45,1 statt 27,7 mm. Ohne das höhere Seitentempo ist der Anfang wie vorher, ohne die Beindrehung 34,4 mm, der
+  kürzere Stand ändert nichts. Schnelle Wege geradeaus aus dem Aggro-Stand haben dieselbe Schwäche schon vorher: 30,3 mm
+  im Mittel der 31 bekannten Läufe über 0,6 m/s, die Bibliothek 19,6.
+
+Varianten, gemessen auf den Seitwegen der acht Gruppen shuffle221, shuffle221s, fresh221, fresh221s, fast223, fast223s,
+fresh223 und fresh223s (94 Läufe, „Seitwege“), auf den 27 schnellen Seitwegen (mehr als 0,5 m/s quer, w229/fastset.sh,
+„schnell“) und beim Verlassen des Stands aus Wegen mit mehr als 0,3 m/s quer (3424 Läufe aus 46 Gruppen, „Verlassen“).
+Vorher (c228) ruckt ein Schienbein auf den Seitwegen 22,36 mm bei 0,3 m/s (die Bibliothek 25,62 bei vollem Tempo),
+schnell aus dem Aggro-Stand 22,12 (30,28), beim Verlassen 32,34 mm, mehr als 50 mm in 170 Läufen:
+- s50, der Ansatz aus Runde 227 auf dem Stand von Runde 228 (NB_X_STANCESIDE 1,1 m/s; ab 0,3 m/s quer über 0,15 m/s
+  ansteigend der Stand bis 0,5 des Schritts, NB_X_SIDESTANCE, und die Beine bis 50 Grad, NB_X_SIDETURN): Seitwege 26,45
+  mm, das Becken 4,38 (höchstens 30,5); Verlassen 34,46 mm, über 50 mm in 213.
+- Die Hocke beim Verlassen 0,1 oder 0,2 s weich (e1, e3, NB_X_LEAVEEASE): Verlassen 34,13 und 34,06 mm, über 50 mm in
+  191 und 188. Mit dem Fuß am Boden, der eilt (e2, NB_X_HURRYSTANCE 1,5): 39,91 mm, 583. Die Beschleunigung nach einem
+  schnellen Seitschritt 0,3 oder 0,5 s halten (e4, e5, NB_X_SIDEHOLD): 33,69 und 34,61 mm, 206 und 211, so schnell wie
+  gesteuert erst nach 0,449 und 0,549 statt 0,331 s. Die Grenze nur 0,6 m/s (e6): 33,74 mm, 157, aber nicht so schnell,
+  wie der Nutzer will. Schneller schreiten (e7, NB_X_SIDERATE 2,0): Seitwege 27,25, Verlassen 34,13 mm.
+- p229 (s50 mit e3, alle Prüfungen): schnell aus dem Aggro-Stand 44,78 mm, aus erzeugten Ständen 29,92 (die Bibliothek
+  30,28 und 30,37), das Becken sinkt bis 245,1 mm. Die Beine bis 70 oder 90 Grad (t70, t90): 44,36, dort drehen sie sich
+  nicht weiter als 50 Grad. Weicher heben (v1, NB_X_SIDESOFT): 48,06. Langsamer schreiten (v3, NB_X_SIDERATE 1,5):
+  47,09.
+- Der Stand bis 0,4, 0,35 oder 0,3 des Schritts (v2, v4, v5): schnell aus dem Aggro-Stand 37,68, 34,71 und 32,38 mm, aus
+  erzeugten Ständen 23,62, 24,28 und 24,13; v5: Seitwege 23,37, Verlassen 33,12 mm, über 50 mm in 162. Der Stand nach
+  dem Tempo der Kapsel (v6, NB_X_SIDESTANCEV): 32,36, das Becken 7,85 statt 7,51 mm.
+- Die Hocke auch weich, wo der Stick im Gehen im Stand um mehr als 0,3 m/s springt (v7, NB_X_STANCEJUMP): das Becken
+  schnell 6,34 statt 7,51 mm, beim Anhalten 9 bis 10 statt 13 bis 20 mm.
+- Ein Fuß bleibt auf den Zehen, über den die Hüfte quer hinweggegangen ist (NB_X_SIDETIPS): nach dem gesteuerten Tempo
+  (v8) sinkt das Becken höchstens 101,3 statt 212,2 mm, aber es ruckt beim Anhalten 29 mm; nach dem Tempo der Kapsel
+  (v9) ruckt es höchstens 13,3 mm.
+- Die Beine nach dem Seitentempo der Kapsel drehen, nicht nach dem gewünschten (w10, NB_X_SIDETURNV): schräg bei −40
+  Grad 39,9 statt 45,1 mm, im Mittel der 249 bekannten schrägen Wege 28,89 statt 28,91. Die Grenze über die ersten 0,5
+  oder 1,0 s eines Wegs steigen lassen (w14, w15, NB_X_SIDESTART): nichts ändert sich, beim ersten Schritt bindet sie
+  schon nicht mehr. w11, w12 und w13 (ohne Beindrehung, ohne den kürzeren Stand, ohne die höhere Grenze) dienten der
+  Verfolgung oben.
+- Die Namen v1 bis v5 waren schon in einer früheren Runde vergeben. check202.sh und all225.sh überspringen vorhandene
+  Tabellen, so stammten 18 Tabellen des Verlassens von v2 und v5 zuerst von dort; sie wurden gelöscht und neu gelaufen.
+  v1, v3 und v4 liefen nur schnell, mit eigens gebautem stance202.
+
+Der Prototyp p229c (docs/Regeln/trial229.patch, die Schalter von Regel 228 und NB_X_STANCESIDE=1.1f,
+NB_X_SIDEFROM2=0.3f, NB_X_SIDERAMP2=0.15f, NB_X_SIDESTANCE=0.3f, NB_X_SIDETURN=50.0f, NB_X_LEAVEEASE=0.2f,
+NB_X_STANCEJUMP=0.3f, NB_X_SIDETIPS):
+- Geht die Figur in einem eigenen Stand, geht sie quer zu den Beinen bis 1,1 m/s statt 0,3 m/s.
+- Geht sie dabei schneller als 0,3 m/s zur Seite, über die nächsten 0,15 m/s ansteigend: Der Anteil des Stehens am
+  Schritt sinkt bis 0,3, und die Beine drehen sich bis 50 Grad dorthin, wohin sie geht.
+- Endet das Gehen im Stand, während sie weitergeht, steigt die Hocke des Gangs 0,2 s lang nur so schnell, wie
+  NB_CROUCH_EASE es erlaubt; ebenso, wo der Stick im Gehen im Stand um mehr als 0,3 m/s springt, etwa beim Anhalten.
+- Geht die Kapsel schneller als 0,3 m/s zur Seite, bleibt ein Fuß, der über die Zehen gerollt ist und über den die Hüfte
+  quer hinweggegangen ist, auf den Zehen, solange sein Bein es braucht, wie beim Rückwärtsgehen.
+
+Was nicht schneller als 0,3 m/s quer geht, bleibt Bit für Bit, wie es war, außer wo der Stick beim Anhalten um mehr als
+0,3 m/s springt.
+
+Entwicklung. Auf den Seitwegen ruckt ein Schienbein 23,20 mm (vorher 22,36 bei 0,3 m/s, die Bibliothek 25,62 bei vollem
+Tempo), das Becken 3,81 mm (höchstens 13,3; vorher 2,05, die Bibliothek 1,75), eine Sohle kommt 1,50 statt 2,34 mm unter
+den Boden, das Becken sinkt 39,1 statt 36,4 mm unter das der Bibliothek. Schnell aus dem Aggro-Stand 32,38 mm (die
+Bibliothek 30,28), aus erzeugten Ständen 24,05 (30,37), das Becken sinkt höchstens 101,3 mm. Zur Seite geht die Figur
+1,000 des gesteuerten Tempos, schräg nach vorn ebenso. Beim Verlassen 33,13 statt 32,34 mm, über 50 mm in 163 statt 170
+Läufen, zurück in den Stand 25,59 statt 26,36 mm, so schnell wie gesteuert nach 0,331 statt 0,448 s; aus langsameren
+Wegen (1664 Läufe) 33,81 statt 34,00 mm. Alle 244 Tests bestehen, alle 976 Treffer von check222.sh sind Bit für Bit wie
+vorher, die Beine der Figur der Bibliothek sind die von c214. Ausgewertet wie unten auf zwei bekannten Sätzen als
+frisch, A: fresh227, fresh228, fast223 und fast223s als frisch, phase224a bis fresh228l (25 Gruppen) als frische Gruppen
+des Verlassens, turn225 bis fresh226xs (21 Gruppen) als bekannte, dev222, dev222k und dev228k; B: shuffle221,
+shuffle221s, fresh221, fresh221s, fresh223 und fresh223s als frisch, die Gruppen des Verlassens getauscht, fresh222,
+fresh222k und fresh228k. Alle Zeilen halten: zur Seite 1,000 und 1,000 des Tempos, ein Schienbein 27,19 (die Bibliothek
+28,30) und 22,56 (25,05) mm, das Becken 4,91 und 3,39 mm (höchstens 13,3 und 10,1), schräg 28,38 statt 25,49 und 22,57
+statt 21,92 mm, beim Verlassen 33,69 statt 33,13 und 32,64 statt 31,66 mm.
+
+Preise, die diese Regel zulässt: Das Becken ruckt auf den Seitwegen mehr als vorher und als die Bibliothek (3,81 statt
+2,05 und 1,75 mm) und sinkt 2,7 mm tiefer; in allen 258 bekannten Seitwegen ruckt ein Schienbein in 13 statt 6 Läufen
+mehr als 37 mm. Schräge Wege nach vorn aus dem Aggro-Stand beginnen härter (in den fünf bekannten Läufen, die sich
+ändern, 20 bis 50 Grad, 39,18 statt 30,66 mm im Mittel, die Bibliothek 23,40). Aus erzeugten Ständen ruckt ein
+Schienbein beim Losrennen aus Wegen mit mehr als 0,3 m/s quer 1,34 mm mehr (1792 Läufe), aus dem Aggro-Stand 0,45 mm
+weniger (504 Läufe).
+
+Kosten des Prototyps: Gegen den Versuchsbaum ohne die neuen Schalter führt das Update der Figuren 0,11 bis 0,14 % mehr
+Befehle aus (cost110.c unter callgrind wie cost_count.sh, Modi 3, 2 und 4).
+
+Frisch: die Gruppen fresh229 (der Aggro-Stand, 30 Wege: 20 zur Seite mit 0,3815 bis 1,0285 m/s, sechs schräge, vier nach
+vorn mit weniger als 0,3 m/s quer), fresh229s (vier erzeugte Stände, die noch nie gelaufen sind, mit den ersten 12
+Seitwegen und den sechs schrägen Wegen von fresh229, 72 Läufe), fresh229l, fresh229lw und fresh229ls (aus sechs neuen
+Seitwegen mit 0,6655 bis 0,9195 m/s zu acht Zeiten losrennen mit 3,1185 m/s, losgehen mit 1,5965 m/s und, aus zwei der
+erzeugten Stände, losrennen mit 4,2265 m/s, und zurück, 192 Läufe) von check202.sh, die Tempi von fresh229 und fresh229s
+auch mit SPEED=1. Alle Geschwindigkeiten sind noch nie gelaufen (speeds.py). Ausgewertet mit tools/measure/eval229.py
+c228 c229 c214 fresh229 fresh229s -- die 35 bekannten Gruppen ohne Wechsel des Tempos -- fresh229l fresh229lw fresh229ls
+-- die 46 bekannten Gruppen des Verlassens -- dev222 dev222k fresh222 fresh222k dev228k fresh228k.
+
+Ziel. Ein Weg geht zur Seite, wo sein Winkel 60 bis 120 Grad ist und er mehr als 0,3 m/s quer geht; schräg, wo er mehr
+als 0,3 m/s quer geht und sein Winkel kleiner als 60 oder größer als 120 Grad ist. Über die Seitwege der frischen
+Gruppen:
+Z1  Die Figur geht im Mittel mindestens 0,98 des Tempos, mit dem sie gesteuert wird, in jedem Lauf mindestens 0,95.
+Z2  Ein Schienbein ruckt im Mittel höchstens 1,5 mm mehr als die Figur der Bibliothek auf denselben Wegen, das Becken im
+    Mittel höchstens 6,0 mm und in keinem Lauf mehr als 15 mm, und eine Sohle kommt im Mittel höchstens 0,2 mm tiefer
+    unter den Boden als vorher.
+Z3  Das Becken sinkt im Mittel höchstens 10 mm tiefer als vorher, in keinem Lauf mehr als 50 mm, gemessen als tiefste
+    Stelle jedes Wegs gegen die Figur der Bibliothek (walkDip).
+Z4  Auf den schrägen Wegen der frischen Gruppen ruckt ein Schienbein im Mittel höchstens 3,0 mm mehr als vorher, der
+    Preis, den der Nutzer angenommen hat, und mehr als 50 mm in höchstens 2 Läufen mehr; die schrägen Wege nach vorn
+    (unter 60 Grad) gehen im Mittel mindestens 0,98 des Tempos, mit dem sie gesteuert werden.
+P1  In den frischen Gruppen des Verlassens, wo der Weg vor dem Wechsel mehr als 0,3 m/s quer geht, ruckt ein Schienbein
+    beim Verlassen des Stands im Mittel höchstens 1,5 mm mehr als vorher, mehr als 50 mm in höchstens 1,1-mal so vielen
+    Läufen plus 2, zurück in den Stand im Mittel höchstens 0,2 mm mehr, und die Figur geht im Mittel nicht später so
+    schnell wie gesteuert.
+
+Schutz:
+S1  Die Beine der Figur der Bibliothek sind in allen Läufen, die c214 kennt, Bit für Bit die von c214.
+S2  Jeder Weg ohne Wechsel des Tempos, der nicht mehr als 0,3 m/s quer geht, frisch oder bekannt, ist Bit für Bit wie
+    vorher oder ruckt nicht mehr: ein Schienbein und das Becken höchstens 0,1 mm mehr, das Becken höchstens 1 mm tiefer,
+    eine Sohle höchstens 0,1 mm tiefer unter dem Boden.
+S3  In den Seitwegen jeder bekannten Gruppe ruckt ein Schienbein im Mittel nicht mehr als vorher oder nicht mehr als 3,0
+    mm mehr als die Figur der Bibliothek.
+S4  In den bekannten Gruppen des Verlassens ruckt ein Schienbein beim Verlassen aus Wegen, die nicht mehr als 0,3 m/s
+    quer gehen, im Mittel höchstens 0,2 mm mehr, mehr als 50 mm in höchstens 2 Läufen mehr.
+S5  Aus Wegen mit mehr als 0,3 m/s quer gilt in den bekannten Gruppen des Verlassens dasselbe wie in P1.
+S6  Alle Treffer von check222.sh enden wie vorher, und in keinem ruckt ein Schienbein, das Becken oder eine Hand mehr
+    als 1,0 mm mehr.
+
+Dazu bestehen alle Tests, und keine Prüfsumme ändert sich; ein neuer Test bewacht den schnellen Seitschritt und fällt
+auf dem Stand davor. Das Update der Figuren führt höchstens 0,5 % mehr Befehle aus, die Endzustände des Benchmarks
+bleiben gleich.
+
+Nicht Teil dieser Regel: der Anfang schneller Wege aus dem Aggro-Stand, geradeaus und schräg, als eigene Runde;
+rückwärts schneller als 0,3 m/s im Stand (NB_STEER_BACK_SPEED bleibt); der Fuß, der beim Losrennen aus dem schnellen
+Seitschritt weit draußen verloren geht.
+
+Verfehlt der saubere Bau eine Bedingung auf den frischen Gruppen, wird er nicht gebaut, außer der Nutzer entscheidet
+anders. Die Regel wird nachträglich nicht geändert.

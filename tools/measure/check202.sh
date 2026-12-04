@@ -317,6 +317,34 @@ case $G in
     export CLIP=1 STANCE=1.1
     STANCES="0:0:0:0:0:0:0:0"
     WALKS="0:0:0 0.6:0:0 0.3:90:0 0.5:180:0" ;;
+  fresh229)
+    # Round 229: walking in the aggressive stance with STANCE=1.1 at speeds that have not run, to the side faster than
+    # 0.3 m/s across, at slants ahead and back, and ahead slower than 0.3 m/s across, without a change of the speed
+    export CLIP=1 STANCE=1.1
+    STANCES="0:0:0:0:0:0:0:0"
+    WALKS="0.3815:65:0 0.4255:-72:0 0.4685:88:0 0.5135:-96:0 0.5545:104:0 0.5985:-112:0 0.6365:118:0 0.6835:-63:0"
+    WALKS="$WALKS 0.7275:79:0 0.7745:-84:0 0.8165:92:0 0.8565:-101:0 0.8995:109:0 0.9435:-116:0 0.9855:70:0 1.0285:-77:0"
+    WALKS="$WALKS 0.4475:-118:0 0.6185:95:0 0.7455:-92:0 0.9065:86:0"
+    WALKS="$WALKS 0.6925:42:0 0.7865:-38:0 0.8705:50:0 0.9615:-46:0 0.5765:132:0 0.6575:-142:0"
+    WALKS="$WALKS 0.7155:12:0 0.8385:-15:0 0.9965:0:0 0.6245:-24:0" ;;
+  fresh229s)
+    # Round 229: walking in four made stances that have not run, the first 12 side walks and the six slanted walks of
+    # fresh229
+    export STANCE=1.1
+    STANCES="0.35:0.09:0.06:55:0.04:0.07:18:0 0.29:0.12:0.05:71:0.03:0.08:14:1 0.40:0.08:0.07:44:0.05:0.06:21:1"
+    STANCES="$STANCES 0.24:0.10:0.04:63:0.02:0.06:12:0"
+    WALKS="0.3815:65:0 0.4255:-72:0 0.4685:88:0 0.5135:-96:0 0.5545:104:0 0.5985:-112:0 0.6365:118:0 0.6835:-63:0"
+    WALKS="$WALKS 0.7275:79:0 0.7745:-84:0 0.8165:92:0 0.8565:-101:0"
+    WALKS="$WALKS 0.6925:42:0 0.7865:-38:0 0.8705:50:0 0.9615:-46:0 0.5765:132:0 0.6575:-142:0" ;;
+  fresh229l | fresh229lw | fresh229ls)
+    # Round 229: out of a fast side step in the stance at eight times 0.1 s apart from 1.15 s, back 1.31 s later: the
+    # aggressive stance running off at 3.1185 m/s and walking off at 1.5965 m/s, two made stances running off at 4.2265
+    case $G in fresh229ls) export STANCE=1.1; STANCES="0.35:0.09:0.06:55:0.04:0.07:18:0 0.29:0.12:0.05:71:0.03:0.08:14:1" ;;
+      *) export CLIP=1 STANCE=1.1; STANCES="0:0:0:0:0:0:0:0" ;; esac
+    case $G in fresh229l) TO=3.1185 ;; fresh229lw) TO=1.5965 ;; *) TO=4.2265 ;; esac
+    BASE="0.7535:68:0 0.8285:-87:0 0.7665:97:0 0.8785:-104:0 0.6655:115:0 0.9195:-74:0"
+    WALKS=""; for w in $BASE; do for i in 0 1 2 3 4 5 6 7; do
+      WALKS="$WALKS $w:$TO:$(echo "1.15 + 0.1 * $i" | bc):$(echo "2.46 + 0.1 * $i" | bc)"; done; done ;;
   fresh228)
     # Round 228: walking in the aggressive stance with STANCE=1.1 at speeds and to sides that have not run, without a
     # change of the speed
@@ -570,6 +598,9 @@ B=$W/box3d; O=$W/vb/$V; R=$W/res/$V
 [ -f "$O/libnebenan.a" ] || { echo "no library of $V"; exit 1; }
 gcc -O2 -DNDEBUG -std=gnu17 -o "$R/stance202" "$M/stance202.c" -I"$T/include" -I"$T/demo" -isystem "$T/extern/box3d/include" \
   -isystem "$B/extern/box3d/src" "$O/libnebenan.a" "$B/extern/box3d/src/libbox3d.a" -lm -lpthread || exit 1
+# SPEED=1, round 229: the speeds of stance202.c instead of its measures, into speed202.<set>.jsonl
+OUT="$R/stance202.$G.jsonl"
+[ -n "$SPEED" ] && OUT="$R/speed202.$G.jsonl"
 for s in $STANCES; do for w in $WALKS; do echo "$s $w"; done; done |
-  xargs -P 4 -L 1 sh -c '"$0" "$1" "$2" '"$G" "$R/stance202" | sort > "$R/stance202.$G.jsonl"
-echo "$V $G: $(wc -l < "$R/stance202.$G.jsonl") runs"
+  xargs -P 4 -L 1 sh -c '"$0" "$1" "$2" '"$G" "$R/stance202" | sort > "$OUT"
+echo "$V $G: $(wc -l < "$OUT") runs"

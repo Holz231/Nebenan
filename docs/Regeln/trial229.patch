@@ -1,0 +1,1508 @@
+diff --git a/src/figure.c b/src/figure.c
+index 3f64a66..bbb60e6 100644
+--- a/src/figure.c
++++ b/src/figure.c
+@@ -1165,6 +1165,99 @@ static void nbFreeClip( nbClip* clip )
+ 	memset( clip, 0, sizeof( nbClip ) );
+ }
+ 
++#ifdef NB_X_LOOPCLOSE
++#ifndef NB_X_SEAMMOVE
++#define NB_X_SEAMMOVE 1.0e-5f
++#endif
++#ifndef NB_X_SEAMTURN
++#define NB_X_SEAMTURN 8.7e-5f
++#endif
++// The turn from the first keyframe of a loop to its last, the short way
++static b3Quat nbSeamTurn( b3Quat first, b3Quat last )
++{
++	b3Quat off = b3MulQuat( last, b3Conjugate( first ) );
++	return off.s < 0.0f ? b3NegateQuat( off ) : off;
++}
++
++static bool nbSeamOpen( b3Quat off )
++{
++	return b3Dot( off.v, off.v ) > NB_X_SEAMTURN * NB_X_SEAMTURN;
++}
++
++// How much of the seam a keyframe of a loop gives up at time: in proportion to its time, or with NB_X_SEAMWINDOW
++// only in that many seconds before the end, eased in and out
++static float nbSeamShare( float time, float first, float length )
++{
++#ifdef NB_X_SEAMWINDOW
++	float window = b3MinFloat( NB_X_SEAMWINDOW, length );
++	float x = b3ClampFloat( ( time - ( first + length - window ) ) / window, 0.0f, 1.0f );
++	return x * x * ( 3.0f - 2.0f * x );
++#else
++	return ( time - first ) / length;
++#endif
++}
++
++// A rotation of a loop at share of the way from its first keyframe to its last, given up that share of the seam
++static b3Quat nbSeamClose( b3Quat rotation, b3Quat off, float share )
++{
++	return b3NormalizeQuat( b3MulQuat( b3Conjugate( b3NLerp( b3Quat_identity, off, share ) ), rotation ) );
++}
++
++static void nbCloseLoop( nbClip* clip )
++{
++	int last = clip->keyframeCount - 1;
++	float length = last > 0 ? clip->times[last] - clip->times[0] : 0.0f;
++	if ( clip->loop == false || length <= 0.0f )
++	{
++		return;
++	}
++	int n = clip->boneCount;
++	b3Vec3 move = b3Sub( clip->roots[last].p, clip->roots[0].p );
++	bool moved = b3Dot( move, move ) > NB_X_SEAMMOVE * NB_X_SEAMMOVE;
++	b3Quat rootOff = nbSeamTurn( clip->roots[0].q, clip->roots[last].q );
++	bool turned = nbSeamOpen( rootOff );
++	for ( int k = 1; k < last; ++k )
++	{
++		float share = nbSeamShare( clip->times[k], clip->times[0], length );
++		if ( share <= 0.0f )
++		{
++			continue;
++		}
++		if ( moved )
++		{
++			clip->roots[k].p = b3MulSub( clip->roots[k].p, share, move );
++		}
++		if ( turned )
++		{
++			clip->roots[k].q = nbSeamClose( clip->roots[k].q, rootOff, share );
++		}
++		for ( int i = 0; i < n; ++i )
++		{
++			b3Quat off = nbSeamTurn( clip->rotations[i], clip->rotations[last * n + i] );
++			if ( nbSeamOpen( off ) )
++			{
++				clip->rotations[k * n + i] = nbSeamClose( clip->rotations[k * n + i], off, share );
++			}
++		}
++	}
++	if ( moved )
++	{
++		clip->roots[last].p = clip->roots[0].p;
++	}
++	if ( turned )
++	{
++		clip->roots[last].q = clip->roots[0].q;
++	}
++	for ( int i = 0; i < n; ++i )
++	{
++		if ( nbSeamOpen( nbSeamTurn( clip->rotations[i], clip->rotations[last * n + i] ) ) )
++		{
++			clip->rotations[last * n + i] = clip->rotations[i];
++		}
++	}
++}
++#endif
++
+ // Copy a clip of the program for the bones of a figure. A clip that does not fit stays empty.
+ static void nbCopyClip( nbClip* clip, const nbClipDef* def, int boneCount )
+ {
+@@ -1194,6 +1287,9 @@ static void nbCopyClip( nbClip* clip, const nbClipDef* def, int boneCount )
+ 			clip->rotations[k * boneCount + i] = key->rotations != NULL ? b3NormalizeQuat( key->rotations[i] ) : b3Quat_identity;
+ 		}
+ 	}
++#ifdef NB_X_LOOPCLOSE
++	nbCloseLoop( clip );
++#endif
+ }
+ 
+ static float nbClipDuration( const nbClip* clip )
+@@ -1434,16 +1530,56 @@ void nbSampleClip( const nbClipDef* clip, float time, b3Quat* rotations, b3Trans
+ 	int segment = nbClipSegment( &clip->keyframes[0].time, sizeof( nbKeyframe ), count, clip->loop, time, &alpha );
+ 	const nbKeyframe* from = clip->keyframes + segment;
+ 	const nbKeyframe* to = clip->keyframes + ( count > 1 ? segment + 1 : segment );
++#ifdef NB_X_LOOPCLOSE
++	const nbKeyframe* first = clip->keyframes;
++	const nbKeyframe* final = clip->keyframes + count - 1;
++	float length = final->time - first->time;
++	bool closes = clip->loop && count > 1 && length > 0.0f;
++	float shareA = closes ? nbSeamShare( from->time, first->time, length ) : 0.0f;
++	float shareB = closes ? nbSeamShare( to->time, first->time, length ) : 0.0f;
++	bool toLast = closes && to == final;
++#endif
+ 	for ( int i = 0; i < clip->boneCount; ++i )
+ 	{
+ 		b3Quat a = from->rotations != NULL ? b3NormalizeQuat( from->rotations[i] ) : b3Quat_identity;
+ 		b3Quat b = to->rotations != NULL ? b3NormalizeQuat( to->rotations[i] ) : b3Quat_identity;
++#ifdef NB_X_LOOPCLOSE
++		if ( closes )
++		{
++			b3Quat q0 = first->rotations != NULL ? b3NormalizeQuat( first->rotations[i] ) : b3Quat_identity;
++			b3Quat q1 = final->rotations != NULL ? b3NormalizeQuat( final->rotations[i] ) : b3Quat_identity;
++			b3Quat off = nbSeamTurn( q0, q1 );
++			if ( nbSeamOpen( off ) )
++			{
++				a = shareA <= 0.0f ? a : nbSeamClose( a, off, shareA );
++				b = toLast ? q0 : shareB <= 0.0f ? b : nbSeamClose( b, off, shareB );
++			}
++		}
++#endif
+ 		rotations[i] = b3NLerp( a, b, alpha );
+ 	}
+ 	if ( root != NULL )
+ 	{
+ 		b3Transform a = { from->root.p, b3NormalizeQuat( from->root.q ) };
+ 		b3Transform b = { to->root.p, b3NormalizeQuat( to->root.q ) };
++#ifdef NB_X_LOOPCLOSE
++		if ( closes )
++		{
++			b3Vec3 move = b3Sub( final->root.p, first->root.p );
++			if ( b3Dot( move, move ) > NB_X_SEAMMOVE * NB_X_SEAMMOVE )
++			{
++				a.p = shareA <= 0.0f ? a.p : b3MulSub( a.p, shareA, move );
++				b.p = toLast ? first->root.p : shareB <= 0.0f ? b.p : b3MulSub( b.p, shareB, move );
++			}
++			b3Quat q0 = b3NormalizeQuat( first->root.q );
++			b3Quat off = nbSeamTurn( q0, b3NormalizeQuat( final->root.q ) );
++			if ( nbSeamOpen( off ) )
++			{
++				a.q = shareA <= 0.0f ? a.q : nbSeamClose( a.q, off, shareA );
++				b.q = toLast ? q0 : shareB <= 0.0f ? b.q : nbSeamClose( b.q, off, shareB );
++			}
++		}
++#endif
+ 		*root = nbBlendRoots( a, b, alpha );
+ 	}
+ }
+@@ -2986,6 +3122,11 @@ static b3Vec3 nbKneeSide( const nbFigure* f, const b3Transform* transforms, int
+ // figure stops, had its toes 36 mm below the ground at three quarters of its swing, its heel 33 mm above it; the
+ // figure of the library up to 12 mm. Up by what the turn takes the toes down wherever the foot is, also high in the
+ // air, a shin jolted 108 instead of 69 mm as a foot lifted.
++#ifdef NB_X_DBG226
++float nbDbgBelow[2], nbDbgDown[2];
++float nbDbgDropFoot[2], nbDbgDropSwing[2], nbDbgSide, nbDbgEdge[2], nbDbgMore, nbDbgLowered, nbDbgHeld;
++int nbDbgTips[2], nbDbgLeads[2], nbDbgBehind[2];
++#endif
+ static void nbReachAnkle( const nbFigure* f, int thigh, b3Transform pelvis, b3Vec3 ankle, b3Quat footRotation, b3Quat* pose,
+ 						  float along, float* held, b3Vec3 kneeSide, float floor )
+ {
+@@ -2998,6 +3139,10 @@ static void nbReachAnkle( const nbFigure* f, int thigh, b3Transform pelvis, b3Ve
+ 								   &knee, &end );
+ 	b3Quat thighRotation = nbRotationFromAxes( axis, b3Sub( knee, hip ) );
+ 	b3Quat shinRotation = nbRotationFromAxes( axis, b3Sub( end, knee ) );
++#ifdef NB_X_DBG226
++	nbDbgBelow[thigh == nb_humanoidThighLeft ? 0 : 1] = 0.0f;
++	nbDbgDown[thigh == nb_humanoidThighLeft ? 0 : 1] = 0.0f;
++#endif
+ 	if ( along >= 0.0f )
+ 	{
+ 		b3Vec3 shin = b3Normalize( b3Sub( knee, end ) );
+@@ -3021,6 +3166,9 @@ static void nbReachAnkle( const nbFigure* f, int thigh, b3Transform pelvis, b3Ve
+ 			float length = b3Length( across );
+ 			across = length > 1.0e-4f ? b3MulSV( 1.0f / length, across ) : b3Neg( b3RotateVector( footRotation, b3Vec3_axisZ ) );
+ 			b3Vec3 want = b3Normalize( b3Add( b3MulSV( bent, shin ), b3MulSV( sqrtf( 1.0f - bent * bent ), across ) ) );
++#ifdef NB_X_FLOORTURN
++			b3Quat unturned = footRotation;
++#endif
+ 			footRotation = b3NormalizeQuat( b3MulQuat( b3ComputeQuatBetweenUnitVectors( toes, want ), footRotation ) );
+ 			// The toes stay above the floor, see above
+ 			b3Vec3 h = footBone->halfExtents;
+@@ -3029,8 +3177,27 @@ static void nbReachAnkle( const nbFigure* f, int thigh, b3Transform pelvis, b3Ve
+ 			{
+ 				b3Vec3 corner = { footBone->center.x + ( c == 0 ? h.x : -h.x ), footBone->center.y + h.y,
+ 								  footBone->center.z - h.z };
++#ifdef NB_X_FLOORTURN
++				// trial 227d: only as far as the turn takes them down below it, not as far as the pose has them there
++				float after = floor - ( ankle.y + b3RotateVector( footRotation, corner ).y );
++				float before = floor - ( ankle.y + b3RotateVector( unturned, corner ).y );
++#ifdef NB_X_FLOOROWN
++				// trial 227j: only for a figure in a stance of its own
++				before = f->stanceOn ? before : 0.0f;
++#endif
++#ifdef NB_X_FLOORCLIP
++				// trial 227k: only for a figure with an idle clip of its own, see nbKneeSide
++				before = f->stanceClip != NULL && f->clips[nb_clipIdle] != f->stanceClip ? before : 0.0f;
++#endif
++				below = b3MaxFloat( below, b3MaxFloat( after, 0.0f ) - b3MaxFloat( before, 0.0f ) );
++#else
+ 				below = b3MaxFloat( below, floor - ( ankle.y + b3RotateVector( footRotation, corner ).y ) );
++#endif
+ 			}
++#ifdef NB_X_DBG226
++			nbDbgBelow[thigh == nb_humanoidThighLeft ? 0 : 1] = below;
++			nbDbgDown[thigh == nb_humanoidThighLeft ? 0 : 1] = down;
++#endif
+ 			if ( below > 0.0f )
+ 			{
+ 				ankle.y += below;
+@@ -3360,6 +3527,9 @@ static float nbTimeToLose( const nbPath* path, b3Vec3 ankle, b3Vec3 rolled, b3Ve
+ // on, see nbSteerFeet, counts as one the hip did not pass yet and keeps the roll the gait gives it, before it lands and
+ // while it comes down, and a foot rolled over one edge comes flat before it rolls over the other. A swinging foot goes
+ // where the leg reaches: the gait lowers the root before it lands.
++#ifdef NB_X_SIDEROLL
++static float nbStanceWay( const nbFigure* f, float* back );
++#endif
+ static float nbLowerSteered( nbFigure* f, b3Transform root, const int* thighs, b3Vec3* ankles, b3Quat* rotations,
+ 							 const float* reaches, float planted, float timeStep )
+ {
+@@ -3377,11 +3547,49 @@ static float nbLowerSteered( nbFigure* f, b3Transform root, const int* thighs, b
+ 	bool leaving[2] = { false, false };
+ 	float edges[2];
+ 	float drop = 0.0f;
++#ifdef NB_X_SIDETIPS
++	bool fastSide = false;
++	if ( f->stanceWalks )
++	{
++		b3Vec3 aheadTips = b3RotateVector( f->frame.q, b3Vec3_axisZ );
++		// as fast as the capsule goes across, which slows down as the figure stops, not as it is steered
++		b3Vec3 vTips = f->moveVelocity;
++		float alongTips = b3Dot( vTips, aheadTips );
++		float lateralTips = sqrtf( b3MaxFloat( b3Dot( vTips, vTips ) - alongTips * alongTips - vTips.y * vTips.y, 0.0f ) );
++		fastSide = lateralTips > NB_X_SIDEFROM2 * nbFigureScale( f );
++	}
++#endif
+ 	for ( int k = 0; k < 2; ++k )
+ 	{
+ 		const nbBone* footBone = f->bones + thighs[k] + 2;
+ 		b3Vec3 hip = b3TransformPoint( root, f->bones[thighs[k]].rest.p );
+ 		b3Vec3 toes = b3RotateVector( rotations[k], b3Vec3_axisY );
++#ifdef NB_X_ROLLLEG
++		// trial 225e: a foot still turned as its own stance has it, as the figure leaves it, trails and rolls over its toes
++		// as the legs go past it, not as its toes point
++		if ( f->stanceOn && f->stanceShareTarget > 0.5f && f->footStance[k] < 1.0f )
++		{
++			b3CosSin legWay = b3ComputeCosSin( f->legHeading );
++			toes = (b3Vec3){ legWay.sine, 0.0f, legWay.cosine };
++		}
++#endif
++#ifdef NB_X_SIDEROLL
++		// trial 227e: walking sideways in its own stance, a foot rolls over its toes as the hip goes past it the way the
++		// figure goes, not as its toes point
++		{
++			float backNow;
++			float sideNow = nbStanceWay( f, &backNow );
++			float goes = sqrtf( level.velocity.x * level.velocity.x + level.velocity.z * level.velocity.z );
++			if ( f->stanceWalks && sideNow > 0.0f && goes > 1.0e-3f )
++			{
++				b3Vec3 way = { level.velocity.x / goes, 0.0f, level.velocity.z / goes };
++				b3Vec3 mixed = b3Add( b3MulSV( 1.0f - sideNow, toes ), b3MulSV( sideNow, way ) );
++				mixed.y = 0.0f;
++				float mixedLength = b3Length( mixed );
++				toes = mixedLength > 1.0e-3f ? b3MulSV( 1.0f / mixedLength, mixed ) : way;
++			}
++		}
++#endif
+ 		float along = toes.x * ( hip.x - ankles[k].x ) + toes.z * ( hip.z - ankles[k].z );
+ 		edges[k] = 0.0f;
+ 		leads[k] = false;
+@@ -3424,6 +3632,17 @@ static float nbLowerSteered( nbFigure* f, b3Transform root, const int* thighs, b
+ 					}
+ 				}
+ 			}
++#ifdef NB_X_SIDETIPS
++			// trial 229f: walking to the side in its own stance faster than NB_X_SIDEFROM2, a foot rolled over its toes that
++			// the hip has passed across them stays on its toes while its leg needs that, as going backward
++			if ( side > 0.0f && fastSide && along <= 0.0f && f->footRolled[k] > NB_FOOT_EDGE_FLAT && landed[k] == false &&
++				 planted * nbRollOnToes( footBone, ankles[k], rotations[k], hip, reaches[k], &closest ) > 0.0f )
++			{
++				tips[k] = true;
++				edge = 1.0f;
++				f->footRoll[k] = f->footRolled[k];
++			}
++#endif
+ 			edges[k] = edge;
+ 			behind[k] = edge != 0.0f && side * along > 0.0f && tips[k] == false;
+ 			leads[k] = ( edge != 0.0f && side * along < 0.0f ) || tips[k];
+@@ -3457,6 +3676,9 @@ static float nbLowerSteered( nbFigure* f, b3Transform root, const int* thighs, b
+ 				}
+ 			}
+ 			drop = b3MaxFloat( drop, late * late * ( 3.0f - 2.0f * late ) * needSwing );
++#ifdef NB_X_DBG226
++			nbDbgDropSwing[k] = late * late * ( 3.0f - 2.0f * late ) * needSwing;
++#endif
+ 		}
+ 		if ( behind[k] == false && f->footSwings[k] == false )
+ 		{
+@@ -3485,6 +3707,9 @@ static float nbLowerSteered( nbFigure* f, b3Transform root, const int* thighs, b
+ 				nbRollFoot( footBone, unroll * f->footRoll[k], 0.0f, &heeled, &turned );
+ 			}
+ 			drop = b3MaxFloat( drop, nbDropToReach( heeled, hip, reaches[k] ) );
++#ifdef NB_X_DBG226
++			nbDbgDropFoot[k] = nbDropToReach( heeled, hip, reaches[k] );
++#endif
+ 
+ 			// Beside or ahead of the hip, how long until the leg needs the root lower than NB_GAIT_LOSE below where the gait
+ 			// has it before it goes down for a landing foot
+@@ -3511,6 +3736,16 @@ static float nbLowerSteered( nbFigure* f, b3Transform root, const int* thighs, b
+ 			}
+ 		}
+ 	}
++#ifdef NB_X_DBG226
++	nbDbgSide = side;
++	for ( int k = 0; k < 2; ++k )
++	{
++		nbDbgEdge[k] = edges[k];
++		nbDbgTips[k] = tips[k];
++		nbDbgLeads[k] = leads[k];
++		nbDbgBehind[k] = behind[k];
++	}
++#endif
+ 	drop = b3ClampFloat( drop, 0.0f, limit );
+ 
+ 	// What the gait lowers the root by more than in the last update, see nbSteerFeet, adds to how far it came up again, and
+@@ -3566,6 +3801,13 @@ static float nbLowerSteered( nbFigure* f, b3Transform root, const int* thighs, b
+ 		float rollAhead = side < 0.0f ? 1.0f : b3MaxFloat( f->runTurn, f->gaitRun );
+ 		// and as far as the figure is faster than its gait, see NB_FOOT_ROLL_FAST
+ 		rollAhead = b3MaxFloat( rollAhead, b3MinFloat( NB_FOOT_ROLL_FAST * f->gaitFaster, 1.0f ) );
++#ifdef NB_X_ROLLOUT
++		// trial 224g: leaving walking in its stance, a trailing foot rolls ahead of what its leg needs
++		if ( f->stanceLeaveTime > 0.0f )
++		{
++			rollAhead = 1.0f;
++		}
++#endif
+ 		// A trailing foot rolls over its toes ahead of what its leg needs now, and so does one that stays on its toes
+ 		// while the hip leaves it, the legs going backward, see leaving. Where the legs turned from going sideways to
+ 		// going backward, a trailing foot rolled over its toes with this look ahead, and in the update the legs turned
+@@ -3709,6 +3951,13 @@ static float nbLowerSteered( nbFigure* f, b3Transform root, const int* thighs, b
+ 				// also while the foot comes flat from its heel: held back until then, it came in at once, 0.19 rad in an
+ 				// update where the figure turned from walking backward to walking forward
+ 				b3Vec3 toes = b3RotateVector( rotations[k], b3Vec3_axisY );
++#ifdef NB_X_ROLLLEG
++				if ( f->stanceOn && f->stanceShareTarget > 0.5f && f->footStance[k] < 1.0f )
++				{
++					b3CosSin legWay = b3ComputeCosSin( f->legHeading );
++					toes = (b3Vec3){ legWay.sine, 0.0f, legWay.cosine };
++				}
++#endif
+ 				float past = side * ( toes.x * ( hip.x - ankles[k].x ) + toes.z * ( hip.z - ankles[k].z ) );
+ 				past = b3MinFloat( past, f->pushPast[k] + NB_GAIT_PUSH_SPEED * nbFigureScale( f ) * timeStep );
+ 				f->pushPast[k] = past;
+@@ -3787,6 +4036,11 @@ static float nbLowerSteered( nbFigure* f, b3Transform root, const int* thighs, b
+ 			more = b3MaxFloat( more, nbDropToReach( ankles[k], hip, reaches[k] ) );
+ 		}
+ 	}
++#ifdef NB_X_DBG226
++	nbDbgMore = more;
++	nbDbgLowered = lowered;
++	nbDbgHeld = held;
++#endif
+ 	lowered = b3ClampFloat( lowered + more, 0.0f, limit );
+ 	f->rootDrop = f->gaitCrouch + lowered;
+ 	f->rootDropRate = rate;
+@@ -4079,6 +4333,11 @@ static void nbPlaceFeet( nbFigure* f, const b3Transform* transforms, const nbCli
+ 				float sole = footBone->center.z - footBone->halfExtents.z;
+ 				floor = b3InvTransformWorldPoint( f->frame, f->feet[k].target ).y + sole;
+ 			}
++#ifdef NB_X_DBG226
++			f->dbgKnee[k] = nbKneeSide( f, transforms, thighs[k] );
++			f->dbgAnkle[k] = ankles[k];
++			f->dbgFootQ[k] = rotations[k];
++#endif
+ 			nbReachAnkle( f, thighs[k], root, ankles[k], rotations[k], f->pose, along, f->ankleHeld + k,
+ 						  nbKneeSide( f, transforms, thighs[k] ), floor );
+ 		}
+@@ -4786,7 +5045,38 @@ static float nbGaitSlope( const nbFigure* f )
+ // The share of its cycle a foot of a steered humanoid stands as far as it runs, see NB_GAIT_STANCE_WALK, or with clips
+ // of its gait as long as in them, blended from the slower to the faster as far as it runs. A single clip walks where
+ // its feet stand for half the cycle or more and runs otherwise, and the gait of the library takes the other part.
++#ifdef NB_X_SIDESTANCE
++static float nbGaitStanceRaw( const nbFigure* f, float run );
++static float nbStanceWay( const nbFigure* f, float* back );
++// trial 227g: walking sideways in its own stance faster than NB_X_SIDEFROM2 m/s, a foot stands down to NB_X_SIDESTANCE
++// of the cycle, over the next NB_X_SIDERAMP2 m/s
+ static float nbGaitStance( const nbFigure* f, float run )
++{
++	float stance = nbGaitStanceRaw( f, run );
++	if ( f->stanceWalks == false )
++	{
++		return stance;
++	}
++	float backSide;
++	float sideShare = nbStanceWay( f, &backSide );
++	b3Vec3 aheadNow = b3RotateVector( f->frame.q, b3Vec3_axisZ );
++#ifdef NB_X_SIDESTANCEV
++	// trial 229d: as far as the capsule goes across, which slows down as the figure stops, not as it is steered
++	b3Vec3 v = f->moveVelocity;
++#else
++	b3Vec3 v = f->steer.velocity;
++#endif
++	float along = b3Dot( v, aheadNow );
++	float lateral = sqrtf( b3MaxFloat( b3Dot( v, v ) - along * along - v.y * v.y, 0.0f ) );
++	float scaleNow = nbFigureScale( f );
++	float fast = b3ClampFloat( ( lateral - NB_X_SIDEFROM2 * scaleNow ) / ( NB_X_SIDERAMP2 * scaleNow ), 0.0f, 1.0f );
++	float want = b3MinFloat( stance, NB_X_SIDESTANCE );
++	return stance + sideShare * fast * ( want - stance );
++}
++static float nbGaitStanceRaw( const nbFigure* f, float run )
++#else
++static float nbGaitStance( const nbFigure* f, float run )
++#endif
+ {
+ 	if ( f->gaitClipCount == 0 )
+ 	{
+@@ -4927,7 +5217,21 @@ static bool nbStanceWalkWanted( const nbFigure* f )
+ 	{
+ 		return false;
+ 	}
++#ifdef NB_X_OWNONLY
++	// trial 224d: only a figure with an idle clip of its own walks in its stance
++	if ( f->clips[nb_clipIdle] == f->stanceClip )
++	{
++		return false;
++	}
++#endif
+ 	float speed = b3Length( f->steer.velocity );
++#ifdef NB_X_ACTUAL
++	// trial 224f: only once it goes that slowly as well, not as soon as it is steered so
++	if ( b3Length( f->gaitVelocity ) >= f->def.steering.stanceWalkSpeed + NB_X_ACTUAL )
++	{
++		return false;
++	}
++#endif
+ 	return speed > 0.0f && speed < f->def.steering.stanceWalkSpeed;
+ }
+ 
+@@ -4961,7 +5265,21 @@ static float nbGaitCadence( const nbFigure* f, float omega, float u, float run )
+ 	// going over to it and back gently, see NB_STANCE_RATE_TIME
+ 	float rate = nbSteeredBack( f ) ? NB_STANCE_WALK_BACK_RATE : NB_STANCE_WALK_RATE;
+ 	float back;
+-	rate += nbStanceWay( f, &back ) * ( NB_STANCE_WALK_BACK_RATE - rate );
++	float sideShare = nbStanceWay( f, &back );
++	rate += sideShare * ( NB_STANCE_WALK_BACK_RATE - rate );
++#ifdef NB_X_SIDERATE
++	// trial 227c: sideways faster than NB_X_SIDEFROM m/s it steps up to NB_X_SIDERATE times as often as its gait, over the
++	// next NB_X_SIDERAMP m/s
++	{
++		b3Vec3 aheadNow = b3RotateVector( f->frame.q, b3Vec3_axisZ );
++		b3Vec3 v = f->steer.velocity;
++		float along = b3Dot( v, aheadNow );
++		float lateral = sqrtf( b3MaxFloat( b3Dot( v, v ) - along * along - v.y * v.y, 0.0f ) );
++		float scaleNow = nbFigureScale( f );
++		float sideFast = b3ClampFloat( ( lateral - NB_X_SIDEFROM * scaleNow ) / ( NB_X_SIDERAMP * scaleNow ), 0.0f, 1.0f );
++		rate += sideShare * sideFast * ( NB_X_SIDERATE - rate );
++	}
++#endif
+ 	float fast = b3ClampFloat( ( b3Length( f->steer.velocity ) - NB_STANCE_FAST_FROM ) / NB_STANCE_FAST_RAMP, 0.0f, 1.0f );
+ 	rate += fast * ( NB_STANCE_FAST_RATE - rate ) * ( 1.0f - back );
+ 	cadence *= 1.0f + f->stanceRateShare * ( rate - 1.0f );
+@@ -5932,12 +6250,34 @@ static float nbHaltNear( const nbFigure* f )
+ // runs; at 10 and 5 half soles a second a foot slid 32 and 51 instead of 25 mm in a single turn-about.
+ #define NB_FOOT_BALL_SLEW 20.0f
+ 
++#ifdef NB_X_SWINGOUT
++// trial 224i: how many times as often as its gait the figure steps for its stance, see nbGaitCadence
++static float nbStanceRateNow( const nbFigure* f )
++{
++	float rate = nbSteeredBack( f ) ? NB_STANCE_WALK_BACK_RATE : NB_STANCE_WALK_RATE;
++	float back;
++	rate += nbStanceWay( f, &back ) * ( NB_STANCE_WALK_BACK_RATE - rate );
++	float fast = b3ClampFloat( ( b3Length( f->steer.velocity ) - NB_STANCE_FAST_FROM ) / NB_STANCE_FAST_RAMP, 0.0f, 1.0f );
++	rate += fast * ( NB_STANCE_FAST_RATE - rate ) * ( 1.0f - back );
++	return 1.0f + f->stanceRateShare * ( rate - 1.0f );
++}
++#endif
++
+ static float nbSwingTime( const nbFigure* f, int k, float swingTime, float cycle, b3Vec3 up )
+ {
+ 	if ( f->footSwings[k] == false )
+ 	{
+ 		return swingTime;
+ 	}
++#ifdef NB_X_SWINGOUT
++	// trial 224i: a swing that began as the figure left walking in its stance takes as long as at the steps of its gait
++	if ( f->swingLeave[k] )
++	{
++		float slower = nbStanceRateNow( f );
++		swingTime *= slower;
++		cycle *= slower;
++	}
++#endif
+ 	float time = b3MaxFloat( swingTime, f->swingShare[k] * cycle );
+ 	if ( f->gaitRun > f->swingRun[k] || ( f->legWaits == k && f->swingRun[k] > f->gaitRun ) )
+ 	{
+@@ -6132,6 +6472,37 @@ static bool nbChooseFoothold( const nbWorld* world, int index, const nbFigure* f
+ 	return found;
+ }
+ 
++#if defined( NB_X_TWISTSTANCE ) || defined( NB_X_TWISTSHARE ) || defined( NB_X_TWISTYAW )
++// trial 226d: how far the idle clip turns a foot against the pelvis, from where the pelvis faces toward its left
++static float nbClipTwist( const nbFigure* f, int k )
++{
++	b3Quat pose[nb_humanoidBoneCount];
++	b3Transform root, legs[nb_humanoidBoneCount];
++	nbSampleFigureClip( f, f->clips[nb_clipIdle], 0.0f, pose, &root );
++	nbFrameLegs( f, root, pose, legs );
++	b3Vec3 toes = b3RotateVector( legs[k == 0 ? nb_humanoidFootLeft : nb_humanoidFootRight].q, b3Vec3_axisY );
++	b3Vec3 side = b3RotateVector( root.q, b3Vec3_axisX );
++	return nbWrapAngle( b3Atan2( toes.x, toes.z ) - b3Atan2( side.x, side.z ) + 0.5f * B3_PI );
++}
++#endif
++
++#ifdef NB_X_TWISTYAW
++// trial 226f: a foot as the stance turns it now, and turned about the up of the frame toward the gait by the share of
++// that turn it gave up standing, see stanceRelief
++static b3Quat nbStanceFootNow( const nbFigure* f, int k )
++{
++	b3Quat q = b3NLerp( f->stanceFeet[k][0], f->stanceFeet[k][1], f->footStance[k] );
++	if ( f->stanceRelief[k] > 0.0f )
++	{
++		b3Vec3 t = b3RotateVector( q, b3Vec3_axisY );
++		b3Vec3 g = b3RotateVector( f->stanceFeet[k][1], b3Vec3_axisY );
++		float delta = nbWrapAngle( b3Atan2( g.x, g.z ) - b3Atan2( t.x, t.z ) );
++		q = b3NormalizeQuat( b3MulQuat( nbHeadingQuat( f->stanceRelief[k] * delta ), q ) );
++	}
++	return q;
++}
++#endif
++
+ // Where the legs may turn to on their way from where they face to where they turn to, both in the world, see
+ // NB_LEG_KEEP: no farther than the feet stay uncrossed across them, until they waited for the feet longer than
+ // NB_LEG_HOLD. It marks the foot on the ground that steps out for them, see NB_LEG_LEAD_SPEED, and the foot in the air
+@@ -6429,8 +6800,14 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 	// asks before the legs cap it
+ 	b3Vec3 asked = b3MulSub( f->askedVelocity, b3Dot( f->askedVelocity, up ), up );
+ 	f->askedSpeed = b3Length( asked );
++#ifdef NB_X_HOLDPLAN
++	// trial 225o: held back as it leaves its stance, the feet plan with the velocity it goes for, not as fast as asked
++	float uAimSpeed = f->stanceHoldNow ? b3Length( aimVelocity ) : b3MaxFloat( b3Length( aimVelocity ), b3Length( asked ) );
++	float uAim = uAimSpeed / sqrtf( gravity * b3MaxFloat( f->def.standHeight, 0.1f ) );
++#else
+ 	float uAim =
+ 		b3MaxFloat( b3Length( aimVelocity ), b3Length( asked ) ) / sqrtf( gravity * b3MaxFloat( f->def.standHeight, 0.1f ) );
++#endif
+ 	float runs = b3ClampFloat( ( b3MaxFloat( run, springRun ) - NB_GAIT_PLAN_FROM ) / ( 1.0f - NB_GAIT_PLAN_FROM ), 0.0f, 1.0f );
+ 	float fast = b3ClampFloat( ( uAim - NB_GAIT_RUN_TO ) / NB_GAIT_PLAN_SPAN, 0.0f, 1.0f );
+ 	float plan =
+@@ -6472,11 +6849,37 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 			float across;
+ 			f->legAim = nbLegTurnFor( f, local, &f->legBack, &across );
+ 			// Walking in its stance, its legs face where it faces, see NB_STANCE_RATE_TIME
++#ifdef NB_X_AIMRAMP
++			if ( f->stanceAimShare >= 1.0f )
++			{
++				f->legAim = 0.0f;
++				f->legBack = false;
++			}
++			else if ( f->stanceAimShare > 0.0f )
++			{
++				f->legAim *= 1.0f - f->stanceAimShare;
++				f->legBack = f->legBack && f->stanceAimShare < NB_X_AIMBACK;
++			}
++#else
+ 			if ( nbWalksInStance( f ) )
+ 			{
++#ifdef NB_X_SIDETURN
++				// trial 227i: walking sideways in its own stance faster than NB_X_SIDEFROM2 m/s, its legs turn toward where it
++				// goes by up to NB_X_SIDETURN degrees, over the next NB_X_SIDERAMP2 m/s
++				float lateral = fabsf( local.x );
++#ifdef NB_X_SIDETURNV
++				// trial 229g: as far as the capsule goes to the side, not ahead of it as it starts
++				lateral = b3MinFloat( lateral, fabsf( b3InvRotateVector( f->frame.q, velocity ).x ) );
++#endif
++				float fastTurn = b3ClampFloat( ( lateral - NB_X_SIDEFROM2 * scale ) / ( NB_X_SIDERAMP2 * scale ), 0.0f, 1.0f );
++				float most = fastTurn * NB_X_SIDETURN * ( B3_PI / 180.0f );
++				f->legAim = f->legBack ? 0.0f : b3ClampFloat( f->legAim, -most, most );
++#else
+ 				f->legAim = 0.0f;
++#endif
+ 				f->legBack = false;
+ 			}
++#endif
+ 		}
+ 		float from = still ? nbWrapAngle( f->heading + f->legTurn ) : f->legHeading;
+ 		float to = nbHoldLegs( f, from, nbWrapAngle( f->heading + f->legAim ), scale, timeStep );
+@@ -6851,6 +7254,25 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 			f->footWaited[k] = true;
+ 		}
+ 	}
++#ifdef NB_X_LEAVEHOLD
++	// trial 225b: leaving walking in its stance, whether a foot still turned from the gait by more than the angle whose
++	// half has the cosine NB_X_HOLDCOS stands
++	f->stanceTurnedStands = false;
++	for ( int k = 0; k < 2 && f->stanceLeaveTime > 0.0f && f->stanceOn; ++k )
++	{
++#ifdef NB_X_TWISTYAW
++		b3Quat now = nbStanceFootNow( f, k );
++#else
++		b3Quat now = b3NLerp( f->stanceFeet[k][0], f->stanceFeet[k][1], f->footStance[k] );
++#endif
++		f->stanceTurnedStands = f->stanceTurnedStands ||
++								( f->footSwings[k] == false && fabsf( b3DotQuat( now, f->stanceFeet[k][1] ) ) < NB_X_HOLDCOS );
++#ifdef NB_X_HOLDSWING
++		// and while a swing that began walking in the stance has not landed
++		f->stanceTurnedStands = f->stanceTurnedStands || ( f->footSwings[k] && f->swingInMode[k] );
++#endif
++	}
++#endif
+ 	bool settled = f->legTurn == 0.0f;
+ 	bool standsOff = false;
+ 	bool standsFlat = true;
+@@ -6860,10 +7282,24 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 		float footTime = nbSwingTime( f, k, swingTime, cycle, up );
+ 		float phase = f->gaitPhase + ( k == 1 ? 0.5f : 0.0f );
+ 		phase -= floorf( phase );
++#ifdef NB_X_TWISTCARRY
++		// trial 226i: a foot that lifted while it gave up the turn of its stance goes on giving it up as fast in its swing
++		if ( f->footSwings[k] && f->stanceReliefRate[k] > 0.0f )
++		{
++			f->stanceRelief[k] = b3MinFloat( f->stanceRelief[k] + f->stanceReliefRate[k] * timeStep, 1.0f );
++		}
++#endif
+ 		if ( f->footSwings[k] )
+ 		{
+ 			// A swing takes its time, whatever the cycle does meanwhile, and the foot lands where it aimed. It lifts again once
+ 			// its phase came round past its stance.
++#ifdef NB_X_HURRYSTANCE
++			// trial 225j: leaving walking in its stance, a swing that began in it swings NB_X_HURRYSTANCE times as fast
++			if ( f->stanceLeaveTime > 0.0f && f->swingInMode[k] )
++			{
++				f->swingAlong[k] += ( NB_X_HURRYSTANCE - 1.0f ) * timeStep * f->swingRate[k] * f->swingHurry[k] / footTime;
++			}
++#endif
+ 			f->swingAlong[k] += timeStep * f->swingRate[k] * f->swingHurry[k] / footTime;
+ 			if ( f->swingAlong[k] >= 1.0f )
+ 			{
+@@ -6904,6 +7340,12 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 				foot->plant = foot->target;
+ 				foot->tilt = foot->targetTilt;
+ 				f->footHeading[k] = f->landHeading[k];
++#ifdef NB_X_TWISTYAW
++				f->stanceRelief[k] = 0.0f;
++#endif
++#ifdef NB_X_TWISTCARRY
++				f->stanceReliefRate[k] = 0.0f;
++#endif
+ 			}
+ 		}
+ 		else
+@@ -6913,9 +7355,138 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 			float ball = 0.0f;
+ 			bool ballNow = false;
+ 			float twist = nbWrapAngle( f->footHeading[k] - legHeading );
+-			if ( fabsf( twist ) > NB_FOOT_TWIST )
++#ifdef NB_X_DBG226
+ 			{
+-				float turn = ( twist > 0.0f ? NB_FOOT_TWIST : -NB_FOOT_TWIST ) - twist;
++				b3Vec3 toesNow = b3RotateVector( clips[k].rotation, b3Vec3_axisY );
++				b3Vec3 sideNow = b3RotateVector( f->root.q, b3Vec3_axisX );
++				f->dbgToes[k] = b3Atan2( toesNow.x, toesNow.z );
++				f->dbgPelvis = b3Atan2( sideNow.x, sideNow.z ) - 0.5f * B3_PI;
++			}
++#endif
++			float allowed = NB_FOOT_TWIST;
++#ifdef NB_X_TWISTYAW
++			// trial 226f: leaving its stance, a foot the stance still turns turns about the up of the frame toward the gait,
++			// on the middle of its sole, as far as the hip would twist it against the pelvis beyond NB_FOOT_TWIST or the idle
++			// clip, whichever is more; it keeps how it leans
++#ifdef NB_X_TWISTCARRY
++			f->stanceReliefRate[k] = 0.0f;
++#endif
++			bool relieves = f->stanceOn && f->stanceLeaveTime > 0.0f && f->footStance[k] < 1.0f;
++#ifdef NB_X_TWISTTURNED
++			// trial 226k: only a foot its stance turns more than the angle whose half has the cosine NB_X_TWISTTURNED from
++			// the gait
++			relieves = relieves && fabsf( b3DotQuat( f->stanceFeet[k][0], f->stanceFeet[k][1] ) ) < NB_X_TWISTTURNED;
++#endif
++#ifdef NB_X_TWISTSOON
++			// trial 226g: not in the last NB_X_TWISTSOON seconds before its phase lifts it, nor as it is due to lift
++			{
++				float phaseNow = f->gaitPhase + ( k == 1 ? 0.5f : 0.0f );
++				phaseNow -= floorf( phaseNow );
++				float untilLift = stance - phaseNow;
++				untilLift -= floorf( untilLift );
++				relieves = relieves && wants[k] == false &&
++						   untilLift * cycle >= NB_X_TWISTSOON * b3MaxFloat( f->gaitRate, 1.0e-3f );
++			}
++#endif
++			if ( relieves )
++			{
++				b3Quat fsQ = b3NLerp( f->stanceFeet[k][0], f->stanceFeet[k][1], f->footStance[k] );
++				b3Vec3 tFs = b3RotateVector( fsQ, b3Vec3_axisY );
++				b3Vec3 tG = b3RotateVector( f->stanceFeet[k][1], b3Vec3_axisY );
++				float yawFs = b3Atan2( tFs.x, tFs.z );
++				float delta = nbWrapAngle( b3Atan2( tG.x, tG.z ) - yawFs );
++				b3Vec3 side = b3RotateVector( f->root.q, b3Vec3_axisX );
++				float pelvis = b3Atan2( side.x, side.z ) - 0.5f * B3_PI;
++				float wholeNow = nbWrapAngle( twist + yawFs + f->stanceRelief[k] * delta - pelvis );
++				float wholeEnd = nbWrapAngle( twist + yawFs + delta - pelvis );
++				if ( fabsf( wholeNow ) > NB_FOOT_TWIST && fabsf( wholeEnd ) < fabsf( wholeNow ) && fabsf( delta ) > 1.0e-3f )
++				{
++					float most = b3MaxFloat( NB_FOOT_TWIST, fabsf( nbClipTwist( f, k ) ) );
++					if ( fabsf( wholeNow ) > most )
++					{
++						float goal = wholeNow > 0.0f ? most : -most;
++						float relief = b3ClampFloat( f->stanceRelief[k] + ( goal - wholeNow ) / delta, f->stanceRelief[k], 1.0f );
++#ifdef NB_X_TWISTRATE
++						// trial 226h: it turns no faster than NB_X_TWISTRATE rad/s
++						relief = b3MinFloat( relief, f->stanceRelief[k] + NB_X_TWISTRATE * timeStep / fabsf( delta ) );
++#endif
++						float spinAngle = ( relief - f->stanceRelief[k] ) * delta;
++						b3Vec3 sole = b3Sub( clips[k].sole, clips[k].ankle );
++						sole.y = 0.0f;
++						b3Vec3 toSole = b3RotateVector( legQ, b3RotateVector( nbHeadingQuat( twist ), sole ) );
++						b3Pos middle = b3OffsetPos( foot->plant, toSole );
++						b3Quat spin = b3MakeQuatFromAxisAngle( up, spinAngle );
++#ifndef NB_X_TWISTANKLE
++						foot->plant = b3OffsetPos( middle, b3RotateVector( spin, b3Neg( toSole ) ) );
++#else
++						// trial 226j: about its ankle, so the leg reaches it as before
++						(void)middle;
++						(void)spin;
++#endif
++#ifdef NB_X_TWISTCARRY
++						f->stanceReliefRate[k] = ( relief - f->stanceRelief[k] ) / timeStep;
++#endif
++						f->stanceRelief[k] = relief;
++					}
++				}
++			}
++#endif
++#ifdef NB_X_TWISTSHARE
++			// trial 226e: leaving its stance, a foot the stance still turns gives up that turn on the middle of its sole as
++			// far as the hip would twist it against the pelvis beyond NB_FOOT_TWIST or the idle clip, whichever is more
++			if ( f->stanceOn && f->stanceLeaveTime > 0.0f && f->footStance[k] < 1.0f )
++			{
++				b3Quat nowQ = b3NLerp( f->stanceFeet[k][0], f->stanceFeet[k][1], f->footStance[k] );
++				b3Vec3 side = b3RotateVector( f->root.q, b3Vec3_axisX );
++				float pelvis = b3Atan2( side.x, side.z ) - 0.5f * B3_PI;
++				b3Vec3 toesNow = b3RotateVector( nowQ, b3Vec3_axisY );
++				b3Vec3 toesEnd = b3RotateVector( f->stanceFeet[k][1], b3Vec3_axisY );
++				float wholeNow = nbWrapAngle( twist + b3Atan2( toesNow.x, toesNow.z ) - pelvis );
++				float wholeEnd = nbWrapAngle( twist + b3Atan2( toesEnd.x, toesEnd.z ) - pelvis );
++				if ( fabsf( wholeNow ) > NB_FOOT_TWIST && fabsf( wholeEnd ) < fabsf( wholeNow ) )
++				{
++					float most = b3MaxFloat( NB_FOOT_TWIST, fabsf( nbClipTwist( f, k ) ) );
++					float goal = wholeNow > 0.0f ? most : -most;
++					if ( fabsf( wholeNow ) > most )
++					{
++						float part = b3ClampFloat( ( wholeNow - goal ) / ( wholeNow - wholeEnd ), 0.0f, 1.0f );
++						float share = f->footStance[k] + part * ( 1.0f - f->footStance[k] );
++						b3Vec3 toesTo = b3RotateVector( b3NLerp( f->stanceFeet[k][0], f->stanceFeet[k][1], share ), b3Vec3_axisY );
++						float spinAngle = nbWrapAngle( b3Atan2( toesTo.x, toesTo.z ) - b3Atan2( toesNow.x, toesNow.z ) );
++						b3Vec3 sole = b3Sub( clips[k].sole, clips[k].ankle );
++						sole.y = 0.0f;
++						b3Vec3 toSole = b3RotateVector( legQ, b3RotateVector( nbHeadingQuat( twist ), sole ) );
++						b3Pos middle = b3OffsetPos( foot->plant, toSole );
++						b3Quat spin = b3MakeQuatFromAxisAngle( up, spinAngle );
++						foot->plant = b3OffsetPos( middle, b3RotateVector( spin, b3Neg( toSole ) ) );
++						f->footStance[k] = share;
++					}
++				}
++			}
++#endif
++#ifdef NB_X_TWISTSTANCE
++			// trial 226d: a foot its stance turns counts that turn against the pelvis as the stance turns it, and turns
++			// beyond NB_FOOT_TWIST or as far as the idle clip twists it, whichever is more
++#ifdef NB_X_TWISTLEAVE
++			if ( f->stanceOn && f->stanceLeaveTime > 0.0f )
++#else
++			if ( f->stanceOn )
++#endif
++			{
++				b3Vec3 toesNow = b3RotateVector( clips[k].rotation, b3Vec3_axisY );
++				b3Vec3 sideNow = b3RotateVector( f->root.q, b3Vec3_axisX );
++				float own = b3Atan2( toesNow.x, toesNow.z ) - b3Atan2( sideNow.x, sideNow.z ) + 0.5f * B3_PI;
++				float whole = nbWrapAngle( twist + own );
++				if ( fabsf( whole ) > NB_FOOT_TWIST )
++				{
++					allowed = b3MaxFloat( NB_FOOT_TWIST, fabsf( nbClipTwist( f, k ) ) );
++					twist = whole;
++				}
++			}
++#endif
++			if ( fabsf( twist ) > allowed )
++			{
++				float turn = ( twist > 0.0f ? allowed : -allowed ) - twist;
+ 				b3Vec3 sole = b3Sub( clips[k].sole, clips[k].ankle );
+ 				sole.y = 0.0f;
+ 				if ( wantsRun == false && f->steer.faceVelocity && f->sinceRun >= NB_FOOT_BALL_WALKED )
+@@ -6958,6 +7529,30 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 				f->footPivot[k] += fabsf( turn );
+ 			}
+ 
++#ifdef NB_X_PIVOT
++			// trial 225d: leaving walking in its stance, a trailing foot still turned as its own stance has it turns to the
++			// gait on its ball over NB_X_PIVOT seconds, its heel up, so it pushes off over its toes as it lifts
++			if ( f->stanceOn && f->stanceLeaveTime > 0.0f && trails[k] && f->footStance[k] < f->stanceShareTarget )
++			{
++				float fromShare = f->footStance[k];
++				float toShare = b3MinFloat( fromShare + timeStep / NB_X_PIVOT, f->stanceShareTarget );
++				b3Quat from = b3NLerp( f->stanceFeet[k][0], f->stanceFeet[k][1], fromShare );
++				b3Quat to = b3NLerp( f->stanceFeet[k][0], f->stanceFeet[k][1], toShare );
++				b3Vec3 a = b3RotateVector( from, b3Vec3_axisY );
++				b3Vec3 b = b3RotateVector( to, b3Vec3_axisY );
++				float spinAngle = b3Atan2( a.z * b.x - a.x * b.z, a.x * b.x + a.z * b.z );
++				const nbBone* footBone = f->bones + ( k == 0 ? nb_humanoidFootLeft : nb_humanoidFootRight );
++				b3Vec3 h = footBone->halfExtents;
++				b3Vec3 ballLocal = b3Add( footBone->center, (b3Vec3){ 0.0f, NB_X_PIVOTBALL * h.y, -h.z } );
++				b3Vec3 toBall = b3RotateVector( f->frame.q, b3RotateVector( from, ballLocal ) );
++				toBall.y = 0.0f;
++				b3Pos ballAt = b3OffsetPos( foot->plant, toBall );
++				b3Quat spin = b3MakeQuatFromAxisAngle( up, spinAngle );
++				foot->plant = b3OffsetPos( ballAt, b3RotateVector( spin, b3Neg( toBall ) ) );
++				f->footStance[k] = toShare;
++				ball = 1.0f;
++			}
++#endif
+ 			f->ballWas[k] = ballNow;
+ 
+ 			// Its heel lifts as far as it turns ahead of the middle of its sole, and comes down as it stops turning there
+@@ -7026,9 +7621,16 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 			// the figure wants to run and the leg no longer reaches it behind the hip even rolled over its toes, it lifts, and
+ 			// for a moment both feet are off the ground, as where a walker breaks into a run: it pulled the root down after it,
+ 			// without the root coming down more softly, see nbLowerSteered, 12 cm in two updates running round about.
+-			bool hold =
+-				f->footSwings[1 - k] && stance >= 0.5f && ( wantsRun == false || trails[k] == false || f->footOut[k] > 0.0f );
+-			bool early = ( f->canLift[k] || f->footOut[k] <= 0.0f ) && trails[k] && f->footOut[k] <= timeStep;
++#ifdef NB_X_LOSTFLOAT
++			// trial 225m: going backward, a foot on its toes that its leg has lost, see NB_GAIT_FLOAT, lifts as a trailing one
++			// where the figure wants to run
++			bool floatsLost = f->legBack && f->outToes[k] && f->footOut[k] <= 0.0f && wantsRun && f->canLift[k];
++#else
++			bool floatsLost = false;
++#endif
++			bool hold = f->footSwings[1 - k] && stance >= 0.5f &&
++						( wantsRun == false || ( trails[k] == false && floatsLost == false ) || f->footOut[k] > 0.0f );
++			bool early = ( ( f->canLift[k] || f->footOut[k] <= 0.0f ) && trails[k] && f->footOut[k] <= timeStep ) || floatsLost;
+ 			// Steered against the way it moves, with its legs going backward, a trailing foot lifts as soon as its hip goes away
+ 			// from it faster than its leg can brake before its reach, where NB_SWING_PULL would start to pull it along. Turning
+ 			// from running backward at 4.44 m/s to running forward, a foot ahead of the hip stood until its leg no longer
+@@ -7132,12 +7734,50 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 			bool setsOff = run <= 0.0f && f->footSwings[1 - k] == false && trails[k] && trails[1 - k] && f->canLift[k] &&
+ 						   fresh[k] == false && otherBound && out[1 - k] < NB_GAIT_SET_OFF * quickest &&
+ 						   out[1 - k] > NB_GAIT_SET_OFF_LEAST * quickest;
++#ifdef NB_X_LANDLIFT
++			// trial 225h: leaving walking in its stance, a trailing foot lifts as the other foot lands
++#ifdef NB_X_LANDAFTER
++			bool landLate = f->stanceLeaveTime < NB_X_LEAVE - NB_X_LANDAFTER;
++#else
++			bool landLate = true;
++#endif
++			if ( f->stanceLeaveTime > 0.0f && trails[k] && f->canLift[k] && f->footSwings[1 - k] == false &&
++				 f->stanceTime[1 - k] <= 2.0f * timeStep && f->stanceTime[k] > f->stanceTime[1 - k] && landLate &&
++				 f->leaveTurnedFar )
++			{
++				setsOff = true;
++			}
++#endif
++#ifdef NB_X_TURNLIFT
++			// trial 225a: leaving walking in its stance, a foot still turned from the gait by more than the angle whose half
++			// has the cosine NB_X_TURNLIFT lifts as soon as the other foot stands
++#ifdef NB_X_TURNFRESH
++			// trial 225c: only as the other foot only just landed
++			bool turnOther = fresh[1 - k];
++#else
++			bool turnOther = true;
++#endif
++			if ( f->stanceLeaveTime > 0.0f && f->stanceOn && f->canLift[k] && f->footSwings[1 - k] == false && turnOther )
++			{
++				b3Quat now = b3NLerp( f->stanceFeet[k][0], f->stanceFeet[k][1], f->footStance[k] );
++				setsOff = setsOff || fabsf( b3DotQuat( now, f->stanceFeet[k][1] ) ) < NB_X_TURNLIFT;
++			}
++#endif
++#ifdef NB_X_LIFTOUT
++			// trial 224h: leaving walking in its stance, a trailing foot its leg loses within NB_X_LIFTOUT seconds lifts as
++			// soon as the other foot stands
++			setsOff = setsOff || ( f->stanceLeaveTime > 0.0f && f->canLift[k] && trails[k] && f->footSwings[1 - k] == false &&
++								   f->footOut[k] <= NB_X_LIFTOUT );
++#endif
+ 			if ( ( ( ( ( due || early ) && hold == false ) || steps || leads ) && rests == false ) || lost || first || floats ||
+ 				 setsOff )
+ 			{
+ 				// It lifts from where it stands, as far into its swing as its phase, and swings in the rest of it, from where it
+ 				// was an update ago, so it moves in this update already
+ 				f->footSwings[k] = true;
++#ifdef NB_X_AHEADRATE
++				f->swingAheadSet[k] = false;
++#endif
+ 				f->footRests[k] = false;
+ 				f->sideGapSet[k] = false;
+ 				f->swingHeel[k] = heel;
+@@ -7189,15 +7829,36 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 				float heightLow = b3MinFloat( run, springRun );
+ 				float heightRun = springRun + ( heightLow - springRun ) * slower * slower * ( 3.0f - 2.0f * slower );
+ 				f->swingHeight[k] = ( NB_GAIT_LIFT_WALK + ( NB_GAIT_LIFT_RUN - NB_GAIT_LIFT_WALK ) * heightRun ) * scale;
++#ifdef NB_X_AIMLATCH
++				f->swingInStance[k] = nbWalksInStance( f );
++				f->swingAim[k] = f->legAim;
++#endif
+ 				if ( nbWalksInStance( f ) )
+ 				{
++#ifdef NB_X_LIFTIN
++					// trial 224t: just gone to walk in its stance, its steps go over to their height there within
++					// NB_X_LEAVE seconds
++					float lower = 1.0f - f->stanceEnterTime / NB_X_LEAVE;
++					f->swingHeight[k] *= 1.0f + lower * ( NB_STANCE_WALK_LIFT - 1.0f );
++#else
+ 					f->swingHeight[k] *= NB_STANCE_WALK_LIFT;
++#endif
+ 				}
+ 				f->swingRun[k] = run;
+ 				f->swingBack[k] = runsBack;
+ 				f->stepBack[k] = f->legBack;
+ 				f->swingShare[k] = 1.0f - stance;
+ 				f->swingLift[k] = swingTime;
++#ifdef NB_X_TURNSWING
++				f->footStanceLift[k] = f->footStance[k];
++				f->swingInMode[k] = nbWalksInStance( f );
++#endif
++#ifdef NB_X_LEAVE
++				f->swingLeave[k] = f->stanceLeaveTime > 0.0f;
++#endif
++#ifdef NB_X_TURNWINDOW
++				f->swingEnter[k] = f->stanceEnterTime > 0.0f;
++#endif
+ 				f->swingNarrow[k] = 1.0f - narrowRun * run - NB_GAIT_NARROW_WALK * ( 1.0f - run ) * ease;
+ 				// A step of legs that walk backward under a figure that faces where it moves lands wider, see
+ 				// NB_FACE_BACK_WIDE
+@@ -7228,6 +7889,14 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 				float soft =
+ 					b3ClampFloat( ( stretch - NB_SWING_SOFT_FROM ) / ( NB_SWING_SOFT_TO - NB_SWING_SOFT_FROM ), 0.0f, 1.0f );
+ 				f->swingSoft[k] = f->footRoll[k] > 0.0f ? soft * soft * ( 3.0f - 2.0f * soft ) : 0.0f;
++#ifdef NB_X_SIDESOFT
++				// trial 227f: walking sideways in its own stance, a foot lifts gently, as far as it walks sideways
++				if ( f->stanceWalks )
++				{
++					float backSoft;
++					f->swingSoft[k] = b3MaxFloat( f->swingSoft[k], nbStanceWay( f, &backSoft ) );
++				}
++#endif
+ 				// One that steps round at a walk lifts gently whatever its leg, see NB_SWING_SOFT_FROM
+ 				if ( steps && wantsRun == false && f->sinceRun >= NB_FOOT_BALL_WALKED && run <= 0.0f && f->footRoll[k] >= 0.0f )
+ 				{
+@@ -7302,6 +7971,16 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 						float pace = b3Length( landVelocity );
+ 						float pull = b3MinFloat( NB_STANCE_BACK_PULL * pace, NB_STANCE_BACK_SHARE * fabsf( apart ) );
+ 						pull = pace > 0.0f ? pull / pace : 0.0f;
++#ifdef NB_X_SIDELEAD
++						// trial 227h: the foot on the side it walks to lands NB_X_SIDELEAD seconds farther that way, the other
++						// one as much less far, as far as it goes faster than NB_X_SIDEFROM2 sideways over NB_X_SIDERAMP2
++						{
++							float paceFast = b3ClampFloat( ( pace * side - NB_X_SIDEFROM2 * nbFigureScale( f ) ) /
++															   ( NB_X_SIDERAMP2 * nbFigureScale( f ) ),
++														   0.0f, 1.0f );
++							pull -= paceFast * NB_X_SIDELEAD;
++						}
++#endif
+ 						leadThen = leadThen * ( 1.0f - side ) + ( apart > 0.0f ? -pull : pull ) * side;
+ 					}
+ 				}
+@@ -7317,6 +7996,10 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 					nbStanceWay( f, &back );
+ 					leadThen = leadThen * ( 1.0f - back ) + ( apart > 0.0f ? pull : -pull ) * back;
+ 				}
++#ifdef NB_X_DBG226
++				f->dbgClip[k] = clips[k].ankle;
++				f->dbgLead[k] = leadThen;
++#endif
+ 				way = b3MulAdd( way, leadThen, landVelocity );
+ 				// How much farther it lands as the legs turn on and let the capsule go faster, see NB_PLAN_LOOK
+ 				b3Vec3 farther = b3Vec3_zero;
+@@ -7371,13 +8054,48 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 				// feet let the legs turn now, see NB_LEG_KEEP: planned to land turned about, it stepped round the foot on
+ 				// the ground against the turn
+ 				float landLegs = legHeading;
++#ifdef NB_X_AIMLATCH
++				// trial 224c: a step that began in or out of the stance lands turned as the legs were aimed as it began
++				float aimNow = f->swingInStance[k] != nbWalksInStance( f ) ? f->swingAim[k] : f->legAim;
++				float wants = nbWrapAngle( aimNow - f->legTurn );
++#else
+ 				float wants = nbWrapAngle( f->legAim - f->legTurn );
++#endif
+ 				float most = b3MaxFloat( f->def.steering.turnRate, 0.0f ) * left;
+ 				if ( k != f->legLead )
+ 				{
+ 					most = b3MinFloat( most, f->legRoom );
+ 				}
+ 				float ahead = b3ClampFloat( wants, -most, most );
++#ifdef NB_X_AHEADRATE
++				// trial 226a: how far it plans the legs to turn until it lands changes no faster than NB_X_AHEADRATE times
++				// the turn rate, also where the foot that leads the legs changes and with it how far they may turn
++#ifdef NB_X_AHEADLEAVE
++				// trial 226b: only a swing that began as the figure left walking in its stance
++				bool limits = f->swingAheadSet[k] && f->swingLeave[k];
++#else
++				bool limits = f->swingAheadSet[k];
++#endif
++				if ( limits )
++				{
++					float step = NB_X_AHEADRATE * b3MaxFloat( f->def.steering.turnRate, 0.0f ) * timeStep;
++#ifdef NB_X_AHEADGROW
++					// trial 226c: only growing, away from no turn, is limited
++					float low = b3MinFloat( f->swingAhead[k], 0.0f ) - step;
++					float high = b3MaxFloat( f->swingAhead[k], 0.0f ) + step;
++					ahead = b3ClampFloat( ahead, low, high );
++#else
++					ahead = f->swingAhead[k] + b3ClampFloat( ahead - f->swingAhead[k], -step, step );
++#endif
++				}
++				f->swingAhead[k] = ahead;
++				f->swingAheadSet[k] = true;
++#endif
++#ifdef NB_X_DBG226
++				f->dbgAhead[k] = ahead;
++				f->dbgLeft[k] = left;
++				f->dbgWay[k] = way;
++#endif
+ 				if ( ahead != 0.0f )
+ 				{
+ 					end.q = b3NormalizeQuat( b3MulQuat( f->frame.q, nbHeadingQuat( f->legTurn + ahead ) ) );
+@@ -7731,7 +8449,18 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 			float flat = b3MinFloat( 2.0f * along, 1.0f );
+ 			float toesUp = b3ClampFloat( ( along - NB_GAIT_HEEL_FROM ) / ( 1.0f - NB_GAIT_HEEL_FROM ), 0.0f, 1.0f );
+ 			float rest = ( 1.0f - f->swingStart[k] ) * footTime / ( f->swingRate[k] * f->swingHurry[k] );
+-			float goOn = flat < 1.0f ? along * ( 1.0f - flat ) * ( 1.0f - flat ) : 0.0f;
++			float rollAlong = along;
++#ifdef NB_X_ROLLMIN
++			// trial 224j: a swing that began as the figure left walking in its stance takes its roll down over no less than
++			// NB_X_ROLLMIN seconds
++			if ( f->swingLeave[k] && rest < NB_X_ROLLMIN )
++			{
++				rollAlong = along * rest / NB_X_ROLLMIN;
++				rest = NB_X_ROLLMIN;
++				flat = b3MinFloat( 2.0f * rollAlong, 1.0f );
++			}
++#endif
++			float goOn = flat < 1.0f ? rollAlong * ( 1.0f - flat ) * ( 1.0f - flat ) : 0.0f;
+ 			float stepSide = f->stepBack[k] ? -1.0f : 1.0f;
+ 			b3Vec3 on = b3Vec3_zero;
+ 			float heelPart = 1.0f;
+@@ -9438,6 +10167,9 @@ static void nbWalkFromStance( nbFigure* f, const nbClip* clip, float timeStep )
+ 	if ( f->steered == false || f->stanceClip == NULL || clip == f->stanceClip || nbGaitClipped( f ) )
+ 	{
+ 		f->stanceRateShare = 0.0f;
++#ifdef NB_X_AIMRAMP
++		f->stanceAimShare = 0.0f;
++#endif
+ 	}
+ 	if ( f->steered == false || f->stanceClip == NULL || clip == f->stanceClip || nbGaitClipped( f ) )
+ 	{
+@@ -9449,14 +10181,163 @@ static void nbWalkFromStance( nbFigure* f, const nbClip* clip, float timeStep )
+ 	float target = f->gaitOn && f->halts == false && ( wishes || b3Length( f->gaitVelocity ) > NB_GAIT_STOP ) ? 1.0f : 0.0f;
+ 	// Slowly ahead it walks in its own stance and stops in it, see NB_STANCE_WALK_AHEAD
+ 	f->stanceWalks = f->gaitOn && ( nbStanceWalkWanted( f ) || ( walked && wishes == false ) );
++#ifdef NB_X_LEAVEEASE
++	// trial 229a: leaving walking in its stance while it walks on, where a foot in the air lands jumps as when the stick
++	// jumps, and the root goes down for it gently for NB_X_LEAVEEASE seconds, see NB_CROUCH_EASE
++	if ( walked && f->stanceWalks == false && f->gaitOn )
++	{
++		f->crouchEase = b3MaxFloat( f->crouchEase, NB_X_LEAVEEASE );
++	}
++#endif
++#ifdef NB_X_SIDEHOLD
++	// trial 229c: how fast it went across its heading as it left walking in its stance
++	if ( walked && f->stanceWalks == false && f->gaitOn )
++	{
++		b3Vec3 aheadNow = b3RotateVector( f->frame.q, b3Vec3_axisZ );
++		b3Vec3 v = f->moveVelocity;
++		float along = b3Dot( v, aheadNow );
++		f->leaveSide = sqrtf( b3MaxFloat( b3Dot( v, v ) - along * along - v.y * v.y, 0.0f ) );
++	}
++#endif
+ 	float rateWant = nbStanceWalkWanted( f ) ? 1.0f : 0.0f;
++#ifdef NB_X_AIMRAMP
++	// trial 224c: the legs go over from where the gait turns them to where the stance has them, and back, within
++	// NB_X_AIMRAMP seconds walking; out of standing at once
++	{
++		float want = nbWalksInStance( f ) ? 1.0f : 0.0f;
++		if ( f->gaitOn == false )
++		{
++			f->stanceAimShare = rateWant;
++		}
++		else
++		{
++			float most = timeStep / NB_X_AIMRAMP;
++			f->stanceAimShare += b3ClampFloat( want - f->stanceAimShare, -most, most );
++#ifdef NB_X_AIMIN
++			// trial 224s: out of the stance the legs turn as the gait turns them at once
++			if ( want < f->stanceAimShare )
++			{
++				f->stanceAimShare = want;
++			}
++#endif
++		}
++	}
++#endif
++#ifdef NB_X_RATEOUT
++	// trial 224c: walking on faster than in its stance, its steps go back to the rate of the gait within NB_X_RATEOUT
++	bool leavesFast = rateWant == 0.0f && b3Length( f->steer.velocity ) >= f->def.steering.stanceWalkSpeed;
++	float rateMost = timeStep / ( leavesFast ? NB_X_RATEOUT : NB_STANCE_RATE_TIME );
++#else
+ 	float rateMost = timeStep / NB_STANCE_RATE_TIME;
++#endif
+ 	f->stanceRateShare += b3ClampFloat( rateWant - f->stanceRateShare, -rateMost, rateMost );
+ 	if ( nbWalksInStance( f ) )
+ 	{
+ 		target = 0.0f;
+ 	}
++#ifdef NB_X_LEAVE
++	// trial 224g: leaving walking in its stance while it walks, for NB_X_LEAVE seconds
++	{
++		bool inNow = nbWalksInStance( f );
++		if ( f->gaitOn && f->stanceLeavePrev && inNow == false )
++		{
++			f->stanceLeaveTime = NB_X_LEAVE;
++#ifdef NB_X_SWAPLEAVE
++			// trial 225f: with both feet on the ground, the foot turned farther from the gait by its stance lifts next
++#ifdef NB_X_SWAPTURN
++			// trial 225i: only where that foot stands turned far from the gait in the idle clip
++			{
++				int behindFoot = f->outBehind[0] ? 0 : 1;
++				b3Quat ownPose[nb_humanoidBoneCount], gaitPose[nb_humanoidBoneCount];
++				b3Transform ownRoot, gaitRoot, legsOwn[nb_humanoidBoneCount], legsGait[nb_humanoidBoneCount];
++				nbSampleFigureClip( f, f->clips[nb_clipIdle], 0.0f, ownPose, &ownRoot );
++				nbSampleFigureClip( f, f->stanceClip, 0.0f, gaitPose, &gaitRoot );
++				nbFrameLegs( f, ownRoot, ownPose, legsOwn );
++				nbFrameLegs( f, gaitRoot, gaitPose, legsGait );
++				int bone = behindFoot == 0 ? nb_humanoidFootLeft : nb_humanoidFootRight;
++				f->leaveTurnedFar = fabsf( b3DotQuat( legsOwn[bone].q, legsGait[bone].q ) ) < NB_X_SWAPTURN;
++			}
++#else
++			f->leaveTurnedFar = true;
++#endif
++			// trial 225g: the foot behind the hip as it goes, where only one is
++			if ( f->footSwings[0] == false && f->footSwings[1] == false && f->outBehind[0] != f->outBehind[1] &&
++				 f->leaveTurnedFar )
++			{
++				float until[2];
++				for ( int k = 0; k < 2; ++k )
++				{
++					float phase = f->gaitPhase + ( k == 1 ? 0.5f : 0.0f );
++					phase -= floorf( phase );
++					until[k] = f->gaitStance - phase;
++					until[k] -= floorf( until[k] );
++				}
++				int turned = f->outBehind[0] ? 0 : 1;
++				if ( until[turned] > until[1 - turned] )
++				{
++					f->gaitPhase += 0.5f;
++					f->gaitPhase -= floorf( f->gaitPhase );
++				}
++			}
++#endif
++		}
++		else if ( f->gaitOn == false || inNow )
++		{
++			f->stanceLeaveTime = 0.0f;
++		}
++		else
++		{
++			f->stanceLeaveTime = b3MaxFloat( f->stanceLeaveTime - timeStep, 0.0f );
++		}
++		f->stanceLeavePrev = f->gaitOn && inNow;
++#ifdef NB_X_TURNWINDOW
++		if ( f->gaitOn && f->stanceEnterPrev && inNow )
++		{
++			f->stanceEnterTime = NB_X_LEAVE;
++		}
++		else if ( f->gaitOn == false || inNow == false )
++		{
++			f->stanceEnterTime = 0.0f;
++		}
++		else
++		{
++			f->stanceEnterTime = b3MaxFloat( f->stanceEnterTime - timeStep, 0.0f );
++		}
++		f->stanceEnterPrev = f->gaitOn && inNow == false;
++#endif
++	}
++#endif
++#ifdef NB_X_STANCESLOW
++	// trial 224e: changing in or out of walking in its stance while it walks, the stance goes over within
++	// NB_X_STANCESLOW seconds instead of NB_GAIT_STANCE_TIME, for NB_X_STANCEHOLD seconds
++	{
++		bool inNow = nbWalksInStance( f );
++		if ( f->gaitOn && f->stancePrevGait && inNow != f->stancePrevIn )
++		{
++			f->stanceSlowTime = NB_X_STANCEHOLD;
++		}
++		if ( f->gaitOn == false )
++		{
++			f->stanceSlowTime = 0.0f;
++		}
++		f->stancePrevGait = f->gaitOn;
++		f->stancePrevIn = inNow;
++	}
++#ifdef NB_X_SLOWMAX
++	bool slow = f->stanceSlowTime > 0.0f && b3Length( f->gaitVelocity ) < NB_X_SLOWMAX &&
++				b3Length( f->steer.velocity ) < NB_X_SLOWMAX;
++#else
++	bool slow = f->stanceSlowTime > 0.0f;
++#endif
++	f->stanceSlowNow = slow;
++	float omega = 2.0f / ( slow ? NB_X_STANCESLOW : NB_GAIT_STANCE_TIME );
++	f->stanceSlowTime = b3MaxFloat( f->stanceSlowTime - timeStep, 0.0f );
++#else
+ 	float omega = 2.0f / NB_GAIT_STANCE_TIME;
++#endif
++#ifdef NB_X_TURNFINAL
++	f->stanceShareTarget = target;
++#endif
+ 	float decay = nbDecay( omega * timeStep );
+ 	float off = f->stanceShare - target;
+ 	float sum = f->stanceShareRate + omega * off;
+@@ -9728,10 +10609,48 @@ static void nbUpdateAnimated( nbWorld* world, int index, nbFigure* f, float time
+ 		{
+ 			for ( int k = 0; k < 2; ++k )
+ 			{
++#ifdef NB_X_TWISTYAW
++				b3Quat want = nbStanceFootNow( f, k );
++#else
+ 				b3Quat want = b3NLerp( f->stanceFeet[k][0], f->stanceFeet[k][1], f->footStance[k] );
++#endif
++#ifdef NB_X_SOLE
++				// trial 224n: turned part of the way, the sole is the lowest point of the foot as it is turned, as
++				// nbGetClipFoot finds it
++#ifdef NB_X_SOLEANY
++				float sameness = fabsf( b3DotQuat( want, clips[k].rotation ) );
++#ifdef NB_X_SOLEIN
++				if ( sameness < NB_X_SOLEANY && nbWalksInStance( f ) )
++#else
++				if ( sameness < NB_X_SOLEANY )
++#endif
++#else
++				if ( f->footStance[k] > 0.0f && f->footStance[k] < 1.0f )
++#endif
++				{
++					b3Transform turned[nb_humanoidBoneCount];
++					int foot = k == 0 ? nb_humanoidFootLeft : nb_humanoidFootRight;
++					turned[foot] = (b3Transform){ clips[k].ankle, want };
++					nbClipFoot sole = nbGetClipFoot( f, turned, foot, scale );
++					clips[k].rotation = want;
++					clips[k].sole = sole.sole;
++					continue;
++				}
++#endif
+ 				b3Vec3 toSole = b3InvRotateVector( clips[k].rotation, b3Sub( clips[k].sole, clips[k].ankle ) );
+ 				clips[k].rotation = want;
+ 				clips[k].sole = b3Add( clips[k].ankle, b3RotateVector( want, toSole ) );
++#ifdef NB_X_SOLEFLOOR
++				// trial 224p: going over between the stances, the pose can put the sole under the ground: the foot stands on it
++				bool between = ( f->stanceShare > 0.0f && f->stanceShare < 1.0f ) ||
++							   ( f->footStance[k] > 0.0f && f->footStance[k] < 1.0f );
++				if ( between && clips[k].sole.y < 0.0f )
++				{
++					float up = -clips[k].sole.y;
++					clips[k].sole.y += up;
++					clips[k].ankle.y += up;
++				}
++#endif
+ 			}
+ 		}
+ 		nbFollowGround( world, index, f, clips, due, timeStep, scale );
+@@ -9740,9 +10659,57 @@ static void nbUpdateAnimated( nbWorld* world, int index, nbFigure* f, float time
+ 			nbSteerFeet( world, index, f, clips, up, timeStep );
+ 			for ( int k = 0; k < 2; ++k )
+ 			{
++#ifdef NB_X_TURNSWING
++				// trial 224k: a swinging foot turns over its swing, eased in and out, done at NB_X_TURNSWING of its way
++				if ( f->stanceOn && f->footSwings[k] && f->gaitOn )
++				{
++					bool began = f->swingInMode[k] == nbWalksInStance( f );
++#ifdef NB_X_TURNMODE
++					// trial 224l: a swing that began before the figure went in or out of walking in its stance does not turn
++					if ( began == false )
++					{
++						continue;
++					}
++#endif
++#ifdef NB_X_TURNMODEIN
++					// trial 224q: one that began before the figure went to walk in its stance does not turn; one that began
++					// before it left it turns as ever
++					if ( began == false && nbWalksInStance( f ) )
++					{
++						continue;
++					}
++#endif
++#ifdef NB_X_TURNLEAVE
++					// trial 224m: only a swing that began as the figure left walking in its stance turns eased
++					if ( f->swingLeave[k] )
++#elif defined( NB_X_TURNWINDOW )
++					// trial 224r: only a swing that began as the figure went in or out of walking in its stance turns eased
++					if ( began && ( f->swingLeave[k] || f->swingEnter[k] ) )
++#else
++					if ( began )
++#endif
++					{
++						float part = b3ClampFloat( f->swingAlong[k] / NB_X_TURNSWING, 0.0f, 1.0f );
++#ifdef NB_X_TURNFINAL
++						// trial 224o: toward where the stance goes, not where it is
++						float goal = f->stanceShareTarget;
++#else
++						float goal = f->stanceShare;
++#endif
++						float want = f->footStanceLift[k] + ( goal - f->footStanceLift[k] ) * part * part * ( 3.0f - 2.0f * part );
++						float most = timeStep / NB_GAIT_STANCE_TIME;
++						f->footStance[k] += b3ClampFloat( want - f->footStance[k], -most, most );
++						continue;
++					}
++				}
++#endif
+ 				if ( f->stanceOn && ( f->footSwings[k] || f->gaitOn == false ) )
+ 				{
++#ifdef NB_X_STANCESLOW
++					float most = timeStep / ( f->stanceSlowNow ? NB_X_STANCESLOW : NB_GAIT_STANCE_TIME );
++#else
+ 					float most = timeStep / NB_GAIT_STANCE_TIME;
++#endif
+ 					f->footStance[k] += b3ClampFloat( f->stanceShare - f->footStance[k], -most, most );
+ 				}
+ 			}
+diff --git a/src/figure.h b/src/figure.h
+index 1d1c393..b959190 100644
+--- a/src/figure.h
++++ b/src/figure.h
+@@ -724,6 +724,53 @@ typedef struct nbFigure
+ 	// Whether it walks in its own stance or stops out of that walk, and how far its steps have gone over to the rate of
+ 	// that walk, 0 to 1, see NB_STANCE_WALK_AHEAD in figure.c
+ 	bool stanceWalks;
++	float stanceAimShare;
++	float stanceSlowTime;
++	bool stanceSlowNow;
++	bool stancePrevGait;
++	bool stancePrevIn;
++	// trial 224g: how long since the figure left walking in its stance while it walked, counted down
++	float stanceLeaveTime;
++	float leaveSide; // trial 229c: how fast it went across as it left walking in its stance
++	bool stanceLeavePrev;
++	// trial 224i: whether each swing began while the figure left walking in its stance
++	bool swingLeave[2];
++	// trial 224k: how far each foot was turned toward the stance of the gait as it lifted, see nbFigure::footStance
++	float footStanceLift[2];
++	// trial 224l: whether each swing began while the figure walked in its stance
++	bool swingInMode[2];
++	// trial 224o: where the stance goes, see nbFigure::stanceShare
++	float stanceShareTarget;
++	// trial 224r: how long since the figure went to walk in its stance while it walked, and whether each swing began then
++	float stanceEnterTime;
++	bool stanceEnterPrev;
++	bool swingEnter[2];
++	// trial 224u: whether it speeds up out of walking in its stance, see NB_X_LEAVEACC
++	bool stanceLeaveAcc;
++	// trial 225b: a foot still turned from the gait stands, leaving walking in its stance
++	bool stanceTurnedStands;
++	// trial 225i: whether the foot behind as the figure left walking in its stance is turned far from the gait
++	bool leaveTurnedFar;
++	// trial 225o: whether the hold of NB_X_LEAVEHOLD held the figure back in this update
++	bool stanceHoldNow;
++	// trial 226: debug of the landing frame of each swing: how far the legs turn until it lands, the time left, the way
++	float dbgAhead[2];
++	b3Vec3 dbgClip[2];
++	float dbgLead[2];
++	float stanceRelief[2];
++	float stanceReliefRate[2];
++	b3Vec3 dbgKnee[2];
++	float dbgToes[2];
++	float dbgPelvis;
++	b3Vec3 dbgAnkle[2];
++	b3Quat dbgFootQ[2];
++	float dbgLeft[2];
++	b3Vec3 dbgWay[2];
++	// trial 226a: how far each swing plans its legs to turn until it lands, and whether it has planned that yet
++	float swingAhead[2];
++	bool swingAheadSet[2];
++	bool swingInStance[2];
++	float swingAim[2];
+ 	float stanceRateShare;
+ 	float stanceDownRate;
+ 
+diff --git a/src/figure_steer.c b/src/figure_steer.c
+index 99865c5..f703300 100644
+--- a/src/figure_steer.c
++++ b/src/figure_steer.c
+@@ -587,6 +587,26 @@ float nbLegCapAcross( const nbFigure* f, float theta, float speed, float legTurn
+ 	b3CosSin off = b3ComputeCosSin( nbWrapAngle( theta - legs ) );
+ 	float side = b3MaxFloat( b3MaxFloat( NB_STEER_SIDE_SPEED * scale, NB_STEER_SIDE_SHARE * speed ), turned * speed );
+ 	float back = NB_STEER_BACK_SPEED * scale;
++#ifdef NB_X_STANCESIDE
++	// trial 227a: walking in its own stance, where its legs do not turn, it steps to the side up to NB_X_STANCESIDE m/s
++	if ( f->stanceWalks )
++	{
++#ifdef NB_X_SIDESTART
++		// trial 229h: rising from NB_STEER_SIDE_SPEED over the first NB_X_SIDESTART seconds of a walk
++		float start = b3ClampFloat( f->walkTime / NB_X_SIDESTART, 0.0f, 1.0f );
++		side = b3MaxFloat( side, ( NB_STEER_SIDE_SPEED + start * ( NB_X_STANCESIDE - NB_STEER_SIDE_SPEED ) ) * scale );
++#else
++		side = b3MaxFloat( side, NB_X_STANCESIDE * scale );
++#endif
++	}
++#endif
++#ifdef NB_X_STANCEBACK
++	// trial 227b: and backward up to NB_X_STANCEBACK m/s
++	if ( f->stanceWalks )
++	{
++		back = b3MaxFloat( back, NB_X_STANCEBACK * scale );
++	}
++#endif
+ 	float most = speed;
+ 	if ( fabsf( off.sine ) * most > side )
+ 	{
+@@ -706,6 +726,14 @@ bool nbMoveSteered( nbWorld* world, int index, nbFigure* f, float timeStep, b3Ve
+ 	{
+ 		f->crouchEase = NB_CROUCH_EASE;
+ 	}
++#ifdef NB_X_STANCEJUMP
++	// trial 229e: walking in its own stance, where the gait plans with shorter steps, a smaller jump does the same
++	if ( f->stanceWalks &&
++		 b3LengthSquared( b3Sub( f->steer.velocity, f->steerBefore ) ) > NB_X_STANCEJUMP * NB_X_STANCEJUMP * scale * scale )
++	{
++		f->crouchEase = NB_CROUCH_EASE;
++	}
++#endif
+ 	f->steerBefore = f->steer.velocity;
+ 	b3Vec3 wish = b3MulSub( f->steer.velocity, b3Dot( f->steer.velocity, up ), up );
+ 	b3Vec3 asked = wish;
+@@ -817,6 +845,57 @@ bool nbMoveSteered( nbWorld* world, int index, nbFigure* f, float timeStep, b3Ve
+ 	{
+ 		rate = b3MinFloat( rate, def->startAcceleration );
+ 	}
++#ifdef NB_X_LEAVEACC
++	// trial 224u: speeding up out of walking in its stance, it gets faster no quicker than NB_X_LEAVEACC until it goes
++	// as fast as it wants, as from standing
++	if ( b3LengthSquared( wish ) <= b3LengthSquared( flat ) || f->gaitOn == false )
++	{
++		f->stanceLeaveAcc = false;
++	}
++	else if ( f->stanceLeaveTime > 0.0f )
++	{
++		f->stanceLeaveAcc = true;
++	}
++	if ( f->stanceLeaveAcc && f->onGround )
++	{
++		rate = b3MinFloat( rate, NB_X_LEAVEACC );
++	}
++#endif
++#ifdef NB_X_LEAVEHOLD
++	// trial 225b: leaving walking in its stance, it gets faster no quicker than NB_X_LEAVEHOLD while a turned foot stands
++#ifdef NB_X_HOLDMAX
++	// trial 225k: for no longer than NB_X_HOLDMAX seconds after it left
++	bool holdNow = f->stanceLeaveTime > NB_X_LEAVE - NB_X_HOLDMAX;
++#else
++	bool holdNow = true;
++#endif
++#ifdef NB_X_HOLDRUN
++	// trial 225l: only asked to go faster than NB_X_HOLDRUN in units of the gait, as NB_GAIT_RUN_TO
++	holdNow = holdNow && b3LengthSquared( asked ) >= ( NB_X_HOLDRUN * f->gaitUnit ) * ( NB_X_HOLDRUN * f->gaitUnit );
++#endif
++	f->stanceHoldNow = false;
++#ifdef NB_X_SIDEHOLD
++	// trial 229c: and for NB_X_SIDEHOLD seconds after it left a side step faster than NB_X_SIDEFROM2, at any speed
++	bool sideHold = f->leaveSide > NB_X_SIDEFROM2 * scale && f->stanceLeaveTime > NB_X_LEAVE - NB_X_SIDEHOLD;
++	if ( sideHold && f->onGround && b3LengthSquared( wish ) > b3LengthSquared( flat ) )
++	{
++		rate = b3MinFloat( rate, NB_X_LEAVEHOLD );
++	}
++#endif
++	if ( f->stanceTurnedStands && f->onGround && b3LengthSquared( wish ) > b3LengthSquared( flat ) && holdNow )
++	{
++		f->stanceHoldNow = true;
++#ifdef NB_X_HOLDRAMP
++		// trial 225n: held for NB_X_HOLDRAMP of NB_X_HOLDMAX, then up to the rate it had, eased in and out, by its end
++		float held = ( NB_X_LEAVE - f->stanceLeaveTime ) / NB_X_HOLDMAX;
++		float part = b3ClampFloat( ( held - NB_X_HOLDRAMP ) / ( 1.0f - NB_X_HOLDRAMP ), 0.0f, 1.0f );
++		float cap = NB_X_LEAVEHOLD + ( rate - NB_X_LEAVEHOLD ) * part * part * ( 3.0f - 2.0f * part );
++		rate = b3MinFloat( rate, cap );
++#else
++		rate = b3MinFloat( rate, NB_X_LEAVEHOLD );
++#endif
++	}
++#endif
+ 	// A turn ends where the velocity it wants is no longer capped for its heading, see nbFigureSteering::walkBend
+ 	f->turnCapped = capped;
+ 	f->turnBends = f->turnBends && capped;
