@@ -1165,7 +1165,107 @@ static void nbFreeClip( nbClip* clip )
 	memset( clip, 0, sizeof( nbClip ) );
 }
 
-// Copy a clip of the program for the bones of a figure. A clip that does not fit stays empty.
+// A loop counts as closed while its last keyframe is this close to its first: the root within a hundredth of a
+// millimeter and every bone within a hundredth of a degree, of which this is the sine of half, far more than a clip
+// written with six decimals is off
+#define NB_CLIP_SEAM_MOVE 1.0e-5f
+#define NB_CLIP_SEAM_TURN 8.7e-5f
+
+// An open loop gives up its seam in this many seconds before its end, see nbCloseLoop
+#define NB_CLIP_SEAM_TIME 0.3f
+
+// The turn from the first keyframe of a loop to its last, the short way
+static b3Quat nbSeamTurn( b3Quat first, b3Quat last )
+{
+	b3Quat turn = b3MulQuat( last, b3Conjugate( first ) );
+	return turn.s < 0.0f ? b3NegateQuat( turn ) : turn;
+}
+
+static bool nbSeamOpen( b3Quat turn )
+{
+	return b3Dot( turn.v, turn.v ) > NB_CLIP_SEAM_TURN * NB_CLIP_SEAM_TURN;
+}
+
+// How much of its seam a loop that starts at first and lasts length has given up at time: nothing up to
+// NB_CLIP_SEAM_TIME before its end, all of it at the end, eased in and out
+static float nbSeamShare( float time, float first, float length )
+{
+	float window = b3MinFloat( NB_CLIP_SEAM_TIME, length );
+	float x = b3ClampFloat( ( time - ( first + length - window ) ) / window, 0.0f, 1.0f );
+	return x * x * ( 3.0f - 2.0f * x );
+}
+
+// A rotation of a loop that has given up share of its seam
+static b3Quat nbSeamClose( b3Quat rotation, b3Quat turn, float share )
+{
+	return b3NormalizeQuat( b3MulQuat( b3Conjugate( b3NLerp( b3Quat_identity, turn, share ) ), rotation ) );
+}
+
+// A clip loops by starting over when it reaches its last keyframe, see nbClipSegment, so the last keyframe is meant to
+// be the first. Where it is not, the clip gives up the difference in the last NB_CLIP_SEAM_TIME before its end, eased
+// in and out, the root and every bone on its own; the first keyframe stays, the last becomes the first, and a clip that
+// is closed stays as it is to the bit. The clip of the aggressive stance of the demo ends 5.7 mm higher than it starts
+// and its legs up to 2.02 degrees apart: each time it started over, every 1.467 s, the pelvis dropped 5.6 mm in one
+// update and jolted 7.0 mm, a hand 12.4 mm, standing and walking in the stance. Given up over the whole clip, the way
+// tools/mannequin/make_clip.py closes a loop, root and legs no longer met the feet that stand in the middle of the
+// clip, and in 10 s of standing the feet slid 23.8 instead of 0.9 mm; just before the end the pose is close to the last
+// one, whose offset meets them.
+static void nbCloseLoop( nbClip* clip )
+{
+	int last = clip->keyframeCount - 1;
+	float length = last > 0 ? clip->times[last] - clip->times[0] : 0.0f;
+	if ( clip->loop == false || length <= 0.0f )
+	{
+		return;
+	}
+	int n = clip->boneCount;
+	b3Vec3 move = b3Sub( clip->roots[last].p, clip->roots[0].p );
+	bool moved = b3Dot( move, move ) > NB_CLIP_SEAM_MOVE * NB_CLIP_SEAM_MOVE;
+	b3Quat rootTurn = nbSeamTurn( clip->roots[0].q, clip->roots[last].q );
+	bool turned = nbSeamOpen( rootTurn );
+	for ( int k = 1; k < last; ++k )
+	{
+		float share = nbSeamShare( clip->times[k], clip->times[0], length );
+		if ( share <= 0.0f )
+		{
+			continue;
+		}
+		if ( moved )
+		{
+			clip->roots[k].p = b3MulSub( clip->roots[k].p, share, move );
+		}
+		if ( turned )
+		{
+			clip->roots[k].q = nbSeamClose( clip->roots[k].q, rootTurn, share );
+		}
+		for ( int i = 0; i < n; ++i )
+		{
+			b3Quat turn = nbSeamTurn( clip->rotations[i], clip->rotations[last * n + i] );
+			if ( nbSeamOpen( turn ) )
+			{
+				clip->rotations[k * n + i] = nbSeamClose( clip->rotations[k * n + i], turn, share );
+			}
+		}
+	}
+	if ( moved )
+	{
+		clip->roots[last].p = clip->roots[0].p;
+	}
+	if ( turned )
+	{
+		clip->roots[last].q = clip->roots[0].q;
+	}
+	for ( int i = 0; i < n; ++i )
+	{
+		if ( nbSeamOpen( nbSeamTurn( clip->rotations[i], clip->rotations[last * n + i] ) ) )
+		{
+			clip->rotations[last * n + i] = clip->rotations[i];
+		}
+	}
+}
+
+// Copy a clip of the program for the bones of a figure. A clip that does not fit stays empty, a loop that does not
+// close is closed, see nbCloseLoop.
 static void nbCopyClip( nbClip* clip, const nbClipDef* def, int boneCount )
 {
 	nbFreeClip( clip );
@@ -1194,6 +1294,7 @@ static void nbCopyClip( nbClip* clip, const nbClipDef* def, int boneCount )
 			clip->rotations[k * boneCount + i] = key->rotations != NULL ? b3NormalizeQuat( key->rotations[i] ) : b3Quat_identity;
 		}
 	}
+	nbCloseLoop( clip );
 }
 
 static float nbClipDuration( const nbClip* clip )
@@ -1434,16 +1535,52 @@ void nbSampleClip( const nbClipDef* clip, float time, b3Quat* rotations, b3Trans
 	int segment = nbClipSegment( &clip->keyframes[0].time, sizeof( nbKeyframe ), count, clip->loop, time, &alpha );
 	const nbKeyframe* from = clip->keyframes + segment;
 	const nbKeyframe* to = clip->keyframes + ( count > 1 ? segment + 1 : segment );
+
+	// A loop that does not close, closed as a figure plays it, see nbCloseLoop
+	const nbKeyframe* first = clip->keyframes;
+	const nbKeyframe* final = clip->keyframes + count - 1;
+	float length = final->time - first->time;
+	bool closes = clip->loop && count > 1 && length > 0.0f;
+	float shareA = closes ? nbSeamShare( from->time, first->time, length ) : 0.0f;
+	float shareB = closes ? nbSeamShare( to->time, first->time, length ) : 0.0f;
+	bool toLast = closes && to == final;
 	for ( int i = 0; i < clip->boneCount; ++i )
 	{
 		b3Quat a = from->rotations != NULL ? b3NormalizeQuat( from->rotations[i] ) : b3Quat_identity;
 		b3Quat b = to->rotations != NULL ? b3NormalizeQuat( to->rotations[i] ) : b3Quat_identity;
+		if ( closes )
+		{
+			b3Quat q0 = first->rotations != NULL ? b3NormalizeQuat( first->rotations[i] ) : b3Quat_identity;
+			b3Quat q1 = final->rotations != NULL ? b3NormalizeQuat( final->rotations[i] ) : b3Quat_identity;
+			b3Quat turn = nbSeamTurn( q0, q1 );
+			if ( nbSeamOpen( turn ) )
+			{
+				a = shareA <= 0.0f ? a : nbSeamClose( a, turn, shareA );
+				b = toLast ? q0 : shareB <= 0.0f ? b : nbSeamClose( b, turn, shareB );
+			}
+		}
 		rotations[i] = b3NLerp( a, b, alpha );
 	}
 	if ( root != NULL )
 	{
 		b3Transform a = { from->root.p, b3NormalizeQuat( from->root.q ) };
 		b3Transform b = { to->root.p, b3NormalizeQuat( to->root.q ) };
+		if ( closes )
+		{
+			b3Vec3 move = b3Sub( final->root.p, first->root.p );
+			if ( b3Dot( move, move ) > NB_CLIP_SEAM_MOVE * NB_CLIP_SEAM_MOVE )
+			{
+				a.p = shareA <= 0.0f ? a.p : b3MulSub( a.p, shareA, move );
+				b.p = toLast ? first->root.p : shareB <= 0.0f ? b.p : b3MulSub( b.p, shareB, move );
+			}
+			b3Quat q0 = b3NormalizeQuat( first->root.q );
+			b3Quat turn = nbSeamTurn( q0, b3NormalizeQuat( final->root.q ) );
+			if ( nbSeamOpen( turn ) )
+			{
+				a.q = shareA <= 0.0f ? a.q : nbSeamClose( a.q, turn, shareA );
+				b.q = toLast ? q0 : shareB <= 0.0f ? b.q : nbSeamClose( b.q, turn, shareB );
+			}
+		}
 		*root = nbBlendRoots( a, b, alpha );
 	}
 }

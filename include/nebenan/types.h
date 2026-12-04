@@ -1194,7 +1194,8 @@ typedef struct nbClipDef
 	/// Bones per keyframe, the bones of the rig
 	int boneCount;
 
-	/// Start over at the end, else the clip ends on its last pose
+	/// Start over at the end, else the clip ends on its last pose. The last keyframe is where it starts over, the same
+	/// as the first; where it is not, the figure gives up the difference in the last 0.3 s, so the clip does not jump.
 	bool loop;
 
 	/// The clip moves the root, as getting up does and the idle clip of the library, which stands above the stand

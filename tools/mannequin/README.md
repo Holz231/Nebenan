@@ -106,4 +106,9 @@ jeden Fuß auf den Boden: Sein Knöchel geht so weit hinunter, wie die tiefste E
 ist. Ohne das schwebte der vordere Fuß des Aggro-Stands 33,7 mm, und das Becken der Figur sprang am Ende des Gangs so
 weit; `demo/aggro_idle.h` ist seitdem mit `--feet` geschrieben. Seit Runde 217 senkt `--feet` auch das Becken so weit,
 wie der Fuß schwebte, der am meisten schwebte: Ohne das stand das vordere Bein des Aggro-Stands bei 97,2 bis 99,5 %
-seiner Länge statt 93,6 bis 97,1 % in der Datei, und das Knie schnellte beim Abheben nach vorn.
+seiner Länge statt 93,6 bis 97,1 % in der Datei, und das Knie schnellte beim Abheben nach vorn. Seit Runde 228 glättet
+`--ground` einen Loop über seine Naht hinweg: Bis dahin erdete es nach dem Schließen der Schleife mit einem an den Enden
+abgeschnittenen Fenster, das erste und das letzte Schlüsselbild sanken verschieden tief, beim Aggro-Stand 5,7 mm, und
+die Figur sackte bei jedem Neubeginn des Clips so weit ab. Tritt und Gang entstehen Bit für Bit wie vorher.
+`demo/aggro_idle.h` ist nicht neu geschrieben, die Bibliothek schließt seine Schleife selbst; neu geschrieben stünde
+sein erstes Schlüsselbild 3,0 mm höher.

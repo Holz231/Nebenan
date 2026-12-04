@@ -2459,11 +2459,15 @@ nichts auf.
 
 **Clips.** Ein Clip ist eine Folge von Schlüsselhaltungen: die Drehung jedes Knochens gegen seine Ruhelage und die
 Wurzel im Rahmen der Figur (`nbClipDef`). Die Clips eines Menschen jeder Größe baut die Bibliothek selbst
-(`nbMakeHumanoidClip`): Stand, Rudern, Abstützen, Einrollen und das Aufstehen vom Bauch und vom Rücken, einmal pro
-Größe und Welt, geteilt von allen Figuren. Die Aufsteh-Clips entstehen aus Schlüsselposen, in denen eine
-Zwei-Knochen-IK Hände, Knie und Füße auf dem Boden hält, abgetastet mit 15 Hz. Ein Spiel kann jeden Clip ersetzen
+(`nbMakeHumanoidClip`): Stand, Rudern, Abstützen, Einrollen und das Aufstehen vom Bauch und vom Rücken, einmal pro Größe
+und Welt, geteilt von allen Figuren. Die Aufsteh-Clips entstehen aus Schlüsselposen, in denen eine Zwei-Knochen-IK
+Hände, Knie und Füße auf dem Boden hält, abgetastet mit 15 Hz. Ein Spiel kann jeden Clip ersetzen
 (`nbFigureDef::clips`), im Stand eigene abspielen (`nbFigure_PlayClip`) und eine gesteuerte Figur nach seinen Clips
-gehen und rennen lassen (`nbFigureDef::gaitClips`).
+gehen und rennen lassen (`nbFigureDef::gaitClips`). Seit `active-ragdoll-228` schließt die Bibliothek einen Clip, der
+sich wiederholt und dessen letztes Schlüsselbild nicht sein erstes ist, selbst: Sie gibt den Versatz in den letzten 0,3
+s vor dem Ende ab, und der Clip beginnt ohne Sprung von vorn. Beim Aggro-Stand der Demo fiel das Becken sonst alle 1,467
+s um 5,6 mm in einem Update. Ein Spiel ruft dafür nichts auf, und `nbSampleClip` gibt den Clip so zurück, wie die Figur
+ihn spielt.
 
 **Gelenke und Pakete.** Eine stehende Figur kostet den Löser nichts, ihre Gelenke liegen in der statischen Menge. Als
 wacher Ragdoll liegen ihre Gelenke in den Farben des Lösers. Bis `active-ragdoll-1` rechnete Box3D dann keine ganzen
@@ -3937,7 +3941,7 @@ lange die Threads im Löser rechnen und worauf sie sonst warten.
 ## Tests und Benchmark
 
 ```sh
-build/bin/nebenan_test            # 242 Tests: Geometrie, Voronoi, Hüllen, Öffnungen, Stöße, Stützgraph, Etagen, Lastprüfung, Mauern, Schutt, Ruhe, Durchschlagen, Threads, Knoten, große Blöcke, Gelenke in Paketen und Gebieten, Suchbaum, Kontaktlisten, Streaming, Stream, Laden im Hintergrund, Speichern und Zurückholen, gemeinsamer Thread-Pool, Ruhe-Prüfung auf den Workern, Schritt auf eigenem Thread, Schritte pro Bild, Takt der Physik, Wahl der Threads, Profil und Skalierung, Figuren, Ausgleichsschritt, Abfangen, rudernde Arme, Muskeln, Treffer entlang des Skeletts, Kegel je Richtung, Gelenke wie beim Menschen, Drehung um die Längsachse, Armature, ruhiger Kopf, Drücken, Füße auf dem Boden, Platz zum Aufstehen, Ragdoll durch die Wand, dünne Bretter, Determinismus …
+build/bin/nebenan_test            # 244 Tests: Geometrie, Voronoi, Hüllen, Öffnungen, Stöße, Stützgraph, Etagen, Lastprüfung, Mauern, Schutt, Ruhe, Durchschlagen, Threads, Knoten, große Blöcke, Gelenke in Paketen und Gebieten, Suchbaum, Kontaktlisten, Streaming, Stream, Laden im Hintergrund, Speichern und Zurückholen, gemeinsamer Thread-Pool, Ruhe-Prüfung auf den Workern, Schritt auf eigenem Thread, Schritte pro Bild, Takt der Physik, Wahl der Threads, Profil und Skalierung, Figuren, Ausgleichsschritt, Abfangen, rudernde Arme, Muskeln, Treffer entlang des Skeletts, Kegel je Richtung, Gelenke wie beim Menschen, Drehung um die Längsachse, Armature, ruhiger Kopf, Drücken, Füße auf dem Boden, Platz zum Aufstehen, Ragdoll durch die Wand, dünne Bretter, Determinismus …
 build/bin/nebenan_benchmark 4     # Zahl = Threads für Bruch und Physik, 0 = so viele, wie ein Spiel nähme
 build/bin/nebenan_benchmark scaling   # die Städte unter Beschuss mit 1, 2, 4 … Threads und die Tabelle der Skalierung
 build/bin/nebenan_benchmark rates     # die Städte unter Beschuss mit 30, 60 und 120 Hz, was eine simulierte Sekunde kostet

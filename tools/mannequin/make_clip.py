@@ -362,13 +362,21 @@ def retarget(scene, bones):
     return frames, scale, (min(lows) - np.mean(lows), max(lows) - np.mean(lows))
 
 
-def ground(frames, bones, span=0.2):
+def ground(frames, bones, span=0.2, loop=False):
     """The lowest corner of a sole on the ground in every keyframe, for a motion without a jump whose height drifts, as
     one taken from a video does: the pelvis goes down by how high that corner is, evened out over span seconds, so a
-    jitter of a frame stays out. Returns how far the pelvis went down at the least and at the most, in meters."""
+    jitter of a frame stays out. In a loop, whose last keyframe is its first, the span runs on over the seam, so both go
+    down alike and the loop stays closed: evened out up to the ends, they went down 5.7 mm apart in the aggressive stance
+    of the demo, and its pelvis dropped that far in one update each time the clip started over (round 228). Returns how
+    far the pelvis went down at the least and at the most, in meters."""
     lows = np.array([lowest_sole(bones, *pose(bones, f['rotations'], f['root_p'], f['root_q'])) for f in frames])
     half = int(round(0.5 * span * FPS))
-    even = np.array([lows[max(k - half, 0):k + half + 1].mean() for k in range(len(lows))])
+    if loop and len(lows) > 2:
+        cycle = len(lows) - 1
+        even = np.array([np.mean([lows[(k + j) % cycle] for j in range(-half, half + 1)]) for k in range(cycle)])
+        even = np.append(even, even[0])
+    else:
+        even = np.array([lows[max(k - half, 0):k + half + 1].mean() for k in range(len(lows))])
     for f, drop in zip(frames, even):
         f['root_p'] = np.array(f['root_p'], float)
         f['root_p'][1] -= drop
@@ -574,7 +582,7 @@ def main():
             f['root_p'] = f['root_p'] - np.array([mean[0], 0.0, mean[2]])
     if grounded and not cyclic:
         print('the lowest sole on the ground in every keyframe: the pelvis went down %.1f to %.1f mm' % tuple(
-            1000.0 * d for d in ground(frames, bones)))
+            1000.0 * d for d in ground(frames, bones, loop=not once)))
     slow = float(sys.argv[5]) if len(sys.argv) == 6 else 1.0
     if len(sys.argv) >= 5:
         gain = float(sys.argv[4])

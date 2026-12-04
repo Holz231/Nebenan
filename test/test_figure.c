@@ -7643,9 +7643,10 @@ static float WalkAggroStance( float speed, float angle )
 	return most;
 }
 
-// Walking in the aggressive stance of the demo ahead, to both sides, back and at two slants, a shin jolts 23.1 mm in
-// the mean of six walks at most and 28.3 mm at most, see nbReachAnkle. Before round 227 the foot behind, which stands
-// on its ball, hovered 27 mm late in every swing and came down at once as it landed: 30.4 and 31.9 mm.
+// Walking in the aggressive stance of the demo ahead, to both sides, back and at two slants, a shin jolts 22.8 mm in
+// the mean of six walks at most and 28.3 mm at most, see nbReachAnkle; 23.1 mm before its clip started over without a
+// jump in round 228, see nbCloseLoop. Before round 227 the foot behind, which stands on its ball, hovered 27 mm late in
+// every swing and came down at once as it landed: 30.4 and 31.9 mm.
 static int SteerStanceBallTest( void )
 {
 	float walks[6][2] = { { 0.6f, 0.0f },	{ 0.3f, 90.0f },  { 0.3f, -90.0f },
@@ -7661,6 +7662,98 @@ static int SteerStanceBallTest( void )
 			1000.0f * sum / 6.0f, 1000.0f * most );
 	ENSURE( sum / 6.0f <= 0.026f );
 	ENSURE( most <= 0.030f );
+	return 0;
+}
+
+// A steered figure stands in the aggressive stance of the demo for 3 s, its clip starting over twice: the pelvis jolts
+// 1.9 mm at most and a hand 6.9 mm, and its feet stay where they stand, see nbCloseLoop. The clip ends 5.7 mm higher
+// than it starts and its legs up to 2.02 degrees apart: before round 228 the pelvis dropped that far as it started
+// over, 5.7 and 12.4 mm. Given up over the whole clip, the pelvis jolted 1.8 mm, but the feet moved 1.5 mm.
+static int SteerStanceSeamTest( void )
+{
+	FigureScene scene;
+	CreateFigureScene( &scene, 1 );
+	nbClipDef clip = { aggroIdleKeyframes, AGGROIDLE_KEYFRAMES, nb_humanoidBoneCount, true, true };
+	nbFigureDef def = nbDefaultFigureDef();
+	def.rig = &scene.rig;
+	def.standHeight = scene.standHeight;
+	def.steered = true;
+	def.steering.stanceWalkSpeed = 1.1f;
+	def.clips[nb_clipIdle] = &clip;
+	nbFigureId figure = nbCreateFigure( scene.world, &def );
+	StepFigures( &scene, 30 );
+	int bones[3] = { nb_humanoidPelvis, nb_humanoidHandLeft, nb_humanoidHandRight };
+	b3Vec3 last[3][2], feet[2];
+	float jolt[3] = { 0.0f, 0.0f, 0.0f }, moved = 0.0f;
+	for ( int k = 0; k < 2; ++k )
+	{
+		feet[k] = BonePosition( figure, k == 0 ? nb_humanoidFootLeft : nb_humanoidFootRight );
+	}
+	for ( int step = 0; step < 180; ++step )
+	{
+		StepFigures( &scene, 1 );
+		for ( int b = 0; b < 3; ++b )
+		{
+			b3Vec3 at = BonePosition( figure, bones[b] );
+			if ( step > 1 )
+			{
+				jolt[b] = b3MaxFloat( jolt[b], b3Length( b3Add( b3Sub( at, last[b][1] ), b3Sub( last[b][0], last[b][1] ) ) ) );
+			}
+			last[b][0] = last[b][1];
+			last[b][1] = at;
+		}
+		for ( int k = 0; k < 2; ++k )
+		{
+			b3Vec3 way = b3Sub( BonePosition( figure, k == 0 ? nb_humanoidFootLeft : nb_humanoidFootRight ), feet[k] );
+			moved = b3MaxFloat( moved, sqrtf( way.x * way.x + way.z * way.z ) );
+		}
+	}
+	float hand = b3MaxFloat( jolt[1], jolt[2] );
+	printf( "  standing in the aggressive stance of the demo, the pelvis jolts %.1f mm and a hand %.1f mm at most, a foot "
+			"moves %.1f mm\n",
+			1000.0f * jolt[0], 1000.0f * hand, 1000.0f * moved );
+	ENSURE( nbFigure_GetState( figure ) == nb_figureAnimated );
+	ENSURE( jolt[0] <= 0.0025f );
+	ENSURE( hand <= 0.009f );
+	ENSURE( moved <= 0.0005f );
+	DestroyFigureScene( &scene );
+	return 0;
+}
+
+// A clip that loops, its last keyframe 6 mm higher than its first and its left thigh turned 3 degrees more, sampled
+// with nbSampleClip: it gives up the difference before the end and goes on without a jump as it starts over, see
+// nbCloseLoop, while its first keyframe stays as it is and the same clip played once ends as it ends. Before round 228
+// the root jumped 5.8 mm and the thigh 2.95 degrees.
+static int ClipSeamTest( void )
+{
+	static b3Quat rotations[3][nb_humanoidBoneCount];
+	static nbKeyframe keys[3];
+	for ( int k = 0; k < 3; ++k )
+	{
+		for ( int i = 0; i < nb_humanoidBoneCount; ++i )
+		{
+			rotations[k][i] = b3Quat_identity;
+		}
+		keys[k] = ( nbKeyframe ){ 0.5f * (float)k, rotations[k], { { 0.0f, k == 2 ? 0.906f : 0.9f, 0.0f }, b3Quat_identity } };
+	}
+	rotations[1][nb_humanoidThighLeft] = b3MakeQuatFromAxisAngle( b3Vec3_axisX, 0.5f * 3.0f * B3_PI / 180.0f );
+	rotations[2][nb_humanoidThighLeft] = b3MakeQuatFromAxisAngle( b3Vec3_axisX, 3.0f * B3_PI / 180.0f );
+	nbClipDef clip = { keys, 3, nb_humanoidBoneCount, true, true };
+	b3Quat before[nb_humanoidBoneCount], after[nb_humanoidBoneCount];
+	b3Transform rootBefore, rootAfter, start, end;
+	nbSampleClip( &clip, 1.0f - 1.0f / 60.0f, before, &rootBefore, nb_humanoidBoneCount );
+	nbSampleClip( &clip, 1.0f + 1.0f / 60.0f, after, &rootAfter, nb_humanoidBoneCount );
+	b3Quat turn = b3InvMulQuat( before[nb_humanoidThighLeft], after[nb_humanoidThighLeft] );
+	float degrees = 2.0f * asinf( b3MinFloat( b3Length( turn.v ), 1.0f ) ) * 180.0f / B3_PI;
+	printf( "  a loop that ends 6 mm higher starts over with a jump of %.2f mm and %.2f degrees\n",
+			1000.0f * b3AbsFloat( rootAfter.p.y - rootBefore.p.y ), degrees );
+	ENSURE( b3AbsFloat( rootAfter.p.y - rootBefore.p.y ) <= 0.0005f );
+	ENSURE( degrees <= 0.3f );
+	nbSampleClip( &clip, 0.0f, before, &start, nb_humanoidBoneCount );
+	ENSURE( b3AbsFloat( start.p.y - 0.9f ) <= 1.0e-6f );
+	clip.loop = false;
+	nbSampleClip( &clip, 1.0f, after, &end, nb_humanoidBoneCount );
+	ENSURE( b3AbsFloat( end.p.y - 0.906f ) <= 1.0e-6f );
 	return 0;
 }
 
@@ -11296,6 +11389,8 @@ int FigureTest( void )
 	RUN_TEST( SteerStanceBackSprintTest );
 	RUN_TEST( SteerStanceTwistSideTest );
 	RUN_TEST( SteerStanceBallTest );
+	RUN_TEST( SteerStanceSeamTest );
+	RUN_TEST( ClipSeamTest );
 	RUN_TEST( SteerStanceUpperTest );
 	RUN_TEST( SteerStanceHaltTest );
 	RUN_TEST( SteerSoleGroundTest );

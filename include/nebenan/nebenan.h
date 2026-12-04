@@ -422,7 +422,8 @@ NB_API int nbMakeHumanoidClip( nbFigureClip which, float height, nbKeyframe* key
 							   nbClipDef* clip );
 
 /// Sample a clip at a time: the rotations of its bones and the root, interpolated between the two keyframes around the
-/// time, up to capacity. Past the end the last pose, or around again for a clip that loops. Root may be null.
+/// time, up to capacity. Past the end the last pose, or around again for a clip that loops, closed as a figure plays it
+/// where its last keyframe is not its first, see nbClipDef::loop. Root may be null.
 NB_API void nbSampleClip( const nbClipDef* clip, float time, b3Quat* rotations, b3Transform* root, int capacity );
 
 /// The gait of the library for the humanoid of nbMakeHumanoidBones of this height at this speed straight ahead on level
