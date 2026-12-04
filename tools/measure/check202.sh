@@ -312,6 +312,34 @@ case $G in
     BASE="0.7185:29:0 0.8435:-43:0 0.7665:71:0 0.9085:-99:0 0.7015:133:0 0.8815:-161:0"
     WALKS=""; for w in $BASE; do for i in 0 1 2 3 4 5 6 7; do
       WALKS="$WALKS $w:$TO:$(echo "1.07 + 0.1 * $i" | bc):$(echo "2.38 + 0.1 * $i" | bc)"; done; done ;;
+  dev228)
+    # Round 228: standing and walking in the aggressive stance, whose clip loops with a seam, see RULE228.txt
+    export CLIP=1 STANCE=1.1
+    STANCES="0:0:0:0:0:0:0:0"
+    WALKS="0:0:0 0.6:0:0 0.3:90:0 0.5:180:0" ;;
+  fresh228)
+    # Round 228: walking in the aggressive stance with STANCE=1.1 at speeds and to sides that have not run, without a
+    # change of the speed
+    export CLIP=1 STANCE=1.1
+    STANCES="0:0:0:0:0:0:0:0"
+    WALKS="0.2655:0:0 0.3085:45:0 0.3525:-60:0 0.3975:90:0 0.4415:-110:0 0.4825:135:0 0.5285:-155:0 0.5735:180:0"
+    WALKS="$WALKS 0.6135:-20:0 0.6575:25:0 0.7005:0:0 0.7465:-40:0 0.7895:65:0 0.8335:-85:0 0.8865:10:0 0.9485:-5:0"
+    WALKS="$WALKS 0.9755:0:0 1.0085:-15:0 0.3265:0:1 0.4605:-25:1 0.5915:115:0 0.7235:-140:0 0.8455:170:0 0.2945:-90:0" ;;
+  fresh228s)
+    # Round 228: walking in four made stances that have not run, the first 12 walks of fresh228: nothing loops with a
+    # seam there, and every run stays as it was
+    export STANCE=1.1
+    STANCES="0.33:0.08:0.05:48:0.03:0.06:17:0 0.26:0.12:0.07:33:0.05:0.09:11:1 0.39:0.07:0.04:66:0.04:0.05:23:1"
+    STANCES="$STANCES 0.21:0.10:0.06:27:0.02:0.07:9:0"
+    WALKS="0.2655:0:0 0.3085:45:0 0.3525:-60:0 0.3975:90:0 0.4415:-110:0 0.4825:135:0 0.5285:-155:0 0.5735:180:0"
+    WALKS="$WALKS 0.6135:-20:0 0.6575:25:0 0.7005:0:0 0.7465:-40:0" ;;
+  fresh228l)
+    # Round 228: walking in the aggressive stance, running off at 2.8735 m/s and back, at eight times each, as fresh226
+    export CLIP=1 STANCE=1.1
+    STANCES="0:0:0:0:0:0:0:0"
+    BASE="0.7345:37:0 0.8165:-51:0 0.7785:83:0 0.8945:-107:0 0.7125:141:0 0.8605:-169:0"
+    WALKS=""; for w in $BASE; do for i in 0 1 2 3 4 5 6 7; do
+      WALKS="$WALKS $w:2.8735:$(echo "1.12 + 0.1 * $i" | bc):$(echo "2.43 + 0.1 * $i" | bc)"; done; done ;;
   fresh227)
     # Round 227: walking in the aggressive stance with STANCE=1.1 at speeds and to sides that have not run, without a
     # change of the speed

@@ -16,6 +16,13 @@ case $G in
     CLIPS="1 2"; BONES="2 3 6"; DIRS="22.5 67.5 112.5 157.5 202.5 247.5 292.5 337.5"; IMPULSES="55 75 95 115"; KEEPS="0" ;;
   fresh222k)
     CLIPS="1 2"; BONES="2 3 6"; DIRS="22.5 67.5 112.5 157.5 202.5 247.5 292.5 337.5"; IMPULSES="55 75 95 115"; KEEPS="1" ;;
+  dev228k)
+    # Round 228: hits at the neck, which no set had hit, in both stances
+    CLIPS="1 2"; BONES="5"; DIRS="0 90 180 270"; IMPULSES="50 90"; KEEPS="0" ;;
+  fresh228k)
+    # Round 228: hits at bones, from sides and with impulses that have not run, both stances
+    CLIPS="1 2"; BONES="5 4 1"; DIRS="11.25 56.25 101.25 146.25 191.25 236.25 281.25 326.25"
+    IMPULSES="60 80 100 120"; KEEPS="0" ;;
   *) echo "no set $G"; exit 1 ;;
 esac
 B=$W/box3d; O=$W/vb/$V; R=$W/res/$V

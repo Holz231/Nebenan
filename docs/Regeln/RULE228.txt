@@ -1,0 +1,83 @@
+Regel für Runde 228, vor jedem Lauf mit den frischen Gruppen festgeschrieben. Gemessen wird gegen active-ragdoll-227
+(Stand c227, gebaut aus 79dfb9b), die Figur der Bibliothek auch gegen active-ragdoll-214 (Stand c214).
+
+Worum es geht. Der Nutzer hat als Runde 228 die offene Schleife des Aggro-Clips gewählt: Die Bibliothek gleicht einen
+Loop, dessen letztes Schlüsselbild nicht das erste ist, selbst aus, und das Werkzeug make_clip.py wird berichtigt. Der
+schnelle Seitschritt im Stand, in Runde 227 für Runde 228 vorgesehen, kommt danach.
+
+Was die Verfolgung zeigt. nbClipSegment nimmt bei einem Loop das letzte Schlüsselbild als das erste: Die Zeit beginnt
+von vorn, sobald sie das letzte erreicht. In demo/aggro_idle.h steht das letzte Schlüsselbild 5,7 mm höher als das
+erste, und sechs Knochen der Beine stehen 0,87 bis 2,02 Grad anders; die Wurzel nach vorn und zur Seite und ihre Drehung
+sind gleich. Jedes Mal, wenn der Clip von vorn beginnt, alle 1,467 s, fällt das Becken einer stehenden Figur in einem
+Update um 5,6 mm und ruckt 7,0 mm, eine Hand 12,4 mm und ein Schienbein 8,0 mm, beim Gehen im Stand ebenso. Das ist in
+allen 24 Läufen von fresh227 der härteste Ruck des Beckens; die Figur der Bibliothek ruckt dort 1,7 mm. Die Clips der
+Bibliothek, ihre aufgezeichneten Gänge, der Kampfstand und der normale Gang der Demo sind geschlossen: als Drehung
+gleich, zwei Knochen des Kampfstands und einer des Gangs nur mit umgekehrtem Vorzeichen. Die Ursache liegt im Werkzeug:
+make_clip.py schließt die Schleife und erdet danach die Sohlen mit einem Fenster von 0,2 s, das an den Enden
+abgeschnitten ist, und das erste und das letzte Schlüsselbild sinken verschieden tief.
+
+Varianten, auf allen bekannten Gruppen von check202.sh und check222.sh (81 Tabellen):
+- Jedes Schlüsselbild gibt vom Versatz so viel ab, wie es in der Zeit vom ersten zum letzten steht, wie close_loop in
+  make_clip.py (NB_X_LOOPCLOSE): das Becken an der Naht 1,8 statt 7,0 mm, aber Wurzel und Winkel der Beine wandern je
+  für sich linear und passen in der Mitte des Clips nicht mehr genau zu den stehenden Füßen. Im Stand gleiten die Füße
+  23,8 statt 0,9 mm, beim Gehen im Stand im Mittel einer Gruppe bis 21 mm mehr, und 5 der 768 Treffer von check222.sh
+  enden anders.
+- Nur in den letzten 0,2, 0,3 oder 0,5 s vor dem Ende, weich ein- und ausgeblendet (NB_X_SEAMWINDOW): Dort gleicht die
+  Pose der letzten, deren Versatz zu den Füßen passt. Das Becken im Stand 2,0, 1,9 und 1,8 mm, die Füße gleiten wie
+  vorher 0,9 mm; nach vorn mit 0,5 m/s ein Schienbein 29,1, 28,4 und 27,9 statt 28,8 mm, die Füße 443,4, 443,5 und 443,7
+  statt 443,3 mm.
+
+Der Prototyp (docs/Regeln/trial228.patch, die Schalter von Regel 227 und NB_X_LOOPCLOSE, NB_X_SEAMWINDOW=0.3f): Ein
+Clip, der sich wiederholt und dessen letztes Schlüsselbild mehr als 0,01 mm oder 0,01 Grad vom ersten abweicht, gibt den
+Versatz in den letzten 0,3 s vor dem Ende ab, weich ein- und ausgeblendet, die Wurzel und jeder Knochen für sich; das
+erste Schlüsselbild bleibt, das letzte wird das erste. nbCopyClip tut das für die Clips einer Figur, nbSampleClip für
+den Clip, den es abtastet. Was keine offene Naht hat, bleibt Bit für Bit, wie es war.
+
+Entwicklung. Gehen im Aggro-Stand auf den bekannten Gruppen (112 Läufe in elf Gruppen): das Becken 3,05 statt 7,02 mm,
+in keinem Lauf mehr; die Hände 8,33 statt 11,68 mm; ein Schienbein 25,26 statt 25,38 mm, höchstens 0,2 mm mehr; die Füße
+gleiten 286,25 statt 286,49 mm. Beim Verlassen des Stands und zurück (5040 Läufe) 32,87 wie vorher und 26,29 statt 26,30
+mm; alle Läufe aus erzeugten Ständen und alle Treffer im Kampfstand Bit für Bit wie vorher; die 768 Treffer enden wie
+vorher, keiner härter; alle 242 Tests bestehen. Neu gelaufen sind dev228 (Stehen und drei Wege im Aggro-Stand: im Stand
+das Becken 1,9 statt 7,0 mm, ein Schienbein 1,9 statt 8,0, eine Hand 6,9 statt 12,4) und dev228k (Treffer am Hals).
+Ausgewertet wie unten auf zwei bekannten Sätzen als frisch (fresh227, dev228, fast223 mit erzeugten Ständen, die Gruppen
+phase224 und fresh224, dev222, dev222k und dev228k; fresh220, fresh220b, fresh221, shuffle221, fresh223 mit erzeugten
+Ständen, turn225 bis fresh226xs, fresh222 und fresh222k), alle Zeilen halten: das Becken 2,47 statt 7,00 und 2,54 statt
+7,00 mm, die Hände 7,03 statt 11,41 und 7,79 statt 11,70 mm.
+
+Kosten des Prototyps: Gegen den Versuchsbaum ohne die neuen Schalter führt das Update der Figuren 0,12 bis 0,25 %
+weniger Befehle aus (cost_count.sh, Modi 3, 2 und 4), weil der Compiler nbSteerFeet anders übersetzt; der Ausgleich
+selbst läuft nur, wo ein Clip angelegt oder abgetastet wird.
+
+Frisch: die Gruppen fresh228 (der Aggro-Stand, 24 Wege von 0,2655 bis 1,0085 m/s in alle Richtungen, zwei mit Blick in
+Laufrichtung), fresh228s (vier erzeugte Stände, die noch nie gelaufen sind, mit den ersten 12 Wegen) und fresh228l
+(Gehen im Aggro-Stand auf sechs neuen Wegen, Losrennen mit 2,8735 m/s und zurück zu acht Zeiten, 48 Läufe) von
+check202.sh, dazu fresh228k von check222.sh (Treffer an Hals, Brust und Bauch aus acht neuen Richtungen mit 60 bis 120 N
+s, in beiden Ständen, 192 Treffer). Alle Geschwindigkeiten sind noch nie gelaufen (speeds.py). Ausgewertet mit
+tools/measure/eval228.py: fresh228 und fresh228s als frisch, dazu die bekannten Gruppen ohne Wechsel des Tempos, alle
+Gruppen des Verlassens mit fresh228l und alle Treffer mit fresh228k.
+
+Ziel, über alle frischen Läufe aus dem Aggro-Stand und je Gruppe:
+Z1  Das Becken ruckt im Mittel mindestens 3,0 mm weniger als vorher, in keinem Lauf mehr als 0,5 mm mehr.
+Z2  Eine Hand ruckt im Mittel mindestens 2,0 mm weniger als vorher, in keinem Lauf mehr als 1,0 mm mehr.
+Z3  Je Gruppe ruckt ein Schienbein im Mittel höchstens 0,2 mm mehr als vorher, in keinem Lauf mehr als 2,0 mm mehr.
+Z4  Die Füße gleiten im Mittel höchstens 2 % weiter, eine Sohle kommt im Mittel höchstens 0,1 mm tiefer unter den Boden,
+    die Wurzel sinkt im Mittel höchstens 1 mm tiefer.
+
+Schutz:
+S1  Die Beine der Figur der Bibliothek sind in allen Läufen, die c214 kennt, Bit für Bit die von c214.
+S2  Jeder Lauf aus einem erzeugten Stand, frisch oder bekannt, ist Bit für Bit wie vorher, und in keiner bekannten
+    Gruppe ruckt ein Schienbein aus dem Aggro-Stand im Mittel mehr als 0,2 mm mehr.
+S3  Alle Treffer enden wie vorher, jeder Treffer im Kampfstand ist Bit für Bit wie vorher, und in keinem ruckt ein
+    Schienbein, das Becken oder eine Hand mehr als 1,0 mm mehr.
+S4  Beim Verlassen des Stands und zurück ruckt ein Schienbein im Mittel höchstens 0,2 mm mehr, das Becken höchstens 3 mm
+    mehr, und höchstens 2 Läufe mehr als vorher verlassen ihn mit mehr als 50 mm.
+
+Dazu bestehen alle Tests, und keine Prüfsumme ändert sich; ein neuer Test bewacht die Naht und fällt auf dem Stand
+davor. Das Update der Figuren führt höchstens 0,5 % mehr Befehle aus, die Endzustände des Benchmarks bleiben gleich.
+
+Nicht Teil dieser Regel: demo/aggro_idle.h neu zu schreiben. Mit dem berichtigten Werkzeug entsteht der Clip
+geschlossen, aber sein erstes Schlüsselbild steht 3,0 mm höher und bis 1,05 Grad anders, und das änderte den Stand
+selbst. Der schnelle Seitschritt im Stand und das Loslaufen aus ihm.
+
+Verfehlt der saubere Bau eine Bedingung auf den frischen Gruppen, wird er nicht gebaut, außer der Nutzer entscheidet
+anders. Die Regel wird nachträglich nicht geändert.
