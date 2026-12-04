@@ -345,6 +345,38 @@ case $G in
     BASE="0.7535:68:0 0.8285:-87:0 0.7665:97:0 0.8785:-104:0 0.6655:115:0 0.9195:-74:0"
     WALKS=""; for w in $BASE; do for i in 0 1 2 3 4 5 6 7; do
       WALKS="$WALKS $w:$TO:$(echo "1.15 + 0.1 * $i" | bc):$(echo "2.46 + 0.1 * $i" | bc)"; done; done ;;
+  fresh229b)
+    # Round 229, rule 229b: walking in the aggressive stance with STANCE=1.1 at speeds that have not run, to the side
+    # faster than 0.3 m/s across, at slants ahead and back, and ahead slower than 0.3 m/s across
+    export CLIP=1 STANCE=1.1
+    STANCES="0:0:0:0:0:0:0:0"
+    WALKS="0.3925:67:0 0.4365:-74:0 0.4795:91:0 0.5245:-98:0 0.5655:103:0 0.6105:-109:0 0.6475:112:0 0.6935:-66:0"
+    WALKS="$WALKS 0.7385:81:0 0.7845:-86:0 0.8265:94:0 0.8685:-99:0 0.9115:106:0 0.9555:-108:0 1.0065:72:0 1.0415:-79:0"
+    WALKS="$WALKS 0.4585:-113:0 0.6295:96:0 0.7575:-93:0 0.9175:84:0"
+    WALKS="$WALKS 0.7035:43:0 0.7985:-37:0 0.8825:51:0 0.9735:-47:0 0.5875:133:0 0.6685:-141:0"
+    WALKS="$WALKS 0.7255:11:0 0.8505:-16:0 1.0115:0:0 0.6355:-23:0" ;;
+  fresh229bs)
+    # Round 229, rule 229b: walking in four made stances that have not run, a foot turned out 49 to 74 degrees, the
+    # first 12 side walks and the six slanted walks of fresh229b
+    export STANCE=1.1
+    STANCES="0.33:0.10:0.05:58:0.03:0.07:16:1 0.27:0.11:0.06:74:0.04:0.08:13:0 0.38:0.09:0.05:49:0.04:0.06:20:0"
+    STANCES="$STANCES 0.26:0.12:0.04:67:0.03:0.07:15:1"
+    WALKS="0.3925:67:0 0.4365:-74:0 0.4795:91:0 0.5245:-98:0 0.5655:103:0 0.6105:-109:0 0.6475:112:0 0.6935:-66:0"
+    WALKS="$WALKS 0.7385:81:0 0.7845:-86:0 0.8265:94:0 0.8685:-99:0"
+    WALKS="$WALKS 0.7035:43:0 0.7985:-37:0 0.8825:51:0 0.9735:-47:0 0.5875:133:0 0.6685:-141:0" ;;
+  fresh229bl | fresh229blw | fresh229bls)
+    # Round 229, rule 229b: out of a fast side step in the stance at eight times 0.1 s apart from 1.15 s, back 1.31 s
+    # later, eight new side walks: the aggressive stance running off at 3.1305 m/s and walking off at 1.6085 m/s, three
+    # made stances of fresh229bs running off at 4.2375 m/s
+    case $G in
+      fresh229bls) export STANCE=1.1
+        STANCES="0.33:0.10:0.05:58:0.03:0.07:16:1 0.27:0.11:0.06:74:0.04:0.08:13:0 0.38:0.09:0.05:49:0.04:0.06:20:0" ;;
+      *) export CLIP=1 STANCE=1.1; STANCES="0:0:0:0:0:0:0:0" ;;
+    esac
+    case $G in fresh229bl) TO=3.1305 ;; fresh229blw) TO=1.6085 ;; *) TO=4.2375 ;; esac
+    BASE="0.7645:69:0 0.8405:-88:0 0.7775:98:0 0.8895:-103:0 0.6765:114:0 0.9295:-73:0 0.7115:-95:0 0.8585:76:0"
+    WALKS=""; for w in $BASE; do for i in 0 1 2 3 4 5 6 7; do
+      WALKS="$WALKS $w:$TO:$(echo "1.15 + 0.1 * $i" | bc):$(echo "2.46 + 0.1 * $i" | bc)"; done; done ;;
   fresh228)
     # Round 228: walking in the aggressive stance with STANCE=1.1 at speeds and to sides that have not run, without a
     # change of the speed
