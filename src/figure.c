@@ -2983,9 +2983,15 @@ static b3Vec3 nbKneeSide( const nbFigure* f, const b3Transform* transforms, int 
 // floor, a height in the frame: where bending no farther turns them down below it, the ankle comes up by as much and
 // the leg reaches for it there. Until round 208 the foot turned about an ankle that stayed where it was. A foot that
 // landed under or behind the body, its knee bent and its shin leaning ahead, as the step does that closes up as the
-// figure stops, had its toes 36 mm below the ground at three quarters of its swing, its heel 33 mm above it; the
-// figure of the library up to 12 mm. Up by what the turn takes the toes down wherever the foot is, also high in the
-// air, a shin jolted 108 instead of 69 mm as a foot lifted.
+// figure stops, had its toes 36 mm below the ground at three quarters of its swing, its heel 33 mm above it; the figure
+// of the library up to 12 mm. Up by what the turn takes the toes down wherever the foot is, also high in the air, a
+// shin jolted 108 instead of 69 mm as a foot lifted. A figure with an idle clip of its own counts only what the turn
+// takes the toes down below where they were: the foot behind of the aggressive stance of the demo stands on its ball,
+// its toes 25 mm below a flat sole, and late in every swing of the walk in the stance, as the turn began, its ankle
+// came up that far, hovered and came down 27 mm in one update as it landed, a knee jolting up to 32 mm. Now it lands
+// toes first and they drag over the ground for two updates. Where the swing of the gait turns the toes down itself,
+// stepping backward, the figure of the library keeps the whole lift: with the turn only, its soles went 1.51 instead of
+// 0.57 mm below the ground in 49 known walks and two tests failed.
 static void nbReachAnkle( const nbFigure* f, int thigh, b3Transform pelvis, b3Vec3 ankle, b3Quat footRotation, b3Quat* pose,
 						  float along, float* held, b3Vec3 kneeSide, float floor )
 {
@@ -3021,15 +3027,19 @@ static void nbReachAnkle( const nbFigure* f, int thigh, b3Transform pelvis, b3Ve
 			float length = b3Length( across );
 			across = length > 1.0e-4f ? b3MulSV( 1.0f / length, across ) : b3Neg( b3RotateVector( footRotation, b3Vec3_axisZ ) );
 			b3Vec3 want = b3Normalize( b3Add( b3MulSV( bent, shin ), b3MulSV( sqrtf( 1.0f - bent * bent ), across ) ) );
+			b3Quat unturned = footRotation;
 			footRotation = b3NormalizeQuat( b3MulQuat( b3ComputeQuatBetweenUnitVectors( toes, want ), footRotation ) );
-			// The toes stay above the floor, see above
+			// The toes stay above the floor, see above, with an idle clip of its own as far as the turn takes them down
+			bool own = f->stanceClip != NULL && f->clips[nb_clipIdle] != f->stanceClip;
 			b3Vec3 h = footBone->halfExtents;
 			float below = 0.0f;
 			for ( int c = 0; c < 2; ++c )
 			{
 				b3Vec3 corner = { footBone->center.x + ( c == 0 ? h.x : -h.x ), footBone->center.y + h.y,
 								  footBone->center.z - h.z };
-				below = b3MaxFloat( below, floor - ( ankle.y + b3RotateVector( footRotation, corner ).y ) );
+				float after = floor - ( ankle.y + b3RotateVector( footRotation, corner ).y );
+				float before = own ? floor - ( ankle.y + b3RotateVector( unturned, corner ).y ) : 0.0f;
+				below = b3MaxFloat( below, b3MaxFloat( after, 0.0f ) - b3MaxFloat( before, 0.0f ) );
 			}
 			if ( below > 0.0f )
 			{
