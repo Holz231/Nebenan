@@ -377,6 +377,54 @@ case $G in
     BASE="0.7645:69:0 0.8405:-88:0 0.7775:98:0 0.8895:-103:0 0.6765:114:0 0.9295:-73:0 0.7115:-95:0 0.8585:76:0"
     WALKS=""; for w in $BASE; do for i in 0 1 2 3 4 5 6 7; do
       WALKS="$WALKS $w:$TO:$(echo "1.15 + 0.1 * $i" | bc):$(echo "2.46 + 0.1 * $i" | bc)"; done; done ;;
+  fresh229c)
+    # Round 229, rule 229c: walking in the aggressive stance with STANCE=1.1 at speeds that have not run, to the side up
+    # to 0.6 m/s across, where it walks in its stance, and faster, where it walks from the stance of its gait, at slants
+    # ahead and back, and ahead slower than 0.3 m/s across
+    export CLIP=1 STANCE=1.1
+    STANCES="0:0:0:0:0:0:0:0"
+    WALKS="0.3485:71:0 0.4035:-77:0 0.4425:89:0 0.4865:-94:0 0.5265:101:0 0.5645:-104:0 0.5975:83:0 0.6115:-78:0"
+    WALKS="$WALKS 0.4725:116:0 0.5375:-119:0"
+    WALKS="$WALKS 0.6725:69:0 0.7165:-82:0 0.7625:87:0 0.8085:-93:0 0.8535:98:0 0.8985:-102:0 0.9415:107:0 0.9865:-63:0"
+    WALKS="$WALKS 1.0315:74:0 0.6875:-111:0"
+    WALKS="$WALKS 0.7475:41:0 0.8415:-34:0 0.9285:53:0 1.0535:-49:0 0.6165:136:0 0.7085:-128:0"
+    WALKS="$WALKS 0.7825:13:0 0.8935:-9:0 1.0685:0:0 0.6585:-19:0" ;;
+  fresh229cs)
+    # Round 229, rule 229c: walking in four made stances that have not run, a foot turned out 46 to 69 degrees, the
+    # first eight side walks of fresh229c, which go no faster than 0.6 m/s across, the first four faster, and its six
+    # slanted walks
+    export STANCE=1.1
+    STANCES="0.31:0.12:0.06:62:0.04:0.07:17:0 0.36:0.08:0.04:53:0.03:0.08:19:1 0.28:0.10:0.05:69:0.03:0.06:14:1"
+    STANCES="$STANCES 0.41:0.07:0.06:46:0.05:0.07:21:0"
+    WALKS="0.3485:71:0 0.4035:-77:0 0.4425:89:0 0.4865:-94:0 0.5265:101:0 0.5645:-104:0 0.5975:83:0 0.6115:-78:0"
+    WALKS="$WALKS 0.6725:69:0 0.7165:-82:0 0.7625:87:0 0.8085:-93:0"
+    WALKS="$WALKS 0.7475:41:0 0.8415:-34:0 0.9285:53:0 1.0535:-49:0 0.6165:136:0 0.7085:-128:0" ;;
+  fresh229cl | fresh229cls | fresh229clw | fresh229clws | fresh229clr | fresh229clrs)
+    # Round 229, rule 229c: out of a side step in the stance no faster than 0.6 m/s across at eight times 0.1 s apart
+    # from 1.13 s, back 1.31 s later, eight new side walks, out of the aggressive stance and three made stances of
+    # fresh229cs: steered at 0.9165 m/s, more than 0.6 m/s across and slower than the stance walk speed, walking off at
+    # 1.6475 m/s and running off at 3.4235 m/s
+    case $G in
+      *s) export STANCE=1.1
+        STANCES="0.31:0.12:0.06:62:0.04:0.07:17:0 0.36:0.08:0.04:53:0.03:0.08:19:1 0.28:0.10:0.05:69:0.03:0.06:14:1" ;;
+      *) export CLIP=1 STANCE=1.1; STANCES="0:0:0:0:0:0:0:0" ;;
+    esac
+    case $G in fresh229cl | fresh229cls) TO=0.9165 ;; fresh229clw | fresh229clws) TO=1.6475 ;; *) TO=3.4235 ;; esac
+    BASE="0.3755:66:0 0.4185:-73:0 0.4625:93:0 0.5075:-97:0 0.5515:106:0 0.5835:-88:0 0.4285:118:0 0.5935:-71:0"
+    WALKS=""; for w in $BASE; do for i in 0 1 2 3 4 5 6 7; do
+      WALKS="$WALKS $w:$TO:$(echo "1.13 + 0.1 * $i" | bc):$(echo "2.44 + 0.1 * $i" | bc)"; done; done ;;
+  dev229cl | dev229cls | dev229clw | dev229clws)
+    # Round 229, rule 229c, known: out of six side steps in the stance no faster than 0.6 m/s across at speeds that have
+    # run, at the eight times of fresh229bl, out of the aggressive stance and two stances of dev: steered at 0.9 m/s and
+    # walking off at 1.6 m/s
+    case $G in
+      *s) export STANCE=1.1; STANCES="0.30:0.10:0.07:45:0.04:0.09:13:1 0.40:0.15:0.05:60:0.06:0.05:25:0" ;;
+      *) export CLIP=1 STANCE=1.1; STANCES="0:0:0:0:0:0:0:0" ;;
+    esac
+    case $G in dev229cl | dev229cls) TO=0.9 ;; *) TO=1.6 ;; esac
+    BASE="0.5:90:0 0.45:-80:0 0.55:105:0 0.6:-70:0 0.4:115:0 0.5:-95:0"
+    WALKS=""; for w in $BASE; do for i in 0 1 2 3 4 5 6 7; do
+      WALKS="$WALKS $w:$TO:$(echo "1.15 + 0.1 * $i" | bc):$(echo "2.46 + 0.1 * $i" | bc)"; done; done ;;
   fresh228)
     # Round 228: walking in the aggressive stance with STANCE=1.1 at speeds and to sides that have not run, without a
     # change of the speed

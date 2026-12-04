@@ -1,0 +1,151 @@
+Dritte Regel für Runde 229, vor jedem Lauf mit den frischen Gruppen festgeschrieben. Gemessen wird wie in Regel 229
+gegen active-ragdoll-228 (Stand c228, gebaut aus 194a4da), die Figur der Bibliothek gegen active-ragdoll-214 (Stand
+c214).
+
+Worum es geht. Den sauberen Bau von Regel 229b (docs/Regeln/RULE229b.txt) verfehlte der Prototyp p229d auf den frischen
+Gruppen in einer Teilbedingung von P1: Beim Verlassen des Stands aus Seitwegen mit mehr als 0,3 m/s quer ruckte ein
+Schienbein in 11 statt 6 der 320 Läufe mehr als 50 mm, erlaubt waren 8. Alles andere hielt: zur Seite 1,000 des Tempos,
+ein Schienbein 27,67 mm (die Bibliothek 28,48), das Becken höchstens 12,4 mm, höchstens 36,7 mm tiefer, schräg 1,35 mm
+mehr, beim Verlassen im Mittel 32,53 statt 31,81 mm. Der Nutzer entschied: „Nicht bauen, Verlassen erst beheben“; als
+zwei Wege nicht halfen: „In Runde 229 tiefer umbauen“; und als zwei weitere nur verschoben, welche Läufe hart sind:
+„Seitschritt bis 0,6 m/s“. Im Stand geht die Figur seitdem nur bis 0,6 m/s zur Seite, wo das Verlassen gemessen nicht
+härter ist; schneller verlässt sie den Stand und geht mit ihrem Gang weiter. Das weicht von „bis 1,1 m/s“ ab, das der
+Nutzer für Regel 229 gewählt hatte. Die Gruppen fresh229b bis fresh229bls von Regel 229b zählen seitdem als bekannt.
+
+Was die Verfolgung zeigt:
+- Losgehen aus dem schnellen Seitschritt: Der hintere Fuß bleibt stehen, bis er 58 cm hinter der Hüfte ist, und schwingt
+  dann einen Meter, ein Schienbein ruckte bis 71,4 mm. Losrennen mit 4,2 m/s: Der hintere Fuß rollt bis 0,76 rad über
+  die Zehen, bevor sein Bein ihn verliert, und ruckt beim Heben bis 64 mm.
+- Im Stand behalten die Füße ihre Ausdrehung, bis 100 Grad gegen die Beine; beim Losrennen kann der hintere Fuß deshalb
+  nicht in Laufrichtung über die Zehen abrollen, die Füße der Bibliothek zeigen in Richtung der Beine.
+  NB_STANCE_HOLD_RATE hält die Kapsel beim Verlassen nur, solange ein Fuß mehr als 45 Grad gegen den Gang gedreht steht.
+- Über 3936 Wechsel aus Wegen mit mehr als 0,3 m/s quer: Bis 0,6 m/s quer ist das Verlassen nicht härter als vorher,
+  über 50 mm in 72 statt 88 Läufen. Darüber wird der obere Rand härter: Auf den 320 Läufen von Regel 229b liegt das 95.
+  Perzentil bei 48,7 statt 44,8 mm, über 45 mm sind es 25 statt 13 Läufe; die Extreme werden weicher, höchstens 71 statt
+  109 mm.
+- Den Stand zur Seite verlassen, neu mit p229e (unten): Im Mittel ruckt ein Schienbein dabei so wenig wie vorher, als
+  die Figur im Stand bei 0,3 m/s quer gehalten wurde, 22,95 statt 23,34 mm auf den 144 Läufen von dev229cl und
+  dev229cls, und weniger als vorher beim Losgehen aus denselben Wegen, 28,29 mm. Härter wird es auf Wegen schräg nach
+  hinten, wo der Gang rückwärts geht, bei 115 Grad 29,98 statt 21,40 mm: Der Fuß auf den Zehen kippt in drei Updates
+  über die Ferse und hebt mit einem Sprung, wie vorher beim Losgehen aus diesen Wegen (31,13 mm). Zurück in den Stand
+  verliert dort der hintere Fuß in den ersten Updates seine Rolle über die Zehen, während die Hüfte noch hoch steht: Das
+  Bein streckt sich ganz, das Knie springt 3 cm in einem Update, ein Schienbein ruckt bis 61,8 mm.
+
+Varianten, auf allen bekannten Gruppen und denen von Regel 229b; über 50 mm beim Verlassen aus Wegen mit mehr als 0,3
+m/s quer in den 3616 bekannten und den 320 frischen Läufen von Regel 229b (c228 175 und 6, p229d 158 und 11):
+- Ein Fuß, den sein Bein verliert, hebt auch beim Verlassen früh (w37, NB_X_SIDELOSELEAVE): 160 und 10. Er zählt beim
+  Verlassen schon mit 0,4 rad über den Zehen als verloren (w38, NB_X_LEAVEROLL): 223 und 17.
+- Die Beine drehen im schnellen Seitschritt bis 70 Grad (w40, NB_X_SIDETURN=70.0f): 165 und 7, im Mittel 33,55 und 32,40
+  mm. Die Kapsel wird nach dem Verlassen eines schnellen Seitschritts 0,15 oder 0,3 s mit 2 m/s² gehalten (w41, w42,
+  NB_X_SIDEHOLD): 148 und 12, 182 und 15.
+- Im Stand nur bis 0,6 m/s zur Seite; schneller gesteuert oder gehend verlässt die Figur ihn für ihren Gang (w43, p229e,
+  NB_X_STANCESIDE=0.6f und NB_X_SIDELEAVE=0.6f): 71 und 0, im Mittel 29,53 statt 32,33 und 26,31 statt 31,81 mm, zurück
+  in den Stand 24,14 statt 26,33 mm, auf Tempo nach 0,264 statt 0,453 s.
+- Jeder Teil von p229e einzeln weggelassen (w44 bis w53), ausgewertet wie unten auf den Probeläufen A und B und den
+  Gruppen von Regel 229b als frisch: Ohne den langsamen Anfang verfehlt A Z4, schräg 29,10 statt 25,70 mm. Ohne die
+  Zehenregel samt dem Halten auf den Zehen ruckt das Becken bis 11,0 statt 9,1 mm, mit der Zehenregel ohne das Halten
+  bis 18,3 mm, Z2 verfehlt. Ohne den kürzeren Stand verfehlt S3. Ohne die Beindrehung ruckt ein Schienbein 0,8 bis 0,9
+  mm mehr und beim Verlassen in 85 statt 71 Läufen mehr als 50 mm, das Becken dafür höchstens 5,9 statt 9,9 mm. Ohne das
+  frühe Heben sinkt das Becken bis 42,9 statt 36,8 mm tiefer, ohne das langsamere Zurückholen beim Anhalten ruckt ein
+  Schienbein 24,88 statt 24,41 mm, ohne die sanfte Hocke bei kleineren Sprüngen des Steuers im Stand das Becken bis 11,6
+  statt 9,1 mm, ohne das Stehenbleiben der Beine ein Schienbein in B 22,46 statt 22,25 mm. Nur die sanfte Hocke beim
+  Verlassen des Stands (NB_X_LEAVEEASE) bringt nichts mehr: 29,54 statt 29,53 mm, 69 statt 71 Läufe über 50 mm, den
+  Stand zur Seite verlassen das Becken 5,07 statt 5,06 mm.
+
+Der Prototyp p229f (docs/Regeln/trial229c.patch, die Schalter von Regel 228 und NB_X_STANCESIDE=0.6f,
+NB_X_SIDEFROM2=0.3f, NB_X_SIDERAMP2=0.15f, NB_X_SIDESTANCE=0.3f, NB_X_SIDETURN=50.0f, NB_X_STANCEJUMP=0.3f,
+NB_X_SIDETIPS, NB_X_SIDELOSE, NB_X_HALTBACKSTANCE=0.25f, NB_X_SIDESTART=0.5f, NB_X_SIDEDELAY=0.4f, NB_X_SIDETIPSHOLD,
+NB_X_LEGSTAY, NB_X_SIDELEAVE=0.6f), zu dem Prototyp von Regel 229b:
+- Im Stand geht die Figur bis 0,6 statt 1,1 m/s quer zu ihren Beinen; losgehend steigt das Seitentempo nach 0,4 s über
+  0,5 s von 0,3 bis 0,6 m/s.
+- Wird sie schneller als 0,6 m/s quer zu ihrer Blickrichtung gesteuert oder geht ihr Gang so schnell quer, geht sie aus
+  dem Stand ihres Gangs, wie schneller als nbFigureSteering::stanceWalkSpeed; schaut sie dorthin, wohin sie geht
+  (nbSteer::faceVelocity), zählt nur, wie schnell ihr Gang geht. Langsamer geht sie wieder im Stand.
+- Die sanfte Hocke beim Verlassen des Stands aus Regel 229 fällt weg.
+
+Entwicklung. Auf den 68 Seitwegen der Gruppen von Regel 229b ruckt ein Schienbein 24,41 mm (p229d 27,67, vorher 24,18
+bei 0,3 m/s, die Bibliothek 28,48), das Becken 3,66 mm (höchstens 9,1); auf den 37 schneller als 0,6 m/s quer, die jetzt
+im Gang gehen, 24,28 mm (die Bibliothek 30,44). Beim Verlassen aus Wegen mit mehr als 0,3 m/s quer 29,54 statt 32,33 mm,
+über 50 mm in 69 statt 175 der 3616 bekannten Läufe, auf den 320 von Regel 229b 26,31 statt 31,81 mm, über 50 mm in
+keinem statt 6. Den Stand zur Seite verlassen ruckt ein Schienbein 22,95 mm, vorher beim Losgehen aus denselben Wegen
+28,29, zurück in den Stand 20,56 statt 24,98 mm, das Becken 5,07 statt 6,63 mm, und die Figur geht nach 0,184 statt
+0,448 s so schnell wie gesteuert. Alle 244 Tests bestehen, alle 976 Treffer von check222.sh sind Bit für Bit wie vorher.
+Der neue Test (unten) auf p229f: zur Seite mit 0,55 und 0,6 m/s 1,000 des Tempos, die ganze Zeit im Stand, ein
+Schienbein 18,6 mm im Mittel und 24,5 mm höchstens, das Becken höchstens 2,1 mm; mit 0,8 m/s 1,000 des Tempos im Gang;
+der Stand davor geht 0,508 des Tempos und bleibt bei 0,8 m/s im Stand. Ausgewertet wie unten auf zwei bekannten Sätzen
+als frisch, A: fresh227, fresh228, fast223 und fast223s, phase224a bis fresh228l als frische Gruppen des Verlassens,
+turn225 bis fresh229ls als bekannte, dev222, dev222k und dev228k; B: shuffle221, shuffle221s, fresh221, fresh221s,
+fresh223 und fresh223s, die Gruppen des Verlassens getauscht, fresh222, fresh222k und fresh228k; in beiden dev229cl,
+dev229cls, dev229clw und dev229clws für P2 und S7. Alle Zeilen halten: zur Seite 1,000 des Tempos, ein Schienbein 23,77
+(die Bibliothek 28,23) und 22,25 (25,05) mm, das Becken höchstens 5,9 und 9,9 mm, schräg 27,69 statt 25,70 und 21,90
+statt 21,92 mm, beim Verlassen über 50 mm in 43 statt 90 und 26 statt 85 Läufen. Auf den Gruppen von Regel 229b als
+frisch halten ebenso alle Zeilen.
+
+Preise, die diese Regel zulässt: Im Stand geht die Figur nur bis 0,6 m/s zur Seite, nicht bis 1,1 m/s. Das Becken ruckt
+auf den Seitwegen mehr als vorher und als die Bibliothek (3,66 statt 2,00 und 2,20 mm). Verlässt die Figur den Stand zur
+Seite, ruckt das Becken im Mittel 5,07 statt 1,51 mm, als sie im Stand gehalten wurde, und auf Wegen schräg nach hinten
+ein Schienbein mehr als dort, so viel wie vorher beim Losgehen aus diesen Wegen. Schräge Wege nach vorn aus dem
+Aggro-Stand beginnen härter, wie Regel 229 es zuließ, im Mittel bis 3,0 mm mehr.
+
+Kosten des Prototyps: Gegen den Versuchsbaum ohne die Schalter von Runde 229 führt das Update der Figuren 0,30 bis 0,43
+% mehr Befehle aus (cost110.c unter callgrind, Modi 3, 2 und 4).
+
+Frisch: die Gruppen fresh229c (der Aggro-Stand, 30 Wege: zehn zur Seite mit 0,3485 bis 0,6115 m/s und nicht mehr als 0,6
+m/s quer, zehn mit 0,6725 bis 1,0315 m/s und mehr als 0,6 m/s quer, sechs schräge, vier nach vorn mit weniger als 0,3
+m/s quer), fresh229cs (vier erzeugte Stände, die noch nie gelaufen sind, ein Fuß 46 bis 69 Grad ausgedreht, mit den
+ersten acht Seitwegen von fresh229c, den ersten vier schnelleren und den sechs schrägen, 72 Läufe), fresh229cl und
+fresh229cls (aus acht neuen Seitwegen mit 0,3755 bis 0,5935 m/s, nicht mehr als 0,6 m/s quer, zu acht Zeiten mit 0,9165
+m/s gesteuert, mehr als 0,6 m/s quer und langsamer als das Gehen im Stand, und zurück, aus dem Aggro-Stand und drei der
+erzeugten Stände, 256 Läufe), fresh229clw und fresh229clws ebenso losgehend mit 1,6475 m/s, fresh229clr und fresh229clrs
+losrennend mit 3,4235 m/s (512 Läufe) von check202.sh, die Tempi von fresh229c und fresh229cs auch mit SPEED=1. Keine
+Geschwindigkeit ist je gelaufen, weder nach speeds.py noch als Zahl in den Prüfskripten. Ausgewertet mit
+tools/measure/eval229c.py c228 c229d c214 fresh229c fresh229cs -- die 39 bekannten Gruppen ohne Wechsel des Tempos --
+fresh229cl:fresh229clw fresh229cls:fresh229clws -- fresh229clw fresh229clws fresh229clr fresh229clrs --
+dev229cl:dev229clw dev229cls:dev229clws -- die 52 bekannten Gruppen des Verlassens -- dev222 dev222k fresh222 fresh222k
+dev228k fresh228k; c229d ist der saubere Bau.
+
+Ziel. Ein Weg geht zur Seite, wo sein Winkel 60 bis 120 Grad ist, er mehr als 0,3 m/s quer und nicht mehr als 0,3 m/s
+rückwärts geht, im Stand und schneller im Gang; schräg geht jeder andere Weg mit mehr als 0,3 m/s quer. Über die
+Seitwege der frischen Gruppen:
+Z1  Die Figur geht im Mittel mindestens 0,98 des Tempos, mit dem sie gesteuert wird, in jedem Lauf mindestens 0,95.
+Z2  Ein Schienbein ruckt im Mittel höchstens 1,5 mm mehr als die Figur der Bibliothek auf denselben Wegen, das Becken im
+    Mittel höchstens 6,0 mm und in keinem Lauf mehr als 15 mm, und eine Sohle kommt im Mittel höchstens 0,2 mm tiefer
+    unter den Boden als vorher.
+Z3  Das Becken sinkt im Mittel höchstens 10 mm tiefer als vorher, in keinem Lauf mehr als 50 mm, gemessen als tiefste
+    Stelle jedes Wegs gegen die Figur der Bibliothek (walkDip).
+Z4  Auf den schrägen Wegen der frischen Gruppen ruckt ein Schienbein im Mittel höchstens 3,0 mm mehr als vorher, der
+    Preis, den der Nutzer angenommen hat, und mehr als 50 mm in höchstens 2 Läufen mehr; die schrägen Wege nach vorn
+    (unter 60 Grad) gehen im Mittel mindestens 0,98 des Tempos, mit dem sie gesteuert werden.
+P1  In den frischen Gruppen, die losgehen und losrennen, nicht langsamer als 1,1 m/s, das Tempo des Gehens im Stand
+    dieser Gruppen, wo der Weg vor dem Wechsel mehr als 0,3 m/s quer geht, ruckt ein Schienbein beim Verlassen des
+    Stands im Mittel höchstens 1,5 mm mehr als vorher, mehr als 50 mm in höchstens 1,1-mal so vielen Läufen plus 2,
+    zurück in den Stand im Mittel höchstens 0,2 mm mehr, und die Figur geht im Mittel nicht später so schnell wie
+    gesteuert.
+P2  Verlässt die Figur den Stand zur Seite (fresh229cl, fresh229cls), ruckt ein Schienbein dabei im Mittel nicht mehr
+    als vorher beim Losgehen aus denselben Wegen zu denselben Zeiten (fresh229clw, fresh229clws), mehr als 50 mm in
+    höchstens 1,1-mal so vielen Läufen plus 2; zurück in den Stand ruckt ein Schienbein und beim Verlassen das Becken im
+    Mittel nicht mehr, und die Figur geht im Mittel nicht später so schnell wie gesteuert.
+
+Schutz:
+S1  Die Beine der Figur der Bibliothek sind in allen Läufen, die c214 kennt, Bit für Bit die von c214.
+S2  Jeder Weg ohne Wechsel des Tempos, der nicht mehr als 0,3 m/s quer geht, frisch oder bekannt, ist Bit für Bit wie
+    vorher oder ruckt nicht mehr: ein Schienbein und das Becken höchstens 0,1 mm mehr, das Becken höchstens 1 mm tiefer,
+    eine Sohle höchstens 0,1 mm tiefer unter dem Boden.
+S3  In den Seitwegen jeder bekannten Gruppe ruckt ein Schienbein im Mittel nicht mehr als vorher oder nicht mehr als 3,0
+    mm mehr als die Figur der Bibliothek.
+S4  In den bekannten Gruppen des Verlassens ruckt ein Schienbein beim Losgehen und Losrennen aus Wegen, die nicht mehr
+    als 0,3 m/s quer gehen, im Mittel höchstens 0,2 mm mehr, mehr als 50 mm in höchstens 2 Läufen mehr.
+S5  Aus Wegen mit mehr als 0,3 m/s quer gilt in den bekannten Gruppen des Verlassens dasselbe wie in P1.
+S6  Alle Treffer von check222.sh enden wie vorher, und in keinem ruckt ein Schienbein, das Becken oder eine Hand mehr
+    als 1,0 mm mehr.
+S7  Für die bekannten Gruppen dev229cl und dev229cls gegen dev229clw und dev229clws gilt dasselbe wie in P2.
+
+Dazu bestehen alle Tests, und keine Prüfsumme ändert sich; ein neuer Test bewacht den Seitschritt im Stand bis 0,6 m/s
+und das Verlassen darüber und fällt auf dem Stand davor. Das Update der Figuren führt höchstens 0,5 % mehr Befehle aus,
+die Endzustände des Benchmarks bleiben gleich.
+
+Nicht Teil dieser Regel: rückwärts schneller als 0,3 m/s im Stand (NB_STEER_BACK_SPEED bleibt); das Verlassen und
+Zurückkommen auf Wegen schräg nach hinten, wo der Gang rückwärts geht.
+
+Verfehlt der saubere Bau eine Bedingung auf den frischen Gruppen, wird er nicht gebaut, außer der Nutzer entscheidet
+anders. Die Regel wird nachträglich nicht geändert.
