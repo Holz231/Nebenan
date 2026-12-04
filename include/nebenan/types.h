@@ -1404,8 +1404,12 @@ typedef struct nbFigureSteering
 	/// body stay as the clip has them, it steps 1.5 times as often as its gait ahead and 1.75 times sideways, backward and
 	/// faster than 0.55 m/s, and lifts its feet 0.4 times as high, and the foot ahead in the clip stays ahead: out of
 	/// stances whose feet stand 25 cm or more apart on every slow walk tried since round 217, and up to 1.1 m/s out of
-	/// stances 35 cm or more apart since round 223. Faster it walks from the stance of its gait as before. Zero never
-	/// walks in its stance. The default is 0.55; the demo walks its fighter in its stance up to 1.1.
+	/// stances 35 cm or more apart since round 223. Since round 229 it goes to the side as fast as it is steered, up to
+	/// 0.6 m/s, where it was held to 0.3 m/s: faster than 0.3 m/s across, its feet stand down to 0.3 of the cycle and
+	/// its legs turn up to 50 degrees toward where it goes. Backward it goes no faster than 0.3 m/s. Faster, and steered
+	/// faster than 0.6 m/s across where it faces, it walks from the stance of its gait as before, and in its stance
+	/// again once it goes as slowly. Zero never walks in its stance. The default is 0.55; the demo walks its fighter in
+	/// its stance up to 1.1.
 	float stanceWalkSpeed;
 } nbFigureSteering;
 

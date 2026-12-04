@@ -2560,6 +2560,14 @@ static float nbFigureScale( const nbFigure* f )
 	return f->def.standHeight / NB_HUMANOID_STAND;
 }
 
+// How fast a velocity goes across where a steered humanoid faces, over the ground
+static float nbAcrossSpeed( const nbFigure* f, b3Vec3 v )
+{
+	b3Vec3 ahead = b3RotateVector( f->frame.q, b3Vec3_axisZ );
+	float along = b3Dot( v, ahead );
+	return sqrtf( b3MaxFloat( b3Dot( v, v ) - along * along - v.y * v.y, 0.0f ) );
+}
+
 // Only the humanoid steps, its legs and feet are known
 static bool nbCanStep( const nbFigure* f )
 {
@@ -3494,6 +3502,43 @@ static float nbTimeToLose( const nbPath* path, b3Vec3 ankle, b3Vec3 rolled, b3Ve
 	return FLT_MAX;
 }
 
+// Since round 229 a figure walks to the side in its stance as fast as it is steered, up to NB_STANCE_SIDE_SPEED in
+// figure.h. Faster than NB_STANCE_SIDE_FROM across where it faces, in meters per second for the humanoid of
+// 1.8 m, more and more over the next NB_STANCE_SIDE_RAMP, a foot stands down to NB_STANCE_SIDE_STANCE of the cycle as
+// it is steered, see nbGaitStance, and its legs turn toward where it goes by up to NB_STANCE_SIDE_TURN degrees, as fast
+// as the gait goes across. Facing where it faced, a shin jolted 29.3 mm on the side walks of eight groups, the figure
+// of the library 25.1; turning 20, 35 and 50 degrees 28.7, 27.4 and 25.9 mm, farther no better, round 227. A foot
+// standing half the cycle, out of the aggressive stance of the demo on 9 walks more than 0.5 m/s across a shin jolted
+// 44.8 mm, the figure of the library 30.3, as the foot ahead stepped across toward the other and the foot on its ball
+// lifted 27 mm in one update to close up; standing 0.4, 0.35 and 0.3 of the cycle 37.7, 34.7 and 32.4 mm. Stepping more
+// or less often or lifting the feet more gently made it worse. As fast as the capsule goes across, a foot rolled over
+// its toes that the hip passed across them stays on its toes while its leg needs that, as going backward, see
+// nbLowerSteered: a foot turned 60 degrees out came flat as the hip went across, the root went down at once, and
+// walking 0.9 m/s to the side the pelvis got 212 mm lower than that of the figure of the library; now 87 mm. As fast as
+// it was steered, the pelvis jolted 29 mm as the figure stopped and the foot came off its toes. See
+// docs/Regeln/RULE229.txt.
+// Stopping out of such a walk, the way a foot in the air still has comes back at NB_STANCE_SIDE_HALT_BACK of
+// NB_HALT_BACK, see nbSteerFeet: as fast, it jumped 8 cm in an update and a shin jolted 58.9 mm; now 25.5. A foot
+// beside the hip that its leg loses lifts early there, as a trailing one does: turned out across the way the hip leaves
+// it on, it reaches it neither rolled over its toes nor over its heel, and the root went down up to 132 mm until the
+// other foot landed; now 29 mm. A foot the toe rule holds stays on its toes until it lifts, and stopping, the legs stay
+// turned until the gait ends: let go as the figure slowed down, and turning back while a foot stood on its toes behind
+// the hip, the root went down 18 and 15 mm in an update. See docs/Regeln/RULE229b.txt. With the side step up to
+// NB_STANCE_SIDE_SPEED each of these still counts: left out one by one, a shin or the pelvis jolted more or the pelvis
+// went lower, see docs/Regeln/RULE229c.txt.
+#define NB_STANCE_SIDE_FROM 0.3f
+#define NB_STANCE_SIDE_RAMP 0.15f
+#define NB_STANCE_SIDE_STANCE 0.3f
+#define NB_STANCE_SIDE_TURN 50.0f
+#define NB_STANCE_SIDE_HALT_BACK 0.25f
+
+// Whether a steered humanoid walks in its stance and its capsule goes faster than NB_STANCE_SIDE_FROM across where it
+// faces
+static bool nbWalksFastSide( const nbFigure* f )
+{
+	return f->stanceWalks && nbAcrossSpeed( f, f->moveVelocity ) > NB_STANCE_SIDE_FROM * nbFigureScale( f );
+}
+
 // How far the root of a steered humanoid goes down for its legs, and how far its feet roll. The feet on the ground the
 // hip did not pass yet lower it as far as their legs need, and it comes up again critically damped, as a knee gives
 // way, see NB_ROOT_SETTLE. From there the feet the hip goes away from roll as far as their legs need, behind the hip
@@ -3524,6 +3569,9 @@ static float nbLowerSteered( nbFigure* f, b3Transform root, const int* thighs, b
 	bool leaving[2] = { false, false };
 	float edges[2];
 	float drop = 0.0f;
+	// Walking to the side in its stance faster than NB_STANCE_SIDE_FROM, as fast as the capsule goes across, which slows
+	// down as the figure stops, not as it is steered
+	bool fastSide = nbWalksFastSide( f );
 	for ( int k = 0; k < 2; ++k )
 	{
 		const nbBone* footBone = f->bones + thighs[k] + 2;
@@ -3538,6 +3586,7 @@ static float nbLowerSteered( nbFigure* f, b3Transform root, const int* thighs, b
 		if ( f->footSwings[k] )
 		{
 			behind[k] = side * along > 0.0f && side * f->footRoll[k] >= 0.0f && side * f->swingRoll[k] >= 0.0f;
+			f->sideTips[k] = false;
 		}
 		else
 		{
@@ -3570,6 +3619,18 @@ static float nbLowerSteered( nbFigure* f, b3Transform root, const int* thighs, b
 						f->footRoll[k] = f->footRolled[k];
 					}
 				}
+			}
+			// Walking to the side that fast, a foot rolled over its toes that the hip passed across them stays on its toes
+			// while its leg needs that, as going backward, and once so, until it lifts, see NB_STANCE_SIDE_FROM
+			bool held = fastSide || f->sideTips[k];
+			f->sideTips[k] = false;
+			if ( side > 0.0f && held && along <= 0.0f && f->footRolled[k] > NB_FOOT_EDGE_FLAT && landed[k] == false &&
+				 planted * nbRollOnToes( footBone, ankles[k], rotations[k], hip, reaches[k], &closest ) > 0.0f )
+			{
+				tips[k] = true;
+				edge = 1.0f;
+				f->footRoll[k] = f->footRolled[k];
+				f->sideTips[k] = true;
 			}
 			edges[k] = edge;
 			behind[k] = edge != 0.0f && side * along > 0.0f && tips[k] == false;
@@ -4933,7 +4994,7 @@ static float nbGaitSlope( const nbFigure* f )
 // The share of its cycle a foot of a steered humanoid stands as far as it runs, see NB_GAIT_STANCE_WALK, or with clips
 // of its gait as long as in them, blended from the slower to the faster as far as it runs. A single clip walks where
 // its feet stand for half the cycle or more and runs otherwise, and the gait of the library takes the other part.
-static float nbGaitStance( const nbFigure* f, float run )
+static float nbGaitStanceOf( const nbFigure* f, float run )
 {
 	if ( f->gaitClipCount == 0 )
 	{
@@ -5101,11 +5162,36 @@ static float nbStanceWay( const nbFigure* f, float* back )
 	return b3ClampFloat( 1.0f - fabsf( c ) / NB_STANCE_WALK_AHEAD, 0.0f, 1.0f );
 }
 
+// How far a humanoid that goes this fast across where it faces walks fast to the side in its stance, see
+// NB_STANCE_SIDE_FROM: 0 up to that, 1 from NB_STANCE_SIDE_RAMP faster
+static float nbStanceSideFast( float across, float scale )
+{
+	return b3ClampFloat( ( across - NB_STANCE_SIDE_FROM * scale ) / ( NB_STANCE_SIDE_RAMP * scale ), 0.0f, 1.0f );
+}
+
+// The share of its cycle a foot of a steered humanoid stands, see nbGaitStanceOf, and walking to the side in its stance
+// faster than NB_STANCE_SIDE_FROM as it is steered, less, see NB_STANCE_SIDE_STANCE
+static float nbGaitStance( const nbFigure* f, float run )
+{
+	float stance = nbGaitStanceOf( f, run );
+	if ( f->stanceWalks == false )
+	{
+		return stance;
+	}
+	float back;
+	float side = nbStanceWay( f, &back );
+	float fast = nbStanceSideFast( nbAcrossSpeed( f, f->steer.velocity ), nbFigureScale( f ) );
+	return stance + side * fast * ( b3MinFloat( stance, NB_STANCE_SIDE_STANCE ) - stance );
+}
+
 // Whether the program wants a steered humanoid to walk in its own stance, see NB_STANCE_WALK_AHEAD: one with an idle
 // clip of its own, once it also goes as slowly, see NB_STANCE_LEAVE_TIME. Every steered humanoid has a stance its gait
 // walks from, see nbFigure::stanceClip, the idle clip of the library: from round 217 to 223 one with that clip walked
 // in its stance too, steered slower than nbFigureSteering::stanceWalkSpeed, its legs ahead and its steps 0.4 times as
 // high: steered sideways at 0.4 m/s it went 0.30 m/s. Now its legs walk as in round 214 to the bit, see RULE224d.txt.
+// Since round 229 only while it goes no faster across where it faces than it steps to the side in its stance, as it
+// is steered and as its gait goes, see NB_STANCE_SIDE_SPEED: facing where it moves, it turns instead, and only how
+// fast it goes counts.
 static bool nbStanceWalkWanted( const nbFigure* f )
 {
 	if ( f->steered == false || f->stanceClip == NULL || nbGaitClipped( f ) || f->clips[nb_clipIdle] == f->stanceClip )
@@ -5113,6 +5199,12 @@ static bool nbStanceWalkWanted( const nbFigure* f )
 		return false;
 	}
 	if ( b3Length( f->gaitVelocity ) >= f->def.steering.stanceWalkSpeed )
+	{
+		return false;
+	}
+	float side = NB_STANCE_SIDE_SPEED * nbFigureScale( f );
+	if ( nbAcrossSpeed( f, f->gaitVelocity ) > side ||
+		 ( f->steer.faceVelocity == false && nbAcrossSpeed( f, f->steer.velocity ) > side ) )
 	{
 		return false;
 	}
@@ -6732,7 +6824,8 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
 		}
 		b3Vec3 local = b3InvRotateVector( f->frame.q, legVelocity );
 		bool still = local.x * local.x + local.z * local.z <= NB_LEG_TURN_STILL * NB_LEG_TURN_STILL * scale * scale;
-		if ( still )
+		// Stopping out of walking in its stance, they stay turned until its gait ends, see NB_STANCE_SIDE_HALT_BACK
+		if ( still && ( nbWalksInStance( f ) == false || f->gaitOn == false ) )
 		{
 			f->legAim = 0.0f;
 			f->legBack = false;
@@ -6741,10 +6834,12 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
 		{
 			float across;
 			f->legAim = nbLegTurnFor( f, local, &f->legBack, &across );
-			// Walking in its stance, its legs face where it faces, see NB_STANCE_RATE_TIME
+			// Walking in its stance, its legs face where it faces, see NB_STANCE_RATE_TIME, and going to the side faster
+			// than NB_STANCE_SIDE_FROM as the gait goes, they turn toward there by up to NB_STANCE_SIDE_TURN degrees
 			if ( nbWalksInStance( f ) )
 			{
-				f->legAim = 0.0f;
+				float most = nbStanceSideFast( fabsf( local.x ), scale ) * NB_STANCE_SIDE_TURN * ( B3_PI / 180.0f );
+				f->legAim = f->legBack ? 0.0f : b3ClampFloat( f->legAim, -most, most );
 				f->legBack = false;
 			}
 		}
@@ -7316,6 +7411,11 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
 			bool hold = f->footSwings[1 - k] && stance >= 0.5f &&
 						( wantsRun == false || ( trails[k] == false && floatsLost == false ) || f->footOut[k] > 0.0f );
 			bool early = ( ( f->canLift[k] || f->footOut[k] <= 0.0f ) && trails[k] && f->footOut[k] <= timeStep ) || floatsLost;
+			// Walking fast to the side in its stance, also one beside the hip, see NB_STANCE_SIDE_HALT_BACK
+			if ( f->footSwings[k] == false && f->footOut[k] <= timeStep && f->canLift[k] && nbWalksFastSide( f ) )
+			{
+				early = true;
+			}
 			// Steered against the way it moves, with its legs going backward, a trailing foot lifts as soon as its hip goes away
 			// from it faster than its leg can brake before its reach, where NB_SWING_PULL would start to pull it along. Turning
 			// from running backward at 4.44 m/s to running forward, a foot ahead of the hip stood until its leg no longer
@@ -7637,7 +7737,9 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
 							b3Vec3 now = b3SubPos( foot->target, b3TransformWorldPoint( aimed, ankle ) );
 							rest = b3Dot( now, velocity ) / speed;
 						}
-						stop = b3MaxFloat( stop, rest - NB_HALT_BACK * scale * timeStep );
+						// Out of a fast side step in its stance, more slowly, see NB_STANCE_SIDE_HALT_BACK
+						float back = nbWalksFastSide( f ) ? NB_STANCE_SIDE_HALT_BACK : 1.0f;
+						stop = b3MaxFloat( stop, rest - back * NB_HALT_BACK * scale * timeStep );
 						f->haltWay[k] = stop;
 						f->haltWaySet[k] = true;
 					}

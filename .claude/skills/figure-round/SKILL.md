@@ -1063,6 +1063,21 @@ Zehen und Fersen 37 mm, Hände 15 mm, Becken 10 mm, Becken tief ab 15 cm unter d
   Bodenkontakt des Clips selbst messen.
 - **Größe der Figur.** Winkelbeschleunigungen wachsen bei kleineren Figuren mit 1 durch `nbFigureScale`, Längen
   und Geschwindigkeiten mit ihr.
+- **Ändert eine Runde eine Grenze, prüfen die alten Tests vielleicht etwas anderes.** Runde 229: Zwei Tests zum
+  Losrennen aus verdrehten Ständen gingen mit 0,75 und 0,8 m/s, die die Bibliothek bis dahin bei 0,3 m/s quer im Stand
+  hielt. Mit der neuen Grenze ging die Figur dort im Gang, und die Tests bestanden, ohne das Verlassen des Stands zu
+  prüfen. Aufgefallen ist es nur am Vergleich der ausgegebenen Zahlen mit dem Stand davor. Nach jeder neuen Grenze die
+  Ausgaben aller Tests alt gegen neu vergleichen und bei jeder geänderten Zahl nachsehen, ob der Test noch den Zustand
+  trifft, für den er steht; die Tests dann so schnell gehen lassen, wie die Figur damals wirklich ging.
+- **Ändert sich der Bereich, jeden Teil des Prototyps einzeln weglassen.** Runde 229: Der Seitschritt ging erst bis 1,1,
+  dann bis 0,6 m/s. Von zehn Teilen, die bis 1,1 m/s je etwas brachten, brachte einer bei 0,6 m/s nichts mehr (die
+  weiche Hocke beim Verlassen, 29,54 statt 29,53 mm) und kam nicht in die Bibliothek; ohne jeden anderen wurde es
+  schlechter. Zehn Läufe kosteten eine Stunde.
+- **Die Lehren zu Namen und Bau gelten weiter.** Runde 229: v1 bis v5 gab es schon, 18 Tabellen des Verlassens stammten
+  zuerst aus einer früheren Runde. Und ein Versuch lief auf einem Bau ohne seinen Schalter: Der Patch des Versuchsbaums
+  hing in einer Kette hinter einem `grep`, der nichts fand, und wurde nie angewandt; die Tabellen glichen Bit für Bit
+  denen des Prototyps. Nach jedem Patch den Schalter im Versuchsbaum suchen, nach jedem Bau `out/vb/<Name>/build.log`
+  ansehen.
 
 ## Arbeiten in der Cloud
 

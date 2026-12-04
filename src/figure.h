@@ -32,6 +32,15 @@ typedef struct nbWorld nbWorld;
 // A steered figure faces where it moves only while it moves faster than this, in meters per second
 #define NB_STEER_FACE_SPEED 0.1f
 
+// Walking in its stance, see nbFigureSteering::stanceWalkSpeed, a steered humanoid goes across its legs up to this, in
+// meters per second for the humanoid of 1.8 m, see nbLegCapAcross in figure_steer.c. Steered or going faster across
+// where it faces, it walks from the stance of its gait, see nbStanceWalkWanted in figure.c. Up to 1.1 m/s in its
+// stance, it left it harder from there: of 320 runs that ran or walked off, 25 instead of 13 jolted a shin more than 45
+// mm. Now leaving its stance out of side steps faster than 0.3 m/s across, a shin jolts 28.22 instead of 29.71 mm in
+// the mean of 512 runs at speeds that had not run, and leaving it to the side 21.98 mm, walking off out of the same
+// walks before 28.28, see docs/Regeln/RULE229c.txt.
+#define NB_STANCE_SIDE_SPEED 0.6f
+
 // The spine of the humanoid: its bones from the belly up to the chest, one after the other in nbHumanoidBone, which
 // share the flinch of the trunk
 #define NB_SPINE_COUNT ( nb_humanoidChest - nb_humanoidBelly + 1 )
@@ -648,6 +657,9 @@ typedef struct nbFigure
 	bool footWaited[2];
 	bool outBehind[2];
 	bool outToes[2];
+	// Whether the side rule of nbLowerSteered held a foot on its toes in the last update: it stays so until it lifts, see
+	// NB_STANCE_SIDE_FROM in figure.c
+	bool sideTips[2];
 	float swingHurry[2];
 	float swingCalm[2];
 	float swingBump[2];

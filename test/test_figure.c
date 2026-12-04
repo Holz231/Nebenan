@@ -7204,6 +7204,8 @@ static int SteerStanceBackwardTest( void )
 // to either side and up to 15 degrees off it, after its first second the left foot is never behind the right one along
 // where the figure faces and stays at least 10 cm ahead of it. Before round 221, as it walked sideways from the stance
 // of its gait, its legs turned toward where it walked and on one side the left foot was behind all the time.
+// Since round 229 its legs turn up to 50 degrees toward where it walks faster than 0.3 m/s across, see
+// NB_STANCE_SIDE_FROM: the left foot stays 15.4 cm ahead at least, 35.4 cm before.
 static int SteerStanceSideTest( void )
 {
 	// Speed and degrees from ahead toward the left
@@ -7563,14 +7565,16 @@ static int SteerStanceTurnedRunTest( void )
 }
 
 // A figure in a stance whose foot behind turns out 40 degrees, too little to hold it back, runs off backward to its
-// right at 4.7 m/s: the pelvis jolts 26.3 mm at most over eight times. Before round 225 a foot its leg had lost, on its
-// toes going backward, stood until the other landed, and the pelvis jolted 93.7 mm, a shin 114.9 mm.
+// right at 4.7 m/s: the pelvis jolts 26.4 mm at most over eight times. Before round 225 a foot its leg had lost, on its
+// toes going backward, stood until the other landed, and the pelvis jolted 93.7 mm, a shin 114.9 mm. It walks in its
+// stance at 0.37 m/s, as fast as it went steered at 0.75 m/s before round 229, held to 0.3 m/s across; steered so it
+// walks from the stance of its gait since, see NB_STANCE_SIDE_SPEED, and the pelvis jolts 15.0 mm.
 static int SteerStanceBackSprintTest( void )
 {
 	float most = 0.0f;
 	for ( int t = 0; t < 8; ++t )
 	{
-		most = b3MaxFloat( most, LeaveTurnedStance( 40.0f, 0.35f, 0.75f, -125.0f, 4.7f, 60 + 6 * t, true ) );
+		most = b3MaxFloat( most, LeaveTurnedStance( 40.0f, 0.35f, 0.37f, -125.0f, 4.7f, 60 + 6 * t, true ) );
 	}
 	printf( "  running off backward out of the stance of a fighter, the pelvis jolts %.1f mm at most\n", 1000.0f * most );
 	ENSURE( most <= 0.035f );
@@ -7578,16 +7582,20 @@ static int SteerStanceBackSprintTest( void )
 }
 
 // A figure whose foot behind stands 35 cm back and turned out 80 degrees runs off at 4.6 m/s 70 degrees to its left,
-// away from where that foot points: in the second after, a shin jolts 35.5 mm in the mean of eight times and the pelvis
-// 12.0 mm at most, see nbGiveStanceTurn. Before round 226 that foot stood turned as its stance has it while the pelvis
+// away from where that foot points: in the second after, a shin jolts 35.1 mm in the mean of eight times and the pelvis
+// 9.4 mm at most, see nbGiveStanceTurn. Before round 226 that foot stood turned as its stance has it while the pelvis
 // turned from it, its leg twisted far beyond what the hip turns, and sprang back as the foot lifted: 44.3 and 33.4 mm.
+// It walks in its stance at 0.32 m/s, as fast as it went steered at 0.8 m/s before round 229, held to 0.3 m/s across;
+// steered so it walks from the stance of its gait since, see NB_STANCE_SIDE_SPEED, and a shin jolts 25.3 mm. Before
+// round 229 a shin jolted 39.3 mm out of 0.32 m/s and 35.5 mm steered at 0.8 m/s. Out of a faster side step in its
+// stance, 0.5 to 0.58 m/s, a shin jolts 40.4 to 47.8 mm, see docs/Roadmap.md.
 static int SteerStanceTwistSideTest( void )
 {
 	float sum = 0.0f, most = 0.0f;
 	for ( int t = 0; t < 8; ++t )
 	{
-		sum += LeaveTurnedStance( 80.0f, 0.35f, 0.8f, 70.0f, 4.6f, 60 + 6 * t, false );
-		most = b3MaxFloat( most, LeaveTurnedStance( 80.0f, 0.35f, 0.8f, 70.0f, 4.6f, 60 + 6 * t, true ) );
+		sum += LeaveTurnedStance( 80.0f, 0.35f, 0.32f, 70.0f, 4.6f, 60 + 6 * t, false );
+		most = b3MaxFloat( most, LeaveTurnedStance( 80.0f, 0.35f, 0.32f, 70.0f, 4.6f, 60 + 6 * t, true ) );
 	}
 	printf( "  running off to the side away from a foot behind turned out 80 degrees, a shin jolts %.1f mm in the mean, "
 			"the pelvis %.1f mm at most\n",
@@ -7643,10 +7651,11 @@ static float WalkAggroStance( float speed, float angle )
 	return most;
 }
 
-// Walking in the aggressive stance of the demo ahead, to both sides, back and at two slants, a shin jolts 22.8 mm in
+// Walking in the aggressive stance of the demo ahead, to both sides, back and at two slants, a shin jolts 23.3 mm in
 // the mean of six walks at most and 28.3 mm at most, see nbReachAnkle; 23.1 mm before its clip started over without a
-// jump in round 228, see nbCloseLoop. Before round 227 the foot behind, which stands on its ball, hovered 27 mm late in
-// every swing and came down at once as it landed: 30.4 and 31.9 mm.
+// jump in round 228, see nbCloseLoop, and 22.8 mm before the slant ahead went faster than 0.3 m/s across in round 229,
+// see NB_STANCE_SIDE_FROM. Before round 227 the foot behind, which stands on its ball, hovered 27 mm late in every
+// swing and came down at once as it landed: 30.4 and 31.9 mm.
 static int SteerStanceBallTest( void )
 {
 	float walks[6][2] = { { 0.6f, 0.0f },	{ 0.3f, 90.0f },  { 0.3f, -90.0f },
@@ -7717,6 +7726,112 @@ static int SteerStanceSeamTest( void )
 	ENSURE( hand <= 0.009f );
 	ENSURE( moved <= 0.0005f );
 	DestroyFigureScene( &scene );
+	return 0;
+}
+
+// A steered figure with the aggressive stance of the demo as its idle clip walks in it for 4 s at speed m/s, angle
+// degrees from ahead toward its left, with a fixed heading, and stops: how fast it went where it was steered over the
+// last 2 s of the walk, in m/s, the share of those updates it walked in its stance, and the hardest jolt of a shin
+// after its first second and of the pelvis also as it stops
+static void WalkAggroSide( float speed, float angle, float* went, float* inStance, float* shin, float* pelvis )
+{
+	FigureScene scene;
+	CreateFigureScene( &scene, 1 );
+	nbClipDef clip = { aggroIdleKeyframes, AGGROIDLE_KEYFRAMES, nb_humanoidBoneCount, true, true };
+	nbFigureDef def = nbDefaultFigureDef();
+	def.rig = &scene.rig;
+	def.standHeight = scene.standHeight;
+	def.steered = true;
+	def.steering.stanceWalkSpeed = 1.1f;
+	def.clips[nb_clipIdle] = &clip;
+	nbFigureId figure = nbCreateFigure( scene.world, &def );
+	StepFigures( &scene, 30 );
+	float a = angle * B3_PI / 180.0f;
+	b3Vec3 way = { sinf( a ), 0.0f, cosf( a ) };
+	int bones[3] = { nb_humanoidShinLeft, nb_humanoidShinRight, nb_humanoidPelvis };
+	b3Vec3 last[3][2], from = b3Vec3_zero;
+	float most[3] = { 0.0f, 0.0f, 0.0f };
+	int stance = 0;
+	*went = 0.0f;
+	for ( int step = 0; step < 330; ++step )
+	{
+		float now = step < 240 ? speed : 0.0f;
+		nbSteer steer = { b3MulSV( now, way ), 0.0f, false };
+		nbFigure_Steer( figure, &steer );
+		StepFigures( &scene, 1 );
+		b3Vec3 frame = b3ToVec3( nbFigure_GetFrame( figure ).p );
+		if ( step == 119 )
+		{
+			from = frame;
+		}
+		else if ( step == 239 )
+		{
+			*went = 0.5f * b3Dot( b3Sub( frame, from ), way );
+		}
+		if ( step >= 120 && step < 240 && GetSteered( &scene, figure )->stanceWalks )
+		{
+			stance += 1;
+		}
+		for ( int b = 0; b < 3; ++b )
+		{
+			b3Vec3 at = BonePosition( figure, bones[b] );
+			if ( step > 60 && ( b == 2 || step < 240 ) )
+			{
+				most[b] = b3MaxFloat( most[b], b3Length( b3Add( b3Sub( at, last[b][1] ), b3Sub( last[b][0], last[b][1] ) ) ) );
+			}
+			last[b][0] = last[b][1];
+			last[b][1] = at;
+		}
+	}
+	*inStance = (float)stance / 120.0f;
+	*shin = b3MaxFloat( most[0], most[1] );
+	*pelvis = most[2];
+	// A figure that fell is no answer: it fails the test that asked
+	if ( nbFigure_GetState( figure ) != nb_figureAnimated )
+	{
+		*went = 0.0f;
+		*shin = FLT_MAX;
+		*pelvis = FLT_MAX;
+	}
+	DestroyFigureScene( &scene );
+}
+
+// Walking in the aggressive stance of the demo to the side at 0.55 and 0.6 m/s, the figure stays in its stance and goes
+// as fast as it is steered, a shin jolts 18.6 mm in the mean of four walks and 24.5 mm at most, and the pelvis 2.1 mm
+// at most, also as it stops, see NB_STANCE_SIDE_FROM. Steered at 0.8 m/s to the side, it walks from the stance of its
+// gait as fast, see NB_STANCE_SIDE_SPEED. Before round 229 its legs held it to 0.3 m/s across them in its stance, down
+// to 0.508 of the speed it was steered at, and at 0.8 m/s it stayed in its stance at 0.375 of it.
+static int SteerStanceSideStepTest( void )
+{
+	float walks[5][2] = { { 0.55f, 90.0f }, { 0.55f, -90.0f }, { 0.6f, 100.0f }, { 0.6f, -75.0f }, { 0.8f, 90.0f } };
+	float least = FLT_MAX, stance = FLT_MAX, sum = 0.0f, shin = 0.0f, pelvis = 0.0f, fast = 0.0f, fastStance = 1.0f;
+	for ( int w = 0; w < 5; ++w )
+	{
+		float went, inStance, jolt, sway;
+		WalkAggroSide( walks[w][0], walks[w][1], &went, &inStance, &jolt, &sway );
+		if ( w == 4 )
+		{
+			fast = went / walks[w][0];
+			fastStance = inStance;
+			continue;
+		}
+		least = b3MinFloat( least, went / walks[w][0] );
+		stance = b3MinFloat( stance, inStance );
+		sum += jolt;
+		shin = b3MaxFloat( shin, jolt );
+		pelvis = b3MaxFloat( pelvis, sway );
+	}
+	printf( "  walking to the side in the aggressive stance of the demo, it goes %.3f of the speed it is steered at at "
+			"least, %.2f of the time in its stance, a shin jolts %.1f mm in the mean and %.1f mm at most, the pelvis "
+			"%.1f mm at most; at 0.8 m/s it goes %.3f of it, %.2f of the time in its stance\n",
+			least, stance, 1000.0f * sum / 4.0f, 1000.0f * shin, 1000.0f * pelvis, fast, fastStance );
+	ENSURE( least >= 0.98f );
+	ENSURE( stance == 1.0f );
+	ENSURE( sum / 4.0f <= 0.021f );
+	ENSURE( shin <= 0.028f );
+	ENSURE( pelvis <= 0.004f );
+	ENSURE( fast >= 0.98f );
+	ENSURE( fastStance == 0.0f );
 	return 0;
 }
 
@@ -11390,6 +11505,7 @@ int FigureTest( void )
 	RUN_TEST( SteerStanceTwistSideTest );
 	RUN_TEST( SteerStanceBallTest );
 	RUN_TEST( SteerStanceSeamTest );
+	RUN_TEST( SteerStanceSideStepTest );
 	RUN_TEST( ClipSeamTest );
 	RUN_TEST( SteerStanceUpperTest );
 	RUN_TEST( SteerStanceHaltTest );

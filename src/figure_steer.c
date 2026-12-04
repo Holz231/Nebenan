@@ -128,6 +128,11 @@
 #define NB_STEER_JUMP 1.0f
 #define NB_CROUCH_EASE 0.1f
 
+// Walking in its stance, where the gait plans with shorter steps, a jump of more than NB_STANCE_STEER_JUMP does the
+// same: stopping from 0.7 m/s to the side, the stick jumped by less than NB_STEER_JUMP and the pelvis jolted 13 to 20
+// mm; now 9 to 10 mm, see docs/Regeln/RULE229.txt.
+#define NB_STANCE_STEER_JUMP 0.3f
+
 // A figure starts from standing where it goes slower than this, in meters per second for the humanoid of 1.8 m, and
 // its gait is not on, see nbFigureSteering::startAcceleration
 #define NB_START_FROM 0.3f
@@ -204,6 +209,18 @@
 #define NB_STEER_SIDE_SPEED 0.3f
 #define NB_STEER_SIDE_SHARE 0.17f
 #define NB_STEER_BACK_SPEED 0.3f
+
+// Walking in its stance, see nbFigureSteering::stanceWalkSpeed, a figure goes across its legs up to
+// NB_STANCE_SIDE_SPEED in figure.h: its legs face where it faces there, and held to NB_STEER_SIDE_SPEED it went 0.690
+// of the speed it was steered at to the side and 0.63 to 0.97 of it slanted ahead. How its steps and legs change for
+// that, see NB_STANCE_SIDE_FROM in figure.c; backward it is held as before. Starting to walk, see nbFigure::walkTime,
+// it stays at NB_STEER_SIDE_SPEED for NB_STANCE_SIDE_WAIT seconds, its first step, and gets there over the next
+// NB_STANCE_SIDE_RISE: planned at once with the whole speed, up to 1.1 m/s, the first step aimed up to 24 cm farther to
+// the side, and walking slanted ahead out of the aggressive stance of the demo a shin jolted 45.1 instead of 27.7 mm,
+// see docs/Regeln/RULE229b.txt; up to 0.6 m/s 29.10 instead of 27.69 mm on the slanted walks of four groups, see
+// docs/Regeln/RULE229c.txt.
+#define NB_STANCE_SIDE_WAIT 0.4f
+#define NB_STANCE_SIDE_RISE 0.5f
 
 // The planes the capsule touches, with what orders them
 typedef struct nbMoverPlane
@@ -587,6 +604,12 @@ float nbLegCapAcross( const nbFigure* f, float theta, float speed, float legTurn
 	b3CosSin off = b3ComputeCosSin( nbWrapAngle( theta - legs ) );
 	float side = b3MaxFloat( b3MaxFloat( NB_STEER_SIDE_SPEED * scale, NB_STEER_SIDE_SHARE * speed ), turned * speed );
 	float back = NB_STEER_BACK_SPEED * scale;
+	// Walking in its stance, see NB_STANCE_SIDE_SPEED
+	if ( f->stanceWalks )
+	{
+		float start = b3ClampFloat( ( f->walkTime - NB_STANCE_SIDE_WAIT ) / NB_STANCE_SIDE_RISE, 0.0f, 1.0f );
+		side = b3MaxFloat( side, ( NB_STEER_SIDE_SPEED + start * ( NB_STANCE_SIDE_SPEED - NB_STEER_SIDE_SPEED ) ) * scale );
+	}
 	float most = speed;
 	if ( fabsf( off.sine ) * most > side )
 	{
@@ -702,7 +725,9 @@ bool nbMoveSteered( nbWorld* world, int index, nbFigure* f, float timeStep, b3Ve
 	float climb = b3Dot( velocity, up );
 	b3Vec3 flat = b3MulSub( velocity, climb, up );
 	f->crouchEase = b3MaxFloat( f->crouchEase - timeStep, 0.0f );
-	if ( b3LengthSquared( b3Sub( f->steer.velocity, f->steerBefore ) ) > NB_STEER_JUMP * NB_STEER_JUMP * scale * scale )
+	// Walking in its stance, a smaller jump does the same, see NB_STANCE_STEER_JUMP
+	float jump = f->stanceWalks ? NB_STANCE_STEER_JUMP : NB_STEER_JUMP;
+	if ( b3LengthSquared( b3Sub( f->steer.velocity, f->steerBefore ) ) > jump * jump * scale * scale )
 	{
 		f->crouchEase = NB_CROUCH_EASE;
 	}
