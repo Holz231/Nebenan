@@ -1,0 +1,69 @@
+Regel für Runde 227, vor jedem Lauf mit den frischen Gruppen festgeschrieben. Gemessen wird gegen active-ragdoll-226
+(Stand c226, gebaut aus e8bc790), die Figur der Bibliothek auch gegen active-ragdoll-214 (Stand c214).
+
+Worum es geht. Der Nutzer hat als Runde 227 das Gehen seitwärts im Aggro-Stand gewählt: gesteuert mit 0,8 m/s geht die
+Figur 0,30 m/s. Die Grenze ist nbLegCapAcross: quer zu den Beinen höchstens NB_STEER_SIDE_SPEED, rückwärts höchstens
+NB_STEER_BACK_SPEED, je 0,3 m/s, und im eigenen Stand drehen die Beine nie. Ohne die Grenze ruckte der Seitschritt ab
+0,4 m/s deutlich mehr als die Figur der Bibliothek; mit Beinen, die ab 0,3 m/s bis 50 Grad mitdrehen, und kürzerem
+Doppelstand lag er auf deren Höhe (26,0 gegen 27,0 mm auf den bekannten Gruppen), aber das Loslaufen aus dem schnellen
+Seitschritt wurde härter (fresh226 rennend 34,9 statt 33,0 mm, über 50 mm in 43 statt 30 von 480 Läufen). Der Nutzer hat
+entschieden: Runde 227 baut nur die Korrektur unten, der schnelle Seitschritt samt Loslaufen wird Runde 228.
+
+Was die Verfolgung zeigt. Der weiche Knöchel eines schwingenden Fußes dreht die Zehen gegen das Schienbein höchstens bis
+15 Grad hoch und darüber hinab, und wo die Zehen dabei unter den Boden kämen, hebt er das Fußgelenk um so viel
+(nbReachAnkle, seit Runde 208 „um das, was die Drehung die Zehen hinabnimmt“). Gemessen wird gegen einen Boden unter
+einer flachen Sohle. Der hintere Fuß des Aggro-Stands steht auf dem Ballen, die Zehen 25 mm unter dieser Ebene: sobald
+der Knöchel spät im Schwung auch nur 0,001 zurücknimmt, hebt die Regel das Fußgelenk um die ganze Tiefe, 23 bis 27 mm,
+der Fuß schwebt bis zur Landung und schlägt in einem Update 27 mm tief auf, ein Knie ruckt dabei bis 32 mm. Das
+geschieht in jedem Schritt des Gehens im Stand, in jede Richtung.
+
+Varianten, auf den bekannten Gruppen von check202.sh ohne Wechsel des Tempos (1004 Läufe):
+- Das Fußgelenk kommt nur um das hoch, was die Drehung die Zehen tiefer nimmt, nicht um die Tiefe, die die Haltung schon
+  hat (NB_X_FLOORTURN): aus dem Aggro-Stand 25,17 statt 31,79 mm, 49 Läufe mehr als 5 mm weicher, keiner härter; aber
+  auch die Figur der Bibliothek ändert sich in 49 Läufen rückwärts, die Sohle 1,51 statt 0,57 mm unter dem Boden, wo der
+  Schwung selbst die Zehen senkt, und zwei Tests fallen.
+- Nur für eine Figur, deren eigener Stand eingeblendet ist (NB_X_FLOOROWN, nbFigure::stanceOn): die Bibliothek wie
+  vorher, aber im Gehen im Stand oft nicht wirksam, nur 2,7 statt 6,6 mm weniger.
+- Nur für eine Figur mit eigenem Idle-Clip, wie nbKneeSide sie erkennt (NB_X_FLOORCLIP): volle Wirkung, die Bibliothek
+  Bit für Bit wie vorher.
+
+Der Prototyp (docs/Regeln/trial227.patch, die Schalter von Regel 226 und NB_X_FLOORTURN, NB_X_FLOORCLIP): Bei einer
+Figur mit eigenem Idle-Clip hebt der weiche Knöchel das Fußgelenk eines schwingenden Fußes nur um das, was seine Drehung
+die Zehen tiefer unter den Boden nimmt, als sie vorher waren.
+
+Entwicklung, ausgewertet wie unten auf zwei bekannten Sätzen als frisch (aggro215, shuffle221, fast223, fresh223 mit
+erzeugten Ständen; shuffle220, fresh220, fresh220b, fresh220c mit erzeugten Ständen), alle Zeilen halten: aus dem
+Aggro-Stand 25,99 statt 32,59 und 25,57 statt 30,91 mm, kein Lauf härter; Becken, Absinken und Sohle unverändert; die
+Füße gleiten 658,6 statt 640,6 und 509,3 statt 500,5 mm, weil ein Fuß auf dem Ballen jetzt mit den Zehen zuerst landet
+und zwei Updates lang schleift, statt zu schweben und aufzuschlagen; die 803 Läufe der Figur der Bibliothek, die c214
+kennt, wie vorher; die 768 Treffer von check222.sh enden wie vorher, keiner ruckt mehr; beim Verlassen 32,87 statt 32,96
+mm, zurück im Stand 26,30 statt 26,61; alle 240 Tests bestehen.
+
+Frisch: die Gruppen fresh227 (der Aggro-Stand, 24 Wege) und fresh227s (drei erzeugte Stände mit 59, 61 und 72 Grad nach
+außen und einer mit 39 Grad, je 12 Wege) von check202.sh, Gehen im Stand mit STANCE=1.1 nach vorn, schräg, seitwärts und
+rückwärts, mit Geschwindigkeiten von 0,2585 bis 1,0335 m/s, die noch nie gelaufen sind, alle Stände noch nie gelaufen;
+72 Läufe. Ausgewertet mit tools/measure/eval227.py, dazu die bekannten Gruppen ohne Wechsel des Tempos, check222.sh und
+die Gruppen des Verlassens (phase224 bis fresh226xs).
+
+Ziel, über alle frischen Läufe und je Gruppe:
+Z1  Aus dem Aggro-Stand ruckt ein Schienbein im Mittel mindestens 3,0 mm weniger als vorher, in keinem Lauf mehr als 2,0
+    mm mehr.
+Z2  Je Gruppe ruckt ein Schienbein im Mittel nicht mehr als vorher.
+Z3  Das Becken ruckt im Mittel höchstens 0,3 mm mehr, die Wurzel sinkt im Mittel höchstens 1 mm tiefer, eine Sohle kommt
+    im Mittel höchstens 0,2 mm tiefer unter den Boden.
+Z4  Die Füße gleiten im Mittel höchstens 1,5-mal so weit wie vorher.
+
+Schutz:
+S1  Die Beine der Figur der Bibliothek sind in allen bekannten Läufen, die c214 kennt, Bit für Bit die von c214.
+S2  In keiner bekannten Gruppe ruckt ein Schienbein im Mittel mehr als vorher.
+S3  Alle Treffer von check222.sh enden wie vorher, und in keinem ruckt ein Schienbein mehr als 0,1 mm mehr.
+S4  Beim Verlassen des Stands und zurück ruckt ein Schienbein im Mittel höchstens 0,2 mm mehr, das Becken höchstens 3 mm
+    mehr.
+Dazu bestehen alle Tests, und keine Prüfsumme ändert sich.
+
+Nicht Teil dieser Regel und Runde 228: der schnelle Seitschritt im Stand (die Grenze von 0,3 m/s, mitdrehende Beine,
+kürzerer Doppelstand) und das Loslaufen aus ihm; die Figur der Bibliothek, bei der der Schwung rückwärts die Zehen
+selbst senkt; der Ruck rückwärts im Stand, wo die Grenze von 0,3 m/s ebenso gilt.
+
+Verfehlt der saubere Bau eine Bedingung auf den frischen Ständen, wird er nicht gebaut, außer der Nutzer entscheidet
+anders. Die Regel wird nachträglich nicht geändert.
