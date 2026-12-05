@@ -444,6 +444,26 @@ case $G in
     esac
     WALKS=""; for w in $BASE; do for i in 0 1 2 3 4 5 6 7; do
       WALKS="$WALKS $w:$TO:$(echo "1.17 + 0.1 * $i" | bc):$(echo "2.48 + 0.1 * $i" | bc)"; done; done ;;
+  dev236 | dev236s | dev236l | dev236ls)
+    # Round 236, measured and parked: with a fixed heading in the stance up to fighting speed, STANCE=1.45. dev236: 24
+    # walks without a change of the speed, 0.8, 1.1 and 1.4 m/s to eight sides; dev236l: walking in the stance at 1.1
+    # m/s to six sides, running off at 3.5 m/s at eight times 0.1 s apart from 1.0 s, back 1.3 s later. Out of the
+    # aggressive stance, and with s out of four known made stances that stand within the limits of their joints
+    export STANCE=1.45
+    case $G in
+      *s) STANCES="0.30:0.10:0.07:45:0.04:0.09:13:1 0.40:0.15:0.05:60:0.06:0.05:25:0 0.35:0:0.10:50:0.03:0.10:20:1"
+        STANCES="$STANCES 0.25:0.05:0.04:30:0.02:0.06:10:0" ;;
+      *) export CLIP=1; STANCES="0:0:0:0:0:0:0:0" ;;
+    esac
+    case $G in
+      dev236 | dev236s)
+        WALKS=""; for speed in 0.8 1.1 1.4; do for angle in 0 45 90 135 180 -135 -90 -45; do
+          WALKS="$WALKS $speed:$angle:0"; done; done ;;
+      *)
+        BASE="1.1:0:0 1.1:60:0 1.1:-90:0 1.1:120:0 1.1:180:0 1.1:-150:0"
+        WALKS=""; for w in $BASE; do for i in 0 1 2 3 4 5 6 7; do
+          WALKS="$WALKS $w:3.5:$(echo "1.0 + 0.1 * $i" | bc):$(echo "2.3 + 0.1 * $i" | bc)"; done; done ;;
+    esac ;;
   fresh235 | fresh235s | fresh235l | fresh235ls | fresh235r | fresh235rs)
     # Round 235: with a fixed heading to every side. fresh235: 24 walks and runs without a change of the speed, 0.6245
     # to 4.9125 m/s, and two that face where they go, to guard; the figure walks in its stance up to the speed a figure

@@ -1136,6 +1136,18 @@ Zehen und Fersen 37 mm, Hände 15 mm, Becken 10 mm, Becken tief ab 15 cm unter d
   von zwei Stellen mehr gerufen, und GCC rief es aus `nbSteerFeet` heraus: 0,18 bis 0,33 % mehr Befehle, ohne dass eine
   Zeile im Update anders war. Steigt die Zahl ohne Grund, zuerst nach Funktionen sehen, die neu in der Liste stehen; was
   oft gerufen wird und klein ist, bekommt `B3_FORCE_INLINE`.
+- **Vor einer Runde „nur eine Grenze anheben“ messen, was hinter der Grenze liegt.** Runde 236: „Im Stand bleiben bis
+  Kampftempo“ sah nach einer Konstante aus. Dahinter lagen drei Bremsen (quer 0,6 m/s, 50 Grad Mitdrehen, rückwärts 0,3
+  m/s), ein Gang, der bei dem Tempo nie lief, und das Verlassen, das auf das Mitdrehen gebaut war. Dem Nutzer die Größe
+  nennen, bevor er wählt, nicht „kleinste Runde“.
+- **Eine Aufnahme und die Figur mit demselben Werkzeug messen.** Runde 236: `FOOTDUMP` und `footwork235.py` geben für
+  beide dieselben Größen; so zeigte sich in einer Messung, dass der Nachstellschritt bei 1,1 m/s dem Kämpfer schon
+  gleicht, sobald die Bremsen weg sind, und was noch fehlt (Standzeit 0,3 statt 0,75 des Zyklus).
+- **Das Prüfskript nicht bearbeiten, während ein Lauf es benutzt.** Runde 236: Die Shell liest ein Skript beim Ausführen
+  weiter; neue Gruppen in `check202.sh` mitten im Gesamtlauf gaben einen Syntaxfehler in einer Gruppe.
+- **Ändert der Nutzer die Richtung, die laufende Runde parken, nicht fertig erzwingen.** Runde 236: Messung, Rezept des
+  Versuchs als Patch mit den Schaltern, Zahlen und offene Stellen in Roadmap und Optimierungen, die neue Richtung in
+  `CLAUDE.md`, dann die nächste Runde nach der neuen Richtung.
 - **Zeigt die Kostenzählung des Prototyps mehr als die Grenze, vor der Regel sparsamer bauen und neu messen.** Runde
   235: Die erste Fassung der Kniedrehung kostete 0,28, 0,77 und 0,65 % mehr Befehle. Dieselbe Idee mit sparsamerer
   Rechnung wurde eine neue Variante mit neuem Namen, über alle bekannten Gruppen neu gemessen, und erst sie der Prototyp

@@ -381,10 +381,11 @@ dann seitwärts, `--gait-clips` und `--clip-arms` schalten „Gang nach Clips“
 Alt-Taste geht die Spielfigur seit `active-ragdoll-217` langsam, 0,45 m/s, im Kampfstand und im Aggro-Stand mit
 Nachstellschritten (seit `active-ragdoll-223` geht sie dort auch mit W im Nachstellschritt, 1,0 m/s) und fängt sich seit
 `active-ragdoll-222` nach einem Treffer im eigenen Stand, `--normal-walk` schaltet „Stand“ Kampfstand, Aggro oder den
-Stand der Bibliothek (seit `active-ragdoll-205` ist der Kampfstand gewählt), `--normal-walk` schaltet „Gang nach Clips“
-mit „Normaler Gang“ ein (seit `active-ragdoll-205` ist er an), `--kick` lässt die Spielfigur beim Start treten,
-`--frames N` beendet nach N Bildern und meldet Bildzeiten, CPU-Zeiten, Uploads und Dreiecke pro Bild und einen Hash der
-Lagen aller Bruchstücke und der Knochen der Figuren, `--screenshot datei.ppm` speichert das letzte Bild (nur OpenGL).
+Stand der Bibliothek (von `active-ragdoll-205` bis 235 war der Kampfstand gewählt, seit 236 wieder der der Bibliothek),
+`--normal-walk` schaltet „Gang nach Clips“ mit „Normaler Gang“ ein (seit `active-ragdoll-205` ist er an), `--kick` lässt
+die Spielfigur beim Start treten, `--frames N` beendet nach N Bildern und meldet Bildzeiten, CPU-Zeiten, Uploads und
+Dreiecke pro Bild und einen Hash der Lagen aller Bruchstücke und der Knochen der Figuren, `--screenshot datei.ppm`
+speichert das letzte Bild (nur OpenGL).
 
 Hinkt die Physik hinterher, lässt `nbWorld_Advance` die Zeit langsamer laufen, statt Schritte nachzuholen: Mehr als
 1/60 s Physik im selben Bild kommt nur, solange der letzte Schritt weniger als 4 ms pro 1/60 s kostete, bei 60 Hz

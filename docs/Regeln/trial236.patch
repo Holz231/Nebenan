@@ -1,0 +1,253 @@
+diff --git a/src/figure.c b/src/figure.c
+index fa2b9c5..a1db8b1 100644
+--- a/src/figure.c
++++ b/src/figure.c
+@@ -3786,7 +3786,11 @@ static float nbTimeToLose( const nbPath* path, b3Vec3 ankle, b3Vec3 rolled, b3Ve
+ #define NB_STANCE_SIDE_FROM 0.3f
+ #define NB_STANCE_SIDE_RAMP 0.15f
+ #define NB_STANCE_SIDE_STANCE 0.3f
++#ifdef NB_X_SIDETURN
++#define NB_STANCE_SIDE_TURN NB_X_SIDETURN
++#else
+ #define NB_STANCE_SIDE_TURN 50.0f
++#endif
+ #define NB_STANCE_SIDE_HALT_BACK 0.25f
+ 
+ // Whether a steered humanoid walks in its stance and its capsule goes faster than NB_STANCE_SIDE_FROM across where it
+@@ -5505,6 +5509,21 @@ static float nbStanceSideFast( float across, float scale )
+ static float nbGaitStance( const nbFigure* f, float run )
+ {
+ 	float stance = nbGaitStanceOf( f, run );
++#ifdef NB_X_FASTSMOOTH
++	// Walking fast in its stance any way, a foot stands as short a share of the cycle as stepping fast to the side, and
++	// leaving that walk the share goes back as gently as the rate of its steps, see NB_STANCE_RATE_TIME
++	float any = f->stanceRateShare * b3ClampFloat( ( b3Length( f->steer.velocity ) - NB_STANCE_FAST_FROM * nbFigureScale( f ) ) /
++													   ( NB_STANCE_FAST_RAMP * nbFigureScale( f ) ),
++												   0.0f, 1.0f );
++	if ( f->stanceWalks )
++	{
++		float back;
++		float side = nbStanceWay( f, &back );
++		float fast = nbStanceSideFast( nbAcrossSpeed( f, f->steer.velocity ), nbFigureScale( f ) );
++		stance += side * fast * ( b3MinFloat( stance, NB_STANCE_SIDE_STANCE ) - stance );
++	}
++	return stance + any * ( b3MinFloat( stance, NB_X_FASTSTANCE ) - stance );
++#else
+ 	if ( f->stanceWalks == false )
+ 	{
+ 		return stance;
+@@ -5512,7 +5531,17 @@ static float nbGaitStance( const nbFigure* f, float run )
+ 	float back;
+ 	float side = nbStanceWay( f, &back );
+ 	float fast = nbStanceSideFast( nbAcrossSpeed( f, f->steer.velocity ), nbFigureScale( f ) );
++#ifdef NB_X_FASTSTANCE
++	// Walking fast in its stance any way, a foot stands as short a share of the cycle as stepping fast to the side
++	float any = b3ClampFloat( ( b3Length( f->steer.velocity ) - NB_STANCE_FAST_FROM * nbFigureScale( f ) ) /
++								  ( NB_STANCE_FAST_RAMP * nbFigureScale( f ) ),
++							  0.0f, 1.0f );
++	float sideStance = stance + side * fast * ( b3MinFloat( stance, NB_STANCE_SIDE_STANCE ) - stance );
++	return sideStance + any * ( b3MinFloat( sideStance, NB_X_FASTSTANCE ) - sideStance );
++#else
+ 	return stance + side * fast * ( b3MinFloat( stance, NB_STANCE_SIDE_STANCE ) - stance );
++#endif
++#endif
+ }
+ 
+ // Whether the program wants a steered humanoid to walk in its own stance, see NB_STANCE_WALK_AHEAD: one with an idle
+@@ -5529,6 +5558,12 @@ static bool nbStanceWalkWanted( const nbFigure* f )
+ 	{
+ 		return false;
+ 	}
++#ifdef NB_X_LEAVETURN
++	if ( f->stancePends )
++	{
++		return true;
++	}
++#endif
+ 	if ( b3Length( f->gaitVelocity ) >= f->def.steering.stanceWalkSpeed )
+ 	{
+ 		return false;
+@@ -7173,7 +7208,11 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 			f->legAim = nbLegTurnFor( f, local, &f->legBack, &across );
+ 			// Walking in its stance, its legs face where it faces, see NB_STANCE_RATE_TIME, and going to the side faster
+ 			// than NB_STANCE_SIDE_FROM as the gait goes, they turn toward there by up to NB_STANCE_SIDE_TURN degrees
++#ifdef NB_X_LEAVETURN
++			if ( nbWalksInStance( f ) && f->stancePends == false )
++#else
+ 			if ( nbWalksInStance( f ) )
++#endif
+ 			{
+ 				float most = nbStanceSideFast( fabsf( local.x ), scale ) * NB_STANCE_SIDE_TURN * ( B3_PI / 180.0f );
+ 				f->legAim = f->legBack ? 0.0f : b3ClampFloat( f->legAim, -most, most );
+@@ -8029,7 +8068,18 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 						float pace = b3Length( landVelocity );
+ 						float pull = b3MinFloat( NB_STANCE_BACK_PULL * pace, NB_STANCE_BACK_SHARE * fabsf( apart ) );
+ 						pull = pace > 0.0f ? pull / pace : 0.0f;
++#ifdef NB_X_LEAD
++						// Going fast, the step leads the hip again, as the gait does
++						float fastLead = NB_X_LEAD * b3ClampFloat( ( pace - 0.3f * scale ) / ( 0.3f * scale ), 0.0f, 1.0f );
++#ifdef NB_X_LEADWALKED
++						// only once it has walked long enough that a stop rolls out, see NB_STOP_WALKED
++						fastLead *= b3ClampFloat( ( f->walkTime - NB_X_LEADWALKED ) / 0.3f, 0.0f, 1.0f );
++#endif
++						float slow = apart > 0.0f ? -pull : pull;
++						leadThen = leadThen * ( 1.0f - side ) + ( slow + fastLead * ( leadThen - slow ) ) * side;
++#else
+ 						leadThen = leadThen * ( 1.0f - side ) + ( apart > 0.0f ? -pull : pull ) * side;
++#endif
+ 					}
+ 				}
+ 				// walking backward in its stance a step does not lead the hip but lands nearer the middle of the stance, see
+@@ -8042,7 +8092,16 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 					pull = pace > 0.0f ? pull / pace : 0.0f;
+ 					float back;
+ 					nbStanceWay( f, &back );
++#ifdef NB_X_LEAD
++					float fastLead = NB_X_LEAD * b3ClampFloat( ( pace - 0.3f * scale ) / ( 0.3f * scale ), 0.0f, 1.0f );
++#ifdef NB_X_LEADWALKED
++					fastLead *= b3ClampFloat( ( f->walkTime - NB_X_LEADWALKED ) / 0.3f, 0.0f, 1.0f );
++#endif
++					float slow = apart > 0.0f ? pull : -pull;
++					leadThen = leadThen * ( 1.0f - back ) + ( slow + fastLead * ( leadThen - slow ) ) * back;
++#else
+ 					leadThen = leadThen * ( 1.0f - back ) + ( apart > 0.0f ? pull : -pull ) * back;
++#endif
+ 				}
+ 				way = b3MulAdd( way, leadThen, landVelocity );
+ 				// How much farther it lands as the legs turn on and let the capsule go faster, see NB_PLAN_LOOK
+@@ -10177,6 +10236,27 @@ static void nbWalkFromStance( nbFigure* f, const nbClip* clip, float timeStep )
+ 	bool wishes = b3LengthSquared( f->steer.velocity ) > NB_STEER_FACE_SPEED * NB_STEER_FACE_SPEED;
+ 	float target = f->gaitOn && f->halts == false && ( wishes || b3Length( f->gaitVelocity ) > NB_GAIT_STOP ) ? 1.0f : 0.0f;
+ 	// Slowly ahead it walks in its own stance and stops in it, see NB_STANCE_WALK_AHEAD
++#ifdef NB_X_LEAVETURN
++	// Steered faster than it walks in its stance, out of that walk and keeping its heading: it stays in the walk, no
++	// faster, while its legs turn to where it goes, see nbLegTurnFor, until they face within NB_X_LEAVETURN of it
++	f->stancePends = false;
++	bool pends = false;
++	if ( walked && wishes && f->gaitOn && f->steer.faceVelocity == false && nbStanceWalkWanted( f ) == false &&
++		 b3Length( f->steer.velocity ) >= f->def.steering.stanceWalkSpeed && f->stancePendTime < 0.8f )
++	{
++		b3Vec3 pendLocal = b3InvRotateVector( f->frame.q, f->steer.velocity );
++		bool pendBack;
++		float pendAcross;
++		float pendAim = nbLegTurnFor( f, pendLocal, &pendBack, &pendAcross );
++		pends = pendBack == false && fabsf( nbWrapAngle( pendAim - f->legTurn ) ) > NB_X_LEAVETURN;
++	}
++	f->stancePends = pends;
++	f->stancePendTime = pends ? f->stancePendTime + timeStep : ( walked ? f->stancePendTime : 0.0f );
++	if ( wishes == false || b3Length( f->steer.velocity ) < f->def.steering.stanceWalkSpeed )
++	{
++		f->stancePendTime = 0.0f;
++	}
++#endif
+ 	bool wanted = nbStanceWalkWanted( f );
+ 	f->stanceWalks = f->gaitOn && ( wanted || ( walked && wishes == false ) );
+ 	float rateWant = wanted ? 1.0f : 0.0f;
+diff --git a/src/figure.h b/src/figure.h
+index 01a33e8..f916606 100644
+--- a/src/figure.h
++++ b/src/figure.h
+@@ -39,7 +39,11 @@ typedef struct nbWorld nbWorld;
+ // mm. Now leaving its stance out of side steps faster than 0.3 m/s across, a shin jolts 28.22 instead of 29.71 mm in
+ // the mean of 512 runs at speeds that had not run, and leaving it to the side 21.98 mm, walking off out of the same
+ // walks before 28.28, see docs/Regeln/RULE229c.txt.
++#ifdef NB_X_SIDE
++#define NB_STANCE_SIDE_SPEED NB_X_SIDE
++#else
+ #define NB_STANCE_SIDE_SPEED 0.6f
++#endif
+ 
+ // The spine of the humanoid: its bones from the belly up to the chest, one after the other in nbHumanoidBone, which
+ // share the flinch of the trunk
+@@ -746,6 +750,12 @@ typedef struct nbFigure
+ 	// that walk, 0 to 1, see NB_STANCE_WALK_AHEAD in figure.c
+ 	bool stanceWalks;
+ 	float stanceRateShare;
++#ifdef NB_X_LEAVETURN
++	// Steered faster than it walks in its stance out of that walk, it stays in it while its legs turn to where it goes,
++	// and for how long it has
++	bool stancePends;
++	float stancePendTime;
++#endif
+ 	// Where that stance goes, 1 or 0, see stanceShare; for how long a swing that begins still turns its foot over its
+ 	// first half, in seconds, after the figure left walking in its own stance while it walked, and whether it walked in
+ 	// its stance in the last update with its gait on, see NB_STANCE_LEAVE_TIME in figure.c
+diff --git a/src/figure_steer.c b/src/figure_steer.c
+index 829db76..ee70cbd 100644
+--- a/src/figure_steer.c
++++ b/src/figure_steer.c
+@@ -219,8 +219,13 @@
+ // the side, and walking slanted ahead out of the aggressive stance of the demo a shin jolted 45.1 instead of 27.7 mm,
+ // see docs/Regeln/RULE229b.txt; up to 0.6 m/s 29.10 instead of 27.69 mm on the slanted walks of four groups, see
+ // docs/Regeln/RULE229c.txt.
++#ifdef NB_X_WAIT
++#define NB_STANCE_SIDE_WAIT NB_X_WAIT
++#define NB_STANCE_SIDE_RISE NB_X_RISE
++#else
+ #define NB_STANCE_SIDE_WAIT 0.4f
+ #define NB_STANCE_SIDE_RISE 0.5f
++#endif
+ 
+ // The planes the capsule touches, with what orders them
+ typedef struct nbMoverPlane
+@@ -633,11 +638,30 @@ float nbLegCapAcross( const nbFigure* f, float theta, float speed, float legTurn
+ 	float side = b3MaxFloat( b3MaxFloat( NB_STEER_SIDE_SPEED * scale, NB_STEER_SIDE_SHARE * speed ), turned * speed );
+ 	float back = NB_STEER_BACK_SPEED * scale;
+ 	// Walking in its stance, see NB_STANCE_SIDE_SPEED
++#ifdef NB_X_CAPFADE
++	// and for a moment after it leaves that walk, as far as the rate of its steps is still that of the walk, see
++	// NB_STANCE_RATE_TIME: its legs face where it faces and take that long to turn to where it goes
++	float keep = f->stanceWalks ? 1.0f : f->stanceRateShare;
++	if ( keep > 0.0f )
++	{
++		float start = b3ClampFloat( ( f->walkTime - NB_STANCE_SIDE_WAIT ) / NB_STANCE_SIDE_RISE, 0.0f, 1.0f );
++		float most = NB_STEER_SIDE_SPEED + start * ( NB_STANCE_SIDE_SPEED - NB_STEER_SIDE_SPEED );
++		side = b3MaxFloat( side, keep * most * scale );
++#ifdef NB_X_BACK
++		back = b3MaxFloat( back, keep * ( NB_STEER_BACK_SPEED + start * ( NB_X_BACK - NB_STEER_BACK_SPEED ) ) * scale );
++#endif
++	}
++#else
+ 	if ( f->stanceWalks )
+ 	{
+ 		float start = b3ClampFloat( ( f->walkTime - NB_STANCE_SIDE_WAIT ) / NB_STANCE_SIDE_RISE, 0.0f, 1.0f );
+ 		side = b3MaxFloat( side, ( NB_STEER_SIDE_SPEED + start * ( NB_STANCE_SIDE_SPEED - NB_STEER_SIDE_SPEED ) ) * scale );
++#ifdef NB_X_BACK
++		// Backward in its stance as fast as to the side
++		back = b3MaxFloat( back, ( NB_STEER_BACK_SPEED + start * ( NB_X_BACK - NB_STEER_BACK_SPEED ) ) * scale );
++#endif
+ 	}
++#endif
+ 	float most = speed;
+ 	if ( fabsf( off.sine ) * most > side )
+ 	{
+@@ -844,6 +868,13 @@ bool nbMoveSteered( nbWorld* world, int index, nbFigure* f, float timeStep, b3Ve
+ 		if ( speed > 0.0f )
+ 		{
+ 			float most = nbLegCap( f, b3Atan2( local.x, local.z ), speed, f->legTurn, f->legBack );
++#ifdef NB_X_LEAVETURN
++			// While its legs turn to leave the walk in its stance, no faster than it walks in it
++			if ( f->stancePends )
++			{
++				most = b3MinFloat( most, 0.98f * f->def.steering.stanceWalkSpeed );
++			}
++#endif
+ 			wish = b3MulSV( most / speed, wish );
+ 		}
+ 	}
+@@ -901,7 +932,15 @@ bool nbMoveSteered( nbWorld* world, int index, nbFigure* f, float timeStep, b3Ve
+ 		bool turning = ( fabsf( nbWrapAngle( f->headingWant - f->heading ) ) > NB_TURN_HOLD_FROM || about || after ) &&
+ 					   fabsf( f->slope ) < NB_TURN_HOLD_LEVEL && f->stairWeight <= 0.0f;
+ 		bool faster = b3LengthSquared( wish ) > b3LengthSquared( flat );
++#ifdef NB_X_STOPSTANCE
++		// Walking in its stance, however short: its steps lead the hip there, and a foot that lands where it aimed needs
++		// the capsule to come as far
++		bool stopping = ( b3LengthSquared( wish ) < 0.01f * scale * scale &&
++						  ( f->walkTime >= NB_STOP_WALKED || f->stanceWalks ) ) ||
++						aboutBrakes;
++#else
+ 		bool stopping = ( b3LengthSquared( wish ) < 0.01f * scale * scale && f->walkTime >= NB_STOP_WALKED ) || aboutBrakes;
++#endif
+ 		for ( int k = 0; k < 2 && turning && faster; ++k )
+ 		{
+ 			if ( f->footSwings[k] == false && f->footSwings[1 - k] && f->footOut[k] < f->swingRest[1 - k] )

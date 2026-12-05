@@ -16713,6 +16713,85 @@ den Stand dreht, die Clips des Aufstehens, und ein Maßstab für das Tempo der G
 nach der Aufnahme: der Nachstellschritt bei Kampftempo, im Stand bis etwa 1,4 m/s ohne Drehen von Becken und Beinen, aus
 Aufnahmen gewählt (Motion Matching), sobald das Material da ist, und die Drehung des gebeugten Knies als echte Grenze.
 
+Runde 236, gemessen und geparkt: Im Stand bleiben bis Kampftempo; und die neue Richtung des Spiels. Nach Runde 235
+wählte der Nutzer „a“: Eine Figur mit eigenem Stand bleibt bis etwa 1,4 m/s im Nachstellschritt und dreht Becken und
+Beine nicht weg, wie der Kämpfer der Aufnahme. Während der Messung legte er die Richtung des Spiels neu fest (unten):
+Der Kampfstand wird nicht weiterverfolgt. Gebaut ist darum nichts an der Bibliothek; die Messung, die Werkzeuge und das
+Rezept des Versuchs bleiben hier, weil sie für jede Figur gelten, die einmal in einem Stand seitwärts oder rückwärts
+geht.
+
+Was die Figur der Demo bisher tat (aggressiver Stand, fester Blick, gesteuert mit 1,0 m/s, Stand bis 1,1 m/s): Nach vorn
+erreicht sie 90 % ihres Tempos nach 0,18 s und kommt in der ersten Sekunde 0,92 m weit; zur Seite nach 0,52 s und 0,76
+m; rückwärts nie, sie geht 0,28 m/s und kommt 0,26 m weit. Drei Stellen trennen sie vom Kämpfer der Aufnahme: Quer zum
+Blick geht sie nur bis 0,6 m/s in ihrem Stand (`NB_STANCE_SIDE_SPEED`), darüber verlässt sie ihn und dreht Becken und
+Beine 70 Grad; im Seitschritt des Stands drehen die Beine bis 50 Grad mit (`NB_STANCE_SIDE_TURN`); und gegen ihre Beine,
+rückwärts, hält `nbLegCapAcross` sie bei 0,3 m/s (`NB_STEER_BACK_SPEED`). Der Nutzer dazu: „das seitwärt straven
+erscheint mri immernoch langsam“.
+
+Gemessen wie die Aufnahme. `stance202.c` schreibt mit `FOOTDUMP=1` die Gelenke jedes Updates, und `footwork235.py` misst
+sie wie die Aufnahme; es zählt jetzt auch die Schwünge allein aus den Knöcheln. Die Aufnahme: 1,09 m/s im Median, das
+Becken höchstens 12 Grad gegen die Brust, die Füße 59 cm auseinander und 20 cm versetzt, jeder Fuß schwingt alle 0,60 s
+für 0,40 s und 66 cm weit; die Geschwindigkeit ändert sich in 0,4 s um 0,39 m/s im Median und höchstens 1,18 m/s, und
+der Kämpfer wird nie langsamer als 0,45 m/s. Die Figur bisher, 1,1 m/s zur Seite: das Becken 53 Grad im Median und bis
+60 gegen die Brust, die Füße 26 cm auseinander, ein Schwung alle 1,15 s und bis 124 cm weit. Der Versuch t236s in allen
+acht Richtungen bei 1,1 m/s: das Becken 4 bis 5 Grad im Median und höchstens 14, die Füße 53 bis 61 cm auseinander und
+21 bis 25 cm versetzt, ein Schwung alle 0,68 s und 66 bis 76 cm weit, das Tempo wie gesteuert, auch rückwärts. Neu in
+`human234.h`: wie weit das Becken gegen die Brust gedreht ist und wie weit die Figur in ihrer besten Sekunde kommt
+(`twist`, `twistMean`, `goes`).
+
+Der Versuch, `docs/Regeln/trial236.patch` auf dem Stand von Runde 235, t236s mit `-DNB_X_SIDE=1.5f -DNB_X_BACK=1.5f
+-DNB_X_LEAD=1.0f -DNB_X_STOPSTANCE -DNB_X_SIDETURN=0.0f -DNB_X_FASTSTANCE=0.3f -DNB_X_WAIT=0.2f -DNB_X_RISE=0.4f`: Im
+Stand geht die Figur zur Seite und rückwärts so schnell wie gesteuert (bis 1,5 m/s); die Beine drehen im Seitschritt
+nicht mit; ein Schritt eilt der Hüfte ab 0,3 m/s wieder voraus wie im Gang, statt nur zur Mitte des Stands gezogen zu
+landen (ohne das sackt das Becken rückwärts bei 1,1 m/s 17 cm ab, mit 9); ab 0,55 m/s steht ein Fuß in jeder Richtung
+nur 0,3 des Zyklus, wie bisher nur im schnellen Seitschritt, die Schwünge werden länger und ruhiger; der Antritt zur
+Seite und nach hinten wartet 0,2 statt 0,4 s und steigt über 0,4 statt 0,5 s; und hält die Figur aus diesem Gang an,
+bremst sie sanft, solange ein Fuß landet, auch wenn sie kürzer als eine Sekunde ging.
+
+Was der Versuch bringt, Entwicklungsgruppen `dev236` und `dev236s` (120 Wege ohne Tempowechsel, 0,8 bis 1,4 m/s in acht
+Richtungen, aggressiver Stand und vier erzeugte Stände), mit `stance236.py`: ein Gelenk mehr als 20 Grad neben seinen
+Grenzen in 3 statt 19 Läufen, mehr als 10 Grad in 24 statt 67; ein Schienbein ruckt 28,98 statt 29,11 mm im Mittel, im
+aggressiven Stand 33,25 statt 36,00; das Becken 4,47 statt 3,58 mm. Kürzere Fassungen: ohne das Vorauseilen sackt das
+Becken bis 224 mm ab; ohne die kürzere Standzeit ruckt ein Schienbein im aggressiven Stand 42,2 mm, und in den erzeugten
+Ständen liegen mehr Gelenke neben ihren Grenzen als bisher (17 statt 11 Läufe); mit 10 statt 0 Grad Mitdrehen ändert
+sich kaum etwas; ein Antritt in 0,1 und 0,3 s macht das Verlassen härter. Die Figur der Bibliothek ist in allen 10 866
+bekannten Läufen Bit für Bit dieselbe.
+
+Was offen blieb: das Verlassen des schnellen Nachstellschritts und die Rückkehr. Über die 9408 bekannten Läufe, die den
+Stand verlassen, ruckt mit t236s ein Schienbein 36,69 statt 35,30 mm im Mittel, in 646 statt 310 Läufen mehr als 50 mm,
+und das Becken in 151 statt 11 Läufen mehr als 30 mm, im schlimmsten 284 mm: Aus 0,80 m/s zur Seite rennt die Figur mit
+3,07 m/s los, ihre Beine müssen dafür 90 Grad drehen, beide Füße sind in der Luft, landen weit auseinander, und das
+Becken sackt 37 cm ab. In der Haltung wird über die bekannten Läufe mehr besser als schlechter (ein Gelenk mehr als 20
+Grad daneben in 2318 statt 2765 Läufen, 2308 Läufe um mehr als 5 Grad besser), aber 1250 Läufe haben ein Gelenk mehr als
+5 Grad weiter daneben, 786 davon in der Sekunde nach dem Verlassen, 377 nach der Rückkehr und 29 im Nachstellschritt
+selbst. Drei Tests fallen an ihren Grenzen (`SteerStanceStretchTest` 54,9 statt höchstens 50 mm, `SteerStanceBallTest`
+32,7 statt 30, `SteerStanceSideStepTest` 22,3 statt 21). Versucht und nicht ausreichend: die Standzeit geht beim
+Verlassen so sanft zurück wie die Schrittfolge (`NB_X_FASTSMOOTH`, der schlimmste Lauf 119 statt 284 mm, ein anderer
+164); die Kapsel behält ihr Tempo quer zu den Beinen einen Moment (`NB_X_CAPFADE`, schlimmer, 555 mm); die Figur bleibt
+im Nachstellschritt, bis ihre Beine in die Laufrichtung gedreht sind (`NB_X_LEAVETURN`, der schlimmste Lauf 31 mm, in
+den Entwicklungsgruppen aber noch bis 75 mm). Dem Nutzer mit diesen Zahlen vorgelegt, mit den Wegen „jetzt liefern“,
+„erst die Übergänge“ und „vorsichtige Fassung“; er entschied stattdessen über die Richtung.
+
+Die neue Richtung, vom Nutzer am 5. Dezember 2026: „i think i am steering this game more into the elemental stuff rather
+than actual fist or weopen fighting, but i want the full movement like we are doing now etc“ und „default wäre jetzt
+normale stehanimation, normales gehen und normales rennen, dann kommen alle anderen aspekten von springen, klettern,
+usw. lass aggro und den kick ruigh drin, aber es wird nicht mehr weiter verfolgt“. Daraus: Die Standardfigur ist die mit
+dem Stand, dem Gang und dem Rennen der Bibliothek; die Spielfigur der Demo beginnt seit dieser Runde damit („Stand“:
+Bibliothek). Kampfstand, Aggro-Stand und Tritt bleiben wählbar und werden nicht weiterentwickelt. Als Nächstes kommt die
+Güte von Stehen, Gehen und Rennen dieser Figur, gemessen mit der Prüfung der Haltung, dann Springen, Klettern und was
+ein Spiel mit Elementarkräften sonst an Bewegung braucht. Ausweichen wird wichtiger, Blocken kleiner, Wirkgesten kommen
+als Überlagerung auf den Oberkörper, und Treffer durch Druckwellen und Trümmer rechnet die Physik schon.
+
+Zu Motion Matching in dieser Runde gefragt und beantwortet: Das Bild aus dem Artikel zu DReCon zeigt die Eingabe, die
+gemeint ist, der Stick legt den Weg der nächsten Momente fest; das gelernte Netz jenes Systems baut Nebenan nicht.
+Learned Motion Matching ersetzt Datenbank und Suche durch kleine Netze und spart Speicher bei sehr großen Sammlungen;
+für wenige Minuten Material lohnt es nicht. Eine Vorlage für Unreal (GASPALS) ist nur mit Unreal nutzbar, ihr Aufbau,
+Beine aus Motion Matching und darüber Haltungen je Körperteil, taugt als Idee. Aufnahmen zu zweit für Abwehr und
+Reaktionen: sinnvoll in kleinen Schritten, ein Typ mit etwa zehn Aufnahmen zuerst; eine Spielebene, die Treffer
+verhindert, schaltete eine Kollision ab und bleibt Sache des Nutzers; Trefferreaktionen bleiben Physik, Aufnahmen helfen
+dort beim Aufstehen und bei der Rückkehr in den Stand. Mit der neuen Richtung gilt die Reihenfolge: zuerst Gehen,
+Rennen, Anlaufen, Anhalten und Drehen der normalen Figur, dann Springen und Klettern, dann Ausweichen und Gesten.
+
 | Nr. | Schritt | Gewinn | Voraussetzung | Stand |
 | ---: | --- | --- | --- | --- |
 | F1 | **Federn mit Grenze in Box3D**: Dreh- und Kugelgelenke ziehen mit begrenztem Drehmoment, nach 27.15 P2 der Roadmap des Spiels, bitgleich ohne Grenze | Voraussetzung der aktiven Ragdolls | – | ✅ auf `active-ragdoll-1`: `maxSpringTorque`, siehe „Federn mit Grenze“ in [`extern/README.md`](../extern/README.md) |

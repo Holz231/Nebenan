@@ -569,9 +569,11 @@ struct App
 	// With playerGaitClips, it walks after the clip of normal_walk.h and runs after the gait of the library recorded
 	bool playerNormalWalk = false;
 	// The stance of the figure of the player, its idle clip: 0 that of the library, 1 the stance of a fighter of
-	// fight_idle.h, 2 the aggressive stance of aggro_idle.h. The fighter from the start since round 205: with the
-	// library, a user looking for the animation saw the idle clip of the library, which moves 6 mm.
-	int playerStance = 1;
+	// fight_idle.h, 2 the aggressive stance of aggro_idle.h. The fighter from the start from round 205 to 235: with the
+	// library, a user looking for the animation saw the idle clip of the library, which moves 6 mm. Since round 236 that
+	// of the library again, on the user's choice: the game goes toward elemental powers, and a figure stands, walks and
+	// runs as people do; the two stances stay to choose.
+	int playerStance = 0;
 	// The figure of the player plays the clip of kick.h, a high kick: whether it still plays, see nbFigure_GetClipLeft,
 	// the impulse of its strike in newton seconds, see nbFigure_Strike, and whether the key or the button just asked
 	// for it

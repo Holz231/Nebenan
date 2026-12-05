@@ -177,6 +177,9 @@ static b3Vec3 Flat( b3WorldTransform t )
 static bool changes = false;
 static float changeSpeed = 0.0f, changeFrom = 1.0e9f, changeTo = 1.0e9f;
 
+// The track of the figure in its stance, for FOOTDUMP
+static const Track* dumpFirst = NULL;
+
 static void Run( Scene* s, float speed, float angle, bool face, Track* track )
 {
 	float change = changeSpeed, from = changeFrom, to = changeTo;
@@ -192,6 +195,43 @@ static void Run( Scene* s, float speed, float angle, bool face, Track* track )
 		b3WorldTransform tf[N];
 		nbFigure_GetBoneTransforms( s->figure, tf, N );
 		track->pelvis[step] = Flat( tf[0] );
+		// FOOTDUMP=1, round 236: where the joints of the figure are in every update of the walk, on stderr, for
+		// footwork235.py, which measures a recording of a person the same way: the origins of pelvis, thighs, shins and
+		// feet, a point 20 cm along each foot, the shoulders, the chest, the neck and the head, and for each foot
+		// whether its sole is within 5 mm of the ground. One line an update, F for the figure in its stance and R for
+		// the other; FOOTDUMP=2 also while it stands before and after.
+		if ( getenv( "FOOTDUMP" ) != NULL && ( goes || getenv( "FOOTDUMP" )[0] == '2' ) )
+		{
+			static const int joints[12] = { nb_humanoidPelvis,	  nb_humanoidThighLeft,	   nb_humanoidThighRight,
+											nb_humanoidShinLeft,  nb_humanoidShinRight,	   nb_humanoidFootLeft,
+											nb_humanoidFootRight, nb_humanoidUpperArmLeft, nb_humanoidUpperArmRight,
+											nb_humanoidChest,	  nb_humanoidNeck,		   nb_humanoidHead };
+			fprintf( stderr, "FD %c %d", track == dumpFirst ? 'F' : 'R', step - STAND );
+			for ( int i = 0; i < 12; ++i )
+			{
+				b3Vec3 p = Flat( tf[joints[i]] );
+				fprintf( stderr, " %.4f %.4f %.4f", p.x, p.y, p.z );
+			}
+			for ( int k = 0; k < 2; ++k )
+			{
+				int foot = k == 0 ? nb_humanoidFootLeft : nb_humanoidFootRight;
+				b3Vec3 toes = b3Add( Flat( tf[foot] ), b3RotateVector( tf[foot].q, ( b3Vec3 ){ 0.0f, 0.2f, 0.0f } ) );
+				fprintf( stderr, " %.4f %.4f %.4f", toes.x, toes.y, toes.z );
+			}
+			for ( int k = 0; k < 2; ++k )
+			{
+				int foot = k == 0 ? nb_humanoidFootLeft : nb_humanoidFootRight;
+				float low = 1.0e9f;
+				for ( int corner = 0; corner < 4; ++corner )
+				{
+					b3Vec3 h = bones[foot].halfExtents, c = bones[foot].center;
+					b3Vec3 local = { c.x + ( corner & 1 ? h.x : -h.x ), c.y + ( corner & 2 ? h.y : -h.y ), c.z - h.z };
+					low = fminf( low, (float)tf[foot].p.y + b3RotateVector( tf[foot].q, local ).y );
+				}
+				fprintf( stderr, " %d", low < 0.005f ? 1 : 0 );
+			}
+			fprintf( stderr, "\n" );
+		}
 #ifdef HUMAN
 		for ( int i = 0; i < N; ++i )
 		{
@@ -447,6 +487,7 @@ int main( int argc, char** argv )
 	static Track test, reference, plain;
 	Scene a = MakeScene( stand, &clip );
 	Scene b = MakeScene( stand, NULL );
+	dumpFirst = &test;
 	Run( &a, speed, angle * degrees, face != 0, &test );
 	Run( &b, speed, angle * degrees, face != 0, &reference );
 #ifdef HUMAN

@@ -1,21 +1,33 @@
 #!/usr/bin/env python3
-"""footwork235.py recording.npz: what a person does in a recording of footwork, round 235.
+"""footwork235.py recording.npz | dump.txt F|R: what a person, or a figure, does in footwork, rounds 235 and 236.
 
 Reads the global joint positions of a recording (joints_global, joint_names, fps and foot_contact of an .npz file,
 read without unpickling) and prints what the gait of the library is compared with: how fast and which way the body
 goes against where the chest faces, how far the pelvis is turned against the chest, where knees and toes point against
-the pelvis and against each other, how wide the feet stand, and how often a foot lands. The recordings are material of
-the project's own and are not in the repository.
+the pelvis and against each other, how wide the feet stand, how often a foot lands and how far and how long it swings.
+The recordings are material of the project's own and are not in the repository.
+
+With a dump of FOOTDUMP=1 stance202 (its stderr) and F or R, it measures the figure in its stance or the other one of
+that run the same way, round 236.
 """
 import math
 import sys
 import numpy as np
 
-z = np.load(sys.argv[1], allow_pickle=False)
-names = [str(n) for n in z['joint_names']]
-J = z['joints_global'].astype(np.float64)
-fps = float(z['fps'])
-contact = z['foot_contact']
+if sys.argv[1].endswith('.npz'):
+    z = np.load(sys.argv[1], allow_pickle=False)
+    names = [str(n) for n in z['joint_names']]
+    J = z['joints_global'].astype(np.float64)
+    fps = float(z['fps'])
+    contact = z['foot_contact']
+else:
+    names = ['pelvis', 'left_hip', 'right_hip', 'left_knee', 'right_knee', 'left_ankle', 'right_ankle', 'left_shoulder',
+             'right_shoulder', 'spine3', 'neck', 'head', 'left_foot', 'right_foot']
+    rows = [line.split()[3:] for line in open(sys.argv[1]) if line.startswith('FD ' + sys.argv[2] + ' ')]
+    data = np.array(rows, dtype=np.float64)
+    J = data[:, :42].reshape(len(rows), 14, 3)
+    contact = data[:, 42:44] > 0.5
+    fps = 60.0
 ix = {n: i for i, n in enumerate(names)}
 print('frames %d at %.0f a second, %.1f s; joints: %s' % (len(J), fps, len(J) / fps, ' '.join(names[:25])))
 need = ['pelvis', 'left_hip', 'right_hip', 'left_knee', 'right_knee', 'left_ankle', 'right_ankle', 'left_foot', 'right_foot',
@@ -137,3 +149,30 @@ for s, side in enumerate(('left', 'right')):
     gaps = np.diff(lands) / fps if len(lands) > 1 else []
     print('%s foot: on the ground %.0f %% of the time, lands %d times, lifts %d; between landings %s s' % (
         side, 100 * c.mean(), len(lands), len(lifts), ('median %.2f' % np.median(gaps)) if len(gaps) else 'none'))
+
+
+# swings from the ankles alone: a foot swings while its ankle goes faster than half a meter a second over the ground
+print()
+k = max(1, int(round(0.06 * fps)))
+for side in ('left', 'right'):
+    a = P(side + '_ankle')
+    v = np.zeros(len(a))
+    v[k:-k] = np.linalg.norm((a[2 * k:] - a[:-2 * k])[:, [0, 2]], axis=1) * (fps / (2 * k))
+    fast = v > 0.5
+    swings = []
+    start = None
+    for i in range(len(fast)):
+        if fast[i] and start is None:
+            start = i
+        if start is not None and (not fast[i] or i == len(fast) - 1):
+            if i - start >= 2:
+                swings.append((start, i))
+            start = None
+    if len(swings) < 2:
+        print('%s foot: fewer than two swings' % side)
+        continue
+    begins = np.array([s0 for s0, s1 in swings]) / fps
+    lasts = np.array([s1 - s0 for s0, s1 in swings]) / fps
+    far = np.array([np.linalg.norm((a[s1] - a[s0])[[0, 2]]) for s0, s1 in swings])
+    print('%s foot: %d swings, one every %.2f s (median), lasting %.2f s, %.0f cm far; in the air %.0f %% of the time' % (
+        side, len(swings), np.median(np.diff(begins)), np.median(lasts), 100 * np.median(far), 100 * fast.mean()))

@@ -45,6 +45,9 @@ typedef struct Human
 	// updates with a sole on the ground and with none
 	float zmp;
 	int zmpAt, zmpCount, grounded, airborne;
+	// Round 236: how far the pelvis is turned about up against the chest from stand on, at most and in the mean, in
+	// radians, and how far the pelvis gets over the ground in the second in which it gets farthest, in meters
+	float twist, twistMean, goes;
 } Human;
 
 static b3Vec3 HumanPoint( b3Transform t, b3Vec3 p )
@@ -132,9 +135,25 @@ static void Humanly( const nbBoneDef* bones, const b3Transform ( *tf )[HUMAN_BON
 	}
 	b3Quat before[HUMAN_BONES];
 	b3Vec3 turn[HUMAN_BONES];
+	float twistSum = 0.0f;
 	for ( int step = from; step < to; ++step )
 	{
 		const b3Transform* t = tf[step];
+		if ( step >= stand )
+		{
+			b3Vec3 pelvis = b3RotateVector( t[nb_humanoidPelvis].q, b3Vec3_axisZ );
+			b3Vec3 chest = b3RotateVector( t[nb_humanoidChest].q, b3Vec3_axisZ );
+			float twist = atan2f( pelvis.x, pelvis.z ) - atan2f( chest.x, chest.z );
+			twist = fabsf( twist > B3_PI ? twist - 2.0f * B3_PI : ( twist < -B3_PI ? twist + 2.0f * B3_PI : twist ) );
+			out->twist = fmaxf( out->twist, twist );
+			twistSum += twist;
+			int second = (int)( hz + 0.5f );
+			if ( step - second >= from )
+			{
+				b3Vec3 way = b3Sub( t[nb_humanoidPelvis].p, tf[step - second][nb_humanoidPelvis].p );
+				out->goes = fmaxf( out->goes, sqrtf( way.x * way.x + way.z * way.z ) );
+			}
+		}
 		for ( int i = 1; i < HUMAN_BONES; ++i )
 		{
 			if ( bones[i].joint == nb_fixedJoint )
@@ -262,6 +281,7 @@ static void Humanly( const nbBoneDef* bones, const b3Transform ( *tf )[HUMAN_BON
 			out->zmpAt = step;
 		}
 	}
+	out->twistMean = to > stand ? twistSum / (float)( to - b3MaxInt( stand, from ) ) : 0.0f;
 }
 
 static void HumanPrint( const char* name, const Human* h, int from )
@@ -321,7 +341,8 @@ static void HumanPrint( const char* name, const Human* h, int from )
 		printf( "%s%d", i > 1 ? ", " : "", h->accelAt[i] - from );
 	}
 	printf( "], \"apart\": %.2f, \"deep\": %.1f, \"deepPair\": [%d, %d], \"deepAt\": %d, \"deepN\": %d, \"zmp\": %.0f, "
-			"\"zmpAt\": %d, \"zmpN\": %d, \"grounded\": %d, \"airborne\": %d}",
+			"\"zmpAt\": %d, \"zmpN\": %d, \"grounded\": %d, \"airborne\": %d, \"twist\": %.1f, \"twistMean\": %.1f, "
+			"\"goes\": %.3f}",
 			1000.0f * h->apart, 1000.0f * h->deep, h->deepA, h->deepB, h->deepAt - from, h->deepCount, 1000.0f * h->zmp,
-			h->zmpAt - from, h->zmpCount, h->grounded, h->airborne );
+			h->zmpAt - from, h->zmpCount, h->grounded, h->airborne, deg * h->twist, deg * h->twistMean, h->goes );
 }

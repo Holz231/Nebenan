@@ -33,6 +33,10 @@ Spiel hätte sie nachbauen müssen. Das darf nicht wieder passieren.
   auch nicht für einen ruhigeren Lauf: Wo der Gang oder ein Griff eine unmögliche Haltung verlangt, wählt er eine
   mögliche, und eine Grenze des Körpers gibt nicht nach. Vom Nutzer am 5. Dezember 2026 festgelegt; Runde 233 hielt
   ihre Regel und wurde darum nicht gebaut, weil ihr Hebel die Grenze des Fußgelenks am Boden nachgeben ließ.
+- Die Richtung des Spiels, vom Nutzer am 5. Dezember 2026: Elementarkräfte statt Faust- und Waffenkampf, mit der vollen
+  Bewegung. Standard ist die normale Figur: Stehen, Gehen und Rennen der Bibliothek, danach Springen, Klettern und was
+  sonst an Bewegung dazugehört. Kampfstand, Aggro-Stand und Tritt bleiben in der Demo wählbar und werden nicht
+  weiterentwickelt; Runde 236 dazu ist gemessen und geparkt.
 - Die Grenzen der Figur sind gemessene Werte des Menschen, mit Quelle, nicht Schätzung. Der Nutzer am 5. Dezember 2026:
   nach echten Grenzen des Menschen suchen. So gelesen: Wo eine Grenze fehlt oder abweicht, wird sie nachgeschlagen
   (Neutral-Null-Methode, CDC, AAOS), bevor ein Hebel einen eigenen Wert setzt; der Vergleich steht in der Roadmap, Runde
