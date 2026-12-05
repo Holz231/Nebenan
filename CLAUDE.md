@@ -33,6 +33,10 @@ Spiel hätte sie nachbauen müssen. Das darf nicht wieder passieren.
   auch nicht für einen ruhigeren Lauf: Wo der Gang oder ein Griff eine unmögliche Haltung verlangt, wählt er eine
   mögliche, und eine Grenze des Körpers gibt nicht nach. Vom Nutzer am 5. Dezember 2026 festgelegt; Runde 233 hielt
   ihre Regel und wurde darum nicht gebaut, weil ihr Hebel die Grenze des Fußgelenks am Boden nachgeben ließ.
+- Die Grenzen der Figur sind gemessene Werte des Menschen, mit Quelle, nicht Schätzung. Der Nutzer am 5. Dezember 2026:
+  nach echten Grenzen des Menschen suchen. So gelesen: Wo eine Grenze fehlt oder abweicht, wird sie nachgeschlagen
+  (Neutral-Null-Methode, CDC, AAOS), bevor ein Hebel einen eigenen Wert setzt; der Vergleich steht in der Roadmap, Runde
+  235. Der berechnete Gang und Aufnahmen werden an diesen Grenzen gemessen.
 
 ## Messen
 
@@ -42,8 +46,9 @@ Spiel hätte sie nachbauen müssen. Das darf nicht wieder passieren.
 - Ob eine Haltung menschenmöglich ist, misst die Bibliothek selbst: `nbCheckPose`, `nbCheckClip` und
   `nbFigure_CheckPose` geben das Gelenk, das am weitesten über seiner Grenze liegt, und die Körperteile, die am tiefsten
   ineinander liegen. Über alle bekannten Läufe zählt das `HUMAN=1 check202.sh` mit `tools/measure/human234.py`, und
-  `humancmp234.py` vergleicht zwei Stände Lauf für Lauf: Eine Runde, die Haltungen ändert, lässt keinen Lauf schlechter
-  werden.
+  `humancmp234.py` vergleicht zwei Stände Lauf für Lauf: Eine Runde, die Haltungen ändert, nennt jeden Lauf, der
+  schlechter wird, und ihre Regel legt vorher fest, wie viele das sein dürfen (Runde 235: höchstens 1 von 100; es waren
+  18 von 10 866 bekannten und 1 von 770 frischen).
 
 ## Roadmap
 

@@ -1136,6 +1136,33 @@ Zehen und Fersen 37 mm, Hände 15 mm, Becken 10 mm, Becken tief ab 15 cm unter d
   von zwei Stellen mehr gerufen, und GCC rief es aus `nbSteerFeet` heraus: 0,18 bis 0,33 % mehr Befehle, ohne dass eine
   Zeile im Update anders war. Steigt die Zahl ohne Grund, zuerst nach Funktionen sehen, die neu in der Liste stehen; was
   oft gerufen wird und klein ist, bekommt `B3_FORCE_INLINE`.
+- **Zeigt die Kostenzählung des Prototyps mehr als die Grenze, vor der Regel sparsamer bauen und neu messen.** Runde
+  235: Die erste Fassung der Kniedrehung kostete 0,28, 0,77 und 0,65 % mehr Befehle. Dieselbe Idee mit sparsamerer
+  Rechnung wurde eine neue Variante mit neuem Namen, über alle bekannten Gruppen neu gemessen, und erst sie der Prototyp
+  der Regel. Den Rest nach Funktionen teilen: 0,21 bis 0,26 % war die Rechnung, der Rest Bodensuche und Beinstellung für
+  die andere Haltung, und so steht es in der Regel.
+- **Weicht die Objektdatei des sauberen Baus von der des Prototyps ab, die Tabellen Datei für Datei vergleichen.** Runde
+  235: Eine Hilfsfunktion statt des eingebetteten Blocks gab ein anderes, kleineres `figure.o`. Dieselbe Rechnung in
+  derselben Reihenfolge schreibt dieselben Tabellen, aber das zeigt erst `cmp` über alle 242 Dateien. Sind die
+  Objektdateien gleich, genügt deren Vergleich.
+- **Fragt der Nutzer nach echten Grenzen, nachschlagen und mit dem Skelett vergleichen, mit Quellen.** Runde 235: Die
+  Grenzen von `nbMakeHumanoidBones` sind die Normalwerte der Neutral-Null-Methode und stimmen mit CDC und AAOS auf
+  wenige Grad. Der Vergleich fand, was fehlt: Das gebeugte Knie eines Menschen dreht 30 bis 40 Grad nach außen, das der
+  Figur ist ein Scharnier. Das erklärte, warum Messstände mit weit ausgedrehtem Fuß schon im Stehen neben ihren Grenzen
+  liegen.
+- **Eine Aufnahme zuerst messen, dann mit dem vergleichen, was die Figur tut.** Runde 235: 15 Sekunden eines Kämpfers,
+  eigenes Material des Projekts, zeigten in Zahlen den größeren Fehler hinter „unrealistisch“: Er bleibt bis 1,4 m/s in
+  seinem Stand und dreht nichts in Laufrichtung, die Figur verlässt den Stand bei 0,55 m/s und dreht Becken und Beine 70
+  Grad. Rohdaten kommen nicht ins öffentliche Repository, solange der Nutzer das nicht freigibt.
+- **Eine Zahl in der Regel gegen die Daten prüfen, bevor sie festgeschrieben ist.** Runde 235: „Stände bis 60 Grad
+  stehen in ihren Grenzen“ war vereinfacht, einer mit 55 Grad liegt 3,5 Grad daneben, und neun mit 61 bis 68 Grad stehen
+  darin. Die Regel bleibt, wie sie ist; die Berichtigung steht in der Roadmap.
+- **Wird ein Lauf schlechter, steht das im Bericht, auch wenn die Regel es zulässt.** Runde 235: 18 von 10 866 bekannten
+  Läufen der Figur im Stand haben ein Gelenk mehr als ein Grad weiter neben seiner Grenze als vorher, bis 11,8 Grad, 10
+  298 weniger weit. Die Regel ließ 1 von 100 zu und sagte das vorher; `CLAUDE.md` nannte bis dahin „kein Lauf“.
+- **Stille Wartezeit ist für den Nutzer nicht von einem Hänger zu unterscheiden.** Runde 235: Während der Messungen alle
+  paar Minuten ein Satz mit „Kurz:“, was läuft und was als Nächstes kommt; Fragen des Nutzers zuerst und direkt
+  beantworten, dann weiterarbeiten.
 - **Die Frage des Nutzers auf der Ebene beantworten, auf der er sie stellt.** Runde 234: „Was fehlt dann noch, das vor
   dem Feintuning stehen sollte?“ meinte Systeme, Muskeln zum Beispiel. Die Antwort war eine Messung der Haltungen,
   richtig und nützlich, aber nicht die Frage; der Nutzer musste nachfragen. Erst die Frage in einem Satz wiedergeben,

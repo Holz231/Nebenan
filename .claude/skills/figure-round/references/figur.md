@@ -316,11 +316,19 @@ was schon verworfen wurde.
   `nbCheckJoint`, `nbCheckPose`, `nbCheckClip`, `nbFigure_CheckPose`. Der Gang ruft nichts davon; wer ihn eine mögliche
   Haltung wählen lässt, findet hier das Maß. Über alle Gruppen: `HUMAN=1 check202.sh`, `human234.py`, `humancmp234.py`
   als Schutz einer Regel.
+- **Das Knie dreht mit seinem Fuß.** Seit Runde 235 dreht `nbPlaceFeet` die Seite aus `nbKneeSide` für eine gesteuerte
+  Figur mit `nbKneeWithFoot`: um die Senkrechte so weit, wie die Achse quer über die Sohle des gesetzten Fußes gegen die
+  des Fußes der Pose gedreht liegt, weniger was das Fußgelenk nimmt (`NB_KNEE_ANKLE_TWIST`, 10 Grad dessen, was der Fuß
+  neben der Richtung der Beine steht, `footTwists`). Wer den Fuß anders setzt oder dreht, bewegt damit das Knie: Der
+  Fuß, der am Boden mit festem Tempo in den Stand dreht (`footStance`), ist seitdem die größte Quelle harter Rucke bei
+  Figuren im eigenen Stand. `SteerKneeOverFootTest` hält das Knie über den Zehen, `SteerLegsApartTest` die Beine
+  auseinander.
 - **Wohin das Knie beugt.** `nbKneeSide` gibt die Seite des Knies für `nbReachAnkle`: nach vorn im Rahmen, in
   Blickrichtung, beim Idle-Clip der Bibliothek, sonst dorthin, wo die Pose des Stands es hat. Becken und Füße drehen mit
   `legTurn` dorthin, wohin die Figur geht (`NB_LEG_TURN_WALK`, `footHeading` in `nbPlaceFeet`), das Knie nicht: Runde
   234 hat gemessen, dass darum mit festem Blick Hüfte und Fußgelenk 60 bis 109 Grad über ihren Grenzen liegen und die
-  Oberschenkel ineinander. Versuch `NB_X_KNEETURN` in `docs/Regeln/trial234.patch`. Messen mit `HUMAN=1`.
+  Oberschenkel ineinander. Versuch `NB_X_KNEETURN` in `docs/Regeln/trial234.patch`. Messen mit `HUMAN=1`. Seit Runde
+  235 dreht `nbKneeWithFoot` diese Seite mit dem Fuß, siehe oben.
 - **Das Fußgelenk im Schwung und der Boden.** `nbReachAnkle` dreht die Zehen gegen das Schienbein herunter, wo das
   Fußgelenk nicht weiter beugt (`down`, über das letzte Fünftel des Schwungs zurück), und hebt den Knöchel um das, was
   die Zehen unter `floor` kämen. Beim Landen gibt die Regel ganz nach: Dort steht das Fußgelenk, wie der Gang den Fuß

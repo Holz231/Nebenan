@@ -28,8 +28,8 @@
 // HUMAN=1, round 234, built with -DHUMAN: whether the poses of both figures are ones a person can take, update for
 // update over the whole run, one line of JSON instead of the other measures, see human234.h: each joint past the
 // limits of its bone and the bones in each other, by the pose check of the library, see nbFigure_CheckPose, how fast
-// the joints turn, and the zero moment point outside the soles. With HUMANTRACE=1, round 235, it prints for every update the
-// joint that lies farthest past and the pair that lies deepest on stderr.
+// the joints turn, and the zero moment point outside the soles. With HUMANTRACE=1, round 235, it prints for every
+// update the joint that lies farthest past and the pair that lies deepest on stderr.
 #include "nebenan/nebenan.h"
 #ifdef PEAK
 #include "figure.h"

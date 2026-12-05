@@ -5497,10 +5497,12 @@ static void SteeredPoseCheck( b3Vec3 velocity, bool face, int updates, nbPoseChe
 // level over a trunk that leans, lies 11.7 degrees past its joint, and a foot passes 32 mm through the shin of the
 // other leg. A ragdoll is checked like any figure.
 //
-// Keeping its heading and going to its left, it does not pass, and the bounds here hold what it does today so that it
-// can only get better, see F94 in the roadmap: pelvis and feet turn toward where it goes while the knees still bend
-// toward its heading, so walking at 1.2 m/s an ankle lies 62 degrees past its limit and the thighs 115 mm in each
-// other, running at 3.5 m/s 95 degrees and 140 mm, all the way.
+// Keeping its heading and going to its left, it does not pass yet, and the bounds here hold what it does today so that
+// it can only get better, see F94 in the roadmap. Since round 235 its knees turn with its feet, see nbKneeWithFoot:
+// walking at 1.2 m/s an ankle lies 11.4 degrees past its limit and a hand 52 mm in the thigh that turns toward it,
+// running at 3.5 m/s the belly 16.4 degrees, the trunk twisted between chest and pelvis, and a hand 97 mm. Until then
+// pelvis and feet turned toward where it goes while the knees bent toward its heading: an ankle 62.1 degrees past its
+// limit and the thighs 105 mm in each other walking, 95.1 degrees and 140 mm running, all the way.
 static int FigurePoseCheckTest( void )
 {
 	const float degree = B3_PI / 180.0f;
@@ -5553,8 +5555,66 @@ static int FigurePoseCheckTest( void )
 			sideRun.bone, 1000.0f * side.depth, 1000.0f * sideRun.depth, fallen.past / degree, 1000.0f * fallen.depth );
 	ENSURE( walking.bone == -1 && walking.boneA == -1 );
 	ENSURE( running.past < 13.0f * degree && running.depth < 0.035f );
-	ENSURE( side.past < 65.0f * degree && sideRun.past < 98.0f * degree );
-	ENSURE( side.depth < 0.11f && sideRun.depth < 0.145f );
+	ENSURE( side.past < 13.0f * degree && sideRun.past < 18.0f * degree );
+	ENSURE( side.depth < 0.055f && sideRun.depth < 0.10f );
+	return 0;
+}
+
+// How far the knee of a leg points past where its toes point, about up, at most over the updates of a steered humanoid
+// that keeps its heading and goes at a velocity, from the second on: the part of hip to knee across the line from hip
+// to ankle against the long axis of the foot, both laid level, in every update in which the knee stands at least 3 cm
+// off that line and the foot lies level within 20 degrees
+static float KneeOffFoot( b3Vec3 velocity, int updates )
+{
+	FigureScene scene;
+	CreateFigureScene( &scene, 1 );
+	nbFigureId figure = AddSteeredFigure( &scene, b3Vec3_zero, 0.0f );
+	StepFigures( &scene, 30 );
+	nbSteer steer = { velocity, 0.0f, false };
+	float most = 0.0f;
+	for ( int i = 0; i < updates; ++i )
+	{
+		nbFigure_Steer( figure, &steer );
+		StepFigures( &scene, 1 );
+		b3WorldTransform w[nb_humanoidBoneCount];
+		nbFigure_GetBoneTransforms( figure, w, nb_humanoidBoneCount );
+		for ( int side = 0; side < 2 && i >= 60; ++side )
+		{
+			int thigh = side == 0 ? nb_humanoidThighLeft : nb_humanoidThighRight;
+			b3Vec3 leg = b3Sub( b3ToVec3( w[thigh + 2].p ), b3ToVec3( w[thigh].p ) );
+			b3Vec3 toKnee = b3Sub( b3ToVec3( w[thigh + 1].p ), b3ToVec3( w[thigh].p ) );
+			b3Vec3 knee = b3MulSub( toKnee, b3Dot( toKnee, leg ) / b3Dot( leg, leg ), leg );
+			b3Vec3 toes = b3RotateVector( w[thigh + 2].q, b3Vec3_axisY );
+			float kneeLength = sqrtf( knee.x * knee.x + knee.z * knee.z );
+			float toesLength = sqrtf( toes.x * toes.x + toes.z * toes.z );
+			if ( kneeLength < 0.03f || toesLength < 0.94f )
+			{
+				continue;
+			}
+			float cosine = ( knee.x * toes.x + knee.z * toes.z ) / ( kneeLength * toesLength );
+			most = b3MaxFloat( most, acosf( b3ClampFloat( cosine, -1.0f, 1.0f ) ) );
+		}
+	}
+	DestroyFigureScene( &scene );
+	return most;
+}
+
+// The knee of a steered figure turns with its foot, round 235, see nbKneeWithFoot: a humanoid that keeps its heading
+// and walks to its left at 1.2 m/s, slanted back to its right at 1.0 m/s or runs to its left at 3.5 m/s has each knee
+// over its foot, 5.9, 1.0 and 7.3 degrees past its toes at most. Until then pelvis and feet turned toward where it
+// went, up to 70 degrees walking and 90 running, while the knees bent toward its heading: 72.5, 50.0 and 91.4 degrees.
+static int SteerKneeOverFootTest( void )
+{
+	const float degree = B3_PI / 180.0f;
+	float side = KneeOffFoot( (b3Vec3){ 1.2f, 0.0f, 0.0f }, 300 );
+	float back = KneeOffFoot( (b3Vec3){ -0.7f, 0.0f, -0.7f }, 300 );
+	float run = KneeOffFoot( (b3Vec3){ 3.5f, 0.0f, 0.0f }, 300 );
+	printf( "  keeping its heading, a knee points at most %.1f degrees past its toes walking to the side, %.1f slanted back "
+			"and %.1f running to the side\n",
+			side / degree, back / degree, run / degree );
+	ENSURE( side < 10.0f * degree );
+	ENSURE( back < 5.0f * degree );
+	ENSURE( run < 10.0f * degree );
 	return 0;
 }
 
@@ -8036,9 +8096,11 @@ static int SteerStanceStretchTest( void )
 }
 
 // The figure of SteerStanceTwistSideTest runs off out of a faster side step in its stance, 0.55 m/s: in the second
-// after, a shin jolts 32.2 mm in the mean of eight times and 41.1 mm at most, see NB_KNEE_FOLLOW_UNTIL. Before round
+// after, a shin jolts 36.0 mm in the mean of eight times and 48.4 mm at most, see NB_KNEE_FOLLOW_UNTIL. Before round
 // 231 the leg behind, let go as it lifted stretched, arrived unbraked at the length its path asks, and its knee went
-// out and back within four updates as its foot lifted: 40.4 and 60.6 mm.
+// out and back within four updates as its foot lifted: 40.4 and 60.6 mm. Until round 235 it was 32.2 and 41.1 mm, with
+// knees that stayed where the pose of the gait has them beside feet placed as the stance turns them: since then a knee
+// turns with its foot, see nbKneeWithFoot, and goes along where the foot turns, the price of a pose a body can take.
 static int SteerStanceLeaveSwingTest( void )
 {
 	float sum = 0.0f, most = 0.0f;
@@ -8050,8 +8112,8 @@ static int SteerStanceLeaveSwingTest( void )
 	}
 	printf( "  running off to the side out of a side step at 0.55 m/s, a shin jolts %.1f mm in the mean, %.1f mm at most\n",
 			1000.0f * sum / 8.0f, 1000.0f * most );
-	ENSURE( sum / 8.0f <= 0.036f );
-	ENSURE( most <= 0.048f );
+	ENSURE( sum / 8.0f <= 0.037f );
+	ENSURE( most <= 0.050f );
 	return 0;
 }
 
@@ -11928,7 +11990,8 @@ static int ThinBoardTest( void )
 // Round 131: a foot that only just landed stands where the other foot is free to lift, see NB_GAIT_FRESH_KEEP.
 // Round 203: walking steadily on even ground the root comes up faster after a foot lands, see NB_ROOT_SETTLE_STEADY.
 // Round 214: a small change of the way bends the knees more slowly than a turn-about, see NB_GAIT_BEND_IN_SMALL.
-#define NB_EXPECTED_STEER_HASH 0xac2baaadu
+// Round 235: the knee turns with its foot, see nbKneeWithFoot.
+#define NB_EXPECTED_STEER_HASH 0x9c3817fau
 
 // See RunGaitClipScenario. Since round 99 as for RunSteerScenario. Since round 100 the figure that is told to turn on
 // the spot while it still walks, not facing where it moves, keeps its legs where they face as its heading turns, and
@@ -11937,9 +12000,9 @@ static int ThinBoardTest( void )
 // RunSteerScenario. Since round 111 as for RunSteerScenario. Round 112: the clips are recorded from a gait that takes
 // the steps of people, see NB_GAIT_CADENCE_WALK, and the ankle of a swinging foot bends up as far as theirs, see
 // NB_SWING_ANKLE_SOFT. Round 113 and round 131 as for RunSteerScenario. Round 203: the clips are recorded from a gait
-// whose root comes up faster, see NB_ROOT_SETTLE_STEADY; the figure that walks after them is as it was. Round 214 as
-// for RunSteerScenario.
-#define NB_EXPECTED_GAIT_CLIP_HASH 0x032f78d4u
+// whose root comes up faster, see NB_ROOT_SETTLE_STEADY; the figure that walks after them is as it was. Round 214 and
+// round 235 as for RunSteerScenario.
+#define NB_EXPECTED_GAIT_CLIP_HASH 0x36a24c89u
 
 static int FigureFollowDeterminismTest( void )
 {
@@ -12065,6 +12128,7 @@ int FigureTest( void )
 	RUN_TEST( PoseCheckBonesTest );
 	RUN_TEST( PoseCheckClipTest );
 	RUN_TEST( FigurePoseCheckTest );
+	RUN_TEST( SteerKneeOverFootTest );
 	RUN_TEST( SteerHumanGaitTest );
 	RUN_TEST( SteerEvenRunTest );
 	RUN_TEST( SteerStrafeTest );

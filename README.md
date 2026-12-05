@@ -1755,11 +1755,16 @@ cm tiefer als im Stand, vorher bis 27,8 und 68,3 cm, und die Oberschenkel gehen 
 ihren Blick, `nbSteer::heading`, und geht seitwärts, schräg und rückwärts, wohin das Spiel sie schickt: Becken und Beine
 drehen sich zur Laufrichtung, gehend bis 70° und rennend bis 90° vom Blick, die Brust dreht drei Viertel davon zurück
 und Hals und Kopf den Rest, so schaut der Kopf weiter in die Blickrichtung, wie bei Menschen, die in eine Richtung
-schauen und in eine andere gehen. Geht sie mehr als 110° vom Blick weg, gehen die Beine rückwärts, gehend mit 11 %
-höherer Kadenz und rennend mit Flugphase. Dreht sich nur der Blick, halten die Beine ihre Richtung und folgen so
-schnell, wie sich die Figur drehen darf, und quer zu den Beinen und gegen sie geht die Kapsel nicht schneller, als die
-Beine sie tragen. Seitwärts mit 1,6 m/s geht das Becken so 2,5 cm tiefer als im Stand, auf `active-ragdoll-99` 29 cm und
-auf `active-ragdoll-106` 7,5 cm, mit 3,0 m/s stehen die Füße 15 cm auseinander statt 56 cm gekreuzt, und rückwärts
+schauen und in eine andere gehen. Seit `active-ragdoll-235` dreht dabei jedes Knie mit seinem Fuß, `nbKneeWithFoot`: so
+weit, wie der Fuß gegen den der Pose gedreht aufsetzt, weniger die 10°, die das Fußgelenk nimmt. Vorher beugte das Knie
+weiter in Blickrichtung, während Becken und Zehen zur Seite zeigten, bis 91° an den Zehen vorbei, und Hüfte und
+Fußgelenk standen so verdreht, wie kein Körper es kann; jetzt zeigt es höchstens 7° neben sie. Das gilt auch für eine
+Figur mit eigenem Stand, die einen Fuß ausgedreht setzt. Siehe „Mögliche Haltungen“ und „Das Knie dreht mit seinem Fuß“
+in [Optimierungen.md](docs/Optimierungen.md). Geht sie mehr als 110° vom Blick weg, gehen die Beine rückwärts, gehend
+mit 11 % höherer Kadenz und rennend mit Flugphase. Dreht sich nur der Blick, halten die Beine ihre Richtung und folgen
+so schnell, wie sich die Figur drehen darf, und quer zu den Beinen und gegen sie geht die Kapsel nicht schneller, als
+die Beine sie tragen. Seitwärts mit 1,6 m/s geht das Becken so 2,5 cm tiefer als im Stand, auf `active-ragdoll-99` 29 cm
+und auf `active-ragdoll-106` 7,5 cm, mit 3,0 m/s stehen die Füße 15 cm auseinander statt 56 cm gekreuzt, und rückwärts
 rennend geht das Becken 10 statt 37 cm tief. Hält sie an oder wechselt sie die Richtung, drehen die Beine nicht weiter,
 als ihre Füße quer zu ihnen ungekreuzt bleiben, der linke mindestens 6 cm links vom rechten, ob am Boden oder in der
 Luft, und warten darauf höchstens 1 s. Bis `active-ragdoll-114` blieb stattdessen jeder Fuß am Boden auf seiner Seite
@@ -2507,12 +2512,15 @@ Die Funktionen messen nur, sie ändern keine Haltung. Ein Spiel prüft damit eig
 spielt: Ein Clip, der von einem anderen Skelett umgerechnet ist, dreht oft ein Gelenk weiter, als sein Knochen kann.
 Anlass ist die Regel des Projekts, dass jede Bewegung einer Figur menschenmöglich sein muss, und die erste Messung
 damit. Die Figur der Bibliothek besteht im Stand, im Gehen mit Blick in Laufrichtung und in ihren Clips für Stand,
-Rudern und Abstützen. Sie besteht noch nicht, wenn sie mit festem Blick zur Seite geht (ein Fußgelenk 62 Grad über
-seiner Grenze und die Oberschenkel 105 mm ineinander bei 1,2 m/s, 95 Grad und 140 mm bei 3,5 m/s: Becken und Füße drehen
-dorthin, wohin sie geht, das Knie beugt noch in Blickrichtung), im Rennen bei 4,3 m/s (der Kopf 12 Grad, ein Fuß 32 mm
-im anderen Schienbein), eingerollt (der Kopf 9 Grad) und in ihren Clips zum Aufstehen (eine Hand 58 Grad, ein Knie 33
-Grad, ein Fuß 125 mm im Becken). Tests halten diese Werte fest, damit sie nur besser werden können; behoben werden sie
-mit F94 der [Roadmap](docs/Roadmap.md). In der Demo zeigt die Szene „Spielfigur“ die Prüfung als Zeile „Haltung“.
+Rudern und Abstützen. Sie besteht noch nicht ganz, wenn sie mit festem Blick zur Seite geht: Seit `active-ragdoll-235`
+dreht ihr Knie mit seinem Fuß, und bei 1,2 m/s liegt noch ein Fußgelenk 11 Grad über seiner Grenze und eine Hand 52 mm
+in dem Oberschenkel, der zu ihr dreht, bei 3,5 m/s der Bauch 16 Grad und eine Hand 97 mm; vorher ein Fußgelenk 62 Grad
+und die Oberschenkel 105 mm ineinander, 95 Grad und 140 mm. Über 10 866 gemessene Läufe mit festem Blick hat sie in 318
+statt 9003 ein Gelenk mehr als 20 Grad über seiner Grenze, eine Figur im eigenen Stand in 2765 statt 10 138. Sie besteht
+auch noch nicht im Rennen bei 4,3 m/s (der Kopf 12 Grad, ein Fuß 32 mm im anderen Schienbein), eingerollt (der Kopf 9
+Grad) und in ihren Clips zum Aufstehen (eine Hand 58 Grad, ein Knie 33 Grad, ein Fuß 125 mm im Becken). Tests halten
+diese Werte fest, damit sie nur besser werden können; behoben werden sie mit F94 der [Roadmap](docs/Roadmap.md). In der
+Demo zeigt die Szene „Spielfigur“ die Prüfung als Zeile „Haltung“.
 
 **Gelenke und Pakete.** Eine stehende Figur kostet den Löser nichts, ihre Gelenke liegen in der statischen Menge. Als
 wacher Ragdoll liegen ihre Gelenke in den Farben des Lösers. Bis `active-ragdoll-1` rechnete Box3D dann keine ganzen
@@ -4001,7 +4009,7 @@ lange die Threads im Löser rechnen und worauf sie sonst warten.
 ## Tests und Benchmark
 
 ```sh
-build/bin/nebenan_test            # 254 Tests: Geometrie, Voronoi, Hüllen, Öffnungen, Stöße, Stützgraph, Etagen, Lastprüfung, Mauern, Schutt, Ruhe, Durchschlagen, Threads, Knoten, große Blöcke, Gelenke in Paketen und Gebieten, Suchbaum, Kontaktlisten, Streaming, Stream, Laden im Hintergrund, Speichern und Zurückholen, gemeinsamer Thread-Pool, Ruhe-Prüfung auf den Workern, Schritt auf eigenem Thread, Schritte pro Bild, Takt der Physik, Wahl der Threads, Profil und Skalierung, Figuren, Ausgleichsschritt, Abfangen, rudernde Arme, Muskeln, Treffer entlang des Skeletts, Kegel je Richtung, Gelenke wie beim Menschen, Drehung um die Längsachse, Armature, ruhiger Kopf, Drücken, Füße auf dem Boden, Platz zum Aufstehen, Ragdoll durch die Wand, dünne Bretter, Determinismus …
+build/bin/nebenan_test            # 255 Tests: Geometrie, Voronoi, Hüllen, Öffnungen, Stöße, Stützgraph, Etagen, Lastprüfung, Mauern, Schutt, Ruhe, Durchschlagen, Threads, Knoten, große Blöcke, Gelenke in Paketen und Gebieten, Suchbaum, Kontaktlisten, Streaming, Stream, Laden im Hintergrund, Speichern und Zurückholen, gemeinsamer Thread-Pool, Ruhe-Prüfung auf den Workern, Schritt auf eigenem Thread, Schritte pro Bild, Takt der Physik, Wahl der Threads, Profil und Skalierung, Figuren, Ausgleichsschritt, Abfangen, rudernde Arme, Muskeln, Treffer entlang des Skeletts, Kegel je Richtung, Gelenke wie beim Menschen, Drehung um die Längsachse, Armature, ruhiger Kopf, Drücken, Füße auf dem Boden, Platz zum Aufstehen, Ragdoll durch die Wand, dünne Bretter, Determinismus …
 build/bin/nebenan_benchmark 4     # Zahl = Threads für Bruch und Physik, 0 = so viele, wie ein Spiel nähme
 build/bin/nebenan_benchmark scaling   # die Städte unter Beschuss mit 1, 2, 4 … Threads und die Tabelle der Skalierung
 build/bin/nebenan_benchmark rates     # die Städte unter Beschuss mit 30, 60 und 120 Hz, was eine simulierte Sekunde kostet

@@ -3319,7 +3319,7 @@ static bool nbStepFeet( const nbWorld* world, int index, nbFigure* f, const b3Tr
 // clip where its pose has it, the part of hip to knee across the line from hip to ankle. A clip of a fighting stance
 // stands with a foot turned out 45 degrees and the knee over it; with the knee ahead the thigh stood turned 56 degrees
 // about that line from where the clip has it, round 202. The transforms are those of the legs of the pose in the
-// frame, see nbFrameLegs.
+// frame, see nbFrameLegs. A steered figure turns it with the foot, see nbKneeWithFoot.
 static b3Vec3 nbKneeSide( const nbFigure* f, const b3Transform* transforms, int thigh )
 {
 	if ( f->stanceClip == NULL || ( f->playing == false && f->clips[nb_clipIdle] == f->stanceClip ) )
@@ -3331,6 +3331,51 @@ static b3Vec3 nbKneeSide( const nbFigure* f, const b3Transform* transforms, int 
 	b3Vec3 out = b3MulSub( toKnee, b3Dot( toKnee, leg ) / b3MaxFloat( b3Dot( leg, leg ), 1.0e-6f ), leg );
 	float fill = b3MaxFloat( NB_KNEE_STRAIGHT * nbFigureScale( f ) - b3Length( out ), 0.0f );
 	return b3MulAdd( out, fill, b3Vec3_axisZ );
+}
+
+// How much of the turn of a foot that stands turned from where the legs of a steered figure face its ankle takes,
+// radians to either side: as far as the foot of the humanoid turns its toes out, 10 degrees. The hip takes the rest,
+// see nbKneeWithFoot.
+#define NB_KNEE_ANKLE_TWIST 0.1745f
+
+// The side the knee of a steered figure bends to, turned with its foot: about up as far as the axis across the sole of
+// the foot as it is placed lies turned from that of the foot of the pose, both laid level, and back by what the ankle
+// takes of twist, how far the foot stands turned from where the legs face in radians, see NB_KNEE_ANKLE_TWIST. Rolling
+// over toes or heel leaves that axis where it is. The axes come straight from the quaternions, the first column of each
+// rotation, and sine and cosine of the small angle from their series.
+//
+// Until round 235 the knee stayed where nbKneeSide has it. A figure that keeps its heading turns pelvis and feet toward
+// where it goes, see NB_LEG_TURN_WALK, and one with a stance of its own places a foot as the stance turns it: a knee
+// pointed up to 91 degrees past its toes, see SteerKneeOverFootTest, and the hip turned the thigh and the ankle the
+// toes that far past what a body can. Over the 10 866 known runs the humanoid of the library had a joint more than 20
+// degrees past its limits in 9003 and has one in 318, a figure in its stance in 10 138 and 2765, and bones more than
+// 100 mm in each other in 4506 and 480, 3446 and 482; on 770 fresh runs 695 and 0, 745 and 113, see
+// docs/Regeln/RULE235.txt. Turned only as far as the legs, the ankle kept the up to 35 degrees a planted foot stands
+// off them, see NB_FOOT_TWIST, and a figure in its stance gained little, 8905 runs. Turned all the way with the foot
+// and nothing left to the ankle, the legs lay 62 mm in each other through turns at a walk, 38 mm with it and 5 mm
+// before, see SteerLegsApartTest. The price is a knee that goes along where its foot turns: a shin of a figure in its
+// stance jolts 34.2 instead of 31.4 mm in the mean over the known runs, see SteerStanceLeaveSwingTest.
+static b3Vec3 nbKneeWithFoot( b3Vec3 kneeSide, b3Quat poseFoot, b3Quat foot, float twist )
+{
+	b3Quat p = poseFoot, q = foot;
+	float fromX = 1.0f - 2.0f * ( p.v.y * p.v.y + p.v.z * p.v.z ), fromZ = 2.0f * ( p.v.x * p.v.z - p.s * p.v.y );
+	float toX = 1.0f - 2.0f * ( q.v.y * q.v.y + q.v.z * q.v.z ), toZ = 2.0f * ( q.v.x * q.v.z - q.s * q.v.y );
+	float lengths = ( fromX * fromX + fromZ * fromZ ) * ( toX * toX + toZ * toZ );
+	if ( lengths > 1.0e-4f )
+	{
+		float inv = 1.0f / sqrtf( lengths );
+		float c = ( fromX * toX + fromZ * toZ ) * inv;
+		float s = ( fromZ * toX - fromX * toZ ) * inv;
+		float relief = b3ClampFloat( twist, -NB_KNEE_ANKLE_TWIST, NB_KNEE_ANKLE_TWIST );
+		float square = relief * relief;
+		float reliefCos = 1.0f - square * ( 0.5f - square * ( 1.0f / 24.0f ) );
+		float reliefSin = relief * ( 1.0f - square * ( 1.0f / 6.0f ) );
+		float turnCos = c * reliefCos + s * reliefSin;
+		float turnSin = s * reliefCos - c * reliefSin;
+		kneeSide = (b3Vec3){ kneeSide.x * turnCos + kneeSide.z * turnSin, kneeSide.y,
+							 kneeSide.z * turnCos - kneeSide.x * turnSin };
+	}
+	return kneeSide;
 }
 
 // A leg of the humanoid reaches for an ankle point in the frame, the knee toward a side, see nbKneeSide, the foot at a
@@ -4261,6 +4306,7 @@ static void nbPlaceFeet( nbFigure* f, const b3Transform* transforms, const nbCli
 	b3Vec3 ankles[2];
 	b3Quat rotations[2];
 	bool placed[2];
+	float footTwists[2] = { 0.0f, 0.0f };
 	float rise = FLT_MAX;
 	float planted = b3ClampFloat( f->footWeight, 0.0f, 1.0f );
 
@@ -4318,6 +4364,8 @@ static void nbPlaceFeet( nbFigure* f, const b3Transform* transforms, const nbCli
 			// A steered figure turns over its feet: a foot keeps the heading it planted with, see nbSteerFeet
 			float yaw = planted * nbWrapAngle( f->footHeading[k] - f->heading );
 			rotation = b3MulQuat( nbHeadingQuat( yaw ), rotation );
+			// How far the foot stands turned from where the legs face, for its knee, see nbKneeWithFoot
+			footTwists[k] = nbWrapAngle( yaw - planted * f->legTurn );
 		}
 		rotations[k] = b3NormalizeQuat( b3MulQuat( tilt, rotation ) );
 		placed[k] = planted > 0.0f || clip->weight > 0.0f;
@@ -4565,8 +4613,13 @@ static void nbPlaceFeet( nbFigure* f, const b3Transform* transforms, const nbCli
 				f->legStood[k] = 0.0f;
 				f->legStoodRate[k] = 0.0f;
 			}
-			nbReachAnkle( f, thighs[k], root, ankles[k], rotations[k], f->pose, along, f->ankleHeld + k,
-						  nbKneeSide( f, transforms, thighs[k] ), floor );
+			// The knee of a steered figure turns with its foot, see nbKneeWithFoot
+			b3Vec3 kneeSide = nbKneeSide( f, transforms, thighs[k] );
+			if ( f->steered )
+			{
+				kneeSide = nbKneeWithFoot( kneeSide, transforms[thighs[k] + 2].q, rotations[k], footTwists[k] );
+			}
+			nbReachAnkle( f, thighs[k], root, ankles[k], rotations[k], f->pose, along, f->ankleHeld + k, kneeSide, floor );
 		}
 	}
 }
