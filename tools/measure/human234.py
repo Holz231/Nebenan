@@ -2,11 +2,12 @@
 """human234.py variant [fig|lib] group...: where the poses of the figure leave what a person can do, round 234.
 
 Reads out/res/<variant>/human202.<group>.jsonl, written by HUMAN=1 check202.sh, see human234.h, and counts over all
-runs of the groups: for every joint in how many runs it lies more than 1, 5, 10 and 20 degrees past the limits of the
-skeleton, the most, and what it is past then; the same while the figure still stands as it was made; how fast the
-joints turn; the bones that lie in each other; and the zero moment point outside the soles. By the way the figure
-walks (ahead up to 60 degrees, sideways up to 120, backward beyond), whether it faces where it walks, and whether its
-speed changes on the way. fig is the figure in its stance, lib the one with the idle clip of the library.
+runs of the groups: for every joint in how many runs it lies more than 1, 5, 10 and 20 degrees past the limits of its
+bone, the most, and what it is past then; the same while the figure still stands as it was made; how fast the joints
+turn; the bones that lie in each other; and the zero moment point outside the soles. By the way the figure walks
+(ahead up to 60 degrees, sideways up to 120, backward beyond), whether it faces where it walks, and whether its speed
+changes on the way. fig is the figure in its stance, lib the one with the idle clip of the library. The joints and the
+bones in each other are the pose check of the library, nbCheckJoint and nbFigure_CheckPose.
 """
 import json
 import os
@@ -16,7 +17,7 @@ BONES = ['belly', 'ribs', 'lower chest', 'chest', 'neck', 'head', 'upper arm lef
          'upper arm right', 'forearm right', 'hand right', 'thigh left', 'shin left', 'foot left', 'thigh right',
          'shin right', 'foot right']
 ALL = ['pelvis'] + BONES
-KINDS = ['swing +x', 'swing -x', 'swing +y', 'swing -y', 'above', 'below', 'off its hinge']
+KINDS = ['swing +x', 'swing -x', 'swing +y', 'swing -y', 'above', 'below', 'off its hinge', 'cone']
 # What a kind of limit means on the joints of a leg, left and right: a swing about +y moves a bone toward -x, inward on
 # the left and outward on the right, and the twist turns its front toward -x
 LEG = {

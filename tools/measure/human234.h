@@ -1,14 +1,16 @@
-// human234.h: whether the poses of a humanoid are ones a person can take, round 234. For stance202.c built with -DHUMAN
-// and for clips234.c. It reads the bones as the library shows them, update for update, and measures
-//   past    how far each joint lies past the limits the skeleton has for the body that falls, see nbMakeHumanoidBones:
-//           the swing of a ball joint past the edge of its cone, its twist past its range, the angle of a hinge past
-//           its range and how far a hinge turns about another axis than its own, as Box3D measures them
+// human234.h: whether the poses of a humanoid are ones a person can take, round 234. For stance202.c built with
+// -DHUMAN. It reads the bones as the library shows them, update for update, and counts
+//   past    how far each joint lies past the limits of its bone, see nbCheckJoint: the twist of a ball joint or the
+//           angle of a hinge past its range, the swing of a ball joint past the edge of its cone, a hinge turned about
+//           another axis than its own
+//   deep    how deep two bones that no joint joins lie in each other, see nbFigure_CheckPose
 //   speed   how fast each joint turns, and how hard its turn changes from one update to the next
-//   deep    how deep two bones that no joint joins lie in each other
 //   apart   how far the pivot of a joint in the parent lies from the origin of its bone
 //   zmp     how far the point where the ground would have to carry the body, for its weight and for how its center of
 //           mass speeds up (zero moment point), lies outside the soles on the ground
-// The limits are those of nbBoneDef, nothing here is tuned.
+// Past and deep are the pose check of the library, so this measures libraries from round 234 on. Until the check was
+// built into the library, this file measured both itself, the swing by b3GetSwingLimitSeparation, which far past the
+// edge of a cone reads less than the angle: the counts of the first measurement of round 234 are from that.
 #pragma once
 
 #include "nebenan/nebenan.h"
@@ -24,15 +26,13 @@
 typedef struct Human
 {
 	// Per joint, radians: the most it lies past its limits, in how many updates more than a degree, what it is past at
-	// its worst (0 swing about +x, 1 about -x, 2 about +y, 3 about -y, 4 twist or hinge above, 5 below, 6 off its hinge)
-	// and in which update
+	// its worst (0 swing about +x, 1 about -x, 2 about +y, 3 about -y, 4 twist or hinge above, 5 below, 6 off its hinge,
+	// 7 a round cone, see nbJointLimit) and in which update
 	float past[HUMAN_BONES];
 	int pastCount[HUMAN_BONES], pastKind[HUMAN_BONES], pastAt[HUMAN_BONES];
 	// The most it lies past them in the updates before the given one, while the figure still stands as it was made,
-	// and the most for each of the seven kinds over all updates
-	float pastStand[HUMAN_BONES], pastOf[HUMAN_BONES][7];
-	// The range it used, least and most, radians: 0 its twist or the angle of a hinge, 1 its swing about x, 2 about y
-	float low[HUMAN_BONES][3], high[HUMAN_BONES][3];
+	// and the most for each of the kinds over all updates
+	float pastStand[HUMAN_BONES], pastOf[HUMAN_BONES][8];
 	// How fast it turns, rad/s, and how hard that changes, rad/s^2, at most, and when
 	float speed[HUMAN_BONES], accel[HUMAN_BONES];
 	int speedAt[HUMAN_BONES], accelAt[HUMAN_BONES];
@@ -47,143 +47,22 @@ typedef struct Human
 	int zmpAt, zmpCount, grounded, airborne;
 } Human;
 
-// The shape of a bone as points with a radius around them, for the distance of two bones: a capsule as it is, a rounded
-// box as its inner box, a box with its edges rounded by 2 cm, so two feet that touch along an edge do not count
-typedef struct HumanShape
-{
-	b3Vec3 points[8];
-	int count;
-	float radius;
-	b3Vec3 center;
-} HumanShape;
-
-static HumanShape humanShapes[HUMAN_BONES];
-static bool humanSkip[HUMAN_BONES][HUMAN_BONES];
-
 static b3Vec3 HumanPoint( b3Transform t, b3Vec3 p )
 {
 	return b3Add( t.p, b3RotateVector( t.q, p ) );
 }
 
-static float HumanDepth( const b3Transform* tf, int a, int b )
+// The middle of the shape of a bone in its frame
+static b3Vec3 HumanCenter( const nbBoneDef* bone )
 {
-	b3DistanceInput input = { 0 };
-	input.proxyA = ( b3ShapeProxy ){ humanShapes[a].points, humanShapes[a].count, 0.0f };
-	input.proxyB = ( b3ShapeProxy ){ humanShapes[b].points, humanShapes[b].count, 0.0f };
-	input.transform = b3InvMulTransforms( tf[a], tf[b] );
-	input.useRadii = false;
-	b3SimplexCache cache = { 0 };
-	b3DistanceOutput output = b3ShapeDistance( &input, &cache, NULL, 0 );
-	return humanShapes[a].radius + humanShapes[b].radius - output.distance;
+	return bone->shape == nb_capsuleBone ? b3Lerp( bone->start, bone->end, 0.5f ) : bone->center;
 }
 
-// The bones of the rest pose, a limb hanging, in the frame of the pelvis
-static void HumanRest( const nbBoneDef* bones, b3Transform* tf )
+// The rotation of a bone against its rest pose, as a keyframe has it, from the bones as they are
+static b3Quat HumanRotation( const nbBoneDef* bones, const b3Transform* tf, int i )
 {
-	tf[0] = b3Transform_identity;
-	for ( int i = 1; i < HUMAN_BONES; ++i )
-	{
-		tf[i] = b3MulTransforms( tf[bones[i].parent], bones[i].restTransform );
-	}
-}
-
-// Once: the shapes, and the pairs that never count, a bone and its parent and what lies in each other at rest
-static void HumanSetup( const nbBoneDef* bones )
-{
-	for ( int i = 0; i < HUMAN_BONES; ++i )
-	{
-		HumanShape* shape = humanShapes + i;
-		const nbBoneDef* bone = bones + i;
-		if ( bone->shape == nb_capsuleBone )
-		{
-			shape->points[0] = bone->start;
-			shape->points[1] = bone->end;
-			shape->count = 2;
-			shape->radius = bone->radius;
-			shape->center = b3Lerp( bone->start, bone->end, 0.5f );
-			continue;
-		}
-		b3Vec3 h = bone->halfExtents;
-		float least = fminf( h.x, fminf( h.y, h.z ) );
-		float r = bone->shape == nb_roundedBoxBone ? fminf( bone->radius, 0.95f * least ) : fminf( 0.02f, 0.5f * least );
-		for ( int k = 0; k < 8; ++k )
-		{
-			shape->points[k] =
-				( b3Vec3 ){ bone->center.x + ( k & 1 ? h.x - r : r - h.x ), bone->center.y + ( k & 2 ? h.y - r : r - h.y ),
-							bone->center.z + ( k & 4 ? h.z - r : r - h.z ) };
-		}
-		shape->count = 8;
-		shape->radius = r;
-		shape->center = bone->center;
-	}
-	b3Transform rest[HUMAN_BONES];
-	HumanRest( bones, rest );
-	for ( int a = 0; a < HUMAN_BONES; ++a )
-	{
-		for ( int b = a + 1; b < HUMAN_BONES; ++b )
-		{
-			humanSkip[a][b] = bones[b].parent == a || bones[a].parent == b || HumanDepth( rest, a, b ) > 0.0f;
-		}
-	}
-}
-
-// The rotation of a joint as Box3D sees it, joint frame B of the bone against joint frame A in its parent
-static b3Quat HumanJoint( const nbBoneDef* bones, const b3Transform* tf, int i )
-{
-	b3Quat frameA = b3MulQuat( b3MulQuat( tf[bones[i].parent].q, bones[i].restTransform.q ), bones[i].jointFrame );
-	b3Quat frameB = b3MulQuat( tf[i].q, bones[i].jointFrame );
-	b3Quat q = b3NormalizeQuat( b3InvMulQuat( frameA, frameB ) );
-	return q.s < 0.0f ? b3NegateQuat( q ) : q;
-}
-
-// How far a joint lies past its limits, radians, what it is past, the angles it has, twist, swing about x and y, and
-// how far it lies past each kind of limit, 0 within it
-static float HumanPast( const nbBoneDef* bone, b3Quat q, int* kind, float* angles, float* of )
-{
-	for ( int k = 0; k < 7; ++k )
-	{
-		of[k] = 0.0f;
-	}
-	float twist = b3GetTwistAngle( q );
-	float w = sqrtf( q.v.z * q.v.z + q.s * q.s );
-	float invScalar = 1.0f / ( w * ( 1.0f + w ) + 1.0e-12f );
-	float tx = ( q.s * q.v.x - q.v.z * q.v.y ) * invScalar;
-	float ty = ( q.v.z * q.v.x + q.s * q.v.y ) * invScalar;
-	angles[0] = twist;
-	angles[1] = 4.0f * atanf( tx );
-	angles[2] = 4.0f * atanf( ty );
-	float past = twist - bone->upperAngle;
-	*kind = 4;
-	if ( bone->lowerAngle - twist > past )
-	{
-		past = bone->lowerAngle - twist;
-		*kind = 5;
-	}
-	of[*kind] = fmaxf( past, 0.0f );
-	if ( bone->joint == nb_hingeJoint )
-	{
-		float swing = b3GetSwingAngle( q );
-		of[6] = swing;
-		if ( swing > past )
-		{
-			past = swing;
-			*kind = 6;
-		}
-		return past;
-	}
-	float limits[4] = { b3TanQuarter( bone->upperSwingX ), b3TanQuarter( -bone->lowerSwingX ), b3TanQuarter( bone->upperSwingY ),
-						b3TanQuarter( -bone->lowerSwingY ) };
-	float swing = -b3GetSwingLimitSeparation( q, limits, NULL );
-	float ex = fabsf( tx ) / ( tx >= 0.0f ? limits[0] : limits[1] );
-	float ey = fabsf( ty ) / ( ty >= 0.0f ? limits[2] : limits[3] );
-	int way = ex >= ey ? ( tx >= 0.0f ? 0 : 1 ) : ( ty >= 0.0f ? 2 : 3 );
-	of[way] = fmaxf( swing, 0.0f );
-	if ( swing > past )
-	{
-		past = swing;
-		*kind = way;
-	}
-	return past;
+	b3Quat frame = b3MulQuat( tf[bones[i].parent].q, bones[i].restTransform.q );
+	return b3NormalizeQuat( b3InvMulQuat( frame, tf[i].q ) );
 }
 
 static float HumanCross( b3Vec3 o, b3Vec3 a, b3Vec3 b )
@@ -240,21 +119,16 @@ static float HumanOutside( b3Vec3 p, b3Vec3* points, int count )
 	return inside ? 0.0f : least;
 }
 
-// Measures the bones of a figure over the updates from to, hz of them a second, on ground at height 0; it stands as it
-// was made in the updates before stand
-static void Humanly( const nbBoneDef* bones, const b3Transform ( *tf )[HUMAN_BONES], int from, int to, int stand, float hz,
-					 Human* out )
+// Measures the bones of a figure over the updates from to, hz of them a second, on ground at height 0, with the pose
+// check of the library for each update; it stands as it was made in the updates before stand
+static void Humanly( const nbBoneDef* bones, const b3Transform ( *tf )[HUMAN_BONES], const nbPoseCheck* checks, int from, int to,
+					 int stand, float hz, Human* out )
 {
 	*out = ( Human ){ 0 };
 	float mass = 0.0f;
 	for ( int i = 0; i < HUMAN_BONES; ++i )
 	{
 		mass += bones[i].mass;
-		for ( int c = 0; c < 3; ++c )
-		{
-			out->low[i][c] = 1.0e9f;
-			out->high[i][c] = -1.0e9f;
-		}
 	}
 	b3Quat before[HUMAN_BONES];
 	b3Vec3 turn[HUMAN_BONES];
@@ -267,18 +141,17 @@ static void Humanly( const nbBoneDef* bones, const b3Transform ( *tf )[HUMAN_BON
 			{
 				continue;
 			}
-			b3Quat q = HumanJoint( bones, t, i );
-			int kind;
-			float angles[3], of[7];
-			float past = HumanPast( bones + i, q, &kind, angles, of );
-			for ( int c = 0; c < 3; ++c )
+			b3Quat rotation = HumanRotation( bones, t, i );
+			nbJointCheck joint = nbCheckJoint( bones + i, rotation );
+			float past = fmaxf( joint.twist, joint.swing );
+			int kind = (int)( joint.twist >= joint.swing ? joint.twistLimit : joint.swingLimit ) - 1;
+			if ( joint.twist > 0.0f )
 			{
-				out->low[i][c] = fminf( out->low[i][c], angles[c] );
-				out->high[i][c] = fmaxf( out->high[i][c], angles[c] );
+				out->pastOf[i][joint.twistLimit - 1] = fmaxf( out->pastOf[i][joint.twistLimit - 1], joint.twist );
 			}
-			for ( int k = 0; k < 7; ++k )
+			if ( joint.swing > 0.0f )
 			{
-				out->pastOf[i][k] = fmaxf( out->pastOf[i][k], of[k] );
+				out->pastOf[i][joint.swingLimit - 1] = fmaxf( out->pastOf[i][joint.swingLimit - 1], joint.swing );
 			}
 			if ( step < stand )
 			{
@@ -295,6 +168,8 @@ static void Humanly( const nbBoneDef* bones, const b3Transform ( *tf )[HUMAN_BON
 			out->apart = fmaxf( out->apart, b3Length( b3Sub( pivot, t[i].p ) ) );
 
 			// How the joint turned since the update before, as a vector along its axis, rad/s
+			b3Quat q =
+				b3NormalizeQuat( b3MulQuat( b3MulQuat( b3Conjugate( bones[i].jointFrame ), rotation ), bones[i].jointFrame ) );
 			b3Vec3 now = b3Vec3_zero;
 			if ( step > from )
 			{
@@ -322,27 +197,14 @@ static void Humanly( const nbBoneDef* bones, const b3Transform ( *tf )[HUMAN_BON
 			turn[i] = now;
 		}
 
-		bool deep = false;
-		for ( int a = 0; a < HUMAN_BONES; ++a )
+		out->deepCount += checks[step].depth > HUMAN_DEEP ? 1 : 0;
+		if ( checks[step].depth > out->deep )
 		{
-			for ( int b = a + 1; b < HUMAN_BONES; ++b )
-			{
-				if ( humanSkip[a][b] )
-				{
-					continue;
-				}
-				float depth = HumanDepth( t, a, b );
-				deep = deep || depth > HUMAN_DEEP;
-				if ( depth > out->deep )
-				{
-					out->deep = depth;
-					out->deepA = a;
-					out->deepB = b;
-					out->deepAt = step;
-				}
-			}
+			out->deep = checks[step].depth;
+			out->deepA = checks[step].boneA;
+			out->deepB = checks[step].boneB;
+			out->deepAt = step;
 		}
-		out->deepCount += deep ? 1 : 0;
 	}
 
 	// The center of mass, how it speeds up over a tenth of a second, and the soles on the ground under it
@@ -358,7 +220,7 @@ static void Humanly( const nbBoneDef* bones, const b3Transform ( *tf )[HUMAN_BON
 			const b3Transform* t = tf[step + ( c - 1 ) * span];
 			for ( int i = 0; i < HUMAN_BONES; ++i )
 			{
-				com[c] = b3MulAdd( com[c], bones[i].mass / mass, HumanPoint( t[i], humanShapes[i].center ) );
+				com[c] = b3MulAdd( com[c], bones[i].mass / mass, HumanPoint( t[i], HumanCenter( bones + i ) ) );
 			}
 		}
 		float rate = hz / span;
@@ -437,19 +299,6 @@ static void HumanPrint( const char* name, const Human* h, int from )
 	for ( int i = 1; i < HUMAN_BONES; ++i )
 	{
 		printf( "%s%d", i > 1 ? ", " : "", h->pastAt[i] - from );
-	}
-	for ( int c = 0; c < 3; ++c )
-	{
-		printf( "], \"low%d\": [", c );
-		for ( int i = 1; i < HUMAN_BONES; ++i )
-		{
-			printf( "%s%.1f", i > 1 ? ", " : "", deg * h->low[i][c] );
-		}
-		printf( "], \"high%d\": [", c );
-		for ( int i = 1; i < HUMAN_BONES; ++i )
-		{
-			printf( "%s%.1f", i > 1 ? ", " : "", deg * h->high[i][c] );
-		}
 	}
 	printf( "], \"speed\": [" );
 	for ( int i = 1; i < HUMAN_BONES; ++i )

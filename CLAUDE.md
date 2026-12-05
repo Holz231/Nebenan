@@ -39,9 +39,11 @@ Spiel hätte sie nachbauen müssen. Das darf nicht wieder passieren.
 - Die Bibliothek misst der Benchmark, gepaart gegen die Runde davor, mehrere Runden im Wechsel.
 - Die Demo misst der Nutzer auf seinem PC (Ryzen 7 7800X3D) mit dem Knopf „Parallel gegen nacheinander messen“. Auf der
   Cloud-VM zeichnet llvmpipe ohne Grafikkarte, dort sagen Bildzeiten der Demo nichts.
-- Ob eine Haltung menschenmöglich ist, misst `HUMAN=1 check202.sh` mit `tools/measure/human234.py` gegen die Grenzen des
-  Skeletts: die Winkel der Gelenke und Körperteile ineinander, nicht nur Rucke in Millimetern. Clips prüft
-  `tools/measure/clips234.c`.
+- Ob eine Haltung menschenmöglich ist, misst die Bibliothek selbst: `nbCheckPose`, `nbCheckClip` und
+  `nbFigure_CheckPose` geben das Gelenk, das am weitesten über seiner Grenze liegt, und die Körperteile, die am tiefsten
+  ineinander liegen. Über alle bekannten Läufe zählt das `HUMAN=1 check202.sh` mit `tools/measure/human234.py`, und
+  `humancmp234.py` vergleicht zwei Stände Lauf für Lauf: Eine Runde, die Haltungen ändert, lässt keinen Lauf schlechter
+  werden.
 
 ## Roadmap
 

@@ -1004,6 +1004,30 @@ float nbBalanceGround( const nbFigure* f );
 // foot with faces no steeper than walkable ground that carry it, and their mean height
 bool nbFootOnGround( const nbWorld* world, int index, const nbFigure* f, int foot, b3Vec3 up, float* height );
 
+// What the check of a pose needs of a bone, see figure_check.c: its parent, its joint with the limits as Box3D keeps
+// them, the tangents of a quarter of the four swing limits about +x, -x, +y and -y where it has them, and its shape in
+// its frame, a hull or else a capsule
+typedef struct nbCheckBone
+{
+	int parent;
+	nbJointType joint;
+	float lowerAngle;
+	float upperAngle;
+	float coneAngle;
+	bool swingLimits;
+	float swingTans[4];
+	const b3HullData* hull;
+	b3Capsule capsule;
+} nbCheckBone;
+
+// How far a rotation of a joint as Box3D sees it, joint frame B against joint frame A, lies past the limits of a bone
+nbJointCheck nbCheckJointRotation( const nbCheckBone* bone, b3Quat relative );
+
+// Checks a pose of count bones: the rotation of every joint as Box3D sees it, the bones in a frame of their own, and
+// the same at rest, where bones may lie in each other already, see nbPoseCheck. Past may be null.
+nbPoseCheck nbCheckBones( const nbCheckBone* bones, int count, const b3Quat* joints, const b3Transform* transforms,
+						  const b3Transform* rest, float* past, int capacity );
+
 // The most points of the shape of a bone, see nbBonePoints
 #define NB_BONE_POINTS 48
 

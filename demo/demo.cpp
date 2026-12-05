@@ -181,6 +181,12 @@ struct WorldView
 	int saves = 0;
 	int restores = 0;
 	size_t savedBytes = 0;
+
+	// The pose check of the player figure, see nbFigure_CheckPose: the joint farthest past its limits and the bones
+	// deepest in each other over the last two seconds, so the lines in the menu can be read, and the frames they are from
+	nbPoseCheck playerPose = { -1, 0.0f, nb_limitNone, -1, -1, 0.0f, 0, 0 };
+	int playerPastFrame = 0;
+	int playerDepthFrame = 0;
 };
 
 // The town taken down house by house, see RunDemolition
@@ -3205,6 +3211,26 @@ static void TakeWorldView( App& app )
 		}
 	}
 
+	if ( app.scene == ScenePlayer && nbFigure_IsValid( app.player ) )
+	{
+		nbPoseCheck check = nbFigure_CheckPose( app.player, nullptr, 0 );
+		if ( check.past >= view.playerPose.past || app.frame - view.playerPastFrame > 120 || app.frame < view.playerPastFrame )
+		{
+			view.playerPose.bone = check.bone;
+			view.playerPose.past = check.past;
+			view.playerPose.limit = check.limit;
+			view.playerPastFrame = app.frame;
+		}
+		if ( check.depth >= view.playerPose.depth || app.frame - view.playerDepthFrame > 120 ||
+			 app.frame < view.playerDepthFrame )
+		{
+			view.playerPose.boneA = check.boneA;
+			view.playerPose.boneB = check.boneB;
+			view.playerPose.depth = check.depth;
+			view.playerDepthFrame = app.frame;
+		}
+	}
+
 	if ( app.scene == SceneCity )
 	{
 		nbStreamStats stream = nbStream_GetStats( app.city.stream );
@@ -3638,6 +3664,55 @@ static void DrawUi( App& app )
 					 "gedrückt %d, losgelassen %d",
 					 figures.hitCount, figures.stepCount, figures.catchCount, figures.knockdownCount, figures.getUpCount,
 					 figures.shiftCount, figures.abortCount, figures.pushCount, figures.letGoCount );
+		if ( app.scene == ScenePlayer )
+		{
+			static const char* boneNames[nb_humanoidBoneCount] = { "Becken",
+																   "Bauch",
+																   "Rippen",
+																   "untere Brust",
+																   "Brust",
+																   "Hals",
+																   "Kopf",
+																   "Oberarm links",
+																   "Unterarm links",
+																   "Hand links",
+																   "Oberarm rechts",
+																   "Unterarm rechts",
+																   "Hand rechts",
+																   "Oberschenkel links",
+																   "Schienbein links",
+																   "Fuß links",
+																   "Oberschenkel rechts",
+																   "Schienbein rechts",
+																   "Fuß rechts" };
+			const nbPoseCheck& pose = app.view.playerPose;
+			const ImVec4 warn( 1.0f, 0.6f, 0.25f, 1.0f );
+			const float degree = B3_PI / 180.0f;
+			bool past = pose.bone >= 0 && pose.bone < nb_humanoidBoneCount && pose.past > degree;
+			bool deep = pose.boneA >= 0 && pose.boneB >= 0 && pose.boneB < nb_humanoidBoneCount && pose.depth > 0.005f;
+			if ( past )
+			{
+				ImGui::TextColored( warn, "Haltung: Gelenk von %s %.0f° über seiner Grenze", boneNames[pose.bone],
+									pose.past / degree );
+			}
+			if ( deep )
+			{
+				ImGui::TextColored( warn, "Haltung: %s und %s %.0f mm ineinander", boneNames[pose.boneA], boneNames[pose.boneB],
+									1000.0f * pose.depth );
+			}
+			if ( past == false && deep == false )
+			{
+				ImGui::Text( "Haltung: jedes Gelenk in seinem Bereich, nichts ineinander" );
+			}
+			if ( ImGui::IsItemHovered() )
+			{
+				ImGui::SetTooltip( "Die Prüfung der Bibliothek, nbFigure_CheckPose: das Gelenk der Spielfigur, das am weitesten\n"
+								   "über seiner Grenze liegt, und die zwei Körperteile, die am tiefsten ineinander liegen,\n"
+								   "jeweils das Meiste der letzten zwei Sekunden. Die Grenzen sind die des Skeletts, wie ein\n"
+								   "Mensch sich bewegen kann. Mit Blick in Laufrichtung ist die Haltung möglich; mit festem\n"
+								   "Blick zur Seite (Strg halten) noch nicht, siehe F94 in der Roadmap." );
+			}
+		}
 		ImGui::SliderFloat( "Gewehr auf Figuren", &app.figureHitImpulse, 10.0f, 1500.0f, "%.0f N s",
 							ImGuiSliderFlags_Logarithmic );
 		if ( ImGui::IsItemHovered() )

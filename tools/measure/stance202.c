@@ -27,7 +27,8 @@
 // before.
 // HUMAN=1, round 234, built with -DHUMAN: whether the poses of both figures are ones a person can take, update for
 // update over the whole run, one line of JSON instead of the other measures, see human234.h: each joint past the
-// limits of the skeleton, how fast it turns, bones in each other, and the zero moment point outside the soles.
+// limits of its bone and the bones in each other, by the pose check of the library, see nbFigure_CheckPose, how fast
+// the joints turn, and the zero moment point outside the soles.
 #include "nebenan/nebenan.h"
 #ifdef PEAK
 #include "figure.h"
@@ -74,8 +75,9 @@ typedef struct Track
 	float along[2][STEPS];
 #endif
 #ifdef HUMAN
-	// Every bone in every update
+	// Every bone in every update, and the pose check of the library
 	b3Transform bone[STEPS][N];
+	nbPoseCheck check[STEPS];
 #endif
 } Track;
 
@@ -194,6 +196,7 @@ static void Run( Scene* s, float speed, float angle, bool face, Track* track )
 		{
 			track->bone[step][i] = ( b3Transform ){ Flat( tf[i] ), tf[i].q };
 		}
+		track->check[step] = nbFigure_CheckPose( s->figure, NULL, 0 );
 #endif
 #ifdef PEAK
 		const nbFigure* internal = nbGetWorldFromId( s->world )->figures.data + ( s->figure.index1 - 1 );
@@ -444,9 +447,8 @@ int main( int argc, char** argv )
 		// fig: the figure in its stance, lib: the one with the idle clip of the library; the updates count from the
 		// one in which they are first steered
 		static Human human[2];
-		HumanSetup( bones );
-		Humanly( bones, test.bone, 0, STEPS, STAND, HZ, human );
-		Humanly( bones, reference.bone, 0, STEPS, STAND, HZ, human + 1 );
+		Humanly( bones, test.bone, test.check, 0, STEPS, STAND, HZ, human );
+		Humanly( bones, reference.bone, reference.check, 0, STEPS, STAND, HZ, human + 1 );
 		printf( "{\"name\": \"%s\", \"stance\": \"%s\", \"walk\": \"%s\", ", argc > 3 ? argv[3] : "", argv[1], argv[2] );
 		HumanPrint( "fig", human, STAND );
 		printf( ", " );

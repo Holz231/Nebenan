@@ -309,6 +309,13 @@ was schon verworfen wurde.
   `nbFigure_Move`. Jedes Feld von `nbFigure`, das die Steuerung über ein Update hinweg behält, steht dort; `gaitPhase`
   und `gaitLag` setzt nur `nbInitSteering`, sie bleiben beim Versetzen erhalten. `SteerStanceMoveTest` prüft die Felder
   des Stands und seines Verlassens.
+- **Ob eine Haltung möglich ist.** `src/figure_check.c`, seit Runde 234, misst nur: `nbCheckJointRotation` gibt für die
+  Drehung eines Gelenks, wie Box3D sie sieht, Drehung und Schwung über den Grenzen (`nbCheckBone`, aus einem `nbBoneDef`
+  oder aus dem Gelenk von Box3D), `nbCheckBones` dazu die Knochen ineinander (`nbBonesDepth`: Kapseln über den Abstand
+  der Achsen, Hüllen über `b3CollideHulls` und `b3CollideHullAndCapsule`, vorher die Quader um die Knochen). Öffentlich
+  `nbCheckJoint`, `nbCheckPose`, `nbCheckClip`, `nbFigure_CheckPose`. Der Gang ruft nichts davon; wer ihn eine mögliche
+  Haltung wählen lässt, findet hier das Maß. Über alle Gruppen: `HUMAN=1 check202.sh`, `human234.py`, `humancmp234.py`
+  als Schutz einer Regel.
 - **Wohin das Knie beugt.** `nbKneeSide` gibt die Seite des Knies für `nbReachAnkle`: nach vorn im Rahmen, in
   Blickrichtung, beim Idle-Clip der Bibliothek, sonst dorthin, wo die Pose des Stands es hat. Becken und Füße drehen mit
   `legTurn` dorthin, wohin die Figur geht (`NB_LEG_TURN_WALK`, `footHeading` in `nbPlaceFeet`), das Knie nicht: Runde

@@ -3,6 +3,7 @@ set(NEBENAN_SOURCE_FILES
 	core.h
 	figure.c
 	figure_balance.c
+	figure_check.c
 	figure.h
 	figure_clips.c
 	figure_gait.c

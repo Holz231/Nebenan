@@ -348,12 +348,15 @@ Bildzeit.
   **Strg**-Taste oder dem Haken **Blick zur Kamera** schaut sie, wohin die Kamera schaut, und geht seitwärts, schräg und
   rückwärts, wohin die Tasten sie schicken. Die Tasten geben nur die Geschwindigkeit, die sie will, gehen, rennen,
   steigen und fallen tut sie in der Bibliothek, siehe Gesteuerte Figur. Gewehr, Granate und Kanone treffen sie wie jede
-  Figur. **Gang nach Clips** lässt sie nach Clips ihres Gangs gehen und rennen, dem Gang der Bibliothek, aufgezeichnet
-  mit `nbMakeHumanoidGaitClip`, **Normaler Gang** nimmt seit `active-ragdoll-215` zum Gehen einen eigenen Clip, einen
-  ruhigen Gang mit 0,62 m/s (`demo/normal_walk.h`, eigenes Material des Projekts), **Arme im Clip vorn** dreht, so sieht
-  man sie den Clips folgen, siehe Gehen und Rennen nach Clips. **Kampfstand** gibt ihr eine eigene Stand-Animation,
-  einen Kampfstand mit einem Fuß zurück (`demo/fight_idle.h`, aus einer Animation von Quaternius, CC0): Sie geht daraus
-  los wie aus dem Stand der Bibliothek und tritt beim Anhalten wieder hinein; ihre Bewegung ist seit
+  Figur. Die Zeile **Haltung** im Menü zeigt seit `active-ragdoll-234` die Prüfung der Bibliothek, `nbFigure_CheckPose`:
+  das Gelenk, das in den letzten zwei Sekunden am weitesten über seiner Grenze lag, und die Körperteile, die am tiefsten
+  ineinander lagen. Mit Blick in Laufrichtung ist die Haltung möglich, mit **Strg** zur Seite noch nicht, siehe Mögliche
+  Haltungen. **Gang nach Clips** lässt sie nach Clips ihres Gangs gehen und rennen, dem Gang der Bibliothek,
+  aufgezeichnet mit `nbMakeHumanoidGaitClip`, **Normaler Gang** nimmt seit `active-ragdoll-215` zum Gehen einen eigenen
+  Clip, einen ruhigen Gang mit 0,62 m/s (`demo/normal_walk.h`, eigenes Material des Projekts), **Arme im Clip vorn**
+  dreht, so sieht man sie den Clips folgen, siehe Gehen und Rennen nach Clips. **Kampfstand** gibt ihr eine eigene
+  Stand-Animation, einen Kampfstand mit einem Fuß zurück (`demo/fight_idle.h`, aus einer Animation von Quaternius, CC0):
+  Sie geht daraus los wie aus dem Stand der Bibliothek und tritt beim Anhalten wieder hinein; ihre Bewegung ist seit
   `active-ragdoll-204` 2,5-mal und seit `active-ragdoll-205` 4-mal und seit `active-ragdoll-206` 2,25-mal so weit wie in
   der Datei und halb so schnell, **Stand** wählt ihre Stand-Animation: die der Bibliothek, **Kampfstand** oder seit
   `active-ragdoll-215` **Aggro**, einen tiefen, seitlichen Kampfstand (`demo/aggro_idle.h`, eigenes Material des
@@ -2489,6 +2492,28 @@ die der Clip dort hat. Vorher gab ein Clip mit Schlüsselbildern bei 0, 0,5 und 
 Hälfte ab, und einer aus zwei Schlüsselbildern stand still. Clips mit dichten Schlüsselbildern, wie aufgenommene, und
 Clips, die sich schließen, bleiben Bit für Bit, wie sie waren.
 
+**Mögliche Haltungen.** Seit `active-ragdoll-234` prüft die Bibliothek, ob eine Haltung eine ist, die ein Körper
+einnehmen kann: kein Gelenk über seiner Grenze, kein Körperteil in einem anderen. `nbCheckJoint` sagt für die Drehung
+eines Knochens, wie weit sein Gelenk über den Grenzen von `nbBoneDef` liegt, die Drehung um die Längsachse und den
+Schwung getrennt, und an welcher Grenze. `nbCheckPose` prüft eine ganze Haltung eines Rigs, `nbCheckClip` jedes
+Schlüsselbild eines Clips und `nbFigure_CheckPose` die Haltung, die eine Figur gerade hat. Alle drei nennen das Gelenk,
+das am weitesten über seiner Grenze liegt, und die zwei Knochen ohne gemeinsames Gelenk, die am tiefsten ineinander
+liegen (`nbPoseCheck`), auf Wunsch dazu jeden Knochen einzeln. Gemessen wird gegen die Grenzen, die Box3D hält, sobald
+die Knochen dynamisch sind, und mit den Formen der Physik: Was hier durchfällt, nimmt kein Mensch ein, und eine Figur,
+die in so einer Haltung zum Ragdoll wird, drücken ihre Gelenke und Kontakte sofort heraus. Was Knochen schon in der
+Ruhelage ineinander liegen, zählt nicht. Die Winkel stimmen auf ein halbes Grad: Box3D rechnet Arkustangens, Kosinus und
+Sinus selbst, damit jede Plattform dieselben Bits liefert, und hält die Grenze von 40 Grad eines Fußgelenks bei 40,4.
+Die Funktionen messen nur, sie ändern keine Haltung. Ein Spiel prüft damit eigene Clips und Stände, bevor eine Figur sie
+spielt: Ein Clip, der von einem anderen Skelett umgerechnet ist, dreht oft ein Gelenk weiter, als sein Knochen kann.
+Anlass ist die Regel des Projekts, dass jede Bewegung einer Figur menschenmöglich sein muss, und die erste Messung
+damit. Die Figur der Bibliothek besteht im Stand, im Gehen mit Blick in Laufrichtung und in ihren Clips für Stand,
+Rudern und Abstützen. Sie besteht noch nicht, wenn sie mit festem Blick zur Seite geht (ein Fußgelenk 62 Grad über
+seiner Grenze und die Oberschenkel 105 mm ineinander bei 1,2 m/s, 95 Grad und 140 mm bei 3,5 m/s: Becken und Füße drehen
+dorthin, wohin sie geht, das Knie beugt noch in Blickrichtung), im Rennen bei 4,3 m/s (der Kopf 12 Grad, ein Fuß 32 mm
+im anderen Schienbein), eingerollt (der Kopf 9 Grad) und in ihren Clips zum Aufstehen (eine Hand 58 Grad, ein Knie 33
+Grad, ein Fuß 125 mm im Becken). Tests halten diese Werte fest, damit sie nur besser werden können; behoben werden sie
+mit F94 der [Roadmap](docs/Roadmap.md). In der Demo zeigt die Szene „Spielfigur“ die Prüfung als Zeile „Haltung“.
+
 **Gelenke und Pakete.** Eine stehende Figur kostet den Löser nichts, ihre Gelenke liegen in der statischen Menge. Als
 wacher Ragdoll liegen ihre Gelenke in den Farben des Lösers. Bis `active-ragdoll-1` rechnete Box3D dann keine ganzen
 Inseln pro Thread mehr, sondern Farbe für Farbe mit einer Sperre nach jeder Stufe, und große Inseln verloren ihre
@@ -2937,6 +2962,16 @@ if ( nbFigure_GetClipLeft( figure ) <= 0.0f )
 	nbFigure_PlayClip( figure, NULL, 1.0f );
 }
 nbFigureInfo info = nbFigure_GetInfo( figure );   // steht, fängt sich, liegt oder steht auf, und worauf sie wartet
+
+// Kann der Körper die Haltungen eines eigenen Clips einnehmen? Vor dem Spielen prüfen, einmal je Clip
+nbPoseCheck pruefung = nbCheckClip( &rig, &tritt, NULL, 0 );
+if ( pruefung.past > 0.1f || pruefung.depth > 0.02f )
+{
+	// Das Gelenk von bones[pruefung.bone] liegt in Schlüsselbild pruefung.keyframe so viele Radiant über seiner Grenze,
+	// pruefung.limit sagt, über welcher; bones[pruefung.boneA] und bones[pruefung.boneB] liegen in Schlüsselbild
+	// pruefung.depthKeyframe so viele Meter ineinander. Dasselbe für die Haltung einer Figur: nbFigure_CheckPose( figure,
+	// NULL, 0 )
+}
 ```
 
 Eine Figur, die der Spieler steuert, geht auf ihren eigenen Füßen. Das Spiel gibt ihr, wenn sich die Eingabe ändert
@@ -3966,7 +4001,7 @@ lange die Threads im Löser rechnen und worauf sie sonst warten.
 ## Tests und Benchmark
 
 ```sh
-build/bin/nebenan_test            # 250 Tests: Geometrie, Voronoi, Hüllen, Öffnungen, Stöße, Stützgraph, Etagen, Lastprüfung, Mauern, Schutt, Ruhe, Durchschlagen, Threads, Knoten, große Blöcke, Gelenke in Paketen und Gebieten, Suchbaum, Kontaktlisten, Streaming, Stream, Laden im Hintergrund, Speichern und Zurückholen, gemeinsamer Thread-Pool, Ruhe-Prüfung auf den Workern, Schritt auf eigenem Thread, Schritte pro Bild, Takt der Physik, Wahl der Threads, Profil und Skalierung, Figuren, Ausgleichsschritt, Abfangen, rudernde Arme, Muskeln, Treffer entlang des Skeletts, Kegel je Richtung, Gelenke wie beim Menschen, Drehung um die Längsachse, Armature, ruhiger Kopf, Drücken, Füße auf dem Boden, Platz zum Aufstehen, Ragdoll durch die Wand, dünne Bretter, Determinismus …
+build/bin/nebenan_test            # 254 Tests: Geometrie, Voronoi, Hüllen, Öffnungen, Stöße, Stützgraph, Etagen, Lastprüfung, Mauern, Schutt, Ruhe, Durchschlagen, Threads, Knoten, große Blöcke, Gelenke in Paketen und Gebieten, Suchbaum, Kontaktlisten, Streaming, Stream, Laden im Hintergrund, Speichern und Zurückholen, gemeinsamer Thread-Pool, Ruhe-Prüfung auf den Workern, Schritt auf eigenem Thread, Schritte pro Bild, Takt der Physik, Wahl der Threads, Profil und Skalierung, Figuren, Ausgleichsschritt, Abfangen, rudernde Arme, Muskeln, Treffer entlang des Skeletts, Kegel je Richtung, Gelenke wie beim Menschen, Drehung um die Längsachse, Armature, ruhiger Kopf, Drücken, Füße auf dem Boden, Platz zum Aufstehen, Ragdoll durch die Wand, dünne Bretter, Determinismus …
 build/bin/nebenan_benchmark 4     # Zahl = Threads für Bruch und Physik, 0 = so viele, wie ein Spiel nähme
 build/bin/nebenan_benchmark scaling   # die Städte unter Beschuss mit 1, 2, 4 … Threads und die Tabelle der Skalierung
 build/bin/nebenan_benchmark rates     # die Städte unter Beschuss mit 30, 60 und 120 Hz, was eine simulierte Sekunde kostet
@@ -3992,6 +4027,7 @@ src/
   figure.c          Figuren: Knochen, Gelenke, Muskeln, Stand, aktiver Ragdoll, Treffer, Aufstehen
   figure_clips.c    die Clips eines Menschen, aus Schlüsselposen mit Zwei-Knochen-IK
   figure_balance.c  Abfangen nach einem harten Treffer: Schwerpunkt, Capture Point und Schritte wie auf ragdoll-11, rudernde Arme
+  figure_check.c    ob eine Haltung möglich ist: Gelenke gegen ihre Grenzen, Körperteile gegeneinander
   impact.c          Einschläge und Auswurf der Splitter
   stream.c          Städte größer als der Speicher: Laden und Entladen um Kamera und bewegte Körper
   system.c          Kerne und die passende Zahl von Threads

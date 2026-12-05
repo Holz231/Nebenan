@@ -1136,6 +1136,23 @@ Zehen und Fersen 37 mm, Hände 15 mm, Becken 10 mm, Becken tief ab 15 cm unter d
   von zwei Stellen mehr gerufen, und GCC rief es aus `nbSteerFeet` heraus: 0,18 bis 0,33 % mehr Befehle, ohne dass eine
   Zeile im Update anders war. Steigt die Zahl ohne Grund, zuerst nach Funktionen sehen, die neu in der Liste stehen; was
   oft gerufen wird und klein ist, bekommt `B3_FORCE_INLINE`.
+- **Die Frage des Nutzers auf der Ebene beantworten, auf der er sie stellt.** Runde 234: „Was fehlt dann noch, das vor
+  dem Feintuning stehen sollte?“ meinte Systeme, Muskeln zum Beispiel. Die Antwort war eine Messung der Haltungen,
+  richtig und nützlich, aber nicht die Frage; der Nutzer musste nachfragen. Erst die Frage in einem Satz wiedergeben,
+  dann antworten, und was darüber hinaus gemessen ist, als Zusatz kennzeichnen.
+- **Eine Funktion mehr in `figure.c` kostet Befehle im Gang.** Runde 234: `nbFigure_CheckPose` dort, ohne eine geänderte
+  Zeile im Update, und der Compiler bettete anderswo anders ein, 0,009 bis 0,025 % mehr Befehle. Neues, das der Gang
+  nicht braucht, kommt in eine eigene Datei; danach die Objektdateien mit denen der Runde davor vergleichen (`cmp
+  out/vb/<alt>/*.o`): Sind sie gleich, sind Kosten und Tabellen bewiesen gleich.
+- **Nach einer Änderung nur an Kommentar und Umbruch die Objektdateien vergleichen statt neu messen.** Runde 234:
+  Variante neu gebaut unter neuem Namen, alle `.o` Byte für Byte gleich, die Tabellen der Variante davor gelten.
+- **Kosinus, Sinus und Arkustangens von Box3D sind Näherungen.** Runde 234: `b3MakeQuatFromAxisAngle` für 20 Grad dreht
+  20,2, `b3Atan2` liegt bis 0,04 Grad daneben, und Box3D hält die Grenze von 40 Grad eines Kegels bei 40,4. Ein Test,
+  der einen Winkel erwartet, baut seine Drehung mit `sinf` und `cosf` und lässt ein halbes Grad zu.
+- **Ein Build-Log ohne Warnungen kann ein Log ohne Bau sein.** Runde 234: Das Log von Runde 232 hatte keine Zeile
+  „Building C object“, es war ein Lauf, in dem nichts mehr zu bauen war. Frisch gebaut zeigt gcc 13 in Box3D 14
+  Warnungen (`-Wmaybe-uninitialized` in `dynamic_tree.c`), in der Bibliothek keine. Warnungen in einem frischen
+  Verzeichnis zählen und nach Verzeichnis trennen.
 - **Winkel messen, nicht nur Wege.** Runde 234: Über 30 Runden haben alle Werkzeuge die Rucke von Knie, Knöchel und
   Becken in Millimetern gemessen, keines die Winkel der Gelenke. So blieb ungesehen, dass das Knie immer in
   Blickrichtung beugt, während Becken und Füße 70 bis 90 Grad in Laufrichtung zeigen: die Hüfte bis 60 und das Fußgelenk

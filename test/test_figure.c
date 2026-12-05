@@ -5207,6 +5207,357 @@ static float HumanGait( float speed, float* ankle )
 	return lifts > 1 ? 3600.0f * (float)( lifts - 1 ) / (float)( last - first ) : 0.0f;
 }
 
+// A rotation of a bone against its rest pose, as a keyframe has it, that turns its joint by an angle about an axis of
+// its joint frame, with the cosine and sine of the C library: b3MakeQuatFromAxisAngle takes those of Box3D, and what
+// it makes for 20 degrees turns 20.2
+static b3Quat TurnJoint( const nbBoneDef* bone, b3Vec3 axis, float angle )
+{
+	b3Quat turn = { b3MulSV( sinf( 0.5f * angle ), axis ), cosf( 0.5f * angle ) };
+	return b3NormalizeQuat( b3MulQuat( b3MulQuat( bone->jointFrame, turn ), b3Conjugate( bone->jointFrame ) ) );
+}
+
+// nbCheckJoint says how far a rotation takes a joint past the limits of its bone, round 234. On the humanoid, whose
+// joints move as far as a person's: at rest every joint lies within them. The left hip turns 40 degrees in and 45 out,
+// so a thigh turned 60 degrees lies 20 past the one and 15 past the other, the right hip the other way round. A knee
+// bends 139.8 degrees: bent 150, it lies 10.2 past, and turned 20 degrees about the shin it is off its hinge by that
+// less the half degree a hinge is free. The left ankle lifts the toes 40 degrees and turns them 10 out: 50 up lies 10
+// past, 30 out 20 past, and on the right, which turns them 15 out to the other side, 15. Between two directions the
+// limit is a quarter of an ellipse, and a swing is measured along its own axis. A bone with a round cone of 0.5 rad
+// swung 0.7 lies 0.2 past it, and the root, on no joint, lies within whatever it is turned. The angles agree within
+// half a degree: they are taken with the arc tangent of Box3D against the limits as Box3D keeps them, and it keeps the
+// edge of a cone by tangents of its own cosine and sine, for the 40 degrees of the ankle at 40.4.
+static int PoseCheckJointTest( void )
+{
+	nbBoneDef bones[nb_humanoidBoneCount];
+	nbMakeHumanoidBones( 1.8f, 74.0f, bones, nb_humanoidBoneCount );
+	const float degree = B3_PI / 180.0f;
+	const float near = 0.5f * degree;
+	for ( int i = 0; i < nb_humanoidBoneCount; ++i )
+	{
+		nbJointCheck rest = nbCheckJoint( bones + i, b3Quat_identity );
+		ENSURE( rest.twist <= 0.0f && rest.swing <= 0.0f );
+		ENSURE( rest.twistLimit == nb_limitNone && rest.swingLimit == nb_limitNone );
+	}
+
+	const nbBoneDef* thigh = bones + nb_humanoidThighLeft;
+	nbJointCheck in = nbCheckJoint( thigh, TurnJoint( thigh, b3Vec3_axisZ, 60.0f * degree ) );
+	nbJointCheck out = nbCheckJoint( thigh, TurnJoint( thigh, b3Vec3_axisZ, -60.0f * degree ) );
+	ENSURE_SMALL( in.twist - 20.0f * degree, near );
+	ENSURE( in.twistLimit == nb_limitUpperAngle && in.swing < 0.0f && in.swingLimit == nb_limitNone );
+	ENSURE_SMALL( out.twist - 15.0f * degree, near );
+	ENSURE( out.twistLimit == nb_limitLowerAngle );
+	const nbBoneDef* other = bones + nb_humanoidThighRight;
+	nbJointCheck mirrored = nbCheckJoint( other, TurnJoint( other, b3Vec3_axisZ, 60.0f * degree ) );
+	ENSURE_SMALL( mirrored.twist - 15.0f * degree, near );
+	ENSURE( mirrored.twistLimit == nb_limitUpperAngle );
+
+	const nbBoneDef* shin = bones + nb_humanoidShinLeft;
+	nbJointCheck bent = nbCheckJoint( shin, TurnJoint( shin, b3Vec3_axisZ, -150.0f * degree ) );
+	nbJointCheck straight = nbCheckJoint( shin, TurnJoint( shin, b3Vec3_axisZ, -90.0f * degree ) );
+	nbJointCheck off = nbCheckJoint( shin, TurnJoint( shin, b3Vec3_axisX, 20.0f * degree ) );
+	ENSURE_SMALL( bent.twist - ( 150.0f * degree - 2.44f ), near );
+	ENSURE( bent.twistLimit == nb_limitLowerAngle && bent.swingLimit == nb_limitNone );
+	ENSURE( straight.twist < 0.0f && straight.swing < 0.0f );
+	ENSURE_SMALL( off.swing - 19.5f * degree, near );
+	ENSURE( off.swingLimit == nb_limitHingeAxis );
+
+	const nbBoneDef* foot = bones + nb_humanoidFootLeft;
+	nbJointCheck up = nbCheckJoint( foot, TurnJoint( foot, b3Vec3_axisX, 50.0f * degree ) );
+	nbJointCheck toesOut = nbCheckJoint( foot, TurnJoint( foot, b3Vec3_axisY, -30.0f * degree ) );
+	nbJointCheck within = nbCheckJoint( foot, TurnJoint( foot, b3Vec3_axisX, 30.0f * degree ) );
+	ENSURE_SMALL( up.swing - 10.0f * degree, near );
+	ENSURE( up.swingLimit == nb_limitUpperSwingX && up.twist < 0.0f );
+	ENSURE_SMALL( toesOut.swing - 20.0f * degree, near );
+	ENSURE( toesOut.swingLimit == nb_limitLowerSwingY );
+	ENSURE_SMALL( within.swing + 10.0f * degree, near );
+	ENSURE( within.swingLimit == nb_limitNone );
+	const nbBoneDef* otherFoot = bones + nb_humanoidFootRight;
+	nbJointCheck otherOut = nbCheckJoint( otherFoot, TurnJoint( otherFoot, b3Vec3_axisY, 30.0f * degree ) );
+	ENSURE_SMALL( otherOut.swing - 20.0f * degree, near );
+	ENSURE( otherOut.swingLimit == nb_limitUpperSwingY );
+
+	// Halfway between up and in, where the ellipse through 40 and 15 degrees lies at 20: 15 within, 30 past by 10
+	b3Vec3 between = b3Normalize( (b3Vec3){ 1.0f, 1.0f, 0.0f } );
+	nbJointCheck inside = nbCheckJoint( foot, TurnJoint( foot, between, 15.0f * degree ) );
+	nbJointCheck beyond = nbCheckJoint( foot, TurnJoint( foot, between, 30.0f * degree ) );
+	ENSURE( inside.swing < 0.0f && inside.swingLimit == nb_limitNone );
+	ENSURE( beyond.swing > 0.0f && beyond.swing < 15.0f * degree && beyond.swingLimit == nb_limitUpperSwingY );
+	ENSURE_SMALL( ( beyond.swing - inside.swing ) - 15.0f * degree, near );
+
+	nbBoneDef round = nbDefaultBoneDef();
+	round.parent = 0;
+	nbJointCheck cone = nbCheckJoint( &round, TurnJoint( &round, b3Vec3_axisX, 0.7f ) );
+	nbJointCheck twisted = nbCheckJoint( &round, TurnJoint( &round, b3Vec3_axisZ, 0.8f ) );
+	ENSURE_SMALL( cone.swing - 0.2f, near );
+	ENSURE( cone.swingLimit == nb_limitCone );
+	ENSURE_SMALL( twisted.twist - 0.3f, near );
+	ENSURE( twisted.twistLimit == nb_limitUpperAngle );
+
+	nbJointCheck root = nbCheckJoint( bones + nb_humanoidPelvis, b3MakeQuatFromAxisAngle( b3Vec3_axisY, 2.0f ) );
+	ENSURE( root.twist == 0.0f && root.swing == 0.0f && root.twistLimit == nb_limitNone && root.swingLimit == nb_limitNone );
+	nbJointCheck none = nbCheckJoint( NULL, b3Quat_identity );
+	ENSURE( none.twist == 0.0f && none.swing == 0.0f );
+	printf( "  a thigh turned 60 degrees lies %.1f and %.1f degrees past the limits of its hip, a knee bent 150 %.1f, a foot "
+			"lifted 50 %.1f and turned out 30 %.1f, and halfway between up and in a swing of 30 lies %.1f past the ellipse\n",
+			in.twist / degree, out.twist / degree, bent.twist / degree, up.swing / degree, toesOut.swing / degree,
+			beyond.swing / degree );
+	return 0;
+}
+
+// nbCheckPose checks a pose of a rig, round 234: the joints against their limits and the bones that no joint joins
+// against each other, with the shapes the physics has. The rest pose of the humanoid passes: no joint past a limit, no
+// bones in each other. With the left thigh swung 20 degrees inward, within the 25 of its hip, and its knee bent a right
+// angle, so the shin points back out of the way, the thighs, capsules of 7 cm 18 cm apart, lie 90 mm in each other: the
+// two checks are apart, a joint within its limits does not keep bones out of each other. With the left arm turned in
+// and its elbow bent a right angle, the forearm lies across the belly, a capsule 75 mm in a hull. What bones are in
+// each other at rest does not count: on a rig with the arms 2 cm closer to the middle, in the chest at rest, the rest
+// pose passes still and the thighs count as before. A null rig, null rotations and a clip made for other bones give
+// the answer of a pose that passes.
+static int PoseCheckBonesTest( void )
+{
+	nbBoneDef bones[nb_humanoidBoneCount];
+	nbMakeHumanoidBones( 1.8f, 74.0f, bones, nb_humanoidBoneCount );
+	nbRigDef rig = nbDefaultRigDef();
+	rig.bones = bones;
+	rig.boneCount = nb_humanoidBoneCount;
+	const float degree = B3_PI / 180.0f;
+	b3Quat rotations[nb_humanoidBoneCount];
+	float past[nb_humanoidBoneCount];
+	for ( int i = 0; i < nb_humanoidBoneCount; ++i )
+	{
+		rotations[i] = b3Quat_identity;
+	}
+	nbPoseCheck rest = nbCheckPose( &rig, rotations, past, nb_humanoidBoneCount );
+	ENSURE( rest.bone == -1 && rest.past == 0.0f && rest.limit == nb_limitNone );
+	ENSURE( rest.boneA == -1 && rest.boneB == -1 && rest.depth == 0.0f );
+	for ( int i = 0; i < nb_humanoidBoneCount; ++i )
+	{
+		ENSURE( past[i] <= 0.0f );
+	}
+	ENSURE( past[nb_humanoidPelvis] == 0.0f );
+	ENSURE_SMALL( past[nb_humanoidFootLeft] + 10.0f * degree, 0.5f * degree );
+
+	const nbBoneDef* thigh = bones + nb_humanoidThighLeft;
+	const nbBoneDef* shin = bones + nb_humanoidShinLeft;
+	rotations[nb_humanoidThighLeft] = TurnJoint( thigh, b3Vec3_axisY, 20.0f * degree );
+	rotations[nb_humanoidShinLeft] = TurnJoint( shin, b3Vec3_axisZ, -90.0f * degree );
+	nbPoseCheck crossed = nbCheckPose( &rig, rotations, NULL, 0 );
+	ENSURE( crossed.bone == -1 && crossed.past == 0.0f );
+	ENSURE( crossed.boneA == nb_humanoidThighLeft && crossed.boneB == nb_humanoidThighRight );
+	ENSURE_SMALL( crossed.depth - ( 0.38f * sinf( 20.0f * degree ) - 0.04f ), 0.001f );
+
+	// Past a limit and in each other at once: the thigh 40 degrees inward lies 15 past its hip, its axis through that of
+	// the other, as deep as the two are thick
+	rotations[nb_humanoidThighLeft] = TurnJoint( thigh, b3Vec3_axisY, 40.0f * degree );
+	nbPoseCheck both = nbCheckPose( &rig, rotations, past, nb_humanoidBoneCount );
+	ENSURE( both.bone == nb_humanoidThighLeft && both.limit == nb_limitUpperSwingY );
+	ENSURE_SMALL( both.past - 15.0f * degree, 0.5f * degree );
+	ENSURE_SMALL( past[nb_humanoidThighLeft] - both.past, 1.0e-6f );
+	ENSURE( both.boneA == nb_humanoidThighLeft && both.boneB == nb_humanoidThighRight && both.depth > 0.139f );
+	rotations[nb_humanoidThighLeft] = b3Quat_identity;
+	rotations[nb_humanoidShinLeft] = b3Quat_identity;
+
+	const nbBoneDef* arm = bones + nb_humanoidUpperArmLeft;
+	const nbBoneDef* forearm = bones + nb_humanoidForearmLeft;
+	rotations[nb_humanoidUpperArmLeft] = TurnJoint( arm, b3Vec3_axisZ, 80.0f * degree );
+	rotations[nb_humanoidForearmLeft] = TurnJoint( forearm, b3Vec3_axisZ, 90.0f * degree );
+	nbPoseCheck across = nbCheckPose( &rig, rotations, NULL, 0 );
+	ENSURE( across.bone == -1 );
+	ENSURE( across.boneA >= nb_humanoidPelvis && across.boneA <= nb_humanoidChest );
+	ENSURE( across.boneB == nb_humanoidForearmLeft || across.boneB == nb_humanoidHandLeft );
+	ENSURE( across.depth > 0.03f );
+	rotations[nb_humanoidUpperArmLeft] = b3Quat_identity;
+	rotations[nb_humanoidForearmLeft] = b3Quat_identity;
+
+	nbBoneDef close[nb_humanoidBoneCount];
+	memcpy( close, bones, sizeof( bones ) );
+	close[nb_humanoidUpperArmLeft].restTransform.p.x -= 0.02f;
+	close[nb_humanoidUpperArmRight].restTransform.p.x += 0.02f;
+	nbRigDef closeRig = rig;
+	closeRig.bones = close;
+	nbPoseCheck closeRest = nbCheckPose( &closeRig, rotations, NULL, 0 );
+	ENSURE( closeRest.bone == -1 && closeRest.boneA == -1 && closeRest.depth == 0.0f );
+	rotations[nb_humanoidThighLeft] = TurnJoint( thigh, b3Vec3_axisY, 20.0f * degree );
+	rotations[nb_humanoidShinLeft] = TurnJoint( shin, b3Vec3_axisZ, -90.0f * degree );
+	nbPoseCheck closeCrossed = nbCheckPose( &closeRig, rotations, NULL, 0 );
+	ENSURE( closeCrossed.boneA == nb_humanoidThighLeft && closeCrossed.boneB == nb_humanoidThighRight );
+	ENSURE_SMALL( closeCrossed.depth - crossed.depth, 1.0e-5f );
+
+	nbPoseCheck noRig = nbCheckPose( NULL, rotations, NULL, 0 );
+	nbPoseCheck noPose = nbCheckPose( &rig, NULL, NULL, 0 );
+	nbKeyframe key = { 0.0f, rotations, b3Transform_identity };
+	nbClipDef fewer = { &key, 1, nb_humanoidBoneCount - 1, false, false };
+	nbPoseCheck noClip = nbCheckClip( &rig, &fewer, NULL, 0 );
+	ENSURE( noRig.bone == -1 && noRig.boneA == -1 && noPose.bone == -1 && noPose.depth == 0.0f );
+	ENSURE( noClip.bone == -1 && noClip.boneA == -1 && noClip.past == 0.0f && noClip.depth == 0.0f );
+	printf( "  the left thigh swung 20 degrees inward lies %.1f mm in the right one, the forearm across the belly %.1f mm in "
+			"bone %d\n",
+			1000.0f * crossed.depth, 1000.0f * across.depth, across.boneA );
+	return 0;
+}
+
+// nbCheckClip checks every keyframe of a clip, round 234, here the clips of the library for the humanoid. Standing,
+// falling and bracing hold poses a body can take: no joint past its limits, no bones in each other. Curled up, the head
+// is bent 8.6 degrees farther forward than its joint goes. The two clips that get up do not pass yet, and the bounds
+// here keep them from getting worse until they are redone, see F94 in the roadmap: a hand turned 58 degrees past its
+// wrist, a knee bent 33 degrees farther than a knee bends, and the foot of that leg 125 mm in the pelvis.
+static int PoseCheckClipTest( void )
+{
+	nbBoneDef bones[nb_humanoidBoneCount];
+	nbMakeHumanoidBones( 1.8f, 74.0f, bones, nb_humanoidBoneCount );
+	nbRigDef rig = nbDefaultRigDef();
+	rig.bones = bones;
+	rig.boneCount = nb_humanoidBoneCount;
+	static nbKeyframe keyframes[NB_HUMANOID_CLIP_KEYFRAMES];
+	static b3Quat rotations[NB_HUMANOID_CLIP_KEYFRAMES * nb_humanoidBoneCount];
+	const float degree = B3_PI / 180.0f;
+	nbPoseCheck checks[nb_figureClipCount];
+	float knees[nb_figureClipCount];
+	for ( int which = 0; which < nb_figureClipCount; ++which )
+	{
+		nbClipDef clip;
+		float past[nb_humanoidBoneCount];
+		int count = nbMakeHumanoidClip( (nbFigureClip)which, 1.8f, keyframes, rotations, NB_HUMANOID_CLIP_KEYFRAMES, &clip );
+		ENSURE( count > 0 );
+		checks[which] = nbCheckClip( &rig, &clip, past, nb_humanoidBoneCount );
+		ENSURE( checks[which].keyframe >= 0 && checks[which].keyframe < count );
+		ENSURE( checks[which].depthKeyframe >= 0 && checks[which].depthKeyframe < count );
+		// The worst bone is the worst of past, and the keyframe named holds that pose
+		float most = 0.0f;
+		for ( int i = 0; i < nb_humanoidBoneCount; ++i )
+		{
+			most = b3MaxFloat( most, past[i] );
+		}
+		ENSURE_SMALL( most - checks[which].past, 1.0e-6f );
+		knees[which] = b3MaxFloat( past[nb_humanoidShinLeft], past[nb_humanoidShinRight] );
+		if ( checks[which].bone >= 0 )
+		{
+			nbPoseCheck one = nbCheckPose( &rig, keyframes[checks[which].keyframe].rotations, NULL, 0 );
+			ENSURE( one.bone == checks[which].bone && one.limit == checks[which].limit );
+			ENSURE_SMALL( one.past - checks[which].past, 1.0e-6f );
+		}
+	}
+	printf( "  the clips that stand, fall and brace pass; curled up bone %d lies %.1f degrees past its limits; getting up "
+			"bone %d %.1f degrees in keyframe %d, a knee %.1f degrees, and bones %d and %d %.0f mm in each other in keyframe "
+			"%d\n",
+			checks[nb_clipCurl].bone, checks[nb_clipCurl].past / degree, checks[nb_clipGetUpFront].bone,
+			checks[nb_clipGetUpFront].past / degree, checks[nb_clipGetUpFront].keyframe, knees[nb_clipGetUpFront] / degree,
+			checks[nb_clipGetUpFront].boneA, checks[nb_clipGetUpFront].boneB, 1000.0f * checks[nb_clipGetUpFront].depth,
+			checks[nb_clipGetUpFront].depthKeyframe );
+	const int passing[3] = { nb_clipIdle, nb_clipFall, nb_clipBrace };
+	for ( int k = 0; k < 3; ++k )
+	{
+		ENSURE( checks[passing[k]].bone == -1 && checks[passing[k]].past == 0.0f );
+		ENSURE( checks[passing[k]].boneA == -1 && checks[passing[k]].depth == 0.0f );
+	}
+	ENSURE( checks[nb_clipCurl].bone == nb_humanoidHead && checks[nb_clipCurl].past < 9.0f * degree );
+	ENSURE( checks[nb_clipCurl].depth == 0.0f );
+	ENSURE( checks[nb_clipGetUpFront].past < 59.0f * degree && checks[nb_clipGetUpBack].past < 59.0f * degree );
+	ENSURE( knees[nb_clipGetUpFront] < 34.0f * degree && knees[nb_clipGetUpBack] < 34.0f * degree );
+	ENSURE( checks[nb_clipGetUpFront].depth < 0.13f && checks[nb_clipGetUpBack].depth < 0.13f );
+	return 0;
+}
+
+// The most a steered figure lies past the limits of its joints and the deepest its bones lie in each other while it is
+// steered one way for a number of updates, facing where it goes or keeping its heading, see nbFigure_CheckPose, and
+// the bone and the pair at their worst
+static void SteeredPoseCheck( b3Vec3 velocity, bool face, int updates, nbPoseCheck* worst )
+{
+	FigureScene scene;
+	CreateFigureScene( &scene, 1 );
+	nbFigureId figure = AddSteeredFigure( &scene, b3Vec3_zero, 0.0f );
+	StepFigures( &scene, 30 );
+	*worst = (nbPoseCheck){ -1, 0.0f, nb_limitNone, -1, -1, 0.0f, 0, 0 };
+	nbSteer steer = { velocity, 0.0f, face };
+	for ( int i = 0; i < updates; ++i )
+	{
+		nbFigure_Steer( figure, &steer );
+		StepFigures( &scene, 1 );
+		nbPoseCheck check = nbFigure_CheckPose( figure, NULL, 0 );
+		if ( check.past > worst->past )
+		{
+			worst->bone = check.bone;
+			worst->past = check.past;
+			worst->limit = check.limit;
+		}
+		if ( check.depth > worst->depth )
+		{
+			worst->boneA = check.boneA;
+			worst->boneB = check.boneB;
+			worst->depth = check.depth;
+		}
+	}
+	DestroyFigureScene( &scene );
+}
+
+// nbFigure_CheckPose checks the pose a figure has, round 234, after the rule of the user that every movement must be
+// humanly possible. A steered humanoid that stands lies within every limit, no bones in each other, and the check of
+// the figure agrees with nbCheckPose for the rotations its bones have. Facing where it goes, it walks at 1.4 m/s with
+// no joint past a limit and no bones in each other. Running at 4.3 m/s it does not pass yet either: its head, held
+// level over a trunk that leans, lies 11.7 degrees past its joint, and a foot passes 32 mm through the shin of the
+// other leg. A ragdoll is checked like any figure.
+//
+// Keeping its heading and going to its left, it does not pass, and the bounds here hold what it does today so that it
+// can only get better, see F94 in the roadmap: pelvis and feet turn toward where it goes while the knees still bend
+// toward its heading, so walking at 1.2 m/s an ankle lies 62 degrees past its limit and the thighs 115 mm in each
+// other, running at 3.5 m/s 95 degrees and 140 mm, all the way.
+static int FigurePoseCheckTest( void )
+{
+	const float degree = B3_PI / 180.0f;
+	FigureScene scene;
+	CreateFigureScene( &scene, 1 );
+	nbFigureId figure = AddSteeredFigure( &scene, b3Vec3_zero, 0.0f );
+	float apart = 0.0f;
+	for ( int i = 0; i < 60; ++i )
+	{
+		StepFigures( &scene, 1 );
+		float past[nb_humanoidBoneCount], pastRig[nb_humanoidBoneCount];
+		nbPoseCheck standing = nbFigure_CheckPose( figure, past, nb_humanoidBoneCount );
+		ENSURE( standing.bone == -1 && standing.past == 0.0f && standing.boneA == -1 && standing.depth == 0.0f );
+		b3WorldTransform transforms[nb_humanoidBoneCount];
+		b3Quat rotations[nb_humanoidBoneCount];
+		nbFigure_GetBoneTransforms( figure, transforms, nb_humanoidBoneCount );
+		rotations[0] = b3Quat_identity;
+		for ( int k = 1; k < nb_humanoidBoneCount; ++k )
+		{
+			b3Quat frame = b3MulQuat( transforms[scene.bones[k].parent].q, scene.bones[k].restTransform.q );
+			rotations[k] = b3NormalizeQuat( b3InvMulQuat( frame, transforms[k].q ) );
+		}
+		nbCheckPose( &scene.rig, rotations, pastRig, nb_humanoidBoneCount );
+		for ( int k = 0; k < nb_humanoidBoneCount; ++k )
+		{
+			apart = b3MaxFloat( apart, b3AbsFloat( past[k] - pastRig[k] ) );
+		}
+	}
+	ENSURE( apart < 0.01f * degree );
+	nbFigure_Knockdown( figure );
+	StepFigures( &scene, 30 );
+	nbPoseCheck fallen = nbFigure_CheckPose( figure, NULL, 0 );
+	ENSURE( nbFigure_GetState( figure ) == nb_figureRagdoll );
+	ENSURE( fallen.past >= 0.0f && fallen.past < B3_PI && fallen.depth >= 0.0f && fallen.depth < 0.3f );
+	DestroyFigureScene( &scene );
+	nbPoseCheck noFigure = nbFigure_CheckPose( nb_nullFigureId, NULL, 0 );
+	ENSURE( noFigure.bone == -1 && noFigure.boneA == -1 && noFigure.past == 0.0f && noFigure.depth == 0.0f );
+
+	nbPoseCheck walking, running, side, sideRun;
+	SteeredPoseCheck( (b3Vec3){ 0.0f, 0.0f, 1.4f }, true, 300, &walking );
+	SteeredPoseCheck( (b3Vec3){ 0.0f, 0.0f, 4.3f }, true, 300, &running );
+	SteeredPoseCheck( (b3Vec3){ 1.2f, 0.0f, 0.0f }, false, 300, &side );
+	SteeredPoseCheck( (b3Vec3){ 3.5f, 0.0f, 0.0f }, false, 300, &sideRun );
+	printf( "  facing where it goes, a joint lies %.1f degrees past its limits at most walking and %.1f running (bone %d, limit "
+			"%d), bones %.0f and %.0f mm in each other (%d and %d); keeping its heading and going to its left, %.1f and %.1f "
+			"degrees (bones %d and %d), %.0f and %.0f mm; a ragdoll %.1f degrees and %.0f mm half a second after it was knocked "
+			"down\n",
+			walking.past / degree, running.past / degree, running.bone, running.limit, 1000.0f * walking.depth,
+			1000.0f * running.depth, running.boneA, running.boneB, side.past / degree, sideRun.past / degree, side.bone,
+			sideRun.bone, 1000.0f * side.depth, 1000.0f * sideRun.depth, fallen.past / degree, 1000.0f * fallen.depth );
+	ENSURE( walking.bone == -1 && walking.boneA == -1 );
+	ENSURE( running.past < 13.0f * degree && running.depth < 0.035f );
+	ENSURE( side.past < 65.0f * degree && sideRun.past < 98.0f * degree );
+	ENSURE( side.depth < 0.11f && sideRun.depth < 0.145f );
+	return 0;
+}
+
 // A steered figure walks with the steps of people, see NB_GAIT_CADENCE_WALK: at 1.0, 1.4 and 1.8 m/s within 3 percent
 // of the 94.6, 112.0 and 127.0 steps a minute that a step of 0.0067 m per step a minute gives (112, 124 and 134 before
 // round 112), and running at 3.0 and 4.8 m/s it takes the 160 and 183 of the model as before. The ankle of a swinging
@@ -11710,6 +12061,10 @@ int FigureTest( void )
 	RUN_TEST( SteerStopGoTest );
 	RUN_TEST( SteerLeanTest );
 	RUN_TEST( SteerRunTest );
+	RUN_TEST( PoseCheckJointTest );
+	RUN_TEST( PoseCheckBonesTest );
+	RUN_TEST( PoseCheckClipTest );
+	RUN_TEST( FigurePoseCheckTest );
 	RUN_TEST( SteerHumanGaitTest );
 	RUN_TEST( SteerEvenRunTest );
 	RUN_TEST( SteerStrafeTest );

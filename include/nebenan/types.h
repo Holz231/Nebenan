@@ -1228,6 +1228,70 @@ typedef struct nbGaitClipDef
 	float footUp[2];
 } nbGaitClipDef;
 
+/// The limit of its joint that a bone lies past, see nbJointCheck. The names are those of the limits in nbBoneDef.
+typedef enum nbJointLimit
+{
+	/// Within every limit
+	nb_limitNone,
+
+	/// The swing of a ball joint about the x axis of its joint frame, past nbBoneDef::upperSwingX and lowerSwingX
+	nb_limitUpperSwingX,
+	nb_limitLowerSwingX,
+
+	/// The swing of a ball joint about the y axis of its joint frame, past nbBoneDef::upperSwingY and lowerSwingY
+	nb_limitUpperSwingY,
+	nb_limitLowerSwingY,
+
+	/// The twist of a ball joint or the angle of a hinge, past nbBoneDef::upperAngle and lowerAngle
+	nb_limitUpperAngle,
+	nb_limitLowerAngle,
+
+	/// A hinge turned about another axis than its own
+	nb_limitHingeAxis,
+
+	/// The swing of a ball joint with a round cone, past nbBoneDef::coneAngle
+	nb_limitCone
+} nbJointLimit;
+
+/// How far a rotation takes the joint of a bone past its limits, see nbCheckJoint, measured against the limits as
+/// Box3D holds them when the bone is dynamic: what the limits of a ragdoll would push back. The angles are within half
+/// a degree of how far the bone is turned past the limits of nbBoneDef: Box3D computes its arc tangent, cosine and sine
+/// itself, to give the same bits on every platform, and holds the edge of a cone of 40 degrees at 40.4.
+typedef struct nbJointCheck
+{
+	/// How far the twist of a ball joint about the z axis of its joint frame, or the angle of a hinge, lies past its
+	/// range, in radians, negative as far as it lies within it, and which end of the range that is
+	float twist;
+	nbJointLimit twistLimit;
+
+	/// How far the z axis of a ball joint swings past the edge of its cone, in radians, negative as far as it lies
+	/// within it, and the direction it swings in. For a hinge, how far it is turned about another axis than its own.
+	float swing;
+	nbJointLimit swingLimit;
+} nbJointCheck;
+
+/// What a check of a pose finds, see nbCheckPose, nbCheckClip and nbFigure_CheckPose: a body can take a pose in which
+/// no joint lies past its limits and no bone lies in another. A person cannot take any other, and a figure that turns
+/// into a ragdoll in one is pushed out of it by its joints and its contacts at once.
+typedef struct nbPoseCheck
+{
+	/// The bone whose joint lies farthest past its limits, how far in radians, and which limit: -1, 0 and none if no
+	/// joint lies past one
+	int bone;
+	float past;
+	nbJointLimit limit;
+
+	/// The two bones that lie deepest in each other of those no joint joins, and how deep in meters, as the shapes of
+	/// the physics have it and as far as they lie deeper than at rest: -1, -1 and 0 if none do
+	int boneA;
+	int boneB;
+	float depth;
+
+	/// For a clip, the keyframes where the joint and the two bones are that far, 0 otherwise
+	int keyframe;
+	int depthKeyframe;
+} nbPoseCheck;
+
 /// The clips of a figure, see nbFigureDef::clips and nbMakeHumanoidClip
 typedef enum nbFigureClip
 {

@@ -426,6 +426,22 @@ NB_API int nbMakeHumanoidClip( nbFigureClip which, float height, nbKeyframe* key
 /// where its last keyframe is not its first, see nbClipDef::loop. Root may be null.
 NB_API void nbSampleClip( const nbClipDef* clip, float time, b3Quat* rotations, b3Transform* root, int capacity );
 
+/// How far a rotation of a bone against its rest pose, as a keyframe has it, takes its joint past the limits of the
+/// bone, see nbJointCheck. A bone on a fixed joint, like the root, lies within them.
+NB_API nbJointCheck nbCheckJoint( const nbBoneDef* bone, b3Quat rotation );
+
+/// Check a pose of a rig: the rotation of every bone against its rest pose, one per bone as in a keyframe, the root's
+/// unused. Whether a joint lies past its limits, and whether two bones that no joint joins lie in each other, see
+/// nbPoseCheck. Past may be null: for every bone up to capacity, how far its joint lies past its limits in radians,
+/// the larger of twist and swing, negative within them. To check the poses a game makes itself, a stance or the
+/// keyframes of an editor, before a figure plays them.
+NB_API nbPoseCheck nbCheckPose( const nbRigDef* rig, const b3Quat* rotations, float* past, int capacity );
+
+/// Check every keyframe of a clip for a rig, see nbCheckPose: the worst of them, and in past the worst of every bone.
+/// A clip made for other bones or converted from another skeleton often turns a joint farther than its bone can go; a
+/// figure plays it as it is.
+NB_API nbPoseCheck nbCheckClip( const nbRigDef* rig, const nbClipDef* clip, float* past, int capacity );
+
 /// The gait of the library for the humanoid of nbMakeHumanoidBones of this height at this speed straight ahead on level
 /// ground, recorded as a clip of its gait, see nbGaitClipDef: the pose its gait goes for in every update of one cycle,
 /// 60 keyframes a second up to capacity, and their rotations, the bones of each keyframe one after the other, with the
@@ -545,6 +561,11 @@ NB_API void nbFigure_Knockdown( nbFigureId figureId );
 /// The pose of the figure as the physics has it: the world transform of every bone, up to capacity.
 /// @return the number of transforms written
 NB_API int nbFigure_GetBoneTransforms( nbFigureId figureId, b3WorldTransform* transforms, int capacity );
+
+/// Check the pose of the figure as the physics has it, see nbCheckPose and nbFigure_GetBoneTransforms: the bones where
+/// they are, with the limits of their joints and their shapes as Box3D keeps them. For tests and tools, and to see in a
+/// game where a figure leaves what a body can do; it measures and changes nothing.
+NB_API nbPoseCheck nbFigure_CheckPose( nbFigureId figureId, float* past, int capacity );
 
 /// The skin of the humanoid of nbMakeHumanoidBones, to draw it without a mesh of one's own: a mannequin after a model
 /// by Quaternius, in the public domain under CC0 1.0, see tools/mannequin, fitted to the bones of the humanoid at 1.8
