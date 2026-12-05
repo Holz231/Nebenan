@@ -444,6 +444,24 @@ case $G in
     esac
     WALKS=""; for w in $BASE; do for i in 0 1 2 3 4 5 6 7; do
       WALKS="$WALKS $w:$TO:$(echo "1.17 + 0.1 * $i" | bc):$(echo "2.48 + 0.1 * $i" | bc)"; done; done ;;
+  fresh231l | fresh231ls | fresh231lw | fresh231lws | fresh231lr | fresh231lrs)
+    # Round 231: as fresh230l to fresh230lrs, out of eight other side steps in the stance, four of them 105 degrees or
+    # more from ahead, and two other slow walks, at eight times 0.1 s apart from 1.19 s, back 1.31 s later, at speeds
+    # that have not run, out of the aggressive stance and three made stances that have not run, a foot turned out 62 to
+    # 81 degrees: steered at 0.9385 m/s to the side, walking off at 1.7265 m/s and running off at 3.5865 m/s
+    case $G in
+      *s) export STANCE=1.1
+        STANCES="0.33:0.10:0.06:71:0.04:0.08:19:0 0.38:0.07:0.05:81:0.05:0.06:22:1 0.30:0.11:0.04:62:0.03:0.07:16:1" ;;
+      *) export CLIP=1 STANCE=1.1; STANCES="0:0:0:0:0:0:0:0" ;;
+    esac
+    BASE="0.3645:68:0 0.4065:-74:0 0.4525:88:0 0.4955:-96:0 0.5315:106:0 0.5545:-111:0 0.5065:119:0 0.4685:-124:0"
+    case $G in
+      fresh231l | fresh231ls) TO=0.9385 ;;
+      fresh231lw | fresh231lws) TO=1.7265; BASE="$BASE 0.3815:-18:0 0.4345:162:0" ;;
+      *) TO=3.5865; BASE="$BASE 0.3815:-18:0 0.4345:162:0" ;;
+    esac
+    WALKS=""; for w in $BASE; do for i in 0 1 2 3 4 5 6 7; do
+      WALKS="$WALKS $w:$TO:$(echo "1.19 + 0.1 * $i" | bc):$(echo "2.50 + 0.1 * $i" | bc)"; done; done ;;
   fresh228)
     # Round 228: walking in the aggressive stance with STANCE=1.1 at speeds and to sides that have not run, without a
     # change of the speed
@@ -695,11 +713,18 @@ case $G in
 esac
 B=$W/box3d; O=$W/vb/$V; R=$W/res/$V
 [ -f "$O/libnebenan.a" ] || { echo "no library of $V"; exit 1; }
-gcc -O2 -DNDEBUG -std=gnu17 -o "$R/stance202" "$M/stance202.c" -I"$T/include" -I"$T/demo" -isystem "$T/extern/box3d/include" \
-  -isystem "$B/extern/box3d/src" "$O/libnebenan.a" "$B/extern/box3d/src/libbox3d.a" -lm -lpthread || exit 1
+# PEAK=1, round 231: what the leg does whose shin jolts hardest after a change of speed, see stance202.c, into
+# peak202.<set>.jsonl. It reads the figure itself, so the headers of src have to be those the library was built from:
+# for an older state, NB_SRC is a tree of that state.
+BIN="$R/stance202"; PEAKS=""
+[ -n "$PEAK" ] && { BIN="$R/peak202"; PEAKS="-DPEAK -I$T/src"; }
+gcc -O2 -DNDEBUG -std=gnu17 $PEAKS $PEAKDEF -o "$BIN" "$M/stance202.c" -I"$T/include" -I"$T/demo" \
+  -isystem "$T/extern/box3d/include" -isystem "$B/extern/box3d/src" "$O/libnebenan.a" "$B/extern/box3d/src/libbox3d.a" -lm \
+  -lpthread || exit 1
 # SPEED=1, round 229: the speeds of stance202.c instead of its measures, into speed202.<set>.jsonl
 OUT="$R/stance202.$G.jsonl"
 [ -n "$SPEED" ] && OUT="$R/speed202.$G.jsonl"
+[ -n "$PEAK" ] && OUT="$R/peak202.$G.jsonl"
 for s in $STANCES; do for w in $WALKS; do echo "$s $w"; done; done |
-  xargs -P 4 -L 1 sh -c '"$0" "$1" "$2" '"$G" "$R/stance202" | sort > "$OUT"
+  xargs -P 4 -L 1 sh -c '"$0" "$1" "$2" '"$G" "$BIN" | sort > "$OUT"
 echo "$V $G: $(wc -l < "$OUT") runs"

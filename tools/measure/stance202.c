@@ -21,7 +21,15 @@
 // given is not used, and the feet and knees in the end are measured against the first keyframe of that clip.
 // GAIT=walk, round 215: the figure walks after the clip of demo/normal_walk.h and runs after the gait of the library
 // recorded at 4.8 m/s, see nbFigureDef::gaitClips, as the demo has it with "Normaler Gang".
+// PEAK=1, round 231, built with -DPEAK and the headers of src: for a walk with a change of speed, what the leg does
+// whose shin jolts hardest in the second after the figure is steered off, one line of JSON instead of the other
+// measures. The bones show a pose one update late, so the swing of the pose under the jolt is that of the update
+// before.
 #include "nebenan/nebenan.h"
+#ifdef PEAK
+#include "figure.h"
+#include "world.h"
+#endif
 
 #include <math.h>
 #include <stdio.h>
@@ -54,6 +62,11 @@ typedef struct Track
 	b3Vec3 hand[2][STEPS], head[STEPS];
 	// The rotation of the frame in the end
 	b3Quat faces;
+#ifdef PEAK
+	// Whether each foot swings and how far along its swing it is, in every update
+	int swings[2][STEPS];
+	float along[2][STEPS];
+#endif
 } Track;
 
 static nbBoneDef bones[N];
@@ -166,6 +179,14 @@ static void Run( Scene* s, float speed, float angle, bool face, Track* track )
 		b3WorldTransform tf[N];
 		nbFigure_GetBoneTransforms( s->figure, tf, N );
 		track->pelvis[step] = Flat( tf[0] );
+#ifdef PEAK
+		const nbFigure* internal = nbGetWorldFromId( s->world )->figures.data + ( s->figure.index1 - 1 );
+		for ( int k = 0; k < 2; ++k )
+		{
+			track->swings[k][step] = internal->footSwings[k];
+			track->along[k][step] = internal->swingAlong[k];
+		}
+#endif
 		track->frame[step] = Flat( nbFigure_GetFrame( s->figure ) );
 		track->faces = nbFigure_GetFrame( s->figure ).q;
 		for ( int k = 0; k < 2; ++k )
@@ -433,6 +454,36 @@ int main( int argc, char** argv )
 		knee = fmaxf( knee, b3Length( b3Sub( at, clipPose[shin].p ) ) );
 	}
 	int go = STAND, mid = STAND + WALK / 2, stop = STAND + WALK;
+#ifdef PEAK
+	if ( getenv( "PEAK" ) != NULL )
+	{
+		if ( changes == false )
+		{
+			return 0;
+		}
+		// leg: the leg whose shin jolts hardest, 0 the left one; at: how many updates after the change; swings: whether
+		// its foot swings in the update before, in that one and in the next; age: how many updates it has swung then, of
+		// swing in all; along: how far along its swing it is in those three updates
+		int from = go + (int)( changeFrom * HZ + 0.5f ), when[2] = { 0, 0 };
+		float jolt[2] = { Jolt( test.knee[0], from - 1, from + HZ + 1, when ),
+						  Jolt( test.knee[1], from - 1, from + HZ + 1, when + 1 ) };
+		int k = jolt[0] > jolt[1] ? 0 : 1, i = when[k], lift = i + 1, land = i + 1;
+		while ( lift > 0 && test.swings[k][lift] )
+		{
+			--lift;
+		}
+		while ( land < STEPS - 1 && test.swings[k][land] )
+		{
+			++land;
+		}
+		printf( "{\"name\": \"%s\", \"stance\": \"%s\", \"walk\": \"%s\", \"leg\": %d, \"at\": %d, \"jolt\": %.1f, "
+				"\"swings\": [%d, %d, %d], \"age\": %d, \"swing\": %d, \"along\": [%.3f, %.3f, %.3f]}\n",
+				argc > 3 ? argv[3] : "", argv[1], argv[2], k, i - from, 1000.0f * jolt[k], test.swings[k][i - 1],
+				test.swings[k][i], test.swings[k][i + 1], i + 1 - lift, land - lift, test.along[k][i - 1], test.along[k][i],
+				test.along[k][i + 1] );
+		return 0;
+	}
+#endif
 	// Hands and head against those of the library walking, the hands against the clip in the end, and their jolts
 	float handOff = 0.0f, headOff = 0.0f, handBack = 0.0f, handJolt = 0.0f, handJoltReference = 0.0f;
 	for ( int step = go + 90; upper && step < stop; ++step )
