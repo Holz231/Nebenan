@@ -591,6 +591,10 @@ typedef struct nbFigure
 	// swing, see NB_LEG_LET_GO
 	float legRate[2];
 	bool legKept[2];
+	// How far each leg reached in the last update, see NB_STANCE_REACH_GROW, and how long the leg of a standing foot was
+	// in the last update it stood, where that was NB_LEG_LIFT_STRETCH of its reach or more, and zero where it was not
+	float reachHeld[2];
+	float legStand[2];
 	// The heel roll of the gait in the last update of the swing, see nbSteerFeet
 	float swingHeel[2];
 	float swingRoll[2];

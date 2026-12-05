@@ -239,6 +239,20 @@
 // swinging leg comes that far.
 #define NB_LEG_SWING_SLACK 0.002f
 
+// Coming back to walking in its own stance, the reach of a steered leg beyond legReach of its length grows by no more
+// than NB_STANCE_REACH_GROW m/s for a figure of scale 1 while the stance of the library still takes part in the pose,
+// see nbFigure::stanceShare. A leg reaches as far as the pose stretches it, and the clip of the stance comes in with
+// the leg behind nearly straight: coming back after leaving the stance to the side slanted backward, the reach grew 5.6
+// mm in an update, the foot behind no longer had to roll on its toes to be reached and came down in two updates, the
+// leg went straight, and its knee snapped 3 cm in an update, a shin 61.8 mm. Now 20.0 mm, and over 112 runs coming
+// back after leaving the stance to the side 105 degrees or more from ahead a shin jolts 24.96 instead of 25.78 mm in
+// the mean and 41.8 instead of 61.8 mm at most. At speeds that had not run, coming back after leaving it to the side,
+// walking or running off, 23.70 instead of 23.95 mm in the mean of 896 runs, see docs/Regeln/RULE230.txt. With 0.01
+// m/s hardly less, but the leg comes to the stretch of the pose twice as late, and what is still missing as the stance
+// has come in comes in an update; with 0.05 m/s 42.7 mm at most. Held so for every steered leg all the time, every walk
+// changed, and 7 of 244 tests failed.
+#define NB_STANCE_REACH_GROW 0.02f
+
 // A swinging leg comes to the length it lands with braking, NB_LEG_BRAKE m/s^2 at most for a figure of scale 1: in an
 // update it gets longer by no more than lets it stop at that length, its reach at most, and a foot that lands before
 // its leg has come that far comes down to where it stands over the next updates the same way, see nbBrakeStep. A knee
@@ -275,6 +289,19 @@
 // more.
 #define NB_KNEE_LET_GO 85.0f
 #define NB_KNEE_BRAKE 45.0f
+
+// Leaving walking in its own stance, see NB_STANCE_LEAVE_TIME, a foot that lifts from its leg stretched to
+// NB_LEG_LIFT_STRETCH of its reach or more in the update before is held at that length from its first update on, and
+// its leg lets go of it gently, as a leg held in its swing does, see NB_LEG_LET_GO and NB_KNEE_LET_GO. Running off to
+// the side away from a foot behind turned out 80 degrees, that foot lifted from its stretched leg, the leg got 1 cm
+// shorter in its first update, and its knee, nearly stretched, moved 4 to 7 cm. Now a shin jolts 32.4 instead of 35.1
+// mm in the mean out of a side step at 0.32 m/s and 44.0 instead of 47.8 mm at 0.58 m/s, walking and running off out
+// of walks no more than 0.3 m/s across 33.45 instead of 33.78 mm, out of side steps up to 0.6 m/s across 31.33 instead
+// of 31.82 mm, and leaving the stance to the side 21.83 instead of 22.33 mm. At speeds that had not run, walking and
+// running off 31.14 instead of 31.90 mm in the mean of 640 runs, more than 50 mm in 22 instead of 27, and leaving to
+// the side 25.74 instead of 26.90 mm in 256, see docs/Regeln/RULE230.txt; with 0.98 and 0.995 about the same. Right
+// after, its swing still rises 3 cm in an update and stops, see docs/Roadmap.md.
+#define NB_LEG_LIFT_STRETCH 0.99f
 
 // How far something that slows down by brake in every update may move in this update to stop within room: its moves
 // from here on, this one, one shorter by brake, and so on, add up to room. Within brake of where it stops, it gets
@@ -4145,7 +4172,14 @@ static void nbPlaceFeet( nbFigure* f, const b3Transform* transforms, const nbCli
 		float length = b3Length( f->bones[thighs[k] + 1].rest.p ) + b3Length( f->bones[thighs[k] + 2].rest.p );
 		float stretch = b3Length( b3Sub( transforms[thighs[k] + 2].p, transforms[thighs[k]].p ) );
 		float most = f->steered && f->gaitOn ? f->legReach : NB_LEG_REACH;
+		// Coming back to walking in its own stance, its reach beyond that grows slowly, see NB_STANCE_REACH_GROW
+		if ( f->steered && f->stanceWalks && f->stanceShare > 0.0f )
+		{
+			float base = b3MaxFloat( f->reachHeld[k], most * length );
+			stretch = b3MinFloat( stretch, base + NB_STANCE_REACH_GROW * scale * timeStep );
+		}
 		reaches[k] = b3MaxFloat( most * length, stretch );
+		f->reachHeld[k] = reaches[k];
 	}
 	float lowered;
 	if ( f->steered && planted > 0.0f )
@@ -4197,6 +4231,14 @@ static void nbPlaceFeet( nbFigure* f, const b3Transform* transforms, const nbCli
 					// bent, 5 to 6.5 cm longer in every update until it stands, and braked, 8 of 219 flat stances walking up
 					// were across an edge, the foot not yet on its tread.
 					bool level = f->stairWeight == 0.0f;
+					// Leaving walking in its own stance, a foot that lifts from its leg stretched near its reach is held at
+					// that length from its first update on and lets go of it gently, see NB_LEG_LIFT_STRETCH
+					if ( level && f->legLong[k] == 0.0f && f->stanceLeft > 0.0f && f->legStand[k] > 0.0f )
+					{
+						f->legLong[k] = f->legStand[k];
+						f->legRate[k] = 0.0f;
+						f->legKept[k] = true;
+					}
 					b3Vec3 there = b3Vec3_zero;
 					if ( level && f->legLong[k] > 0.0f )
 					{
@@ -4286,6 +4328,13 @@ static void nbPlaceFeet( nbFigure* f, const b3Transform* transforms, const nbCli
 				const nbBone* footBone = f->bones + thighs[k] + 2;
 				float sole = footBone->center.z - footBone->halfExtents.z;
 				floor = b3InvTransformWorldPoint( f->frame, f->feet[k].target ).y + sole;
+			}
+			// How long the leg of a standing foot is where that is near its reach, see NB_LEG_LIFT_STRETCH
+			f->legStand[k] = 0.0f;
+			if ( f->steered && f->gaitOn && f->footSwings[k] == false )
+			{
+				float stand = b3Length( b3Sub( ankles[k], b3TransformPoint( root, f->bones[thighs[k]].rest.p ) ) );
+				f->legStand[k] = stand >= NB_LEG_LIFT_STRETCH * reaches[k] ? stand : 0.0f;
 			}
 			nbReachAnkle( f, thighs[k], root, ankles[k], rotations[k], f->pose, along, f->ankleHeld + k,
 						  nbKneeSide( f, transforms, thighs[k] ), floor );

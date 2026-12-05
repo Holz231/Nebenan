@@ -1078,6 +1078,18 @@ Zehen und Fersen 37 mm, Hände 15 mm, Becken 10 mm, Becken tief ab 15 cm unter d
   hing in einer Kette hinter einem `grep`, der nichts fand, und wurde nie angewandt; die Tabellen glichen Bit für Bit
   denen des Prototyps. Nach jedem Patch den Schalter im Versuchsbaum suchen, nach jedem Bau `out/vb/<Name>/build.log`
   ansehen.
+- **Eine Bremse auf einem Weg, den alle nehmen, an ihren Fall binden.** Runde 230: Die Reichweite eines Beins langsamer
+  wachsen zu lassen, nahm den Kniesprung zurück in den Stand. Für jedes gesteuerte Bein änderten sich aber alle
+  Tabellen, und 7 Tests fielen. Gebunden an das Zurückkommen, im eigenen Stand, solange der Stand der Bibliothek noch
+  Anteil an der Pose hat, blieben alle 1458 Wege ohne Wechsel Bit für Bit. Zuerst die Bedingung suchen, unter der der
+  Fehler entsteht, dann nur dort eingreifen.
+- **Ein seltener Fall kommt in den frischen Gruppen vielleicht nicht vor.** Runde 230: Der Kniesprung zurück in den
+  Stand kam in einem der 400 bekannten Läufe zur Seite vor (61,8 mm), in den 896 frischen gar nicht: der härteste Lauf
+  vorher und nachher 45,5 mm. Z1 hielt, weil es dort „nicht mehr“ verlangte, nicht „weniger“. Bedingungen für einen
+  seltenen Fall so fassen, dass sie nur schützen, wo er fehlt, und den Fall selbst mit einem Test bewachen.
+- **Felder des Versuchsbaums heißen in der Bibliothek manchmal anders.** Runde 230: `stanceLeaveTime` aus Versuch 224g
+  heißt dort `stanceLeft`. Vor dem Übertragen jedes Feld, das ein Versuch liest, im sauberen Baum suchen; der saubere
+  Bau glich dem Prototyp dann in allen 125 Tabellen.
 
 ## Arbeiten in der Cloud
 
