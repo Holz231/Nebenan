@@ -39,6 +39,9 @@ Spiel hätte sie nachbauen müssen. Das darf nicht wieder passieren.
 - Die Bibliothek misst der Benchmark, gepaart gegen die Runde davor, mehrere Runden im Wechsel.
 - Die Demo misst der Nutzer auf seinem PC (Ryzen 7 7800X3D) mit dem Knopf „Parallel gegen nacheinander messen“. Auf der
   Cloud-VM zeichnet llvmpipe ohne Grafikkarte, dort sagen Bildzeiten der Demo nichts.
+- Ob eine Haltung menschenmöglich ist, misst `HUMAN=1 check202.sh` mit `tools/measure/human234.py` gegen die Grenzen des
+  Skeletts: die Winkel der Gelenke und Körperteile ineinander, nicht nur Rucke in Millimetern. Clips prüft
+  `tools/measure/clips234.c`.
 
 ## Roadmap
 

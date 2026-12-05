@@ -731,8 +731,10 @@ B=$W/box3d; O=$W/vb/$V; R=$W/res/$V
 # PEAK=1, round 231: what the leg does whose shin jolts hardest after a change of speed, see stance202.c, into
 # peak202.<set>.jsonl. It reads the figure itself, so the headers of src have to be those the library was built from:
 # for an older state, NB_SRC is a tree of that state.
+# HUMAN=1, round 234: whether the poses are ones a person can take, see human234.h, into human202.<set>.jsonl
 BIN="$R/stance202"; PEAKS=""
 [ -n "$PEAK" ] && { BIN="$R/peak202"; PEAKS="-DPEAK -I$T/src"; }
+[ -n "$HUMAN" ] && { BIN="$R/human202"; PEAKS="-DHUMAN"; }
 gcc -O2 -DNDEBUG -std=gnu17 $PEAKS $PEAKDEF -o "$BIN" "$M/stance202.c" -I"$T/include" -I"$T/demo" \
   -isystem "$T/extern/box3d/include" -isystem "$B/extern/box3d/src" "$O/libnebenan.a" "$B/extern/box3d/src/libbox3d.a" -lm \
   -lpthread || exit 1
@@ -740,6 +742,7 @@ gcc -O2 -DNDEBUG -std=gnu17 $PEAKS $PEAKDEF -o "$BIN" "$M/stance202.c" -I"$T/inc
 OUT="$R/stance202.$G.jsonl"
 [ -n "$SPEED" ] && OUT="$R/speed202.$G.jsonl"
 [ -n "$PEAK" ] && OUT="$R/peak202.$G.jsonl"
+[ -n "$HUMAN" ] && OUT="$R/human202.$G.jsonl"
 for s in $STANCES; do for w in $WALKS; do echo "$s $w"; done; done |
   xargs -P 4 -L 1 sh -c '"$0" "$1" "$2" '"$G" "$BIN" | sort > "$OUT"
 echo "$V $G: $(wc -l < "$OUT") runs"

@@ -1,0 +1,39 @@
+diff --git a/src/figure.c b/src/figure.c
+index 847e5c6..6b4bf7a 100644
+--- a/src/figure.c
++++ b/src/figure.c
+@@ -4261,6 +4261,9 @@ static void nbPlaceFeet( nbFigure* f, const b3Transform* transforms, const nbCli
+ 	b3Vec3 ankles[2];
+ 	b3Quat rotations[2];
+ 	bool placed[2];
++#ifdef NB_X_KNEETURN
++	float kneeYaws[2] = { 0.0f, 0.0f };
++#endif
+ 	float rise = FLT_MAX;
+ 	float planted = b3ClampFloat( f->footWeight, 0.0f, 1.0f );
+ 
+@@ -4318,6 +4321,9 @@ static void nbPlaceFeet( nbFigure* f, const b3Transform* transforms, const nbCli
+ 			// A steered figure turns over its feet: a foot keeps the heading it planted with, see nbSteerFeet
+ 			float yaw = planted * nbWrapAngle( f->footHeading[k] - f->heading );
+ 			rotation = b3MulQuat( nbHeadingQuat( yaw ), rotation );
++#ifdef NB_X_KNEETURN
++			kneeYaws[k] = yaw;
++#endif
+ 		}
+ 		rotations[k] = b3NormalizeQuat( b3MulQuat( tilt, rotation ) );
+ 		placed[k] = planted > 0.0f || clip->weight > 0.0f;
+@@ -4565,8 +4571,14 @@ static void nbPlaceFeet( nbFigure* f, const b3Transform* transforms, const nbCli
+ 				f->legStood[k] = 0.0f;
+ 				f->legStoodRate[k] = 0.0f;
+ 			}
++#ifdef NB_X_KNEETURN
++			// The knee turns with its foot
++			nbReachAnkle( f, thighs[k], root, ankles[k], rotations[k], f->pose, along, f->ankleHeld + k,
++						  b3RotateVector( nbHeadingQuat( kneeYaws[k] ), nbKneeSide( f, transforms, thighs[k] ) ), floor );
++#else
+ 			nbReachAnkle( f, thighs[k], root, ankles[k], rotations[k], f->pose, along, f->ankleHeld + k,
+ 						  nbKneeSide( f, transforms, thighs[k] ), floor );
++#endif
+ 		}
+ 	}
+ }

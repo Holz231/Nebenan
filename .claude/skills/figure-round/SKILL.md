@@ -1136,6 +1136,16 @@ Zehen und Fersen 37 mm, Hände 15 mm, Becken 10 mm, Becken tief ab 15 cm unter d
   von zwei Stellen mehr gerufen, und GCC rief es aus `nbSteerFeet` heraus: 0,18 bis 0,33 % mehr Befehle, ohne dass eine
   Zeile im Update anders war. Steigt die Zahl ohne Grund, zuerst nach Funktionen sehen, die neu in der Liste stehen; was
   oft gerufen wird und klein ist, bekommt `B3_FORCE_INLINE`.
+- **Winkel messen, nicht nur Wege.** Runde 234: Über 30 Runden haben alle Werkzeuge die Rucke von Knie, Knöchel und
+  Becken in Millimetern gemessen, keines die Winkel der Gelenke. So blieb ungesehen, dass das Knie immer in
+  Blickrichtung beugt, während Becken und Füße 70 bis 90 Grad in Laufrichtung zeigen: die Hüfte bis 60 und das Fußgelenk
+  bis 78 Grad über ihren Grenzen in fast jedem Lauf mit festem Blick, die Oberschenkel bis 140 mm ineinander. `HUMAN=1
+  check202.sh` und `human234.py` messen jede Haltung gegen die Grenzen des Skeletts, `clips234.c` die Clips. Jede Runde
+  fährt das über ihre Gruppen, vor der ersten Variante und auf dem Prototyp: Eine Haltung, die kein Mensch einnimmt, ist
+  ein Fehler, auch wenn nichts ruckt.
+- **Fragt der Nutzer nach dem Grundsätzlichen, zählen statt aufzählen.** Runde 234: Auf „was fehlt dann noch?“ gab eine
+  Liste aus dem Kopf nichts her; eine Prüfung über alle bekannten Läufe gab in einer Stunde eine Rangfolge mit Zahlen
+  und die Ursache der größten Zeile.
 - **Ein Hebel, der eine Grenze des Körpers nachgeben lässt, ist kein Gewinn.** Runde 233 hielt frisch jede Zeile ihrer
   Regel, harte Läufe rückwärts 13 statt 28, und wurde nicht gebaut: Der Hebel ließ die Grenze des Fußgelenks am Boden
   nachgeben, und der Nutzer hat festgelegt, dass jede Bewegung menschenmöglich sein muss (`CLAUDE.md`). An der

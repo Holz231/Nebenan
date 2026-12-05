@@ -309,6 +309,11 @@ was schon verworfen wurde.
   `nbFigure_Move`. Jedes Feld von `nbFigure`, das die Steuerung über ein Update hinweg behält, steht dort; `gaitPhase`
   und `gaitLag` setzt nur `nbInitSteering`, sie bleiben beim Versetzen erhalten. `SteerStanceMoveTest` prüft die Felder
   des Stands und seines Verlassens.
+- **Wohin das Knie beugt.** `nbKneeSide` gibt die Seite des Knies für `nbReachAnkle`: nach vorn im Rahmen, in
+  Blickrichtung, beim Idle-Clip der Bibliothek, sonst dorthin, wo die Pose des Stands es hat. Becken und Füße drehen mit
+  `legTurn` dorthin, wohin die Figur geht (`NB_LEG_TURN_WALK`, `footHeading` in `nbPlaceFeet`), das Knie nicht: Runde
+  234 hat gemessen, dass darum mit festem Blick Hüfte und Fußgelenk 60 bis 109 Grad über ihren Grenzen liegen und die
+  Oberschenkel ineinander. Versuch `NB_X_KNEETURN` in `docs/Regeln/trial234.patch`. Messen mit `HUMAN=1`.
 - **Das Fußgelenk im Schwung und der Boden.** `nbReachAnkle` dreht die Zehen gegen das Schienbein herunter, wo das
   Fußgelenk nicht weiter beugt (`down`, über das letzte Fünftel des Schwungs zurück), und hebt den Knöchel um das, was
   die Zehen unter `floor` kämen. Beim Landen gibt die Regel ganz nach: Dort steht das Fußgelenk, wie der Gang den Fuß

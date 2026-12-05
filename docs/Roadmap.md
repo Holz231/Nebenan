@@ -16444,6 +16444,85 @@ Stands es streckt, bis 889,8 von 890 mm; die Kappe dafür nimmt bekannt weitere 
 231 fallen und braucht dessen Kniefolger mit. Rückwärts im Stand gilt weiter die Grenze von 0,3 m/s; schnell nach vorn
 aus dem Aggro-Stand; das Ziel eines Schwungs springt beim Loslaufen noch spät.
 
+Runde 234, Messung: Wo die Figur verlässt, was ein Mensch kann, F94. Der Nutzer hat am 5. Dezember 2026 festgelegt, dass
+jede Bewegung menschenmöglich sein muss, und danach gefragt: Wenn so etwas Grundlegendes fehlt, was fehlt dann noch, das
+vor dem Feintuning stehen sollte? Die Antwort ist gemessen, nicht geschätzt. Gebaut ist in dieser Runde bisher nichts an
+der Bibliothek; sie steht auf dem Stand von Runde 232.
+
+Was gemessen ist. `human234.h` liest die Knochen, wie die Bibliothek sie zeigt, Update für Update (`HUMAN=1
+check202.sh`, ausgewertet mit `human234.py`), und misst gegen die Grenzen, die das Skelett für den fallenden Körper
+schon hat (F47, `nbMakeHumanoidBones`, gemessen wie in Box3D): wie weit jedes Gelenk neben seinem Bereich liegt, wie
+schnell es dreht, wie tief Knochen ineinander liegen, die kein Gelenk verbindet, wie weit ein Gelenk auseinandergeht,
+und grob, ob der Boden den Körper dort tragen könnte, wo die Sohlen stehen. Nichts ist abgestimmt. In der Ruhehaltung
+und im Stand der Bibliothek liegt jedes Gelenk im Bereich und kein Knochen in einem anderen. Gezählt sind alle 10 866
+bekannten Läufe der 121 Gruppen, für die Figur im eigenen Stand und für die mit dem Idle-Clip der Bibliothek, dazu mit
+`clips234.c` die Keyframes der Clips.
+
+Wie groß. Bei der Figur der Bibliothek liegt in 9953 der 10 866 Läufe ein Gelenk mehr als 5 Grad neben seiner Grenze, in
+9558 mehr als 10 und in 8580 mehr als 20 Grad; bei der Figur im eigenen Stand in 10 494, 10 323 und 10 020. Die
+bekannten Läufe sind die der Runden 202 bis 233: fast alle gehen mit festem Blick aus einem Stand zur Seite, schräg oder
+rückwärts. Schaut die Figur der Bibliothek dorthin, wohin sie geht (125 Läufe), liegt kein Gelenk mehr als 20 Grad
+daneben, die Hüfte höchstens 7 und das Fußgelenk höchstens 15 Grad. Geht sie mit festem Blick zur Seite (5195 Läufe),
+ist die Hüfte in 5099 und 5103 Läufen mehr als 20 Grad zu weit gedreht, bis 60 Grad über der Grenze von 40 und 45, und
+das Fußgelenk in allen 5195, bis 78 Grad über der Grenze von 10 und 15; im eigenen Stand über alle Läufe bis 89 und 109
+Grad. Das unterste Gelenk der Wirbelsäule dreht dabei bis 16 Grad weiter, als es kann (Grenze 5), im eigenen Stand bis
+29. Knochen liegen ineinander: bei der Figur der Bibliothek in 8998 Läufen mehr als 20 mm, in 7164 mehr als 50 und in
+4378 mehr als 100 mm, am häufigsten die beiden Oberschenkel, bis 140 mm, also ganz ineinander; dazu ein Schienbein im
+anderen Fuß bis 75 mm und eine Hand im Oberschenkel bis 105 mm.
+
+Die Ursache der großen Zahlen. Geht die Figur, ohne dorthin zu schauen, dreht sie Becken und Füße dorthin, wo sie geht
+(`NB_LEG_TURN_WALK`, 70 Grad im Gehen, 90 im Rennen), die Wirbelsäule dreht die Brust zurück. Das Knie aber beugt immer
+in Blickrichtung: `nbKneeSide` gibt für den Idle-Clip der Bibliothek die Achse nach vorn im Rahmen zurück, und
+`nbReachAnkle` löst das Bein damit. Direkt aus den Positionen gemessen, bei 1,2 m/s zur Seite: das Becken 66 bis 74 Grad
+gedreht, die Zehen 70 Grad, das Knie steht bis 240 mm nach vorn aus der Linie von Hüfte zu Knöchel, höchstens 8 Grad
+neben der Blickrichtung. Bei 3,5 m/s: das Becken 85 bis 95 Grad, die Zehen 90, das Knie bis 345 mm nach vorn. Das Bein
+knickt also quer zu seinem Fuß, und weil beide Knie nach vorn ausstehen, während die Hüften hintereinander liegen, gehen
+die Oberschenkel durcheinander. Bei einem eigenen Idle-Clip nimmt `nbKneeSide` die Seite des Knies aus der Pose des
+Stands, auch wenn die Figur den Stand verlassen hat und ihre Füße wie die der Bibliothek setzt: Das Knie zeigt dann
+weiter dorthin, wohin der Fuß im Stand zeigte. Keine Runde hat das gesehen, weil alle Werkzeuge Wege messen, die Rucke
+von Knie, Knöchel und Becken in Millimetern, und keines Winkel.
+
+Ein erster Versuch, noch keine Regel. Im Versuchsbaum dreht das Knie mit seinem Fuß (`NB_X_KNEETURN`, t234a): die Seite
+des Knies um den Winkel, um den `nbPlaceFeet` den Fuß dreht. Über alle bekannten Läufe hat die Figur der Bibliothek
+damit in 137 statt 8580 Läufen ein Gelenk mehr als 20 Grad neben seiner Grenze, in 4360 statt 9558 mehr als 10; zur
+Seite ist die Hüfte in keinem Lauf mehr als 20 Grad zu weit gedreht, das Fußgelenk in 15 und 79 statt 5195. Mehr als 100
+mm ineinander liegen Knochen in 495 statt 4378 Läufen, mehr als 50 mm in 4686 statt 7164. Die Figur im eigenen Stand
+gewinnt wenig, 8905 statt 10 020 Läufe über 20 Grad: Ihr Knie kommt aus der Pose des Stands, das braucht einen zweiten
+Schritt. 247 von 250 Tests laufen durch; zwei sind Prüfsummen, der dritte ist `SteerLegsApartTest`: Dreht die Figur im
+Gehen um 90 Grad und schaut, wohin sie geht, bleibt ein stehender Fuß, wo er war, sein Knie jetzt mit ihm, und die Beine
+liegen 62 statt 5 mm ineinander (Grenze 60). Dort muss der Fuß mitdrehen, sobald die Hüfte nicht weiter kann. Der Preis
+in den Tabellen der Rucke, alle 10 866 Läufe: Das härteste Schienbein ruckt im Mittel 31,60 statt 31,44 mm im eigenen
+Stand und 29,46 statt 29,72 mm bei der Figur der Bibliothek, mehr als 50 mm in 311 statt 258 und in 31 statt 29 Läufen;
+um mehr als 5 mm härter werden 419 und 305 Läufe, weicher 387 und 463. Rückwärts wird es härter (über 50 mm 231 statt
+187 Läufe), zur Seite im Mittel etwas weicher (29,56 statt 29,78 mm). Das Becken bleibt, wie es war. Die Füße bewegen
+sich am Boden mehr, in der Summe eines Laufs im Mittel 954 statt 725 mm und 866 statt 576 mm; warum, ist noch nicht
+verfolgt. Beugt das Knie über seinem Fuß, zeigt sich außerdem, was vorher im Knick zur Seite steckte: Das Fußgelenk
+beugt bei der Figur der Bibliothek in 1428 und 1558 statt 413 und 365 Läufen mehr als 5 Grad über seine 40 Grad hinaus,
+die Zehen zum Schienbein, bis 21 Grad; dort muss die Ferse früher vom Boden. Nach hinten streckt die Hüfte dafür
+seltener über ihre 20 Grad, in 1391 und 1418 statt 5142 und 5186 Läufen.
+
+Was sonst fehlt, nach Größe. (1) Die Wirbelsäule: Mit festem Blick zur Seite dreht das Becken 70 bis 90 Grad gegen die
+Brust, das Skelett lässt der Wirbelsäule 40. In 6555 Läufen liegt ihr unterstes Gelenk mehr als 5 Grad daneben; der
+Versuch ändert daran nichts. (2) Arme und Hände: Die Hand liegt bis 105 mm im Oberschenkel und bis 75 mm in der Brust,
+der Unterarm bis 74 mm im Becken; kinematische Knochen stoßen nicht aneinander, und nichts prüft die Pose. (3) Die Clips
+selbst: Der Gang-Clip der Demo hat die Hüfte 19 und das Fußgelenk 16 Grad neben der Grenze, der Tritt 23 und 27 Grad und
+den Kopf 22 mm in der Brust, der Aggro-Stand 7 Grad; die Clips der Bibliothek zum Aufstehen das Knie 33 Grad (173 Grad
+gebeugt), eine Hand 58 Grad und ein Schienbein 102 mm im Becken. Beim Laden prüft nichts. (4) Die Stände der
+Messwerkzeuge: In 1040 und 1174 der 10 866 Läufe steht die linke und die rechte Hüfte schon mehr als 5 Grad neben der
+Grenze, bis 23 Grad, bevor die Figur gesteuert wird. (5) Tempo: Ein Knie dreht bis 23 rad/s und ändert das um bis 1478
+rad/s² in einem Update, ein Fußgelenk bis 32 rad/s; das Skelett hat dafür keine Grenze, ein Maßstab fehlt noch. (6)
+Gleichgewicht: Der Punkt, an dem der Boden den Körper tragen müsste, liegt in der Hälfte der Läufe in mehr als 44 % der
+Updates über 3 cm neben den Sohlen; diese Messung ist grob und noch nicht geprüft. Gelenke gehen bis 5,3 mm auseinander.
+Nicht gemessen sind die Zustände mit Physik (Treffer, Fangen, Sturz, Aufstehen) und zwei Figuren aneinander; dort hält
+Box3D die Grenzen weich, bis 15 Grad daneben (`FigureJointRangeTest`).
+
+Was daraus folgt. Die Runden 207 bis 233 haben Rucke von wenigen Millimetern an Haltungen geglättet, die zum großen Teil
+kein Mensch einnimmt; der nächste Schritt ändert diese Haltungen und damit die Tabellen, an denen sie gemessen sind. Vor
+weiterem Feintuning steht darum: erstens die Prüfung selbst in die Bibliothek und in die Tests, als Schutz jeder
+künftigen Regel; zweitens die Ursachen der Reihe nach, die größte zuerst, das Knie zu seinem Fuß; drittens die
+Wirbelsäule, die Arme und die Clips. Über die Reihenfolge und darüber, wie eine Figur mit festem Blick zur Seite gehen
+soll, entscheidet der Nutzer.
+
 | Nr. | Schritt | Gewinn | Voraussetzung | Stand |
 | ---: | --- | --- | --- | --- |
 | F1 | **Federn mit Grenze in Box3D**: Dreh- und Kugelgelenke ziehen mit begrenztem Drehmoment, nach 27.15 P2 der Roadmap des Spiels, bitgleich ohne Grenze | Voraussetzung der aktiven Ragdolls | – | ✅ auf `active-ragdoll-1`: `maxSpringTorque`, siehe „Federn mit Grenze“ in [`extern/README.md`](../extern/README.md) |
@@ -16539,6 +16618,7 @@ aus dem Aggro-Stand; das Ziel eines Schwungs springt beim Loslaufen noch spät.
 | F91 | **Blickziel: Kopf, Brust und Augen zum Gegner**: Auf Frage des Nutzers am 1. Dezember 2026, mit der Liste der Constraint-Komponenten von Unity (Aim, Look At). Heute dreht ein Spiel nur die ganze Figur (`nbFigure_Steer`, Blick in Laufrichtung oder seitwärts gehen); Kopf und Brust folgen dem Clip. Neu: ein Ziel, auf das Kopf und Brust sich drehen, der Kopf zuerst, die Brust mit Verzögerung und nur so weit, wie die weichen Grenzen von Hals und Wirbelsäule es zulassen, als Schicht über dem Clip. Anders als in Unity setzt die Bibliothek die Drehung nicht hart, sondern die Motoren ziehen mit begrenzter Kraft dorthin, damit ein Treffer den Kopf weiter wegdrehen kann | Ein Kämpfer behält den Gegner im Blick, beim Gehen, im Stand und nach einem Treffer; auch Grundlage für den Kopf, der in F89 beim Haken führt | F84, F85 | 🔜 vorgeschlagen am 1. Dezember 2026. Position Constraint entspricht F65 (Ziele für Hand und Fuß) und F80 (Abstützen), die Füße setzt die Bibliothek schon selbst; Rotation Constraint entspricht den Drehungen der Clips (`nbFigure_PlayClip`, `nbFigure_SetGaitClips`); Scale ist die Größe der Figur beim Anlegen (`nbFigureScale`), zur Laufzeit für Physik nicht sinnvoll |
 | F92 | **Greifen und Halten**: Auf Frage des Nutzers am 1. Dezember 2026, nach dem Parent Constraint von Unity. Heute kann ein Spiel Dinge an Knochen hängen, indem es sie mit `nbFigure_GetDrawTransforms` mitzeichnet; physikalisch hält eine Hand nichts. Neu: eine Hand greift einen Körper oder einen Knochen eines Gegners und hält ihn mit einem Gelenk begrenzter Kraft, das reißt, wenn zu viel zieht. Daraus werden Waffen in der Hand, die beim Treffer mitschwingen, Griffe, Würfe und das Festhalten am Gegner | Griffe und Würfe für das Kampfspiel, Waffen mit echter Masse | F65, F80 | 🔜 vorgeschlagen am 1. Dezember 2026, nach dem Gehen und der Balance |
 | F93 | **Dynamisches Blocken und Ausweichen**: Auf Wunsch des Nutzers am 2. Dezember 2026: Ein Block soll einen Tritt oder Schlag an der Stelle abfangen, an der er ankommt, und nicht mit einer Animation für alles; ebenso das Ausweichen. Der Weg: (1) Die Bibliothek sagt aus `nbFigure_Strike` (Knochen, Zeitfenster, Bahn des Clips) voraus, wo und wann ein Angriff ankommt. (2) Eine Grundhaltung aus wenigen Block-Posen (hoch, mitte, tief, je links und rechts) gibt den Stil, gemischt nach Höhe und Seite des Treffers. (3) Ziele für die Glieder (F65) schieben den Unterarm per IK genau auf den Trefferpunkt. (4) Der Arm spannt sich vor dem Kontakt an (F66), und der Treffer wirkt echt auf ihn: Je nach Wucht gibt er nach, der Körper wird geschoben oder fängt sich mit einem Schritt. (5) Der Kopf verfolgt den Angriff (F91). Ausweichen ist eine Bewegung des ganzen Körpers: wenige kurze Clips (abducken, zurückweichen, zur Seite), deren Richtung und Weite die Bibliothek nach der Bahn des Angriffs anpasst, mit Füßen und Gleichgewicht der Bibliothek | Ein Kampf, in dem Blocks und Ausweichen zu jedem Angriff passen, ohne eine Animation je Fall | F65, F66, F91, Strike seit Runde 210; Block-Posen und Ausweich-Clips vom Nutzer | 🔜 vorgeschlagen am 2. Dezember 2026, unter Kampf nach Gehen und Balance; jeder Baustein eine eigene Runde |
+| F94 | **Jede Bewegung menschenmöglich**: Feste Regel des Nutzers vom 5. Dezember 2026. Kein Gelenk einer Figur verlässt den Bereich, den ein Mensch erreicht, kein Körperteil liegt in einem anderen, auch nicht in der Haltung, die der Gang oder ein Clip schreibt. Der Weg: (1) messen, wo die Haltung den Bereich verlässt, mit den Grenzen des Skeletts als Maßstab; (2) die Prüfung als Funktion der Bibliothek und als Test über alle bekannten Läufe; (3) die Ursachen der Reihe nach, so dass der Gang eine mögliche Haltung wählt, statt Winkel nachträglich zu kappen: das Knie zu seinem Fuß, die Drehung des Beckens gegen die Brust, Arme und Hände am Körper vorbei; (4) Clips beim Laden prüfen | Figuren, die sich bewegen wie Menschen, als Grundlage vor jedem Feintuning der Rucke | F47, F84 | 🔜 Runde 234: (1) gemessen über 10 866 bekannte Läufe. Mit festem Blick zur Seite zeigen Becken und Zehen 70 bis 90 Grad in Laufrichtung, das Knie beugt aber in Blickrichtung: die Hüfte bis 60 und das Fußgelenk bis 78 Grad über ihren Grenzen, im eigenen Stand bis 89 und 109, die Oberschenkel bis 140 mm ineinander. Ein erster Versuch, das Knie dreht mit seinem Fuß, nimmt bei der Figur der Bibliothek 8443 von 8580 Läufen mit einem Gelenk über 20 Grad neben der Grenze. Offen: die Regel dazu, die Figur im eigenen Stand, Wirbelsäule, Arme, Clips, die Prüfung in der Bibliothek |
 
 ## Kleinere Punkte
 

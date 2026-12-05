@@ -25,10 +25,16 @@
 // whose shin jolts hardest in the second after the figure is steered off, one line of JSON instead of the other
 // measures. The bones show a pose one update late, so the swing of the pose under the jolt is that of the update
 // before.
+// HUMAN=1, round 234, built with -DHUMAN: whether the poses of both figures are ones a person can take, update for
+// update over the whole run, one line of JSON instead of the other measures, see human234.h: each joint past the
+// limits of the skeleton, how fast it turns, bones in each other, and the zero moment point outside the soles.
 #include "nebenan/nebenan.h"
 #ifdef PEAK
 #include "figure.h"
 #include "world.h"
+#endif
+#ifdef HUMAN
+#include "human234.h"
 #endif
 
 #include <math.h>
@@ -66,6 +72,10 @@ typedef struct Track
 	// Whether each foot swings and how far along its swing it is, in every update
 	int swings[2][STEPS];
 	float along[2][STEPS];
+#endif
+#ifdef HUMAN
+	// Every bone in every update
+	b3Transform bone[STEPS][N];
 #endif
 } Track;
 
@@ -179,6 +189,12 @@ static void Run( Scene* s, float speed, float angle, bool face, Track* track )
 		b3WorldTransform tf[N];
 		nbFigure_GetBoneTransforms( s->figure, tf, N );
 		track->pelvis[step] = Flat( tf[0] );
+#ifdef HUMAN
+		for ( int i = 0; i < N; ++i )
+		{
+			track->bone[step][i] = ( b3Transform ){ Flat( tf[i] ), tf[i].q };
+		}
+#endif
 #ifdef PEAK
 		const nbFigure* internal = nbGetWorldFromId( s->world )->figures.data + ( s->figure.index1 - 1 );
 		for ( int k = 0; k < 2; ++k )
@@ -422,6 +438,23 @@ int main( int argc, char** argv )
 	Scene b = MakeScene( stand, NULL );
 	Run( &a, speed, angle * degrees, face != 0, &test );
 	Run( &b, speed, angle * degrees, face != 0, &reference );
+#ifdef HUMAN
+	if ( getenv( "HUMAN" ) != NULL )
+	{
+		// fig: the figure in its stance, lib: the one with the idle clip of the library; the updates count from the
+		// one in which they are first steered
+		static Human human[2];
+		HumanSetup( bones );
+		Humanly( bones, test.bone, 0, STEPS, STAND, HZ, human );
+		Humanly( bones, reference.bone, 0, STEPS, STAND, HZ, human + 1 );
+		printf( "{\"name\": \"%s\", \"stance\": \"%s\", \"walk\": \"%s\", ", argc > 3 ? argv[3] : "", argv[1], argv[2] );
+		HumanPrint( "fig", human, STAND );
+		printf( ", " );
+		HumanPrint( "lib", human + 1, STAND );
+		printf( "}\n" );
+		return 0;
+	}
+#endif
 	if ( getenv( "SPEED" ) != NULL )
 	{
 		// SPEED=1, round 229: how fast both go over the last two seconds of the walk, along and across the way they are
