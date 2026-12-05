@@ -307,7 +307,10 @@ was schon verworfen wurde.
   `legRate[k]`, `legKept[k]`). Seit Runde 212 gelten dieselben Grenzen auch für den Abstand des Knies von der Linie
   Hüfte–Knöchel (`nbKneeOff`, `NB_KNEE_BRAKE`, `NB_KNEE_LET_GO`), weil sich das Knie nahe der Streckung viel weiter
   bewegt als die Länge. Messen mit `check202.sh` (`shinJolt`, `shinAt`) und `eval212.py`; `TRACE=von:bis` in
-  `stance202.c` schreibt Becken, Knie und Knöchel Update für Update.
+  `stance202.c` schreibt Becken, Knie und Knöchel Update für Update. Seit Runde 231 folgt das Knie eines Schwungs, der
+  nach dem Verlassen des eigenen Stands beginnt (`swingLeft[k]`), bis zur Hälfte des Schwungs dem Abstand, den sein Weg
+  verlangt, mit begrenzter Beschleunigung und gebremstem Ankommen (`NB_KNEE_FOLLOW_UNTIL`, `kneeFollows[k]`,
+  `kneeLate[k]`, `legStood[k]`); `PEAK=1 check202.sh` sagt, was das Bein tut, dessen Schienbein am härtesten ruckt.
 - **Anhalten in einen eigenen Stand.** Beim Anhalten (`f->halts`) zielt der letzte Schritt über `haltWay` und die Füße
   des Clips (`clips[k]`, mit `stanceShare` im Übergang vom Stand des Gangs zum eigenen); die Kapsel bremst in `haltRate`
   für den Fuß, der am weitesten vorn ist, auch den, der steht. Ein Fuß, der danach nahe genug steht, bleibt

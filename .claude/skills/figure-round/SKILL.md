@@ -1090,6 +1090,24 @@ Zehen und Fersen 37 mm, Hände 15 mm, Becken 10 mm, Becken tief ab 15 cm unter d
 - **Felder des Versuchsbaums heißen in der Bibliothek manchmal anders.** Runde 230: `stanceLeaveTime` aus Versuch 224g
   heißt dort `stanceLeft`. Vor dem Übertragen jedes Feld, das ein Versuch liest, im sauberen Baum suchen; der saubere
   Bau glich dem Prototyp dann in allen 125 Tabellen.
+- **Zuerst zählen, was das Bein im härtesten Moment tut.** Runde 231: Der Bericht von Runde 230 nannte „das Profil der
+  Schwunghöhe“ als Ursache, aus zwei verfolgten Läufen. `PEAK=1` zeigte über 7552 Läufe vier ähnlich große Klassen (spät
+  im Schwung 48, 0,1 bis 0,4 im Schwung 41, Abheben 36, Landen 28, stehend 25), und im Thema war es nicht die Höhe: Das
+  losgelassene Bein kam ungebremst auf seinem Weg an. Vor der ersten Variante die Klassen zählen und im Bericht sagen,
+  wie groß das gewählte Thema neben den anderen ist.
+- **Was der Weg verlangt, neben das stellen, was das Bein tut.** Runde 231: Erst die Länge, die der Weg von der Hüfte
+  zum Knöchel verlangt, neben der Länge des Beins zeigte beide Ursachen, das ungebremste Ankommen und den Weg, der in
+  vier Updates kürzer und wieder länger wird. Eine Bremse nur für das Ankommen ließ 10 von 41 Läufen übrig; das Knie,
+  das dem Weg mit begrenzter Beschleunigung folgt, keinen.
+- **Eine neue Regelung dort enden lassen, wo ihr Fall endet.** Runde 231: Über den ganzen Schwung hinkte das Knie spät
+  hinterher, wo der Weg es vor dem Landen schnell beugt, und das Bein sprang beim Aufsetzen, 38 Läufe härter. Bis zur
+  Hälfte des Schwungs blieben 5. Die härter gewordenen Läufe nach dem Moment ordnen, in dem sie jetzt rucken.
+- **Ersetzt eine Runde den Hebel der vorigen, den alten ohne den neuen Schalter prüfen.** Runde 231: Das sanfte Abheben
+  von Runde 230 lief im Prototyp nie mehr; ohne seinen Schalter waren alle Tabellen Bit für Bit gleich, und es kam aus
+  der Bibliothek heraus.
+- **Ein Werkzeug, das die Figur selbst liest, braucht die Köpfe des Stands, den es misst.** Runde 231: `PEAK=1` liest
+  `nbFigure`; nach dem sauberen Bau hat `figure.h` neue Felder, und für den alten Stand zeigt `NB_SRC` auf einen Baum
+  der alten Branch. Im Versuchsbaum heißen Felder anders (`stanceLeaveTime`); was das Werkzeug liest, klein halten.
 
 ## Arbeiten in der Cloud
 

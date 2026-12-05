@@ -7443,10 +7443,10 @@ static int SteerStanceBackAgainTest( void )
 }
 
 // The figure of SteerStanceFastTest walks ahead in its stance at 0.9 m/s and walks off out of it at 1.6 m/s, at eight
-// times 0.1 s apart over a step: in the second after it is steered off, a shin jolts 22.1 mm in the mean of the eight
+// times 0.1 s apart over a step: in the second after it is steered off, a shin jolts 21.8 mm in the mean of the eight
 // at most, how much its way changes from one update to the next, see NB_STANCE_LEAVE_TIME. Before round 224 the foot
-// behind, turned out 45 degrees, turned to the gait at once as it lifted: 28.4 mm; before round 230 21.8 mm, see
-// NB_LEG_LIFT_STRETCH.
+// behind, turned out 45 degrees, turned to the gait at once as it lifted: 28.4 mm; in round 230, the leg of a foot that
+// lifted stretched held at its length and let go, 22.1 mm, see NB_KNEE_FOLLOW_UNTIL.
 static int SteerStanceLeaveTest( void )
 {
 	float sum = 0.0f;
@@ -7592,14 +7592,14 @@ static int SteerStanceBackSprintTest( void )
 }
 
 // A figure whose foot behind stands 35 cm back and turned out 80 degrees runs off at 4.6 m/s 70 degrees to its left,
-// away from where that foot points: in the second after, a shin jolts 32.4 mm in the mean of eight times and the pelvis
+// away from where that foot points: in the second after, a shin jolts 31.7 mm in the mean of eight times and the pelvis
 // 9.4 mm at most, see nbGiveStanceTurn. Before round 226 that foot stood turned as its stance has it while the pelvis
 // turned from it, its leg twisted far beyond what the hip turns, and sprang back as the foot lifted: 44.3 and 33.4 mm.
 // It walks in its stance at 0.32 m/s, as fast as it went steered at 0.8 m/s before round 229, held to 0.3 m/s across;
 // steered so it walks from the stance of its gait since, see NB_STANCE_SIDE_SPEED, and a shin jolts 25.3 mm. Before
-// round 229 a shin jolted 39.3 mm out of 0.32 m/s and 35.5 mm steered at 0.8 m/s, and before round 230 35.1 mm out of
-// 0.32 m/s, the foot behind lifting from its stretched leg, see NB_LEG_LIFT_STRETCH. Out of a faster side step in its
-// stance, 0.5 to 0.58 m/s, a shin jolts 37.3 to 44.0 mm, before round 230 40.4 to 47.8 mm, see docs/Roadmap.md.
+// round 229 a shin jolted 39.3 mm out of 0.32 m/s and 35.5 mm steered at 0.8 m/s, before round 230 35.1 mm out of 0.32
+// m/s, the foot behind lifting from its stretched leg, and before round 231 32.4 mm, see NB_KNEE_FOLLOW_UNTIL. Out of
+// a faster side step in its stance see SteerStanceLeaveSwingTest.
 static int SteerStanceTwistSideTest( void )
 {
 	float sum = 0.0f, most = 0.0f;
@@ -7619,8 +7619,8 @@ static int SteerStanceTwistSideTest( void )
 // A figure whose foot behind stands 40 cm back and turned out 60 degrees walks in its stance at 0.4 m/s 115 degrees to
 // its left, leaves it to the side steered at 0.9 m/s and comes back to it 1.31 s later, at eight times 0.1 s apart over
 // a step: in the second after it comes back, a shin jolts 43.4 mm at most, see NB_STANCE_REACH_GROW. Walking off ahead
-// out of the stance at 1.6 m/s from 0.9 m/s, 46.0 mm in the second after, see NB_LEG_LIFT_STRETCH. Before round 230 the
-// reach of the leg behind grew as fast as the stance came in, and its knee snapped straight: 61.4 mm; and the foot
+// out of the stance at 1.6 m/s from 0.9 m/s, 46.0 mm in the second after, see NB_KNEE_FOLLOW_UNTIL. Before round 230
+// the reach of the leg behind grew as fast as the stance came in, and its knee snapped straight: 61.4 mm; and the foot
 // behind lifted from its stretched leg, which let go of that length at once: 56.2 mm.
 static int SteerStanceStretchTest( void )
 {
@@ -7635,6 +7635,26 @@ static int SteerStanceStretchTest( void )
 			1000.0f * back, 1000.0f * off );
 	ENSURE( back <= 0.05f );
 	ENSURE( off <= 0.05f );
+	return 0;
+}
+
+// The figure of SteerStanceTwistSideTest runs off out of a faster side step in its stance, 0.55 m/s: in the second
+// after, a shin jolts 32.2 mm in the mean of eight times and 41.1 mm at most, see NB_KNEE_FOLLOW_UNTIL. Before round
+// 231 the leg behind, let go as it lifted stretched, arrived unbraked at the length its path asks, and its knee went
+// out and back within four updates as its foot lifted: 40.4 and 60.6 mm.
+static int SteerStanceLeaveSwingTest( void )
+{
+	float sum = 0.0f, most = 0.0f;
+	for ( int t = 0; t < 8; ++t )
+	{
+		float jolt = LeaveTurnedStance( 80.0f, 0.35f, 0.55f, 70.0f, 4.6f, 60 + 6 * t, false );
+		sum += jolt;
+		most = b3MaxFloat( most, jolt );
+	}
+	printf( "  running off to the side out of a side step at 0.55 m/s, a shin jolts %.1f mm in the mean, %.1f mm at most\n",
+			1000.0f * sum / 8.0f, 1000.0f * most );
+	ENSURE( sum / 8.0f <= 0.036f );
+	ENSURE( most <= 0.048f );
 	return 0;
 }
 
@@ -11537,6 +11557,7 @@ int FigureTest( void )
 	RUN_TEST( SteerStanceBackSprintTest );
 	RUN_TEST( SteerStanceTwistSideTest );
 	RUN_TEST( SteerStanceStretchTest );
+	RUN_TEST( SteerStanceLeaveSwingTest );
 	RUN_TEST( SteerStanceBallTest );
 	RUN_TEST( SteerStanceSeamTest );
 	RUN_TEST( SteerStanceSideStepTest );

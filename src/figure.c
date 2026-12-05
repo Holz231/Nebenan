@@ -290,18 +290,33 @@
 #define NB_KNEE_LET_GO 85.0f
 #define NB_KNEE_BRAKE 45.0f
 
-// Leaving walking in its own stance, see NB_STANCE_LEAVE_TIME, a foot that lifts from its leg stretched to
-// NB_LEG_LIFT_STRETCH of its reach or more in the update before is held at that length from its first update on, and
-// its leg lets go of it gently, as a leg held in its swing does, see NB_LEG_LET_GO and NB_KNEE_LET_GO. Running off to
-// the side away from a foot behind turned out 80 degrees, that foot lifted from its stretched leg, the leg got 1 cm
-// shorter in its first update, and its knee, nearly stretched, moved 4 to 7 cm. Now a shin jolts 32.4 instead of 35.1
-// mm in the mean out of a side step at 0.32 m/s and 44.0 instead of 47.8 mm at 0.58 m/s, walking and running off out
-// of walks no more than 0.3 m/s across 33.45 instead of 33.78 mm, out of side steps up to 0.6 m/s across 31.33 instead
-// of 31.82 mm, and leaving the stance to the side 21.83 instead of 22.33 mm. At speeds that had not run, walking and
-// running off 31.14 instead of 31.90 mm in the mean of 640 runs, more than 50 mm in 22 instead of 27, and leaving to
-// the side 25.74 instead of 26.90 mm in 256, see docs/Regeln/RULE230.txt; with 0.98 and 0.995 about the same. Right
-// after, its swing still rises 3 cm in an update and stops, see docs/Roadmap.md.
-#define NB_LEG_LIFT_STRETCH 0.99f
+// A swing that begins as the figure leaves walking in its own stance, see NB_STANCE_LEAVE_TIME, goes on, on level
+// ground, from the length its leg stood with in the update before and from how that length changed. Until it is
+// NB_KNEE_FOLLOW_UNTIL along and its knee is where its path asks, within NB_KNEE_FOLLOW_NEAR in meters for a figure of
+// scale 1, the knee follows how far its path asks it to stand off, see nbKneeOff: its rate changes in an update by no
+// more than NB_KNEE_LET_GO m/s^2, and it comes nearer to its path by no more than lets it stop there braking with
+// NB_KNEE_BRAKE m/s^2, measured from how far it was off in the update before, so a path that moves does not count. Its
+// ankle stays on the line from the hip to its path, no farther than the leg reaches and no lower than where it lands.
+// Then the leg goes on, held and let go as any leg. Let go as it lifted stretched, as round 230 had it, a knee stood
+// off faster in every update and arrived unbraked at the length its path asks: walking off out of a stance with a foot
+// turned out 82 degrees the leg got 56.6 mm shorter in an update and 2.4 mm in the next, and a shin jolted 63.6 mm. And
+// the gentle lift of a hurried swing, see NB_SWING_SOFT_RAMP, takes four updates: the path of a leg near stretched
+// asked for 26 mm less within three updates and for 17 mm more within the next two, its knee went 47 mm out and 21 mm
+// back, 65.7 mm. Over 7552 known runs leaving a stance a shin jolts 29.00 instead of 29.59 mm in the mean and more than
+// 50 mm in 152 instead of 195, where the shin that jolts hardest is that of a foot 0.1 to 0.4 along its swing in none
+// instead of 41, see docs/Regeln/RULE231.txt. At speeds that had not run, in 896 runs, walking and running off 29.88
+// instead of 30.74 mm, leaving to the side 24.36 instead of 25.01 mm, and of 15 runs with the hardest shin so early in
+// its swing one is left. Running off to the side away from a foot behind turned out 80 degrees out of a side step at
+// 0.52 to 0.58 m/s, a shin jolts 32.2 to 35.6 instead of 40.4 to 44.0 mm in the mean. Round 230 held a foot that lifted
+// from its leg stretched to 0.99 of its reach at that length from its first update on: a swing that goes on from the
+// length its leg stood with does that for every leg, and the tables are the same to the bit without it. In single runs
+// a sole gets deeper below the ground meanwhile, up to 9.2 mm where it did not before. Following for the whole swing,
+// the knee came after its path late in it, where the path folds the knee fast before the foot lands, and the leg
+// snapped as it landed, 38 runs more than 5 mm harder and up to 24.8 mm. With 60 and 30 m/s^2 a shin jolted more than
+// 50 mm in 227 runs, with 120 and 60 m/s^2 165 runs were more than 5 mm harder. Only braking a leg let go to the length
+// its path asks left 10 of the 41, only lifting gently over 0.15 s at least 9, with 30 runs harder.
+#define NB_KNEE_FOLLOW_UNTIL 0.5f
+#define NB_KNEE_FOLLOW_NEAR 0.0005f
 
 // How far something that slows down by brake in every update may move in this update to stop within room: its moves
 // from here on, this one, one shorter by brake, and so on, add up to room. Within brake of where it stops, it gets
@@ -4231,13 +4246,15 @@ static void nbPlaceFeet( nbFigure* f, const b3Transform* transforms, const nbCli
 					// bent, 5 to 6.5 cm longer in every update until it stands, and braked, 8 of 219 flat stances walking up
 					// were across an edge, the foot not yet on its tread.
 					bool level = f->stairWeight == 0.0f;
-					// Leaving walking in its own stance, a foot that lifts from its leg stretched near its reach is held at
-					// that length from its first update on and lets go of it gently, see NB_LEG_LIFT_STRETCH
-					if ( level && f->legLong[k] == 0.0f && f->stanceLeft > 0.0f && f->legStand[k] > 0.0f )
+					// A swing that began as the figure left walking in its own stance goes on from the length its leg stood
+					// with, and its knee follows its path, see NB_KNEE_FOLLOW_UNTIL
+					if ( level && f->legLong[k] == 0.0f && f->swingLeft[k] && f->legStood[k] > 0.0f )
 					{
-						f->legLong[k] = f->legStand[k];
-						f->legRate[k] = 0.0f;
+						f->legLong[k] = f->legStood[k];
+						f->legRate[k] = f->legStoodRate[k];
 						f->legKept[k] = true;
+						f->kneeLate[k] = 0.0f;
+						f->kneeFollows[k] = true;
 					}
 					b3Vec3 there = b3Vec3_zero;
 					if ( level && f->legLong[k] > 0.0f )
@@ -4253,7 +4270,44 @@ static void nbPlaceFeet( nbFigure* f, const b3Transform* transforms, const nbCli
 						limit = b3MinFloat( limit, sqrtf( b3MaxFloat( length * length - 4.0f * knee * knee, 0.0f ) ) );
 					}
 					bool held = false;
-					if ( distance > limit )
+					bool follows = level && f->swingLeft[k] && f->legLong[k] > 0.0f && f->kneeFollows[k];
+					if ( follows && along >= NB_KNEE_FOLLOW_UNTIL && fabsf( f->kneeLate[k] ) < NB_KNEE_FOLLOW_NEAR * scale )
+					{
+						follows = false;
+						f->kneeFollows[k] = false;
+					}
+					if ( follows )
+					{
+						// The knee follows how far its path, within the limit, asks it to stand off: its rate changes by no more
+						// than NB_KNEE_LET_GO, and it closes in on the path by no more than lets it stop there
+						float accel = NB_KNEE_LET_GO * scale * timeStep * timeStep;
+						float stopping = NB_KNEE_BRAKE * scale * timeStep * timeStep;
+						float kneeNow = nbKneeOff( length, f->legLong[k] );
+						float kneeWas = nbKneeOff( length, f->legLong[k] - f->legRate[k] );
+						float rate = kneeNow - kneeWas;
+						float kneeAsked = nbKneeOff( length, b3MinFloat( distance, limit ) );
+						float late = f->kneeLate[k];
+						float closing = late > 0.0f ? b3MinFloat( late, nbBrakeStep( late, stopping ) )
+													: -b3MinFloat( -late, nbBrakeStep( -late, stopping ) );
+						float want = kneeAsked - late + closing;
+						float knee = b3ClampFloat( want, kneeNow + rate - accel, kneeNow + rate + accel );
+						knee = b3ClampFloat( knee, 0.0f, 0.5f * length );
+						float smooth = sqrtf( b3MaxFloat( length * length - 4.0f * knee * knee, 0.0f ) );
+						smooth = b3MinFloat( smooth, most );
+						// Longer than its path asks, its ankle is no lower than where it lands
+						if ( offset.y < 0.0f && smooth > distance )
+						{
+							smooth = b3MaxFloat( b3MinFloat( smooth, ( there.y - hip.y ) * distance / offset.y ), distance );
+						}
+						f->kneeLate[k] = kneeAsked - nbKneeOff( length, smooth );
+						if ( smooth != distance )
+						{
+							ankles[k] = b3MulAdd( hip, smooth / distance, offset );
+							distance = smooth;
+							held = true;
+						}
+					}
+					else if ( distance > limit )
 					{
 						ankles[k] = b3MulAdd( hip, limit / distance, offset );
 						distance = limit;
@@ -4329,12 +4383,17 @@ static void nbPlaceFeet( nbFigure* f, const b3Transform* transforms, const nbCli
 				float sole = footBone->center.z - footBone->halfExtents.z;
 				floor = b3InvTransformWorldPoint( f->frame, f->feet[k].target ).y + sole;
 			}
-			// How long the leg of a standing foot is where that is near its reach, see NB_LEG_LIFT_STRETCH
-			f->legStand[k] = 0.0f;
+			// How long the leg of a standing foot is and how much longer than in the update before, see NB_KNEE_FOLLOW_UNTIL
 			if ( f->steered && f->gaitOn && f->footSwings[k] == false )
 			{
-				float stand = b3Length( b3Sub( ankles[k], b3TransformPoint( root, f->bones[thighs[k]].rest.p ) ) );
-				f->legStand[k] = stand >= NB_LEG_LIFT_STRETCH * reaches[k] ? stand : 0.0f;
+				float stood = b3Length( b3Sub( ankles[k], b3TransformPoint( root, f->bones[thighs[k]].rest.p ) ) );
+				f->legStoodRate[k] = f->legStood[k] > 0.0f ? stood - f->legStood[k] : 0.0f;
+				f->legStood[k] = stood;
+			}
+			else
+			{
+				f->legStood[k] = 0.0f;
+				f->legStoodRate[k] = 0.0f;
 			}
 			nbReachAnkle( f, thighs[k], root, ankles[k], rotations[k], f->pose, along, f->ankleHeld + k,
 						  nbKneeSide( f, transforms, thighs[k] ), floor );
