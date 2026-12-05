@@ -1,0 +1,125 @@
+Regel für Runde 230, vor jedem Lauf mit den frischen Gruppen festgeschrieben. Gemessen wird gegen active-ragdoll-229
+(Stand c229d, gebaut aus 8ae3087), die Figur der Bibliothek gegen active-ragdoll-214 (Stand c214).
+
+Worum es geht. Nach Runde 229 wählte der Nutzer „c“: das Verlassen des Stands mit stark ausgedrehtem Fuß weicher machen,
+dazu das Verlassen zur Seite und das Zurückkommen auf Wegen schräg nach hinten, die Regel 229c ausgenommen hatte. Der
+Prototyp nimmt davon nur einen Teil. Zurück in den Stand springt das Knie des hinteren Beins nicht mehr, und ein Fuß,
+der mit gestrecktem Bein abhebt, lässt dessen Länge sanft los. Die Schwünge direkt nach dem Verlassen steigen aber
+weiter zu schnell: Beim Fuß, der 80 Grad ausgedreht ist, ruckt ein Schienbein aus 0,52 bis 0,58 m/s noch 40,4 bis 44,0
+mm im Mittel (vorher 42,8 bis 47,8). Der Nutzer entschied „Mit dem Teil bauen“: Diese Regel gilt für das Zurückkommen
+ohne Kniesprung und das sanfte Abheben beim Verlassen. Die schnell steigenden Schwünge direkt nach dem Verlassen kommen
+als offene Punkte in die Doku und werden eine eigene Runde.
+
+Was die Verfolgung zeigt:
+- Zurück in den Stand nach dem Verlassen zur Seite schräg nach hinten: der Stand 0.40:0.15:0.05:60:0.06:0.05:25:0 mit
+  0,4 m/s bei 115 Grad, ab 1,65 s mit 0,9 m/s gesteuert, ab 2,96 s wieder mit 0,4 m/s. Ein gesteuertes Bein reicht so
+  weit wie legReach seiner Länge, oder so weit, wie die Pose es streckt, wenn das mehr ist. Kommt der Stand herein,
+  bringt er das hintere Bein fast gestreckt mit, und seine Reichweite wuchs in einem Update um 5,6 mm. Der hintere Fuß
+  musste nicht mehr über die Zehen rollen, um erreicht zu werden, und kam in zwei Updates herunter. Das Bein streckte
+  sich ganz, das Knie sprang 3 cm in einem Update, und ein Schienbein ruckte 61,8 mm, der härteste Lauf zurück in den
+  Stand nach dem Verlassen zur Seite.
+- Losrennen aus dem Seitweg mit einem Fuß, der 80 Grad ausgedreht ist (SteerStanceTwistSideTest): Der gedrehte Fuß hebt
+  mit gestrecktem oder verlorenem Bein ab. Im ersten Update seines Schwungs wird das Bein 1 cm kürzer, und weil es fast
+  gestreckt ist, wandert das Knie dabei 4 bis 7 cm. Ein Bein im Schwung lässt seine Länge sanft los (NB_LEG_LET_GO und
+  NB_KNEE_LET_GO), aber erst ab dem zweiten Update und nur, wenn es im Schwung gehalten wird.
+- Was bleibt: Die Schwünge direkt nach dem Verlassen steigen in einem Update um etwa 3 cm und halten dann abrupt an. Das
+  kommt vom Profil der Schwunghöhe, so beim Verlassen zur Seite bei 115 Grad (54,3 mm, der härteste Lauf beim Verlassen
+  zur Seite) und beim Fuß, der 80 Grad ausgedreht ist, aus 0,58 m/s (65,7 mm).
+
+Varianten, auf allen bekannten Gruppen, das Verlassen über die 6656 Läufe der 62 bekannten Gruppen des Verlassens:
+- Die Reichweite jedes gesteuerten Beins wächst über legReach seiner Länge hinaus höchstens mit 0,02 m/s (y4,
+  NB_X_REACHGROW ohne Bindung): Alle Tabellen von check202.sh und check222.sh ändern sich, 7 der 244 Tests fallen.
+- Dasselbe nur, solange die Figur in ihren Stand zurückkommt, also im eigenen Stand geht, während der Stand der
+  Bibliothek noch Anteil an der Pose hat, nbFigure::stanceShare über 0 (y10). Alle Wege ohne Wechsel des Tempos bleiben
+  Bit für Bit, alle Tests bestehen. Zurück in den Stand nach dem Verlassen zur Seite zwischen 110 und 125 Grad ruckt ein
+  Schienbein 26,87 statt 28,52 mm, höchstens 41,8 statt 61,8 mm, nach dem Losgehen und Losrennen aus Seitwegen bis 0,6
+  m/s quer 24,88 statt 25,15 mm, über 50 mm in 4 statt 7 Läufen. Das Verlassen selbst bleibt wie vorher.
+- Die Rate: Mit 0,05 m/s (y12) ruckt ein Schienbein zurück in den Stand in den Probeläufen A und B (unten) 24,50 und
+  23,72 mm, zwischen 110 und 125 Grad 27,00 mm, höchstens 42,7 mm; mit 0,01 m/s (y13) 24,44 und 23,66 mm, 26,82 mm,
+  höchstens 41,8 mm; mit 0,02 m/s 24,47 und 23,69 mm, 26,87 mm, höchstens 41,8 mm. 0,01 m/s nimmt kaum mehr, aber im
+  verfolgten Lauf erreicht das Bein die Streckung der Pose erst nach 0,35 statt 0,2 s, und was am Ende des Hereinkommens
+  noch fehlt, kommt in einem Update.
+- Hebt beim Verlassen des Stands ein Fuß ab, dessen Bein im Update davor auf mindestens 0,99 seiner Reichweite gestreckt
+  war, lässt das Bein diese Länge vom ersten Update an so sanft los wie ein Bein, das im Schwung gehalten wird (y8,
+  NB_X_LIFTLETGO=0.99f). Beim Losgehen und Losrennen aus Wegen mit höchstens 0,3 m/s quer ruckt ein Schienbein 33,45
+  statt 33,78 mm, über 50 mm in 99 statt 111 Läufen, aus Seitwegen bis 0,6 m/s quer 31,33 statt 31,82 mm, in 70 statt 76
+  Läufen, zur Seite 21,83 statt 22,33 mm. Aus schnelleren Wegen und zurück in den Stand bleibt es wie vorher. Mit 0,98
+  (y14) und 0,995 (y15) beim Verlassen in A 30,95 und 30,93 statt 30,92 mm, in B 29,55 und 29,53 statt 29,54 mm.
+- Das Knie eines Beins, das die Pose fast streckt, beugt sich zu den Zehen seines Fußes hin statt nach vorn (y7,
+  NB_X_KNEETOES): Auf den Gruppen des Verlassens von Regel 229c ändert sich nichts, beim Fuß, der 80 Grad ausgedreht
+  ist, aus 0,58 m/s 47,3 statt 47,8 mm. Verworfen.
+
+Der Prototyp p230a (docs/Regeln/trial230.patch, die Schalter von p229f aus Regel 229c und NB_X_REACHGROW=0.02f,
+NB_X_LIFTLETGO=0.99f), zum Stand c229d:
+- Kommt die Figur in ihren Stand zurück, wächst die Reichweite eines Beins über legReach seiner Länge hinaus höchstens
+  mit 0,02 m/s, solange der Stand der Bibliothek noch Anteil an der Pose hat.
+- Hebt beim Verlassen des Stands auf ebenem Boden ein Fuß ab, dessen Bein im Update davor auf mindestens 0,99 seiner
+  Reichweite gestreckt war, lässt das Bein diese Länge vom ersten Update an los wie ein Bein, das im Schwung gehalten
+  wird.
+
+Entwicklung. Über die 62 bekannten Gruppen des Verlassens: Beim Losgehen und Losrennen aus Wegen mit höchstens 0,3 m/s
+quer ruckt ein Schienbein 33,45 statt 33,78 mm, über 50 mm in 99 statt 111 Läufen, aus Seitwegen bis 0,6 m/s quer 31,33
+statt 31,82 mm, in 70 statt 76 Läufen, aus schnelleren Wegen wie vorher, zur Seite 21,83 statt 22,33 mm. Zurück in den
+Stand nach diesen vier Arten 25,86 statt 26,14, 24,88 statt 25,15, 22,48 wie vorher und 20,06 statt 20,36 mm, über 50 mm
+in 8 statt 13 Läufen; nach den 112 Läufen zur Seite ab 105 Grad 24,96 statt 25,78 mm, höchstens 41,8 statt 61,8 mm.
+Keine Gruppe kommt im Mittel mehr als 0,1 mm härter in den Stand zurück, eine verlässt ihn 0,19 mm härter (fresh225bxs).
+Alle 1458 Wege ohne Wechsel des Tempos und alle 976 Treffer von check222.sh sind Bit für Bit wie vorher, alle 244 Tests
+bestehen, keine Prüfsumme ändert sich. Beim Fuß, der 80 Grad ausgedreht ist (SteerStanceTwistSideTest), ruckt ein
+Schienbein im Mittel der acht Zeiten aus 0,32 m/s 32,4 statt 35,1 mm, aus 0,37 m/s 30,2 statt 32,3 mm, aus 0,5 m/s 37,3
+statt 40,4 mm und aus 0,58 m/s 44,0 statt 47,8 mm. Ausgewertet wie unten auf zwei bekannten Sätzen als frisch, A: die
+Gruppen des Verlassens von Runde 224 (phase224a bis fresh224dxs), fresh228l und dev229cl bis dev229clws als frische, die
+übrigen als bekannte, dev222, dev222k und dev228k; B: turn225 bis fresh226xs, die Gruppen des Verlassens von Runde 229
+(fresh229l bis fresh229bls und fresh229cl bis fresh229clrs) als frische, die übrigen als bekannte, fresh222, fresh222k
+und fresh228k. Alle Zeilen halten: zurück in den Stand 24,47 statt 24,70 und 23,69 statt 23,84 mm, über 50 mm in 5 statt
+9 und 3 statt 4 Läufen, nach dem Verlassen zur Seite ab 105 Grad 24,12 statt 26,00 und 25,59 statt 25,62 mm; beim
+Losgehen und Losrennen 30,92 statt 31,16 und 29,54 statt 29,82 mm, über 50 mm in 95 statt 101 und 74 statt 86 Läufen,
+zur Seite 22,36 statt 22,95 und 21,54 statt 21,98 mm; das Becken und die Zeit, bis die Figur so schnell geht wie
+gesteuert, wie vorher.
+
+Preise, die diese Regel zulässt: Zurück in den Stand erreicht das hintere Bein die Streckung, die der Stand ihm gibt, im
+verfolgten Lauf 0,2 s später. Eine bekannte Gruppe verlässt den Stand im Mittel 0,19 mm härter (fresh225bxs). Die
+schnell steigenden Schwünge direkt nach dem Verlassen bleiben: beim Fuß, der 80 Grad ausgedreht ist, aus 0,52 bis 0,58
+m/s 40,4 bis 44,0 mm im Mittel und bis 65,7 mm in einzelnen Zeiten, beim Verlassen zur Seite bei 115 Grad bis 54,3 mm.
+
+Kosten des Prototyps: Gegen den Versuchsbaum mit den Schaltern von p229f allein führt das Update der Figuren 0,10 bis
+0,14 % mehr Befehle aus (cost110.c unter callgrind, Modi 3, 2 und 4).
+
+Frisch: die Gruppen fresh230l und fresh230ls von check202.sh. Sie verlassen den Stand aus acht Seitwegen im Stand mit
+0,3555 bis 0,5615 m/s, nicht mehr als 0,6 m/s quer, vier davon 105 Grad oder mehr von vorn: zu acht Zeiten 0,1 s
+auseinander ab 1,17 s mit 0,9335 m/s gesteuert, zur Seite, und 1,31 s später zurück. Das tun sie aus dem Aggro-Stand und
+aus drei erzeugten Ständen, die noch nie gelaufen sind, ein Fuß 66 bis 84 Grad ausgedreht: 256 Läufe. fresh230lw und
+fresh230lws gehen ebenso mit 1,7035 m/s los, dazu aus zwei langsamen Wegen im Stand (0,3885 m/s bei 22 Grad und 0,4275
+m/s bei −158 Grad); fresh230lr und fresh230lrs rennen ebenso mit 3,6135 m/s los: 640 Läufe. Keine Geschwindigkeit ist je
+gelaufen, weder nach speeds.py noch als Zahl in den Prüfskripten. Ausgewertet mit tools/measure/eval230.py c229d c230
+c214 fresh230l fresh230ls fresh230lw fresh230lws fresh230lr fresh230lrs -- alle 103 Gruppen, die c229d mit check202.sh
+gemessen hat (41 ohne Wechsel des Tempos, 62 des Verlassens) -- dev222 dev222k fresh222 fresh222k dev228k fresh228k;
+c230 ist der saubere Bau.
+
+Ziel. Ein Lauf der frischen Gruppen verlässt den Stand zur Seite, wenn er langsamer als 1,1 m/s gesteuert wird, das
+Tempo des Gehens im Stand dieser Gruppen; sonst geht oder rennt er los. Über alle Läufe der frischen Gruppen:
+Z1  Zurück in den Stand ruckt ein Schienbein im Mittel weniger als vorher, mehr als 50 mm in nicht mehr Läufen, im
+    härtesten Lauf nicht mehr; nach dem Verlassen zur Seite auf Wegen 105 Grad oder mehr von vorn im Mittel nicht mehr
+    als vorher.
+Z2  Beim Losgehen und Losrennen ruckt ein Schienbein beim Verlassen des Stands im Mittel weniger als vorher, mehr als 50
+    mm in nicht mehr Läufen; beim Verlassen zur Seite im Mittel nicht mehr als vorher.
+Z3  Das Becken ruckt beim Verlassen und zurück in den Stand im Mittel höchstens 0,1 mm mehr als vorher, und die Figur
+    geht im Mittel höchstens 0,005 s später so schnell wie gesteuert.
+
+Schutz:
+S1  Die Beine der Figur der Bibliothek sind in allen Läufen, die c214 kennt, Bit für Bit die von c214.
+S2  Jeder Weg der bekannten Gruppen ohne Wechsel des Tempos ist Bit für Bit wie vorher.
+S3  In den bekannten Gruppen des Verlassens ruckt ein Schienbein beim Verlassen und zurück in den Stand im Mittel
+    höchstens 0,1 mm mehr als vorher, mehr als 50 mm in je höchstens 2 Läufen mehr.
+S4  Alle Treffer von check222.sh enden wie vorher, und in keinem ruckt ein Schienbein, das Becken oder eine Hand mehr
+    als 1,0 mm mehr.
+
+Dazu bestehen alle Tests, und keine Prüfsumme ändert sich; ein neuer Test bewacht das Zurückkommen ohne Kniesprung und
+das sanfte Abheben beim Verlassen und fällt auf dem Stand davor. Das Update der Figuren führt höchstens 0,5 % mehr
+Befehle aus, die Endzustände des Benchmarks bleiben gleich.
+
+Nicht Teil dieser Regel: die schnell steigenden Schwünge direkt nach dem Verlassen, das Profil der Schwunghöhe, beim
+Fuß, der 80 Grad ausgedreht ist, aus 0,52 bis 0,58 m/s und beim Verlassen zur Seite schräg nach hinten. Sie werden eine
+eigene Runde.
+
+Verfehlt der saubere Bau eine Bedingung auf den frischen Gruppen, wird er nicht gebaut, außer der Nutzer entscheidet
+anders. Die Regel wird nachträglich nicht geändert.
