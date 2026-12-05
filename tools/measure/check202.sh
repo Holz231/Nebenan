@@ -444,6 +444,21 @@ case $G in
     esac
     WALKS=""; for w in $BASE; do for i in 0 1 2 3 4 5 6 7; do
       WALKS="$WALKS $w:$TO:$(echo "1.17 + 0.1 * $i" | bc):$(echo "2.48 + 0.1 * $i" | bc)"; done; done ;;
+  fresh233 | fresh233r | fresh233x | fresh233s | fresh233rs | fresh233xs)
+    # Round 233: walking in the stance backward and slanted backward, 127 to 177 degrees from ahead, and two walks to
+    # guard, ahead and to the side, out of it at 1.5435 m/s (walking), 3.2685 and 4.5685 m/s (running) at eight times
+    # 0.1 s apart from 1.09 s, back 1.32 s later, out of the aggressive stance and out of four made stances, a foot
+    # turned out 34 to 73 degrees: speeds, ways, times and stances that have not run
+    case $G in
+      *s) export STANCE=1.1
+        STANCES="0.34:0.08:0.06:47:0.04:0.07:17:0 0.40:0.10:0.05:59:0.05:0.08:21:1 0.31:0.11:0.07:73:0.03:0.06:15:0"
+        STANCES="$STANCES 0.27:0.09:0.05:34:0.03:0.07:11:1" ;;
+      *) export CLIP=1 STANCE=1.1; STANCES="0:0:0:0:0:0:0:0" ;;
+    esac
+    case $G in fresh233 | fresh233s) TO=1.5435 ;; fresh233r | fresh233rs) TO=3.2685 ;; *) TO=4.5685 ;; esac
+    BASE="0.7285:127:0 0.8215:-137:0 0.6975:146:0 0.8835:-157:0 0.7355:167:0 0.8095:-177:0 0.6565:21:0 0.7065:-81:0"
+    WALKS=""; for w in $BASE; do for i in 0 1 2 3 4 5 6 7; do
+      WALKS="$WALKS $w:$TO:$(echo "1.09 + 0.1 * $i" | bc):$(echo "2.41 + 0.1 * $i" | bc)"; done; done ;;
   fresh231l | fresh231ls | fresh231lw | fresh231lws | fresh231lr | fresh231lrs)
     # Round 231: as fresh230l to fresh230lrs, out of eight other side steps in the stance, four of them 105 degrees or
     # more from ahead, and two other slow walks, at eight times 0.1 s apart from 1.19 s, back 1.31 s later, at speeds

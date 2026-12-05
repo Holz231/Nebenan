@@ -1,0 +1,154 @@
+Regel für Runde 233, vor jedem Lauf mit den frischen Gruppen festgeschrieben. Gemessen wird gegen active-ragdoll-232
+(Stand c232g, gebaut aus 4cc09d7), die Figur der Bibliothek gegen active-ragdoll-214 (Stand c214).
+
+Worum es geht. Nach Runde 232 wählte der Nutzer „a“: die harten Läufe spät im Schwung glätten, die größte Klasse beim
+Verlassen des Stands.
+
+Wie groß das Thema ist. Über die 8448 Läufe der 74 bekannten Gruppen des Verlassens ruckt ein Schienbein mit c232g beim
+Verlassen 28,93 mm im Mittel und in 173 Läufen mehr als 50 mm. Was das Bein tut, dessen Schienbein am härtesten ruckt
+(tools/measure/stance202.c mit PEAK=1), in diesen 173 Läufen: Sein Fuß schwingt und ist spät im Schwung, ab 0,7 davon,
+in 50, das Thema dieser Runde; er hebt gerade ab in 37; er steht in 35; er landet in 28; er ist 0,4 bis 0,7 im Schwung
+in 18; im ersten Zehntel in 5. Nach dem Weg im Stand: Von den 2112 Läufen, die mehr als 120 Grad von vorn gehen, also
+rückwärts, rucken 145 mehr als 50 mm, von den 4608 zur Seite 24, von den 1728 nach vorn 4. Alle 50 Läufe des Themas
+verlassen den Stand rückwärts, alle 28 beim Landen auch, 34 der 37 beim Abheben und 25 der 35 am stehenden Bein. In 44
+der 50 hat der Fuß abgehoben, bevor die Figur ihren Stand verließ.
+
+Was die Verfolgung zeigt:
+- Geht eine Figur rückwärts in ihrem Stand, zeigen ihre Beine nach vorn, und ein Schwung gilt nicht als Schritt
+  rückwärts. Verlässt sie den Stand rückwärts, während ein Fuß in der Luft ist, gehen die Beine von da an rückwärts
+  (legBack), der Schwung bleibt, was er war, und landet darum ganz auf der Ferse (heelPart 1): die Zehen 0,25 rad hoch
+  an einem Fuß, der hinter der Hüfte landet. Das Fußgelenk wäre dabei 37 bis 55 Grad gebeugt (der Sinus gegen das
+  Schienbein 0,60 bis 0,82), mehr als die 15 Grad, bis zu denen es weich beugt (NB_SWING_ANKLE_SOFT).
+- nbReachAnkle dreht darum die Zehen gegen das Schienbein herunter, hier um 0,23 bis 0,33 rad, und wo sie dabei unter
+  den Boden kämen, hebt es den Knöchel um so viel an. Über das letzte Fünftel des Schwungs nimmt es die Drehung zurück,
+  damit der Fuß landet, wie der Gang ihn landet. Im Lauf darunter nehmen 0,097 rad weniger Drehung die Zehen 17,6 mm
+  höher.
+- Der Stand 0.39:0.06:0.05:58:0.05:0.08:21:1 geht mit 0,6825 m/s bei −150 Grad und ab 1,02 s mit 1,6185 m/s
+  (fresh224ds): Bei 0,77 und 0,83 des Schwungs steht der Knöchel 10,2 und 17,6 mm angehoben, bei 0,88 nicht mehr; seine
+  Höhe ist 97,4, 101,5, 103,2 und 78,7 mm, er fällt 24,5 mm in einem Update, und ein Schienbein ruckt 65,3 mm.
+- Der Stand 0.36:0.07:0.07:42:0.04:0.09:15:1 geht mit 0,7465 m/s bei 155 Grad und ab 1,08 s mit 1,5585 m/s (fresh224cs):
+  Der Weg des Fußes verlangt 896 bis 907 mm von der Hüfte zum Knöchel, das Bein ist 890 mm lang und steht an seiner
+  Grenze, 889,8 mm, so weit, wie die Pose es streckt, und 0,002 seiner Länge mehr (NB_LEG_SWING_SLACK); sein Knie steht
+  9 mm neben der Geraden. Bei 0,82 des Schwungs kommt der Knöchel für ein Update 8,4 mm hoch, das Bein ist 880,6 statt
+  887,8 mm lang, das Knie steht 64 statt 31 mm ab, und ein Schienbein ruckt 69,3 mm.
+- Ein fast gestrecktes Bein macht aus jedem Millimeter am Knöchel viel am Knie: bei 889,8 mm 24 mm je Millimeter, bei
+  887,3 mm, der Grenze des Gangs im Gehen, 6 mm, bei 874 mm, der im Rennen, 3 mm.
+
+Varianten, über die 7552 Läufe der 68 Gruppen des Verlassens bis Runde 230 (Versuchsbaum ohne Schalter, t233a, Bit für
+Bit wie c232g: 29,00 mm im Mittel, 152 über 50 mm, 48 davon im Thema, 28 beim Landen; „härter“ und „weicher“ heißt um
+mehr als 5 mm):
+- Ein Schwung, der im Stand begann, landet auch bei Beinen, die rückwärts gehen, nur so weit auf der Ferse, wie er vor
+  der Hüfte landet, hinter ihr also flach (t233c, NB_X_STANCEHEEL): 29,07 mm, 181 über 50 mm, im Thema 69; die 48 Läufe
+  von vorher rucken 40,1 statt 55,3 mm, aber 254 Läufe werden härter: Der flach gelandete Fuß rollt gleich danach über
+  die Zehen, sein Bein steht gestreckt, und das Knie schlägt aus, sobald der andere Fuß abhebt.
+- Dazu landet er hinter der Hüfte auf den Zehen (t233k, NB_X_STANCETOES, mit der Kappe unten): 30,03 mm, 335 über 50 mm.
+  Der Knöchel steht auf den Zehen 4 cm höher, und das Bein muss spät im Schwung so viel kürzer werden.
+- Ein schwingendes Bein streckt, sobald die Figur nicht mehr in ihrem Stand geht, nur so weit, wie ihr Gang ein Bein
+  reichen lässt, und kommt dorthin so sanft wie ein losgelassenes Bein (NB_X_SWINGCAP). Für Schwünge, die im Stand
+  begannen (t233j, NB_X_CAPIN): 28,69 mm, 127 und 28, 19 härter, 192 weicher. Für alle Schwünge bis zur Reichweite des
+  Gehens (t233m, NB_X_CAPWALK): 28,69 mm, 120 und 23, 35 härter. Beides (t233n, NB_X_CAPMIX): 28,60 mm, 113 und 19, 35
+  härter, 255 weicher, Becken und Sohlen wie vorher. Für alle Schwünge bis zur Reichweite des Gangs, mit der flachen
+  Landung (t233e): 100 und 5, aber beim Abheben 50 statt 36 Läufe über 50 mm und 417 härter.
+- Kappe und flache Landung zusammen (t233l): 28,49 mm, 90 und 6, aber 159 härter, 23 davon enden über 50 mm, und das
+  Becken ruckt beim Verlassen 7,76 statt 7,61 mm. Dem Nutzer vorgelegt, mit der Kappe allein als Empfehlung: Er wählte,
+  weiter zu suchen.
+- Auch ein stehendes Bein gibt, sobald die Figur nicht mehr in ihrem Stand geht, mit 0,06 m/s ab, was die Pose es über
+  die Reichweite des Gangs streckt (t233q, NB_X_STANDCAP): 28,45 mm, 108 und 21, am stehenden Bein 12 statt 25, aber 129
+  härter, das Becken 7,72 mm. Mit Kappe und flacher Landung (t233o): 28,22 mm, 72 und 6, 181 härter.
+- Wo die Drehung des Fußgelenks die Zehen eines schwingenden Fußes unter den Boden nähme, endet sie am Boden, und der
+  Knöchel bleibt, wo er ist; für Figuren mit eigenem Stand (t233u, NB_X_TOEFLOOR): 28,64 mm, 75 über 50 mm, im Thema 1,
+  beim Landen 3 statt 28, 56 härter, von denen einer über 50 mm endet und 4 um mehr als 10 mm, 260 weicher. Becken,
+  Sohlen und die Zeit, bis die Figur so schnell geht wie gesteuert, wie vorher.
+- Dazu die Kappe (t233v, NB_X_CAPMIX): 28,26 mm, 67 und 0, 72 härter, 8 davon enden über 50 mm. Mit dem stehenden Bein
+  (t233w): 28,06 mm, 51, aber 138 härter und das Becken 7,72 mm. Mit der flachen Landung (t233y): 28,91 mm, 139 über 50
+  mm, 259 härter; die flache Landung schadet in jeder Zusammenstellung.
+- Dazu die Kappe nur für Schwünge, die im Stand begannen, sobald die Figur ihn verlassen hat (t233ab, NB_X_CAPLEFT; die
+  Fassung davor, t233x, kappte schon den ersten Schritt aus dem Stehen, ein Schienbein 63 statt 14 mm): über alle 8448
+  Läufe 83 statt 93 über 50 mm, 71 statt 58 härter, aber SteerStanceLeaveSwingTest fällt, 50,9 statt 41,1 mm, und das
+  Update führt 0,16 bis 0,27 % mehr Befehle aus.
+
+Der Prototyp p233a (docs/Regeln/trial233.patch mit NB_X_TOEFLOOR allein, Stand t233u), zum Stand c232g:
+- Beugt das Fußgelenk eines schwingenden Fußes nicht weiter und dreht nbReachAnkle seine Zehen darum gegen das
+  Schienbein herunter, dann bei einer Figur mit eigenem Stand nur so weit, wie die Zehen dabei über dem Boden bleiben,
+  auf dem der Fuß landet: An jeder der beiden Ecken der Zehen so viel der Drehung, wie die Ecke vor der Drehung über dem
+  Boden war, geteilt durch das, was die Drehung sie senkt, das Kleinere von beiden. Der Knöchel kommt dafür nicht mehr
+  hoch.
+- Eine Ecke, die schon vor der Drehung unter dem Boden ist, wie die Zehen eines Fußes auf dem Ballen, nimmt keine
+  Drehung. Die Figur der Bibliothek bleibt, wie sie ist.
+
+Entwicklung. Über die 8448 bekannten Läufe des Verlassens ruckt ein Schienbein 28,58 statt 28,93 mm, über 50 mm in 93
+statt 173 Läufen: rückwärts 33,38 statt 34,79 mm und 66 statt 145 Läufe, zur Seite 26,57 statt 26,56 mm und 24 wie
+vorher, nach vorn 28,08 wie vorher und 3 statt 4. Im Thema ist 1 statt 50 Läufen, die 50 von vorher rucken 36,7 statt
+55,2 mm; beim Landen 3 statt 28; 0,4 bis 0,7 im Schwung 12 statt 18; beim Abheben 37 und am stehenden Bein 35 wie
+vorher. Zurück in den Stand 23,87 statt 23,93 mm; das Becken (7,61 und 5,82 mm), die Sohlen (0,33 mm im Mittel, am
+tiefsten 25,5 mm) und die Zeit, bis die Figur so schnell geht wie gesteuert (0,284 s), sind wie vorher. 58 Läufe werden
+um mehr als 5 mm härter, 42 rückwärts, 14 zur Seite und 2 nach vorn, 4 davon um mehr als 10 mm; 275 um mehr als 5 mm
+weicher, 148 um mehr als 10 mm. Von den 1458 Wegen ohne Wechsel des Tempos sind 385 Bit für Bit wie vorher; in den
+anderen 1073 ruckt ein Schienbein höchstens 0,7 mm mehr und bis 14,8 mm weniger, im Mittel 0,12 mm weniger, das Becken
+und die Sohlen sind in allen wie vorher. Die Figur der Bibliothek ist in allen 9906 Läufen Bit für Bit wie vorher, alle
+976 Treffer von check222.sh ebenso, alle 250 Tests bestehen, keine Prüfsumme ändert sich. Ausgewertet wie unten auf drei
+bekannten Sätzen als frisch, A: die Gruppen des Verlassens von Runde 224, fresh228l und dev229cl bis dev229clws; B:
+turn225 bis fresh226xs und die Gruppen des Verlassens von Runde 229; C: fresh230l bis fresh231lrs; die übrigen jeweils
+als bekannte. Alle Zeilen halten: im Thema 1 statt 28, 0 statt 17 und 0 statt 5 Läufe; rückwärts 33,62 statt 35,53,
+33,34 statt 34,50 und 32,81 statt 33,57 mm, über 50 mm in 27 statt 77, 25 statt 48 und 14 statt 20 Läufen; anders 27,15
+statt 27,06, 26,74 statt 26,73 und 27,30 statt 27,38 mm; um mehr als 5 mm härter 33 von 2640, 21 von 4016 und 4 von 1792
+Läufen, weicher 147, 92 und 36.
+
+Preise, die diese Regel zulässt: Nahe am Boden bleibt das Fußgelenk eines schwingenden Fußes weiter gebeugt, als es
+weich beugt, wie es das beim Landen schon ist. Einzelne Läufe werden härter, 58 von 8448 um mehr als 5 mm, 4 um mehr als
+10 mm. Die Wege ohne Wechsel des Tempos sind bei Figuren mit eigenem Stand nicht mehr Bit für Bit wie vorher.
+
+Kosten des Prototyps: Gegen den Versuchsbaum ohne Schalter führt das Update der Figuren 0,04 bis 0,06 % mehr Befehle aus
+(cost110.c unter callgrind, Modi 3, 2 und 4).
+
+Frisch: die Gruppen fresh233, fresh233r und fresh233x von check202.sh. Sie gehen im Aggro-Stand auf sechs Wegen
+rückwärts und schräg rückwärts, 127 bis 177 Grad von vorn, mit 0,6975 bis 0,8835 m/s, und auf zwei Wegen zur Wache, 21
+Grad mit 0,6565 m/s und −81 Grad mit 0,7065 m/s, und verlassen ihn zu acht Zeiten 0,1 s auseinander ab 1,09 s mit 1,5435
+m/s (gehend), 3,2685 und 4,5685 m/s (rennend), 1,32 s später zurück: 192 Läufe. fresh233s, fresh233rs und fresh233xs tun
+dasselbe aus vier erzeugten Ständen, die noch nie gelaufen sind, ein Fuß 34 bis 73 Grad ausgedreht: 768 Läufe. Von den
+960 Läufen verlassen 720 den Stand rückwärts. Keine Geschwindigkeit, kein Weg, keine Zeit und kein Stand ist je
+gelaufen, weder nach speeds.py noch als Zahl in den Prüfskripten und Regeln. Gemessen mit check202.sh, auch mit PEAK=1
+(für c232g mit NB_SRC auf einem Baum von active-ragdoll-232, denn PEAK liest die Figur selbst). Ausgewertet mit
+tools/measure/eval233.py c232g c233 c214 fresh233 fresh233r fresh233x fresh233s fresh233rs fresh233xs -- alle 115
+Gruppen, die c232g mit check202.sh gemessen hat (41 ohne Wechsel des Tempos, 74 des Verlassens) -- dev222 dev222k
+fresh222 fresh222k dev228k fresh228k; c233 ist der saubere Bau.
+
+Ziel. Ein Lauf verlässt den Stand rückwärts, wenn er in ihm mehr als 120 Grad von vorn geht. Ein Lauf ist im Thema, wenn
+das Schienbein, das in der Sekunde nach dem Verlassen am härtesten ruckt, zu einem Fuß gehört, der 0,7 oder weiter in
+seinem Schwung ist, und mehr als 50 mm ruckt. Über alle Läufe der frischen Gruppen:
+Z1 Im Thema sind höchstens halb so viele Läufe wie vorher, vorher mindestens 4, und keiner ruckt mehr als der härteste
+    vorher.
+Z2 Beim Verlassen rückwärts ruckt ein Schienbein im Mittel weniger als vorher, und mehr als 50 mm in höchstens drei
+    Vierteln so vielen Läufen wie vorher, vorher mindestens 8.
+Z3 Beim Verlassen auf den anderen Wegen ruckt ein Schienbein im Mittel höchstens 0,1 mm mehr als vorher, mehr als 50 mm
+    in höchstens einem Lauf mehr.
+Z4 Zurück in den Stand ruckt ein Schienbein im Mittel höchstens 0,1 mm mehr als vorher, mehr als 50 mm in höchstens
+    einem Lauf mehr; das Becken ruckt beim Verlassen und zurück im Mittel höchstens 0,1 mm mehr; eine Sohle kommt beim
+    Verlassen im Mittel höchstens 0,1 mm tiefer unter den Boden und am tiefsten höchstens 1,0 mm tiefer; die Figur geht
+    im Mittel höchstens 0,005 s später so schnell wie gesteuert.
+Z5 In höchstens 3 von 100 Läufen ruckt ein Schienbein beim Verlassen mehr als 5 mm mehr als vorher, in höchstens 1 von
+    100 mehr als 10 mm mehr, und in mindestens doppelt so vielen Läufen ruckt es mehr als 5 mm weniger. Die Grenzen
+    stehen über dem, was die drei Sätze der Entwicklung zeigen: 1,25, 0,52 und 0,22 von 100 härter, höchstens 0,11 von
+    100 um mehr als 10 mm, 4,5-, 4,4- und 9-mal so viele weicher.
+
+Schutz:
+S1 Die Beine der Figur der Bibliothek sind in allen Läufen, die c214 kennt, Bit für Bit die von c214.
+S2 In keinem Weg der bekannten Gruppen ohne Wechsel des Tempos ruckt ein Schienbein mehr als 2,0 mm mehr als vorher, das
+    Becken mehr als 1,0 mm mehr oder kommt eine Sohle mehr als 1,0 mm tiefer unter den Boden, und keines der drei ist im
+    Mittel mehr als 0,1 mm mehr. Bit für Bit gleich, wie in den Regeln davor, können diese Wege nicht bleiben: Der
+    Eingriff gilt jedem Schwung einer Figur mit eigenem Stand.
+S3 In den bekannten Gruppen des Verlassens ruckt ein Schienbein beim Verlassen und zurück in den Stand im Mittel
+    höchstens 0,1 mm mehr als vorher, mehr als 50 mm in je höchstens 2 Läufen mehr.
+S4 Alle Treffer von check222.sh enden wie vorher, und in keinem ruckt ein Schienbein, das Becken oder eine Hand mehr als
+    1,0 mm mehr.
+
+Dazu bestehen alle Tests, und keine Prüfsumme ändert sich; ein neuer Test bewacht den Schwung, der beim Verlassen
+rückwärts in der Luft ist, und fällt auf dem Stand davor. Das Update der Figuren führt höchstens 0,5 % mehr Befehle aus,
+die Endzustände des Benchmarks bleiben gleich.
+
+Nicht Teil dieser Regel: die anderen Klassen harter Läufe beim Verlassen, beim Abheben im Rennen rückwärts und am
+stehenden Bein; die Fersenlandung eines Fußes, der hinter der Hüfte landet; die Streckung eines Beins bis an die Länge,
+die die Pose des Stands ihm gibt.
+
+Verfehlt der saubere Bau eine Bedingung auf den frischen Gruppen, wird er nicht gebaut, außer der Nutzer entscheidet
+anders. Die Regel wird nachträglich nicht geändert.

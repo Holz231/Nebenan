@@ -1,0 +1,181 @@
+diff --git a/src/figure.c b/src/figure.c
+index 847e5c6..96d5ea2 100644
+--- a/src/figure.c
++++ b/src/figure.c
+@@ -3349,6 +3349,10 @@ static b3Vec3 nbKneeSide( const nbFigure* f, const b3Transform* transforms, int
+ // toes first and they drag over the ground for two updates. Where the swing of the gait turns the toes down itself,
+ // stepping backward, the figure of the library keeps the whole lift: with the turn only, its soles went 1.51 instead of
+ // 0.57 mm below the ground in 49 known walks and two tests failed.
++#ifdef NB_X_DBG
++float nbDbgPath[2], nbDbgLimit[2], nbDbgLeast[2];
++float nbDbgKnee[2][10];
++#endif
+ static void nbReachAnkle( const nbFigure* f, int thigh, b3Transform pelvis, b3Vec3 ankle, b3Quat footRotation, b3Quat* pose,
+ 						  float along, float* held, b3Vec3 kneeSide, float floor )
+ {
+@@ -3376,6 +3380,16 @@ static void nbReachAnkle( const nbFigure* f, int thigh, b3Transform pelvis, b3Ve
+ 		float out = b3ClampFloat( ( 1.0f - along ) / NB_SWING_ANKLE_OUT, 0.0f, 1.0f );
+ 		float kept = *held * ( 1.0f - in * in * ( 3.0f - 2.0f * in ) );
+ 		float down = b3MaxFloat( beyond - kept, 0.0f ) * out * out * ( 3.0f - 2.0f * out );
++#ifdef NB_X_DBG
++		{
++			int dk = thigh == nb_humanoidThighLeft ? 0 : 1;
++			nbDbgKnee[dk][1] = up;
++			nbDbgKnee[dk][2] = beyond - kept;
++			nbDbgKnee[dk][3] = down;
++			nbDbgKnee[dk][4] = 0.0f;
++			nbDbgKnee[dk][5] = ankle.y;
++		}
++#endif
+ 		if ( down > 0.0f )
+ 		{
+ 			// The toes go down that far against the shin, across it as they point, or toward the sole where they point along it
+@@ -3389,6 +3403,29 @@ static void nbReachAnkle( const nbFigure* f, int thigh, b3Transform pelvis, b3Ve
+ 			// The toes stay above the floor, see above, with an idle clip of its own as far as the turn takes them down
+ 			bool own = f->stanceClip != NULL && f->clips[nb_clipIdle] != f->stanceClip;
+ 			b3Vec3 h = footBone->halfExtents;
++#ifdef NB_X_TOEFLOOR
++			if ( own )
++			{
++				float part = 1.0f;
++				for ( int c = 0; c < 2; ++c )
++				{
++					b3Vec3 corner = { footBone->center.x + ( c == 0 ? h.x : -h.x ), footBone->center.y + h.y,
++									  footBone->center.z - h.z };
++					float was = ankle.y + b3RotateVector( unturned, corner ).y;
++					float now = ankle.y + b3RotateVector( footRotation, corner ).y;
++					if ( now < floor && now < was )
++					{
++						part = b3MinFloat( part, b3MaxFloat( was - floor, 0.0f ) / ( was - now ) );
++					}
++				}
++				if ( part < 1.0f )
++				{
++					bent = up - part * down;
++					want = b3Normalize( b3Add( b3MulSV( bent, shin ), b3MulSV( sqrtf( 1.0f - bent * bent ), across ) ) );
++					footRotation = b3NormalizeQuat( b3MulQuat( b3ComputeQuatBetweenUnitVectors( toes, want ), unturned ) );
++				}
++			}
++#endif
+ 			float below = 0.0f;
+ 			for ( int c = 0; c < 2; ++c )
+ 			{
+@@ -3398,6 +3435,9 @@ static void nbReachAnkle( const nbFigure* f, int thigh, b3Transform pelvis, b3Ve
+ 				float before = own ? floor - ( ankle.y + b3RotateVector( unturned, corner ).y ) : 0.0f;
+ 				below = b3MaxFloat( below, b3MaxFloat( after, 0.0f ) - b3MaxFloat( before, 0.0f ) );
+ 			}
++#ifdef NB_X_DBG
++			nbDbgKnee[thigh == nb_humanoidThighLeft ? 0 : 1][4] = below;
++#endif
+ 			if ( below > 0.0f )
+ 			{
+ 				ankle.y += below;
+@@ -4363,6 +4403,15 @@ static void nbPlaceFeet( nbFigure* f, const b3Transform* transforms, const nbCli
+ 			float base = b3MaxFloat( f->reachHeld[k], most * length );
+ 			stretch = b3MinFloat( stretch, base + NB_STANCE_REACH_GROW * scale * timeStep );
+ 		}
++#ifdef NB_X_STANDCAP
++#ifndef NB_X_SHRINK
++#define NB_X_SHRINK 0.06f
++#endif
++		if ( f->steered && f->gaitOn && f->stanceWalks == false && f->stanceOwn )
++		{
++			stretch = b3MinFloat( stretch, b3MaxFloat( most * length, f->reachHeld[k] - NB_X_SHRINK * scale * timeStep ) );
++		}
++#endif
+ 		reaches[k] = b3MaxFloat( most * length, stretch );
+ 		f->reachHeld[k] = reaches[k];
+ 	}
+@@ -4416,6 +4465,37 @@ static void nbPlaceFeet( nbFigure* f, const b3Transform* transforms, const nbCli
+ 					// bent, 5 to 6.5 cm longer in every update until it stands, and braked, 8 of 219 flat stances walking up
+ 					// were across an edge, the foot not yet on its tread.
+ 					bool level = f->stairWeight == 0.0f;
++#ifdef NB_X_SWINGCAP
++#ifdef NB_X_CAPMIX
++					float reachCap = f->swingInStance[k] ? f->legReach : b3MaxFloat( f->legReach, NB_LEG_REACH_WALK );
++#elif defined( NB_X_CAPWALK )
++					float reachCap = b3MaxFloat( f->legReach, NB_LEG_REACH_WALK );
++#else
++					float reachCap = f->legReach;
++#endif
++#ifdef NB_X_CAPLEFT
++					bool caps = f->swingInStance[k] && f->stanceLeft > 0.0f;
++#elif defined( NB_X_CAPIN )
++					bool caps = f->swingInStance[k];
++#else
++					bool caps = true;
++#endif
++					if ( level && caps && f->stanceWalks == false && most > ( reachCap + NB_LEG_SWING_SLACK ) * length )
++					{
++						float cap = ( reachCap + NB_LEG_SWING_SLACK ) * length;
++						float was = f->legLong[k] > 0.0f ? f->legLong[k] : f->legStood[k];
++						float wasRate = f->legLong[k] > 0.0f ? f->legRate[k] : f->legStoodRate[k];
++						if ( was > cap )
++						{
++							float kneeNow = nbKneeOff( length, was );
++							float kneeWas = nbKneeOff( length, was - wasRate );
++							float knee = kneeNow + b3MaxFloat( kneeNow - kneeWas, 0.0f ) + NB_KNEE_LET_GO * scale * timeStep * timeStep;
++							cap = b3MaxFloat( cap, sqrtf( b3MaxFloat( length * length - 4.0f * knee * knee, 0.0f ) ) );
++						}
++						most = b3MinFloat( most, cap );
++						limit = most;
++					}
++#endif
+ 					// A swing that began as the figure left walking in its own stance goes on from the length its leg stood
+ 					// with, and its knee follows its path, see NB_KNEE_FOLLOW_UNTIL
+ 					if ( level && f->legLong[k] == 0.0f && f->swingLeft[k] && f->legStood[k] > 0.0f )
+@@ -4439,6 +4519,11 @@ static void nbPlaceFeet( nbFigure* f, const b3Transform* transforms, const nbCli
+ 						float knee = kneeNow - nbBrakeStep( kneeRoom, NB_KNEE_BRAKE * scale * timeStep * timeStep );
+ 						limit = b3MinFloat( limit, sqrtf( b3MaxFloat( length * length - 4.0f * knee * knee, 0.0f ) ) );
+ 					}
++#ifdef NB_X_DBG
++					nbDbgPath[k] = distance;
++					nbDbgLimit[k] = limit;
++					nbDbgLeast[k] = most;
++#endif
+ 					bool held = false;
+ 					bool follows = level && f->swingLeft[k] && f->legLong[k] > 0.0f && f->kneeFollows[k];
+ 					if ( follows && along >= NB_KNEE_FOLLOW_UNTIL && fabsf( f->kneeLate[k] ) < NB_KNEE_FOLLOW_NEAR * scale )
+@@ -4506,6 +4591,9 @@ static void nbPlaceFeet( nbFigure* f, const b3Transform* transforms, const nbCli
+ 							held = true;
+ 						}
+ 					}
++#ifdef NB_X_DBG
++					nbDbgKnee[k][0] = follows ? 1.0f : nbDbgPath[k] > limit ? 2.0f : held ? 3.0f : 0.0f;
++#endif
+ 					f->legRate[k] = level && f->legLong[k] > 0.0f ? distance - f->legLong[k] : 0.0f;
+ 					f->legKept[k] = level && ( held || f->legKept[k] );
+ 					f->legLong[k] = level ? distance : 0.0f;
+@@ -8415,7 +8503,11 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 			{
+ 				on = nbFrameAhead( aimVelocity, swingAcceleration, aimWish, until, NULL );
+ 				on = nbPlanAhead( f, &capsulePlan, until, plan, on, NULL );
++#ifdef NB_X_STANCEHEEL
++				if ( f->stepBack[k] == false && ( f->legBack == false || f->swingInStance[k] ) )
++#else
+ 				if ( f->stepBack[k] == false && f->legBack == false )
++#endif
+ 				{
+ 					b3Vec3 lands = b3InvRotateVector( f->frame.q, b3Sub( b3SubPos( foot->target, f->frame.p ), on ) );
+ 					b3Vec3 toes =
+@@ -8423,9 +8515,20 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 					float leads = toes.x * ( lands.x - hips[k].x ) + toes.z * ( lands.z - hips[k].z );
+ 					float full = NB_GAIT_HEEL_AHEAD * b3Length( ahead );
+ 					heelPart = full > 0.0f ? b3ClampFloat( leads / full, 0.0f, 1.0f ) : 1.0f;
++#ifdef NB_X_STANCETOES
++					if ( f->legBack && f->swingInStance[k] && full > 0.0f )
++					{
++						heelPart = b3ClampFloat( leads / full, -1.0f, 1.0f );
++					}
++#endif
+ 				}
+ 			}
+ 			f->heelPart[k] = heelPart;
++#ifdef NB_X_DBG
++		nbDbgKnee[k][6] = heelPart;
++		nbDbgKnee[k][7] = ( f->stepBack[k] ? 1.0f : 0.0f ) + ( f->legBack ? 2.0f : 0.0f ) + ( f->swingInStance[k] ? 4.0f : 0.0f );
++		nbDbgKnee[k][8] = f->legTurn;
++#endif
+ 			// Stepping backward, the toes a swing turned down for its landing it does not take back while its foot is in the
+ 			// air. How far it turns them followed the run share of the gait at once, see NB_GAIT_HEEL: from running sideways to
+ 			// running backward with a fixed heading the figure brakes, its gait falls to walking and comes back to running
