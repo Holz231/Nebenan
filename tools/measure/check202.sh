@@ -444,6 +444,39 @@ case $G in
     esac
     WALKS=""; for w in $BASE; do for i in 0 1 2 3 4 5 6 7; do
       WALKS="$WALKS $w:$TO:$(echo "1.17 + 0.1 * $i" | bc):$(echo "2.48 + 0.1 * $i" | bc)"; done; done ;;
+  fresh237 | fresh237s | fresh237h | fresh237hs | fresh237a)
+    # Round 237: the gait of the library facing where it goes. fresh237: 15 walks and runs at a steady 0.5237 to 5.2137
+    # m/s, seven that change between walking and running, and three a little off straight ahead; fresh237h: with a
+    # fixed heading to eight sides walking and running and two that break into a run, to guard. Out of standing as the
+    # library stands, with s out of four made stances, and fresh237a both sets out of the aggressive stance of the demo:
+    # speeds, times and stances that have not run
+    FACING="0.5237:0:1 0.7437:0:1 0.9737:0:1 1.2219:0:1 1.4519:0:1 1.7337:0:1 2.0637:0:1 2.3337:0:1 2.6737:0:1 3.1373:0:1"
+    FACING="$FACING 3.5973:0:1 4.0837:0:1 4.4737:0:1 4.8937:0:1 5.2137:0:1 1.3737:0:1:4.6337:1.37:2.83"
+    FACING="$FACING 1.6491:0:1:3.8437:1.23:2.71 0.8637:0:1:5.0537:1.41:2.64 4.7237:0:1:1.5337:1.33:2.77"
+    FACING="$FACING 3.9273:0:1:1.1437:1.29:2.87 5.1437:0:1:0.9219:1.43:2.69 2.8437:0:1:4.9637:1.27:2.59 3.3537:15:1"
+    FACING="$FACING 4.2637:-25:1 1.5819:35:1"
+    HELD="1.4119:90:0 1.5391:-90:0 1.2919:45:0 1.6273:-45:0 1.2037:135:0 1.4791:-135:0 1.3537:180:0 1.7537:0:0"
+    HELD="$HELD 3.0673:90:0 3.5219:-90:0 4.2319:45:0 4.6437:-45:0 3.3037:135:0 3.8273:-135:0 4.4119:180:0 4.9737:0:0"
+    HELD="$HELD 1.5719:90:0:4.3519:1.39:2.81 1.5037:180:0:3.6537:1.21:2.63"
+    case $G in
+      *s) STANCES="0.24:0.08:0.05:27:0.03:0.05:11:0 0.33:0.06:0.06:38:0.04:0.07:15:1 0.38:0.09:0.04:52:0.05:0.08:19:0"
+        STANCES="$STANCES 0.28:0.12:0.07:44:0.03:0.06:14:1" ;;
+      fresh237a) export CLIP=1; STANCES="0:0:0:0:0:0:0:0" ;;
+      *) STANCES="0:0:0:0:0:0:0:0" ;;
+    esac
+    case $G in
+      fresh237 | fresh237s) WALKS="$FACING" ;;
+      fresh237h | fresh237hs) WALKS="$HELD" ;;
+      *) WALKS="$FACING $HELD" ;;
+    esac ;;
+  norm237)
+    # Round 237, a survey: the figure of the library, the reference of every run, at the speeds of the demo, 1.6 m/s
+    # walking and 4.8 m/s running, and slowly and in between, facing where it goes and with a fixed heading to eight
+    # sides, and changing from a walk to a run and back
+    STANCES="0:0:0:0:0:0:0:0"
+    WALKS="0.45:0:1 1.0:0:1 1.6:0:1 3.0:0:1 4.8:0:1 1.6:0:1:4.8:1.5:3.0 4.8:0:1:1.6:1.5:3.0"
+    for angle in 0 45 90 135 180 -135 -90 -45; do WALKS="$WALKS 1.6:$angle:0 4.8:$angle:0"; done
+    WALKS="$WALKS 1.6:90:0:4.8:1.5:3.0 1.6:180:0:4.8:1.5:3.0" ;;
   dev236 | dev236s | dev236l | dev236ls)
     # Round 236, measured and parked: with a fixed heading in the stance up to fighting speed, STANCE=1.45. dev236: 24
     # walks without a change of the speed, 0.8, 1.1 and 1.4 m/s to eight sides; dev236l: walking in the stance at 1.1

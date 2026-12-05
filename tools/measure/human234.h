@@ -17,6 +17,7 @@
 
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 #define HUMAN_BONES nb_humanoidBoneCount
 #define HUMAN_GROUND 0.015f
@@ -163,6 +164,20 @@ static void Humanly( const nbBoneDef* bones, const b3Transform ( *tf )[HUMAN_BON
 			b3Quat rotation = HumanRotation( bones, t, i );
 			nbJointCheck joint = nbCheckJoint( bones + i, rotation );
 			float past = fmaxf( joint.twist, joint.swing );
+			// JOINTTRACE=1, round 237: every joint in every update of the walk on stderr, its swing about x and about y
+			// of its joint frame and its twist, as the limits of nbBoneDef count them, and how far past, in degrees
+			if ( step >= stand && getenv( "JOINTTRACE" ) != NULL )
+			{
+				b3Quat frame = bones[i].jointFrame;
+				b3Quat q = b3NormalizeQuat( b3MulQuat( b3MulQuat( b3Conjugate( frame ), rotation ), frame ) );
+				q = q.s < 0.0f ? b3NegateQuat( q ) : q;
+				float w = fmaxf( sqrtf( q.v.z * q.v.z + q.s * q.s ), 1.0e-6f );
+				float tx = ( q.s * q.v.x - q.v.z * q.v.y ) / ( w * ( 1.0f + w ) );
+				float ty = ( q.v.z * q.v.x + q.s * q.v.y ) / ( w * ( 1.0f + w ) );
+				const float degrees = 180.0f / B3_PI;
+				fprintf( stderr, "JT %d %d %.2f %.2f %.2f %.2f\n", step - stand, i, 4.0f * atanf( tx ) * degrees,
+						 4.0f * atanf( ty ) * degrees, 2.0f * atan2f( q.v.z, q.s ) * degrees, past * degrees );
+			}
 			int kind = (int)( joint.twist >= joint.swing ? joint.twistLimit : joint.swingLimit ) - 1;
 			if ( joint.twist > 0.0f )
 			{

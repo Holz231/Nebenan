@@ -1,0 +1,408 @@
+diff --git a/src/figure.c b/src/figure.c
+index fa2b9c5..b1f046e 100644
+--- a/src/figure.c
++++ b/src/figure.c
+@@ -3394,6 +3394,9 @@ static b3Vec3 nbKneeWithFoot( b3Vec3 kneeSide, b3Quat poseFoot, b3Quat foot, flo
+ // toes first and they drag over the ground for two updates. Where the swing of the gait turns the toes down itself,
+ // stepping backward, the figure of the library keeps the whole lift: with the turn only, its soles went 1.51 instead of
+ // 0.57 mm below the ground in 49 known walks and two tests failed.
++#ifdef NB_X_ANKLE
++static void nbRollFoot( const nbBone* footBone, float roll, float rock, b3Vec3* ankle, b3Quat* rotation );
++#endif
+ static void nbReachAnkle( const nbFigure* f, int thigh, b3Transform pelvis, b3Vec3 ankle, b3Quat footRotation, b3Quat* pose,
+ 						  float along, float* held, b3Vec3 kneeSide, float floor )
+ {
+@@ -3404,6 +3407,112 @@ static void nbReachAnkle( const nbFigure* f, int thigh, b3Transform pelvis, b3Ve
+ 	b3Vec3 knee, end;
+ 	b3Vec3 axis = nbSolveTwoBones( hip, ankle, b3Length( shinBone->rest.p ), b3Length( footBone->rest.p ), kneeSide,
+ 								   &knee, &end );
++#ifdef NB_X_HIP
++	// The thigh of a swinging leg goes no farther back than its hip lets it: the knee stays at that limit and the ankle
++	// comes as near to it as the shin is long. What it was beyond the limit as it lifted it keeps and gives up over the
++	// first NB_X_HIPIN of the swing, and over the last NB_X_HIPOUT the ankle goes back to where the swing has it.
++	if ( along >= 0.0f && thighBone->swingLimits && thighBone->swingInverseTans[1] > 0.0f )
++	{
++		float* hipHeld = ( (nbFigure*)f )->hipHeld + ( thigh == nb_humanoidThighLeft ? 0 : 1 );
++		b3Quat restFrame = b3MulQuat( pelvis.q, thighBone->rest.q );
++		float quarter = 1.0f / thighBone->swingInverseTans[1];
++		float half = 2.0f * quarter / ( 1.0f - quarter * quarter );
++		float limitCos = ( 1.0f - half * half ) / ( 1.0f + half * half );
++		float limitSin = 2.0f * half / ( 1.0f + half * half );
++		float keepSin = limitSin - NB_X_HIP * limitCos;
++#ifdef NB_X_FAST
++		// Mostly the thigh is nowhere near that far back: along y and z of its rest frame only, without the rest
++		b3Quat r = restFrame;
++		b3Vec3 d = b3Sub( knee, hip );
++		b3Vec3 restY = { 2.0f * ( r.v.x * r.v.y - r.s * r.v.z ), 1.0f - 2.0f * ( r.v.x * r.v.x + r.v.z * r.v.z ),
++						 2.0f * ( r.v.y * r.v.z + r.s * r.v.x ) };
++		b3Vec3 restZ = { 2.0f * ( r.v.x * r.v.z + r.s * r.v.y ), 2.0f * ( r.v.y * r.v.z - r.s * r.v.x ),
++						 1.0f - 2.0f * ( r.v.x * r.v.x + r.v.y * r.v.y ) };
++		float alongY = b3Dot( d, restY ), alongZ = b3Dot( d, restZ );
++		float from = keepSin - NB_X_HIPSOFT;
++		bool near = alongZ >= 0.0f || alongZ * alongZ < 0.98f * from * from * ( alongY * alongY + alongZ * alongZ );
++		if ( near && *held < 0.0f )
++		{
++			*hipHeld = 0.0f;
++		}
++		b3Vec3 u = near ? b3Vec3_zero : b3InvRotateVector( restFrame, d );
++#else
++		b3Vec3 u = b3InvRotateVector( restFrame, b3Sub( knee, hip ) );
++		bool near = false;
++#endif
++		float planar = sqrtf( u.y * u.y + u.z * u.z );
++		float back = planar > 1.0e-6f ? -u.z / planar : 0.0f;
++		// Softly: from NB_X_HIPSOFT short of the limit on it comes to it without ever getting there
++		float soft = back;
++#ifdef NB_X_HIPSOFT
++		if ( back > keepSin - NB_X_HIPSOFT )
++		{
++			float t = ( back - ( keepSin - NB_X_HIPSOFT ) ) / NB_X_HIPSOFT;
++			soft = keepSin - NB_X_HIPSOFT + NB_X_HIPSOFT * t / ( 1.0f + t );
++		}
++#else
++		soft = b3MinFloat( back, keepSin );
++#endif
++		if ( *held < 0.0f && near == false )
++		{
++			*hipHeld = b3MaxFloat( back - soft, 0.0f );
++		}
++		float in = b3MinFloat( along / NB_X_HIPIN, 1.0f );
++		float out = b3ClampFloat( ( 1.0f - along ) / NB_X_HIPOUT, 0.0f, 1.0f );
++		float allowed = b3MinFloat( soft + *hipHeld * ( 1.0f - in * in * ( 3.0f - 2.0f * in ) ), 0.99f );
++		out = out * out * ( 3.0f - 2.0f * out );
++#ifdef NB_X_HIPSTRAIGHT
++		// As far as the legs go straight ahead: turned from the heading by NB_X_HIPSTRAIGHT radians or more, not at all
++		out *= b3MaxFloat( 1.0f - fabsf( f->legTurn ) * ( 1.0f / NB_X_HIPSTRAIGHT ), 0.0f );
++		// and not a foot that steps backward: it lands behind the hip
++		out = f->stepBack[thigh == nb_humanoidThighLeft ? 0 : 1] ? 0.0f : out;
++#endif
++		if ( near == false && back > allowed && out > 0.0f )
++		{
++			b3Vec3 kept = { u.x, planar * sqrtf( 1.0f - allowed * allowed ), -planar * allowed };
++			b3Vec3 kneeAt = b3Add( hip, b3RotateVector( restFrame, kept ) );
++			b3Vec3 toAnkle = b3Sub( ankle, kneeAt );
++			float length = b3Length( toAnkle );
++			if ( length > 1.0e-6f )
++			{
++				b3Vec3 near = b3Add( kneeAt, b3MulSV( b3Length( footBone->rest.p ) / length, toAnkle ) );
++				ankle = b3Lerp( ankle, near, out );
++				axis = nbSolveTwoBones( hip, ankle, b3Length( shinBone->rest.p ), b3Length( footBone->rest.p ), kneeSide,
++										&knee, &end );
++			}
++		}
++	}
++#endif
++#ifdef NB_X_ANKLE
++	// The ankle of a foot on the ground bends no farther up than its limit: the heel comes up by what is beyond it. As
++	// the heel comes up the ankle does and the knee bends, which leans the shin on, so it rolls NB_X_ANKLEGAIN times
++	// what is beyond, NB_X_ANKLEMOST at most, and gets there and back at NB_X_ANKLERATE radians a second, also once the
++	// foot is in the air.
++	if ( f->steered && footBone->swingLimits && footBone->swingInverseTans[0] > 0.0f )
++	{
++		float* ankleUp = ( (nbFigure*)f )->ankleUp + ( thigh == nb_humanoidThighLeft ? 0 : 1 );
++		float need = 0.0f;
++		if ( along < 0.0f )
++		{
++			float quarter = 1.0f / footBone->swingInverseTans[0];
++			float half = 2.0f * quarter / ( 1.0f - quarter * quarter );
++			float limitCos = ( 1.0f - half * half ) / ( 1.0f + half * half );
++			float limitSin = 2.0f * half / ( 1.0f + half * half );
++			float keepSin = limitSin - NB_X_ANKLE * limitCos;
++			b3Vec3 shinUp = b3Normalize( b3Sub( knee, end ) );
++			float bent = b3Dot( b3RotateVector( footRotation, b3Vec3_axisY ), shinUp );
++			need = b3ClampFloat( NB_X_ANKLEGAIN * ( bent - keepSin ) / limitCos, 0.0f, NB_X_ANKLEMOST );
++		}
++		float step = NB_X_ANKLERATE * f->trialStep;
++		*ankleUp += b3ClampFloat( need - *ankleUp, -step, step );
++		if ( *ankleUp > 0.0f )
++		{
++			nbRollFoot( footBone, *ankleUp, 0.0f, &ankle, &footRotation );
++			axis = nbSolveTwoBones( hip, ankle, b3Length( shinBone->rest.p ), b3Length( footBone->rest.p ), kneeSide, &knee,
++									&end );
++		}
++	}
++#endif
+ 	b3Quat thighRotation = nbRotationFromAxes( axis, b3Sub( knee, hip ) );
+ 	b3Quat shinRotation = nbRotationFromAxes( axis, b3Sub( end, knee ) );
+ 	if ( along >= 0.0f )
+@@ -4025,6 +4134,31 @@ static float nbLowerSteered( nbFigure* f, b3Transform root, const int* thighs, b
+ 		else if ( behind[k] || leads[k] )
+ 		{
+ 			roll = planted * nbRollToReach( footBone, ankles[k], rotations[k], hip, reaches[k], most );
++#ifdef NB_X_HIPROLL
++			// And as far as the hip needs: with its thigh as far back as the hip lets it, the knee is where the shin still
++			// reaches the ankle from, and no farther than brings the ankle closest to that knee, see nbRollOnToes
++			const nbBone* thighBone = f->bones + thighs[k];
++			if ( behind[k] && most > 0.0f && f->footSwings[k] == false && thighBone->swingLimits &&
++				 thighBone->swingInverseTans[1] > 0.0f )
++			{
++				b3Quat restFrame = b3MulQuat( low.q, thighBone->rest.q );
++				b3Vec3 toAnkle = b3InvRotateVector( restFrame, b3Sub( ankles[k], hip ) );
++				float quarter = 1.0f / thighBone->swingInverseTans[1];
++				float half = 2.0f * quarter / ( 1.0f - quarter * quarter );
++				float limitCos = ( 1.0f - half * half ) / ( 1.0f + half * half );
++				float limitSin = 2.0f * half / ( 1.0f + half * half );
++				if ( -toAnkle.z > ( limitSin - NB_X_HIPROLL * limitCos ) * sqrtf( toAnkle.y * toAnkle.y + toAnkle.z * toAnkle.z ) )
++				{
++					float thighLength = b3Length( f->bones[thighs[k] + 1].rest.p );
++					b3Vec3 kept = { 0.0f, thighLength * ( limitCos + NB_X_HIPROLL * limitSin ),
++									-thighLength * ( limitSin - NB_X_HIPROLL * limitCos ) };
++					b3Vec3 kneeAt = b3Add( hip, b3RotateVector( restFrame, kept ) );
++					float closest;
++					float hipRoll = nbRollOnToes( footBone, ankles[k], rotations[k], kneeAt, b3Length( footBone->rest.p ), &closest );
++					roll = b3MaxFloat( roll, planted * hipRoll );
++				}
++			}
++#endif
+ 		}
+ 		// Running, and as soon as the gait turns to running, before the spring of NB_RUN_TURN_LAG follows, and going backward
+ 		// over the heel also walking, see NB_FOOT_HEEL_MOST
+@@ -4301,6 +4435,9 @@ static float nbKneeOff( float length, float distance )
+ // nbRollToReach, and its root comes up again slowly, see NB_ROOT_SETTLE.
+ static void nbPlaceFeet( nbFigure* f, const b3Transform* transforms, const nbClipFoot* clips, b3Vec3 up, float timeStep )
+ {
++#ifdef NB_X_ANKLE
++	f->trialStep = timeStep;
++#endif
+ 	float scale = nbFigureScale( f );
+ 	const int thighs[2] = { nb_humanoidThighLeft, nb_humanoidThighRight };
+ 	b3Vec3 ankles[2];
+@@ -5617,6 +5754,134 @@ static void nbTurnPoseBone( b3Quat* pose, int bone, b3Vec3 axis, float angle )
+ 	pose[bone] = b3NormalizeQuat( b3MulQuat( pose[bone], b3MakeQuatFromAxisAngle( axis, angle ) ) );
+ }
+ 
++#if defined( NB_X_ARM ) || defined( NB_X_LEAN )
++// Four times the arc tangent of the tangent of a quarter of an angle, the angle, for angles of a joint
++static float nbQuarterAngle( float t )
++{
++	float square = t * t;
++	return 4.0f * t * ( 1.0f - square * ( 1.0f / 3.0f - square * 0.2f ) );
++}
++
++// How far the joint of a bone of the pose can still swing about the x axis of its joint frame, or about its y axis,
++// one way or the other, until its limits, in radians, less keep
++static float nbSwingRoom( const nbBone* bone, b3Quat pose, bool aboutY, bool positive, float keep )
++{
++	if ( bone->swingLimits == false )
++	{
++		return FLT_MAX;
++	}
++#ifdef NB_X_FAST
++	// The rotation of the joint, see nbJointRotation: its scalar part is that of the pose, its vector part that of the
++	// pose in the joint frame
++	b3Quat q = { b3InvRotateVector( bone->jointFrame, pose.v ), pose.s };
++#else
++	b3Quat q = nbJointRotation( bone, pose );
++#endif
++	float w = sqrtf( q.s * q.s + q.v.z * q.v.z );
++	float invScalar = 1.0f / ( w * ( 1.0f + w ) + FLT_MIN );
++	float tangent = aboutY ? ( q.v.z * q.v.x + q.s * q.v.y ) * invScalar : ( q.s * q.v.x - q.v.z * q.v.y ) * invScalar;
++#ifndef NB_X_FAST
++	tangent = q.s < 0.0f ? -tangent : tangent;
++#endif
++	float inverse = bone->swingInverseTans[( aboutY ? 2 : 0 ) + ( positive ? 0 : 1 )];
++	float limit = inverse > 0.0f ? nbQuarterAngle( 1.0f / inverse ) : 0.0f;
++	float angle = nbQuarterAngle( tangent );
++	return b3MaxFloat( ( positive ? limit - angle : limit + angle ) - keep, 0.0f );
++}
++#endif
++
++#ifdef NB_X_ROOMY
++// Whether the joint of a bone of the pose surely has room to swing on by an angle toward one of its limits, 0 to 3 as
++// in nbBone::swingInverseTans, less keep: a joint is swung no farther than its bone is turned in all, by twice the
++// arc sine of the length of the vector part of its rotation, which is less than 2.1 times that length up to 0.5
++static bool nbSwingRoomy( const nbBone* bone, b3Quat pose, int limit, float angle, float keep )
++{
++	if ( bone->swingLimits == false )
++	{
++		return true;
++	}
++	float inverse = bone->swingInverseTans[limit];
++	float spare = ( ( inverse > 0.0f ? nbQuarterAngle( 1.0f / inverse ) : 0.0f ) - keep - angle ) * ( 1.0f / 2.1f );
++	float turned = pose.v.x * pose.v.x + pose.v.y * pose.v.y + pose.v.z * pose.v.z;
++	return spare > 0.0f && turned <= 0.25f && turned <= spare * spare;
++}
++#endif
++
++#ifdef NB_X_LEAN
++// Turns count joints of the pose from first on by an angle in all, about the x axis of their bones, or about z to the
++// side: each by an equal share, and what the limits of a joint leave it no room for goes to the others. Returns what
++// none of them had room for.
++static float nbLeanShared( nbFigure* f, int first, int count, bool side, float angle )
++{
++	float room[NB_SPINE_COUNT], give[NB_SPINE_COUNT];
++	bool full[NB_SPINE_COUNT];
++	if ( angle == 0.0f )
++	{
++		return 0.0f;
++	}
++	// About z of the bone a turn swings the joint the other way round about the y axis of its joint frame
++	bool positive = side ? angle < 0.0f : angle > 0.0f;
++#ifdef NB_X_ROOMY
++	// Mostly every joint has room for its share
++	bool roomy = true;
++	for ( int i = 0; i < count && roomy; ++i )
++	{
++		roomy = nbSwingRoomy( f->bones + first + i, f->pose[first + i], ( side ? 2 : 0 ) + ( positive ? 0 : 1 ),
++							  fabsf( angle ) / (float)count, NB_X_LEAN );
++	}
++	if ( roomy )
++	{
++		float share = fabsf( angle ) / (float)count;
++		for ( int i = 0; i < count; ++i )
++		{
++			nbTurnPoseBone( f->pose, first + i, side ? b3Vec3_axisZ : b3Vec3_axisX, angle < 0.0f ? -share : share );
++		}
++		return 0.0f;
++	}
++#endif
++	for ( int i = 0; i < count; ++i )
++	{
++		room[i] = nbSwingRoom( f->bones + first + i, f->pose[first + i], side, positive, NB_X_LEAN );
++		give[i] = 0.0f;
++		full[i] = false;
++	}
++	float left = fabsf( angle );
++	int active = count;
++	while ( active > 0 && left > 0.0f )
++	{
++		float share = left / (float)active;
++		bool any = false;
++		for ( int i = 0; i < count; ++i )
++		{
++			if ( full[i] == false && room[i] - give[i] <= share )
++			{
++				left -= room[i] - give[i];
++				give[i] = room[i];
++				full[i] = true;
++				active -= 1;
++				any = true;
++			}
++		}
++		if ( any == false )
++		{
++			for ( int i = 0; i < count; ++i )
++			{
++				give[i] += full[i] ? 0.0f : share;
++			}
++			left = 0.0f;
++		}
++	}
++	for ( int i = 0; i < count; ++i )
++	{
++		if ( give[i] > 0.0f )
++		{
++			nbTurnPoseBone( f->pose, first + i, side ? b3Vec3_axisZ : b3Vec3_axisX, angle < 0.0f ? -give[i] : give[i] );
++		}
++	}
++	return angle < 0.0f ? -left : left;
++}
++#endif
++
+ // Not facing where it moves, see nbSteer::faceVelocity, a steered humanoid turns its legs and its pelvis toward where
+ // it goes, as people do who look one way and go another: walking as far as NB_LEG_TURN_WALK from its heading and
+ // running as far as NB_LEG_TURN_RUN, in radians, and going slower than NB_LEG_TURN_EASE in meters per second for the
+@@ -5832,6 +6097,15 @@ static void nbGaitPose( const nbWorld* world, nbFigure* f, b3Vec3 up, float time
+ 		// nbFigure::gaitBlend: a clip played while the figure sped up leaned the trunk twice, the head 10 cm ahead
+ 		float forward = f->gaitBlend * tilt * b3Dot( push, ahead );
+ 		float side = f->gaitBlend * tilt * b3Dot( push, left );
++#ifdef NB_X_LEAN
++		// The head keeps level by as much as the spine leans in the end, itself first and the neck with what it lacks
++		float leftForward = nbLeanShared( f, nb_humanoidBelly, NB_SPINE_COUNT, false, forward );
++		float leftSide = nbLeanShared( f, nb_humanoidBelly, NB_SPINE_COUNT, true, -side );
++		float headSide = nbLeanShared( f, nb_humanoidHead, 1, true, side + leftSide );
++		nbLeanShared( f, nb_humanoidNeck, 1, true, headSide );
++		float headForward = nbLeanShared( f, nb_humanoidHead, 1, false, -( forward - leftForward ) );
++		nbLeanShared( f, nb_humanoidNeck, 1, false, headForward );
++#else
+ 		for ( int i = nb_humanoidBelly; i < nb_humanoidBelly + NB_SPINE_COUNT; ++i )
+ 		{
+ 			nbTurnPoseBone( f->pose, i, b3Vec3_axisX, forward / (float)NB_SPINE_COUNT );
+@@ -5839,6 +6113,7 @@ static void nbGaitPose( const nbWorld* world, nbFigure* f, b3Vec3 up, float time
+ 		}
+ 		nbTurnPoseBone( f->pose, nb_humanoidHead, b3Vec3_axisZ, side );
+ 		nbTurnPoseBone( f->pose, nb_humanoidHead, b3Vec3_axisX, -forward );
++#endif
+ 	}
+ 
+ 	// With clips of its gait, they move the rest of the body, see nbGaitClipPose, and the pelvis and the chest turn with
+@@ -5864,8 +6139,32 @@ static void nbGaitPose( const nbWorld* world, nbFigure* f, b3Vec3 up, float time
+ 	b3CosSin cycle = b3ComputeCosSin( 2.0f * B3_PI * ( f->gaitPhase - f->poseShift ) );
+ 	float swing = b3MinFloat( NB_GAIT_ARM * u, NB_GAIT_ARM_MAX ) * cycle.cosine;
+ 	swing *= f->gaitBlend;
++#ifdef NB_X_ARM
++	// No farther back than the shoulder lets the arm from where the pose has it
++	float most = b3MinFloat( NB_GAIT_ARM * u, NB_GAIT_ARM_MAX );
++	float roomLeft = most, roomRight = most;
++#ifdef NB_X_ROOMY
++	if ( nbSwingRoomy( f->bones + nb_humanoidUpperArmLeft, f->pose[nb_humanoidUpperArmLeft], 1, most, NB_X_ARM ) == false )
++#endif
++	{
++		roomLeft =
++			nbSwingRoom( f->bones + nb_humanoidUpperArmLeft, f->pose[nb_humanoidUpperArmLeft], false, false, NB_X_ARM );
++	}
++#ifdef NB_X_ROOMY
++	if ( nbSwingRoomy( f->bones + nb_humanoidUpperArmRight, f->pose[nb_humanoidUpperArmRight], 1, most, NB_X_ARM ) == false )
++#endif
++	{
++		roomRight =
++			nbSwingRoom( f->bones + nb_humanoidUpperArmRight, f->pose[nb_humanoidUpperArmRight], false, false, NB_X_ARM );
++	}
++	nbTurnPoseBone( f->pose, nb_humanoidUpperArmLeft, b3Vec3_axisX,
++					-b3MinFloat( most, roomLeft ) * cycle.cosine * f->gaitBlend );
++	nbTurnPoseBone( f->pose, nb_humanoidUpperArmRight, b3Vec3_axisX,
++					b3MinFloat( most, roomRight ) * cycle.cosine * f->gaitBlend );
++#else
+ 	nbTurnPoseBone( f->pose, nb_humanoidUpperArmLeft, b3Vec3_axisX, -swing );
+ 	nbTurnPoseBone( f->pose, nb_humanoidUpperArmRight, b3Vec3_axisX, swing );
++#endif
+ 	float running = f->runTurn;
+ 	float walk = ( 1.0f - running ) * ease;
+ 	float elbow = ease * ( NB_GAIT_ELBOW_WALK + ( NB_GAIT_ELBOW_RUN - NB_GAIT_ELBOW_WALK ) * running );
+@@ -5874,11 +6173,17 @@ static void nbGaitPose( const nbWorld* world, nbFigure* f, b3Vec3 up, float time
+ 	nbTurnPoseBone( f->pose, nb_humanoidForearmRight, b3Vec3_axisX, elbow + elbowSwing );
+ 	float lean = NB_GAIT_LEAN * u;
+ 	lean *= f->gaitBlend;
++#ifdef NB_X_LEAN
++	float leftLean = nbLeanShared( f, nb_humanoidBelly, NB_SPINE_COUNT, false, lean );
++	float headLean = nbLeanShared( f, nb_humanoidHead, 1, false, -( lean - leftLean ) );
++	nbLeanShared( f, nb_humanoidNeck, 1, false, headLean );
++#else
+ 	for ( int i = nb_humanoidBelly; i < nb_humanoidBelly + NB_SPINE_COUNT; ++i )
+ 	{
+ 		nbTurnPoseBone( f->pose, i, b3Vec3_axisX, lean / (float)NB_SPINE_COUNT );
+ 	}
+ 	nbTurnPoseBone( f->pose, nb_humanoidHead, b3Vec3_axisX, -lean );
++#endif
+ 
+ 	// The pelvis turns and sways, see nbPlaceFeet, the spine turns the chest the other way, and the neck and the head turn
+ 	// back, each about up in the frame, see NB_GAIT_PELVIS_TURN and NB_RUN_CHEST_TURN. The pelvis turns with the legs, and
+@@ -8399,7 +8704,13 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 						share = b3ClampFloat( 1.0f - across, 0.0f, 1.0f );
+ 					}
+ 					ownSide = k == 0 ? ownSide : b3Neg( ownSide );
++#ifdef NB_X_PASS
++					// Beside where the other foot lands if it is in the air: it swings out itself there
++					b3Pos other = f->footSwings[1 - k] ? f->feet[1 - k].target : f->feet[1 - k].plant;
++					float beside = b3Dot( b3SubPos( foot->from, other ), ownSide );
++#else
+ 					float beside = b3Dot( b3SubPos( foot->from, f->feet[1 - k].plant ), ownSide );
++#endif
+ 					// Walking round a circle, also as the legs will face a share of the swing on, see NB_SWING_CLEAR_AHEAD
+ 					if ( f->steerTurnRate != 0.0f && run <= 0.0f && f->steer.faceVelocity )
+ 					{
+diff --git a/src/figure.h b/src/figure.h
+index 01a33e8..d92b9c3 100644
+--- a/src/figure.h
++++ b/src/figure.h
+@@ -583,6 +583,10 @@ typedef struct nbFigure
+ 	// How far the ankle of a swinging foot was bent up beyond what it bends softly as it lifted, as a sine, and negative
+ 	// for a foot that does not swing, see NB_SWING_ANKLE_SOFT
+ 	float ankleHeld[2];
++	// trial of round 237
++	float hipHeld[2];
++	float ankleUp[2];
++	float trialStep;
+ 	// How long the leg of a swinging foot was in the last update, hip to ankle, and how far a foot that landed still is
+ 	// from where it stands, along its leg, see NB_LEG_BRAKE. Zero for a foot that stands.
+ 	float legLong[2];
