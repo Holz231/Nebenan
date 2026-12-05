@@ -1,0 +1,176 @@
+Regel für Runde 235, vor jedem Lauf mit den frischen Gruppen festgeschrieben. Gemessen wird gegen active-ragdoll-234
+(Stand c234h, gebaut aus 0eee1e4). Über die bekannten Gruppen stehen dessen Tabellen unter c234d (Sprünge, Datei für
+Datei gleich denen von c232g) und c234g (Haltung); der Gang dieser drei Stände ist derselbe, figure.o von c234h ist Byte
+für Byte das von c232g.
+
+Worum es geht. Der Nutzer nach Runde 234: „mit blick zur kamera bewegt sich die figur immernoch unrealistisch und hat
+scheinabr keine grenzen“. Seine Regel vom 5. Dezember 2026 steht in CLAUDE.md: Jede Bewegung muss einem Menschen möglich
+sein, auch für einen ruhigeren Lauf verlässt kein Gelenk seinen Bereich. Runde 234 hat das Maß dafür in die Bibliothek
+gebaut (nbFigure_CheckPose) und über alle bekannten Läufe gemessen. Diese Runde behebt die größte Ursache: Hält eine
+Figur ihre Blickrichtung und geht woandershin, dreht ihr Knie nicht mit ihrem Fuß.
+
+Wie groß das Thema ist. Über die 10 866 Läufe der 121 bekannten Gruppen, in jedem Update geprüft (HUMAN=1 check202.sh,
+tools/measure/human234.py): Die Figur der Bibliothek hat in 10 112 Läufen ein Gelenk mehr als 5 Grad neben seinen
+Grenzen, in 9814 mehr als 10 und in 9003 mehr als 20 Grad, höchstens 100,9 Grad; Knochen liegen in 4506 Läufen mehr als
+100 mm ineinander, höchstens 140 mm. Die Figur in ihrem eigenen Stand: 10 503, 10 357 und 10 138 Läufe, höchstens 135,5
+Grad; 3446 Läufe und 140 mm. Nach Gelenk, Läufe mit mehr als 5 Grad und das Meiste, an der Figur der Bibliothek links:
+Die Hüfte dreht den Oberschenkel zu weit nach innen in 3171 Läufen (60 Grad) und nach außen in 3232 (60), der Fuß dreht
+die Zehen gegen das Schienbein nach außen in 5022 (101) und nach innen in 4655 (94) und kippt die Sohle nach innen in
+3107 (39). Wo die Figur dorthin sieht, wohin sie geht (125 Läufe), liegt bei der Figur der Bibliothek kein Gelenk mehr
+als 20 Grad daneben.
+
+Was die Verfolgung zeigt:
+- Hält eine gesteuerte Figur ihre Blickrichtung (nbSteer::faceVelocity false), drehen ihre Beine dorthin, wohin sie
+  geht: Becken und Füße gehend bis 70 und rennend bis 90 Grad (NB_LEG_TURN_WALK, NB_LEG_TURN_RUN), und ab 110 Grad von
+  vorn gehen die Beine rückwärts. Die Seite, zu der nbReachAnkle das Knie beugt, kommt aus nbKneeSide: nach vorn in der
+  Blickrichtung der Figur für die Figur der Bibliothek, sonst dort, wo die Pose des Gangs das Knie hat. Sie dreht nicht
+  mit den Beinen. Becken und Zehen zeigen dann bis 70 oder 90 Grad von der Blickrichtung weg, und das Knie zeigt weiter
+  nach vorn: Die Hüfte dreht den Oberschenkel bis an ihre Grenze und darüber, den Rest nimmt das Fußgelenk.
+- FigurePoseCheckTest, Runde 234: Geht die Figur der Bibliothek mit gehaltener Blickrichtung nach links, liegt mit 1,2
+  m/s ein Gelenk 62,1 Grad neben seinen Grenzen und Knochen 105 mm ineinander, mit 3,5 m/s 95,1 Grad und 140 mm.
+- Ein Fuß am Boden behält die Richtung, in der er aufsetzte, bis 35 Grad (NB_FOOT_TWIST) neben der der Beine. Dreht das
+  Knie nur so weit wie die Beine, bleibt das Fußgelenk um so viel verdreht; es dreht die Zehen 10 Grad nach außen und 15
+  nach innen.
+- Eine Figur mit eigenem Stand setzt ihren Fuß, wie ihr Stand ihn hat, ausgedreht, gemischt mit dem Fuß des Gangs
+  (footStance). Ihr Knie bleibt, wo die Pose des Gangs es hat: Die Zehen zeigen um die Drehung des Stands am Knie
+  vorbei.
+- Stehende Füße setzt der Eingriff nicht anders. Die Figur der Bibliothek geht mit gehaltener Blickrichtung zur Seite,
+  mit dem Prototyp unten und ohne ihn (probe2, 330 Updates): Die Knöchel liegen höchstens 0,1 mm auseinander, die
+  Richtung der Füße 0,3 Grad, und in den 222 und 208 Updates, in denen ein Fuß am Boden steht, ist seine Neigung
+  dieselbe. In der Luft neigt ein Fuß bis 3,4 Grad anders und hat seine tiefste Ecke bis 11 mm woanders: nbReachAnkle
+  beugt das Fußgelenk eines schwingenden Fußes gegen das Schienbein, und das steht jetzt anders.
+
+Varianten, über alle 10 866 bekannten Läufe (vorher: ein Gelenk mehr als 20 Grad neben seinen Grenzen in 9003 Läufen der
+Figur der Bibliothek und 10 138 der Figur im Stand; Knochen mehr als 100 mm ineinander in 4506 und 3446; ein Schienbein
+der Figur im Stand ruckt 31,44 mm im Mittel, in 258 Läufen mehr als 50 mm; „härter“ und „weicher“ heißt um mehr als 5
+mm):
+- Das Knie dreht so weit wie die Beine (t234a, NB_X_KNEETURN in docs/Regeln/trial234.patch): 137 und 8905 Läufe; Knochen
+  495 und 523; 31,60 mm, 311 über 50 mm, 419 härter, 387 weicher. Es hilft der Figur der Bibliothek und kaum einer Figur
+  in ihrem Stand, deren Fuß anders steht als die Beine.
+- Das Knie dreht mit seinem Fuß: so weit, wie der Fuß gegen den der Pose gedreht gesetzt wird (t235a, NB_X_KNEEFOOT).
+  SteerLegsApartTest fällt: In 24 Wendungen um 90 Grad im Gehen liegen Oberschenkel und Schienbeine der beiden Beine 62
+  mm ineinander, vorher 5, die Grenze ist 60. Nicht über alle Gruppen gemessen.
+- Dazu nimmt das Fußgelenk bis 10 Grad dessen, was der Fuß neben der Richtung der Beine steht, und das Knie dreht um so
+  viel weniger (t235b, NB_X_KNEERELIEF=0.1745f): 318 und 2743 Läufe; Knochen 480 und 480; 34,20 mm, 314 über 50 mm, 2701
+  härter, 206 weicher. SteerLegsApartTest besteht mit 38 mm.
+- Das Knie folgt dieser Drehung weich, mit 0,05 s (t235c, NB_X_KNEELAG): 1160 und 7061 Läufe; 31,56 mm, 284 über 50 mm,
+  393 härter, 385 weicher. Ein Knie, das nachläuft, steht so lange neben seinem Fuß.
+- Das Fußgelenk nimmt 5 Grad, und das Knie läuft höchstens 5 Grad nach (t235d, NB_X_KNEEMOST): 434 und 3434 Läufe; 32,67
+  mm, 310 über 50 mm, 1350 härter, 313 weicher; in 28 Läufen der Figur der Bibliothek liegen die Oberschenkel mehr als 5
+  mm tiefer ineinander.
+- t235b mit sparsamerer Rechnung (t235e, NB_X_KNEEFAST): die Achsen der beiden Sohlen aus den Quaternionen statt über
+  zwei gedrehte Vektoren, eine Wurzel statt zwei, Sinus und Kosinus des kleinen Winkels aus ihrer Reihe. 318 und 2765
+  Läufe; Knochen 480 und 482; 34,20 mm, 314 über 50 mm, 2702 härter, 206 weicher.
+Dem Nutzer mit den Zahlen von t235b vorgelegt, mit der weicheren Variante daneben: Für Figuren im eigenen Stand nimmt
+der Eingriff das Thema nur zum Teil, und er kostet Ruhe. Gebaut wird die einfache Fassung; seine Regel stellt mögliche
+Haltungen über einen ruhigeren Lauf.
+
+Der Prototyp p235 (docs/Regeln/trial235.patch mit NB_X_KNEEFOOT, NB_X_KNEERELIEF=0.1745f und NB_X_KNEEFAST, Stand
+t235e), zum Stand c234h:
+- nbPlaceFeet gibt nbReachAnkle für eine gesteuerte Figur die Seite des Knies gedreht: um die Senkrechte so weit, wie
+  die Achse quer über die Sohle des gesetzten Fußes gegen die des Fußes der Pose gedreht liegt, beide auf den Boden
+  gelegt. Rollt der Fuß über Zehen oder Ferse, bleibt diese Achse, wo sie ist.
+- Davon geht ab, was das Fußgelenk nimmt: so weit der Fuß neben der Richtung der Beine steht, höchstens 10 Grad nach
+  jeder Seite, so weit, wie der Fuß der Figur die Zehen nach außen dreht.
+- Eine Figur, die nicht gesteuert wird, bleibt, wie sie ist.
+
+Entwicklung. Über alle 10 866 bekannten Läufe, die Figur der Bibliothek und die Figur im Stand: ein Gelenk mehr als 20
+Grad neben seinen Grenzen in 318 statt 9003 und 2765 statt 10 138 Läufen, mehr als 10 Grad in 4448 statt 9814 und 8486
+statt 10 357, mehr als 5 Grad in 7923 statt 10 112 und 9986 statt 10 503; am weitesten 36,4 statt 100,9 und 70,5 statt
+135,5 Grad. Knochen mehr als 100 mm ineinander in 480 statt 4506 und 482 statt 3446 Läufen, mehr als 50 mm in 5262 statt
+7358 und 5210 statt 7186. Lauf für Lauf: Bei der Figur der Bibliothek liegt in keinem Lauf ein Gelenk mehr als ein Grad
+weiter daneben, bei der Figur im Stand in 18, höchstens 11,8 Grad weiter. Knochen liegen mehr als 5 mm tiefer ineinander
+in 34 und 531 Läufen, davon eine Hand in einem Oberschenkel in 29 und 516, bis 105 mm: Der Oberschenkel dreht jetzt mit
+dem Knie dorthin, wo die Hand hängt. Das Becken ruckt wie vorher (6,96 und 7,71 mm im Mittel, kein Lauf mehr als 5 mm
+härter), die Sohlen kommen nicht tiefer unter den Boden (0,73 statt 0,75 und 1,90 wie vorher im Mittel, am tiefsten 3,6
+und 25,5 mm wie vorher). Ein Schienbein der Figur der Bibliothek ruckt 29,46 statt 29,72 mm im Mittel, in 31 statt 29
+Läufen mehr als 50 mm, 305 härter und 463 weicher. Ein Schienbein der Figur im Stand ruckt 34,20 statt 31,44 mm, in 314
+statt 258 Läufen mehr als 50 mm, 2702 härter und 206 weicher: aus dem aggressiven Stand der Demo beim Verlassen gehend
+37,82 statt 30,92 mm und rennend 39,99 statt 34,09 mm, aus den erzeugten Ständen 33,04 statt 30,78 und 34,99 statt 33,44
+mm. Was bleibt, an der Figur der Bibliothek, Läufe mit mehr als 5 Grad und das Meiste: die Hüfte streckt zu weit nach
+hinten in 1426 und 1441 (13 Grad), der Fuß hebt die Zehen zu weit in 1428 und 1572 (22) und dreht sie nach innen in 885
+und 824 (36) und nach außen in 983 und 1061 (21). An der Figur im Stand dazu der Oberschenkel nach außen gedreht in 4152
+und 2272 Läufen (bis 56 Grad) und die Zehen nach innen bis 70 Grad. Von 254 Tests fallen drei: die Prüfsummen
+NB_EXPECTED_STEER_HASH und NB_EXPECTED_GAIT_CLIP_HASH, und SteerStanceLeaveSwingTest misst 36,0 mm im Mittel und 48,4 mm
+höchstens statt 32,2 und 41,1, seine Grenzen sind 36 und 48. FigurePoseCheckTest misst zur Seite 11,4 und 16,4 Grad
+statt 62,1 und 95,1 und Knochen 52 und 97 mm ineinander statt 105 und 140. Ausgewertet wie unten auf vier Teilen der
+bekannten Gruppen als frisch, A: die 45 Gruppen der Runden 224 bis 226 (5040 Läufe), B: die 28 der Runden 227 bis 229
+(2070), C: die 18 der Runden 230 bis 233 (2752), D: die 30 davor (1004). Alle Zeilen halten: Z1 157 von 4029, 73 von
+1986, 88 von 2481 und 0 von 507 Läufen; Z2 1146 von 4967, 621 von 1886, 961 von 2735 und 37 von 550; Z3 191 von 1623 und
+256 von 1589, 140 von 1601 und 117 von 1020, 149 von 1093 und 109 von 689, 0 von 189 und 0 von 148; S1 an der Figur im
+Stand 7, 7, 2 und 2 Läufe; S2 eine Hand in einem Oberschenkel in 154, 133, 179 und 50 Läufen der Figur im Stand, 3,1,
+6,4, 6,5 und 5,0 von 100, anderes in höchstens 8; S6 36,00 statt 33,26, 31,53 statt 28,33, 35,52 statt 32,49 und 27,10
+statt 25,81 mm.
+
+Preise, die diese Regel zulässt:
+- Ein Schienbein einer Figur im eigenen Stand ruckt mehr, im Mittel 2,76 mm über die bekannten Läufe, aus dem
+  aggressiven Stand beim Verlassen 5,9 bis 6,9 mm: Das Knie geht jetzt mit, wenn der Fuß gegen die Pose gedreht gesetzt
+  wird oder am Boden dreht, vor allem, wenn er in der Sekunde nach der Rückkehr in den Stand mit festem Tempo in seine
+  Richtung dreht. Vorher blieb das Knie stehen, und Hüfte und Fußgelenk standen dafür verdreht.
+- SteerStanceLeaveSwingTest bekommt die Grenzen 37 und 50 mm statt 36 und 48.
+- Eine hängende Hand liegt öfter und tiefer in dem Oberschenkel, der jetzt mit seinem Knie dreht. Arme und Hände wissen
+  nichts vom Körper; das ist ein eigenes Thema.
+- Wendet die Figur im Gehen um 90 Grad, liegen Oberschenkel und Schienbeine der beiden Beine bis 38 statt 5 mm
+  ineinander (SteerLegsApartTest, Grenze 60): Das Knie eines stehenden Beins zeigt mit seinem Fuß bis 25 Grad neben die
+  Richtung der Beine.
+- Das Gleitmaß der Tabellen (slide) steigt, im Mittel 953,83 statt 724,70 mm je Lauf im Stand und 864,93 statt 575,86 mm
+  bei der Figur der Bibliothek. Es zählt jede Ecke einer Sohle, die 4 mm oder näher am Boden ist und sich bewegt, auch
+  die Zehen eines Fußes, der gerade abhebt oder landet, und der neigt in der Luft jetzt anders. Stehende Füße stehen wie
+  vorher, siehe oben. Es wird nicht gewertet.
+- Die Prüfsummen der gesteuerten Figuren ändern sich.
+
+Kosten des Prototyps: Gegen c234h führt das Update der Figuren 0,24, 0,62 und 0,60 % mehr Befehle aus (cost110.c unter
+callgrind, Modi 3, 2 und 4, alle mit gehaltener Blickrichtung). Davon trägt nbPlaceFeet mit dem, was es dafür ruft, 0,22
+bis 0,27 %; der Rest ist Bodensuche und Beinstellung für die andere Haltung (b3DynamicTree_BoxCast, nbReachAnkle,
+b3ShapeDistance, b3ShapeCastCallback). t235b, dasselbe mit der ersten Rechnung: 0,28, 0,77 und 0,65 %.
+
+Frisch: die Gruppen fresh235, fresh235s, fresh235l, fresh235ls, fresh235r und fresh235rs von check202.sh, 770 Läufe.
+fresh235 geht im aggressiven Stand der Demo auf 24 Wegen mit gehaltener Blickrichtung ohne Wechsel des Tempos, 0,6245
+bis 1,9355 m/s gehend und 2,4525 bis 4,9125 m/s rennend, nach jeder Seite, und auf zwei Wegen zur Wache dorthin sehend,
+wohin sie geht; die Figur geht in ihrem Stand bis zu dem Tempo, mit dem eine Figur erzeugt wird, wie in der Demo: 26
+Läufe. fresh235l geht im Stand (STANCE=1.1) auf acht Wegen, 25 bis −165 Grad von vorn, mit 0,3723 bis 0,9243 m/s und
+verlässt ihn zu acht Zeiten 0,1 s auseinander ab 1,11 s mit 1,6773 m/s, 1,31 s später zurück; fresh235r dasselbe rennend
+mit 3,4585 m/s: je 64 Läufe. Mit s dasselbe aus vier erzeugten Ständen, die noch nie gelaufen sind und deren Gelenke im
+Stehen in ihren Grenzen bleiben sollen, ein Fuß 24 bis 57 Grad ausgedreht (von den 145 bekannten Ständen stehen die mit
+höchstens 60 Grad in ihren Grenzen): 104, 256 und 256 Läufe. Keine Geschwindigkeit, kein Stand und keine Zeit ist je
+gelaufen, weder nach speeds.py noch als Zahl in den Prüfskripten und Regeln. Gemessen mit check202.sh mit und ohne
+HUMAN=1, c234h und der saubere Bau c235. Ausgewertet mit tools/measure/eval235.py c234h c235 fresh235 fresh235s
+fresh235l fresh235ls fresh235r fresh235rs.
+
+Ziel. Über alle Läufe der frischen Gruppen, in jedem Update geprüft mit nbFigure_CheckPose:
+Z1 Die Figur der Bibliothek hat in höchstens einem Achtel so vielen Läufen wie vorher ein Gelenk mehr als 20 Grad neben
+    seinen Grenzen, vorher mindestens 50.
+Z2 Die Figur im Stand in höchstens halb so vielen, vorher mindestens 50.
+Z3 Bei beiden liegen Knochen in höchstens 3 Zehnteln so vielen Läufen wie vorher mehr als 100 mm ineinander, vorher je
+    mindestens 20.
+Z4 Das Meiste, das ein Gelenk neben seinen Grenzen liegt, ist bei der Figur der Bibliothek höchstens halb so viel wie
+    vorher und bei der Figur im Stand weniger als vorher.
+
+Schutz. Über dieselben Läufe, für beide Figuren je für sich:
+S1 In höchstens 1 von 100 Läufen liegt ein Gelenk mehr als ein Grad weiter neben seinen Grenzen als vorher.
+S2 In höchstens 10 von 100 Läufen liegt eine Hand mehr als 5 mm tiefer in einem Oberschenkel als vorher, in höchstens 1
+    von 100 anderes mehr als 5 mm tiefer ineinander. Gezählt wird das Paar, das im Lauf am tiefsten ineinander liegt.
+S3 Das Becken ruckt im Mittel höchstens 0,1 mm mehr als vorher und in höchstens 1 von 100 Läufen mehr als 5 mm mehr.
+S4 Eine Sohle kommt im Mittel höchstens 0,1 mm tiefer unter den Boden als vorher und am tiefsten höchstens 1,0 mm
+    tiefer.
+S5 Ein Schienbein der Figur der Bibliothek ruckt im Mittel höchstens 0,5 mm mehr als vorher, mehr als 50 mm in höchstens
+    1 von 100 Läufen mehr.
+S6 Ein Schienbein der Figur im Stand ruckt im Mittel höchstens 4,5 mm mehr als vorher, mehr als 50 mm in höchstens 2 von
+    100 Läufen mehr. Das ist der Preis oben mit Abstand zu dem, was die vier Teile der Entwicklung zeigen: 2,74, 3,20,
+    3,03 und 1,29 mm mehr, 0,7, 0,5, 0,3 und 0,1 von 100 Läufen mehr.
+
+Dazu: Der saubere Bau schreibt über alle 121 bekannten Gruppen dieselben Tabellen wie der Prototyp t235e, die der
+Haltung und die der Sprünge, Datei für Datei. Alle Tests bestehen, mit den beiden neuen Prüfsummen und den neuen Grenzen
+von SteerStanceLeaveSwingTest; die Grenzen von FigurePoseCheckTest für das Gehen und Rennen zur Seite sinken auf das
+Gemessene, und ein neuer Test bewacht das Knie über seinem Fuß und fällt auf dem Stand davor. Das Update der Figuren
+führt höchstens 0,75 % mehr Befehle aus, nbPlaceFeet mit dem, was es dafür ruft, höchstens 0,3 %; die Endzustände des
+Benchmarks ändern sich nur, wo er Figuren steuert.
+
+Nicht Teil dieser Regel: die Hüfte, die im Gang zu weit nach hinten streckt; der Fuß, der beim Abheben im Rennen
+rückwärts zu weit beugt; der Oberschenkel einer Figur im Stand, deren Fuß weiter ausgedreht steht, als Hüfte und Fuß der
+Figur drehen, und das gebeugte Knie, das bei einem Menschen dafür 30 bis 40 Grad dreht und bei der Figur ein Scharnier
+ist; der Fuß, der am Boden mit festem Tempo in den Stand dreht; die Verdrehung des Rumpfs; Arme und Hände im Körper; die
+Clips des Aufstehens; der Nachstellschritt bei Kampftempo nach der Aufnahme des Projekts.
+
+Verfehlt der saubere Bau eine Bedingung auf den frischen Gruppen, wird er nicht gebaut, außer der Nutzer entscheidet
+anders. Die Regel wird nachträglich nicht geändert.

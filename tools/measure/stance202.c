@@ -28,7 +28,8 @@
 // HUMAN=1, round 234, built with -DHUMAN: whether the poses of both figures are ones a person can take, update for
 // update over the whole run, one line of JSON instead of the other measures, see human234.h: each joint past the
 // limits of its bone and the bones in each other, by the pose check of the library, see nbFigure_CheckPose, how fast
-// the joints turn, and the zero moment point outside the soles.
+// the joints turn, and the zero moment point outside the soles. With HUMANTRACE=1, round 235, it prints for every update the
+// joint that lies farthest past and the pair that lies deepest on stderr.
 #include "nebenan/nebenan.h"
 #ifdef PEAK
 #include "figure.h"
@@ -197,6 +198,13 @@ static void Run( Scene* s, float speed, float angle, bool face, Track* track )
 			track->bone[step][i] = ( b3Transform ){ Flat( tf[i] ), tf[i].q };
 		}
 		track->check[step] = nbFigure_CheckPose( s->figure, NULL, 0 );
+		// HUMANTRACE=1: every update of both figures on stderr, the worst joint and how far past, the deepest pair
+		if ( getenv( "HUMANTRACE" ) != NULL )
+		{
+			nbPoseCheck c = track->check[step];
+			fprintf( stderr, "HT %d bone %d past %.1f limit %d pair %d %d deep %.0f\n", step - STAND, c.bone,
+					 c.past * 180.0f / B3_PI, c.limit, c.boneA, c.boneB, 1000.0f * c.depth );
+		}
 #endif
 #ifdef PEAK
 		const nbFigure* internal = nbGetWorldFromId( s->world )->figures.data + ( s->figure.index1 - 1 );

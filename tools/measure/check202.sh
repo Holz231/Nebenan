@@ -444,6 +444,31 @@ case $G in
     esac
     WALKS=""; for w in $BASE; do for i in 0 1 2 3 4 5 6 7; do
       WALKS="$WALKS $w:$TO:$(echo "1.17 + 0.1 * $i" | bc):$(echo "2.48 + 0.1 * $i" | bc)"; done; done ;;
+  fresh235 | fresh235s | fresh235l | fresh235ls | fresh235r | fresh235rs)
+    # Round 235: with a fixed heading to every side. fresh235: 24 walks and runs without a change of the speed, 0.6245
+    # to 4.9125 m/s, and two that face where they go, to guard; the figure walks in its stance up to the speed a figure
+    # is made with, as in the demo. fresh235l: walking in the stance (STANCE=1.1) on eight ways, off at 1.6773 m/s at
+    # eight times 0.1 s apart from 1.11 s, back 1.31 s later; fresh235r: the same, running off at 3.4585 m/s. Out of
+    # the aggressive stance, and with s out of four made stances that stand within the limits of their joints, a foot
+    # turned out 24 to 57 degrees: speeds, times and stances that have not run
+    case $G in
+      *s) STANCES="0.29:0.07:0.05:41:0.03:0.06:13:0 0.36:0.10:0.06:57:0.04:0.08:20:1 0.23:0.11:0.04:24:0.02:0.05:9:1"
+        STANCES="$STANCES 0.41:0.06:0.07:49:0.05:0.07:18:0" ;;
+      *) export CLIP=1; STANCES="0:0:0:0:0:0:0:0" ;;
+    esac
+    case $G in
+      fresh235 | fresh235s)
+        WALKS="0.6245:90:0 0.7615:-90:0 0.8743:45:0 0.9963:-45:0 1.1363:135:0 1.2583:-135:0 1.3893:180:0 1.4743:0:0"
+        WALKS="$WALKS 1.5563:70:0 1.6885:-110:0 1.8145:160:0 1.9355:-20:0 2.4525:90:0 2.7135:-90:0 2.9675:45:0"
+        WALKS="$WALKS 3.1845:-45:0 3.4215:135:0 3.6763:-135:0 3.8955:180:0 4.1385:0:0 4.3783:65:0 4.5237:-115:0"
+        WALKS="$WALKS 4.7435:150:0 4.9125:-30:0 1.3287:0:1 3.7565:0:1" ;;
+      *)
+        export STANCE=1.1
+        case $G in fresh235l | fresh235ls) TO=1.6773 ;; *) TO=3.4585 ;; esac
+        BASE="0.6815:90:0 0.7745:-90:0 0.8385:50:0 0.9243:-130:0 0.7155:140:0 0.8943:-40:0 0.3723:25:0 0.4263:-165:0"
+        WALKS=""; for w in $BASE; do for i in 0 1 2 3 4 5 6 7; do
+          WALKS="$WALKS $w:$TO:$(echo "1.11 + 0.1 * $i" | bc):$(echo "2.42 + 0.1 * $i" | bc)"; done; done ;;
+    esac ;;
   fresh233 | fresh233r | fresh233x | fresh233s | fresh233rs | fresh233xs)
     # Round 233: walking in the stance backward and slanted backward, 127 to 177 degrees from ahead, and two walks to
     # guard, ahead and to the side, out of it at 1.5435 m/s (walking), 3.2685 and 4.5685 m/s (running) at eight times

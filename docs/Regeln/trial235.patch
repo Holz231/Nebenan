@@ -1,0 +1,166 @@
+diff --git a/src/figure.c b/src/figure.c
+index 847e5c6..09609c5 100644
+--- a/src/figure.c
++++ b/src/figure.c
+@@ -4261,6 +4261,9 @@ static void nbPlaceFeet( nbFigure* f, const b3Transform* transforms, const nbCli
+ 	b3Vec3 ankles[2];
+ 	b3Quat rotations[2];
+ 	bool placed[2];
++#ifdef NB_X_KNEERELIEF
++	float footTwists[2] = { 0.0f, 0.0f };
++#endif
+ 	float rise = FLT_MAX;
+ 	float planted = b3ClampFloat( f->footWeight, 0.0f, 1.0f );
+ 
+@@ -4275,6 +4278,10 @@ static void nbPlaceFeet( nbFigure* f, const b3Transform* transforms, const nbCli
+ 	f->feetFlat = flat;
+ 	if ( flat )
+ 	{
++#ifdef NB_X_KNEELAG
++		f->kneeTurns[0] = false;
++		f->kneeTurns[1] = false;
++#endif
+ 		return;
+ 	}
+ 
+@@ -4318,6 +4325,10 @@ static void nbPlaceFeet( nbFigure* f, const b3Transform* transforms, const nbCli
+ 			// A steered figure turns over its feet: a foot keeps the heading it planted with, see nbSteerFeet
+ 			float yaw = planted * nbWrapAngle( f->footHeading[k] - f->heading );
+ 			rotation = b3MulQuat( nbHeadingQuat( yaw ), rotation );
++#ifdef NB_X_KNEERELIEF
++			// How far the foot stands turned from where the legs face
++			footTwists[k] = nbWrapAngle( yaw - planted * f->legTurn );
++#endif
+ 		}
+ 		rotations[k] = b3NormalizeQuat( b3MulQuat( tilt, rotation ) );
+ 		placed[k] = planted > 0.0f || clip->weight > 0.0f;
+@@ -4565,8 +4576,97 @@ static void nbPlaceFeet( nbFigure* f, const b3Transform* transforms, const nbCli
+ 				f->legStood[k] = 0.0f;
+ 				f->legStoodRate[k] = 0.0f;
+ 			}
++#ifdef NB_X_KNEEFOOT
++			// The knee turns with its foot: where the pose has it, turned about up as far as the foot is placed turned from
++			// where the pose has the foot, by the axis across the sole, which rolling over toes or heel leaves alone
++			b3Vec3 kneeSide = nbKneeSide( f, transforms, thighs[k] );
++#ifdef NB_X_KNEEFAST
++			if ( f->steered )
++			{
++				// The axes across the two soles as far as they lie level: the first column of each rotation
++				b3Quat p = transforms[thighs[k] + 2].q, q = rotations[k];
++				float fromX = 1.0f - 2.0f * ( p.v.y * p.v.y + p.v.z * p.v.z ), fromZ = 2.0f * ( p.v.x * p.v.z - p.s * p.v.y );
++				float toX = 1.0f - 2.0f * ( q.v.y * q.v.y + q.v.z * q.v.z ), toZ = 2.0f * ( q.v.x * q.v.z - q.s * q.v.y );
++				float lengths = ( fromX * fromX + fromZ * fromZ ) * ( toX * toX + toZ * toZ );
++				if ( lengths > 1.0e-4f )
++				{
++					float inv = 1.0f / sqrtf( lengths );
++					float c = ( fromX * toX + fromZ * toZ ) * inv;
++					float s = ( fromZ * toX - fromX * toZ ) * inv;
++					// Less what the ankle takes: sine and cosine of an angle this small from their series
++					float relief = b3ClampFloat( footTwists[k], -NB_X_KNEERELIEF, NB_X_KNEERELIEF );
++					float square = relief * relief;
++					float reliefCos = 1.0f - square * ( 0.5f - square * ( 1.0f / 24.0f ) );
++					float reliefSin = relief * ( 1.0f - square * ( 1.0f / 6.0f ) );
++					float turnCos = c * reliefCos + s * reliefSin;
++					float turnSin = s * reliefCos - c * reliefSin;
++					kneeSide = (b3Vec3){ kneeSide.x * turnCos + kneeSide.z * turnSin, kneeSide.y,
++										 kneeSide.z * turnCos - kneeSide.x * turnSin };
++				}
++			}
++#else
++			{
++				b3Vec3 from = b3RotateVector( transforms[thighs[k] + 2].q, b3Vec3_axisX );
++				b3Vec3 to = b3RotateVector( rotations[k], b3Vec3_axisX );
++				float fromLength = sqrtf( from.x * from.x + from.z * from.z );
++				float toLength = sqrtf( to.x * to.x + to.z * to.z );
++				if ( f->steered && fromLength > 0.1f && toLength > 0.1f )
++				{
++					float inv = 1.0f / ( fromLength * toLength );
++					float c = ( from.x * to.x + from.z * to.z ) * inv;
++					float s = ( from.z * to.x - from.x * to.z ) * inv;
++#ifdef NB_X_KNEELAG
++					// The knee follows that turn softly, see NB_X_KNEELAG, and no farther from it than NB_X_KNEEMOST
++					float want = b3Atan2( s, c );
++#ifdef NB_X_KNEERELIEF
++					want -= b3ClampFloat( footTwists[k], -NB_X_KNEERELIEF, NB_X_KNEERELIEF );
++#endif
++					if ( f->kneeTurns[k] == false )
++					{
++						f->kneeTurn[k] = want;
++						f->kneeTurnRate[k] = 0.0f;
++						f->kneeTurns[k] = true;
++					}
++					else
++					{
++						want = f->kneeTurn[k] + nbWrapAngle( want - f->kneeTurn[k] );
++						float omega = 1.0f / NB_X_KNEELAG;
++						float decay = nbDecay( omega * timeStep );
++						float off = f->kneeTurn[k] - want;
++						float sum = f->kneeTurnRate[k] + omega * off;
++						float turned = want + decay * ( off + timeStep * sum );
++						float rate = decay * ( f->kneeTurnRate[k] - omega * timeStep * sum );
++						if ( fabsf( turned - want ) > NB_X_KNEEMOST )
++						{
++							turned = want + ( turned > want ? NB_X_KNEEMOST : -NB_X_KNEEMOST );
++							rate = ( turned - f->kneeTurn[k] ) / timeStep;
++						}
++						f->kneeTurn[k] = turned;
++						f->kneeTurnRate[k] = rate;
++					}
++					b3CosSin turn = b3ComputeCosSin( f->kneeTurn[k] );
++					c = turn.cosine;
++					s = turn.sine;
++#endif
++					kneeSide = (b3Vec3){ kneeSide.x * c + kneeSide.z * s, kneeSide.y, kneeSide.z * c - kneeSide.x * s };
++				}
++#if defined( NB_X_KNEERELIEF ) && !defined( NB_X_KNEELAG )
++				// The ankle takes what it can of how far the foot is turned from where the legs face, the hip the rest
++				float relief = b3ClampFloat( footTwists[k], -NB_X_KNEERELIEF, NB_X_KNEERELIEF );
++				if ( f->steered && relief != 0.0f )
++				{
++					b3CosSin back = b3ComputeCosSin( -relief );
++					kneeSide = (b3Vec3){ kneeSide.x * back.cosine + kneeSide.z * back.sine, kneeSide.y,
++										 kneeSide.z * back.cosine - kneeSide.x * back.sine };
++				}
++#endif
++			}
++#endif
++			nbReachAnkle( f, thighs[k], root, ankles[k], rotations[k], f->pose, along, f->ankleHeld + k, kneeSide, floor );
++#else
+ 			nbReachAnkle( f, thighs[k], root, ankles[k], rotations[k], f->pose, along, f->ankleHeld + k,
+ 						  nbKneeSide( f, transforms, thighs[k] ), floor );
++#endif
+ 		}
+ 	}
+ }
+diff --git a/src/figure.h b/src/figure.h
+index 01a33e8..371f62b 100644
+--- a/src/figure.h
++++ b/src/figure.h
+@@ -600,6 +600,13 @@ typedef struct nbFigure
+ 	float legStoodRate[2];
+ 	bool kneeFollows[2];
+ 	float kneeLate[2];
++#ifdef NB_X_KNEELAG
++	// How far each knee is turned with its foot, radians about up in the frame, how fast that turns, and whether it
++	// follows
++	float kneeTurn[2];
++	float kneeTurnRate[2];
++	bool kneeTurns[2];
++#endif
+ 	// The heel roll of the gait in the last update of the swing, see nbSteerFeet
+ 	float swingHeel[2];
+ 	float swingRoll[2];
+diff --git a/src/figure_steer.c b/src/figure_steer.c
+index 829db76..49fb594 100644
+--- a/src/figure_steer.c
++++ b/src/figure_steer.c
+@@ -571,6 +571,9 @@ void nbResetSteering( nbFigure* f )
+ 		f->legGap[k] = 0.0f;
+ 		f->legRate[k] = 0.0f;
+ 		f->legKept[k] = false;
++#ifdef NB_X_KNEELAG
++		f->kneeTurns[k] = false;
++#endif
+ 		f->reachHeld[k] = 0.0f;
+ 		f->legStood[k] = 0.0f;
+ 		f->legStoodRate[k] = 0.0f;
