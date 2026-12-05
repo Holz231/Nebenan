@@ -1015,7 +1015,10 @@ dem Clip weiter, und die Füße sprangen bis 2 m in einem Update. Gemessen als R
 (J0): Nach 18 Gängen je Geschwindigkeit liegt der größte Ruck bei doppeltem Tempo des Clips bei höchstens 1,39 J0 bis 2
 m/s und 3,01 J0 darüber, vorher 2,7 bis 50,7 J0; bei einfachem Tempo sind 2,0 m/s mit 2,12 statt 2,0 J0 und der Sprint
 mit 4,59 statt 4,0 J0 knapp über der Regel. Siehe „Ein Clip, den das Spiel abspielt, beendet den Gang einer gesteuerten
-Figur“ in [Optimierungen.md](docs/Optimierungen.md).
+Figur“ in [Optimierungen.md](docs/Optimierungen.md). Seit `active-ragdoll-232` sagt `nbFigure_GetClipLeft`, wie lange
+der Clip noch spielt, in Sekunden der Welt: Ein Spiel fragt dort, wann ein Tritt vorbei ist, und geht dann zurück in den
+Stand-Clip, statt die Dauer mit einer eigenen Uhr zu messen. Die Demo tat das bis dahin, und in Zeitlupe oder Pause
+endete ihr Tritt, bevor sein Clip zu Ende war.
 
 **Etwas kürzere Arme.** Seit `active-ragdoll-44` sind Oberarm und Unterarm des Menschen der Bibliothek auf Wunsch des
 Nutzers ein wenig kürzer, 35 und 26 statt 37 und 27 cm, die Hand bleibt 17 cm, zusammen 78 statt 81 cm, die Massen
@@ -2480,7 +2483,11 @@ gehen und rennen lassen (`nbFigureDef::gaitClips`). Seit `active-ragdoll-228` sc
 sich wiederholt und dessen letztes Schlüsselbild nicht sein erstes ist, selbst: Sie gibt den Versatz in den letzten 0,3
 s vor dem Ende ab, und der Clip beginnt ohne Sprung von vorn. Beim Aggro-Stand der Demo fiel das Becken sonst alle 1,467
 s um 5,6 mm in einem Update. Ein Spiel ruft dafür nichts auf, und `nbSampleClip` gibt den Clip so zurück, wie die Figur
-ihn spielt.
+ihn spielt. Seit `active-ragdoll-232` gilt das auch für Clips mit wenigen Schlüsselbildern: Liegen sie in den letzten
+0,3 s mehr als 0,1 s auseinander, legt die Figur dort eigene dazwischen, höchstens 0,05 s auseinander, jedes die Pose,
+die der Clip dort hat. Vorher gab ein Clip mit Schlüsselbildern bei 0, 0,5 und 1 s seinen Versatz über die ganze zweite
+Hälfte ab, und einer aus zwei Schlüsselbildern stand still. Clips mit dichten Schlüsselbildern, wie aufgenommene, und
+Clips, die sich schließen, bleiben Bit für Bit, wie sie waren.
 
 **Gelenke und Pakete.** Eine stehende Figur kostet den Löser nichts, ihre Gelenke liegen in der statischen Menge. Als
 wacher Ragdoll liegen ihre Gelenke in den Farben des Lösers. Bis `active-ragdoll-1` rechnete Box3D dann keine ganzen
@@ -2924,6 +2931,11 @@ nbFigure_PlayClip( figure, &winken, 1.0f );
 nbFigure_PlayClip( figure, &tritt, 1.0f );
 nbStrikeDef schlag = { nb_humanoidFootRight, 1.0f, 2.6f, 60.0f, 0.05f };
 nbFigure_Strike( figure, &schlag );
+// In jedem Bild: Ist der Tritt vorbei, zurück in den Stand-Clip. Die Bibliothek misst in der Zeit ihrer Welt.
+if ( nbFigure_GetClipLeft( figure ) <= 0.0f )
+{
+	nbFigure_PlayClip( figure, NULL, 1.0f );
+}
 nbFigureInfo info = nbFigure_GetInfo( figure );   // steht, fängt sich, liegt oder steht auf, und worauf sie wartet
 ```
 
@@ -3954,7 +3966,7 @@ lange die Threads im Löser rechnen und worauf sie sonst warten.
 ## Tests und Benchmark
 
 ```sh
-build/bin/nebenan_test            # 247 Tests: Geometrie, Voronoi, Hüllen, Öffnungen, Stöße, Stützgraph, Etagen, Lastprüfung, Mauern, Schutt, Ruhe, Durchschlagen, Threads, Knoten, große Blöcke, Gelenke in Paketen und Gebieten, Suchbaum, Kontaktlisten, Streaming, Stream, Laden im Hintergrund, Speichern und Zurückholen, gemeinsamer Thread-Pool, Ruhe-Prüfung auf den Workern, Schritt auf eigenem Thread, Schritte pro Bild, Takt der Physik, Wahl der Threads, Profil und Skalierung, Figuren, Ausgleichsschritt, Abfangen, rudernde Arme, Muskeln, Treffer entlang des Skeletts, Kegel je Richtung, Gelenke wie beim Menschen, Drehung um die Längsachse, Armature, ruhiger Kopf, Drücken, Füße auf dem Boden, Platz zum Aufstehen, Ragdoll durch die Wand, dünne Bretter, Determinismus …
+build/bin/nebenan_test            # 250 Tests: Geometrie, Voronoi, Hüllen, Öffnungen, Stöße, Stützgraph, Etagen, Lastprüfung, Mauern, Schutt, Ruhe, Durchschlagen, Threads, Knoten, große Blöcke, Gelenke in Paketen und Gebieten, Suchbaum, Kontaktlisten, Streaming, Stream, Laden im Hintergrund, Speichern und Zurückholen, gemeinsamer Thread-Pool, Ruhe-Prüfung auf den Workern, Schritt auf eigenem Thread, Schritte pro Bild, Takt der Physik, Wahl der Threads, Profil und Skalierung, Figuren, Ausgleichsschritt, Abfangen, rudernde Arme, Muskeln, Treffer entlang des Skeletts, Kegel je Richtung, Gelenke wie beim Menschen, Drehung um die Längsachse, Armature, ruhiger Kopf, Drücken, Füße auf dem Boden, Platz zum Aufstehen, Ragdoll durch die Wand, dünne Bretter, Determinismus …
 build/bin/nebenan_benchmark 4     # Zahl = Threads für Bruch und Physik, 0 = so viele, wie ein Spiel nähme
 build/bin/nebenan_benchmark scaling   # die Städte unter Beschuss mit 1, 2, 4 … Threads und die Tabelle der Skalierung
 build/bin/nebenan_benchmark rates     # die Städte unter Beschuss mit 30, 60 und 120 Hz, was eine simulierte Sekunde kostet

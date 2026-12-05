@@ -488,6 +488,14 @@ void nbResetSteering( nbFigure* f )
 	f->footStance[1] = 0.0f;
 	f->stanceOn = false;
 	f->stanceOwn = false;
+	// What walking in its own stance and leaving it keep, see nbWalkFromStance: a figure that stands up or is moved
+	// starts as one that never walked in its stance
+	f->stanceWalks = false;
+	f->stanceRateShare = 0.0f;
+	f->stanceGoal = 0.0f;
+	f->stanceLeft = 0.0f;
+	f->stanceWalked = false;
+	f->stanceTurnedStands = false;
 	f->legRoom = FLT_MAX;
 	f->legWaits = -1;
 	f->legLead = 1;
@@ -548,6 +556,26 @@ void nbResetSteering( nbFigure* f )
 		f->swingSoft[k] = 0.0f;
 		f->swingTurnRate[k] = 0.0f;
 		f->stanceTime[k] = 0.0f;
+		f->stanceGiven[k] = 0.0f;
+		f->swingInStance[k] = false;
+		f->swingLeft[k] = false;
+		f->swingFromStance[k] = 0.0f;
+		f->sideTips[k] = false;
+		f->swingGrow[k] = 0.0f;
+		f->swingGrowRate[k] = 0.0f;
+		f->swingGrowWant[k] = 0.0f;
+		f->swingGrown[k] = b3Vec3_zero;
+		f->haltWay[k] = 0.0f;
+		// The length and the knee of a leg, see nbPlaceFeet
+		f->legLong[k] = 0.0f;
+		f->legGap[k] = 0.0f;
+		f->legRate[k] = 0.0f;
+		f->legKept[k] = false;
+		f->reachHeld[k] = 0.0f;
+		f->legStood[k] = 0.0f;
+		f->legStoodRate[k] = 0.0f;
+		f->kneeFollows[k] = false;
+		f->kneeLate[k] = 0.0f;
 	}
 }
 

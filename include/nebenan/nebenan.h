@@ -504,6 +504,13 @@ NB_API void nbFigure_SetSteering( nbFigureId figureId, const nbFigureSteering* s
 /// to. Back in the idle clip it goes where it is steered again.
 NB_API void nbFigure_PlayClip( nbFigureId figureId, const nbClipDef* clip, float speed );
 
+/// How long the clip of nbFigure_PlayClip still plays, in seconds of the world at the speed it plays: a game that plays
+/// a kick asks here when it is over and goes back to the idle clip then, instead of timing the clip with a clock of its
+/// own, which runs on while the world stands or goes slowly. Zero once a clip that does not loop holds its last pose,
+/// and while no clip of the program plays: after null, and after the figure fell and got up, into its idle clip. For a
+/// clip that loops, how long until it starts over, and FLT_MAX for one played at no speed, which never gets there.
+NB_API float nbFigure_GetClipLeft( nbFigureId figureId );
+
 /// Let the clip a figure plays strike, see nbFigure_PlayClip: a kick or a punch of a game. Between two times of the
 /// clip the first other figure that the bone touches takes a hit of the impulse given, at the bone and along the way
 /// the bone moves, as from nbFigure_ApplyHit: it flinches, catches itself with steps or falls, by its own

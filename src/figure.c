@@ -1243,6 +1243,140 @@ static b3Quat nbSeamClose( b3Quat rotation, b3Quat turn, float share )
 	return b3NormalizeQuat( b3MulQuat( b3Conjugate( b3NLerp( b3Quat_identity, turn, share ) ), rotation ) );
 }
 
+// Closing a loop moves its keyframes, see nbCloseLoop, and between two keyframes a clip goes straight. So where the
+// keyframes of a loop that does not close are more than NB_CLIP_SEAM_COARSE seconds apart while it gives up its seam,
+// it gets keyframes in between first, each the pose the clip has there: one where it begins to give its seam up, and
+// from there to the next keyframe no more than NB_CLIP_SEAM_STEP apart. Until round 232 a loop of three keyframes half
+// a second apart that rises 100 mm gave up its seam over its whole second half, 38 mm lower at 0.69 s than the clip
+// asks, and a loop of two keyframes stood still. Keyframes closer than that, as a recorded clip has them, and loops
+// that close stay as they are to the bit.
+#define NB_CLIP_SEAM_COARSE 0.1f
+#define NB_CLIP_SEAM_STEP 0.05f
+
+// Into how many pieces the span between two keyframes of a loop that does not close is cut from the time start on,
+// where opens is when the loop begins to give up its seam; zero for a span that stays as it is
+static int nbSeamPieces( float from, float to, float opens, float* start )
+{
+	if ( to <= opens || to - from <= NB_CLIP_SEAM_COARSE )
+	{
+		return 0;
+	}
+	*start = b3MaxFloat( from, opens );
+	int pieces = (int)ceilf( ( to - *start ) / NB_CLIP_SEAM_STEP );
+	return pieces > 1 ? pieces : 1;
+}
+
+// The time piece j of such a span begins, the keyframe it ends with for the last
+static float nbSeamTime( float start, float to, int pieces, int j )
+{
+	return j >= pieces ? to : start + ( to - start ) * ( (float)j / (float)pieces );
+}
+
+// When a loop that starts at first and lasts length begins to give up its seam, see nbSeamShare
+static float nbSeamOpens( float first, float length )
+{
+	return first + length - b3MinFloat( NB_CLIP_SEAM_TIME, length );
+}
+
+// A keyframe of a clip of the program, which may come without rotations and need not hold rotations of length one
+static b3Quat nbKeyRotation( const nbKeyframe* key, int bone )
+{
+	return key->rotations != NULL ? b3NormalizeQuat( key->rotations[bone] ) : b3Quat_identity;
+}
+
+// Whether the last keyframe of a loop of the program is not its first, see nbSampleClip
+static bool nbClipDefOpen( const nbClipDef* clip )
+{
+	const nbKeyframe* first = clip->keyframes;
+	const nbKeyframe* final = clip->keyframes + clip->keyframeCount - 1;
+	b3Vec3 move = b3Sub( final->root.p, first->root.p );
+	if ( b3Dot( move, move ) > NB_CLIP_SEAM_MOVE * NB_CLIP_SEAM_MOVE ||
+		 nbSeamOpen( nbSeamTurn( b3NormalizeQuat( first->root.q ), b3NormalizeQuat( final->root.q ) ) ) )
+	{
+		return true;
+	}
+	for ( int i = 0; i < clip->boneCount; ++i )
+	{
+		if ( nbSeamOpen( nbSeamTurn( nbKeyRotation( first, i ), nbKeyRotation( final, i ) ) ) )
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+// The same of the clip of a figure
+static bool nbLoopOpen( const nbClip* clip )
+{
+	int last = clip->keyframeCount - 1;
+	b3Vec3 move = b3Sub( clip->roots[last].p, clip->roots[0].p );
+	if ( b3Dot( move, move ) > NB_CLIP_SEAM_MOVE * NB_CLIP_SEAM_MOVE ||
+		 nbSeamOpen( nbSeamTurn( clip->roots[0].q, clip->roots[last].q ) ) )
+	{
+		return true;
+	}
+	for ( int i = 0; i < clip->boneCount; ++i )
+	{
+		if ( nbSeamOpen( nbSeamTurn( clip->rotations[i], clip->rotations[last * clip->boneCount + i] ) ) )
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+// A loop that does not close gets the keyframes it needs to give up its seam in time, see NB_CLIP_SEAM_COARSE
+static void nbRefineSeam( nbClip* clip )
+{
+	int count = clip->keyframeCount, n = clip->boneCount, last = count - 1;
+	float opens = nbSeamOpens( clip->times[0], clip->times[last] - clip->times[0] );
+	int more = 0;
+	for ( int k = 0; k < last; ++k )
+	{
+		float start = clip->times[k];
+		int pieces = nbSeamPieces( clip->times[k], clip->times[k + 1], opens, &start );
+		more += pieces > 0 ? pieces - 1 + ( start > clip->times[k] ? 1 : 0 ) : 0;
+	}
+	if ( more == 0 || nbLoopOpen( clip ) == false )
+	{
+		return;
+	}
+	int total = count + more;
+	float* times = nbAlloc( sizeof( float ) * (size_t)total );
+	b3Quat* rotations = nbAlloc( sizeof( b3Quat ) * (size_t)total * (size_t)n );
+	b3Transform* roots = nbAlloc( sizeof( b3Transform ) * (size_t)total );
+	int at = 0;
+	for ( int k = 0; k < count; ++k )
+	{
+		times[at] = clip->times[k];
+		roots[at] = clip->roots[k];
+		memcpy( rotations + at * n, clip->rotations + k * n, sizeof( b3Quat ) * (size_t)n );
+		at += 1;
+		float from = clip->times[k], to = k < last ? clip->times[k + 1] : from, start = from;
+		int pieces = k < last ? nbSeamPieces( from, to, opens, &start ) : 0;
+		for ( int j = start > from ? 0 : 1; j < pieces; ++j )
+		{
+			float time = nbSeamTime( start, to, pieces, j );
+			float alpha = ( time - from ) / ( to - from );
+			times[at] = time;
+			roots[at] = ( b3Transform ){ b3Lerp( clip->roots[k].p, clip->roots[k + 1].p, alpha ),
+										 b3NLerp( clip->roots[k].q, clip->roots[k + 1].q, alpha ) };
+			for ( int i = 0; i < n; ++i )
+			{
+				rotations[at * n + i] = b3NLerp( clip->rotations[k * n + i], clip->rotations[( k + 1 ) * n + i], alpha );
+			}
+			at += 1;
+		}
+	}
+	nbFree( clip->times, sizeof( float ) * (size_t)count );
+	nbFree( clip->rotations, sizeof( b3Quat ) * (size_t)count * (size_t)n );
+	nbFree( clip->roots, sizeof( b3Transform ) * (size_t)count );
+	clip->times = times;
+	clip->rotations = rotations;
+	clip->roots = roots;
+	clip->keyframeCount = total;
+}
+
 // A clip loops by starting over when it reaches its last keyframe, see nbClipSegment, so the last keyframe is meant to
 // be the first. Where it is not, the clip gives up the difference in the last NB_CLIP_SEAM_TIME before its end, eased
 // in and out, the root and every bone on its own; the first keyframe stays, the last becomes the first, and a clip that
@@ -1260,6 +1394,8 @@ static void nbCloseLoop( nbClip* clip )
 	{
 		return;
 	}
+	nbRefineSeam( clip );
+	last = clip->keyframeCount - 1;
 	int n = clip->boneCount;
 	b3Vec3 move = b3Sub( clip->roots[last].p, clip->roots[0].p );
 	bool moved = b3Dot( move, move ) > NB_CLIP_SEAM_MOVE * NB_CLIP_SEAM_MOVE;
@@ -1344,6 +1480,21 @@ static float nbClipDuration( const nbClip* clip )
 	return clip->keyframeCount > 0 ? clip->times[clip->keyframeCount - 1] : 0.0f;
 }
 
+// The time of a clip from start to end that is played at a time: a loop starts over, another clip stays at its ends
+B3_FORCE_INLINE float nbClipTime( float start, float end, bool loop, float time )
+{
+	if ( loop && end > start )
+	{
+		float length = end - start;
+		time = start + fmodf( time - start, length );
+		if ( time < start )
+		{
+			time += length;
+		}
+	}
+	return b3ClampFloat( time, start, end );
+}
+
 // Which two keyframes a time falls between, and how far along, from 0 to 1. Built into each of its callers: called out
 // of line, as GCC does for three callers, sampling the clip of a figure costs more than the call
 B3_FORCE_INLINE int nbClipSegment( const float* times, size_t stride, int count, bool loop, float time, float* alpha )
@@ -1357,16 +1508,7 @@ B3_FORCE_INLINE int nbClipSegment( const float* times, size_t stride, int count,
 
 	float start = NB_KEY_TIME( 0 );
 	float end = NB_KEY_TIME( count - 1 );
-	if ( loop && end > start )
-	{
-		float length = end - start;
-		time = start + fmodf( time - start, length );
-		if ( time < start )
-		{
-			time += length;
-		}
-	}
-	time = b3ClampFloat( time, start, end );
+	time = nbClipTime( start, end, loop, time );
 
 	int segment = 0;
 	while ( segment + 2 < count && time >= NB_KEY_TIME( segment + 1 ) )
@@ -1381,8 +1523,9 @@ B3_FORCE_INLINE int nbClipSegment( const float* times, size_t stride, int count,
 #undef NB_KEY_TIME
 }
 
-// A root between two roots
-static b3Transform nbBlendRoots( b3Transform a, b3Transform b, float alpha )
+// A root between two roots. Built into each of its callers, as nbClipSegment is: called from two more places since
+// round 232, GCC no longer built it in by itself, and the update of a figure took 0.18 to 0.33 % more instructions.
+B3_FORCE_INLINE b3Transform nbBlendRoots( b3Transform a, b3Transform b, float alpha )
 {
 	return (b3Transform){ b3Lerp( a.p, b.p, alpha ), b3NLerp( a.q, b.q, alpha ) };
 }
@@ -1583,18 +1726,43 @@ void nbSampleClip( const nbClipDef* clip, float time, b3Quat* rotations, b3Trans
 	const nbKeyframe* final = clip->keyframes + count - 1;
 	float length = final->time - first->time;
 	bool closes = clip->loop && count > 1 && length > 0.0f;
-	float shareA = closes ? nbSeamShare( from->time, first->time, length ) : 0.0f;
-	float shareB = closes ? nbSeamShare( to->time, first->time, length ) : 0.0f;
-	bool toLast = closes && to == final;
+
+	// The two keyframes the figure plays between, each a share of the way from the one keyframe of the program to the
+	// other: these two, or where they are far apart two of those the figure has between them, see nbRefineSeam
+	float mixA = 0.0f, mixB = 1.0f, timeA = from->time, timeB = to->time;
+	float start = from->time;
+	int pieces = closes ? nbSeamPieces( from->time, to->time, nbSeamOpens( first->time, length ), &start ) : 0;
+	if ( pieces > 0 && nbClipDefOpen( clip ) )
+	{
+		// Key 0 is the keyframe before, the next the time the loop begins to give up its seam where that is later, then
+		// one for each piece up to the keyframe after
+		int lead = start > from->time ? 1 : 0;
+		int keys = pieces + lead;
+		float span = to->time - from->time;
+		float at = nbClipTime( first->time, final->time, true, time );
+		int key = 0;
+		while ( key + 1 < keys && at >= nbSeamTime( start, to->time, pieces, key + 1 - lead ) )
+		{
+			key += 1;
+		}
+		timeA = key > 0 ? nbSeamTime( start, to->time, pieces, key - lead ) : from->time;
+		timeB = nbSeamTime( start, to->time, pieces, key + 1 - lead );
+		mixA = key > 0 ? ( timeA - from->time ) / span : 0.0f;
+		mixB = key + 1 < keys ? ( timeB - from->time ) / span : 1.0f;
+		alpha = b3ClampFloat( ( at - timeA ) / ( timeB - timeA ), 0.0f, 1.0f );
+	}
+	float shareA = closes ? nbSeamShare( timeA, first->time, length ) : 0.0f;
+	float shareB = closes ? nbSeamShare( timeB, first->time, length ) : 0.0f;
+	bool toLast = closes && to == final && mixB >= 1.0f;
 	for ( int i = 0; i < clip->boneCount; ++i )
 	{
-		b3Quat a = from->rotations != NULL ? b3NormalizeQuat( from->rotations[i] ) : b3Quat_identity;
-		b3Quat b = to->rotations != NULL ? b3NormalizeQuat( to->rotations[i] ) : b3Quat_identity;
+		b3Quat fromQ = nbKeyRotation( from, i ), toQ = nbKeyRotation( to, i );
+		b3Quat a = mixA > 0.0f ? b3NLerp( fromQ, toQ, mixA ) : fromQ;
+		b3Quat b = mixB < 1.0f ? b3NLerp( fromQ, toQ, mixB ) : toQ;
 		if ( closes )
 		{
-			b3Quat q0 = first->rotations != NULL ? b3NormalizeQuat( first->rotations[i] ) : b3Quat_identity;
-			b3Quat q1 = final->rotations != NULL ? b3NormalizeQuat( final->rotations[i] ) : b3Quat_identity;
-			b3Quat turn = nbSeamTurn( q0, q1 );
+			b3Quat q0 = nbKeyRotation( first, i );
+			b3Quat turn = nbSeamTurn( q0, nbKeyRotation( final, i ) );
 			if ( nbSeamOpen( turn ) )
 			{
 				a = shareA <= 0.0f ? a : nbSeamClose( a, turn, shareA );
@@ -1605,8 +1773,10 @@ void nbSampleClip( const nbClipDef* clip, float time, b3Quat* rotations, b3Trans
 	}
 	if ( root != NULL )
 	{
-		b3Transform a = { from->root.p, b3NormalizeQuat( from->root.q ) };
-		b3Transform b = { to->root.p, b3NormalizeQuat( to->root.q ) };
+		b3Transform fromRoot = { from->root.p, b3NormalizeQuat( from->root.q ) };
+		b3Transform toRoot = { to->root.p, b3NormalizeQuat( to->root.q ) };
+		b3Transform a = mixA > 0.0f ? nbBlendRoots( fromRoot, toRoot, mixA ) : fromRoot;
+		b3Transform b = mixB < 1.0f ? nbBlendRoots( fromRoot, toRoot, mixB ) : toRoot;
 		if ( closes )
 		{
 			b3Vec3 move = b3Sub( final->root.p, first->root.p );
@@ -5357,7 +5527,13 @@ static float nbGaitCadence( const nbFigure* f, float omega, float u, float run )
 		}
 		cadence *= f->gaitClipCount > 1 ? scale[0] + ( scale[1] - scale[0] ) * run : scale[0];
 	}
-	// going over to it and back gently, see NB_STANCE_RATE_TIME
+	// Walking in its own stance it steps at the rate of that walk, see NB_STANCE_WALK_RATE, going over to it and back
+	// gently, see NB_STANCE_RATE_TIME. A figure that has none of that rate is done here, as every figure without a stance
+	// of its own is: from round 220 to 231 it worked out the rate all the same, twice in every update, to multiply by one
+	if ( f->stanceRateShare == 0.0f )
+	{
+		return cadence;
+	}
 	float rate = nbSteeredBack( f ) ? NB_STANCE_WALK_BACK_RATE : NB_STANCE_WALK_RATE;
 	float back;
 	rate += nbStanceWay( f, &back ) * ( NB_STANCE_WALK_BACK_RATE - rate );
@@ -9937,10 +10113,10 @@ static void nbWalkFromStance( nbFigure* f, const nbClip* clip, float timeStep )
 	f->stanceWalks = false;
 	if ( f->steered == false || f->stanceClip == NULL || clip == f->stanceClip || nbGaitClipped( f ) )
 	{
+		// Without a stance of its own it neither walks in one nor has left one
 		f->stanceRateShare = 0.0f;
-	}
-	if ( f->steered == false || f->stanceClip == NULL || clip == f->stanceClip || nbGaitClipped( f ) )
-	{
+		f->stanceLeft = 0.0f;
+		f->stanceWalked = false;
 		return;
 	}
 	f->stanceOwn = true;
@@ -9948,17 +10124,18 @@ static void nbWalkFromStance( nbFigure* f, const nbClip* clip, float timeStep )
 	bool wishes = b3LengthSquared( f->steer.velocity ) > NB_STEER_FACE_SPEED * NB_STEER_FACE_SPEED;
 	float target = f->gaitOn && f->halts == false && ( wishes || b3Length( f->gaitVelocity ) > NB_GAIT_STOP ) ? 1.0f : 0.0f;
 	// Slowly ahead it walks in its own stance and stops in it, see NB_STANCE_WALK_AHEAD
-	f->stanceWalks = f->gaitOn && ( nbStanceWalkWanted( f ) || ( walked && wishes == false ) );
-	float rateWant = nbStanceWalkWanted( f ) ? 1.0f : 0.0f;
+	bool wanted = nbStanceWalkWanted( f );
+	f->stanceWalks = f->gaitOn && ( wanted || ( walked && wishes == false ) );
+	float rateWant = wanted ? 1.0f : 0.0f;
 	float rateMost = timeStep / NB_STANCE_RATE_TIME;
 	f->stanceRateShare += b3ClampFloat( rateWant - f->stanceRateShare, -rateMost, rateMost );
-	if ( nbWalksInStance( f ) )
+	bool inStance = nbWalksInStance( f );
+	if ( inStance )
 	{
 		target = 0.0f;
 	}
 	// Leaving walking in its stance while it walks, its next steps turn their feet over their first half, see
 	// NB_STANCE_LEAVE_TIME
-	bool inStance = nbWalksInStance( f );
 	if ( f->gaitOn && f->stanceWalked && inStance == false )
 	{
 		f->stanceLeft = NB_STANCE_LEAVE_TIME;
@@ -11597,6 +11774,24 @@ void nbFigure_PlayClip( nbFigureId figureId, const nbClipDef* clip, float speed 
 			f->legBack = false;
 		}
 	}
+}
+
+float nbFigure_GetClipLeft( nbFigureId figureId )
+{
+	nbFigure* f = nbGetFigureFromId( figureId, NULL );
+	if ( f == NULL || f->playing == false || f->playClip.keyframeCount == 0 )
+	{
+		return 0.0f;
+	}
+	if ( f->clipSpeed <= 0.0f )
+	{
+		return FLT_MAX;
+	}
+	// The time the clip is at as nbSampleFigureClip plays it
+	const nbClip* clip = &f->playClip;
+	float end = nbClipDuration( clip );
+	float at = nbClipTime( clip->times[0], end, clip->loop, f->clipTime );
+	return b3MaxFloat( end - at, 0.0f ) / f->clipSpeed;
 }
 
 void nbFigure_Strike( nbFigureId figureId, const nbStrikeDef* strike )

@@ -295,6 +295,20 @@ was schon verworfen wurde.
   Geschwindigkeit für das Update null (in `nbUpdateFigures` um `nbUpdateAnimated`), `nbSteerFeet` beginnt keinen Gang,
   und `nbPlaceFeet` lässt die Bodenanpassung der Füße mit der Einblendung herein. Alles, was `nbGaitPose` über die Pose
   legt, hängt an `gaitBlend`. Messen mit `tools/measure/play210.c` in allen Richtungen, auswerten mit `eval210.py`.
+- **Wann ein gespielter Clip vorbei ist.** `nbFigure_GetClipLeft` (Runde 232) rechnet aus `clipTime`, `clipSpeed` und
+  `playClip`, mit `nbClipTime`, das auch `nbClipSegment` die Zeit gibt. `nbStand` nimmt `playing` weg, danach ist nichts
+  übrig. Die Demo fragt dort, wann ihr Tritt endet; eine eigene Uhr in Demo oder Spiel läuft in Pause und Zeitlupe
+  falsch.
+- **Die Naht einer Schleife.** `nbCopyClip` ruft `nbCloseLoop`, das zuerst `nbRefineSeam`: Eine offene Schleife bekommt
+  in den letzten `NB_CLIP_SEAM_TIME` Schlüsselbilder dazwischen, wo ihre mehr als `NB_CLIP_SEAM_COARSE` auseinander
+  liegen (`nbSeamPieces`, `nbSeamTime`), dann verschiebt `nbCloseLoop` die Schlüsselbilder. `nbSampleClip` rechnet
+  beides für den Clip des Spiels nach, ohne Speicher (`nbClipDefOpen`, `mixA`, `mixB`): Wer das eine ändert, ändert das
+  andere, `ClipSparseLoopTest` vergleicht die Figur mit `nbSampleClip`. Geschlossene und dichte Clips dürfen sich nicht
+  ändern, sonst ändern sich alle Tabellen des Aggro-Stands.
+- **Zurücksetzen.** `nbResetSteering` in `src/figure_steer.c` läuft beim Erzeugen, in `nbStand`, `nbStandWhereItIs` und
+  `nbFigure_Move`. Jedes Feld von `nbFigure`, das die Steuerung über ein Update hinweg behält, steht dort; `gaitPhase`
+  und `gaitLag` setzt nur `nbInitSteering`, sie bleiben beim Versetzen erhalten. `SteerStanceMoveTest` prüft die Felder
+  des Stands und seines Verlassens.
 - **Das Ausweichen eines schwingenden Fußes.** `swingAside[k]` steht fest, wenn der Fuß abhebt (`NB_SWING_CLEAR`). Seit
   Runde 211 kommt im Schwung dazu, was auf dem Rest des Wegs fehlt: `nbSwingApart` misst den Weg von `swingBase[k]` zum
   Landeplatz gegen den anderen Fuß, `swingGrowWant[k]` hält das Größte fest, die Feder `NB_SWING_GROW_TIME` führt

@@ -3435,6 +3435,52 @@ static int FigureClipTest( void )
 	return 0;
 }
 
+// A game asks how long the clip it plays still plays, see nbFigure_GetClipLeft: a clip of one second played once at
+// twice its speed is over after half a second of the world and holds its last pose, a clip that loops starts over
+// then, one played at no speed never ends, and without a clip of the program nothing is left
+static int FigureClipLeftTest( void )
+{
+	FigureScene scene;
+	CreateFigureScene( &scene, 1 );
+	nbFigureId figure = AddFigure( &scene, b3Vec3_zero, 0.0f );
+	b3Quat poses[2 * nb_humanoidBoneCount];
+	for ( int i = 0; i < 2 * nb_humanoidBoneCount; ++i )
+	{
+		poses[i] = b3Quat_identity;
+	}
+	poses[nb_humanoidBoneCount + nb_humanoidUpperArmLeft] = b3MakeQuatFromAxisAngle( b3Vec3_axisX, 1.3f );
+	nbKeyframe keys[2] = { { 0.0f, poses, b3Transform_identity }, { 1.0f, poses + nb_humanoidBoneCount, b3Transform_identity } };
+	nbClipDef clip = { keys, 2, nb_humanoidBoneCount, false, false };
+	ENSURE( nbFigure_GetClipLeft( figure ) == 0.0f );
+	nbFigure_PlayClip( figure, &clip, 2.0f );
+	ENSURE( b3AbsFloat( nbFigure_GetClipLeft( figure ) - 0.5f ) <= 1.0e-6f );
+	StepFigures( &scene, 15 );
+	float half = nbFigure_GetClipLeft( figure );
+	StepFigures( &scene, 14 );
+	float last = nbFigure_GetClipLeft( figure );
+	StepFigures( &scene, 2 );
+	printf( "  a clip of 1 s played at twice its speed has %.3f s left after 0.25 s, %.4f s one update before its end\n", half,
+			last );
+	ENSURE( b3AbsFloat( half - 0.25f ) <= 1.0e-4f );
+	ENSURE( last > 0.0f && last <= 1.0f / 60.0f + 1.0e-4f );
+	ENSURE( nbFigure_GetClipLeft( figure ) == 0.0f );
+	StepFigures( &scene, 30 );
+	ENSURE( nbFigure_GetClipLeft( figure ) == 0.0f );
+
+	clip.loop = true;
+	nbFigure_PlayClip( figure, &clip, 2.0f );
+	StepFigures( &scene, 45 );
+	ENSURE( b3AbsFloat( nbFigure_GetClipLeft( figure ) - 0.25f ) <= 1.0e-4f );
+	nbFigure_PlayClip( figure, &clip, 0.0f );
+	StepFigures( &scene, 5 );
+	ENSURE( nbFigure_GetClipLeft( figure ) == FLT_MAX );
+	nbFigure_PlayClip( figure, NULL, 1.0f );
+	ENSURE( nbFigure_GetClipLeft( figure ) == 0.0f );
+	ENSURE( nbFigure_GetClipLeft( nb_nullFigureId ) == 0.0f );
+	DestroyFigureScene( &scene );
+	return 0;
+}
+
 // A fighter, a figure that follows its clip with dynamic bones near another figure, see nbFigureDef::engageRadius
 static nbFigureId AddFighter( FigureScene* scene, b3Vec3 position, float heading, float engageRadius )
 {
@@ -7658,6 +7704,56 @@ static int SteerStanceLeaveSwingTest( void )
 	return 0;
 }
 
+// The figure of SteerStanceLeaveSwingTest is moved as it runs off out of its stance, a knee still following its path:
+// it starts where it is put as a figure that never walked in its stance, see nbResetSteering. Until round 232 a figure
+// that was moved or stood up kept that it had left its stance, how long its legs had been and that a knee followed its
+// path, and its first steps went on from them.
+static int SteerStanceMoveTest( void )
+{
+	FigureScene scene;
+	CreateFigureScene( &scene, 1 );
+	b3Quat rotations[nb_humanoidBoneCount];
+	b3Transform root;
+	MakeTurnedStancePose( &scene, rotations, &root, 80.0f, 0.35f );
+	nbKeyframe keys[2] = { { 0.0f, rotations, root }, { 2.0f, rotations, root } };
+	nbClipDef clip = { keys, 2, nb_humanoidBoneCount, true, true };
+	nbFigureDef def = nbDefaultFigureDef();
+	def.rig = &scene.rig;
+	def.standHeight = scene.standHeight;
+	def.steered = true;
+	def.steering.stanceWalkSpeed = 1.1f;
+	def.clips[nb_clipIdle] = &clip;
+	nbFigureId figure = nbCreateFigure( scene.world, &def );
+	StepFigures( &scene, 30 );
+	float a = 70.0f * B3_PI / 180.0f;
+	bool follows = false;
+	for ( int step = 0; step < 180 && follows == false; ++step )
+	{
+		float speed = step >= 60 ? 4.6f : 0.55f;
+		nbSteer steer = { { speed * sinf( a ), 0.0f, speed * cosf( a ) }, 0.0f, false };
+		nbFigure_Steer( figure, &steer );
+		StepFigures( &scene, 1 );
+		const nbFigure* f = GetSteered( &scene, figure );
+		follows = f->stanceLeft > 0.0f && ( f->kneeFollows[0] || f->kneeFollows[1] );
+	}
+	ENSURE( follows );
+	nbFigure_Move( figure, b3ToPos( (b3Vec3){ 3.0f, 0.0f, 2.0f } ), 0.0f );
+	const nbFigure* f = GetSteered( &scene, figure );
+	ENSURE( f->stanceWalks == false && f->stanceWalked == false && f->stanceTurnedStands == false );
+	ENSURE( f->stanceLeft == 0.0f && f->stanceRateShare == 0.0f && f->stanceGoal == 0.0f );
+	for ( int k = 0; k < 2; ++k )
+	{
+		ENSURE( f->swingLeft[k] == false && f->swingInStance[k] == false && f->kneeFollows[k] == false );
+		ENSURE( f->legLong[k] == 0.0f && f->legRate[k] == 0.0f && f->legKept[k] == false && f->kneeLate[k] == 0.0f );
+		ENSURE( f->legStood[k] == 0.0f && f->legStoodRate[k] == 0.0f && f->reachHeld[k] == 0.0f );
+		ENSURE( f->stanceGiven[k] == 0.0f && f->swingFromStance[k] == 0.0f && f->swingGrow[k] == 0.0f );
+	}
+	StepFigures( &scene, 60 );
+	ENSURE( nbFigure_GetState( figure ) == nb_figureAnimated );
+	DestroyFigureScene( &scene );
+	return 0;
+}
+
 // The aggressive stance of the demo, its idle clip
 #include "../demo/aggro_idle.h"
 
@@ -7922,6 +8018,107 @@ static int ClipSeamTest( void )
 	clip.loop = false;
 	nbSampleClip( &clip, 1.0f, after, &end, nb_humanoidBoneCount );
 	ENSURE( b3AbsFloat( end.p.y - 0.906f ) <= 1.0e-6f );
+	return 0;
+}
+
+// How far the height of the root and the left thigh of a clip are from what nbSampleClip gives, played by a figure
+// that has it as its idle clip, between the keyframes the figure got, over the clip in steps of 5 ms: the most of
+// meters and of the sine of half the angle, and how many keyframes the figure has
+static float ClipPlayedOff( const nbClipDef* clip, int* keyframes )
+{
+	FigureScene scene;
+	CreateFigureScene( &scene, 1 );
+	nbFigureDef def = nbDefaultFigureDef();
+	def.rig = &scene.rig;
+	def.standHeight = scene.standHeight;
+	def.clips[nb_clipIdle] = clip;
+	nbFigureId figure = nbCreateFigure( scene.world, &def );
+	const nbClip* played = GetSteered( &scene, figure )->clips[nb_clipIdle];
+	*keyframes = played->keyframeCount;
+	float most = played->boneCount == nb_humanoidBoneCount && played->keyframeCount > 1 ? 0.0f : FLT_MAX;
+	float length = clip->keyframes[clip->keyframeCount - 1].time;
+	for ( int s = 0; most < FLT_MAX && 0.005f * (float)s <= length; ++s )
+	{
+		float time = 0.005f * (float)s;
+		int k = 0;
+		while ( k + 2 < played->keyframeCount && time >= played->times[k + 1] )
+		{
+			k += 1;
+		}
+		float span = played->times[k + 1] - played->times[k];
+		float alpha = span > 0.0f ? b3ClampFloat( ( time - played->times[k] ) / span, 0.0f, 1.0f ) : 1.0f;
+		b3Quat thigh = b3NLerp( played->rotations[k * nb_humanoidBoneCount + nb_humanoidThighLeft],
+								played->rotations[( k + 1 ) * nb_humanoidBoneCount + nb_humanoidThighLeft], alpha );
+		float height = played->roots[k].p.y + alpha * ( played->roots[k + 1].p.y - played->roots[k].p.y );
+		b3Quat pose[nb_humanoidBoneCount];
+		b3Transform root;
+		nbSampleClip( clip, time, pose, &root, nb_humanoidBoneCount );
+		most = b3MaxFloat( most, b3AbsFloat( height - root.p.y ) );
+		most = b3MaxFloat( most, b3Length( b3InvMulQuat( thigh, pose[nb_humanoidThighLeft] ).v ) );
+	}
+	DestroyFigureScene( &scene );
+	return most;
+}
+
+// A loop of few keyframes whose last is not its first gives up the difference in its last 0.3 s as one of many does,
+// see NB_CLIP_SEAM_COARSE: one of two keyframes a second apart that rises 100 mm stands 50 mm high halfway, one of
+// three that rises 6 mm and turns its left thigh 3 degrees is at 0.6 s where the clip played once is, and a figure
+// plays what nbSampleClip gives, between the keyframes it got, also where the second keyframe comes at 0.8 s, after
+// the loop began to give up its seam. Until round 232 only the keyframes moved: the first loop stood still, and the
+// second was 1.2 mm lower and 0.6 degrees back at 0.6 s, giving up its seam over its whole second half.
+static int ClipSparseLoopTest( void )
+{
+	static b3Quat rotations[3][nb_humanoidBoneCount];
+	static nbKeyframe keys[3];
+	for ( int k = 0; k < 3; ++k )
+	{
+		for ( int i = 0; i < nb_humanoidBoneCount; ++i )
+		{
+			rotations[k][i] = b3Quat_identity;
+		}
+	}
+	keys[0] = ( nbKeyframe ){ 0.0f, rotations[0], { { 0.0f, 0.9f, 0.0f }, b3Quat_identity } };
+	keys[1] = ( nbKeyframe ){ 1.0f, rotations[0], { { 0.0f, 1.0f, 0.0f }, b3Quat_identity } };
+	nbClipDef two = { keys, 2, nb_humanoidBoneCount, true, true };
+	b3Quat pose[nb_humanoidBoneCount], open[nb_humanoidBoneCount];
+	b3Transform root, rootOpen, rootBefore, rootAfter;
+	nbSampleClip( &two, 0.5f, pose, &root, nb_humanoidBoneCount );
+	nbSampleClip( &two, 1.0f - 1.0f / 600.0f, pose, &rootBefore, nb_humanoidBoneCount );
+	nbSampleClip( &two, 1.0f + 1.0f / 600.0f, pose, &rootAfter, nb_humanoidBoneCount );
+	printf( "  a loop of two keyframes that rises 100 mm stands %.1f mm high halfway and starts over within %.2f mm\n",
+			1000.0f * ( root.p.y - 0.9f ), 1000.0f * b3AbsFloat( rootAfter.p.y - rootBefore.p.y ) );
+	ENSURE( b3AbsFloat( root.p.y - 0.95f ) <= 1.0e-6f );
+	ENSURE( b3AbsFloat( rootAfter.p.y - rootBefore.p.y ) <= 0.0005f );
+
+	for ( int k = 0; k < 3; ++k )
+	{
+		keys[k] = ( nbKeyframe ){
+			0.5f * (float)k, rotations[k], { { 0.0f, k == 2 ? 0.906f : 0.9f + 0.003f * (float)k, 0.0f }, b3Quat_identity } };
+	}
+	rotations[1][nb_humanoidThighLeft] = b3MakeQuatFromAxisAngle( b3Vec3_axisX, 0.5f * 3.0f * B3_PI / 180.0f );
+	rotations[2][nb_humanoidThighLeft] = b3MakeQuatFromAxisAngle( b3Vec3_axisX, 3.0f * B3_PI / 180.0f );
+	nbClipDef three = { keys, 3, nb_humanoidBoneCount, true, true };
+	nbClipDef once = { keys, 3, nb_humanoidBoneCount, false, true };
+	nbSampleClip( &three, 0.6f, pose, &root, nb_humanoidBoneCount );
+	nbSampleClip( &once, 0.6f, open, &rootOpen, nb_humanoidBoneCount );
+	b3Quat turn = b3InvMulQuat( open[nb_humanoidThighLeft], pose[nb_humanoidThighLeft] );
+	float degrees = 2.0f * asinf( b3MinFloat( b3Length( turn.v ), 1.0f ) ) * 180.0f / B3_PI;
+	printf( "  a loop of three keyframes is %.3f mm and %.3f degrees from the clip played once at 0.6 s\n",
+			1000.0f * b3AbsFloat( root.p.y - rootOpen.p.y ), degrees );
+	ENSURE( b3AbsFloat( root.p.y - rootOpen.p.y ) <= 1.0e-5f );
+	ENSURE( degrees <= 0.01f );
+
+	// The figure plays that clip between the keyframes it got as nbSampleClip gives it
+	int count = 0, late = 0;
+	float off = ClipPlayedOff( &three, &count );
+	keys[1].time = 0.8f;
+	float offLate = ClipPlayedOff( &three, &late );
+	printf( "  the figure plays it with %d keyframes, within %.4f mm of nbSampleClip, with %d and %.4f mm with the second "
+			"keyframe at 0.8 s\n",
+			count, 1000.0f * off, late, 1000.0f * offLate );
+	ENSURE( count > 3 && late > 3 );
+	ENSURE( off <= 1.0e-6f );
+	ENSURE( offLate <= 1.0e-6f );
 	return 0;
 }
 
@@ -11490,6 +11687,7 @@ int FigureTest( void )
 	RUN_TEST( FigureGroundTest );
 	RUN_TEST( FigureWorldTest );
 	RUN_TEST( FigureClipTest );
+	RUN_TEST( FigureClipLeftTest );
 	RUN_TEST( FigureFollowTest );
 	RUN_TEST( FigurePunchTest );
 	RUN_TEST( FigureStrikeTest );
@@ -11558,10 +11756,12 @@ int FigureTest( void )
 	RUN_TEST( SteerStanceTwistSideTest );
 	RUN_TEST( SteerStanceStretchTest );
 	RUN_TEST( SteerStanceLeaveSwingTest );
+	RUN_TEST( SteerStanceMoveTest );
 	RUN_TEST( SteerStanceBallTest );
 	RUN_TEST( SteerStanceSeamTest );
 	RUN_TEST( SteerStanceSideStepTest );
 	RUN_TEST( ClipSeamTest );
+	RUN_TEST( ClipSparseLoopTest );
 	RUN_TEST( SteerStanceUpperTest );
 	RUN_TEST( SteerStanceHaltTest );
 	RUN_TEST( SteerSoleGroundTest );

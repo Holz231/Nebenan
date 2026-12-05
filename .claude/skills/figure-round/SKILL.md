@@ -1108,6 +1108,31 @@ Zehen und Fersen 37 mm, Hände 15 mm, Becken 10 mm, Becken tief ab 15 cm unter d
 - **Ein Werkzeug, das die Figur selbst liest, braucht die Köpfe des Stands, den es misst.** Runde 231: `PEAK=1` liest
   `nbFigure`; nach dem sauberen Bau hat `figure.h` neue Felder, und für den alten Stand zeigt `NB_SRC` auf einen Baum
   der alten Branch. Im Versuchsbaum heißen Felder anders (`stanceLeaveTime`); was das Werkzeug liest, klein halten.
+- **Ein Feld, das über Updates hinweg gilt, im selben Zug zurücksetzen.** Runde 232: `nbResetSteering` kannte nichts von
+  dem, was die Runden 217 bis 231 der Figur mitgegeben hatten, rund 25 Felder; eine versetzte Figur ging von ihnen aus
+  weiter. Wer `figure.h` ein Feld gibt, das ein Update überlebt, trägt es dort ein, und `SteerStanceMoveTest` bekommt es
+  dazu.
+- **Was an Schlüsselbildern rechnet, mit zwei und drei Schlüsselbildern prüfen.** Runde 232: Das Schließen der Schleife
+  aus Runde 228 verschob nur Schlüsselbilder und war nur am Aggro-Stand mit 15 je Sekunde gemessen. Mit dreien gab der
+  Clip seinen Versatz über die halbe Länge ab, mit zweien stand er still, und die Beschreibung der Schnittstelle sagte
+  0,3 s. Die Stände der eigenen Tests haben zwei Schlüsselbilder.
+- **Zeit, nach der die Demo entscheidet, kommt aus der Bibliothek.** Runde 232: Die Demo maß die Dauer des Tritts mit
+  der Zeit der Bilder; in Zeitlupe endete er nach einem Viertel. Braucht die Demo eine Uhr für etwas, das die Bibliothek
+  abspielt, fehlt der Bibliothek eine Abfrage (`nbFigure_GetClipLeft`).
+- **Eine Durchsicht hat keine frischen Gruppen, aber eine Bedingung.** Runde 232: Soll kein gemessenes Verhalten besser
+  werden, gilt, dass alle bekannten Tabellen und Prüfsummen Bit für Bit bleiben, und jeder Fund bekommt einen Test, der
+  auf dem Stand davor scheitert. Was ein Fund im Verhalten ändert, trotzdem messen und sagen, auch wenn es kein Gewinn
+  ist: Nach dem Zurücksetzen waren die Läufe im Mittel gleich hart.
+- **Die Befehle nach Funktionen vergleichen, nicht nur ihre Summe.** Runde 232: Jede Runde meldete einen kleinen
+  Anstieg, Runde 231 0,008 bis 0,013 %, und über 25 Runden wurden es 0,8 bis 1,3 %. `tools/measure/cost_functions.py`
+  stellt die Zählungen von `cost_count.sh` nach Funktion nebeneinander und zeigte in Minuten, dass 43 % davon eine Rate
+  war, die jede Figur ohne eigenen Stand zweimal je Update ausrechnete, um mit eins zu multiplizieren (`nbGaitCadence`).
+  Was nur für den neuen Fall gilt, steht hinter seiner Bedingung, bevor es rechnet. Nach `cost_count.sh` immer auch
+  `cost_functions.py` lesen.
+- **Eine kleine Funktion verliert ihr Einbetten, wenn eine Stelle dazukommt.** Runde 232: `nbBlendRoots`, eine Zeile,
+  von zwei Stellen mehr gerufen, und GCC rief es aus `nbSteerFeet` heraus: 0,18 bis 0,33 % mehr Befehle, ohne dass eine
+  Zeile im Update anders war. Steigt die Zahl ohne Grund, zuerst nach Funktionen sehen, die neu in der Liste stehen; was
+  oft gerufen wird und klein ist, bekommt `B3_FORCE_INLINE`.
 
 ## Arbeiten in der Cloud
 

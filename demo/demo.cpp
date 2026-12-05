@@ -566,9 +566,10 @@ struct App
 	// fight_idle.h, 2 the aggressive stance of aggro_idle.h. The fighter from the start since round 205: with the
 	// library, a user looking for the animation saw the idle clip of the library, which moves 6 mm.
 	int playerStance = 1;
-	// The figure of the player plays the clip of kick.h, a high kick: how long it still plays, in seconds, the impulse
-	// of its strike in newton seconds, see nbFigure_Strike, and whether the key or the button just asked for it
-	float playerKickLeft = 0.0f;
+	// The figure of the player plays the clip of kick.h, a high kick: whether it still plays, see nbFigure_GetClipLeft,
+	// the impulse of its strike in newton seconds, see nbFigure_Strike, and whether the key or the button just asked
+	// for it
+	bool playerKicks = false;
 	float playerKickImpulse = 60.0f;
 	float playerKickSpeed = 2.0f;
 	bool playerKickAsked = false;
@@ -2613,7 +2614,7 @@ static void DestroyScene( App& app )
 	app.figures.clear();
 	app.bodySlots.clear();
 	app.player = nb_nullFigureId;
-	app.playerKickLeft = 0.0f;
+	app.playerKicks = false;
 	for ( size_t i = 0; i < app.staticMeshes.size(); ++i )
 	{
 		app.renderer.RemoveMesh( app.staticMeshes[i] );
@@ -3402,25 +3403,24 @@ static void UpdatePlayer( App& app, float dt )
 	}
 	nbFigure_Steer( app.player, &steer );
 
-	// The kick: the library plays the clip once, see nbFigure_PlayClip, and goes back to the idle clip when it is over.
-	// While the right foot is on its way out and back, it lands a hit on the first other figure it touches, see
-	// nbFigure_Strike: the game says which bone, when and how hard, the library finds whom it meets and where
+	// The kick: the library plays the clip once, see nbFigure_PlayClip, and says when it is over, see
+	// nbFigure_GetClipLeft: then the figure goes back to the idle clip. Until round 232 a clock of the demo timed the
+	// clip by the time of the frames, and paused or in slow motion the kick ended before its clip did. While the right
+	// foot is on its way out and back, it lands a hit on the first other figure it touches, see nbFigure_Strike: the
+	// game says which bone, when and how hard, the library finds whom it meets and where
 	static const nbClipDef kick = { kickKeyframes, KICK_KEYFRAMES, nb_humanoidBoneCount, false, true };
-	if ( app.playerKickAsked && app.playerKickLeft <= 0.0f )
+	if ( app.playerKickAsked && app.playerKicks == false )
 	{
 		// The times of the strike are seconds of the clip, whatever its speed
 		nbFigure_PlayClip( app.player, &kick, app.playerKickSpeed );
 		nbStrikeDef strike = { nb_humanoidFootRight, 1.0f, 2.6f, app.playerKickImpulse, 0.05f };
 		nbFigure_Strike( app.player, &strike );
-		app.playerKickLeft = kickKeyframes[KICK_KEYFRAMES - 1].time / app.playerKickSpeed;
+		app.playerKicks = true;
 	}
-	else if ( app.playerKickLeft > 0.0f )
+	else if ( app.playerKicks && nbFigure_GetClipLeft( app.player ) <= 0.0f )
 	{
-		app.playerKickLeft -= dt;
-		if ( app.playerKickLeft <= 0.0f )
-		{
-			nbFigure_PlayClip( app.player, nullptr, 1.0f );
-		}
+		nbFigure_PlayClip( app.player, nullptr, 1.0f );
+		app.playerKicks = false;
 	}
 	app.playerKickAsked = false;
 

@@ -162,6 +162,7 @@ unabhängige Prüfung, siehe die Runden in [Roadmap](../../docs/Roadmap.md).
 | `table.sh`, `tests.sh`, `sanitize.sh` | Treffertabelle, Tests mit Hashes, Sanitizer |
 | `cost_pairs.sh`, `cost.py`, `bench_pairs.sh`, `bench.py` | Kosten und Benchmark gepaart, alt gegen neu |
 | `cost_count.sh` | Runde 120: die Befehle, die das Update der Figuren auf den beiden Ständen von `cost_pairs.sh` ausführt, gezählt mit callgrind, in jedem Lauf dieselbe Zahl |
+| `cost_functions.py` | Runde 232: wohin die Befehle von `cost_count.sh` gehen, nach Funktionen: `cost_functions.py [Modus] [a] [b] [Zeilen]` stellt `out/cost/cg/<a><Modus>.out` und `<b><Modus>.out` nebeneinander, die größte Änderung zuerst. Hat gezeigt, dass `nbGaitCadence` für jede Figur eine Rate ausrechnete, die nur das Gehen im eigenen Stand braucht, und dass `nbBlendRoots` nicht mehr eingebettet war |
 | `speeds.py` | Welche Geschwindigkeiten schon gelaufen sind, und für neue die Dauer eines Zyklus aus der Formel der Kadenz, ohne einen Lauf: So wird ein frischer Satz für eine unabhängige Prüfung festgelegt. Seit Runde 152 liest es neben `common.sh` und der Roadmap auch die Regeln in `docs/Regeln` und die stetigen Läufe der Prüfskripte |
 
 Die Zahlen in den Namen sind die Runden, in denen ein Werkzeug entstand. Eine neue Runde bekommt ihre eigene Prüfung und
