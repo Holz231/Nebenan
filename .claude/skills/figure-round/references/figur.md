@@ -309,6 +309,13 @@ was schon verworfen wurde.
   `nbFigure_Move`. Jedes Feld von `nbFigure`, das die Steuerung über ein Update hinweg behält, steht dort; `gaitPhase`
   und `gaitLag` setzt nur `nbInitSteering`, sie bleiben beim Versetzen erhalten. `SteerStanceMoveTest` prüft die Felder
   des Stands und seines Verlassens.
+- **Das Fußgelenk im Schwung und der Boden.** `nbReachAnkle` dreht die Zehen gegen das Schienbein herunter, wo das
+  Fußgelenk nicht weiter beugt (`down`, über das letzte Fünftel des Schwungs zurück), und hebt den Knöchel um das, was
+  die Zehen unter `floor` kämen. Beim Landen gibt die Regel ganz nach: Dort steht das Fußgelenk, wie der Gang den Fuß
+  landet. Rückwärts aus dem Stand landet ein Fuß in der Luft auf der Ferse hinter der Hüfte (`heelPart` 1, weil
+  `legBack` wahr und `stepBack` falsch ist), das Fußgelenk 37 bis 55 Grad gebeugt, und ein Bein darf bis `reaches`
+  strecken, die Streckung der Pose, 889,8 von 890 mm. Beides sind Haltungen, die kein Mensch einnimmt; Runde 233 hat sie
+  gemessen und nicht gebaut, RULE233 und `clean233.patch`. Messen mit `PEAK=1`, auszählen mit `leave233.py`.
 - **Das Ausweichen eines schwingenden Fußes.** `swingAside[k]` steht fest, wenn der Fuß abhebt (`NB_SWING_CLEAR`). Seit
   Runde 211 kommt im Schwung dazu, was auf dem Rest des Wegs fehlt: `nbSwingApart` misst den Weg von `swingBase[k]` zum
   Landeplatz gegen den anderen Fuß, `swingGrowWant[k]` hält das Größte fest, die Feder `NB_SWING_GROW_TIME` führt

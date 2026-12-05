@@ -53,6 +53,9 @@ die Hälfte des gemeldeten Gewinns und alles, was „kippte“, dieser Block.
    Python). Erst wenn im Lauf zu sehen ist, welche Größe springt und welche Zeile sie setzt, steht die Ursache. Eine
    Vermutung ist keine: In Runde 121 und 122 waren je zwei naheliegende Vermutungen falsch. `leg150.py` zeigt ein Bein
    Update für Update mit der Länge von Hüfte zu Knöchel.
+   Zur Ursache gehört die Frage, ob die Haltung an der Stelle menschenmöglich ist (feste Regel in `CLAUDE.md`, seit
+   Runde 233): Verlässt dort ein Gelenk den Bereich, den ein Mensch erreicht, ist das die Ursache. Der Hebel lässt den
+   Gang dann eine mögliche Haltung wählen; er lässt keine Grenze des Körpers nachgeben und glättet nicht die Folge.
 4. **Varianten mit Schaltern.** Im Versuchsbaum hinter `#ifdef NB_X_…`, eingebaut von einem kleinen Python-Skript im
    Scratchpad, gebaut mit `build.sh name "-DNB_X_…"`. Zuerst an der verfolgten Stelle, dann auf den Sätzen der
    Entwicklung (`sweeps.sh`, `facing119.py`, `fixed121.py`). Jede verworfene Variante mit ihrer Zahl notieren, sie kommt
@@ -1133,6 +1136,26 @@ Zehen und Fersen 37 mm, Hände 15 mm, Becken 10 mm, Becken tief ab 15 cm unter d
   von zwei Stellen mehr gerufen, und GCC rief es aus `nbSteerFeet` heraus: 0,18 bis 0,33 % mehr Befehle, ohne dass eine
   Zeile im Update anders war. Steigt die Zahl ohne Grund, zuerst nach Funktionen sehen, die neu in der Liste stehen; was
   oft gerufen wird und klein ist, bekommt `B3_FORCE_INLINE`.
+- **Ein Hebel, der eine Grenze des Körpers nachgeben lässt, ist kein Gewinn.** Runde 233 hielt frisch jede Zeile ihrer
+  Regel, harte Läufe rückwärts 13 statt 28, und wurde nicht gebaut: Der Hebel ließ die Grenze des Fußgelenks am Boden
+  nachgeben, und der Nutzer hat festgelegt, dass jede Bewegung menschenmöglich sein muss (`CLAUDE.md`). An der
+  verfolgten Stelle zuerst fragen, ob die Haltung möglich ist. Ist sie es nicht, 37 bis 55 Grad im Fußgelenk, ein Bein
+  auf 99,98 % gestreckt, dann ist das die Ursache, und der Gang muss eine mögliche Haltung wählen; den Sprung daneben zu
+  glätten behandelt die Folge.
+- **Die harten Läufe auch nach der Richtung zählen, nicht nur nach dem, was das Bein tut.** Runde 233: Vier Klassen
+  sahen ähnlich groß aus, spät im Schwung, Abheben, stehend, Landen. Nach dem Weg im Stand gezählt (`leave233.py`)
+  verließen 145 von 173 harten Läufen den Stand rückwärts. Vor der ersten Variante jede Achse der Gruppen einmal
+  auszählen.
+- **Legt der Nutzer „weiter suchen“ fest, die verbliebenen Läufe der besten Variante verfolgen.** Runde 233: Zwei
+  Prototypen mit Preis lagen vor. In den härtesten Läufen der besseren stand in jeder Zeile dieselbe Größe, der
+  angehobene Knöchel; der dritte Hebel kam aus dieser Liste, nicht aus einer neuen Idee.
+- **Eine Bedingung für „nach dem Verlassen“ am ersten Schritt aus dem Stehen prüfen.** Runde 233: `stanceWalks == false`
+  gilt auch im ersten Update des Gangs im Stand; eine Kappe griff dort und ein Schienbein ruckte 63 statt 14 mm, in den
+  Wegen ohne Wechsel des Tempos, die die Gruppen des Verlassens nicht zeigen. Jede Variante läuft vor dem Vergleich über
+  alle bekannten Gruppen, nicht nur über die des Themas.
+- **Bleiben stetige Wege nicht Bit für Bit, bekommt der Schutz Grenzen statt Gleichheit.** Runde 233: Ein Eingriff, der
+  jedem Schwung einer Figur mit eigenem Stand gilt, ändert diese Wege. S2 der Regel misst dann, dass kein Weg mehr als
+  2,0 mm am Schienbein, 1,0 mm am Becken oder 1,0 mm an der Sohle verliert.
 
 ## Arbeiten in der Cloud
 

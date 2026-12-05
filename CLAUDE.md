@@ -29,6 +29,10 @@ Spiel hätte sie nachbauen müssen. Das darf nicht wieder passieren.
 - Größere Umbauten nur auf einer neuen Branch. Nichts auf Krampf, es muss Sinn machen.
 - In `docs/Optimierungen.md` wird nichts gelöscht. Verworfenes bleibt mit Grund stehen.
 - Pull Requests nur auf Auftrag. Keine Modellnamen in Commits oder Code.
+- Jede Bewegung einer Figur muss menschenmöglich sein. Kein Gelenk verlässt den Bereich, den ein Mensch erreicht,
+  auch nicht für einen ruhigeren Lauf: Wo der Gang oder ein Griff eine unmögliche Haltung verlangt, wählt er eine
+  mögliche, und eine Grenze des Körpers gibt nicht nach. Vom Nutzer am 5. Dezember 2026 festgelegt; Runde 233 hielt
+  ihre Regel und wurde darum nicht gebaut, weil ihr Hebel die Grenze des Fußgelenks am Boden nachgeben ließ.
 
 ## Messen
 

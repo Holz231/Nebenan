@@ -1,0 +1,100 @@
+diff --git a/src/figure.c b/src/figure.c
+index 847e5c6..640272c 100644
+--- a/src/figure.c
++++ b/src/figure.c
+@@ -3349,6 +3349,22 @@ static b3Vec3 nbKneeSide( const nbFigure* f, const b3Transform* transforms, int
+ // toes first and they drag over the ground for two updates. Where the swing of the gait turns the toes down itself,
+ // stepping backward, the figure of the library keeps the whole lift: with the turn only, its soles went 1.51 instead of
+ // 0.57 mm below the ground in 49 known walks and two tests failed.
++// Since round 233 the turn of a figure with an idle clip of its own ends where its toes reach the floor, and its ankle
++// stays: of the turn, as much as a corner of the toes was above the floor before it over what the turn takes that
++// corner down, the lesser of the two corners, and nothing for a corner that was below the floor before. A turn is not
++// linear in that share, and what it still takes the toes below the floor, a millimeter or two, the ankle comes up as
++// before. A foot in the air as the figure leaves walking backward in its stance lands on its heel behind the hip, see
++// NB_GAIT_HEEL_AHEAD, where its ankle would bend 37 to 55 degrees: the turn took its toes down 0.23 to 0.33 rad, the
++// ankle came up as far as they got below the floor, up to 18 mm, and over the last fifth of the swing, as the turn
++// went, it fell again, up to 24.5 mm in one update, on a leg stretched to 889.8 of its 890 mm, whose knee moves 24 mm
++// for a millimeter of its length: a shin jolted 65.3 and 69.3 mm. Of the 173 known runs in which a shin jolted more
++// than 50 mm as the figure left its stance, in 50 it was that of a foot late in its swing and in 28 of one that
++// landed, every one of them leaving backward; now in 1 and in 3. At speeds that had not run, leaving backward out of
++// the aggressive stance of the demo and four made stances, a shin jolts 32.22 instead of 33.75 mm in the mean of 720
++// runs and more than 50 mm in 13 instead of 28, late in its swing in 2 instead of 10 and landing in 1 instead of 7; in
++// 7 of 960 runs it jolts more than 5 mm more than before, 8.9 mm at most, in 83 more than 5 mm less, see
++// docs/Regeln/RULE233.txt. No walk without a change of speed jolts more than 0.7 mm more. Rejected there: landing such
++// a foot flat or on its toes, and keeping a leg from stretching as far as the pose of the stance stretches it.
+ static void nbReachAnkle( const nbFigure* f, int thigh, b3Transform pelvis, b3Vec3 ankle, b3Quat footRotation, b3Quat* pose,
+ 						  float along, float* held, b3Vec3 kneeSide, float floor )
+ {
+@@ -3389,6 +3405,31 @@ static void nbReachAnkle( const nbFigure* f, int thigh, b3Transform pelvis, b3Ve
+ 			// The toes stay above the floor, see above, with an idle clip of its own as far as the turn takes them down
+ 			bool own = f->stanceClip != NULL && f->clips[nb_clipIdle] != f->stanceClip;
+ 			b3Vec3 h = footBone->halfExtents;
++			if ( own )
++			{
++				// Its turn ends where its toes reach the floor, see above
++				float part = 1.0f;
++				for ( int c = 0; c < 2; ++c )
++				{
++					b3Vec3 corner = { footBone->center.x + ( c == 0 ? h.x : -h.x ), footBone->center.y + h.y,
++									  footBone->center.z - h.z };
++					float was = ankle.y + b3RotateVector( unturned, corner ).y;
++					float now = ankle.y + b3RotateVector( footRotation, corner ).y;
++					if ( now < floor && now < was )
++					{
++						part = b3MinFloat( part, b3MaxFloat( was - floor, 0.0f ) / ( was - now ) );
++					}
++				}
++				if ( part < 1.0f )
++				{
++					// With no part of the turn the toes stay as they point, and their sine against the shin may round to
++					// more than one
++					bent = up - part * down;
++					float off = sqrtf( b3MaxFloat( 1.0f - bent * bent, 0.0f ) );
++					want = b3Normalize( b3Add( b3MulSV( bent, shin ), b3MulSV( off, across ) ) );
++					footRotation = b3NormalizeQuat( b3MulQuat( b3ComputeQuatBetweenUnitVectors( toes, want ), unturned ) );
++				}
++			}
+ 			float below = 0.0f;
+ 			for ( int c = 0; c < 2; ++c )
+ 			{
+diff --git a/test/test_figure.c b/test/test_figure.c
+index dfe6d9f..d80941e 100644
+--- a/test/test_figure.c
++++ b/test/test_figure.c
+@@ -7704,6 +7704,28 @@ static int SteerStanceLeaveSwingTest( void )
+ 	return 0;
+ }
+ 
++// A figure whose foot behind stands 30 cm back and turned out 40 degrees walks backward in its stance at 0.75 m/s, 155
++// degrees from ahead, and leaves it that way, walking off at 1.56 m/s and running off at 3.3 m/s, at eight times 0.1 s
++// apart over a step: in the second after, a shin jolts 36.4 mm at most walking off and 34.3 mm running off, see
++// nbReachAnkle. Before round 233 a foot in the air as the figure left landed on its heel behind the hip, its ankle
++// came up as far as turning its toes down against the shin took them below the floor and fell again before it landed:
++// 56.1 and 57.5 mm.
++static int SteerStanceLeaveBackTest( void )
++{
++	float walks = 0.0f, runs = 0.0f;
++	for ( int t = 0; t < 8; ++t )
++	{
++		walks = b3MaxFloat( walks, LeaveTurnedStance( 40.0f, 0.3f, 0.75f, 155.0f, 1.56f, 60 + 6 * t, false ) );
++		runs = b3MaxFloat( runs, LeaveTurnedStance( 40.0f, 0.3f, 0.75f, 155.0f, 3.3f, 60 + 6 * t, false ) );
++	}
++	printf( "  leaving a stance backward out of a walk backward in it, a shin jolts %.1f mm at most walking off, %.1f mm "
++			"running off\n",
++			1000.0f * walks, 1000.0f * runs );
++	ENSURE( walks <= 0.045f );
++	ENSURE( runs <= 0.045f );
++	return 0;
++}
++
+ // The figure of SteerStanceLeaveSwingTest is moved as it runs off out of its stance, a knee still following its path:
+ // it starts where it is put as a figure that never walked in its stance, see nbResetSteering. Until round 232 a figure
+ // that was moved or stood up kept that it had left its stance, how long its legs had been and that a knee followed its
+@@ -11756,6 +11778,7 @@ int FigureTest( void )
+ 	RUN_TEST( SteerStanceTwistSideTest );
+ 	RUN_TEST( SteerStanceStretchTest );
+ 	RUN_TEST( SteerStanceLeaveSwingTest );
++	RUN_TEST( SteerStanceLeaveBackTest );
+ 	RUN_TEST( SteerStanceMoveTest );
+ 	RUN_TEST( SteerStanceBallTest );
+ 	RUN_TEST( SteerStanceSeamTest );
