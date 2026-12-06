@@ -20,7 +20,9 @@
 // CLIP=aggro, round 215: the idle clip is the aggressive stance of the demo, demo/aggro_idle.h, as it is; the stance
 // given is not used, and the feet and knees in the end are measured against the first keyframe of that clip.
 // GAIT=walk, round 215: the figure walks after the clip of demo/normal_walk.h and runs after the gait of the library
-// recorded at 4.8 m/s, see nbFigureDef::gaitClips, as the demo has it with "Normaler Gang".
+// recorded at 4.8 m/s, see nbFigureDef::gaitClips, as the demo has it with "Normaler Gang". GAIT=rec, round 240: it
+// walks and runs after the clips of demo/recorded_walk.h and demo/recorded_run.h. CLIP=fight, round 240: the idle clip
+// is the fighting stance of the demo, demo/fight_idle.h, as it is.
 // PEAK=1, round 231, built with -DPEAK and the headers of src: for a walk with a change of speed, what the leg does
 // whose shin jolts hardest in the second after the figure is steered off, one line of JSON instead of the other
 // measures. The bones show a pose one update late, so the swing of the pose under the jolt is that of the update
@@ -47,6 +49,8 @@
 #include "aggro_idle.h"
 #include "fight_idle.h"
 #include "normal_walk.h"
+#include "recorded_run.h"
+#include "recorded_walk.h"
 
 #define N nb_humanoidBoneCount
 #define HZ 60
@@ -468,14 +472,27 @@ int main( int argc, char** argv )
 		clip = ( nbClipDef ){ upperKeys, FIGHTIDLE_KEYFRAMES, N, true, true };
 	}
 	static const nbClipDef aggro = { aggroIdleKeyframes, AGGROIDLE_KEYFRAMES, N, true, true };
+	static const nbClipDef fight = { fightIdleKeyframes, FIGHTIDLE_KEYFRAMES, N, true, true };
 	if ( getenv( "CLIP" ) != NULL )
 	{
-		clip = aggro;
+		clip = strcmp( getenv( "CLIP" ), "fight" ) == 0 ? fight : aggro;
 		nbSampleClip( &clip, 0.0f, rotations, &root, N );
 	}
 	static nbKeyframe runKeys[128];
 	static b3Quat runRotations[128 * N];
-	if ( getenv( "GAIT" ) != NULL )
+	if ( getenv( "GAIT" ) != NULL && strcmp( getenv( "GAIT" ), "rec" ) == 0 )
+	{
+		gaitClips[0] = recordedWalkGait;
+		gaitClips[1] = recordedRunGait;
+		gaitClipCount = 2;
+		// ROOT=0: without the root of the clips, the gait of the library moves the pelvis
+		if ( getenv( "ROOT" ) != NULL && atoi( getenv( "ROOT" ) ) == 0 )
+		{
+			gaitClips[0].clip.moveRoot = false;
+			gaitClips[1].clip.moveRoot = false;
+		}
+	}
+	else if ( getenv( "GAIT" ) != NULL )
 	{
 		gaitClips[0] = normalWalkGait;
 		nbMakeHumanoidGaitClip( 4.8f, 1.8f, runKeys, runRotations, 128, gaitClips + 1 );

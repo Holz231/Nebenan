@@ -1,0 +1,130 @@
+Regel für Runde 240, vor jedem Lauf mit den frischen Gruppen festgeschrieben. Gemessen wird gegen active-ragdoll-239
+(3f13843, Stand c239d; c239c ist Byte für Byte derselbe Bau).
+
+Worum es geht. Der Nutzer am 6. Dezember 2026, nach dem Bericht zu Runde 239: „der kampfstand soll die idle animation
+sein, das gehen und rennen aus den was ich geschickt habe“. Die Spielfigur der Demo steht also wieder im Kampfstand
+(demo/fight_idle.h), und sie geht und rennt nach den Aufnahmen, die der Nutzer in Runde 237 geliefert hat, eigenes
+Material des Projekts: ein Gang und ein Lauf. Das ändert die Richtung vom 5. Dezember (Standard die Figur der
+Bibliothek); CLAUDE.md wird mit dem Bau angepasst. Die dritte Aufnahme, ein Sprint, bleibt liegen: Die Bibliothek nimmt
+zwei Clips des Gangs.
+
+Wie groß das Thema ist. Die Bibliothek kann beides einzeln, einen eigenen Stand (seit Runde 202) und Clips des Gangs
+(seit Runde 98), aber nicht zusammen: nbWalkFromStance steigt aus, sobald die Figur Clips ihres Gangs hat. Mit
+Kampfstand und Clips zielt dann jeder Schritt von der Fußstellung des Stands aus, wie vor Runde 202. Gemessen mit der
+Entwicklungsgruppe dev240 (18 Läufe aus dem Kampfstand mit den aufgenommenen Clips, check202.sh) auf c239d: Mit 1,6 m/s
+sackt das Becken 128 mm unter das der Figur der Bibliothek, ein Fuß tritt 321 mm weiter als der andere, ein Schritt ist
+1,09 statt 0,77 m lang, ein Schienbein ruckt 68 statt 18 mm; in allen 18 Läufen sackt das Becken mehr als 35 mm, und ein
+Gelenk eines Beins liegt bis 52 Grad über seiner Grenze. Dazu die Clips selbst: Nach nbCheckClip liegt im aufgenommenen
+Lauf der Bauch 10,6 Grad über seiner Drehgrenze und der linke Oberarm 10,0 Grad über der Grenze der Schulter nach
+hinten, im Gang der Bauch 2,7 Grad. Der Kampfstand selbst liegt in seinen Grenzen.
+
+Die Aufnahmen. Drei Bewegungsaufnahmen als BVH mit dem Skelett von SMPL, je 2,3 s lang, 30 Bilder je Sekunde. Der Gang
+geht mit 1,08 m/s im Mittel, der Lauf mit 2,9 m/s und 13 Grad neben geradeaus, der Sprint mit 3,0 m/s. Die Rohdaten
+liegen nicht im Repo, nur die Clips daraus (demo/recorded_walk.h, demo/recorded_run.h).
+
+Was die Verfolgung zeigt:
+- Die Fußmarken. make_clip.py --gait nahm einen Fuß als stehend, solange die tiefste Ecke seiner Sohle weniger als 2 cm
+  über ihrem tiefsten Punkt liegt. Im aufgenommenen Gang streift eine schwingende Sohle 2 bis 4 cm über den Boden: Ein
+  Fuß stand so 53 % und der andere 75 % des Zyklus, die Aufsetzer lagen 0,33 statt 0,6 s auseinander, und die
+  Bibliothek, die beide Aufsetzer des Clips auf die ihrer Füße legt, hätte den Clip in der einen Hälfte des Schritts
+  fast dreimal so schnell gespielt wie in der anderen. Im Lauf tauchen die Sohlen bis 8 cm in den Boden und rutschen im
+  Stand mit bis zu 0,43 des Tempos.
+- Das Becken der Aufnahme. Mit dem Becken des Clips (nbClipDef::moveRoot) ruckt das Becken der Figur rennend mit 4,8 m/s
+  28,7 mm je Update, das der Figur der Bibliothek 8,5: Der Lauf ist mit 3 m/s aufgenommen, sein Becken fliegt bis 0,96 m
+  hoch, und die Beine der Figur erreichen den Boden beim Aufsetzen erst von 0,89 m; die Bibliothek senkt das Becken im
+  Flug, 26 mm in einem Update. Die Knie rucken damit in jedem Schritt 33 bis 36 mm, beide Füße in der Luft.
+- Beim Anhalten dreht der Oberschenkel des hinteren Beins 58 Grad um sich, 13 über der Grenze: Die Clips führen Rumpf
+  und Becken nach dem Tempo weiter, während der Stand schon nach der Zeit zurück in den Kampfstand geht.
+
+Varianten (docs/Regeln/trial240.patch und die Schalter von stance202.c):
+- nbWalkFromStance läuft auch mit Clips des Gangs (t240a, NB_X_STANCECLIPS): Mit 1,6 m/s und dem Becken der Clips sackt
+  das Becken 6 statt 76 mm, ein Schritt ist 0,80 statt 0,97 m lang. Es bleiben der Oberschenkel beim Anhalten (13,3
+  Grad) und die Verstöße der Clips.
+- Dazu folgen Rumpf, Arme und Kopf den Clips so weit, wie die Figur ihren Stand-Clip verlassen hat, und das Becken so
+  weit, wie Becken und Beine den Stand verlassen haben (t240b, NB_X_STANCEEASE): Beim Anhalten liegt nichts mehr
+  daneben.
+- Dazu kommt jedes Schlüsselbild eines Clips des Gangs beim Laden in die Grenzen der Gelenke von Rumpf, Kopf und Armen
+  (t240c, NB_X_FITCLIPS): Was ein Gelenk der Wirbelsäule oder der Hals nicht kann, übernimmt das nächste darüber, so
+  bleiben Brust und Kopf gedreht, wie der Clip sie hat, so weit die Gelenke darüber Raum haben; ein Arm geht so weit,
+  wie seine Schulter lässt. Gehend und rennend liegt kein Gelenk von Rumpf, Kopf und Armen mehr daneben.
+- Ohne das Becken der Clips (ROOT=0 in stance202.c, in der Demo nbClipDef::moveRoot aus): Das Becken ruckt mit 4,8 m/s
+  7,1 statt 28,7 mm, ein Schienbein 31,5 statt 37,8, beim Wechsel aus dem Lauf ins Gehen 27,7 statt 55,4 mm. Gewählt:
+  Rumpf, Arme und Kopf aus den Aufnahmen, das Becken bewegt der Gang der Bibliothek.
+- Fußmarken nach der Ecke der Sohle, die still steht (make_clip.py --still): Ein Fuß steht, solange eine Ecke seiner
+  Sohle langsamer über den Boden geht als das halbe Tempo des Clips und seine tiefste Ecke höchstens 3 cm über dem Boden
+  liegt. Gang: Zyklus 1,17 s mit 1,21 m/s, jeder Fuß steht 60 %, die Aufsetzer 0,57 und 0,60 s auseinander. Lauf: Zyklus
+  0,67 s mit 3,03 m/s, jeder Fuß steht 35 %, 0,1 s Flug.
+- Der Stand als reine Stand-Animation (STANCE=0, nbFigureSteering::stanceWalkSpeed 0): Die Figur geht nie im Kampfstand
+  selbst, auch langsam nicht.
+
+Der Prototyp p240 (docs/Regeln/trial240.patch mit -DNB_X_STANCECLIPS -DNB_X_STANCEEASE -DNB_X_FITCLIPS, Stand t240c),
+zum Stand c239d:
+- Eine gesteuerte Figur mit eigenem Stand und Clips ihres Gangs geht aus dem Stand los und tritt beim Anhalten wieder
+  hinein, wie ohne Clips.
+- Ihr Rumpf, ihre Arme und ihr Kopf folgen den Clips so weit, wie sie ihren Stand-Clip verlassen hat, das Becken der
+  Clips so weit, wie Becken und Beine den Stand verlassen haben.
+- Clips des Gangs kommen beim Laden in die Grenzen der Gelenke von Rumpf, Kopf und Armen.
+- Eine Figur ohne Clips des Gangs bleibt, wie sie ist.
+Dazu, außerhalb der Bibliothek: die Clips demo/recorded_walk.h und demo/recorded_run.h, make_clip.py --still, und die
+Demo mit Kampfstand und den Aufnahmen von Anfang an (kommt mit dem Bau).
+
+Entwicklung. dev240, 18 Läufe aus dem Kampfstand mit den aufgenommenen Clips, 14 davon in Blickrichtung von 0,45 bis 4,8
+m/s: Das Becken sackt in keinem statt 18 Läufen mehr als 35 mm, höchstens 7,4 statt 135,3 mm. Das Becken ruckt 6,17
+statt 12,87 mm im Mittel (Figur der Bibliothek 5,91), ein Schienbein 30,51 statt 48,99 (Figur der Bibliothek 25,91),
+mehr als 50 mm in keinem statt 8 Läufen. In Blickrichtung liegt ein Gelenk von Rumpf, Kopf und Armen in keinem statt 13
+von 14 Läufen mehr als ein Grad daneben, höchstens 0,3 statt 10,7 Grad. In Ruhe stehen die Füße 0,6 mm von dort, wo der
+Stand sie hat. Ein Schritt ist 0,82 m lang (vorher 1,07, Figur der Bibliothek 0,81). Über die 148 bekannten Gruppen,
+deren Figuren keine Clips des Gangs haben, schreibt der Prototyp alle 296 Tabellen Zeile für Zeile wie c239d. Die zwei
+älteren Gruppen mit Clips: walk215 (Stand der Bibliothek, Gang nach demo/normal_walk.h) bleibt im Rahmen, das Becken
+ruckt 6,12 statt 6,51 mm und ein Schienbein 30,47 statt 29,81; aggro215g (Aggro-Stand mit diesem Gang) sackt 35,0 statt
+158,7 mm, ein Schritt ist 0,62 statt 0,96 m lang. Von 258 Tests fallen zwei: die Prüfsumme NB_EXPECTED_GAIT_CLIP_HASH
+und GaitClipShowTest, dessen Clip die Oberarme 60 Grad nach hinten dreht statt nach vorn, 40,5 Grad über die Grenze der
+Schulter; eingepasst bleiben die Arme unten.
+
+Preise, die diese Regel zulässt:
+- Das Becken geht nicht nach den Aufnahmen: Es wippt, pendelt und dreht, wie der Gang der Bibliothek es bewegt.
+- Ein Clip, der über den Grenzen der Gelenke liegt, sieht eingepasst anders aus als gegeben: Im aufgenommenen Lauf
+  schwingt der linke Oberarm 10 Grad weniger weit zurück.
+- Im Aggro-Stand mit Clips liegt der Bauch beim Gehen 6,9 Grad über seiner Drehgrenze, vorher 0,2: Er übernimmt die
+  Drehung des Beckens allein, wie ohne Clips seit Runde 215 (dort 10,8 Grad).
+- Aus dem Kampfstand liegt beim ersten Schritt der Oberschenkel des hinteren Beins 5 bis 10 Grad zu weit hinten, und im
+  Stand selbst das rechte Fußgelenk 1 bis 4 Grad daneben: Figuren im eigenen Stand sind von den Runden 238 und 239
+  ausgenommen.
+- Ein Schienbein ruckt mit dem aufgenommenen Lauf mehr als das der Figur der Bibliothek, 31,5 statt 21,9 mm mit 4,8 m/s.
+
+Frisch: die Gruppen fresh240, fresh240h und fresh240n von check202.sh, 62 Läufe. fresh240 geht aus dem Kampfstand mit
+den aufgenommenen Clips dorthin sehend, wohin es geht: 15 Läufe mit gleichmäßig 0,5217 bis 5,2217 m/s, fünf, die
+zwischen Gehen und Rennen wechseln, und drei 14 bis 28 Grad neben geradeaus, 23 Läufe. fresh240h geht ebenso mit
+gehaltener Blickrichtung nach acht Seiten, gehend und rennend, 16 Läufe. fresh240n geht die Wege von fresh240 mit
+denselben Clips aus dem Stand der Bibliothek, 23 Läufe. Keine Geschwindigkeit und keine Zeit ist je gelaufen, weder nach
+speeds.py noch als Zahl in den Prüfskripten und Regeln. Gemessen mit check202.sh mit und ohne HUMAN=1, c239d und der
+saubere Bau c240. Ausgewertet mit tools/measure/eval240.py.
+
+Ziel, fresh240 (eval240.py --lines=Z1,Z2,Z3,Z4,Z5 c239d c240 fresh240):
+Z1 Das Becken sackt in keinem Lauf mehr als 35 mm unter das der Figur der Bibliothek, beim Losgehen oder im Gehen,
+    vorher in mindestens 10.
+Z2 Das Becken ruckt im Mittel höchstens 0,6-mal so viel wie vorher und höchstens 3,0 mm mehr als das der Figur der
+    Bibliothek.
+Z3 Ein Schienbein ruckt im Mittel höchstens 0,8-mal so viel wie vorher und in nicht mehr Läufen als vorher mehr als 50
+    mm.
+Z4 In keinem Lauf liegt ein Gelenk von Rumpf, Kopf und Armen mehr als ein Grad neben seinen Grenzen, vorher in
+    mindestens 10.
+Z5 In Ruhe stehen die Füße höchstens 46 mm von dort, wo der Stand-Clip sie hat.
+
+Schutz:
+H fresh240h (eval240.py --lines=Z1,Z2,Z3,Z5 c239d c240 fresh240h): Z1, Z2, Z3 und Z5 wie oben. Z4 gilt dort nicht: Mit
+    gehaltener Blickrichtung dreht der Rumpf der Figur der Bibliothek selbst über seine Grenze.
+N fresh240n (eval240.py --lines=Z4,N1 c239d c240 fresh240n): Z4 wie oben, und N1: Das Becken ruckt im Mittel höchstens
+    1,0 mm und ein Schienbein höchstens 2,0 mm mehr als vorher.
+S1 In allen drei Gruppen ist die Figur der Bibliothek in jeder Zeile dieselbe wie vorher.
+
+Dazu: Der saubere Bau schreibt über die 148 bekannten Gruppen und dev240, aggro215g und walk215 dieselben Tabellen wie
+der Prototyp t240c. Alle Tests bestehen mit der neuen Prüfsumme; GaitClipShowTest dreht die Arme wirklich nach vorn, und
+zwei neue Tests bewachen das Einpassen der Clips und das Gehen aus dem Stand mit Clips und fallen auf dem Stand davor.
+Das Update der Figuren führt höchstens 0,2 % mehr Befehle aus; die Endzustände des Benchmarks bleiben.
+
+Nicht Teil dieser Regel: das Becken nach den Aufnahmen; der Sprint als dritter Clip; Hüfte und Fußgelenk am stehenden
+Fuß für Figuren im eigenen Stand; der Bauch im Aggro-Stand; alles mit gehaltener Blickrichtung.
+
+Verfehlt der saubere Bau eine Bedingung auf den frischen Gruppen, wird er nicht gebaut, außer der Nutzer entscheidet
+anders. Die Regel wird danach nicht geändert.

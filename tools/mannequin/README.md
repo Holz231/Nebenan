@@ -109,6 +109,13 @@ wie der Fuß schwebte, der am meisten schwebte: Ohne das stand das vordere Bein 
 seiner Länge statt 93,6 bis 97,1 % in der Datei, und das Knie schnellte beim Abheben nach vorn. Seit Runde 228 glättet
 `--ground` einen Loop über seine Naht hinweg: Bis dahin erdete es nach dem Schließen der Schleife mit einem an den Enden
 abgeschnittenen Fenster, das erste und das letzte Schlüsselbild sanken verschieden tief, beim Aggro-Stand 5,7 mm, und
-die Figur sackte bei jedem Neubeginn des Clips so weit ab. Tritt und Gang entstehen Bit für Bit wie vorher.
+die Figur sackte bei jedem Neubeginn des Clips so weit ab. Tritt und Gang entstehen Bit für Bit wie vorher. Seit Runde
+240 misst `--still` mit `--gait` die Fußmarken an der Ecke der Sohle, die still steht: Ein Fuß steht, solange eine Ecke
+seiner Sohle langsamer über den Boden geht als das halbe Tempo des Clips und seine tiefste Ecke höchstens 3 cm über dem
+Boden liegt. Nach der Höhe der Sohle stand in einem aufgenommenen Gang ein Fuß 53 % und der andere 75 % des Zyklus, weil
+eine schwingende Sohle 2 bis 4 cm über den Boden streift; so stehen beide 60 %, und ein Lauf mit Flug bekommt überhaupt
+Marken. So entstanden `demo/recorded_walk.h` (`--ground --gait --still --from=0.667 --to=1.833`, 1,21 m/s) und
+`demo/recorded_run.h` (`--gait --still --turn=13 --from=0.933 --to=1.600`, 3,03 m/s), aus eigenem Material des Projekts;
+ohne `--still` schreibt das Werkzeug Bit für Bit, was es schrieb.
 `demo/aggro_idle.h` ist nicht neu geschrieben, die Bibliothek schließt seine Schleife selbst; neu geschrieben stünde
 sein erstes Schlüsselbild 3,0 mm höher.

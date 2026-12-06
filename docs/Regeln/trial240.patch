@@ -1,0 +1,69 @@
+diff --git a/src/figure.c b/src/figure.c
+index 91504f0..6bbffa9 100644
+--- a/src/figure.c
++++ b/src/figure.c
+@@ -1609,6 +1609,28 @@ static void nbCopyGaitClips( nbFigure* f, const nbGaitClipDef* defs, int count )
+ 			continue;
+ 		}
+ 
++#ifdef NB_X_FITCLIPS
++		// Trial of round 240: every keyframe within the limits of the joints of trunk, head and arms. What a joint of the
++		// spine or the neck cannot take, the next one up takes, so chest and head stay turned as the clip has them as
++		// far as the joints above have room; an arm goes as far as its shoulder lets it and keeps its elbow.
++		for ( int k = 0; k < gait->clip.keyframeCount; ++k )
++		{
++			b3Quat* pose = gait->clip.rotations + k * f->boneCount;
++			for ( int i = nb_humanoidBelly; i < nb_humanoidThighLeft; ++i )
++			{
++				const nbBone* bone = f->bones + i;
++				b3Quat limited = nbLimitBoneRotation( bone, pose[i] );
++				if ( i < nb_humanoidHead )
++				{
++					const nbBone* next = f->bones + i + 1;
++					b3Quat kept = b3MulQuat( b3Conjugate( limited ), pose[i] );
++					pose[i + 1] = b3NormalizeQuat(
++						b3MulQuat( b3MulQuat( b3Conjugate( next->rest.q ), b3MulQuat( kept, next->rest.q ) ), pose[i + 1] ) );
++				}
++				pose[i] = limited;
++			}
++		}
++#endif
+ 		gait->clip.loop = true;
+ 		gait->speed = def->speed;
+ 		gait->start = gait->clip.times[0];
+@@ -10644,10 +10666,22 @@ static void nbGaitClipPose( const nbWorld* world, nbFigure* f, float timeStep )
+ 			pose[i] = b3NLerp( pose[i], fastPose[i], fast );
+ 		}
+ 	}
++#ifdef NB_X_STANCEEASE
++	// Trial of round 240: out of a stance of its own, trunk, arms and head follow the clips as far as they have left the
++	// idle clip, and the root as far as pelvis and legs have left the stance, see nbWalkFromStance
++	float bodyEase = f->stanceOwn ? ease * f->poseShare : ease;
++	float rootEase = f->stanceOwn ? ease * f->stanceShare : ease;
++	for ( int i = nb_humanoidBelly; i < nb_humanoidThighLeft; ++i )
++	{
++		f->pose[i] = b3NLerp( f->pose[i], pose[i], bodyEase );
++	}
++	ease = rootEase;
++#else
+ 	for ( int i = nb_humanoidBelly; i < nb_humanoidThighLeft; ++i )
+ 	{
+ 		f->pose[i] = b3NLerp( f->pose[i], pose[i], ease );
+ 	}
++#endif
+ 
+ 	// The root runs as low as the faster clip has it no longer than the gait runs, as the crouch of running goes with the
+ 	// speed, see nbSteerFeet
+@@ -10701,7 +10735,12 @@ static void nbWalkFromStance( nbFigure* f, const nbClip* clip, float timeStep )
+ 	f->stanceOwn = false;
+ 	bool walked = f->stanceWalks;
+ 	f->stanceWalks = false;
++#ifdef NB_X_STANCECLIPS
++	// Trial of round 240: also with clips of its gait
++	if ( f->steered == false || f->stanceClip == NULL || clip == f->stanceClip )
++#else
+ 	if ( f->steered == false || f->stanceClip == NULL || clip == f->stanceClip || nbGaitClipped( f ) )
++#endif
+ 	{
+ 		// Without a stance of its own it neither walks in one nor has left one
+ 		f->stanceRateShare = 0.0f;

@@ -522,6 +522,37 @@ case $G in
       fresh239h | fresh239hs) WALKS="$HELD" ;;
       *) WALKS="$FACING $HELD" ;;
     esac ;;
+  fresh240 | fresh240h | fresh240n)
+    # Round 240: the figure of the demo as the user chose it, out of the fighting stance of the demo as its idle clip
+    # (CLIP=fight), walking and running after the clips of demo/recorded_walk.h and demo/recorded_run.h (GAIT=rec),
+    # which lead trunk, arms and head (ROOT=0), never walking in its stance (STANCE=0). fresh240: 15 walks and runs at
+    # a steady 0.5217 to 5.2217 m/s facing where it goes, five that change between walking and running and three a
+    # little off straight ahead; fresh240h: with a fixed heading to eight sides walking and running, to see;
+    # fresh240n: the walks of fresh240 with the same clips out of standing as the library stands. Speeds and times
+    # that have not run.
+    export GAIT=rec STANCE=0 ROOT=0
+    STANCES="0:0:0:0:0:0:0:0"
+    FACING="0.5217:0:1 0.8417:0:1 1.1317:0:1 1.3717:0:1 1.5517:0:1 1.7617:0:1 1.9817:0:1 2.2417:0:1 2.6817:0:1 3.1217:0:1"
+    FACING="$FACING 3.5617:0:1 4.0217:0:1 4.4417:0:1 4.8217:0:1 5.2217:0:1 1.2817:0:1:4.6217:1.34:2.74"
+    FACING="$FACING 1.6747:0:1:4.9217:1.26:2.69 4.7217:0:1:1.4817:1.33:2.81 3.2617:0:1:0.9217:1.27:2.57"
+    FACING="$FACING 0.7617:0:1:2.9217:1.36:2.73 1.4287:22:1 4.5617:-14:1 2.0617:-28:1"
+    HELD="1.3417:90:0 1.4617:-90:0 1.2417:45:0 1.6117:-45:0 1.1217:135:0 1.4417:-135:0 1.3917:180:0 1.7917:0:0"
+    HELD="$HELD 3.1847:90:0 3.4917:-90:0 4.2917:45:0 4.6917:-45:0 3.2287:135:0 3.8117:-135:0 4.4917:180:0 5.0417:0:0"
+    case $G in
+      fresh240h) export CLIP=fight; WALKS="$HELD" ;;
+      fresh240n) WALKS="$FACING" ;;
+      *) export CLIP=fight; WALKS="$FACING" ;;
+    esac ;;
+  dev240)
+    # Round 240: the figure of the demo as the user chose it, out of the fighting stance of the demo as its idle clip
+    # (CLIP=fight), walking and running after the clips of demo/recorded_walk.h and demo/recorded_run.h (GAIT=rec):
+    # facing where it goes from a slow walk to the run of the demo, with changes between walking and running, and
+    # four with a fixed heading, for development. It never walks in its stance (STANCE=0): the stance is its idle clip.
+    # The clips lead trunk, arms and head, the gait of the library moves the pelvis (ROOT=0).
+    export CLIP=fight GAIT=rec STANCE=0 ROOT=0
+    STANCES="0:0:0:0:0:0:0:0"
+    WALKS="0.45:0:1 0.9:0:1 1.2:0:1 1.6:0:1 2.0:0:1 2.6:0:1 3.0:0:1 3.5:0:1 4.8:0:1 1.6:0:1:4.8:1.5:3.0 4.8:0:1:1.6:1.5:3.0"
+    WALKS="$WALKS 1.2:0:1:3.0:1.4:2.9 1.6:30:1 4.8:-20:1 1.6:90:0 4.8:90:0 1.6:180:0 1.6:45:0" ;;
   dev238)
     # Round 238: the figure of the library facing where it goes from a slow walk to a run faster than the demo runs,
     # with changes between walking and running and a little off straight ahead, and four with a fixed heading to
