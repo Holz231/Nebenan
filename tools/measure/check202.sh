@@ -580,6 +580,38 @@ case $G in
       fresh241a) export CLIP=1; WALKS="$FACING" ;;
       *) export CLIP=fight; WALKS="$FACING" ;;
     esac ;;
+  fresh244k | fresh244l | fresh244h)
+    # Round 244: the groups dev244k and dev244l at speeds and times that have not run, with the knees of the faster
+    # clip bent 33 degrees farther for GAIT=kick. fresh244k and fresh244l: 15 walks and runs at a steady 0.5223 to
+    # 5.1223 m/s facing where it goes, five that change between walking and running and three a little off straight
+    # ahead; fresh244h: after the clips of fresh244k with a fixed heading to eight sides, walking and running.
+    export ROOT=0
+    STANCES="0:0:0:0:0:0:0:0"
+    FACING="0.5223:0:1 0.7969:0:1 1.0391:0:1 1.2669:0:1 1.4969:0:1 1.7123:0:1 1.9323:0:1 2.2123:0:1 2.6323:0:1 3.0823:0:1"
+    FACING="$FACING 3.5269:0:1 3.9723:0:1 4.3823:0:1 4.7923:0:1 5.1223:0:1 1.2169:0:1:4.5823:1.323:2.747"
+    FACING="$FACING 1.6113:0:1:4.8723:1.253:2.651 4.6969:0:1:1.4381:1.369:2.771 3.2723:0:1:0.8969:1.289:2.633"
+    FACING="$FACING 0.7323:0:1:2.9123:1.347:2.763 1.3769:21:1 4.5323:-16:1 2.0323:-24:1"
+    HELD="1.2981:90:0 1.4613:-90:0 1.1769:45:0 1.5869:-45:0 1.0981:135:0 1.3669:-135:0 1.3181:180:0 1.7623:0:0"
+    HELD="$HELD 3.1423:90:0 3.4723:-90:0 4.2423:45:0 4.6169:-45:0 3.2123:135:0 3.7623:-135:0 4.4669:180:0 5.0123:0:0"
+    case $G in
+      fresh244k) export GAIT=kick KICK=33; WALKS="$FACING" ;;
+      fresh244h) export GAIT=kick KICK=33; WALKS="$HELD" ;;
+      *) export GAIT=lib; WALKS="$FACING" ;;
+    esac ;;
+  dev244k | dev244l)
+    # Round 244: a figure out of standing as the library stands, walking and running after clips the library makes
+    # itself, see GAIT in stance202.c: dev244l after its own gait recorded (GAIT=lib), dev244k after the same with the
+    # knees bent farther in the swing (GAIT=kick), facing where it goes from a slow walk to a run, with changes between
+    # walking and running, and four with a fixed heading, for development. The gait of the library moves the pelvis
+    # (ROOT=0), as the demo has it with clips.
+    export ROOT=0
+    STANCES="0:0:0:0:0:0:0:0"
+    WALKS="0.6:0:1 1.0:0:1 1.6:0:1 2.4:0:1 3.2:0:1 4.0:0:1 4.8:0:1 1.6:0:1:4.8:1.5:3.0 4.8:0:1:1.6:1.5:3.0 1.6:30:1"
+    WALKS="$WALKS 4.8:-20:1 1.6:90:0 4.8:90:0 1.6:180:0 4.8:45:0"
+    case $G in
+      dev244k) export GAIT=kick ;;
+      *) export GAIT=lib ;;
+    esac ;;
   fresh243 | fresh243h | fresh243n | fresh243a)
     # Round 243: the groups of round 241 at speeds and times that have not run, a figure whose stance is its idle clip
     # only (STANCE=0), walking and running after the recorded clips (GAIT=rec, ROOT=0). fresh243: out of the fighting

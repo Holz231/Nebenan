@@ -23,6 +23,10 @@
 // recorded at 4.8 m/s, see nbFigureDef::gaitClips, as the demo has it with "Normaler Gang". GAIT=rec, round 240: it
 // walks and runs after the clips of demo/recorded_walk.h and demo/recorded_run.h. CLIP=fight, round 240: the idle clip
 // is the fighting stance of the demo, demo/fight_idle.h, as it is.
+// GAIT=lib, round 244: it walks and runs after clips the library makes itself, its own gait recorded at 1.6 and 4.8
+// m/s, see nbMakeHumanoidGaitClip. GAIT=kick: the same with each knee bent farther in the middle of the swing of its
+// foot, by KICK degrees in the faster clip, 30 without it, and a third of that in the slower one, so the heel comes up
+// as no gait of the library has it: a clip whose legs differ from the gait, made of nothing but the library.
 // PEAK=1, round 231, built with -DPEAK and the headers of src: for a walk with a change of speed, what the leg does
 // whose shin jolts hardest in the second after the figure is steered off, one line of JSON instead of the other
 // measures. The bones show a pose one update late, so the swing of the pose under the jolt is that of the update
@@ -105,6 +109,48 @@ static void Pose( const b3Quat* rotations, b3Transform root, b3Transform* out )
 	{
 		b3Transform local = { bones[i].restTransform.p, b3NormalizeQuat( b3MulQuat( bones[i].restTransform.q, rotations[i] ) ) };
 		out[i] = b3MulTransforms( out[bones[i].parent], local );
+	}
+}
+
+// The bend of a knee of a pose, the angle between thigh and shin, as its cosine: smaller the farther it is bent
+static float KneeCosine( const b3Transform* pose, int shin )
+{
+	b3Vec3 thigh = b3Normalize( b3Sub( pose[shin].p, pose[shin - 1].p ) );
+	return b3Dot( thigh, b3Normalize( b3Sub( pose[shin + 1].p, pose[shin].p ) ) );
+}
+
+// Bend each knee of a clip of the gait farther by up to kick in the middle of the swing of its foot, about the axis of
+// its hinge the way that bends it, see GAIT=kick
+static void KickClip( const nbGaitClipDef* gait, b3Quat* rotations, float kick )
+{
+	const nbKeyframe* keys = gait->clip.keyframes;
+	int count = gait->clip.keyframeCount;
+	float cycle = keys[count - 1].time - keys[0].time;
+	for ( int k = 0; k < 2; ++k )
+	{
+		int shin = nb_humanoidShinLeft + 3 * k;
+		float swing = gait->footDown[k] - gait->footUp[k];
+		swing -= cycle * floorf( swing / cycle );
+		for ( int i = 0; i < count; ++i )
+		{
+			float since = keys[i].time - keys[0].time - gait->footUp[k];
+			since -= cycle * floorf( since / cycle );
+			if ( since > swing )
+			{
+				continue;
+			}
+			float s = sinf( B3_PI * since / swing );
+			b3Quat* q = rotations + i * N + shin;
+			b3Quat kept = *q;
+			b3Transform before[N], after[N];
+			Pose( keys[i].rotations, keys[i].root, before );
+			*q = b3NormalizeQuat( b3MulQuat( kept, b3MakeQuatFromAxisAngle( b3Vec3_axisX, kick * s * s ) ) );
+			Pose( keys[i].rotations, keys[i].root, after );
+			if ( KneeCosine( after, shin ) > KneeCosine( before, shin ) )
+			{
+				*q = b3NormalizeQuat( b3MulQuat( kept, b3MakeQuatFromAxisAngle( b3Vec3_axisX, -kick * s * s ) ) );
+			}
+		}
 	}
 }
 
@@ -485,6 +531,26 @@ int main( int argc, char** argv )
 		gaitClips[0] = recordedWalkGait;
 		gaitClips[1] = recordedRunGait;
 		gaitClipCount = 2;
+		// ROOT=0: without the root of the clips, the gait of the library moves the pelvis
+		if ( getenv( "ROOT" ) != NULL && atoi( getenv( "ROOT" ) ) == 0 )
+		{
+			gaitClips[0].clip.moveRoot = false;
+			gaitClips[1].clip.moveRoot = false;
+		}
+	}
+	else if ( getenv( "GAIT" ) != NULL && ( strcmp( getenv( "GAIT" ), "lib" ) == 0 || strcmp( getenv( "GAIT" ), "kick" ) == 0 ) )
+	{
+		static nbKeyframe walkKeys[128];
+		static b3Quat walkRotations[128 * N];
+		nbMakeHumanoidGaitClip( 1.6f, 1.8f, walkKeys, walkRotations, 128, gaitClips );
+		nbMakeHumanoidGaitClip( 4.8f, 1.8f, runKeys, runRotations, 128, gaitClips + 1 );
+		gaitClipCount = 2;
+		if ( strcmp( getenv( "GAIT" ), "kick" ) == 0 )
+		{
+			float kick = ( getenv( "KICK" ) != NULL ? (float)atof( getenv( "KICK" ) ) : 30.0f ) * degrees;
+			KickClip( gaitClips, walkRotations, kick / 3.0f );
+			KickClip( gaitClips + 1, runRotations, kick );
+		}
 		// ROOT=0: without the root of the clips, the gait of the library moves the pelvis
 		if ( getenv( "ROOT" ) != NULL && atoi( getenv( "ROOT" ) ) == 0 )
 		{

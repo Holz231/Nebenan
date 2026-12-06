@@ -1,0 +1,131 @@
+Regel für Runde 244, vor jedem Lauf mit den frischen Gruppen festgeschrieben. Gemessen wird gegen active-ragdoll-243
+(7541d34, Stand c243a).
+
+Worum es geht. F85 Stufe 2 der Roadmap: Der Weg eines schwingenden Fußes und sein Kippen kommen aus dem Clip, auf die
+Fußpunkte der Bibliothek gelegt. Bisher nimmt eine Figur mit Clips ihres Gangs Rumpf, Arme und Kopf aus den Clips, ihre
+Füße schwingen wie im Gang der Bibliothek. Der Nutzer will Animationen aus einem Paket verwenden, das nicht ins Repo
+darf, und hat am 6. Dezember 2026 entschieden: erst das, die Runde „dasselbe Einpassen für jede Figur“ ruht (vier
+Varianten gemessen, nichts committet, keine frische Gruppe verbraucht). Und: Die Clips des Projekts werden nicht mehr
+verwendet. Entwickelt und gemessen wird darum nur noch mit Clips, die die Bibliothek selbst erzeugt,
+nbMakeHumanoidGaitClip, auch künstlich verändert. Clips aus einem Paket laufen auf dem Rechner des Nutzers durch
+denselben Code.
+
+Womit gemessen wird (tools/measure):
+- GAIT=lib in stance202.c: der Gang der Bibliothek, mit 1,6 und 4,8 m/s aufgenommen, als Clips des Gangs. GAIT=kick:
+  dasselbe, jedes Knie in der Mitte des Schwungs seines Fußes weiter gebeugt, im schnelleren Clip um KICK Grad, im
+  langsameren um ein Drittel davon: ein Clip, dessen Beine anders gehen als der Gang, aus nichts als der Bibliothek. Mit
+  ROOT=0 führt der Gang der Bibliothek das Becken, wie in der Demo.
+- swing244.c und check244.sh: Die Figur geht oder rennt geradeaus nach solchen Clips; gemessen wird, wie hoch ihr
+  Fußgelenk im Schwung kommt und wie weit ihr Knie beugt, neben dem, was der Clip hat.
+- eval244.py: die Zeilen dieser Regel.
+
+Bestandsaufnahme (c243a). Rennend mit 4,8 m/s nach dem Gang der Bibliothek als Clip kommt das Fußgelenk im Schwung 28,4
+cm hoch, das Knie beugt 105 Grad. Mit 30 Grad mehr Kniebeuge im Clip hat der Clip das Fußgelenk 44,3 cm hoch und das
+Knie 135 Grad gebeugt; die Figur macht dasselbe wie vorher, 28,4 cm und 105 Grad. Die Beine folgen dem Clip nicht.
+
+Varianten (docs/Regeln/trial244.patch mit -DNB_X_CLIPSWING=1 bis 9). Die ersten drei sind mit einem ersten künstlichen
+Clip gemessen, der das Knie spät im Schwung falsch herum beugte; ab der vierten stimmt er.
+- 1, die Höhe der unteren Kante der Sohle aus dem Clip (s244a): 34 statt 29 cm, wo der Clip 47 hat.
+- 2, dazu rollt der Fuß um diese Kante, so weit der Clip ihn kippt (s244b): 45 cm und 138 Grad, aber beim Rollen um 85
+  Grad wird das Fußgelenk nach vorn geschleudert, es ruckt 60 statt 24 mm in einem Update. Verworfen.
+- 3, das abgetastete Profil geglättet und zwischen den Stützstellen auf einer Kurve ohne Knick (s244c): Die Spitzen
+  bleiben bei 47 mm.
+- 4, die Höhe des Fußgelenks aus dem Clip und der Fuß um sein Gelenk gekippt (s244d): Das Fußgelenk ruckt wie vorher, 27
+  statt 24 mm, aber eine Sohle taucht 33 mm in den Boden, und die Füße rutschen 1 639 statt 206 mm.
+- 5, der gekippte Fuß hält einen Zentimeter Abstand zum Boden (s244e): Sohle 0,7 mm, die Füße rutschen 128 mm. Ein
+  Schienbein ruckt 33,6 statt 27,1 mm im Mittel.
+- 6, wie weit ein Schwung den Clips folgt, wird beim Abheben festgehalten (s244f): allein kein Gewinn.
+- Befund: Wo der Gang der Bibliothek das Becken führt, war die Höhe im Clip gegen das stehende Becken gemessen statt
+  gegen den Boden des Clips, bis 5 cm falsch; ein Fuß setzte auf, hob wieder ab und landete ein zweites Mal. Gegen den
+  Boden des Clips gemessen (s244h): Ein Schienbein ruckt 31,2 statt 27,1 mm, mit dem Gang der Bibliothek als Clip 29,0.
+  Dort schleift der Fuß aber am Boden, er rutscht 957 statt 206 mm.
+- 7, der Fuß kommt nie tiefer, als der Gang ihn hebt, und Beine, die von der Blickrichtung weggedreht sind, behalten den
+  Schwung der Bibliothek (s244i): Das Becken ruckt 6,42 mm wie vorher, ein Schienbein 28,24 statt 27,11, mit dem Gang
+  der Bibliothek als Clip 27,17, die Füße rutschen 164 bis 183 statt 206 mm. Das Fußgelenk kommt 35,5 cm hoch.
+- 8, das Fußgelenk kommt über die ersten 0,3 des Schwungs auf die Höhe des Clips statt über den ganzen Schwung (s244k):
+  40,5 cm und 129 Grad. Ein Schienbein ruckt 29,42 mm.
+- 9, alles, was die Clips tun, in selten laufenden Funktionen (s244l): dieselben Tabellen wie s244k. Das Update von
+  Figuren ohne Clips führt 0,08 statt 0,50 bis 0,68 % mehr Befehle aus.
+
+Der Prototyp p244 (docs/Regeln/trial244.patch mit -DNB_X_CLIPSWING=9, Stand s244l), zum Stand c243a:
+- Beim Laden misst die Figur in jedem Clip ihres Gangs für jeden Fuß an 17 Stellen seines Schwungs, wie hoch sein
+  Fußgelenk über dem Boden des Clips ist und wie weit der Fuß gekippt ist, geglättet.
+- Ein Fuß, der nach vorn tritt, hebt sein Fußgelenk so hoch, wie die Clips es haben, und kippt um sein Gelenk, so weit
+  sie ihn kippen: von der Höhe, mit der er abhob, über die ersten 0,3 des Schwungs, über das letzte Viertel zurück zu
+  dem, wie der Gang ihn landet. Nie tiefer, als der Gang ihn hebt, und keine Kante der Sohle näher als einen Zentimeter
+  am Boden.
+- So weit, wie der Körper den Clips folgte, als der Fuß abhob, und zwischen den Clips so weit, wie der Gang da rannte.
+  Beine, die 0,35 rad und mehr von der Blickrichtung weggedreht sind, und Schritte rückwärts behalten den Schwung der
+  Bibliothek.
+- Wo ein Fuß abhebt, wo er landet und wann, bleibt beim Gang der Bibliothek, ebenso sein Abrollen am Boden. Figuren ohne
+  Clips ihres Gangs rechnen dasselbe.
+
+Was der Prototyp misst (eval244.py gegen c243a):
+- swing244.dev244, rennend mit 4,8, 4,0 und 4,4 m/s und 30, 30 und 20 Grad mehr Kniebeuge im Clip: Das Fußgelenk kommt
+  40,3, 40,2 und 33,6 cm hoch, vorher 28,4, 28,5 und 28,3, der Clip hat 44,3, 44,3 und 37,1: mindestens 0,59 des Wegs
+  zum Clip. Das Knie beugt 130, 129 und 117 Grad, vorher 105, 104 und 102, der Clip 135, 135 und 125: mindestens 0,66
+  des Wegs.
+- Gehend mit 1,6 und 1,2 m/s und 25 Grad mehr Kniebeuge im langsameren Clip: das Fußgelenk 25,2 und 24,7 cm, vorher 20,6
+  und 20,0, der Clip 28,0: mindestens 0,58 des Wegs; das Knie 74 und 76 Grad, vorher 65 und 66, der Clip 76: mindestens
+  0,85.
+- Die Figur steht in allen 7 Läufen. Ein Fußgelenk ruckt im Mittel höchstens 0,8 mm mehr als vorher, sein härtester Ruck
+  ist höchstens 1,2 mm härter, 24,8 statt 24,7 mm.
+- Mit dem Gang der Bibliothek als Clips, 4,8 und 1,6 m/s: Fußgelenk und Knie wie vorher, 0,0 cm und 0,0 Grad anders.
+- dev244k (GAIT=kick mit 30 Grad, 15 Läufe, 11 in Blickrichtung und 4 mit gehaltener Blickrichtung): Das Becken ruckt
+  6,42 mm im Mittel wie vorher, ein Schienbein 29,42 statt 27,11, am härtesten 39,8 statt 36,7 mm. Die Füße rutschen 154
+  statt 206 mm, eine Sohle taucht 0,9 statt 2,8 mm ein. Ein Gelenk eines Beins liegt in 10 von 15 Läufen neben seinen
+  Grenzen wie vorher, höchstens 12,1 Grad wie vorher. Knochen liegen 95,6 mm ineinander wie vorher. Kein Gelenk des
+  Oberkörpers liegt daneben.
+- dev244l (GAIT=lib, dieselben Läufe): Das Becken ruckt 6,41 statt 6,42 mm, ein Schienbein 27,22 statt 27,11.
+- Die Figur der Bibliothek ist in allen 60 Tabellen dieselbe.
+- Über die 148 bekannten Gruppen schreibt der Prototyp dieselben 296 Tabellen wie c243a; die Figuren dort haben keine
+  Clips.
+- Tests: Alle 263 bestehen bis auf GaitClipDeterminismTest, dessen Prüfsumme sich ändert; zwei Tests mit Clips drucken
+  4,7 statt 4,8 mm und 1,45 statt 1,44 cm, jeder andere dieselben Zahlen.
+- Kosten: Das Update von Figuren ohne Clips führt 0,08 % mehr Befehle aus (cost110.c, Modi 1, 3, 2 und 4), das von
+  Figuren mit Clips 1,11 und 0,68 % mehr (Modi 5 und 6).
+
+Preise, die der Prototyp hat:
+- Mit einem Clip, dessen Beine höher schwingen als der Gang, ruckt ein Schienbein mehr, 29,42 statt 27,11 mm im Mittel.
+- Die Figur kommt rennend auf 0,59 bis 0,75 des Wegs zum Clip, nicht auf den Clip.
+- Nur Schritte geradeaus folgen den Clips. Das Abrollen am Boden, wo und wann ein Fuß landet, und die Seite, nach der
+  ein Knie zeigt, bleiben beim Gang der Bibliothek.
+- Die Gruppen mit den Clips des Projekts aus den Runden 215 bis 243 werden nicht mehr gelaufen.
+
+Die frischen Gruppen, mit Geschwindigkeiten, Zeiten und Kniebeugen, die nie gelaufen sind. Der saubere Bau gegen c243a,
+mit eval244.py:
+- swing244.fresh244 (check244.sh, 10 Läufe: rennend mit 4,2123 bis 5,0723 m/s und 24 oder 37 Grad mehr Kniebeuge, gehend
+  mit 1,3469 bis 1,8223 m/s und 22 oder 28 Grad, und je ein Lauf mit dem Gang der Bibliothek als Clips):
+  F1: Rennend kommt das Fußgelenk in jedem Lauf mindestens 0,5 des Wegs von seiner Höhe vorher zu der des Clips, und das
+  Knie mindestens 0,5 des Wegs zu seiner Beuge im Clip.
+  F2: Gehend beide mindestens 0,25 des Wegs.
+  F3: Die Figur steht in jedem Lauf; ein Fußgelenk ruckt im Mittel höchstens 1,0 mm mehr als vorher, sein härtester Ruck
+  ist höchstens 8,0 mm härter.
+  F4: Mit dem Gang der Bibliothek als Clips kommt das Fußgelenk höchstens 2,0 cm anders hoch als vorher und das Knie
+  beugt höchstens 4,0 Grad anders.
+- fresh244k (check202.sh, GAIT=kick mit 33 Grad, 23 Läufe in Blickrichtung mit 0,5223 bis 5,1223 m/s) und fresh244h
+  (dasselbe mit gehaltener Blickrichtung nach acht Seiten, 16 Läufe):
+  P1: Das Becken ruckt im Mittel höchstens 0,5 mm mehr als vorher und am härtesten höchstens 3,0 mm mehr.
+  P2: Ein Schienbein ruckt im Mittel höchstens 1,15-mal so viel wie vorher und am härtesten höchstens 5,0 mm mehr.
+  P3: Die Füße rutschen im Mittel höchstens 1,1-mal so weit wie vorher und 5 mm.
+  P4: Eine Sohle taucht höchstens so tief ein wie vorher, oder 3,0 mm.
+  P5: Ein Gelenk eines Beins liegt in nicht mehr Läufen mehr als ein Grad neben seinen Grenzen als vorher und höchstens
+  1,0 Grad weiter.
+  P6: Knochen liegen am tiefsten höchstens 5,0 mm tiefer ineinander als vorher und in keinem Lauf mehr als 10,0 mm
+  tiefer.
+  P7: Kein Gelenk von Rumpf, Kopf und Armen liegt mehr als ein Grad neben seinen Grenzen.
+  S1: Die Figur der Bibliothek ist in jeder Tabelle dieselbe.
+- fresh244l (GAIT=lib, die Läufe von fresh244k): L1, das Becken ruckt im Mittel höchstens 0,3 mm anders als vorher und
+  ein Schienbein höchstens 1,0 mm mehr; dazu P3 bis P7 und S1.
+
+Dazu, auf dem sauberen Bau:
+- Er schreibt über die 148 bekannten Gruppen dieselben 296 Tabellen wie c243a und über dev244k, dev244l und
+  swing244.dev244 dieselben wie der Prototyp s244l.
+- Jeder Test besteht; nur die Prüfsumme von GaitClipDeterminismTest ist neu, mit 1, 2 und 4 Threads dieselbe. Ein neuer
+  Test fällt auf dem Stand davor.
+- Kosten, gezählt mit cost_count.sh: Das Update von Figuren ohne Clips führt höchstens 0,1 % mehr Befehle aus (Modi 1,
+  3, 2 und 4), das von Figuren mit Clips höchstens 2 % mehr (Modi 5 und 6).
+- Die Endzustände des Benchmarks sind dieselben.
+
+Verfehlt der saubere Bau auf den frischen Gruppen eine Bedingung, wird er nicht gebaut, außer der Nutzer entscheidet es.
+Die Regel wird danach nicht geändert.
