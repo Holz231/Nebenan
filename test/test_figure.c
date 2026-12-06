@@ -11594,6 +11594,41 @@ static int GaitClipDefLimitsTest( void )
 	return 0;
 }
 
+// What the gait of a figure lays over the clips of its gait stays within the limits of the joints as the clips do,
+// round 243, see nbUpdateAnimated in figure.c. A steered humanoid with the clips of the gait of the library goes to its
+// side with a fixed heading, 4 s at 1.6 and 4 s at 4.8 m/s: its pelvis turns with its legs, and its spine turns the
+// chest back toward the heading. In every update, with nbFigure_CheckPose, no joint of its trunk, head and arms lies
+// more than a degree past its limits. Until then the spine turned as far as that took, 16.4 degrees past its limits.
+static int GaitClipHeldLimitsTest( void )
+{
+	const float degree = B3_PI / 180.0f;
+	FigureScene scene;
+	CreateFigureScene( &scene, 1 );
+	nbFigureId figure = AddSteeredFigure( &scene, (b3Vec3){ -15.0f, 0.0f, 0.0f }, 0.0f );
+	nbFigure_SetGaitClips( figure, s_gaitClips.clips, 2 );
+	float past[nb_humanoidBoneCount];
+	float most = 0.0f;
+	for ( int step = 0; step < 480; ++step )
+	{
+		nbSteer steer = { { step < 240 ? 1.6f : 4.8f, 0.0f, 0.0f }, 0.0f, false };
+		nbFigure_Steer( figure, &steer );
+		StepFigures( &scene, 1 );
+		nbFigure_CheckPose( figure, past, nb_humanoidBoneCount );
+		for ( int i = nb_humanoidBelly; i < nb_humanoidThighLeft; ++i )
+		{
+			most = b3MaxFloat( most, past[i] );
+		}
+	}
+	bool stands = nbFigure_GetState( figure ) == nb_figureAnimated;
+	DestroyFigureScene( &scene );
+	printf( "  to the side with a fixed heading after clips of the gait, a joint of trunk, head and arms lies %.1f degrees "
+			"past its limits at most\n",
+			most / degree );
+	ENSURE( stands );
+	ENSURE( most < 1.0f * degree );
+	return 0;
+}
+
 // A figure with a stance of its own walks out of it and back into it with clips of its gait as without them, round 240,
 // see nbWalkFromStance and nbGaitClipPose in figure.c. The two figures of SteerStanceTest, both with the clips of the
 // gait of the library, see GaitClipRecordTest: within the bounds of that test. Until then a figure with clips of its
@@ -12330,8 +12365,10 @@ static int ThinBoardTest( void )
 // whose root comes up faster, see NB_ROOT_SETTLE_STEADY; the figure that walks after them is as it was. Round 214,
 // round 235 and rounds 237 to 239 as for RunSteerScenario. Round 240: as the figure takes its gait clips, every
 // keyframe comes within the limits of the joints of trunk, head and arms, see nbFitGaitPose; RunSteerScenario, without
-// clips, stays.
-#define NB_EXPECTED_GAIT_CLIP_HASH 0x3dc54d51u
+// clips, stays. Round 243: the pose of every update comes within those limits too, with what the gait lays over the
+// clips, see nbUpdateAnimated: the trunk of a figure that does not face where it moves turns no farther than its spine
+// lets it; RunSteerScenario stays.
+#define NB_EXPECTED_GAIT_CLIP_HASH 0xdd036373u
 
 static int FigureFollowDeterminismTest( void )
 {
@@ -12554,6 +12591,7 @@ int FigureTest( void )
 	RUN_TEST( GaitClipShowTest );
 	RUN_TEST( GaitClipLimitsTest );
 	RUN_TEST( GaitClipDefLimitsTest );
+	RUN_TEST( GaitClipHeldLimitsTest );
 	RUN_TEST( GaitClipStanceTest );
 	RUN_TEST( SteerIdleStanceLegsTest );
 	RUN_TEST( GaitClipHitTest );

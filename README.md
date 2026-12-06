@@ -2338,15 +2338,20 @@ wie bei der Figur der Bibliothek, das Knie dreht um die Linie von der Hüfte zum
 Grenzen der Hüfte liegt, und der Fuß dreht um sein Fußgelenk zur nächsten Stellung, die das Gelenk lässt, und steht dann
 auf einer Kante seiner Sohle. Aus dem Kampfstand der Demo mit zwei aufgenommenen Clips liegt so in Blickrichtung in
 keinem von 23 frischen Läufen mit 0,57 bis 5,18 m/s ein Gelenk eines Beins mehr als 1° neben seinen Grenzen, vorher in
-allen, bis 50,9°. Rumpf oder Kopf liegen noch in 5 dieser Läufe daneben, ab 4,4 m/s und bis 2,3° (vorher in allen, bis
-10,7°): Beim Beschleunigen und Bremsen legt der Gang die Vorlage des Rumpfs über die Clips. Das Becken ruckt 6,67 statt
-12,00 mm und sackt beim Losgehen höchstens 8 statt 141 mm. Ein Schritt ist
-dabei so lang wie der der Bibliothek, das Becken bewegt ihr Gang: Mit `nbClipDef::moveRoot` der Clips des Gangs käme es
-aus den Clips, die Demo lässt das aus. Eine Figur, die in ihrem Stand geht (`stanceWalkSpeed` über 0), bleibt, wie sie
-war; mit gehaltener Blickrichtung zur Seite liegen die Beine noch bis 7,5° daneben. `GaitClipLimitsTest`,
-`GaitClipDefLimitsTest`, `GaitClipStanceTest` und `SteerIdleStanceLegsTest` bewachen das. Siehe die Runden 240 und 241
-in der
-[Roadmap](docs/Roadmap.md) und „Eigener Stand und Clips des Gangs zusammen“ und die Zeilen danach in
+allen, bis 50,9°. Das Becken ruckt 6,67 statt 12,00 mm und sackt beim Losgehen höchstens 8 statt 141 mm. Seit
+`active-ragdoll-243` kommt auch die fertige Pose jedes Updates in die Grenzen von Rumpf, Kopf und Armen, mit dem, was
+der Gang über die Clips legt: die Vorlage des Rumpfs beim Beschleunigen und Bremsen, die Haltung eines eigenen
+Idle-Clips und die Drehung des Rumpfs, wenn die Figur mit gehaltener Blickrichtung zur Seite geht. In keinem von 85
+frischen Läufen liegt so ein Gelenk des Oberkörpers mehr als 1° daneben, vorher in 47, mit gehaltener Blickrichtung bis
+17,9°. Die Brust dreht dann nur so weit in die Blickrichtung zurück, wie die Wirbelsäule lässt, das Becken höchstens 46
+statt 89° gegen die Brust. Das kostet eine Figur mit Clips ihres Gangs 3,7 bis 5,1 % mehr Befehle je Update, eine ohne
+Clips nichts; eine Figur ohne Clips bleibt auch mit gehaltener Blickrichtung, wie sie war. Ein Schritt ist so lang wie
+der der Bibliothek, das Becken bewegt ihr Gang: Mit `nbClipDef::moveRoot` der Clips des Gangs käme es aus den Clips, die
+Demo lässt das aus. Eine Figur, die in ihrem Stand geht (`stanceWalkSpeed` über 0), bleibt, wie sie war; mit gehaltener
+Blickrichtung zur Seite liegen die Beine noch bis 9,0° daneben, und auf den frischen Läufen der Runde 243 das rechte
+Fußgelenk in Blickrichtung in 2 von 23 Läufen bis 2,7°. `GaitClipLimitsTest`, `GaitClipDefLimitsTest`,
+`GaitClipHeldLimitsTest`, `GaitClipStanceTest` und `SteerIdleStanceLegsTest` bewachen das. Siehe die Runden 240, 241 und
+243 in der [Roadmap](docs/Roadmap.md) und „Eigener Stand und Clips des Gangs zusammen“ und die Zeilen danach in
 [Optimierungen.md](docs/Optimierungen.md).
 
 **Gehen und Rennen nach Clips.** Seit `active-ragdoll-98` folgt eine gesteuerte Figur auf Wunsch den Clips des Spiels,
@@ -4062,7 +4067,7 @@ lange die Threads im Löser rechnen und worauf sie sonst warten.
 ## Tests und Benchmark
 
 ```sh
-build/bin/nebenan_test            # 262 Tests: Geometrie, Voronoi, Hüllen, Öffnungen, Stöße, Stützgraph, Etagen, Lastprüfung, Mauern, Schutt, Ruhe, Durchschlagen, Threads, Knoten, große Blöcke, Gelenke in Paketen und Gebieten, Suchbaum, Kontaktlisten, Streaming, Stream, Laden im Hintergrund, Speichern und Zurückholen, gemeinsamer Thread-Pool, Ruhe-Prüfung auf den Workern, Schritt auf eigenem Thread, Schritte pro Bild, Takt der Physik, Wahl der Threads, Profil und Skalierung, Figuren, Ausgleichsschritt, Abfangen, rudernde Arme, Muskeln, Treffer entlang des Skeletts, Kegel je Richtung, Gelenke wie beim Menschen, Drehung um die Längsachse, Armature, ruhiger Kopf, Drücken, Füße auf dem Boden, Platz zum Aufstehen, Ragdoll durch die Wand, dünne Bretter, Determinismus …
+build/bin/nebenan_test            # 263 Tests: Geometrie, Voronoi, Hüllen, Öffnungen, Stöße, Stützgraph, Etagen, Lastprüfung, Mauern, Schutt, Ruhe, Durchschlagen, Threads, Knoten, große Blöcke, Gelenke in Paketen und Gebieten, Suchbaum, Kontaktlisten, Streaming, Stream, Laden im Hintergrund, Speichern und Zurückholen, gemeinsamer Thread-Pool, Ruhe-Prüfung auf den Workern, Schritt auf eigenem Thread, Schritte pro Bild, Takt der Physik, Wahl der Threads, Profil und Skalierung, Figuren, Ausgleichsschritt, Abfangen, rudernde Arme, Muskeln, Treffer entlang des Skeletts, Kegel je Richtung, Gelenke wie beim Menschen, Drehung um die Längsachse, Armature, ruhiger Kopf, Drücken, Füße auf dem Boden, Platz zum Aufstehen, Ragdoll durch die Wand, dünne Bretter, Determinismus …
 build/bin/nebenan_benchmark 4     # Zahl = Threads für Bruch und Physik, 0 = so viele, wie ein Spiel nähme
 build/bin/nebenan_benchmark scaling   # die Städte unter Beschuss mit 1, 2, 4 … Threads und die Tabelle der Skalierung
 build/bin/nebenan_benchmark rates     # die Städte unter Beschuss mit 30, 60 und 120 Hz, was eine simulierte Sekunde kostet

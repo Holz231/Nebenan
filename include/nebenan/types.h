@@ -1214,7 +1214,10 @@ typedef struct nbClipDef
 /// loops. The figure plays it in time with its own steps, both touchdowns of the clip on those of its feet, see
 /// nbMakeHumanoidGaitClip. As the figure takes the clip, every keyframe comes within the limits of the joints of its
 /// trunk, head and arms: what a joint of the spine or the neck cannot take, the next one up takes, and an arm goes as
-/// far as its shoulder lets it. nbCheckClip says how far a clip lies past them.
+/// far as its shoulder lets it. nbCheckClip says how far a clip lies past them. The pose of every update comes within
+/// them the same way, with what the gait of the figure lays over the clips: its lean, the stance of an idle clip of its
+/// own, and the turn of its trunk when it goes to a side with a fixed heading, where the chest then turns back toward
+/// the heading only as far as the spine lets it.
 typedef struct nbGaitClipDef
 {
 	/// The keyframes of the cycle, see nbClipDef. With nbClipDef::moveRoot the pelvis bobs, sways and turns as the

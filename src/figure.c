@@ -1593,14 +1593,22 @@ static void nbFreeGaitClips( nbFigure* f )
 // where they go, a joint of trunk, head or arms lay more than a degree past its limits in 13, by up to 10.7 degrees; so
 // in 3, by up to 1.7 degrees, round 240: the clips are within the limits, and running the gait still leans the trunk
 // over them, see nbLeanShared, which finds the room of a joint about one axis. It runs as the figure takes its clips,
-// see nbFitGaitClips, and is NB_COLD: taken into
-// nbCopyGaitClips, the update of figures without clips ran 0.58 to 0.73 % more instructions, as gcc then took less into
-// nbSteerFeet and nbReachAnkle; so 0.02 to 0.03 % more.
+// see nbFitGaitClips, and is NB_COLD: taken into nbCopyGaitClips, the update of figures without clips ran 0.58 to
+// 0.73 % more instructions, as gcc then took less into nbSteerFeet and nbReachAnkle; so 0.02 to 0.03 % more.
+// Since round 243 it also runs on the finished pose of every update of a figure with clips of its gait, see
+// nbUpdateAnimated, and a bone within the limits of its joint stays as it is, to the bit, with the one after it: with
+// what such a bone hands on worked out all the same, that update ran 4.6 to 5.2 % more instructions, so 3.7 to 5.1 %.
+// Not NB_COLD it ran 3.5 to 4.9 %, and the update of figures without clips 0.55 to 0.69 % more.
 static NB_COLD void nbFitGaitPose( const nbFigure* f, b3Quat* pose )
 {
 	for ( int i = nb_humanoidBelly; i < nb_humanoidThighLeft; ++i )
 	{
+		// A rotation within the limits comes back as it went in
 		b3Quat limited = nbLimitBoneRotation( f->bones + i, pose[i] );
+		if ( limited.s == pose[i].s && limited.v.x == pose[i].v.x && limited.v.y == pose[i].v.y && limited.v.z == pose[i].v.z )
+		{
+			continue;
+		}
 		if ( i < nb_humanoidHead )
 		{
 			const nbBone* next = f->bones + i + 1;
@@ -11165,6 +11173,20 @@ static void nbUpdateAnimated( nbWorld* world, int index, nbFigure* f, float time
 	if ( f->steered && f->swinging == false )
 	{
 		nbGaitPose( world, f, up, timeStep );
+		// What its gait lays over the clips of a figure with clips of its gait stays within the limits of the joints of
+		// trunk, head and arms as the clips do, round 243, see nbFitGaitPose. The clips are within them, but the lean into
+		// the acceleration came on top, whose room nbLeanShared finds about one axis while a recorded run has the belly
+		// bent to the side and turned already, the stance of an idle clip of its own came in as it is, and with a fixed
+		// heading nbTurnTrunk turned the spine without a limit. Out of a fighting stance with two recorded clips a joint
+		// of trunk or head lay more than a degree past its limits in 5 of 23 runs facing where they go, by up to 2.3
+		// degrees, out of an aggressive stance in all 23 by up to 7.6, and with a fixed heading in 14 of 16 by up to 18.0,
+		// the pelvis turned 89 degrees against the chest; so in none, by 0.2 degrees at most, the pelvis 46 degrees.
+		// Pelvis, legs and feet stay as they were. Fitted before the gait lays its part over the pose, the 5 and the 14
+		// runs stayed. A figure without clips of its gait is left as it is, also where its trunk turns past its limits.
+		if ( nbGaitClipped( f ) )
+		{
+			nbFitGaitPose( f, f->pose );
+		}
 	}
 
 	// The feet of the humanoid on the ground, held where they stand while it steps, and after its last step back where the
