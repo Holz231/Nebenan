@@ -140,6 +140,16 @@ Bewegung einen Zyklus des Gangs selbst, vom Aufsetzen des linken Fußes bis zu s
 Mitte; ist die Bewegung schon genau ein Zyklus, bleibt sie ganz. Findet es keinen, sagt es das, und `--from` und `--to`
 schneiden ihn von Hand.
 
+Mit `--cycle` zählt ein Fuß, der höchstens zwei Schlüsselbilder am Stück steht oder in der Luft ist, nicht als Schritt.
+Bis `active-ragdoll-243-clip-zyklus` zählte das Werkzeug dabei eine Reihe, die über die Naht des Zyklus weitergeht, in
+zwei Teilen. In einem Lauf mit 5,5 m/s galten so die zwei letzten Bilder eines Flugs von elf als Aussetzer: Der zweite
+Fuß stand 10 statt 8 von 19 Bildern und hob bei 0,000 s ab, im Moment, in dem der erste aufsetzt. Die Bibliothek nimmt
+den Standanteil aus dem Clip, und mit dem längeren Stand rannte die Spielfigur auf ebenem Boden mit 4,8 m/s mit dem
+Becken 169 statt 133 mm unter dem Stand, gemessen mit der Demo auf dem Stand von Runde 242. In der Probe unten stand der
+zweite Fuß 0,500 statt 0,567 s wie der erste. Seitdem zählt eine solche Reihe ganz, gleich, wo der Zyklus beginnt. Ohne
+`--cycle` schreibt das Werkzeug Bit für Bit, was es schrieb; ein Gang oder Lauf, der mit `private_clips.py` gemacht
+wurde, wird neu gemacht.
+
 `private_clips.py` macht alle drei Clips in einem Schritt: eine Idle-Animation, einen Gang und einen Lauf, jede Datei
 bleibt auf dem eigenen Rechner. Erst die Probe ohne fremde Daten, von der Wurzel des Repos aus, mit Python 3 und numpy;
 `ue5_sample.py` schreibt dafür ein kleines Skelett mit den Namen des Mannequins, das steht oder geht:
@@ -150,7 +160,8 @@ python -I tools\mannequin\ue5_sample.py probe_walk.glb
 python -I tools\mannequin\private_clips.py probe_idle.glb probe_walk.glb -
 ```
 
-Es muss für den Gang melden: einen Zyklus von 1,033 bis 2,033 s, 1,035 m/s, die Füße setzen bei 0,000 und 0,500 s auf.
+Es muss für den Gang melden: einen Zyklus von 1,033 bis 2,033 s, 1,035 m/s, die Füße setzen bei 0,000 und 0,500 s auf
+und heben bei 0,567 und 0,067 s ab.
 Ein Strich lässt einen Clip, wie er ist, hier den Lauf. Dann mit den eigenen Dateien und bauen:
 
 ```

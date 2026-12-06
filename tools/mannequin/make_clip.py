@@ -468,9 +468,14 @@ def stands_of(frames, bones, foot, speed, lift, still):
 def steady(stands, loop):
     """Whether a foot stands, without the keyframes it does so or does not for no longer than BLINK: a sole that
     slides for a moment as it stands, or stops for one in the air, is no step. In a loop the last keyframe is followed
-    by the first."""
+    by the first, and a row that goes on over that seam counts with all its keyframes: counted in two parts, the two
+    last keyframes of a flight of eleven were a moment, the foot stood for 10 instead of 8 keyframes of 19 and lifted
+    off at 0.000 s, at the touchdown of the other one."""
     out, n = list(stands), len(stands)
     for want in (True, False):
+        # in a loop the rows are counted from a keyframe where one begins, so the seam cuts none in two
+        shift = next((k for k in range(n) if out[k] != out[k - 1]), 0) if loop else 0
+        out = out[shift:] + out[:shift]
         k = 0
         while k < n:
             if out[k] == want:
@@ -483,6 +488,7 @@ def steady(stands, loop):
             if inside and end - k <= BLINK:
                 out[k:end] = [want] * (end - k)
             k = end
+        out = out[n - shift:] + out[:n - shift]
     return out
 
 
