@@ -21,6 +21,11 @@
 #include "normal_walk.h"
 #include "recorded_run.h"
 #include "recorded_walk.h"
+// Clips of the gait that are not part of the repository, see demo/CMakeLists.txt and tools/mannequin/README.md
+#if defined( NEBENAN_PRIVATE_GAIT )
+#include "private/private_run.h"
+#include "private/private_walk.h"
+#endif
 
 #include <algorithm>
 #include <float.h>
@@ -3372,8 +3377,13 @@ static void ApplyPlayerGaitClips( App& app )
 
 	if ( app.playerRecordedGait )
 	{
+#if defined( NEBENAN_PRIVATE_GAIT )
+		app.recordedClips[0] = privateWalkGait;
+		app.recordedClips[1] = privateRunGait;
+#else
 		app.recordedClips[0] = recordedWalkGait;
 		app.recordedClips[1] = recordedRunGait;
+#endif
 		app.recordedClips[0].clip.moveRoot = false;
 		app.recordedClips[1].clip.moveRoot = false;
 		nbFigure_SetGaitClips( app.player, app.recordedClips, 2 );

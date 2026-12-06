@@ -365,7 +365,10 @@ Bildzeit.
   nach zwei aufgenommenen Clips (`demo/recorded_walk.h` und `demo/recorded_run.h`, eigenes Material des Projekts): Die
   Haken **Gang nach Clips** und **Aufnahmen** sind gesetzt, Rumpf, Arme und Kopf kommen aus den Aufnahmen, Becken und
   Schritte aus dem Gang der Bibliothek, und im Stand selbst geht sie damit nie. Ohne **Aufnahmen** gelten die Clips und
-  das Gehen im Stand von vorher, siehe „Gehen und Rennen nach Clips“ und „Der Stand als Idle-Animation“
+  das Gehen im Stand von vorher, siehe „Gehen und Rennen nach Clips“ und „Der Stand als Idle-Animation“. Liegen in
+  `demo/private/` eigene Clips des Gangs (`private_walk.h` und `private_run.h`, siehe
+  [`tools/mannequin/README.md`](tools/mannequin/README.md)), nimmt die Demo seit `active-ragdoll-242` sie statt der
+  aufgenommenen: für Animationen, die ein Spiel verwenden, aber nicht weitergeben darf; der Ordner bleibt aus dem Repo
 
 **Aufrufoptionen**: `--scene 0..7` startet eine Szene, `--fragment-scale 3` setzt die Bruchstückgröße, `--vsync`
 schaltet VSync ein, `--msaa 4` schaltet Kantenglättung ein (Standard aus), `--highdpi` rendert auf hochauflösenden

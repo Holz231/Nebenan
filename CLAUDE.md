@@ -40,6 +40,12 @@ Spiel hätte sie nachbauen müssen. Das darf nicht wieder passieren.
   vom 5. Dezember. Die Figur geht nie im Stand selbst (`stanceWalkSpeed` 0), gebaut mit den Runden 240 und 241. Gehen im
   Stand, Aggro-Stand und Tritt bleiben in der Demo wählbar und werden nicht weiterentwickelt; Runde 236 dazu ist
   gemessen und geparkt.
+- Animationen aus Paketen, deren Lizenz das Verwenden im eigenen Programm erlaubt, das Weitergeben aber nur im fertigen
+  Programm oder in einem privaten Repository (etwa die Fab Standard License): Weder die Dateien noch Clips daraus kommen
+  in dieses öffentliche Repo. Sie liegen in `demo/private/`, das `.gitignore` draußen hält, und die Demo nimmt sie von
+  dort, siehe `tools/mannequin/README.md`. Ist ein Paket als „keine Nutzung mit KI“ markiert, wandelt der Nutzer es
+  selbst auf seinem Rechner um; die Dateien gehen nicht durch eine Sitzung des Assistenten. Vor dem Verwenden prüft der
+  Nutzer, unter welcher Lizenz er das Paket hat. Besprochen am 6. Dezember 2026.
 - Die Grenzen der Figur sind gemessene Werte des Menschen, mit Quelle, nicht Schätzung. Der Nutzer am 5. Dezember 2026:
   nach echten Grenzen des Menschen suchen. So gelesen: Wo eine Grenze fehlt oder abweicht, wird sie nachgeschlagen
   (Neutral-Null-Methode, CDC, AAOS), bevor ein Hebel einen eigenen Wert setzt; der Vergleich steht in der Roadmap, Runde

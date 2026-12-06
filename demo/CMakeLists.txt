@@ -46,6 +46,13 @@ set(NEBENAN_DEMO_FILES
 
 add_executable(nebenan_demo ${NEBENAN_DEMO_FILES})
 target_include_directories(nebenan_demo PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+# Clips of the gait that must not go into the repository, as those made from assets whose license lets a game ship them
+# but not hand them on: with demo/private/private_walk.h and private_run.h there, which .gitignore keeps out, the player
+# figure walks and runs after them instead of the recorded clips of the project, see tools/mannequin/README.md
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/private/private_walk.h" AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/private/private_run.h")
+	target_compile_definitions(nebenan_demo PRIVATE NEBENAN_PRIVATE_GAIT)
+	message(STATUS "Nebenan demo: gait clips of demo/private")
+endif()
 target_include_directories(nebenan_demo SYSTEM PRIVATE ${NEBENAN_SOKOL_DIR})
 target_link_libraries(nebenan_demo PRIVATE nebenan nebenan_imgui)
 set_target_properties(nebenan_demo PROPERTIES

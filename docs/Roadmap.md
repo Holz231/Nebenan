@@ -17148,6 +17148,26 @@ im Stand selbst 6,8 Grad daneben, der Bauch 6,8, und eine Sohle taucht bis 19,9 
 Figur, die in ihrem Stand geht, bleibt, wie sie ist, ihre Beine liegen in jedem bekannten Lauf neben den Grenzen. Offen:
 das Becken nach den Aufnahmen, der Sprint als dritter Clip, eigene Clips für Losgehen und Anhalten.
 
+Runde 242: Clips aus Animationen, die nicht ins Repo dürfen. Der Nutzer will für Gehen und Rennen auch Animationen aus
+gekauften oder kostenlosen Paketen verwenden können, deren Lizenz das Verwenden im eigenen Programm erlaubt, das
+Weitergeben aber nur im fertigen Programm oder in einem privaten Repository. Dieses Repo ist öffentlich. Kein Eingriff
+in die Bibliothek, nur Werkzeug und Demo.
+
+`tools/mannequin/make_clip.py` liest jetzt auch das Skelett des Mannequins von Unreal Engine 5 (fünf Gelenke der
+Wirbelsäule, zwei des Halses, die Arme in der Grundhaltung am Körper) aus einer glTF-Binärdatei, dreht eine
+Grundhaltung, die nicht nach +z steht, dorthin, und findet mit `--cycle` in einer längeren Bewegung einen Zyklus des
+Gangs selbst: vom Aufsetzen des linken Fußes bis zu seinem nächsten, wobei ein Fuß, der nur für höchstens zwei Bilder
+steht oder in der Luft ist, nicht zählt. Im aufgenommenen Lauf des Projekts findet es genau das Fenster, das in Runde
+240 von Hand gewählt wurde, 0,933 bis 1,600 s, mit denselben Fußmarken. `tools/mannequin/ue5_sample.py` schreibt zur
+Probe ein kleines Skelett mit den Namen des Mannequins, das geht, ohne fremde Daten: Nach +z und um 90 Grad gedreht
+entsteht daraus Zahl für Zahl derselbe Clip. Ohne die neuen Schalter schreibt das Werkzeug die beiden aufgenommenen
+Clips Bit für Bit wie vorher.
+
+Die Demo nimmt Clips aus `demo/private/` (`private_walk.h`, `private_run.h`), wenn sie beim Konfigurieren dort liegen,
+statt der aufgenommenen des Projekts; `.gitignore` hält den Ordner aus dem Repo, die CI baut ohne ihn. Die Anleitung
+steht in `tools/mannequin/README.md`. Solche Dateien werden vom Nutzer auf seinem Rechner umgewandelt, sie gehen weder
+ins Repo noch durch eine Sitzung des Assistenten, siehe `CLAUDE.md`.
+
 | Nr. | Schritt | Gewinn | Voraussetzung | Stand |
 | ---: | --- | --- | --- | --- |
 | F1 | **Federn mit Grenze in Box3D**: Dreh- und Kugelgelenke ziehen mit begrenztem Drehmoment, nach 27.15 P2 der Roadmap des Spiels, bitgleich ohne Grenze | Voraussetzung der aktiven Ragdolls | – | ✅ auf `active-ragdoll-1`: `maxSpringTorque`, siehe „Federn mit Grenze“ in [`extern/README.md`](../extern/README.md) |

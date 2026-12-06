@@ -1,11 +1,13 @@
-"""make_clip.py [--once] [--ground] [--from=s] [--to=s] [--turn=deg] [--gait] [--still] [--feet] file name out.h
-[gain [slow]]:
+"""make_clip.py [--once] [--ground] [--from=s] [--to=s] [--turn=deg] [--gait] [--still] [--cycle] [--feet] file name
+out.h [gain [slow]]:
 the first animation of a glTF binary, or the motion of a BVH file, as a clip for the humanoid of the library,
 nbMakeHumanoidBones, as C tables to give to nbFigureDef::clips or nbFigure_PlayClip. The bones of the library come
 from bones.json, written by dump_bones.c. A glTF file must have the joints named in MAP, those of the rig of
-Quaternius that the mannequin of this directory has; a BVH file those named in MAP_SMPL, the body joints of SMPL and
-SMPL-X, as tools write them that take a motion from a video. Either is bound in a T-pose facing +z with +y up. Reads
-the file only, runs nothing from it.
+Quaternius that the mannequin of this directory has, or those named in MAP_UE5, the mannequin of Unreal Engine 5 with
+five joints of the spine and two of the neck; a BVH file those named in MAP_SMPL, the body joints of SMPL and SMPL-X,
+as tools write them that take a motion from a video. The file is bound standing upright along +y, its arms out or
+down; a bind pose that faces another way than +z is turned to it, see retarget. Reads the file only, runs nothing from
+it.
 
 Each bone turns as its joint turns away from the bind pose of the file. The trunk, the head and the feet take the bind
 pose for the rest pose of the library; arms and legs point as those of the file do, and since elbows and knees of the
@@ -24,8 +26,9 @@ another direction than +z. With --gait it is one cycle of a gait, from a foot to
 same foot touching down again: the file also gets an nbGaitClipDef with the speed the clip goes over the ground and
 when each foot touches down and lifts off, see gait, for nbFigureDef::gaitClips. With --still a foot stands in that
 cycle while a corner of its sole stands still on the ground, not by how high its sole is: for a motion whose feet do
-not come clear of the ground by much, or dip into it, as a recorded one may, and for a run. With --feet and a gain each
-foot stands on the ground, see exaggerate.
+not come clear of the ground by much, or dip into it, as a recorded one may, and for a run. With --cycle the tool
+finds that cycle in a longer motion by itself, see find_cycle: from a touchdown of the left foot to its next one, the
+pair nearest the middle of the motion. With --feet and a gain each foot stands on the ground, see exaggerate.
 Run with python3 -I, needs numpy."""
 import json
 import os
@@ -40,6 +43,10 @@ from bvh import Bvh  # noqa: E402
 from glb import Glb  # noqa: E402
 
 FPS = 30
+# A bind pose that faces this many degrees away from +z or more is turned to it, see retarget
+FACING = 5.0
+# With --cycle a foot that stands or is in the air for no more keyframes than this in a row does not count, see steady
+BLINK = 2
 # A limb counts as bent from this sine of the angle between its two bones, and by its bend alone from the second; nearer
 # to straight the plane it bends in is that of the rotation of the file
 STRAIGHT = (0.09, 0.26)
@@ -72,6 +79,21 @@ MAP_SMPL = [('pelvis', 'pelvis', None, 'keep'), ('belly', 'spine1', None, 'keep'
             ('foot left', 'left_ankle', 'left_foot', 'yaw'),
             ('thigh right', 'right_hip', 'right_knee', 'aim'), ('shin right', 'right_knee', 'right_ankle', 'aim'),
             ('foot right', 'right_ankle', 'right_foot', 'yaw')]
+# The same for the skeleton of the mannequin of Unreal Engine 5, as its glTF exporter writes an animation with its
+# skeleton: named as MAP, with five joints of the spine and two of the neck, bound with the arms down by its sides. Each
+# bone of the library takes the joint that ends where it ends, so the bend of spine_01 goes to the belly with that of
+# spine_02 and that of neck_01 to the neck with that of neck_02. The limbs are those of LIMBS.
+MAP_UE5 = [('pelvis', 'pelvis', None, 'keep'), ('belly', 'spine_02', None, 'keep'), ('ribs', 'spine_03', None, 'keep'),
+           ('lower chest', 'spine_04', None, 'half'), ('chest', 'spine_05', None, 'keep'),
+           ('neck', 'neck_02', None, 'keep'), ('head', 'head', None, 'keep'),
+           ('upper arm left', 'upperarm_l', 'lowerarm_l', 'aim'), ('forearm left', 'lowerarm_l', 'hand_l', 'aim'),
+           ('hand left', 'hand_l', None, 'parent'),
+           ('upper arm right', 'upperarm_r', 'lowerarm_r', 'aim'), ('forearm right', 'lowerarm_r', 'hand_r', 'aim'),
+           ('hand right', 'hand_r', None, 'parent'),
+           ('thigh left', 'thigh_l', 'calf_l', 'aim'), ('shin left', 'calf_l', 'foot_l', 'aim'),
+           ('foot left', 'foot_l', 'ball_l', 'yaw'),
+           ('thigh right', 'thigh_r', 'calf_r', 'aim'), ('shin right', 'calf_r', 'foot_r', 'aim'),
+           ('foot right', 'foot_r', 'ball_r', 'yaw')]
 LIMBS_SMPL = ((7, 8, 'left_wrist', 1.0), (10, 11, 'right_wrist', 1.0), (13, 14, 'left_ankle', -1.0),
               (16, 17, 'right_ankle', -1.0))
 FEET = (15, 18)
@@ -306,11 +328,20 @@ def lowest_sole(bones, p, q):
 
 
 def retarget(scene, bones):
+    """The motion of the scene on the bones of the library, one frame every 1 / FPS seconds, see the top of the file.
+    A bind pose that stands facing another way than +z, by more than FACING degrees, is turned about up to face it:
+    the places of its joints, and how each joint is turned away from its bind pose. Returns the frames, the length of
+    the legs of the library by that of the file, how far the soles are about the ground, and that angle in degrees."""
     count = len(bones)
-    # the skeleton of the file: that of the mannequin, or that of SMPL
-    joints, limbs = (MAP_SMPL, LIMBS_SMPL) if 'left_hip' in scene.name else (MAP, LIMBS)
+    # the skeleton of the file: that of the mannequin, that of Unreal Engine 5, or that of SMPL
+    joints, limbs = (MAP_SMPL, LIMBS_SMPL) if 'left_hip' in scene.name else (
+        (MAP_UE5, LIMBS) if 'spine_05' in scene.name else (MAP, LIMBS))
     if [b['name'] for b in bones] != [m[0] for m in joints]:
         raise ValueError('bones.json does not have the bones of nbMakeHumanoidBones')
+    missing = sorted({n for m in joints for n in (m[1], m[2]) if n is not None and n not in scene.name} |
+                     {limb[2] for limb in limbs if limb[2] not in scene.name})
+    if missing:
+        raise ValueError('the file has no joint named %s' % ', '.join(missing))
     parent = [b['parent'] for b in bones]
     rest_q = [unit(np.array(b['q'], float)) for b in bones]
     identity = np.array([0.0, 0.0, 0.0, 1.0])
@@ -319,6 +350,15 @@ def retarget(scene, bones):
         rest_world[i] = identity if parent[i] < 0 else unit(qmul(rest_world[parent[i]], rest_q[i]))
     bind_p, bind_q = scene.world(None)
     joint = [scene.name[m[1]] for m in joints]
+    # where the bind pose faces: across the line from the right hip to the left one, on the ground
+    if bind_p[joint[6]][1] - bind_p[joint[0]][1] < 0.5 * np.linalg.norm(bind_p[joint[6]] - bind_p[joint[0]]):
+        raise ValueError('the bind pose of the file does not stand upright along +y')
+    left = bind_p[joint[13]] - bind_p[joint[16]]
+    facing = float(np.degrees(np.arctan2(-left[2], left[0])))
+    fix = identity
+    if abs(facing) > FACING:
+        fix = np.array([0.0, np.sin(np.radians(-0.5 * facing)), 0.0, np.cos(np.radians(-0.5 * facing))])
+        bind_p = [qrot(fix, v) for v in bind_p]
     # how each bone at rest is turned to meet the bind pose of its joint
     meet = [None] * count
     for i, (_, _, to, mode) in enumerate(joints):
@@ -338,7 +378,11 @@ def retarget(scene, bones):
     frames = []
     for k in range(int(round(scene.duration * FPS)) + 1):
         p, q = scene.world(min(k / FPS, scene.duration))
-        world = [unit(qmul(qmul(qmul(q[joint[i]], qconj(bind_q[joint[i]])), meet[i]), rest_world[i])) for i in range(count)]
+        turned = [qmul(q[joint[i]], qconj(bind_q[joint[i]])) for i in range(count)]
+        if abs(facing) > FACING:
+            p = [qrot(fix, v) for v in p]
+            turned = [qmul(qmul(fix, t), qconj(fix)) for t in turned]
+        world = [unit(qmul(qmul(turned[i], meet[i]), rest_world[i])) for i in range(count)]
         world[3] = unit(slerp(world[2], world[4], 0.5))
         for upper, lower, to, sign in limbs:
             along = unit(p[joint[lower]] - p[joint[upper]])
@@ -362,7 +406,7 @@ def retarget(scene, bones):
     lows = [lowest_sole(bones, *pose(bones, f['rotations'], f['root_p'], f['root_q'])) for f in frames]
     for f in frames:
         f['root_p'][1] -= float(np.mean(lows))
-    return frames, scale, (min(lows) - np.mean(lows), max(lows) - np.mean(lows))
+    return frames, scale, (min(lows) - np.mean(lows), max(lows) - np.mean(lows)), facing
 
 
 def ground(frames, bones, span=0.2, loop=False):
@@ -400,6 +444,65 @@ def center(frames, bones, turn):
     return float(np.hypot(middle[0], middle[2]))
 
 
+def stands_of(frames, bones, foot, speed, lift, still):
+    """For every keyframe but the last whether a foot stands, see gait"""
+    corners = []
+    for f in frames:
+        p, q = pose(bones, f['rotations'], f['root_p'], f['root_q'])
+        center, half = np.array(bones[foot]['center']), np.array(bones[foot]['half'])
+        corners.append([p[foot] + qrot(q[foot], center + np.array([sx * half[0], sy * half[1], -half[2]]))
+                        for sx in (-1.0, 1.0) for sy in (-1.0, 1.0)])
+    corners = np.array(corners)
+    heights = [float(c[:, 1].min()) for c in corners]
+    if not still:
+        return [h < min(heights) + lift for h in heights[:-1]]
+    stands = []
+    for k in range(len(frames) - 1):
+        before, after = max(k - 1, 0), min(k + 1, len(frames) - 1)
+        moved = (corners[after] - corners[before]) / (frames[after]['time'] - frames[before]['time'])
+        slowest = float(np.hypot(moved[:, 0], moved[:, 2]).min())
+        stands.append(slowest < STILL[0] * speed and heights[k] < STILL[1])
+    return stands
+
+
+def steady(stands, loop):
+    """Whether a foot stands, without the keyframes it does so or does not for no longer than BLINK: a sole that
+    slides for a moment as it stands, or stops for one in the air, is no step. In a loop the last keyframe is followed
+    by the first."""
+    out, n = list(stands), len(stands)
+    for want in (True, False):
+        k = 0
+        while k < n:
+            if out[k] == want:
+                k += 1
+                continue
+            end = k
+            while end < n and out[end] != want:
+                end += 1
+            inside = (k > 0 and end < n) or (loop and end - k < n)
+            if inside and end - k <= BLINK:
+                out[k:end] = [want] * (end - k)
+            k = end
+    return out
+
+
+def find_cycle(frames, bones, lift=0.02, still=False):
+    """One cycle of a gait in a longer motion, for --cycle: the keyframes from a touchdown of the left foot to its next
+    one, the pair nearest the middle of the motion, with times from zero. The whole motion where the left foot touches
+    down less than twice in it: it is one cycle already."""
+    way = np.array(frames[-1]['root_p']) - np.array(frames[0]['root_p'])
+    speed = float(np.hypot(way[0], way[2])) / (frames[-1]['time'] - frames[0]['time'])
+    stands = steady(stands_of(frames, bones, FEET[0], speed, lift, still), False)
+    touch = [k for k in range(1, len(stands)) if stands[k] and not stands[k - 1]]
+    if len(touch) < 2:
+        return frames, None
+    middle = 0.5 * (len(frames) - 1)
+    a, b = min(zip(touch, touch[1:]), key=lambda pair: abs(0.5 * (pair[0] + pair[1]) - middle))
+    start = frames[a]['time']
+    cut = [dict(f, time=f['time'] - start, root_p=np.array(f['root_p'], float)) for f in frames[a:b + 1]]
+    return cut, (start, frames[b]['time'])
+
+
 # With --still a foot stands while a corner of its sole is slower over the ground than this share of the speed of the
 # clip and its lowest corner is no higher than this above the ground, in meters. A recorded walk at 1.21 m/s, round 240:
 # by the height of the sole one foot stood for 53 % and the other for 75 % of the cycle and touched down 0.33 instead
@@ -409,37 +512,23 @@ def center(frames, bones, turn):
 STILL = (0.5, 0.03)
 
 
-def gait(frames, bones, lift=0.02, still=False):
+def gait(frames, bones, lift=0.02, still=False, blink=False):
     """The speed of a cycle of a gait over the ground, from the way of the pelvis, and when each foot touches down and
     lifts off, in seconds from the first keyframe: a foot stands while the lowest corner of its sole is less than lift
     above where it is lowest in the cycle, or with still while a corner of its sole stands still on the ground, see
-    STILL. Before close_loop, which takes the way out."""
+    STILL; with blink without the moments of steady. Before close_loop, which takes the way out."""
     way = np.array(frames[-1]['root_p']) - np.array(frames[0]['root_p'])
     speed = float(np.hypot(way[0], way[2])) / (frames[-1]['time'] - frames[0]['time'])
     down, up = [], []
     for foot in FEET:
-        corners = []
-        for f in frames:
-            p, q = pose(bones, f['rotations'], f['root_p'], f['root_q'])
-            center, half = np.array(bones[foot]['center']), np.array(bones[foot]['half'])
-            corners.append([p[foot] + qrot(q[foot], center + np.array([sx * half[0], sy * half[1], -half[2]]))
-                            for sx in (-1.0, 1.0) for sy in (-1.0, 1.0)])
-        corners = np.array(corners)
-        heights = [float(c[:, 1].min()) for c in corners]
-        if still:
-            stands = []
-            for k in range(len(frames) - 1):
-                before, after = max(k - 1, 0), min(k + 1, len(frames) - 1)
-                moved = (corners[after] - corners[before]) / (frames[after]['time'] - frames[before]['time'])
-                slowest = float(np.hypot(moved[:, 0], moved[:, 2]).min())
-                stands.append(slowest < STILL[0] * speed and heights[k] < STILL[1])
-        else:
-            stands = [h < min(heights) + lift for h in heights[:-1]]
+        stands = stands_of(frames, bones, foot, speed, lift, still)
+        if blink:
+            stands = steady(stands, True)
         n = len(stands)
         touch = [frames[k]['time'] for k in range(n) if stands[k] and not stands[k - 1]]
         leave = [frames[k]['time'] for k in range(n) if not stands[k] and stands[k - 1]]
         if len(touch) != 1 or len(leave) != 1:
-            raise ValueError('a foot does not touch down and lift off once in the cycle')
+            raise ValueError('a foot does not touch down and lift off once in the cycle: give one cycle with --from and --to')
         down.append(touch[0])
         up.append(leave[0])
     return speed, down, up
@@ -567,31 +656,41 @@ def write(frames, name, path, source, terms, slow, cycle=None):
                 '\t%.6ff,' % (speed / slow),
                 '\t{ %.6ff, %.6ff },' % tuple(slow * t for t in down),
                 '\t{ %.6ff, %.6ff },' % tuple(slow * t for t in up), '};']
+    if os.path.dirname(path):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
     open(path, 'w').write('\n'.join(out) + '\n')
 
 
 def main():
     once, grounded, cyclic, feet = '--once' in sys.argv, '--ground' in sys.argv, '--gait' in sys.argv, '--feet' in sys.argv
-    still = '--still' in sys.argv
+    still, find = '--still' in sys.argv, '--cycle' in sys.argv
     window = {a.split('=')[0]: float(a.split('=')[1]) for a in sys.argv if a.startswith(('--from=', '--to=', '--turn='))}
     turn = np.radians(window.pop('--turn', 0.0))
-    flags = ('--once', '--ground', '--gait', '--still', '--feet', '--from=', '--to=', '--turn=')
+    flags = ('--once', '--ground', '--gait', '--still', '--cycle', '--feet', '--from=', '--to=', '--turn=')
     sys.argv = [a for a in sys.argv if not a.startswith(flags)]
     if len(sys.argv) not in (4, 5, 6):
-        sys.exit('make_clip.py [--once] [--ground] [--from=s] [--to=s] [--turn=deg] [--gait] [--still] [--feet] '
+        sys.exit('make_clip.py [--once] [--ground] [--from=s] [--to=s] [--turn=deg] [--gait] [--still] [--cycle] [--feet] '
                  'file.glb|file.bvh name out.h [gain [slow]]')
     scene = BvhScene(sys.argv[1]) if sys.argv[1].lower().endswith('.bvh') else Scene(sys.argv[1])
     if window:
         scene = Window(scene, window.get('--from', 0.0), window.get('--to', scene.duration))
     bones = json.load(open(os.path.join(HERE, 'bones.json')))['bones']
-    frames, scale, soles = retarget(scene, bones)
-    if window or turn:
+    frames, scale, soles, facing = retarget(scene, bones)
+    if abs(facing) > FACING:
+        print('the bind pose faces %.1f degrees away from +z: turned to it' % facing)
+    found = None
+    if cyclic and find:
+        if grounded:
+            ground(frames, bones)
+        frames, found = find_cycle(frames, bones, still=still)
+        print('the motion is one cycle' if found is None else 'one cycle from %.3f to %.3f s of the motion' % found)
+    if window or turn or found:
         print('moved %.1f mm over the ground to stand between its ankles' % (1000.0 * center(frames, bones, turn)))
     cycle = None
     if cyclic:
-        if grounded:
+        if grounded and not find:
             ground(frames, bones)
-        cycle = gait(frames, bones, still=still)
+        cycle = gait(frames, bones, still=still, blink=find)
         print('a cycle of a gait at %.3f m/s: the feet touch down at %.3f and %.3f s and lift off at %.3f and %.3f s' % (
             cycle[0], *cycle[1], *cycle[2]))
     if once:
@@ -618,7 +717,7 @@ def main():
     terms += ['License: %s' % asset['extras']['license'] for _ in (0,) if 'license' in asset.get('extras', {})]
     write(frames, sys.argv[2], sys.argv[3], os.path.basename(sys.argv[1]), terms, slow, cycle)
     print('%d keyframes, %.3f s, legs of the library %.3f of those of the file, soles %.1f to %.1f mm about the ground' % (
-        len(frames), slow * scene.duration, scale, 1000.0 * soles[0], 1000.0 * soles[1]))
+        len(frames), slow * frames[-1]['time'], scale, 1000.0 * soles[0], 1000.0 * soles[1]))
 
 
 if __name__ == '__main__':

@@ -10,3 +10,5 @@ imgui.ini
 *.user
 .fetchcontent-cache/
 __pycache__/
+# clips made from assets that must not be handed on, see tools/mannequin/README.md
+demo/private/
