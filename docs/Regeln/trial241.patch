@@ -1,0 +1,398 @@
+diff --git a/src/figure.c b/src/figure.c
+index 91504f0..84a3f6c 100644
+--- a/src/figure.c
++++ b/src/figure.c
+@@ -21,6 +21,7 @@
+ #include "nebenan/nebenan.h"
+ 
+ #include <float.h>
++#include <stdio.h>
+ #include <math.h>
+ #include <string.h>
+ 
+@@ -1609,6 +1610,28 @@ static void nbCopyGaitClips( nbFigure* f, const nbGaitClipDef* defs, int count )
+ 			continue;
+ 		}
+ 
++#ifdef NB_X_FITCLIPS
++		// Trial of round 240: every keyframe within the limits of the joints of trunk, head and arms. What a joint of the
++		// spine or the neck cannot take, the next one up takes, so chest and head stay turned as the clip has them as
++		// far as the joints above have room; an arm goes as far as its shoulder lets it and keeps its elbow.
++		for ( int k = 0; k < gait->clip.keyframeCount; ++k )
++		{
++			b3Quat* pose = gait->clip.rotations + k * f->boneCount;
++			for ( int i = nb_humanoidBelly; i < nb_humanoidThighLeft; ++i )
++			{
++				const nbBone* bone = f->bones + i;
++				b3Quat limited = nbLimitBoneRotation( bone, pose[i] );
++				if ( i < nb_humanoidHead )
++				{
++					const nbBone* next = f->bones + i + 1;
++					b3Quat kept = b3MulQuat( b3Conjugate( limited ), pose[i] );
++					pose[i + 1] = b3NormalizeQuat(
++						b3MulQuat( b3MulQuat( b3Conjugate( next->rest.q ), b3MulQuat( kept, next->rest.q ) ), pose[i + 1] ) );
++				}
++				pose[i] = limited;
++			}
++		}
++#endif
+ 		gait->clip.loop = true;
+ 		gait->speed = def->speed;
+ 		gait->start = gait->clip.times[0];
+@@ -3422,6 +3445,11 @@ static b3Vec3 nbKneeWithFoot( b3Vec3 kneeSide, b3Quat poseFoot, b3Quat foot, flo
+ #define NB_HIP_IN 0.3f
+ #define NB_HIP_OUT 0.3f
+ #define NB_HIP_STRAIGHT 0.35f
++#ifdef NB_X_IDLEONLY
++#define NB_X_OWN( f ) ( ( f )->stanceOwn && ( f )->def.steering.stanceWalkSpeed <= 0.0f )
++#else
++#define NB_X_OWN( f ) ( ( f )->stanceOwn )
++#endif
+ static void nbReachAnkle( const nbFigure* f, int thigh, b3Transform pelvis, b3Vec3 ankle, b3Quat footRotation, b3Quat* pose,
+ 						  float along, float* held, float* hipHeld, b3Vec3 kneeSide, float floor )
+ {
+@@ -3502,6 +3530,29 @@ static void nbReachAnkle( const nbFigure* f, int thigh, b3Transform pelvis, b3Ve
+ 	}
+ 	b3Quat thighRotation = nbRotationFromAxes( axis, b3Sub( knee, hip ) );
+ 	b3Quat shinRotation = nbRotationFromAxes( axis, b3Sub( end, knee ) );
++#ifdef NB_X_THIGHTURN
++	// The thigh of a figure with a stance of its own stays within the limits of its hip: the knee goes round the line
++	// from the hip to the ankle until its axis is the one the hip lets the thigh have
++	if ( NB_X_OWN( f ) )
++	{
++		b3Quat thighFrame = b3MulQuat( pelvis.q, thighBone->rest.q );
++		b3Quat relative = nbJointRotation( thighBone, b3NormalizeQuat( b3InvMulQuat( thighFrame, thighRotation ) ) );
++		if ( nbLimitJointRotation( thighBone, &relative ) )
++		{
++			b3Quat limited = b3MulQuat( b3MulQuat( thighBone->jointFrame, relative ), b3Conjugate( thighBone->jointFrame ) );
++			b3Vec3 hinge = b3RotateVector( b3MulQuat( thighFrame, limited ), b3Vec3_axisX );
++			b3Vec3 side = b3Cross( hinge, b3Sub( ankle, hip ) );
++			if ( b3LengthSquared( side ) > 1.0e-10f )
++			{
++				kneeSide = side;
++				axis = nbSolveTwoBones( hip, ankle, b3Length( shinBone->rest.p ), b3Length( footBone->rest.p ), kneeSide, &knee,
++										&end );
++				thighRotation = nbRotationFromAxes( axis, b3Sub( knee, hip ) );
++				shinRotation = nbRotationFromAxes( axis, b3Sub( end, knee ) );
++			}
++		}
++	}
++#endif
+ 	if ( along >= 0.0f )
+ 	{
+ 		b3Vec3 shin = b3Normalize( b3Sub( knee, end ) );
+@@ -3548,7 +3599,75 @@ static void nbReachAnkle( const nbFigure* f, int thigh, b3Transform pelvis, b3Ve
+ 				shinRotation = nbRotationFromAxes( axis, b3Sub( end, knee ) );
+ 			}
+ 		}
++#ifdef NB_X_SWINGLIMIT2
++		// The ankle of a figure with a stance of its own stays within all the limits of its joint as its foot swings: the
++		// foot turns about its ankle to the nearest rotation the joint lets it take, and where that takes its sole below
++		// the floor, the ankle comes up by as much
++		if ( NB_X_OWN( f ) )
++		{
++			b3Quat frame = b3MulQuat( shinRotation, footBone->rest.q );
++			b3Quat relative = nbJointRotation( footBone, b3NormalizeQuat( b3InvMulQuat( frame, footRotation ) ) );
++			if ( nbLimitJointRotation( footBone, &relative ) )
++			{
++				b3Quat limited = b3MulQuat( b3MulQuat( footBone->jointFrame, relative ), b3Conjugate( footBone->jointFrame ) );
++				b3Quat unturned = footRotation;
++				footRotation = b3NormalizeQuat( b3MulQuat( frame, limited ) );
++				b3Vec3 h = footBone->halfExtents;
++				float below = 0.0f;
++				for ( int c = 0; c < 4; ++c )
++				{
++					b3Vec3 corner = { footBone->center.x + ( c & 1 ? h.x : -h.x ), footBone->center.y + ( c & 2 ? h.y : -h.y ),
++									  footBone->center.z - h.z };
++					float after = floor - ( ankle.y + b3RotateVector( footRotation, corner ).y );
++					float before = floor - ( ankle.y + b3RotateVector( unturned, corner ).y );
++					below = b3MaxFloat( below, b3MaxFloat( after, 0.0f ) - b3MaxFloat( before, 0.0f ) );
++				}
++				if ( below > 0.0f )
++				{
++					ankle.y += below;
++					axis = nbSolveTwoBones( hip, ankle, b3Length( shinBone->rest.p ), b3Length( footBone->rest.p ), kneeSide,
++											&knee, &end );
++					thighRotation = nbRotationFromAxes( axis, b3Sub( knee, hip ) );
++					shinRotation = nbRotationFromAxes( axis, b3Sub( end, knee ) );
++				}
++			}
++		}
++#endif
+ 	}
++#ifdef NB_X_FOOTLIMIT
++	// A foot on the ground of a figure with a stance of its own: its ankle stays within the limits of its joint too. The
++	// foot turns about its ankle to the nearest rotation the joint lets it take and stands on the edge or the corner of
++	// its sole that is lowest then, as low as its sole was lowest before
++	if ( along < 0.0f && NB_X_OWN( f ) )
++	{
++		for ( int pass = 0; pass < NB_X_FOOTLIMIT; ++pass )
++		{
++			b3Quat frame = b3MulQuat( shinRotation, footBone->rest.q );
++			b3Quat relative = nbJointRotation( footBone, b3NormalizeQuat( b3InvMulQuat( frame, footRotation ) ) );
++			if ( nbLimitJointRotation( footBone, &relative ) == false )
++			{
++				break;
++			}
++			b3Quat limited = b3MulQuat( b3MulQuat( footBone->jointFrame, relative ), b3Conjugate( footBone->jointFrame ) );
++			b3Quat unturned = footRotation;
++			footRotation = b3NormalizeQuat( b3MulQuat( frame, limited ) );
++			b3Vec3 h = footBone->halfExtents;
++			float lowBefore = FLT_MAX, lowAfter = FLT_MAX;
++			for ( int c = 0; c < 4; ++c )
++			{
++				b3Vec3 corner = { footBone->center.x + ( c & 1 ? h.x : -h.x ), footBone->center.y + ( c & 2 ? h.y : -h.y ),
++								  footBone->center.z - h.z };
++				lowBefore = b3MinFloat( lowBefore, b3RotateVector( unturned, corner ).y );
++				lowAfter = b3MinFloat( lowAfter, b3RotateVector( footRotation, corner ).y );
++			}
++			ankle.y += lowBefore - lowAfter;
++			axis = nbSolveTwoBones( hip, ankle, b3Length( shinBone->rest.p ), b3Length( footBone->rest.p ), kneeSide, &knee,
++									&end );
++			thighRotation = nbRotationFromAxes( axis, b3Sub( knee, hip ) );
++			shinRotation = nbRotationFromAxes( axis, b3Sub( end, knee ) );
++		}
++	}
++#endif
+ 	pose[thigh] = b3NormalizeQuat( b3InvMulQuat( b3MulQuat( pelvis.q, thighBone->rest.q ), thighRotation ) );
+ 	pose[thigh + 1] = b3NormalizeQuat( b3InvMulQuat( b3MulQuat( thighRotation, shinBone->rest.q ), shinRotation ) );
+ 	pose[thigh + 2] = b3NormalizeQuat( b3InvMulQuat( b3MulQuat( shinRotation, footBone->rest.q ), footRotation ) );
+@@ -4134,8 +4253,41 @@ static float nbRollForAnkle( const nbFigure* f, int thigh, b3Transform pelvis, b
+ 	return b3ClampFloat( now, roll, NB_FOOT_ROLL_MOST );
+ }
+ 
++#ifdef NB_X_ANKLE3D
++// How far the ankle of a foot on the ground lies past the limits of its joint, in radians, the foot rolled over its
++// toes by roll: the leg reaches the rolled ankle as nbReachAnkle has it, the knee turned with the foot
++static float nbAnklePast( const nbFigure* f, const b3Transform* transforms, int thigh, b3Transform pelvis, b3Vec3 ankle,
++						  b3Quat rotation, float roll, float footTwist )
++{
++	const nbBone* thighBone = f->bones + thigh;
++	const nbBone* shinBone = f->bones + thigh + 1;
++	const nbBone* footBone = f->bones + thigh + 2;
++	nbRollFoot( footBone, roll, 0.0f, &ankle, &rotation );
++	b3Vec3 kneeSide = nbKneeWithFoot( nbKneeSide( f, transforms, thigh ), transforms[thigh + 2].q, rotation, footTwist );
++	b3Vec3 hip = b3TransformPoint( pelvis, thighBone->rest.p );
++	b3Vec3 knee, end;
++	b3Vec3 axis =
++		nbSolveTwoBones( hip, ankle, b3Length( shinBone->rest.p ), b3Length( footBone->rest.p ), kneeSide, &knee, &end );
++	b3Quat shinRotation = nbRotationFromAxes( axis, b3Sub( end, knee ) );
++	b3Quat local = b3NormalizeQuat( b3InvMulQuat( b3MulQuat( shinRotation, footBone->rest.q ), rotation ) );
++	b3Quat relative = nbJointRotation( footBone, local );
++	b3Quat limited = relative;
++	if ( nbLimitJointRotation( footBone, &limited ) == false )
++	{
++		return 0.0f;
++	}
++	b3Quat off = b3InvMulQuat( limited, relative );
++	return 2.0f * sqrtf( off.v.x * off.v.x + off.v.y * off.v.y + off.v.z * off.v.z );
++}
++#endif
++
+ static float nbLowerSteered( nbFigure* f, b3Transform root, const int* thighs, b3Vec3* ankles, b3Quat* rotations,
+-							 const float* reaches, float planted, float timeStep )
++							 const float* reaches, float planted, float timeStep
++#ifdef NB_X_ANKLE3D
++							 ,
++							 const b3Transform* transforms, const float* footTwists
++#endif
++)
+ {
+ 	float limit = NB_MAX_DROP * nbFigureScale( f );
+ 	float unroll = nbDecay( timeStep / NB_FOOT_UNROLL );
+@@ -4417,10 +4569,23 @@ static float nbLowerSteered( nbFigure* f, b3Transform root, const int* thighs, b
+ 		// ahead, the foot pointing where they go, and not a figure with a stance of its own
+ 		bool hipRolled = false;
+ 		float ankleMore = 0.0f;
++#ifdef NB_X_ANKLE3D
++		float legRoll = roll;
++#endif
+ 		const nbBone* ankleBone = f->bones + thighs[k] + 2;
+ 		bool hipLimited = f->bones[thighs[k]].swingLimits && f->bones[thighs[k]].swingInverseTans[1] > 0.0f;
+ 		bool ankleLimited = ankleBone->swingLimits && ankleBone->swingInverseTans[0] > 0.0f;
++#ifdef NB_X_STANCEHIP
++		if ( side > 0.0f && behind[k] && f->footSwings[k] == false && ( hipLimited || ankleLimited ) )
++#elif defined( NB_X_STANCEHIP2 )
++		if ( side > 0.0f && behind[k] && f->footSwings[k] == false && ( f->stanceOwn == false || f->stanceWalks == false ) &&
++			 ( hipLimited || ankleLimited ) )
++#elif defined( NB_X_STANCEHIP3 )
++		if ( side > 0.0f && behind[k] && f->footSwings[k] == false &&
++			 ( f->stanceOwn == false || f->def.steering.stanceWalkSpeed <= 0.0f ) && ( hipLimited || ankleLimited ) )
++#else
+ 		if ( side > 0.0f && behind[k] && f->footSwings[k] == false && f->stanceOwn == false && ( hipLimited || ankleLimited ) )
++#endif
+ 		{
+ 			float straight = b3MaxFloat( 1.0f - fabsf( f->legTurn ) * ( 1.0f / NB_HIP_STRAIGHT ), 0.0f );
+ 			b3Vec3 toesFlat = b3RotateVector( rotations[k], b3Vec3_axisY );
+@@ -4452,6 +4617,91 @@ static float nbLowerSteered( nbFigure* f, b3Transform root, const int* thighs, b
+ 				}
+ 			}
+ 		}
++#ifdef NB_X_ANKLE3D
++		// A figure with a stance of its own: its foot on the ground stands turned out, and its ankle is looked at as the
++		// leg reaches it
++		if ( side > 0.0f && f->stanceOwn && f->footSwings[k] == false && ankleLimited && roll >= 0.0f )
++		{
++			float held = roll;
++			float past = nbAnklePast( f, transforms, thighs[k], low, ankles[k], rotations[k], held, footTwists[k] );
++#ifdef NB_X_TRACE
++			float tracePast = past, traceWant = held;
++			if ( past > 0.004f )
++			{
++				fprintf( stderr, "AC %d", k );
++				for ( int i = 0; i <= 10; ++i )
++				{
++					fprintf( stderr, " %.3f",
++							 nbAnklePast( f, transforms, thighs[k], low, ankles[k], rotations[k], 0.1f * (float)i, footTwists[k] ) );
++				}
++				fprintf( stderr, "\n" );
++			}
++#endif
++			if ( past <= 0.0f && f->ankleRolled[k] > ankleMore )
++			{
++				float base = held - ankleMore;
++				ankleMore = b3MaxFloat( ankleMore, nbDecay( timeStep / NB_ANKLE_ROLL_FADE ) * f->ankleRolled[k] );
++				roll = base + ankleMore;
++			}
++			if ( past > 0.0f )
++			{
++				float step = 0.05f;
++				float more = nbAnklePast( f, transforms, thighs[k], low, ankles[k], rotations[k], held + step, footTwists[k] );
++				if ( more < past && behind[k] )
++				{
++					// Rolling farther brings it in: by the secant, three times at most
++					float a = held, pa = past, b = held + step, pb = more;
++					for ( int pass = 0; pass < 3 && pb > 0.0f && pa - pb > 1.0e-5f && b < NB_FOOT_ROLL_MOST; ++pass )
++					{
++						float next = b3MinFloat( b + pb * ( b - a ) / ( pa - pb ), NB_FOOT_ROLL_MOST );
++						a = b;
++						pa = pb;
++						b = next;
++						pb = nbAnklePast( f, transforms, thighs[k], low, ankles[k], rotations[k], b, footTwists[k] );
++					}
++					// What it rolls farther for its ankle than for its leg and its hip, it loses over NB_ANKLE_ROLL_FADE and no
++					// faster, as in nbRollForAnkle
++					float base = held - ankleMore;
++					ankleMore = b3MaxFloat( b - base, nbDecay( timeStep / NB_ANKLE_ROLL_FADE ) * f->ankleRolled[k] );
++					roll = base + ankleMore;
++#ifdef NB_X_TRACE
++					traceWant = b;
++#endif
++				}
++				else if ( more >= past && held > b3MaxFloat( legRoll, 0.0f ) )
++				{
++					// Rolling farther takes it out: back toward what the leg needs, as far as its ankle lets it roll
++					float low3 = b3MaxFloat( legRoll, 0.0f ), high3 = held;
++					float pl = nbAnklePast( f, transforms, thighs[k], low, ankles[k], rotations[k], low3, footTwists[k] );
++					if ( pl < past )
++					{
++						for ( int pass = 0; pass < 3; ++pass )
++						{
++							float middle = 0.5f * ( low3 + high3 );
++							float pm = nbAnklePast( f, transforms, thighs[k], low, ankles[k], rotations[k], middle, footTwists[k] );
++							if ( pm > pl + 1.0e-5f )
++							{
++								high3 = middle;
++							}
++							else
++							{
++								low3 = middle;
++							}
++						}
++						roll = low3;
++						ankleMore = 0.0f;
++#ifdef NB_X_TRACE
++						traceWant = low3;
++#endif
++					}
++				}
++			}
++#ifdef NB_X_TRACE
++			fprintf( stderr, "A3 %d leg %.4f held %.4f past %.4f want %.4f roll %.4f behind %d\n", k, legRoll, held, tracePast,
++					 traceWant, roll, behind[k] ? 1 : 0 );
++#endif
++		}
++#endif
+ 		// The leg of a foot that rolls so goes on from there as the foot lifts, see nbReachAnkle: negative says so
+ 		if ( f->footSwings[k] == false )
+ 		{
+@@ -4479,7 +4729,17 @@ static float nbLowerSteered( nbFigure* f, b3Transform root, const int* thighs, b
+ 				// And at a run its hip loses it once the shin would not reach it, rolled that far, from the knee of a
+ 				// thigh as far back as the hip lets it, see nbRollForHip
+ 				const nbBone* thighBone = f->bones + thighs[k];
++#ifdef NB_X_STANCEHIP
++				if ( side > 0.0f && f->legTurn == 0.0f && thighBone->swingLimits &&
++#elif defined( NB_X_STANCEHIP2 )
++				if ( side > 0.0f && f->legTurn == 0.0f && ( f->stanceOwn == false || f->stanceWalks == false ) &&
++					 thighBone->swingLimits &&
++#elif defined( NB_X_STANCEHIP3 )
++				if ( side > 0.0f && f->legTurn == 0.0f &&
++					 ( f->stanceOwn == false || f->def.steering.stanceWalkSpeed <= 0.0f ) && thighBone->swingLimits &&
++#else
+ 				if ( side > 0.0f && f->legTurn == 0.0f && f->stanceOwn == false && thighBone->swingLimits &&
++#endif
+ 					 b3MinFloat( f->runTurn, f->gaitRun ) >= NB_HIP_LOSE_RUN && thighBone->swingInverseTans[1] > 0.0f )
+ 				{
+ 					float quarter = 1.0f / thighBone->swingInverseTans[1];
+@@ -4805,7 +5065,11 @@ static void nbPlaceFeet( nbFigure* f, const b3Transform* transforms, const nbCli
+ 	float lowered;
+ 	if ( f->steered && planted > 0.0f )
+ 	{
++#ifdef NB_X_ANKLE3D
++		lowered = nbLowerSteered( f, root, thighs, ankles, rotations, reaches, planted, timeStep, transforms, footTwists );
++#else
+ 		lowered = nbLowerSteered( f, root, thighs, ankles, rotations, reaches, planted, timeStep );
++#endif
+ 	}
+ 	else
+ 	{
+@@ -5009,6 +5273,13 @@ static void nbPlaceFeet( nbFigure* f, const b3Transform* transforms, const nbCli
+ 			}
+ 			nbReachAnkle( f, thighs[k], root, ankles[k], rotations[k], f->pose, along, f->ankleHeld + k, f->hipHeld + k, kneeSide,
+ 						  floor );
++#ifdef NB_X_SWINGLIMIT
++			// The ankle of a swinging foot of a figure with a stance of its own stays within the limits of its joint
++			if ( swings && f->stanceOwn )
++			{
++				f->pose[thighs[k] + 2] = nbLimitBoneRotation( f->bones + thighs[k] + 2, f->pose[thighs[k] + 2] );
++			}
++#endif
+ 		}
+ 	}
+ }
+@@ -10644,10 +10915,22 @@ static void nbGaitClipPose( const nbWorld* world, nbFigure* f, float timeStep )
+ 			pose[i] = b3NLerp( pose[i], fastPose[i], fast );
+ 		}
+ 	}
++#ifdef NB_X_STANCEEASE
++	// Trial of round 240: out of a stance of its own, trunk, arms and head follow the clips as far as they have left the
++	// idle clip, and the root as far as pelvis and legs have left the stance, see nbWalkFromStance
++	float bodyEase = f->stanceOwn ? ease * f->poseShare : ease;
++	float rootEase = f->stanceOwn ? ease * f->stanceShare : ease;
++	for ( int i = nb_humanoidBelly; i < nb_humanoidThighLeft; ++i )
++	{
++		f->pose[i] = b3NLerp( f->pose[i], pose[i], bodyEase );
++	}
++	ease = rootEase;
++#else
+ 	for ( int i = nb_humanoidBelly; i < nb_humanoidThighLeft; ++i )
+ 	{
+ 		f->pose[i] = b3NLerp( f->pose[i], pose[i], ease );
+ 	}
++#endif
+ 
+ 	// The root runs as low as the faster clip has it no longer than the gait runs, as the crouch of running goes with the
+ 	// speed, see nbSteerFeet
+@@ -10701,7 +10984,12 @@ static void nbWalkFromStance( nbFigure* f, const nbClip* clip, float timeStep )
+ 	f->stanceOwn = false;
+ 	bool walked = f->stanceWalks;
+ 	f->stanceWalks = false;
++#ifdef NB_X_STANCECLIPS
++	// Trial of round 240: also with clips of its gait
++	if ( f->steered == false || f->stanceClip == NULL || clip == f->stanceClip )
++#else
+ 	if ( f->steered == false || f->stanceClip == NULL || clip == f->stanceClip || nbGaitClipped( f ) )
++#endif
+ 	{
+ 		// Without a stance of its own it neither walks in one nor has left one
+ 		f->stanceRateShare = 0.0f;

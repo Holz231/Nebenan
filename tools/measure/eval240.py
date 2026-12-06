@@ -90,8 +90,9 @@ def main():
     now = sum(past(b[i]['fig'], UPPER) > 1.0 for i in facing)
     line('Z4', before >= 10 and now == 0,
          'facing where it goes, a joint of trunk, head and arms more than a degree past its limits in %d of %d runs, before '
-         '%d; the most %.1f degrees, before %.1f' % (now, len(facing), before, max(past(b[i]['fig'], UPPER) for i in facing),
-                                                     max(past(a[i]['fig'], UPPER) for i in facing)))
+         '%d; the most %.1f degrees, before %.1f' % (
+             now, len(facing), before, max((past(b[i]['fig'], UPPER) for i in facing), default=0.0),
+             max((past(a[i]['fig'], UPPER) for i in facing), default=0.0)))
     print('    with a fixed heading in %d of %d runs, before %d; the figure of the library in %d' % (
         sum(past(b[i]['fig'], UPPER) > 1.0 for i in range(n) if i not in set(facing)), n - len(facing),
         sum(past(a[i]['fig'], UPPER) > 1.0 for i in range(n) if i not in set(facing)),

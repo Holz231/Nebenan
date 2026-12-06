@@ -543,6 +543,43 @@ case $G in
       fresh240n) WALKS="$FACING" ;;
       *) export CLIP=fight; WALKS="$FACING" ;;
     esac ;;
+  dev241a)
+    # Round 241: the walks of dev240 out of the aggressive stance of the demo as the idle clip (CLIP=1), after the
+    # recorded clips (GAIT=rec, ROOT=0) and never walking in its stance (STANCE=0), as the demo has it with that stance
+    # chosen, for development
+    export CLIP=1 GAIT=rec STANCE=0 ROOT=0
+    STANCES="0:0:0:0:0:0:0:0"
+    WALKS="0.45:0:1 0.9:0:1 1.2:0:1 1.6:0:1 2.0:0:1 2.6:0:1 3.0:0:1 3.5:0:1 4.8:0:1 1.6:0:1:4.8:1.5:3.0 4.8:0:1:1.6:1.5:3.0"
+    WALKS="$WALKS 1.6:30:1 4.8:-20:1 1.6:90:0 1.6:45:0 1.6:180:0 4.8:90:0 1.2:0:1:3.0:1.4:2.9" ;;
+  dev241l)
+    # Round 241: the walks of dev240 that face where they go, out of the fighting stance of the demo as the idle clip
+    # (CLIP=fight), never walking in its stance (STANCE=0), with the gait of the library and no clips of it, for
+    # development
+    export CLIP=fight STANCE=0
+    STANCES="0:0:0:0:0:0:0:0"
+    WALKS="0.45:0:1 0.9:0:1 1.2:0:1 1.6:0:1 2.0:0:1 2.6:0:1 3.0:0:1 3.5:0:1 4.8:0:1 1.6:0:1:4.8:1.5:3.0 4.8:0:1:1.6:1.5:3.0"
+    WALKS="$WALKS 1.6:30:1 4.8:-20:1 1.2:0:1:3.0:1.4:2.9" ;;
+  fresh241 | fresh241h | fresh241n | fresh241a)
+    # Round 241: a figure whose stance is its idle clip only (STANCE=0), walking and running after the recorded clips
+    # (GAIT=rec, ROOT=0), as fresh240 at speeds and times that have not run. fresh241: out of the fighting stance of the
+    # demo (CLIP=fight), 15 walks and runs at a steady 0.5661 to 5.1761 m/s facing where it goes, five that change
+    # between walking and running and three a little off straight ahead; fresh241h: with a fixed heading to eight sides
+    # walking and running, to see; fresh241n: the walks of fresh241 out of standing as the library stands; fresh241a:
+    # out of the aggressive stance of the demo (CLIP=1).
+    export GAIT=rec STANCE=0 ROOT=0
+    STANCES="0:0:0:0:0:0:0:0"
+    FACING="0.5661:0:1 0.7961:0:1 1.0889:0:1 1.3161:0:1 1.5061:0:1 1.7161:0:1 1.9361:0:1 2.1961:0:1 2.6361:0:1 3.0761:0:1"
+    FACING="$FACING 3.5161:0:1 3.9761:0:1 4.3961:0:1 4.7761:0:1 5.1761:0:1 1.2389:0:1:4.5761:1.317:2.713"
+    FACING="$FACING 1.6483:0:1:4.8761:1.243:2.663 4.6761:0:1:1.4383:1.373:2.783 3.2161:0:1:0.8761:1.293:2.613"
+    FACING="$FACING 0.7161:0:1:2.8761:1.337:2.773 1.3861:19:1 4.5161:-17:1 2.0161:-26:1"
+    HELD="1.3061:90:0 1.4283:-90:0 1.2061:45:0 1.5783:-45:0 1.0983:135:0 1.4083:-135:0 1.3561:180:0 1.7561:0:0"
+    HELD="$HELD 3.1461:90:0 3.4561:-90:0 4.2561:45:0 4.6561:-45:0 3.1961:135:0 3.7761:-135:0 4.4561:180:0 5.0061:0:0"
+    case $G in
+      fresh241h) export CLIP=fight; WALKS="$HELD" ;;
+      fresh241n) WALKS="$FACING" ;;
+      fresh241a) export CLIP=1; WALKS="$FACING" ;;
+      *) export CLIP=fight; WALKS="$FACING" ;;
+    esac ;;
   dev240)
     # Round 240: the figure of the demo as the user chose it, out of the fighting stance of the demo as its idle clip
     # (CLIP=fight), walking and running after the clips of demo/recorded_walk.h and demo/recorded_run.h (GAIT=rec):

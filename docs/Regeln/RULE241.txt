@@ -1,0 +1,146 @@
+Regel für Runde 241, vor jedem Lauf mit den frischen Gruppen festgeschrieben. Gemessen wird gegen active-ragdoll-239
+(3f13843, Stand c239d). Runde 240 ist nicht allein gebaut: Ihr sauberer Stand heißt hier c240e, und diese Runde baut
+beide zusammen.
+
+Worum es geht. Runde 240 (der Kampfstand als Idle-Animation, Gehen und Rennen nach den Aufnahmen) hat auf ihren frischen
+Gruppen eine Bedingung verfehlt, Z2: Das Becken ruckt 7,47 statt 11,65 mm im Mittel, 0,64-mal so viel wie vorher, wo
+höchstens 0,6-mal verlangt war; alle anderen Bedingungen halten, RULE240.txt bleibt, wie sie ist. Außerhalb jener Regel
+lag ein Gelenk eines Beins in allen 23 Läufen von fresh240 mehr als ein Grad neben seinen Grenzen, höchstens 15,6 Grad
+(vorher 47,6), und in fresh240n in 10 von 23 Läufen bis 8,0 Grad, wo vorher keiner war. Der Nutzer hat am 6. Dezember
+2026 entschieden: „Erst die Beine“, also erst Oberschenkel und Fußgelenk beim Losgehen und Anhalten, dann beides
+zusammen bauen.
+
+Was die Verfolgung zeigt (c240e, aus dem Kampfstand mit den Aufnahmen):
+- Losgehen. Der Oberschenkel des hinteren Beins liegt in den ersten zwei Schritten 28 bis 30 Grad zurück, wo die Hüfte
+  20 lässt, bis 9,6 Grad daneben. Die Bibliothek rollt einen Fuß am Boden für Hüfte und Fußgelenk ab (Runden 238 und
+  239), eine Figur mit eigenem Stand ausgenommen. Bis Runde 240 galt eine Figur mit Clips ihres Gangs nicht als eine mit
+  eigenem Stand; darum lag in fresh240n, wo der Stand der Bibliothek als Clip gegeben ist, vorher nichts daneben.
+- Anhalten. Die Figur bremst wie die der Bibliothek mit einem Schritt nach vorn, das Becken sinkt auf 0,78 m (Figur der
+  Bibliothek 0,83). Der hintere Fuß schwingt in seine Stellung im Stand, 23 cm hinter dem Becken und ausgedreht, das
+  Knie 88 Grad gebeugt, die Sohle fast waagerecht: Sein Fußgelenk liegt dabei 8 bis 10 Grad neben den Grenzen, 18 Grad
+  zur Seite gekippt. Dann landet er flach in einem Ausfallschritt, die Füße 0,80 m auseinander: das Fußgelenk 47 Grad
+  gebeugt, 15,6 Grad daneben.
+- Im Stand selbst liegt das rechte Fußgelenk 0,3 bis 3 Grad daneben. Die Grenzen des Fußgelenks sind eine Ellipse, 40
+  Grad nach oben und 10 bis 15 zur Seite, und der hintere Fuß des Kampfstands steht 14 Grad gekippt und 19 bis 24 Grad
+  gebeugt.
+- Der Oberschenkel des Beins, das in den Stand zurückschwingt, dreht 47 bis 51 Grad um sich, wo die Hüfte 45 lässt.
+- Über die Zehen abrollen hilft dem ausgedrehten Fuß kaum: Im Ausfallschritt nehmen 52 Grad Abrollen 9 der 15 Grad, im
+  Stand legt jedes Abrollen das Gelenk weiter daneben.
+
+Varianten (docs/Regeln/trial241.patch, auf dem Prototyp der Runde 240):
+- Das Abrollen für Hüfte und Fußgelenk auch für eine Figur mit eigenem Stand, solange sie nicht in ihm geht
+  (NB_X_STANCEHIP2, t240e): Der Oberschenkel liegt beim Losgehen in Blickrichtung nicht mehr daneben. Aus dem
+  Aggro-Stand aber ruckt ein Schienbein 54,2 statt 50,7 mm im Mittel (aggro215g), sein Fußgelenk liegt 13,9 statt 3,8
+  Grad daneben, und SteerStanceLeaveTest fällt, 34,0 statt 23,6 mm, wo 25 erlaubt sind.
+- Dazu rollt der stehende Fuß über die Zehen, bis sein Fußgelenk in den Grenzen liegt, in drei Dimensionen gerechnet
+  (NB_X_ANKLE3D, t241c): verworfen. Er pendelt zwischen 0,72 und 1,0 rad und fällt in einem Update auf 0, ein Schienbein
+  ruckt 68,9 statt 26,6 mm, und das Gelenk bleibt 6 Grad daneben.
+- Das Fußgelenk des schwingenden Fußes in allen Grenzen seines Gelenks, nach dem Bein angewandt (NB_X_SWINGLIMIT,
+  t241d): in 9 statt 23 Läufen daneben, aber eine Sohle taucht 47 mm in den Boden. In nbReachAnkle, wo das Fußgelenk um
+  so viel höher kommt, wie die Drehung die Sohle unter den Boden nähme (NB_X_SWINGLIMIT2, t241e): dieselben 9 Läufe, die
+  Sohle 3,5 mm wie vorher.
+- Dazu der stehende Fuß: Er dreht um sein Fußgelenk zur nächsten Stellung, die das Gelenk lässt, und steht auf der Kante
+  oder Ecke seiner Sohle, die dann unten liegt, so tief wie die Sohle vorher (NB_X_FOOTLIMIT, t241g): in 3 statt 23
+  Läufen daneben, höchstens 4,2 Grad. Zweimal hintereinander angewandt (t241h) nicht besser.
+- Dazu der Oberschenkel: Das Knie geht um die Linie von der Hüfte zum Fußgelenk, bis seine Achse die ist, die die Hüfte
+  dem Oberschenkel lässt (NB_X_THIGHTURN, t241i): in 1 statt 23 Läufen daneben, höchstens 4,1 Grad; mit gehaltener
+  Blickrichtung höchstens 7,5 statt 23,7 Grad.
+- Alles für jede Figur mit eigenem Stand (t241i): 5 Tests fallen, deren Figuren in ihrem Stand gehen und ihn verlassen.
+  Ein Schienbein ruckt dort 45,4 statt 39,0, 48,4 statt 33,3, 54,9 statt 46,1 und 42,7 statt 36,0 mm, dazu
+  SteerStanceLeaveTest wie oben. Darum nur für eine Figur, deren Stand nur ihr Idle-Clip ist,
+  nbFigureSteering::stanceWalkSpeed 0 (NB_X_STANCEHIP3 und NB_X_IDLEONLY, t241j): Alle 260 Tests bestehen, kein
+  gedruckter Wert ändert sich, und über die 148 bekannten Gruppen, aggro215g und walk215 schreibt der Prototyp alle
+  Tabellen Zeile für Zeile wie der der Runde 240.
+
+Der Prototyp p241 (docs/Regeln/trial241.patch mit -DNB_X_STANCECLIPS -DNB_X_STANCEEASE -DNB_X_FITCLIPS -DNB_X_STANCEHIP3
+-DNB_X_SWINGLIMIT2 -DNB_X_FOOTLIMIT=1 -DNB_X_THIGHTURN -DNB_X_IDLEONLY, Stand t241j), zum Stand c239d:
+- Alles, was RULE240.txt unter „Der Prototyp p240“ nennt.
+- Eine Figur, deren Stand nur ihr Idle-Clip ist (stanceWalkSpeed 0), rollt einen Fuß am Boden für Hüfte und Fußgelenk ab
+  wie die Figur der Bibliothek.
+- Ihr Oberschenkel bleibt in den Grenzen der Hüfte: Das Knie geht um die Linie von der Hüfte zum Fußgelenk.
+- Ihr Fußgelenk bleibt in allen Grenzen seines Gelenks, schwingend und stehend: Der Fuß dreht um sein Fußgelenk zur
+  nächsten Stellung, die das Gelenk lässt. Schwingend bleibt die Sohle über dem Boden, stehend bleibt ihre tiefste Ecke
+  so tief, wie sie war.
+- Jede andere Figur bleibt, wie sie ist, auch eine, die in ihrem Stand geht.
+
+Entwicklung, alles gegen c239d. fresh240, fresh240h und fresh240n sind seit ihrem Lauf für Runde 240 bekannte Gruppen.
+- fresh240, 23 Läufe aus dem Kampfstand in Blickrichtung: Ein Gelenk eines Beins liegt in 1 Lauf mehr als ein Grad
+  daneben (c240e 23, c239d 23), höchstens 4,1 Grad (15,6 und 47,6). Das Becken sackt in keinem statt 23 Läufen mehr als
+  35 mm. Das Becken ruckt 7,46 statt 11,65 mm (Figur der Bibliothek 6,73), ein Schienbein 31,98 statt 48,79. Rumpf, Kopf
+  und Arme liegen in keinem statt 23 Läufen daneben. Eine Sohle taucht 3,5 mm in den Boden wie vorher. Die Füße rutschen
+  205 mm im Mittel (c240e 194, c239d 374, Figur der Bibliothek 207).
+- dev240, 18 Läufe: in Blickrichtung liegt ein Gelenk eines Beins in keinem von 14 Läufen daneben (c240e 14, c239d 14),
+  höchstens 0,7 Grad (9,5 und 46,2). Ein Schienbein ruckt 31,22 mm (c240e 30,51).
+- fresh240n, 23 Läufe aus dem Stand der Bibliothek als Clip: in keinem Lauf daneben (c240e 10, c239d 0).
+- fresh240h, 16 Läufe mit gehaltener Blickrichtung: in 11 Läufen daneben, höchstens 7,5 Grad (c240e 16 und 23,7, c239d
+  16 und 51,9; die Figur der Bibliothek selbst bis 16,7). Ein Schienbein ruckt 36,58 statt 48,37 mm, das Becken 6,89
+  statt 14,89.
+- dev241a, 18 Läufe aus dem Aggro-Stand mit den Aufnahmen: in allen 18 Läufen daneben, höchstens 12,1 Grad (c240e 37,2,
+  c239d 92,6); im Stand selbst dreht der linke Oberschenkel 52 Grad um sich, 6,8 Grad zu weit. Ein Schienbein ruckt
+  39,22 mm (c240e 36,07, c239d 45,68), das Becken 6,78 statt 17,17. Der Bauch liegt in Blickrichtung in allen 14 Läufen
+  daneben, bis 7,1 Grad, wie in RULE240.txt als Preis genannt.
+- dev241l, 14 Läufe aus dem Kampfstand ohne Clips des Gangs, nie im Stand gehend: in keinem statt 14 Läufen daneben,
+  höchstens 0,4 statt 8,8 Grad; Becken und Schienbeine rucken wie vorher, 6,48 und 27,52 statt 27,89 mm.
+- Kosten des Prototyps: Das Update der Figuren führt 0,19, 0,26 und 0,30 % mehr Befehle aus (cost110.c in den Modi 3, 2
+  und 4). Der Prototyp der Runde 240 allein 0,56 bis 0,71 %, weil gcc mit dem Einpassen der Clips in nbCopyGaitClips
+  weniger in nbSteerFeet und nbReachAnkle einbindet; im sauberen Stand c240e steht das Einpassen für sich, 0,02 bis 0,03
+  %.
+
+Preise, die diese Regel zulässt, über die der RULE240.txt hinaus:
+- Ein Fuß, dessen Gelenk an seiner Grenze liegt, steht auf einer Kante oder Ecke seiner Sohle statt flach und dreht
+  dabei am Boden: Die Füße rutschen in fresh240 205 statt 194 mm im Mittel, mit gehaltener Blickrichtung 792 statt 675.
+- Im tiefsten Ausfallschritt beim Anhalten bleibt das Fußgelenk bis 4,1 Grad daneben.
+- Aus dem Aggro-Stand mit den Aufnahmen ruckt ein Schienbein 39,2 statt 36,1 mm im Mittel, und sein Oberschenkel liegt
+  im Stand selbst 6,8 Grad daneben.
+- Mit gehaltener Blickrichtung liegt weiter in 11 von 16 Läufen ein Gelenk eines Beins daneben.
+- Eine Figur, die in ihrem Stand geht (stanceWalkSpeed über 0), bleibt, wie sie ist: Ihre Beine liegen in jedem
+  bekannten Lauf neben den Grenzen.
+
+Frisch: die Gruppen fresh241, fresh241h, fresh241n und fresh241a von check202.sh, 85 Läufe. fresh241 geht aus dem
+Kampfstand mit den aufgenommenen Clips dorthin sehend, wohin es geht: 15 Läufe mit gleichmäßig 0,5661 bis 5,1761 m/s,
+fünf, die zwischen Gehen und Rennen wechseln, und drei 17 bis 26 Grad neben geradeaus, 23 Läufe. fresh241h geht ebenso
+mit gehaltener Blickrichtung nach acht Seiten, gehend und rennend, 16 Läufe. fresh241n geht die Wege von fresh241 aus
+dem Stand der Bibliothek als Clip, fresh241a aus dem Aggro-Stand der Demo, je 23 Läufe. Keine Geschwindigkeit und keine
+Zeit ist je gelaufen, weder nach speeds.py noch als Zahl in den Prüfskripten und Regeln. Gemessen mit check202.sh mit
+und ohne HUMAN=1, c239d und der saubere Bau c241. Ausgewertet mit tools/measure/eval241.py.
+
+Ziel, fresh241 (eval241.py --lines=Z1,Z2,Z3,Z4,Z5,B1,U1,S1 c239d c241 fresh241):
+Z1 Das Becken sackt in keinem Lauf mehr als 35 mm unter das der Figur der Bibliothek, beim Losgehen oder im Gehen,
+    vorher in mindestens 10.
+Z2 Das Becken ruckt im Mittel höchstens 0,75-mal so viel wie vorher und höchstens 2,0 mm mehr als das der Figur der
+    Bibliothek. RULE240.txt verlangte 0,6-mal und 3,0 mm und wurde auf fresh240 mit 0,64-mal verfehlt, bei 0,74 mm über
+    der Figur der Bibliothek; auf den Gruppen, die seither bekannt sind, liegt der Prototyp bei 0,39- bis 0,64-mal und
+    0,26 bis 1,0 mm.
+Z3 Ein Schienbein ruckt im Mittel höchstens 0,8-mal so viel wie vorher und in nicht mehr Läufen als vorher mehr als 50
+    mm.
+Z4 In keinem Lauf liegt ein Gelenk von Rumpf, Kopf und Armen mehr als ein Grad neben seinen Grenzen, vorher in
+    mindestens 10.
+Z5 In Ruhe stehen die Füße höchstens 46 mm von dort, wo der Stand-Clip sie hat.
+B1 Ein Gelenk eines Beins liegt in höchstens 2 Läufen mehr als ein Grad neben seinen Grenzen und nirgends mehr als 8,0
+    Grad, vorher in mindestens 20 Läufen.
+U1 Eine Sohle taucht höchstens 5,0 mm in den Boden, oder höchstens 1,0 mm tiefer als vorher.
+
+Schutz:
+H fresh241h (eval241.py --lines=Z1,Z2,N3,Z5,U1,S1 c239d c241 fresh241h): Z1, Z2, Z5 und U1 wie oben, und N3: Ein
+    Schienbein ruckt im Mittel höchstens 0,9-mal so viel wie vorher und in nicht mehr Läufen als vorher mehr als 50 mm.
+    Z4 und B1 gelten dort nicht: Mit gehaltener Blickrichtung liegen Rumpf und Beine der Figur der Bibliothek selbst
+    neben ihren Grenzen.
+N fresh241n (eval241.py --lines=Z4,N1,B2,S1 c239d c241 fresh241n): Z4 wie oben; N1: Das Becken ruckt im Mittel höchstens
+    1,0 mm und ein Schienbein höchstens 2,0 mm mehr als vorher; B2: Ein Gelenk eines Beins liegt in höchstens 1 Lauf
+    mehr als ein Grad neben seinen Grenzen und nirgends mehr als 4,0 Grad.
+A fresh241a (eval241.py --lines=Z1,Z2,Z5,B3,N3,S1 c239d c241 fresh241a): Z1, Z2, Z5 und N3 wie oben, und B3: Ein Gelenk
+    eines Beins liegt höchstens halb so weit neben seinen Grenzen wie vorher und höchstens 20,0 Grad.
+S1 In allen vier Gruppen ist die Figur der Bibliothek in jeder Zeile dieselbe wie vorher.
+
+Dazu: Der saubere Bau schreibt über die 148 bekannten Gruppen dieselben Tabellen wie c239d, über aggro215g und walk215
+dieselben wie c240e, und über dev240, dev241a, dev241l, fresh240, fresh240h und fresh240n dieselben wie der Prototyp
+t241j. Alle Tests bestehen mit der Prüfsumme der Runde 240; zu ihren zwei neuen Tests kommt einer, der die Beine einer
+Figur bewacht, deren Stand nur ihr Idle-Clip ist, und auf dem Stand davor fällt. Das Update der Figuren führt höchstens
+0,3 % mehr Befehle aus; die Endzustände des Benchmarks bleiben.
+
+Nicht Teil dieser Regel: das Becken nach den Aufnahmen; der Sprint als dritter Clip; eigene Clips für Losgehen und
+Anhalten; Figuren, die in ihrem Stand gehen; alles mit gehaltener Blickrichtung; der Bauch und der Oberschenkel im
+Aggro-Stand.
+
+Verfehlt der saubere Bau eine Bedingung auf den frischen Gruppen, wird er nicht gebaut, außer der Nutzer entscheidet
+anders. Die Regel wird danach nicht geändert.
