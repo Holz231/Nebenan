@@ -1136,6 +1136,26 @@ Zehen und Fersen 37 mm, Hände 15 mm, Becken 10 mm, Becken tief ab 15 cm unter d
   von zwei Stellen mehr gerufen, und GCC rief es aus `nbSteerFeet` heraus: 0,18 bis 0,33 % mehr Befehle, ohne dass eine
   Zeile im Update anders war. Steigt die Zahl ohne Grund, zuerst nach Funktionen sehen, die neu in der Liste stehen; was
   oft gerufen wird und klein ist, bekommt `B3_FORCE_INLINE`.
+- **Die frischen Läufe decken den Bereich ab, für den entwickelt wurde, oder die Regel nennt ihn.** Runde 237: Die Hüfte
+  im Schwung war bis 4,8 m/s entwickelt, dem Renntempo der Demo; die frischen Läufe gingen bis 5,2 m/s, wo die Hüfte
+  schon am stehenden Fuß über ihre Grenze geht. Z4 verfehlt, 42 statt höchstens 19 Läufe und 6,0 statt 5 Grad. Vor dem
+  Festschreiben die schnellsten und langsamsten frischen Läufe gegen die Entwicklung halten und entweder dort entwickeln
+  oder das Ziel auf den Bereich begrenzen.
+- **Einen Eingriff am Bein einzeln messen, bevor er mit anderen läuft, und stetig bauen.** Runde 237: Drei Eingriffe auf
+  einmal ließen ein Schienbein über alle bekannten Läufe 52 statt 30 mm rucken, 32 Tests fielen. Einzeln zeigte sich,
+  dass Arm, Vorlage und Abstand nichts kosten und jeder der drei am Bein beim Abheben und Aufsetzen schlagartig griff.
+  Was am Boden nicht gilt, muss beim Abheben von dem ausgehen, was das Bein gerade hat (`hipHeld`), und vor dem Landen
+  dorthin zurück, wo der Schwung es hat.
+- **Eine Bedingung der Geometrie an Beispielen von beiden Seiten prüfen.** Runde 237: „Der Knöchel liegt höchstens ein
+  Schienbein vom Knie an der Grenze“ sollte heißen, die Hüfte ist im Bereich. Das stimmt nur, wenn der Knöchel weiter
+  hinten liegt als die Grenze; ein gestrecktes Bein 10 Grad hinter der Hüfte verletzt die Bedingung und ist im Bereich.
+  Zwei Fassungen lösten darum beim Gehen falsch aus, 47 bis 76 statt 15 mm.
+- **Die Befehle zählen, sobald der Prototyp steht, nicht erst vor der Regel.** Runde 237: Der Raum jedes Gelenks, in
+  jedem Update gerechnet, kostete 3,2 %. Eine Vorprüfung, die ohne Wurzel sagt, dass sicher Raum ist, brachte es auf 0,6
+  %, bei denselben Tabellen; danach `cost_functions.py` lesen, die Kosten stehen dort Funktion für Funktion.
+- **Liefert der Nutzer mitten in einer Runde Material, es kopieren, kurz messen und sagen, was es ist.** Runde 237: drei
+  Aufnahmen in einer Stunde. Jede in ein eigenes neues Verzeichnis, mit `footwork235.py` Tempo und Schritt, zwei Sätze
+  an den Nutzer, und die laufende Runde zu Ende bringen; das Einbauen ist die nächste Runde.
 - **Vor einer Runde „nur eine Grenze anheben“ messen, was hinter der Grenze liegt.** Runde 236: „Im Stand bleiben bis
   Kampftempo“ sah nach einer Konstante aus. Dahinter lagen drei Bremsen (quer 0,6 m/s, 50 Grad Mitdrehen, rückwärts 0,3
   m/s), ein Gang, der bei dem Tempo nie lief, und das Verlassen, das auf das Mitdrehen gebaut war. Dem Nutzer die Größe

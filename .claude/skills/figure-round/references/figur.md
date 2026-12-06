@@ -323,6 +323,23 @@ was schon verworfen wurde.
   Fuß, der am Boden mit festem Tempo in den Stand dreht (`footStance`), ist seitdem die größte Quelle harter Rucke bei
   Figuren im eigenen Stand. `SteerKneeOverFootTest` hält das Knie über den Zehen, `SteerLegsApartTest` die Beine
   auseinander.
+- **Arme, Rumpf und Kopf im Raum ihrer Gelenke.** Seit Runde 237 dreht `nbGaitPose` nicht mehr mit festen Anteilen.
+  `nbSwingRoom` gibt den Raum, den die Grenzen eines Gelenks der Pose in einer Richtung lassen, `nbSwingRoomy` sagt
+  billig vorab, dass sicher Raum ist. Die Arme schwingen höchstens so weit, wie die Schulter nach hinten lässt
+  (`NB_GAIT_ARM_KEEP`). `nbLeanShared` verteilt eine Vorlage zu gleichen Teilen auf die Gelenke der Wirbelsäule, den
+  Überlauf an die mit Raum, und der Kopf dreht um das zurück, was die Wirbelsäule am Ende lehnt, mit dem Hals für den
+  Rest. Hat jedes Gelenk Raum, ist die Haltung die von vorher. Wer eine neue Bewegung über die Pose legt, nimmt diese
+  Funktionen. `SteerRunLimitsTest`.
+- **Die Hüfte eines schwingenden Beins.** `nbReachAnkle` hält den Oberschenkel seit Runde 237 weich an der Grenze der
+  Hüfte nach hinten (`NB_HIP_SOFT`, `NB_HIP_KEEP`): das Knie an der Grenze, der Knöchel auf der Kugel um dieses Knie.
+  `hipHeld` trägt, was das Bein beim Abheben darüber liegt, und gibt es über `NB_HIP_IN` des Schwungs ab; über
+  `NB_HIP_OUT` vor dem Landen geht der Knöchel zurück an seinen Ort. Nur, so weit die Beine geradeaus gehen
+  (`NB_HIP_STRAIGHT` gegen `legTurn`), und nicht für `stepBack`. Offen: der stehende Fuß, der die Hüfte beim ersten
+  Schritt und über 4,7 m/s über ihre Grenze zieht (`NB_X_HIPROLL` in `docs/Regeln/trial237.patch`), und das Fußgelenk in
+  der Mitte des Stands (`NB_X_ANKLE`).
+- **Um den anderen Fuß herum.** `NB_SWING_CLEAR` in `nbSteerFeet`: beim Abheben einmal festgelegt, wie weit der Fuß
+  ausschwenkt. Seit Runde 237 gemessen gegen das Ziel des anderen Fußes, wenn der in der Luft ist; rennend hebt ein Fuß
+  immer ab, während der andere fliegt.
 - **Wohin das Knie beugt.** `nbKneeSide` gibt die Seite des Knies für `nbReachAnkle`: nach vorn im Rahmen, in
   Blickrichtung, beim Idle-Clip der Bibliothek, sonst dorthin, wo die Pose des Stands es hat. Becken und Füße drehen mit
   `legTurn` dorthin, wohin die Figur geht (`NB_LEG_TURN_WALK`, `footHeading` in `nbPlaceFeet`), das Knie nicht: Runde

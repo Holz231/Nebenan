@@ -5493,9 +5493,10 @@ static void SteeredPoseCheck( b3Vec3 velocity, bool face, int updates, nbPoseChe
 // nbFigure_CheckPose checks the pose a figure has, round 234, after the rule of the user that every movement must be
 // humanly possible. A steered humanoid that stands lies within every limit, no bones in each other, and the check of
 // the figure agrees with nbCheckPose for the rotations its bones have. Facing where it goes, it walks at 1.4 m/s with
-// no joint past a limit and no bones in each other. Running at 4.3 m/s it does not pass yet either: its head, held
-// level over a trunk that leans, lies 11.7 degrees past its joint, and a foot passes 32 mm through the shin of the
-// other leg. A ragdoll is checked like any figure.
+// no joint past a limit and no bones in each other, and since round 237 it runs at 4.3 m/s with no joint past a limit
+// and a foot 2 mm in the shin of the other leg, see SteerRunLimitsTest: until then its head, held level over a trunk
+// that leans, lay 11.7 degrees past its joint, and a foot passed 32 mm through that shin. A ragdoll is checked like
+// any figure.
 //
 // Keeping its heading and going to its left, it does not pass yet, and the bounds here hold what it does today so that
 // it can only get better, see F94 in the roadmap. Since round 235 its knees turn with its feet, see nbKneeWithFoot:
@@ -5554,9 +5555,53 @@ static int FigurePoseCheckTest( void )
 			1000.0f * running.depth, running.boneA, running.boneB, side.past / degree, sideRun.past / degree, side.bone,
 			sideRun.bone, 1000.0f * side.depth, 1000.0f * sideRun.depth, fallen.past / degree, 1000.0f * fallen.depth );
 	ENSURE( walking.bone == -1 && walking.boneA == -1 );
-	ENSURE( running.past < 13.0f * degree && running.depth < 0.035f );
+	ENSURE( running.past < 1.0f * degree && running.depth < 0.010f );
 	ENSURE( side.past < 13.0f * degree && sideRun.past < 18.0f * degree );
 	ENSURE( side.depth < 0.055f && sideRun.depth < 0.10f );
+	return 0;
+}
+
+// The gait of the library keeps the joints it moves within their limits, round 237, see nbSwingRoom, nbLeanShared,
+// NB_SWING_CLEAR and NB_HIP_SOFT in figure.c. Facing where it goes, a steered humanoid breaks into a run at 4.8 m/s,
+// runs for four seconds and stops. In every update of that, with nbFigure_CheckPose: how far an upper arm, a joint of
+// the spine, the neck or the head and a thigh lie past their limits at most, and how deep a foot lies in the shin of
+// the other leg. Until then the arms swung 10 degrees farther back than the shoulder lets them, braking the chest bent
+// 5.6 degrees too far back and the head 9.7 degrees too far forward, speeding up the head bent 6.8 degrees too far back
+// and a thigh went 7.4 degrees too far back, and a foot passed 28 mm through the other shin.
+static int SteerRunLimitsTest( void )
+{
+	const float degree = B3_PI / 180.0f;
+	FigureScene scene;
+	CreateFigureScene( &scene, 1 );
+	nbFigureId figure = AddSteeredFigure( &scene, b3Vec3_zero, 0.0f );
+	StepFigures( &scene, 30 );
+	float arm = 0.0f, trunk = 0.0f, head = 0.0f, thigh = 0.0f, shod = 0.0f;
+	for ( int i = 0; i < 360; ++i )
+	{
+		nbSteer steer = { { 0.0f, 0.0f, i < 240 ? 4.8f : 0.0f }, 0.0f, true };
+		nbFigure_Steer( figure, &steer );
+		StepFigures( &scene, 1 );
+		float past[nb_humanoidBoneCount];
+		nbPoseCheck check = nbFigure_CheckPose( figure, past, nb_humanoidBoneCount );
+		arm = b3MaxFloat( arm, b3MaxFloat( past[nb_humanoidUpperArmLeft], past[nb_humanoidUpperArmRight] ) );
+		for ( int k = nb_humanoidBelly; k <= nb_humanoidChest; ++k )
+		{
+			trunk = b3MaxFloat( trunk, past[k] );
+		}
+		head = b3MaxFloat( head, b3MaxFloat( past[nb_humanoidNeck], past[nb_humanoidHead] ) );
+		thigh = b3MaxFloat( thigh, b3MaxFloat( past[nb_humanoidThighLeft], past[nb_humanoidThighRight] ) );
+		int low = b3MinInt( check.boneA, check.boneB ), high = b3MaxInt( check.boneA, check.boneB );
+		bool feet = ( low == nb_humanoidShinLeft && high == nb_humanoidFootRight ) ||
+					( low == nb_humanoidFootLeft && high == nb_humanoidShinRight );
+		shod = b3MaxFloat( shod, feet ? check.depth : 0.0f );
+	}
+	DestroyFigureScene( &scene );
+	printf( "  breaking into a run at 4.8 m/s facing where it goes, running and stopping, an upper arm lies %.1f degrees past "
+			"its limits at most, the spine %.1f, neck and head %.1f, a thigh %.1f, and a foot %.0f mm in the other shin\n",
+			arm / degree, trunk / degree, head / degree, thigh / degree, 1000.0f * shod );
+	ENSURE( arm < 0.5f * degree && trunk < 0.5f * degree && head < 0.5f * degree );
+	ENSURE( thigh < 2.0f * degree );
+	ENSURE( shod < 0.010f );
 	return 0;
 }
 
@@ -5860,7 +5905,7 @@ static uint32_t RunStrafe( int threadCount, float* turns, bool* backward, float*
 // asked to run, and no farther than its feet stay uncrossed across them, see NB_LEG_KEEP: the numbers of this test
 // stay. Since round 134 the legs stretch less far while the figure brakes at a run, see NB_LEG_REACH_SLOW: running
 // backward the feet come as close as 4.6 instead of 4.5 cm, the other numbers stay.
-#define NB_EXPECTED_STRAFE_HASH 0x01f8ffc8u
+#define NB_EXPECTED_STRAFE_HASH 0x404a1556u
 static int SteerStrafeTest( void )
 {
 	float turns[3], closest[3], deepest[3];
@@ -11991,7 +12036,7 @@ static int ThinBoardTest( void )
 // Round 203: walking steadily on even ground the root comes up faster after a foot lands, see NB_ROOT_SETTLE_STEADY.
 // Round 214: a small change of the way bends the knees more slowly than a turn-about, see NB_GAIT_BEND_IN_SMALL.
 // Round 235: the knee turns with its foot, see nbKneeWithFoot.
-#define NB_EXPECTED_STEER_HASH 0x9c3817fau
+#define NB_EXPECTED_STEER_HASH 0x61d22be1u
 
 // See RunGaitClipScenario. Since round 99 as for RunSteerScenario. Since round 100 the figure that is told to turn on
 // the spot while it still walks, not facing where it moves, keeps its legs where they face as its heading turns, and
@@ -12002,7 +12047,7 @@ static int ThinBoardTest( void )
 // NB_SWING_ANKLE_SOFT. Round 113 and round 131 as for RunSteerScenario. Round 203: the clips are recorded from a gait
 // whose root comes up faster, see NB_ROOT_SETTLE_STEADY; the figure that walks after them is as it was. Round 214 and
 // round 235 as for RunSteerScenario.
-#define NB_EXPECTED_GAIT_CLIP_HASH 0x36a24c89u
+#define NB_EXPECTED_GAIT_CLIP_HASH 0x299fb268u
 
 static int FigureFollowDeterminismTest( void )
 {
@@ -12129,6 +12174,7 @@ int FigureTest( void )
 	RUN_TEST( PoseCheckClipTest );
 	RUN_TEST( FigurePoseCheckTest );
 	RUN_TEST( SteerKneeOverFootTest );
+	RUN_TEST( SteerRunLimitsTest );
 	RUN_TEST( SteerHumanGaitTest );
 	RUN_TEST( SteerEvenRunTest );
 	RUN_TEST( SteerStrafeTest );

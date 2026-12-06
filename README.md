@@ -2297,6 +2297,17 @@ beim Losgehen und Losrennen 29,88 statt 30,74 mm, zur Seite 24,36 statt 25,01 mm
 Fuß aus einem Seitschritt mit 0,52 bis 0,58 m/s 32,2 bis 35,6 statt 40,4 bis 44,0 mm. Siehe „Im Schwung nach dem
 Verlassen des Stands folgt das Knie seinem Weg“ in [Optimierungen.md](docs/Optimierungen.md).
 
+Seit `active-ragdoll-237` bleiben Arme, Rumpf und Kopf dabei in den Grenzen ihrer Gelenke, wenn die Figur dorthin sieht,
+wohin sie geht. Die Arme schwingen nur so weit zurück, wie die Schulter den Oberarm lässt, rennend 34 statt 46° nach
+jeder Seite; vorher schwangen sie mit 4,8 m/s 10° zu weit. Eine Vorlage verteilt sich so auf die vier Gelenke der
+Wirbelsäule, wie jedes Raum hat, und der Kopf hält sich gerade, erst selbst und dann mit dem Hals; vorher beugte die
+Brust beim Bremsen 5,6° zu weit zurück und der Kopf 9,7° zu weit vor. Ein Fuß schwingt rennend weit genug um das andere
+Bein, 12 cm statt 7 bis 9,5 cm von Knöchel zu Knöchel; vorher lag er bis 32 mm im anderen Schienbein. Und der
+Oberschenkel eines schwingenden Beins kommt weich an die Grenze der Hüfte, statt bis 7,4° über sie zu gehen; bis 4,5 m/s
+bleibt die Hüfte so im Bereich, schneller geht sie am stehenden Fuß noch 2 bis 6° darüber. `SteerRunLimitsTest` bewacht
+das. Siehe „Die Arme schwingen nur so weit zurück“ und die Zeilen danach in [Optimierungen.md](docs/Optimierungen.md)
+und Runde 237 in der [Roadmap](docs/Roadmap.md).
+
 **Gehen und Rennen nach Clips.** Seit `active-ragdoll-98` folgt eine gesteuerte Figur auf Wunsch den Clips des Spiels,
 nach 27.3 der Roadmap des Spiels: Im Gehen und Rennen bestimmen Animation und IK die Pose, bei einem Treffer übernimmt
 der Controller. Ein Spiel gibt ihr bis zu zwei Clips ihres Gangs, `nbFigureDef::gaitClips` oder `nbFigure_SetGaitClips`,
@@ -4010,7 +4021,7 @@ lange die Threads im Löser rechnen und worauf sie sonst warten.
 ## Tests und Benchmark
 
 ```sh
-build/bin/nebenan_test            # 255 Tests: Geometrie, Voronoi, Hüllen, Öffnungen, Stöße, Stützgraph, Etagen, Lastprüfung, Mauern, Schutt, Ruhe, Durchschlagen, Threads, Knoten, große Blöcke, Gelenke in Paketen und Gebieten, Suchbaum, Kontaktlisten, Streaming, Stream, Laden im Hintergrund, Speichern und Zurückholen, gemeinsamer Thread-Pool, Ruhe-Prüfung auf den Workern, Schritt auf eigenem Thread, Schritte pro Bild, Takt der Physik, Wahl der Threads, Profil und Skalierung, Figuren, Ausgleichsschritt, Abfangen, rudernde Arme, Muskeln, Treffer entlang des Skeletts, Kegel je Richtung, Gelenke wie beim Menschen, Drehung um die Längsachse, Armature, ruhiger Kopf, Drücken, Füße auf dem Boden, Platz zum Aufstehen, Ragdoll durch die Wand, dünne Bretter, Determinismus …
+build/bin/nebenan_test            # 256 Tests: Geometrie, Voronoi, Hüllen, Öffnungen, Stöße, Stützgraph, Etagen, Lastprüfung, Mauern, Schutt, Ruhe, Durchschlagen, Threads, Knoten, große Blöcke, Gelenke in Paketen und Gebieten, Suchbaum, Kontaktlisten, Streaming, Stream, Laden im Hintergrund, Speichern und Zurückholen, gemeinsamer Thread-Pool, Ruhe-Prüfung auf den Workern, Schritt auf eigenem Thread, Schritte pro Bild, Takt der Physik, Wahl der Threads, Profil und Skalierung, Figuren, Ausgleichsschritt, Abfangen, rudernde Arme, Muskeln, Treffer entlang des Skeletts, Kegel je Richtung, Gelenke wie beim Menschen, Drehung um die Längsachse, Armature, ruhiger Kopf, Drücken, Füße auf dem Boden, Platz zum Aufstehen, Ragdoll durch die Wand, dünne Bretter, Determinismus …
 build/bin/nebenan_benchmark 4     # Zahl = Threads für Bruch und Physik, 0 = so viele, wie ein Spiel nähme
 build/bin/nebenan_benchmark scaling   # die Städte unter Beschuss mit 1, 2, 4 … Threads und die Tabelle der Skalierung
 build/bin/nebenan_benchmark rates     # die Städte unter Beschuss mit 30, 60 und 120 Hz, was eine simulierte Sekunde kostet

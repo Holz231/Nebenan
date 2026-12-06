@@ -583,6 +583,9 @@ typedef struct nbFigure
 	// How far the ankle of a swinging foot was bent up beyond what it bends softly as it lifted, as a sine, and negative
 	// for a foot that does not swing, see NB_SWING_ANKLE_SOFT
 	float ankleHeld[2];
+	// How far the thigh of a swinging leg was beyond the soft limit of its hip as its foot lifted, as a sine, see
+	// NB_HIP_SOFT
+	float hipHeld[2];
 	// How long the leg of a swinging foot was in the last update, hip to ankle, and how far a foot that landed still is
 	// from where it stands, along its leg, see NB_LEG_BRAKE. Zero for a foot that stands.
 	float legLong[2];
