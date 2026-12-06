@@ -1,0 +1,179 @@
+Regel für Runde 245, vor jedem Lauf mit den frischen Sätzen und Gruppen festgeschrieben. Gemessen wird gegen
+active-ragdoll-243 (7541d34, Stand c243a). Wo Clips im Spiel sind, steht „vorher“ für denselben Stand, bei dem nur die
+Schleife der Clips der Bibliothek gleichmäßig schließt (Stand b245a, siehe „Die Naht“): So laufen beide Seiten nach
+denselben Clips.
+
+Worum es geht. F85 Stufe 2 der Roadmap: Die Beine einer Figur mit Clips ihres Gangs gehen, wie die Clips sie haben.
+Runde 244 hat dafür die Höhe des Fußgelenks und das Kippen des Fußes aus dem Clip genommen und auf den frischen Sätzen
+drei Zeilen ihrer Regel verfehlt (F3 und zweimal P2). Der Nutzer hat am 6. Dezember 2026 entschieden: erst verbessern.
+Runde 244 ist nicht gebaut; ihre frischen Sätze sind verbraucht.
+
+Womit gemessen wird (tools/measure). Die Clips des Projekts werden nicht mehr verwendet; gemessen wird mit Clips, die
+die Bibliothek selbst erzeugt (nbMakeHumanoidGaitClip), künstlich verändert.
+- style245.h: verändert einen solchen Clip in der Mitte des Schwungs jedes Fußes, nicht wo der Fuß abhebt und aufsetzt:
+  das Knie weiter gebeugt (KICK), der Oberschenkel weiter nach vorn gedreht, sodass das Knie hochkommt (LIFT), die Zehen
+  weiter nach unten gestreckt (TOE), je um seinen Winkel mal dem Quadrat des Sinus über den Schwung; und die Zeiten, zu
+  denen der Clip seine Füße abheben und aufsetzen lässt, verschoben (SHIFT), während die Posen bleiben, wie es einem
+  Werkzeug passiert, das die Kontakte eines Clips ein Bild daneben markiert. Es misst auch, was ein Clip selbst mit
+  seinem linken Bein tut: wie tief seine Sohle im Schwung unter den eigenen Boden kommt, wie sehr Knie und Fußgelenk von
+  einem Keyframe zum nächsten rucken, und Knie, Oberschenkel, Zehen und Fußgelenk im Mittel über die Keyframes, in denen
+  das Fußgelenk mehr als 5 cm über seinem tiefsten Stand ist, der Fuß in der Luft.
+- swing245.c und check245.sh: Die Figur geht oder rennt geradeaus nach solchen Clips; ausgegeben wird, was ihr linkes
+  Bein in jedem Update tut. GAIT=style in stance202.c: dieselben Clips für die Gruppen von check202.sh, mit Anlaufen,
+  Anhalten, Tempowechseln und gehaltener Blickrichtung. cost110.c zählt in den Modi 7 und 8 Figuren mit veränderten
+  Clips.
+- eval245.py: die Zeilen dieser Regel.
+
+Was die Suche nach Runde 244 ergab (docs/Regeln/trial245_search.patch, der Versuchsbaum von Runde 244 mit
+-DNB_X_CLIPSWING=10 bis 16, alle gegen c243a):
+- Der „Ruck eines Schienbeins“ der Gruppen ist der Ruck des Kniegelenks. Im Testclip mit mehr Kniebeuge bleibt die Bahn
+  des Knies, nur das Schienbein klappt. Wer nur das Fußgelenk anhebt, wie der Prototyp von Runde 244, lässt das Bein
+  dafür sein Knie bewegen: daher P2.
+- 10 und 11, der Hub ohne Untergrenze und mit der halben (s244n, s244o): ein Schienbein ruckt 32,3 statt 30,8 mm. Die
+  Übergänge zwischen dem Hub der Bibliothek und dem des Clips sind nicht die Ursache.
+- 12, auch der Weg des Fußgelenks nach vorn aus dem Clip (s244p): ein Schienbein ruckt 53,7 statt 27,1 mm. Verworfen.
+- 13, das Knie bleibt, wo der Gang es hat, und das Schienbein klappt um das Knie auf den Winkel des Clips, wo der größer
+  ist (s244r bis s244t): Das Knie beugt 128 bis 132 Grad, aber das Fußgelenk kommt 54 statt 44 cm hoch, und nach dem
+  Gang der Bibliothek als Clip geht das Bein 7 bis 11 cm und 11 bis 17 Grad anders als vorher: Ein bis zwei Updates
+  Zeitversatz zwischen Clip und laufendem Bein machen beim Rennen 10 bis 17 Grad am Knie. Verworfen.
+- 14 und 15, das Schwungbein nimmt die Haltung an, die der Clip hat, nach dem Abheben eingeblendet und vor dem Aufsetzen
+  aus (s244v, s244y): im stetigen Lauf fast genau der Clip, das Fußgelenk 44,1 von 44,3 cm, das Knie 135 von 135 Grad.
+  In den Gruppen aber ruckt ein Schienbein 40,7 statt 27,1 mm, die Füße rutschen 1 459 bis 2 000 statt 206 mm, eine
+  Sohle taucht bis 87 mm in den Boden, auch nach dem Gang der Bibliothek als Clip: Ein Clip gehört zu einem Tempo und
+  einem Takt, und beim Anlaufen, bei Tempi zwischen den Clips und bei Tempowechseln passt seine Haltung nicht zum
+  laufenden Bein. Verworfen.
+- 16, was der Clip anders macht als der Gang der Bibliothek im Tempo des Clips, auf das laufende Bein aufgesetzt
+  (s245b): Fußgelenk 44,3 von 44,3 cm, Knie 134 von 135 Grad, nach dem Gang der Bibliothek als Clip 0,0 cm und 0,0 Grad
+  anders, ein Schienbein ruckt in allen Gruppen wie vorher. Es bleiben Sohlen bis 27 mm im Boden und rutschende Füße
+  (324 statt 206 mm), wo ein Schritt niedrig ist. Mit einer Untergrenze für die Sohle, die das Bein schlagartig auf den
+  Gang zurückstellt (s245c bis s245e): Das Fußgelenk ruckt 41 bis 114 mm härter. Mit einer, die stattdessen das
+  Fußgelenk anhebt (s245g): alle Zeilen der Gruppen halten. Daraus der Prototyp.
+- Zwei Befunde zur Regel von Runde 244. Ihr Testclip für das Gehen, 25 Grad mehr Kniebeuge, steckt selbst 8,4 mm im
+  Boden; F3 war dort an einem ungültigen Clip gemessen. Und ein Clip, dessen Knie weiter klappt, ruckt selbst mehr am
+  Fußgelenk, 0,5 mm im Mittel bei 30 Grad und 1,5 mm bei 37: Die Grenze von 1,0 mm in F3 war für größere Winkel mit
+  keinem Bein zu halten, das dem Clip folgt. Diese Regel misst darum gegen das, was der Clip selbst tut, und prüft, dass
+  die Testclips gültig sind.
+
+Die Naht. Ein Zyklus des Gangs ist keine ganze Zahl von Updates, und ein Fuß hebt in einem Update ab: Von einem Zyklus
+zum nächsten liegt sein Schwung bis zu einem Update neben seiner Phase. nbMakeHumanoidGaitClip schloss den Clip auf
+seinem ersten Keyframe, wie er ist, und die Beine des Clips gingen über das letzte Stück des Zyklus, bei 4,8 m/s ein
+Viertel Update lang, so weit wie in einem ganzen Update: der Oberschenkel des Schwungbeins 7 Grad in 4 ms. Solange nur
+Rumpf, Arme und Kopf aus den Clips kamen, fiel das nicht auf. Mit um ein Bild verschobenen Marken rückt dieser Sprung in
+den Vergleich mit dem Gang, und ein Schienbein ruckt 40,2 statt 27,1 mm im Mittel, bis 73 statt 37 mm (t245a, dev245n).
+Mit NB_X_LOOPFIX wird, was die Pose einen Zyklus später vom ersten Keyframe abweicht, über den Zyklus verteilt, und der
+Clip kommt gleichmäßig auf seinem ersten Keyframe an. Die Naht allein (b245a gegen c243a, dev244l, 15 Läufe nach dem
+Gang der Bibliothek als Clip): Becken 6,42 mm, Schienbein 27,11 mm, Füße rutschen 206 mm, Sohle 2,8 mm, alles wie
+vorher.
+
+Varianten des Prototyps (docs/Regeln/trial245.patch):
+- NB_X_CLIPLEGS=1 (t245a): der Oberschenkel gegen das Becken gemessen und gedreht. Im stetigen Lauf dieselben Zahlen wie
+  der Prototyp.
+- NB_X_CLIPLEGS=2 (t245b bis t245d): das Ein- und Ausblenden schon beim Laden in die Tabelle gerechnet, ohne und mit
+  einem Rand von 8 und 10 Prozent des Schwungs ohne Clip. Ohne Rand kein Unterschied; mit Rand folgt das Bein gehend nur
+  zu 0,73, und das Fußgelenk ruckt 1,5 bis 1,8 statt 0,4 mm über dem, was der Clip selbst mehr ruckt. Verworfen.
+- NB_X_CLIPLEGS=3 (t245h, mit der Naht t245j): der Oberschenkel im Rahmen der Figur statt gegen das Becken. Wie das
+  Becken dreht, gehört nicht zum Bein, und ein Clip eines Programms dreht sein Becken anders als der Gang. Der Prototyp.
+
+Der Prototyp p245 (docs/Regeln/trial245.patch mit -DNB_X_LOOPFIX -DNB_X_CLIPLEGS=3, Stand t245j):
+- Nimmt eine Figur Clips ihres Gangs, wird für jeden Clip der Gang der Bibliothek in dessen Tempo aufgenommen, eine
+  Figur in einer eigenen Welt, etwa 12 ms; die Welt behält das Ergebnis für vier Tempi und Körpergrößen, eine zweite
+  Figur mit denselben Clips findet es. An 17 Stellen des Schwungs jedes Fußes wird festgehalten, wie Oberschenkel,
+  Schienbein und Fuß des Clips anders gedreht sind als im Gang bei derselben Phase: der Oberschenkel im Rahmen der
+  Figur, Schienbein und Fuß gegen ihren Elternknochen. Was kleiner als ein Hundertstel Grad ist, zählt als nichts.
+- Das Bein eines schwingenden Fußes wird, von dort aus, wohin der Gang nach dem Fuß greift, um so viel weiter gedreht:
+  zwischen den Clips so weit, wie der Gang rennt, so weit, wie der Körper den Clips folgte, als der Fuß abhob, über die
+  ersten 0,3 des Schwungs ein- und über das letzte Viertel ausgeblendet. Beine, die 0,35 rad und mehr von der
+  Blickrichtung weggedreht sind, Schritte rückwärts und ein Clip, den das Programm spielt, behalten den Schwung des
+  Gangs.
+- Kein Gelenk wird dadurch über seine Grenze gedreht; was der Gang selbst darüber hat, bleibt. Die Sohle kommt nicht
+  tiefer als einen Zentimeter über den Boden, auf dem der Fuß landet, oder so tief, wie der Gang sie hat, wo das tiefer
+  ist: Dort wird das Fußgelenk um so viel angehoben, und das Bein greift danach.
+- Wo ein Fuß abhebt, wo er landet und wann, bleibt beim Gang, ebenso das Abrollen am Boden und das Standbein. Clips, die
+  die Bibliothek selbst gemacht hat, drehen nichts: Das Bein bleibt, wie der Gang es hat, auf das Bit. Figuren ohne
+  Clips ihres Gangs rechnen dasselbe wie vorher.
+
+Was der Prototyp misst (eval245.py, t245j gegen b245a):
+- swing245.dev245, 18 Läufe. Rennend mit 4,8 und 4,0 m/s und 30 Grad mehr Kniebeuge im Clip beugt das Knie bis 134 und
+  133 Grad, vorher 104, der Clip 134; das Fußgelenk kommt 44,5 und 44,2 cm hoch, vorher 28,7 und 28,6, der Clip 44,1.
+  Mit 26 Grad am Knie, 10 am Oberschenkel und 12 an den Zehen: das Knie 130 Grad wie der Clip, das Fußgelenk 39,2 cm wie
+  der Clip, der Oberschenkel in der Luft im Mittel 25,7 statt 21,0 Grad nach vorn.
+- Von dem, was die Clips mehr tun, tut das Bein rennend 0,95 bis 1,09 (6 Läufe, 18 Messgrößen), gehend 0,82 bis 1,02 (4
+  Läufe, 4 Messgrößen), mit um 17 ms verschobenen Marken 0,50 bis 1,49 (4 Läufe, 10 Messgrößen).
+- Die Figur steht in allen 18 Läufen. Über das hinaus, was das Fußgelenk des Clips selbst mehr ruckt, ruckt ein
+  Fußgelenk im Mittel höchstens 0,41 mm mehr als vorher; sein härtester Ruck ist höchstens 5,4 mm härter, mit
+  verschobenen Marken 8,2 mm.
+- Nach dem Gang der Bibliothek als Clips ist jede Zeile beider Läufe dieselbe wie vorher. Nach ihm mit verschobenen
+  Marken und sonst nichts: das Knie höchstens 1,2 Grad anders, das Fußgelenk 1,0 cm.
+- Die Sohlen der veränderten Clips kommen höchstens 0,42 mm unter ihren eigenen Boden.
+- dev245s (Knie 26, Oberschenkel 10, Zehen 12 Grad, 15 Läufe): Das Becken ruckt 6,42 mm im Mittel wie vorher, ein
+  Schienbein 26,97 statt 27,11, am härtesten 36,7 wie vorher. Die Füße rutschen 188 statt 206 mm, eine Sohle kommt 2,8
+  mm unter den Boden wie vorher, ein Gelenk eines Beins liegt in 10 Läufen über seiner Grenze wie vorher, bis 12,1 Grad
+  wie vorher, Knochen kommen in einem Lauf höchstens 0,1 mm tiefer ineinander.
+- dev245m und dev245n, dieselben Clips mit um 17 ms späten und frühen Marken: ein Schienbein 26,70 und 28,15 statt 27,11
+  mm, am härtesten 36,6 und 37,6 statt 36,7.
+- dev244k, 30 Grad mehr Kniebeuge: ein Schienbein 27,11 mm wie vorher. dev245t, eine Figur mit eigener, versetzter
+  Haltung, 8 Läufe: ein Schienbein 28,27 statt 28,29 mm, die Füße rutschen 267 statt 295 mm.
+- dev244l, nach dem Gang der Bibliothek als Clips: beide Tabellen Byte für Byte wie vorher.
+- Die Tests mit den Schaltern: 263, alle bestehen bis auf die Prüfsumme des Szenarios mit Clips, 0xb0456099, da die
+  Clips der Bibliothek mit der Naht andere sind.
+- Die 84 bekannten Gruppen ohne Clips des Projekts: 168 von 168 Tabellen Byte für Byte wie c243a. Die 78 weiteren
+  bekannten Gruppen spielen Clips des Projekts und werden nicht mehr gefahren. 14 davon geben der Figur die Aufnahmen
+  des Projekts als Clips ihres Gangs: Dort gehen die Beine nach dieser Runde anders, ungemessen. In den übrigen 64 hat
+  keine Figur Clips ihres Gangs, und der neue Code läuft dort nicht.
+- Befehle im Update der Figuren (cost110.c, t245j gegen c243a, je die zweiten 1 200 von 2 400 Schritten): ohne Clips
+  0,04, 0,03, 0,04 und 0,04 Prozent mehr; mit dem Gang der Bibliothek als Clips 0,55 und 0,14 Prozent mehr; mit
+  veränderten Clips 5,01 und 0,14 Prozent mehr.
+
+Was offen bleibt und nicht Teil dieser Regel ist. Gemessen ist nur mit künstlich veränderten Clips der Bibliothek, nicht
+mit Aufnahmen. In einem Lauf der Entwicklung, der den Oberschenkel versehentlich 26 Grad nach vorn drehte, kam der
+Schwungfuß 19 bis 25 mm tief in das andere Schienbein, vorher 6 bis 14: Große Unterschiede am Oberschenkel sind nicht
+abgesichert. Die Aufnahme des Gangs kostet die erste Figur mit Clips etwa 12 ms je Tempo eines Clips.
+
+Die frischen Sätze, mit Tempi, Zeiten, Winkeln und Verschiebungen, die nicht gelaufen sind:
+- swing245.fresh245, 17 Läufe: rennend 4,2337 und 4,7537 m/s mit 27 und 34 Grad am Knie, 4,5137 und 5,0637 mit 23 Grad
+  am Knie, 11 am Oberschenkel und 14 an den Zehen, 4,3737 mit 13 am Oberschenkel und 16 an den Zehen; gehend 1,3637 und
+  1,7937 mit 11 und 13 Grad am Knie des langsameren Clips, 1,5837 und 1,4437 mit 9, 8 und 10 Grad; mit um 21 ms späten
+  und 13 ms frühen Marken 4,6237 und 4,9037 rennend und 1,5637 und 1,6937 gehend; nach dem Gang der Bibliothek mit
+  verschobenen Marken 4,5737 und 1,4937 und mit seinen eigenen 4,6637 und 1,5437.
+- fresh245k (27 Grad am Knie), fresh245s (23, 11 und 14 Grad), fresh245m und fresh245n (die Clips von fresh245s, Marken
+  21 ms spät und 13 ms früh): je 23 Läufe, 15 mit gleichmäßigen 0,5437 bis 5,1537 m/s in Blickrichtung, fünf mit einem
+  Wechsel zwischen Gehen und Rennen, drei etwas schräg. fresh245h: die Clips von fresh245s mit gehaltener Blickrichtung
+  nach acht Seiten, gehend und rennend, 16 Läufe. fresh245t: eine Figur mit eigener, versetzter Haltung nach den Clips
+  von fresh245s, 8 Läufe. fresh245l: die Läufe von fresh245k nach dem Gang der Bibliothek als Clips.
+
+Die Zeilen. Der saubere Bau (ohne Schalter) gegen b245a, mit eval245.py:
+- V1, V2: Die Sohlen der veränderten Clips kommen höchstens 1,0 mm unter ihren eigenen Boden, im Satz und in den
+  Gruppen.
+- F1, rennend, Marken unverschoben: Von dem, was die Clips mehr tun als der Clip, wie die Bibliothek ihn macht, tut das
+  Bein mindestens 0,75 und höchstens 1,25, in jeder Messgröße jedes Laufs: Kniebeuge, Oberschenkel nach vorn, Zehen nach
+  unten und Höhe des Fußgelenks, im Mittel über die Updates mit dem Fuß in der Luft. Eine Messgröße zählt, wo der Clip
+  sich um mindestens 3 Grad an Knie oder Zehen, 2 Grad am Oberschenkel oder 1,5 cm am Fußgelenk unterscheidet.
+- F2, gehend: dasselbe.
+- F3: Die Figur steht in jedem Lauf. Über das hinaus, was das Fußgelenk des Clips selbst mehr ruckt, ruckt ein Fußgelenk
+  im Mittel höchstens 0,5 mm mehr als vorher. Sein härtester Ruck ist höchstens 8,0 mm härter, mit verschobenen Marken
+  höchstens 12,0 mm.
+- F4: Nach dem Gang der Bibliothek als Clips ist jede Zeile jedes Laufs dieselbe wie vorher.
+- F5, mit verschobenen Marken: mindestens 0,4 und höchstens 1,6 von dem, was die Clips mehr tun.
+- F6, nach dem Gang der Bibliothek mit verschobenen Marken und sonst nichts: Das Knie beugt höchstens 6,0 Grad anders
+  als vorher, das Fußgelenk kommt höchstens 3,0 cm anders hoch.
+- P1 bis P7 und S1 in fresh245k, fresh245s, fresh245m, fresh245n, fresh245h und fresh245t, jede Gruppe für sich: P1, das
+  Becken ruckt im Mittel höchstens 0,5 mm und am härtesten höchstens 3,0 mm mehr als vorher. P2, ein Schienbein ruckt im
+  Mittel höchstens das 1,15-Fache von vorher und am härtesten höchstens 5,0 mm mehr, je zuzüglich dessen, was die Knie
+  der veränderten Clips selbst härter rucken. P3, die Füße rutschen im Mittel höchstens das 1,1-Fache von vorher plus 5
+  mm. P4, eine Sohle kommt höchstens so tief unter den Boden wie vorher oder 3,0 mm. P5, ein Gelenk eines Beins liegt in
+  nicht mehr Läufen über ein Grad über seiner Grenze als vorher und höchstens 1,0 Grad weiter. P6, Knochen kommen in
+  keinem Lauf mehr als 10,0 mm tiefer ineinander und insgesamt höchstens 5,0 mm tiefer. P7, kein Gelenk von Rumpf, Kopf
+  und Armen liegt über ein Grad über seiner Grenze. S1, die Figur der Bibliothek ist in jeder Tabelle dieselbe.
+- T1: fresh245l, beide Tabellen Byte für Byte wie vorher.
+- N1, die Naht allein, b245a gegen c243a in fresh245l: P1 bis P4, P7 und S1 halten.
+- G1: Die 84 bekannten Gruppen ohne Clips des Projekts, 168 Tabellen, Byte für Byte wie c243a.
+- K1: Das Update von Figuren ohne Clips führt in den Modi 1, 3, 2 und 4 von cost110.c höchstens 0,10 Prozent mehr
+  Befehle aus als c243a. Mit Clips wird gezählt und berichtet.
+- B1: Der saubere Bau schreibt für jeden Satz und jede Gruppe der Entwicklung und für die frischen dieselben Tabellen
+  wie der Prototyp t245j, Byte für Byte.
+- X1: Alle Tests bestehen, mit der neuen Prüfsumme des Szenarios mit Clips. Ein neuer Test für die Beine und einer für
+  die Naht scheitern auf dem Stand 7541d34.
+
+Verfehlt der saubere Bau eine Zeile auf den frischen Sätzen, wird er nicht gebaut, es sei denn, der Nutzer entscheidet
+es. Die Regel wird nachträglich nicht geändert.
+

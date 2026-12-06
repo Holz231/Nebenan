@@ -27,6 +27,11 @@
 // m/s, see nbMakeHumanoidGaitClip. GAIT=kick: the same with each knee bent farther in the middle of the swing of its
 // foot, by KICK degrees in the faster clip, 30 without it, and a third of that in the slower one, so the heel comes up
 // as no gait of the library has it: a clip whose legs differ from the gait, made of nothing but the library.
+// GAIT=style, round 245: the same clips changed as style245.h says, with KICK, LIFT and TOE in degrees for the faster
+// clip, WALK times as much for the slower one, a third without it, and SHIFT in milliseconds for the marks of both. The
+// line then ends with clipKneeRise, how much harder the knee of a changed clip changes its way from one keyframe to the
+// next than that of the clip as the library made it, in mm, the most of both clips, and clipUnder, how far the sole of
+// a changed clip gets under where it is lowest while the foot stands, in mm.
 // PEAK=1, round 231, built with -DPEAK and the headers of src: for a walk with a change of speed, what the leg does
 // whose shin jolts hardest in the second after the figure is steered off, one line of JSON instead of the other
 // measures. The bones show a pose one update late, so the swing of the pose under the jolt is that of the update
@@ -44,6 +49,7 @@
 #ifdef HUMAN
 #include "human234.h"
 #endif
+#include "style245.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -524,6 +530,8 @@ int main( int argc, char** argv )
 		clip = strcmp( getenv( "CLIP" ), "fight" ) == 0 ? fight : aggro;
 		nbSampleClip( &clip, 0.0f, rotations, &root, N );
 	}
+	bool styled = false;
+	float styleKneeRise = 0.0f, styleUnder = 0.0f;
 	static nbKeyframe runKeys[128];
 	static b3Quat runRotations[128 * N];
 	if ( getenv( "GAIT" ) != NULL && strcmp( getenv( "GAIT" ), "rec" ) == 0 )
@@ -538,7 +546,8 @@ int main( int argc, char** argv )
 			gaitClips[1].clip.moveRoot = false;
 		}
 	}
-	else if ( getenv( "GAIT" ) != NULL && ( strcmp( getenv( "GAIT" ), "lib" ) == 0 || strcmp( getenv( "GAIT" ), "kick" ) == 0 ) )
+	else if ( getenv( "GAIT" ) != NULL && ( strcmp( getenv( "GAIT" ), "lib" ) == 0 || strcmp( getenv( "GAIT" ), "kick" ) == 0 ||
+											strcmp( getenv( "GAIT" ), "style" ) == 0 ) )
 	{
 		static nbKeyframe walkKeys[128];
 		static b3Quat walkRotations[128 * N];
@@ -550,6 +559,29 @@ int main( int argc, char** argv )
 			float kick = ( getenv( "KICK" ) != NULL ? (float)atof( getenv( "KICK" ) ) : 30.0f ) * degrees;
 			KickClip( gaitClips, walkRotations, kick / 3.0f );
 			KickClip( gaitClips + 1, runRotations, kick );
+		}
+		if ( strcmp( getenv( "GAIT" ), "style" ) == 0 )
+		{
+			float angles[3];
+			const char* names[3] = { "KICK", "LIFT", "TOE" };
+			for ( int i = 0; i < 3; ++i )
+			{
+				angles[i] = ( getenv( names[i] ) != NULL ? (float)atof( getenv( names[i] ) ) : 0.0f ) * degrees;
+			}
+			float walk = getenv( "WALK" ) != NULL ? (float)atof( getenv( "WALK" ) ) : 1.0f / 3.0f;
+			float late = getenv( "SHIFT" ) != NULL ? 0.001f * (float)atof( getenv( "SHIFT" ) ) : 0.0f;
+			for ( int c = 0; c < 2; ++c )
+			{
+				float share = c == 0 ? walk : 1.0f;
+				StyleOwn245 plain = StyleMeasure245( gaitClips + c, bones );
+				StyleClip245( gaitClips + c, c == 0 ? walkRotations : runRotations, bones,
+							  (Style245){ share * angles[0], share * angles[1], share * angles[2], 0.0f } );
+				StyleOwn245 own = StyleMeasure245( gaitClips + c, bones );
+				styleKneeRise = fmaxf( styleKneeRise, own.kneeJoltMost - plain.kneeJoltMost );
+				styleUnder = fmaxf( styleUnder, own.under );
+				StyleClip245( gaitClips + c, c == 0 ? walkRotations : runRotations, bones, (Style245){ 0.0f, 0.0f, 0.0f, late } );
+			}
+			styled = true;
 		}
 		// ROOT=0: without the root of the clips, the gait of the library moves the pelvis
 		if ( getenv( "ROOT" ) != NULL && atoi( getenv( "ROOT" ) ) == 0 )
@@ -789,6 +821,12 @@ int main( int argc, char** argv )
 				  1000.0f * window[1][3], (float)hardest[1] / HZ, 1000.0f * steadyShin, 1000.0f * steadyPelvis, reach,
 				  reachReference );
 	}
+	char style[96] = "";
+	if ( styled )
+	{
+		snprintf( style, sizeof( style ), ", \"clipKneeRise\": %.2f, \"clipUnder\": %.2f", 1000.0f * styleKneeRise,
+				  1000.0f * styleUnder );
+	}
 	printf(
 		"{\"name\": \"%s\", \"stance\": \"%s\", \"walk\": \"%s\", \"knee\": %.2f, \"startDip\": %.1f, \"walkDip\": %.1f, "
 		"\"skew\": %.1f, "
@@ -797,14 +835,15 @@ int main( int argc, char** argv )
 		"\"slide\": %.1f, \"slideRef\": %.1f, \"rest\": %.1f, \"turn\": %.1f, \"restTime\": %.2f, \"restTimeRef\": %.2f, "
 		"\"rootDrop\": %.1f, \"skewOwn\": %.1f, \"skewRef\": %.1f, \"under\": %.1f, \"underRef\": %.1f, \"underAt\": %.2f, "
 		"\"pelvisAt\": %.2f, \"shinAt\": %.2f, \"handOff\": %.1f, \"headOff\": %.1f, \"handBack\": %.1f, \"handJolt\": %.1f, "
-		"\"handJoltRef\": %.1f, \"lead\": %.1f, \"behind\": %d%s}\n",
+		"\"handJoltRef\": %.1f, \"lead\": %.1f, \"behind\": %d%s%s}\n",
 		argc > 3 ? argv[3] : "", argv[1], argv[2], 1000.0f * knee, 1000.0f * startDip, 1000.0f * walkDip, 1000.0f * skew, stride,
 		strideReference, 1000.0f * pelvisJolt, 1000.0f * pelvisJoltReference, 1000.0f * fmaxf( shinJolt[0], shinJolt[1] ),
 		1000.0f * shinJoltReference, 1000.0f * Slide( &test, 0, STEPS ), 1000.0f * Slide( &reference, 0, STEPS ), 1000.0f * rest,
 		turn, (float)( last - stop ) / HZ, (float)( lastReference - stop ) / HZ, 1000.0f * ( stand + 0.018f - root.p.y ),
 		1000.0f * skewTest, 1000.0f * skewReference, 1000.0f * under, 1000.0f * underReference, (float)( underAt - go ) / HZ,
 		(float)( at[0] - go ) / HZ, (float)( ( shinJolt[0] > shinJolt[1] ? at[2] : at[3] ) - go ) / HZ, 1000.0f * handOff,
-		1000.0f * headOff, 1000.0f * handBack, 1000.0f * handJolt, 1000.0f * handJoltReference, 1000.0f * lead, behind, shift );
+		1000.0f * headOff, 1000.0f * handBack, 1000.0f * handJolt, 1000.0f * handJoltReference, 1000.0f * lead, behind, shift,
+		style );
 	if ( getenv( "SLIDES" ) != NULL )
 	{
 		printf( "slide standing %.1f %.1f  first second %.1f %.1f  walking %.1f %.1f  stopping %.1f %.1f mm (test, reference)\n",

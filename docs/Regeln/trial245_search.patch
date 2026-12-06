@@ -1,0 +1,1132 @@
+diff --git a/src/figure.c b/src/figure.c
+index ccf7268..1399a11 100644
+--- a/src/figure.c
++++ b/src/figure.c
+@@ -14,6 +14,9 @@
+ // animation. Everything runs in the update after a step, in the order of the figures, with operations that give the
+ // same bits everywhere.
+ 
++#ifdef NB_X_CLIPDEBUG
++#include <stdio.h>
++#endif
+ #include "figure.h"
+ 
+ #include "world.h"
+@@ -1717,6 +1720,710 @@ static void nbSampleGaitClip( const nbFigure* f, const nbGaitClip* gait, float p
+ 	root->p = b3MulSub( root->p, time - gait->start, gait->drift );
+ }
+ 
++#ifdef NB_X_CLIPSWING
++// Trial: the ankle of a foot in the frame, its rotation and the lower of the two edges of its sole a pose of a clip of the
++// gait has, the toes along +y of the foot bone and the sole along -z, see nbRollFoot; returns the height of that edge
++// Trial: how far the ankle of the last pose is ahead of its root, and how far its knee is bent
++static float s_clipAhead;
++static float s_clipKnee;
++static float nbClipSole( const nbFigure* f, const b3Quat* pose, b3Transform root, int k, float* roll, float* height )
++{
++	int thigh = nb_humanoidThighLeft + 3 * k;
++	const nbBone* thighBone = f->bones + thigh;
++	const nbBone* shinBone = thighBone + 1;
++	const nbBone* footBone = thighBone + 2;
++	b3Vec3 hip = b3Add( root.p, b3RotateVector( root.q, thighBone->rest.p ) );
++	b3Quat thighQ = b3NormalizeQuat( b3MulQuat( b3MulQuat( root.q, thighBone->rest.q ), pose[thigh] ) );
++	b3Vec3 knee = b3Add( hip, b3RotateVector( thighQ, shinBone->rest.p ) );
++	b3Quat shinQ = b3NormalizeQuat( b3MulQuat( b3MulQuat( thighQ, shinBone->rest.q ), pose[thigh + 1] ) );
++	b3Vec3 ankle = b3Add( knee, b3RotateVector( shinQ, footBone->rest.p ) );
++	b3Quat footQ = b3NormalizeQuat( b3MulQuat( b3MulQuat( shinQ, footBone->rest.q ), pose[thigh + 2] ) );
++	b3Vec3 toes = b3RotateVector( footQ, b3Vec3_axisY );
++	*roll = b3Atan2( -toes.y, sqrtf( toes.x * toes.x + toes.z * toes.z ) );
++	*height = ankle.y;
++	{
++		b3Vec3 upper = b3Normalize( b3Sub( knee, hip ) );
++		b3Vec3 lower = b3Normalize( b3Sub( ankle, knee ) );
++		s_clipKnee = b3Atan2( b3Length( b3Cross( upper, lower ) ), b3Dot( upper, lower ) );
++	}
++	s_clipAhead = ankle.z - root.p.z;
++	b3Vec3 h = footBone->halfExtents;
++	b3Vec3 c = footBone->center;
++	float toe = ankle.y + b3RotateVector( footQ, (b3Vec3){ c.x, c.y + h.y, c.z - h.z } ).y;
++	float heel = ankle.y + b3RotateVector( footQ, (b3Vec3){ c.x, c.y - h.y, c.z - h.z } ).y;
++	return b3MinFloat( toe, heel );
++}
++
++// Trial: the root the keyframes of a clip of the gait have at a phase, whether the clip moves the root of the figure or
++// not: the feet of the clip stand on its ground under that root
++static b3Transform nbClipRootAt( const nbGaitClip* gait, float phase )
++{
++	float time = nbGaitClipTime( gait, phase );
++	float alpha;
++	int segment = nbClipSegment( gait->clip.times, sizeof( float ), gait->clip.keyframeCount, true, time, &alpha );
++	return nbBlendRoots( gait->clip.roots[segment], gait->clip.roots[segment + 1], alpha );
++}
++
++// Trial: what the clips of the gait have a swinging foot do, at even shares of its swing: the swing of a foot runs from
++// where it has stood for the share of the cycle the clip has its feet stand to its touchdown
++static NB_COLD void nbMeasureGaitSwings( nbFigure* f )
++{
++	b3Quat pose[nb_humanoidBoneCount];
++	b3Transform root;
++	for ( int i = 0; i < f->gaitClipCount; ++i )
++	{
++		nbGaitClip* gait = f->gaitClips + i;
++		for ( int k = 0; k < 2; ++k )
++		{
++			float ground = FLT_MAX;
++			float flat = FLT_MAX;
++			float roll, height;
++			for ( int s = 0; s < 64; ++s )
++			{
++				nbSampleGaitClip( f, gait, (float)s / 64.0f, pose, &root );
++				root = nbClipRootAt( gait, (float)s / 64.0f );
++				ground = b3MinFloat( ground, nbClipSole( f, pose, root, k, &roll, &height ) );
++				flat = b3MinFloat( flat, height );
++			}
++			for ( int s = 0; s < NB_CLIP_SWING_SAMPLES; ++s )
++			{
++				float share = (float)s / (float)( NB_CLIP_SWING_SAMPLES - 1 );
++				float phase = 0.5f * (float)k + gait->stance + share * ( 1.0f - gait->stance );
++				nbSampleGaitClip( f, gait, phase - floorf( phase ), pose, &root );
++				root = nbClipRootAt( gait, phase - floorf( phase ) );
++				gait->swingLift[k][s] = nbClipSole( f, pose, root, k, &roll, &height ) - ground;
++				gait->swingRoll[k][s] = roll;
++				gait->swingAnkle[k][s] = height - flat;
++				gait->swingKnee[k][s] = s_clipKnee;
++				// over the ground the root goes on at the speed of the clip while the foot swings
++				gait->swingAhead[k][s] = s_clipAhead + gait->speed * share * ( 1.0f - gait->stance ) * gait->cycle;
++			}
++#if NB_X_CLIPSWING >= 3
++			// the keyframes of a clip are joined by straight pieces: smooth what was sampled across them
++			for ( int pass = 0; pass < 2; ++pass )
++			{
++				float lift[NB_CLIP_SWING_SAMPLES], rolls[NB_CLIP_SWING_SAMPLES], ankles[NB_CLIP_SWING_SAMPLES];
++				for ( int s = 0; s < NB_CLIP_SWING_SAMPLES; ++s )
++				{
++					int a = b3MaxInt( s - 1, 0 ), b = b3MinInt( s + 1, NB_CLIP_SWING_SAMPLES - 1 );
++					lift[s] = 0.25f * gait->swingLift[k][a] + 0.5f * gait->swingLift[k][s] + 0.25f * gait->swingLift[k][b];
++					rolls[s] = 0.25f * gait->swingRoll[k][a] + 0.5f * gait->swingRoll[k][s] + 0.25f * gait->swingRoll[k][b];
++					ankles[s] = 0.25f * gait->swingAnkle[k][a] + 0.5f * gait->swingAnkle[k][s] + 0.25f * gait->swingAnkle[k][b];
++				}
++				for ( int s = 0; s < NB_CLIP_SWING_SAMPLES; ++s )
++				{
++					gait->swingLift[k][s] = lift[s];
++					gait->swingRoll[k][s] = rolls[s];
++					gait->swingAnkle[k][s] = ankles[s];
++				}
++			}
++#endif
++			{
++				// in parts of the step, beside the smooth step from where it lifts to where it lands
++				float from = gait->swingAhead[k][0];
++				float way = gait->swingAhead[k][NB_CLIP_SWING_SAMPLES - 1] - from;
++				for ( int s = 0; s < NB_CLIP_SWING_SAMPLES; ++s )
++				{
++					float share = (float)s / (float)( NB_CLIP_SWING_SAMPLES - 1 );
++					float part = way > 0.0f ? ( gait->swingAhead[k][s] - from ) / way : share * share * ( 3.0f - 2.0f * share );
++					gait->swingAhead[k][s] = part - share * share * ( 3.0f - 2.0f * share );
++				}
++				for ( int pass = 0; pass < 2; ++pass )
++				{
++					float ahead[NB_CLIP_SWING_SAMPLES];
++					for ( int s = 0; s < NB_CLIP_SWING_SAMPLES; ++s )
++					{
++						int a = b3MaxInt( s - 1, 0 ), b = b3MinInt( s + 1, NB_CLIP_SWING_SAMPLES - 1 );
++						ahead[s] = 0.25f * gait->swingAhead[k][a] + 0.5f * gait->swingAhead[k][s] + 0.25f * gait->swingAhead[k][b];
++					}
++					for ( int s = 1; s < NB_CLIP_SWING_SAMPLES - 1; ++s )
++					{
++						gait->swingAhead[k][s] = ahead[s];
++					}
++				}
++			}
++			for ( int pass = 0; pass < 2; ++pass )
++			{
++				float knees[NB_CLIP_SWING_SAMPLES];
++				for ( int s = 0; s < NB_CLIP_SWING_SAMPLES; ++s )
++				{
++					int a = b3MaxInt( s - 1, 0 ), b = b3MinInt( s + 1, NB_CLIP_SWING_SAMPLES - 1 );
++					knees[s] = 0.25f * gait->swingKnee[k][a] + 0.5f * gait->swingKnee[k][s] + 0.25f * gait->swingKnee[k][b];
++				}
++				for ( int s = 0; s < NB_CLIP_SWING_SAMPLES; ++s )
++				{
++					gait->swingKnee[k][s] = knees[s];
++				}
++			}
++			float first = gait->swingLift[k][0];
++			float last = gait->swingLift[k][NB_CLIP_SWING_SAMPLES - 1];
++			for ( int s = 0; s < NB_CLIP_SWING_SAMPLES; ++s )
++			{
++				float share = (float)s / (float)( NB_CLIP_SWING_SAMPLES - 1 );
++				gait->swingLift[k][s] = b3MaxFloat( gait->swingLift[k][s] - first - share * ( last - first ), 0.0f );
++			}
++		}
++	}
++}
++
++// Trial: between two samples on a cubic whose slope at each sample is that of the line through its neighbors, so the
++// slope does not jump from one span to the next
++static float nbClipCurve( const float* v, int i, float t )
++{
++#if NB_X_CLIPSWING >= 3
++	float before = v[b3MaxInt( i - 1, 0 )];
++	float after = v[b3MinInt( i + 2, NB_CLIP_SWING_SAMPLES - 1 )];
++	float m0 = 0.5f * ( v[i + 1] - before );
++	float m1 = 0.5f * ( after - v[i] );
++	float t2 = t * t;
++	float t3 = t2 * t;
++	return ( 2.0f * t3 - 3.0f * t2 + 1.0f ) * v[i] + ( t3 - 2.0f * t2 + t ) * m0 + ( -2.0f * t3 + 3.0f * t2 ) * v[i + 1] +
++		   ( t3 - t2 ) * m1;
++#else
++	return v[i] + t * ( v[i + 1] - v[i] );
++#endif
++}
++
++// Trial: the lift or the roll the clips have a foot at a share of its swing, between the slower and the faster clip as
++// far as the gait runs
++static float nbClipSwing( const nbFigure* f, int k, float along, bool roll )
++{
++	float x = b3ClampFloat( along, 0.0f, 1.0f ) * (float)( NB_CLIP_SWING_SAMPLES - 1 );
++	int i = b3MinInt( (int)x, NB_CLIP_SWING_SAMPLES - 2 );
++	float t = x - (float)i;
++#if NB_X_CLIPSWING >= 4
++	const float* slow = roll ? f->gaitClips[0].swingRoll[k] : f->gaitClips[0].swingAnkle[k];
++#else
++	const float* slow = roll ? f->gaitClips[0].swingRoll[k] : f->gaitClips[0].swingLift[k];
++#endif
++	float value = nbClipCurve( slow, i, t );
++#if NB_X_CLIPSWING >= 6
++	float runs = f->clipSwingRun[k];
++#else
++	float runs = f->runTurn;
++#endif
++	if ( f->gaitClipCount > 1 && runs > 0.0f )
++	{
++#if NB_X_CLIPSWING >= 4
++		const float* fast = roll ? f->gaitClips[1].swingRoll[k] : f->gaitClips[1].swingAnkle[k];
++#else
++		const float* fast = roll ? f->gaitClips[1].swingRoll[k] : f->gaitClips[1].swingLift[k];
++#endif
++		value += runs * ( nbClipCurve( fast, i, t ) - value );
++	}
++	return value;
++}
++
++// Trial: a pitch of a foot about its ankle, toes down, or up with a negative pitch, no farther than its toes, or its heel,
++// stay over the ground, with its ankle that much higher than with the foot flat on the ground: the edge is as far under
++// the ankle as lever sin p + sole cos p, see nbRollRise
++static float nbPitchMost( const nbBone* footBone, float pitch, float room )
++{
++	b3Vec3 h = footBone->halfExtents;
++	b3Vec3 c = footBone->center;
++	float sole = h.z - c.z;
++	float lever = pitch >= 0.0f ? c.y + h.y : h.y - c.y;
++	float reach = sqrtf( lever * lever + sole * sole );
++	float level = sole + room;
++	if ( level >= reach )
++	{
++		return pitch;
++	}
++	if ( level <= sole )
++	{
++		return 0.0f;
++	}
++	float most = b3Atan2( lever, sole ) - b3Atan2( sqrtf( reach * reach - level * level ), level );
++	return pitch >= 0.0f ? b3MinFloat( pitch, most ) : b3MaxFloat( pitch, -most );
++}
++
++// Trial: how far the ankle of a foot flat on the ground comes up as the foot rolls over its toes, or with a negative roll
++// over its heel, see nbRollFoot
++static float nbRollRise( const nbBone* footBone, float roll )
++{
++	b3Vec3 h = footBone->halfExtents;
++	b3Vec3 c = footBone->center;
++	float sole = h.z - c.z;
++	float lever = roll >= 0.0f ? c.y + h.y : h.y - c.y;
++	b3CosSin turn = b3ComputeCosSin( roll >= 0.0f ? roll : -roll );
++	return lever * turn.sine + sole * turn.cosine - sole;
++}
++#endif
++
++#if NB_X_CLIPSWING >= 9
++// Trial: how high the gait lifts a swinging foot that steps ahead with the clips of the gait, see nbSteerFeet: its ankle
++// as high as the clips have it over where it is with the foot flat, from as high as it lifted over the first 0.3 of the
++// swing, less what the roll of the gait brings the ankle up, no lower than the gait lifts it, and over the last quarter
++// back to how the gait lands it. As far as the body followed the clips as the foot lifted, share, and between the
++// clips as far as the gait ran then; legs turned off the heading keep the swing of the library, in full from 0.35 rad,
++// as a clip of the gait goes straight ahead.
++static NB_COLD float nbClipLift( nbFigure* f, int k, bool lifts, float along, float lift, float height, float higher,
++								 float calm, float scale, float* share )
++{
++	f->clipPitch[k] = 0.0f;
++	*share = 0.0f;
++	if ( f->stepBack[k] || f->swingBack[k] || f->swingHeight[k] <= 0.0f )
++	{
++		return lift;
++	}
++	if ( lifts )
++	{
++		f->clipSwingShare[k] = f->gaitClipEase;
++		f->clipSwingRun[k] = f->runTurn;
++		float off = b3MinFloat( fabsf( f->legTurn ) / 0.35f, 1.0f );
++		f->clipSwingShare[k] *= 1.0f - off * off * ( 3.0f - 2.0f * off );
++	}
++	float clipSwing = f->clipSwingShare[k] * calm;
++	*share = clipSwing;
++	float part = b3ClampFloat( height / f->swingHeight[k], 0.0f, 1.0f );
++	const nbBone* swung = f->bones + nb_humanoidFootLeft + 3 * k;
++	float lifted = nbRollRise( swung, f->swingRoll[k] );
++	float into = b3MinFloat( along / 0.3f, 1.0f );
++	float ankleUp = nbClipSwing( f, k, along, false ) -
++					( nbClipSwing( f, k, 0.0f, false ) - lifted ) * ( 1.0f - into * into * ( 3.0f - 2.0f * into ) );
++	float fade = b3ClampFloat( ( 1.0f - along ) / 0.25f, 0.0f, 1.0f );
++	float clipLift =
++		4.0f * along * ( 1.0f - along ) * higher + b3MaxFloat( part * ankleUp - nbRollRise( swung, f->footRoll[k] ), 0.0f );
++	float more = clipLift - lift;
++	more = more > 0.0f ? more * more / ( more + 0.01f * scale ) : 0.0f;
++#if NB_X_CLIPSWING >= 10
++	// Trial: as the clips have it also where that is lower than the gait lifts it, so its way has no bend where the two
++	// cross, and no lower than a share of what the gait lifts it
++	more = clipLift - lift;
++#if NB_X_CLIPSWING >= 11
++	more = b3MaxFloat( more, -0.5f * lift );
++#endif
++#endif
++#ifdef NB_X_CLIPDEBUG
++	if ( k == 0 )
++	{
++		fprintf( stderr, "CL %.4f in %.5f out %.5f ankle %.5f rise %.5f part %.3f share %.3f roll %.4f\n", along, lift,
++				 lift + clipSwing * fade * fade * ( 3.0f - 2.0f * fade ) * more, ankleUp, nbRollRise( swung, f->footRoll[k] ), part,
++				 clipSwing, f->footRoll[k] );
++	}
++#endif
++	return lift + clipSwing * fade * fade * ( 3.0f - 2.0f * fade ) * more;
++}
++
++// Trial: how far a swinging foot is pitched about its ankle on top of the roll of the gait, as far as the clips have it
++// beyond that roll, coming in over the first 0.3 of its swing and going over its last quarter, and no farther than its
++// toes, or its heel, stay a centimeter over the ground it swings over
++static NB_COLD float nbClipPitch( const nbFigure* f, int k, float along, float clipSwing, float lift, float scale )
++{
++	float in = b3MinFloat( along / 0.3f, 1.0f );
++	float out = b3ClampFloat( ( 1.0f - along ) / 0.25f, 0.0f, 1.0f );
++	float pitch = clipSwing * in * in * ( 3.0f - 2.0f * in ) * out * out * ( 3.0f - 2.0f * out ) *
++				  ( nbClipSwing( f, k, along, true ) - f->footRoll[k] );
++	const nbBone* pitched = f->bones + nb_humanoidFootLeft + 3 * k;
++	float room = lift + nbRollRise( pitched, f->footRoll[k] ) - 0.01f * scale;
++#ifdef NB_X_CLIPDEBUG
++	if ( k == 0 )
++	{
++		fprintf( stderr, "CP %.4f want %.4f got %.4f roll %.4f room %.4f\n", along, pitch,
++				 nbPitchMost( pitched, f->footRoll[k] + pitch, room ) - f->footRoll[k], f->footRoll[k], room );
++	}
++#endif
++	return nbPitchMost( pitched, f->footRoll[k] + pitch, room ) - f->footRoll[k];
++}
++
++// Trial: how far along its step the clips have a swinging foot ahead of where the gait has it, in parts of the step,
++// between the clips as far as the gait ran as it lifted, going over the last quarter of the swing
++static NB_COLD float nbClipAhead( const nbFigure* f, int k, float along, float clipSwing )
++{
++	float x = b3ClampFloat( along, 0.0f, 1.0f ) * (float)( NB_CLIP_SWING_SAMPLES - 1 );
++	int i = b3MinInt( (int)x, NB_CLIP_SWING_SAMPLES - 2 );
++	float t = x - (float)i;
++	float value = nbClipCurve( f->gaitClips[0].swingAhead[k], i, t );
++	float runs = f->clipSwingRun[k];
++	if ( f->gaitClipCount > 1 && runs > 0.0f )
++	{
++		value += runs * ( nbClipCurve( f->gaitClips[1].swingAhead[k], i, t ) - value );
++	}
++	float out = b3ClampFloat( ( 1.0f - along ) / 0.25f, 0.0f, 1.0f );
++	return clipSwing * out * out * ( 3.0f - 2.0f * out ) * value;
++}
++
++#if NB_X_CLIPSWING >= 13
++// Trial: how far the clips bend the knee of a swinging foot that steps ahead at a share of its swing, and how far the
++// leg follows that: as far as the body followed the clips as the foot lifted, coming in over the first 0.3 of the swing
++// and going over its last quarter. Legs turned off the heading and steps backward keep the swing of the library.
++static NB_COLD void nbClipKnee( nbFigure* f, int k, bool lifts, float along, float calm, float part )
++{
++	f->clipKneeShare[k] = 0.0f;
++	if ( f->stepBack[k] || f->swingBack[k] )
++	{
++		return;
++	}
++	if ( lifts )
++	{
++		f->clipSwingShare[k] = f->gaitClipEase;
++		f->clipSwingRun[k] = f->runTurn;
++		float off = b3MinFloat( fabsf( f->legTurn ) / 0.35f, 1.0f );
++		f->clipSwingShare[k] *= 1.0f - off * off * ( 3.0f - 2.0f * off );
++	}
++#if NB_X_CLIPKNEE == 2
++	// Trial: the knee of the clips at the phase their trunk is sampled at, between them as far as the gait runs now
++	b3Quat sampled[nb_humanoidBoneCount];
++	b3Transform sampledRoot;
++	float unusedRoll, unusedHeight;
++	nbSampleGaitClip( f, f->gaitClips, f->clipPhase, sampled, &sampledRoot );
++	nbClipSole( f, sampled, nbClipRootAt( f->gaitClips, f->clipPhase ), k, &unusedRoll, &unusedHeight );
++	float bend = s_clipKnee;
++	if ( f->gaitClipCount > 1 && f->runTurn > 0.0f )
++	{
++		nbSampleGaitClip( f, f->gaitClips + 1, f->clipPhase, sampled, &sampledRoot );
++		nbClipSole( f, sampled, nbClipRootAt( f->gaitClips + 1, f->clipPhase ), k, &unusedRoll, &unusedHeight );
++		bend += f->runTurn * ( s_clipKnee - bend );
++	}
++#else
++	float x = b3ClampFloat( along, 0.0f, 1.0f ) * (float)( NB_CLIP_SWING_SAMPLES - 1 );
++	int i = b3MinInt( (int)x, NB_CLIP_SWING_SAMPLES - 2 );
++	float t = x - (float)i;
++	float bend = nbClipCurve( f->gaitClips[0].swingKnee[k], i, t );
++	if ( f->gaitClipCount > 1 && f->clipSwingRun[k] > 0.0f )
++	{
++		bend += f->clipSwingRun[k] * ( nbClipCurve( f->gaitClips[1].swingKnee[k], i, t ) - bend );
++	}
++#endif
++	float in = b3MinFloat( along / 0.3f, 1.0f );
++	float out = b3ClampFloat( ( 1.0f - along ) / 0.25f, 0.0f, 1.0f );
++	f->clipKneeBend[k] = bend;
++#if NB_X_CLIPSWING >= 14
++	f->clipKneeBend[k] = along;
++#endif
++	f->clipKneeShare[k] = f->clipSwingShare[k] * calm * in * in * ( 3.0f - 2.0f * in ) * out * out * ( 3.0f - 2.0f * out );
++#if NB_X_LEG_GROUND & 4
++	f->clipKneeShare[k] *= part;
++#else
++	(void)part;
++#endif
++}
++
++// Trial: bend the knee of a swinging leg farther, as far as the clips bend it beyond the gait: the shin and the foot
++// turn about the knee, which stays where the gait has it, and from where the clips bend it a little farther on
++// smoothly. Not where that would bring the ankle lower and nearer the floor than 3 cm over where it stands on it.
++static NB_COLD void nbFlexKnee( const nbFigure* f, int k, b3Vec3 hip, b3Vec3 knee, b3Vec3 ankle, float floor, b3Quat* shinRotation,
++								b3Quat* footRotation )
++{
++	b3Vec3 upper = b3Normalize( b3Sub( knee, hip ) );
++	b3Vec3 lower = b3Normalize( b3Sub( ankle, knee ) );
++	b3Vec3 hinge = b3Cross( upper, lower );
++	float sine = b3Length( hinge );
++	if ( sine < 1.0e-4f )
++	{
++		return;
++	}
++	float bend = b3Atan2( sine, b3Dot( upper, lower ) );
++	float more = f->clipKneeBend[k] - bend;
++	more = more > 0.0f ? f->clipKneeShare[k] * more * more / ( more + 0.05f ) : 0.0f;
++#ifdef NB_X_CLIPDEBUG
++	if ( k == 0 )
++	{
++		fprintf( stderr, "FK live %.1f clip %.1f share %.3f more %.1f ankle %.4f knee %.4f\n", 57.3f * bend, 57.3f * f->clipKneeBend[k],
++				 f->clipKneeShare[k], 57.3f * more, ankle.y, knee.y );
++	}
++#endif
++	if ( more <= 0.0f )
++	{
++		return;
++	}
++	b3Quat turn = b3MakeQuatFromAxisAngle( b3MulSV( 1.0f / sine, hinge ), more );
++	b3Vec3 moved = b3Add( knee, b3RotateVector( turn, b3Sub( ankle, knee ) ) );
++	const nbBone* footBone = f->bones + nb_humanoidFootLeft + 3 * k;
++	float stands = footBone->halfExtents.z - footBone->center.z;
++	if ( moved.y < ankle.y )
++	{
++		// where it brings the ankle lower, less the nearer the ankle comes to the floor, and not from 2 cm over where
++		// it stands on it
++		float room = b3ClampFloat( ( moved.y - floor - stands - 0.02f ) / 0.04f, 0.0f, 1.0f );
++		if ( room <= 0.0f )
++		{
++			return;
++		}
++		turn = b3MakeQuatFromAxisAngle( b3MulSV( 1.0f / sine, hinge ), room * room * ( 3.0f - 2.0f * room ) * more );
++	}
++	*shinRotation = b3NormalizeQuat( b3MulQuat( turn, *shinRotation ) );
++	*footRotation = b3NormalizeQuat( b3MulQuat( turn, *footRotation ) );
++}
++#endif
++
++#if NB_X_CLIPSWING == 16
++// Trial: what each clip of the gait turns the legs other than the gait of the library does at the speed of the clip,
++// see nbGaitClip::swingMore: the gait is recorded at that speed, and at even shares of the swing of each foot there the
++// legs of the clip at the phase the recording has then are set against those of the recording
++static float nbFigureScale( const nbFigure* f );
++static NB_COLD void nbMeasureGaitMore( nbFigure* f )
++{
++	enum { capacity = 192 };
++	size_t bytes = capacity * ( sizeof( nbKeyframe ) + nb_humanoidBoneCount * sizeof( b3Quat ) + 2 * sizeof( float ) );
++	for ( int i = 0; i < f->gaitClipCount; ++i )
++	{
++		nbGaitClip* gait = f->gaitClips + i;
++		for ( int k = 0; k < 2; ++k )
++		{
++			for ( int s = 0; s < NB_CLIP_SWING_SAMPLES; ++s )
++			{
++				gait->swingMore[k][s][0] = b3Quat_identity;
++				gait->swingMore[k][s][1] = b3Quat_identity;
++				gait->swingMore[k][s][2] = b3Quat_identity;
++			}
++		}
++		if ( ( gait->speed > 0.0f ) == false )
++		{
++			continue;
++		}
++		void* memory = nbAlloc( bytes );
++		nbKeyframe* keyframes = memory;
++		b3Quat* rotations = (b3Quat*)( keyframes + capacity );
++		float* swings = (float*)( rotations + capacity * nb_humanoidBoneCount );
++		nbGaitClipDef def;
++		int count = nbRecordHumanoidGait( gait->speed, NB_HUMANOID_HEIGHT * nbFigureScale( f ), keyframes, rotations, capacity, &def,
++										  swings );
++		if ( count > 2 )
++		{
++			int steps = count - 1;
++			float cycle = keyframes[steps].time - keyframes[0].time;
++			float down = nbWrapTime( def.footDown[0], cycle );
++			float between = nbWrapTime( def.footDown[1] - def.footDown[0], cycle );
++			for ( int k = 0; k < 2; ++k )
++			{
++				int thigh = nb_humanoidThighLeft + 3 * k;
++				int first = -1;
++				for ( int j = 0; j < steps; ++j )
++				{
++					if ( swings[2 * j + k] >= 0.0f && swings[2 * ( ( j + steps - 1 ) % steps ) + k] < 0.0f )
++					{
++						first = j;
++					}
++				}
++				if ( first < 0 )
++				{
++					continue;
++				}
++				int j = first;
++				for ( int s = 0; s < NB_CLIP_SWING_SAMPLES; ++s )
++				{
++					float share = (float)s / (float)( NB_CLIP_SWING_SAMPLES - 1 );
++					int next = ( j + 1 ) % steps;
++					while ( swings[2 * next + k] >= 0.0f && swings[2 * next + k] <= share && next != first )
++					{
++						j = next;
++						next = ( j + 1 ) % steps;
++					}
++					float a = swings[2 * j + k];
++					float b = swings[2 * next + k] >= 0.0f && next != first ? swings[2 * next + k] : a;
++					float alpha = b > a ? b3ClampFloat( ( share - a ) / ( b - a ), 0.0f, 1.0f ) : 0.0f;
++					float time = keyframes[j].time + alpha * ( keyframes[j + 1].time - keyframes[j].time );
++					float since = nbWrapTime( time - keyframes[0].time - down, cycle );
++					float phase = since < between ? 0.5f * since / between : 0.5f + 0.5f * ( since - between ) / ( cycle - between );
++					float at = nbGaitClipTime( gait, phase - floorf( phase ) );
++					float beta;
++					int segment = nbClipSegment( gait->clip.times, sizeof( float ), gait->clip.keyframeCount, true, at, &beta );
++					const b3Quat* from = gait->clip.rotations + segment * gait->clip.boneCount + thigh;
++					const b3Quat* to = from + gait->clip.boneCount;
++					const b3Quat* own = rotations + j * nb_humanoidBoneCount + thigh;
++					for ( int c = 0; c < 3; ++c )
++					{
++						b3Quat clipped = b3NLerp( from[c], to[c], beta );
++						b3Quat recorded = b3NLerp( own[c], own[c + nb_humanoidBoneCount], alpha );
++						gait->swingMore[k][s][c] = b3NormalizeQuat( b3MulQuat( clipped, b3Conjugate( recorded ) ) );
++					}
++				}
++			}
++		}
++		nbFree( memory, bytes );
++	}
++}
++
++// Trial: turn the leg of a swinging foot as much farther as the clips turn it other than the gait of the library, see
++// nbMeasureGaitMore, in after it lifts and out before it lands, see nbClipKnee, between the clips as far as the gait runs
++// Trial: how high the lowest corner of the sole of a foot is with the leg in a pose, in the frame of the figure
++static float nbLegSoleLow( const nbFigure* f, int k, b3Transform pelvis, const b3Quat* leg )
++{
++	const nbBone* thighBone = f->bones + nb_humanoidThighLeft + 3 * k;
++	const nbBone* shinBone = thighBone + 1;
++	const nbBone* footBone = thighBone + 2;
++	b3Vec3 hip = b3Add( pelvis.p, b3RotateVector( pelvis.q, thighBone->rest.p ) );
++	b3Quat thighQ = b3NormalizeQuat( b3MulQuat( b3MulQuat( pelvis.q, thighBone->rest.q ), leg[0] ) );
++	b3Vec3 knee = b3Add( hip, b3RotateVector( thighQ, shinBone->rest.p ) );
++	b3Quat shinQ = b3NormalizeQuat( b3MulQuat( b3MulQuat( thighQ, shinBone->rest.q ), leg[1] ) );
++	b3Vec3 ankle = b3Add( knee, b3RotateVector( shinQ, footBone->rest.p ) );
++	b3Quat footQ = b3NormalizeQuat( b3MulQuat( b3MulQuat( shinQ, footBone->rest.q ), leg[2] ) );
++	b3Vec3 h = footBone->halfExtents;
++	b3Vec3 c = footBone->center;
++	float low = FLT_MAX;
++	for ( int corner = 0; corner < 4; ++corner )
++	{
++		b3Vec3 local = { c.x + ( corner & 1 ? h.x : -h.x ), c.y + ( corner & 2 ? h.y : -h.y ), c.z - h.z };
++		low = b3MinFloat( low, ankle.y + b3RotateVector( footQ, local ).y );
++	}
++	return low;
++}
++
++static NB_COLD void nbClipLegMore( const nbFigure* f, int k, b3Transform pelvis, float floor, b3Quat* pose )
++{
++	float x = b3ClampFloat( f->clipKneeBend[k], 0.0f, 1.0f ) * (float)( NB_CLIP_SWING_SAMPLES - 1 );
++	int i = b3MinInt( (int)x, NB_CLIP_SWING_SAMPLES - 2 );
++	float t = x - (float)i;
++	float runs = f->gaitClipCount > 1 ? f->runTurn : 0.0f;
++	float weight = f->clipKneeShare[k];
++	float scale = nbFigureScale( f );
++	// as far as the gait has the sole off the ground the foot lands on, in full from 5 cm over it
++	float low = nbLegSoleLow( f, k, pelvis, pose );
++#if NB_X_LEG_GROUND & 1
++	float off = b3ClampFloat( ( low - floor - 0.01f * scale ) / ( 0.04f * scale ), 0.0f, 1.0f );
++	weight *= off * off * ( 3.0f - 2.0f * off );
++#endif
++	if ( weight <= 0.0f )
++	{
++		return;
++	}
++	b3Quat more[3], turned[3];
++	for ( int c = 0; c < 3; ++c )
++	{
++		more[c] = b3NLerp( f->gaitClips[0].swingMore[k][i][c], f->gaitClips[0].swingMore[k][i + 1][c], t );
++		if ( runs > 0.0f )
++		{
++			more[c] = b3NLerp( more[c], b3NLerp( f->gaitClips[1].swingMore[k][i][c], f->gaitClips[1].swingMore[k][i + 1][c], t ), runs );
++		}
++	}
++	// and no farther than its sole stays a centimeter over that ground, or as low as the gait has it
++	float least = b3MinFloat( low, floor + 0.01f * scale );
++	for ( int pass = 0; pass < 4; ++pass )
++	{
++		for ( int c = 0; c < 3; ++c )
++		{
++			turned[c] = b3NormalizeQuat( b3MulQuat( b3NLerp( b3Quat_identity, more[c], weight ), pose[c] ) );
++		}
++#if NB_X_LEG_GROUND & 2
++		float now = nbLegSoleLow( f, k, pelvis, turned );
++		if ( now >= least - 1.0e-4f || pass == 3 )
++		{
++			break;
++		}
++#ifdef NB_X_CLIPDEBUG
++		fprintf( stderr, "GUARD %d pass %d along %.3f weight %.3f low %.4f now %.4f floor %.4f least %.4f\n", k, pass, f->clipKneeBend[k],
++				 weight, low, now, floor, least );
++#endif
++		weight = low > least ? weight * b3ClampFloat( ( low - least ) / ( low - now ), 0.0f, 1.0f ) : 0.0f;
++		if ( weight <= 0.0f )
++		{
++			return;
++		}
++#else
++		(void)least;
++		break;
++#endif
++	}
++	pose[0] = turned[0];
++	pose[1] = turned[1];
++	pose[2] = turned[2];
++}
++#endif
++
++#ifndef NB_X_LEG_IN
++#define NB_X_LEG_IN 0.3f
++#endif
++#ifndef NB_X_LEG_OUT
++#define NB_X_LEG_OUT 0.25f
++#endif
++#if NB_X_CLIPSWING >= 14
++// Trial: thigh, shin and foot of a leg as the clips of the gait have them at a share of the swing of its foot, each
++// against its parent, between the clips as far as the gait ran as the foot lifted
++static NB_COLD void nbClipLegAt( const nbFigure* f, int k, float along, float runs, float at, b3Quat* leg )
++{
++	int thigh = nb_humanoidThighLeft + 3 * k;
++	for ( int i = 0; i < f->gaitClipCount; ++i )
++	{
++		const nbGaitClip* gait = f->gaitClips + i;
++		float phase = 0.5f * (float)k + gait->stance + along * ( 1.0f - gait->stance );
++		if ( at >= 0.0f )
++		{
++			phase = at;
++		}
++		float time = nbGaitClipTime( gait, phase - floorf( phase ) );
++		float alpha;
++		int segment = nbClipSegment( gait->clip.times, sizeof( float ), gait->clip.keyframeCount, true, time, &alpha );
++		const b3Quat* from = gait->clip.rotations + segment * gait->clip.boneCount + thigh;
++		const b3Quat* to = from + gait->clip.boneCount;
++		for ( int j = 0; j < 3; ++j )
++		{
++			b3Quat q = b3NLerp( from[j], to[j], alpha );
++			leg[j] = i == 0 ? q : b3NLerp( leg[j], q, runs );
++		}
++		if ( runs <= 0.0f )
++		{
++			break;
++		}
++	}
++}
++
++// Trial: the leg of a swinging foot goes as the clips have it, from how the gait reaches for its foot after it lifts
++// and back to that before it lands, see nbClipKnee for how far
++static NB_COLD void nbClipLeg( const nbFigure* f, int k, b3Quat* pose )
++{
++	b3Quat leg[3];
++#if defined( NB_X_CLIPLEGPHASE ) || NB_X_CLIPSWING >= 15
++	nbClipLegAt( f, k, f->clipKneeBend[k], f->clipSwingRun[k], f->clipPhase, leg );
++#else
++	nbClipLegAt( f, k, f->clipKneeBend[k], f->clipSwingRun[k], -1.0f, leg );
++#endif
++#ifdef NB_X_CLIPDEBUG
++	{
++		b3Quat same[3], back[3], thighOf[3];
++		nbClipLegAt( f, k, 0.0f, f->clipSwingRun[k], f->clipPhase, same );
++		float behind = f->clipPhase - f->gaitPhaseRate / 60.0f;
++		nbClipLegAt( f, k, 0.0f, f->clipSwingRun[k], behind - floorf( behind ), back );
++		(void)thighOf;
++		fprintf( stderr, "CL %d along %.3f w %.3f phase %.4f shin ik %.1f share %.1f phase %.1f back %.1f thigh ik %.1f share %.1f phase %.1f back %.1f\n",
++				 k, f->clipKneeBend[k], f->clipKneeShare[k], f->clipPhase, 114.6f * b3Atan2( b3Length( pose[1].v ), pose[1].s ),
++				 114.6f * b3Atan2( b3Length( leg[1].v ), leg[1].s ), 114.6f * b3Atan2( b3Length( same[1].v ), same[1].s ),
++				 114.6f * b3Atan2( b3Length( back[1].v ), back[1].s ), 114.6f * b3Atan2( pose[0].v.x, pose[0].s ),
++				 114.6f * b3Atan2( leg[0].v.x, leg[0].s ), 114.6f * b3Atan2( same[0].v.x, same[0].s ),
++				 114.6f * b3Atan2( back[0].v.x, back[0].s ) );
++	}
++#endif
++	float weight = f->clipKneeShare[k];
++#if NB_X_CLIPSWING >= 15
++	// Trial: only while the clips swing the foot too, in after they lift it and out before they land it
++	float swings = 0.0f;
++	for ( int i = 0; i < f->gaitClipCount; ++i )
++	{
++		const nbGaitClip* gait = f->gaitClips + i;
++		float phase = f->clipPhase - 0.5f * (float)k;
++		phase -= floorf( phase );
++		float share = b3ClampFloat( ( phase - gait->stance ) / ( 1.0f - gait->stance ), 0.0f, 1.0f );
++		float in = b3MinFloat( share / NB_X_LEG_IN, 1.0f );
++		float out = b3ClampFloat( ( 1.0f - share ) / NB_X_LEG_OUT, 0.0f, 1.0f );
++		float window = in * in * ( 3.0f - 2.0f * in ) * out * out * ( 3.0f - 2.0f * out );
++		swings = i == 0 ? window : swings + f->clipSwingRun[k] * ( window - swings );
++		if ( f->clipSwingRun[k] <= 0.0f )
++		{
++			break;
++		}
++	}
++	weight *= swings;
++#endif
++#ifdef NB_X_CLIPDEBUG
++	fprintf( stderr, "CW %d along %.3f live %.3f weight %.3f latch %.3f run %.3f phase %.4f thigh ik %.1f clip %.1f\n", k, f->clipKneeBend[k],
++			 f->clipKneeShare[k], weight, f->clipSwingShare[k], f->clipSwingRun[k], f->clipPhase,
++			 114.6f * b3Atan2( pose[0].v.x, pose[0].s ), 114.6f * b3Atan2( leg[0].v.x, leg[0].s ) );
++#endif
++	for ( int j = 0; j < 3; ++j )
++	{
++		pose[j] = b3NLerp( pose[j], leg[j], weight );
++	}
++}
++#endif
++
++// Trial: pitch a foot about its ankle, toes down, see nbRollFoot for its axes
++static NB_COLD void nbPitchFoot( b3Quat* rotation, float pitch )
++{
++	b3Vec3 across = b3Normalize( b3Cross( b3RotateVector( *rotation, b3Vec3_axisZ ), b3RotateVector( *rotation, b3Vec3_axisY ) ) );
++	*rotation = b3NormalizeQuat( b3MulQuat( b3MakeQuatFromAxisAngle( across, pitch ), *rotation ) );
++}
++#endif
++
+ // Whether the clips of the gait of a figure move its body: it has some, and no clip of the program plays
+ static bool nbGaitClipped( const nbFigure* f )
+ {
+@@ -3554,6 +4261,57 @@ static NB_COLD bool nbFootForAnkle( const nbBone* footBone, b3Quat shinRotation,
+ 	return true;
+ }
+ 
++#if NB_X_CLIPSWING == 16
++// Trial: as nbClipLegMore, and where the leg turned farther has the sole lower than a centimeter over the ground the
++// foot lands on, or lower than the gait has it where that is lower still, the ankle is lifted as much and the leg
++// reaches for it there, its knee to the side it is on
++static NB_COLD void nbClipLegOver( const nbFigure* f, int k, b3Transform pelvis, float floor, b3Quat* pose )
++{
++	float x = b3ClampFloat( f->clipKneeBend[k], 0.0f, 1.0f ) * (float)( NB_CLIP_SWING_SAMPLES - 1 );
++	int i = b3MinInt( (int)x, NB_CLIP_SWING_SAMPLES - 2 );
++	float t = x - (float)i;
++	float runs = f->gaitClipCount > 1 ? f->runTurn : 0.0f;
++	float weight = f->clipKneeShare[k];
++	float low = nbLegSoleLow( f, k, pelvis, pose );
++	b3Quat turned[3];
++	for ( int c = 0; c < 3; ++c )
++	{
++		b3Quat more = b3NLerp( f->gaitClips[0].swingMore[k][i][c], f->gaitClips[0].swingMore[k][i + 1][c], t );
++		if ( runs > 0.0f )
++		{
++			more = b3NLerp( more, b3NLerp( f->gaitClips[1].swingMore[k][i][c], f->gaitClips[1].swingMore[k][i + 1][c], t ), runs );
++		}
++		turned[c] = b3NormalizeQuat( b3MulQuat( b3NLerp( b3Quat_identity, more, weight ), pose[c] ) );
++	}
++	float least = b3MinFloat( low, floor + 0.01f * nbFigureScale( f ) );
++	float now = nbLegSoleLow( f, k, pelvis, turned );
++	if ( now < least )
++	{
++		const nbBone* thighBone = f->bones + nb_humanoidThighLeft + 3 * k;
++		const nbBone* shinBone = thighBone + 1;
++		const nbBone* footBone = thighBone + 2;
++		b3Vec3 hip = b3Add( pelvis.p, b3RotateVector( pelvis.q, thighBone->rest.p ) );
++		b3Quat thighQ = b3NormalizeQuat( b3MulQuat( b3MulQuat( pelvis.q, thighBone->rest.q ), turned[0] ) );
++		b3Vec3 knee = b3Add( hip, b3RotateVector( thighQ, shinBone->rest.p ) );
++		b3Quat shinQ = b3NormalizeQuat( b3MulQuat( b3MulQuat( thighQ, shinBone->rest.q ), turned[1] ) );
++		b3Vec3 ankle = b3Add( knee, b3RotateVector( shinQ, footBone->rest.p ) );
++		b3Quat footQ = b3NormalizeQuat( b3MulQuat( b3MulQuat( shinQ, footBone->rest.q ), turned[2] ) );
++		ankle.y += least - now;
++		b3Vec3 end;
++		b3Vec3 axis = nbSolveTwoBones( hip, ankle, b3Length( shinBone->rest.p ), b3Length( footBone->rest.p ), b3Sub( knee, hip ),
++									   &knee, &end );
++		thighQ = nbRotationFromAxes( axis, b3Sub( knee, hip ) );
++		shinQ = nbRotationFromAxes( axis, b3Sub( end, knee ) );
++		turned[0] = b3NormalizeQuat( b3InvMulQuat( b3MulQuat( pelvis.q, thighBone->rest.q ), thighQ ) );
++		turned[1] = b3NormalizeQuat( b3InvMulQuat( b3MulQuat( thighQ, shinBone->rest.q ), shinQ ) );
++		turned[2] = b3NormalizeQuat( b3InvMulQuat( b3MulQuat( shinQ, footBone->rest.q ), footQ ) );
++	}
++	pose[0] = turned[0];
++	pose[1] = turned[1];
++	pose[2] = turned[2];
++}
++#endif
++
+ static void nbReachAnkle( const nbFigure* f, int thigh, b3Transform pelvis, b3Vec3 ankle, b3Quat footRotation, b3Quat* pose,
+ 						  float along, float* held, float* hipHeld, b3Vec3 kneeSide, float floor )
+ {
+@@ -3714,9 +4472,44 @@ static void nbReachAnkle( const nbFigure* f, int thigh, b3Transform pelvis, b3Ve
+ 			}
+ 		}
+ 	}
++#if NB_X_CLIPSWING == 13
++	{
++		int side = ( thigh - nb_humanoidThighLeft ) / 3;
++		if ( f->clipKneeShare[side] > 0.0f && f->footSwings[side] )
++		{
++			nbFlexKnee( f, side, hip, knee, end, floor, &shinRotation, &footRotation );
++		}
++	}
++#endif
+ 	pose[thigh] = b3NormalizeQuat( b3InvMulQuat( b3MulQuat( pelvis.q, thighBone->rest.q ), thighRotation ) );
+ 	pose[thigh + 1] = b3NormalizeQuat( b3InvMulQuat( b3MulQuat( thighRotation, shinBone->rest.q ), shinRotation ) );
+ 	pose[thigh + 2] = b3NormalizeQuat( b3InvMulQuat( b3MulQuat( shinRotation, footBone->rest.q ), footRotation ) );
++#if NB_X_CLIPSWING == 16 && ( NB_X_LEG_GROUND & 8 )
++	{
++		int side = ( thigh - nb_humanoidThighLeft ) / 3;
++		if ( floor > -FLT_MAX && f->gaitClipCount > 0 && f->clipKneeShare[side] > 0.0f && f->footSwings[side] )
++		{
++			nbClipLegOver( f, side, pelvis, floor, pose + thigh );
++		}
++	}
++#elif NB_X_CLIPSWING == 16
++	{
++		int side = ( thigh - nb_humanoidThighLeft ) / 3;
++		if ( floor > -FLT_MAX && f->gaitClipCount > 0 && f->clipKneeShare[side] > 0.0f && f->footSwings[side] )
++		{
++			nbClipLegMore( f, side, pelvis, floor, pose + thigh );
++		}
++	}
++#elif NB_X_CLIPSWING >= 14
++	{
++		// not where the stance comes down, see nbComeDownForGait: only where the gait reaches for a swinging foot
++		int side = ( thigh - nb_humanoidThighLeft ) / 3;
++		if ( floor > -FLT_MAX && f->clipKneeShare[side] > 0.0f && f->footSwings[side] )
++		{
++			nbClipLeg( f, side, pose + thigh );
++		}
++	}
++#endif
+ }
+ 
+ // A foot of the humanoid rolls over its toes, its heel up by an angle, or by a negative angle over its heel, its toes up:
+@@ -4803,6 +5596,20 @@ static float nbLowerSteered( nbFigure* f, b3Transform root, const int* thighs, b
+ 		{
+ 			nbRollFoot( footBone, roll, f->footSwings[k] ? NB_FOOT_ROCK : 0.0f, ankles + k, rotations + k );
+ 		}
++#if NB_X_CLIPSWING >= 9
++		if ( f->clipPitch[k] != 0.0f && f->footSwings[k] )
++		{
++			nbPitchFoot( rotations + k, f->clipPitch[k] );
++		}
++#elif NB_X_CLIPSWING >= 4
++		// Trial: a swinging foot pitched about its ankle as the clips have it
++		if ( f->footSwings[k] && f->clipPitch[k] != 0.0f )
++		{
++			b3Vec3 across =
++				b3Normalize( b3Cross( b3RotateVector( rotations[k], b3Vec3_axisZ ), b3RotateVector( rotations[k], b3Vec3_axisY ) ) );
++			rotations[k] = b3NormalizeQuat( b3MulQuat( b3MakeQuatFromAxisAngle( across, f->clipPitch[k] ), rotations[k] ) );
++		}
++#endif
+ 		if ( behind[k] && f->footSwings[k] == false )
+ 		{
+ 			more = b3MaxFloat( more, nbDropToReach( ankles[k], hip, reaches[k] ) );
+@@ -9049,6 +9856,90 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 			float lift =
+ 				nbSwingLift( along, nbLiftShare( f->swingRun[k], springRun, along ), height, higher, calm, f->swingBack[k] ) *
+ 				( 1.0f + f->swingSoft[k] * ( nbSmoothRamp( b3MinFloat( along / NB_SWING_SOFT_RAMP, 1.0f ) ) - 1.0f ) );
++#if NB_X_CLIPSWING >= 13
++			// Trial: the knee of a foot that steps ahead bends as the clips of the gait bend it, see nbClipKnee
++			float clipSwing = 0.0f;
++			if ( nbGaitClipped( f ) )
++			{
++				nbClipKnee( f, k, swing == 0.0f, along, calm,
++							f->swingHeight[k] > 0.0f ? b3ClampFloat( height / f->swingHeight[k], 0.0f, 1.0f ) : 0.0f );
++			}
++#elif NB_X_CLIPSWING >= 9
++			// Trial: a foot that steps ahead swings as the clips of the gait have it, see nbClipLift
++			float clipSwing = 0.0f;
++			if ( nbGaitClipped( f ) )
++			{
++				float share = 0.0f;
++				float lifted = nbClipLift( f, k, swing == 0.0f, along, lift, height, higher, calm, scale, &share );
++				lift = lifted;
++				clipSwing = share;
++			}
++#if NB_X_CLIPSWING == 12
++			float clipAhead = clipSwing > 0.0f ? nbClipAhead( f, k, along, clipSwing ) : 0.0f;
++#endif
++#elif defined( NB_X_CLIPSWING )
++			// Trial: a foot that steps ahead lifts as the clips have it, as far as the body follows them and as far as the
++			// gait lifts it of what it lifts a whole step
++			float clipSwing = 0.0f;
++			f->clipPitch[k] = 0.0f;
++			if ( nbGaitClipped( f ) && f->stepBack[k] == false && f->swingBack[k] == false && f->swingHeight[k] > 0.0f )
++			{
++#if NB_X_CLIPSWING >= 6
++				// As far as the body followed the clips as the foot lifted, and between them as far as the gait ran then
++				if ( swing == 0.0f )
++				{
++					f->clipSwingShare[k] = f->gaitClipEase;
++					f->clipSwingRun[k] = f->runTurn;
++#if NB_X_CLIPSWING >= 7
++					// A clip of the gait goes straight ahead: legs turned off the heading keep the swing of the library, in
++					// full from 0.35 rad
++					float off = b3MinFloat( fabsf( f->legTurn ) / 0.35f, 1.0f );
++					f->clipSwingShare[k] *= 1.0f - off * off * ( 3.0f - 2.0f * off );
++#endif
++				}
++				clipSwing = f->clipSwingShare[k] * calm;
++#else
++				clipSwing = f->gaitClipEase * calm;
++#endif
++				float part = b3ClampFloat( height / f->swingHeight[k], 0.0f, 1.0f );
++#if NB_X_CLIPSWING >= 4
++				// The ankle as high as the clips have it over where it is with the foot flat, from as high as it lifted,
++				// less what the roll of the gait brings it up, and over the last quarter back to how the gait lands it
++				const nbBone* swung = f->bones + nb_humanoidFootLeft + 3 * k;
++				float lifted = nbRollRise( swung, f->swingRoll[k] );
++#if NB_X_CLIPSWING >= 8
++				// from as high as it lifted to as high as the clips have it over the first 0.3 of the swing
++				float into = b3MinFloat( along / 0.3f, 1.0f );
++				float ankleUp = nbClipSwing( f, k, along, false ) -
++								( nbClipSwing( f, k, 0.0f, false ) - lifted ) * ( 1.0f - into * into * ( 3.0f - 2.0f * into ) );
++#else
++				float ankleUp = nbClipSwing( f, k, along, false ) - ( nbClipSwing( f, k, 0.0f, false ) - lifted ) * ( 1.0f - along );
++#endif
++				float fade = b3ClampFloat( ( 1.0f - along ) / 0.25f, 0.0f, 1.0f );
++				float clipLift = 4.0f * along * ( 1.0f - along ) * higher +
++								 b3MaxFloat( part * ankleUp - nbRollRise( swung, f->footRoll[k] ), 0.0f );
++#ifdef NB_X_CLIPDEBUG
++				if ( k == 0 )
++				{
++					fprintf( stderr, "CS %.3f lib %.4f ankle %.4f raw %.4f rise %.4f lifted %.4f part %.2f share %.2f roll %.3f\n",
++							 along, lift, ankleUp, nbClipSwing( f, k, along, false ), nbRollRise( swung, f->footRoll[k] ), lifted,
++							 part, clipSwing, f->footRoll[k] );
++				}
++#endif
++#if NB_X_CLIPSWING >= 7
++				// No lower than the gait lifts it, and from there on smoothly: a foot at the height of the ground slid over it
++				float more = clipLift - lift;
++				more = more > 0.0f ? more * more / ( more + 0.01f * scale ) : 0.0f;
++				lift += clipSwing * fade * fade * ( 3.0f - 2.0f * fade ) * more;
++#else
++				lift += clipSwing * fade * fade * ( 3.0f - 2.0f * fade ) * ( clipLift - lift );
++#endif
++#else
++				float clipLift = 4.0f * along * ( 1.0f - along ) * higher + part * nbClipSwing( f, k, along, false );
++				lift += clipSwing * ( clipLift - lift );
++#endif
++			}
++#endif
+ 			// It goes to where it aims and turns to the heading it lands with on paths planned anew in every update, see
+ 			// nbSwingPath, over the time its swing has left
+ 			// A swing hurries no more than its foot may for the way it has left: where the cubic to where it aims, see
+@@ -9082,6 +9973,13 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 			b3Vec3 move = nbSwingPath( toward, f->swingVelocity + k, until + timeStep, timeStep );
+ 			f->swingBase[k] = b3OffsetPos( f->swingBase[k], move );
+ 			foot->plant = b3OffsetPos( f->swingBase[k], b3MulSV( lift, up ) );
++#if NB_X_CLIPSWING == 12
++			// Trial: along its step as the clips have it
++			if ( clipAhead != 0.0f )
++			{
++				foot->plant = b3OffsetPos( foot->plant, b3MulSV( clipAhead, b3MulSub( step, b3Dot( step, up ), up ) ) );
++			}
++#endif
+ 			// Out round the other foot, see NB_SWING_CLEAR: how far, fixed in the first update of the swing
+ 			if ( f->swingAsideSet[k] == false )
+ 			{
+@@ -9215,6 +10113,39 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
+ 			{
+ 				f->footRoll[k] = b3MaxFloat( f->footRoll[k], b3MinFloat( f->swingRoll[k], -NB_FOOT_HEEL_MOST ) );
+ 			}
++#if NB_X_CLIPSWING >= 9
++			if ( clipSwing > 0.0f )
++			{
++				f->clipPitch[k] = nbClipPitch( f, k, along, clipSwing, lift, scale );
++			}
++#elif NB_X_CLIPSWING >= 4
++			// Trial: and is pitched about its ankle as far as the clips have it beyond the roll of the gait, coming in over
++			// the first 0.3 of its swing and going over its last quarter
++			if ( clipSwing > 0.0f )
++			{
++				float in = b3MinFloat( along / 0.3f, 1.0f );
++				float out = b3ClampFloat( ( 1.0f - along ) / 0.25f, 0.0f, 1.0f );
++				f->clipPitch[k] = clipSwing * in * in * ( 3.0f - 2.0f * in ) * out * out * ( 3.0f - 2.0f * out ) *
++								  ( nbClipSwing( f, k, along, true ) - f->footRoll[k] );
++#if NB_X_CLIPSWING >= 5
++				// No farther than its toes, or its heel, stay a centimeter over the ground it swings over
++				const nbBone* pitched = f->bones + nb_humanoidFootLeft + 3 * k;
++				float room = lift + nbRollRise( pitched, f->footRoll[k] ) - 0.01f * scale;
++				f->clipPitch[k] = nbPitchMost( pitched, f->footRoll[k] + f->clipPitch[k], room ) - f->footRoll[k];
++#endif
++			}
++#elif NB_X_CLIPSWING >= 2
++			// Trial: and rolls as the clips have it, from the roll it lifted with over the first 0.3 of its swing, and over
++			// its last quarter back to how the gait lands it
++			if ( clipSwing > 0.0f )
++			{
++				float in = b3MinFloat( along / 0.3f, 1.0f );
++				float out = b3ClampFloat( ( 1.0f - along ) / 0.25f, 0.0f, 1.0f );
++				float want = nbClipSwing( f, k, along, true ) +
++							 ( f->swingRoll[k] - nbClipSwing( f, k, 0.0f, true ) ) * ( 1.0f - in * in * ( 3.0f - 2.0f * in ) );
++				f->footRoll[k] += clipSwing * out * out * ( 3.0f - 2.0f * out ) * ( want - f->footRoll[k] );
++			}
++#endif
+ 
+ 			// With clips of its gait that move the root, it goes as they have it, and down as far as the legs need, see
+ 			// nbLowerSteered
+@@ -10805,6 +11736,9 @@ static void nbGaitClipPose( const nbWorld* world, nbFigure* f, float timeStep )
+ 
+ 	b3Quat pose[nb_humanoidBoneCount];
+ 	b3Transform root;
++#ifdef NB_X_CLIPSWING
++	f->clipPhase = phase;
++#endif
+ 	nbSampleGaitClip( f, f->gaitClips, phase, pose, &root );
+ 	float fast = f->gaitClipCount > 1 ? f->runTurn : 0.0f;
+ 	if ( fast > 0.0f )
+@@ -12256,6 +13190,12 @@ nbFigureId nbCreateFigure( nbWorldId worldId, const nbFigureDef* def )
+ 
+ 	// The clips of its gait come within the limits of its joints, now that it has them, see nbFitGaitClips
+ 	nbFitGaitClips( f );
++#ifdef NB_X_CLIPSWING
++	nbMeasureGaitSwings( f );
++#if NB_X_CLIPSWING == 16
++	nbMeasureGaitMore( f );
++#endif
++#endif
+ 	// How the upper body of the humanoid turns about its long axis against how it tilts, from the shapes of its bones
+ 	nbComputeTwist( f );
+ 
+@@ -12608,6 +13548,12 @@ void nbFigure_SetGaitClips( nbFigureId figureId, const nbGaitClipDef* clips, int
+ 	bool had = f->gaitClipCount > 0;
+ 	nbCopyGaitClips( f, clips, count );
+ 	nbFitGaitClips( f );
++#ifdef NB_X_CLIPSWING
++	nbMeasureGaitSwings( f );
++#if NB_X_CLIPSWING == 16
++	nbMeasureGaitMore( f );
++#endif
++#endif
+ 	f->gaitRoot = b3Transform_identity;
+ 	if ( f->state == nb_figureAnimated )
+ 	{
+diff --git a/src/figure.h b/src/figure.h
+index b4f073e..04040d7 100644
+--- a/src/figure.h
++++ b/src/figure.h
+@@ -62,6 +62,7 @@ typedef struct nbClip
+ // it was made at, the time of its first keyframe and how long its cycle is, when each foot touches down in it from its
+ // first keyframe on, the share of its cycle a foot stands, how far its root goes over the ground in a second, which the
+ // figure takes out, and how high its root is on average over the cycle
++#define NB_CLIP_SWING_SAMPLES 17
+ typedef struct nbGaitClip
+ {
+ 	nbClip clip;
+@@ -72,8 +73,27 @@ typedef struct nbGaitClip
+ 	float stance;
+ 	b3Vec3 drift;
+ 	float level;
++#ifdef NB_X_CLIPSWING
++	// Trial: how high the lower edge of the sole of each foot is over its way and how far the foot is rolled, heel up,
++	// at even shares of its swing in the clip
++	float swingLift[2][NB_CLIP_SWING_SAMPLES];
++	float swingRoll[2][NB_CLIP_SWING_SAMPLES];
++	// and how high its ankle is over where it is with the foot flat on the ground
++	float swingAnkle[2][NB_CLIP_SWING_SAMPLES];
++	// and how far its knee is bent, in radians
++	float swingKnee[2][NB_CLIP_SWING_SAMPLES];
++	// and how far along its step it is ahead of a foot that goes from where it lifts to where it lands as the gait of
++	// the library moves it, in parts of the step
++	float swingAhead[2][NB_CLIP_SWING_SAMPLES];
++	// Trial: what the clip turns thigh, shin and foot of each leg other than the gait of the library at its speed, at
++	// even shares of the swing of its foot
++	b3Quat swingMore[2][NB_CLIP_SWING_SAMPLES][3];
++#endif
+ } nbGaitClip;
+ 
++int nbRecordHumanoidGait( float speed, float height, nbKeyframe* keyframes, b3Quat* rotations, int capacity,
++						  nbGaitClipDef* clip, float* swings );
++
+ // A bone of a figure: its body, the joint to its parent and what the figure needs of its definition
+ typedef struct nbBone
+ {
+@@ -576,6 +596,18 @@ typedef struct nbFigure
+ 	float liftHeading[2];
+ 	float landHeading[2];
+ 	float footRoll[2];
++#ifdef NB_X_CLIPSWING
++	// Trial: how far a swinging foot is pitched about its ankle on top of its roll, toes down, as the clips have it
++	float clipPitch[2];
++	// Trial: how far a swing follows the clips and how far it runs in them, as its foot lifted
++	float clipSwingShare[2];
++	float clipSwingRun[2];
++	// Trial: how far the clips bend the knee of a swinging foot now, and how far the leg follows that
++	float clipKneeBend[2];
++	float clipKneeShare[2];
++	// Trial: the phase of the gait the clips are sampled at for trunk, arms and head in this update
++	float clipPhase;
++#endif
+ 	float footRolled[2];
+ 	float footRollGain[2];
+ 	// The share of its heel roll a swinging foot lands with, see NB_GAIT_HEEL_AHEAD
+diff --git a/src/figure_gait.c b/src/figure_gait.c
+index 025a8c4..b3f0bb6 100644
+--- a/src/figure_gait.c
++++ b/src/figure_gait.c
+@@ -28,6 +28,14 @@
+ 
+ int nbMakeHumanoidGaitClip( float speed, float height, nbKeyframe* keyframes, b3Quat* rotations, int capacity,
+ 							nbGaitClipDef* clip )
++{
++	return nbRecordHumanoidGait( speed, height, keyframes, rotations, capacity, clip, NULL );
++}
++
++// Trial: the same, and with swings how far each foot is along its swing in every keyframe, left then right, -1 while
++// it stands
++int nbRecordHumanoidGait( float speed, float height, nbKeyframe* keyframes, b3Quat* rotations, int capacity,
++						  nbGaitClipDef* clip, float* swings )
+ {
+ 	if ( keyframes == NULL || rotations == NULL || clip == NULL || capacity < 2 || ( speed > 0.0f ) == false ||
+ 		 ( height > 0.0f ) == false )
+@@ -134,6 +142,11 @@ int nbMakeHumanoidGaitClip( float speed, float height, nbKeyframe* keyframes, b3
+ 		b3Quat* pose = rotations + count * nb_humanoidBoneCount;
+ 		memcpy( pose, f->pose, sizeof( b3Quat ) * nb_humanoidBoneCount );
+ 		keyframes[count] = (nbKeyframe){ ( phase - start ) * cycle, pose, f->root };
++		if ( swings != NULL )
++		{
++			swings[2 * count] = f->footSwings[0] ? f->swingAlong[0] : -1.0f;
++			swings[2 * count + 1] = f->footSwings[1] ? f->swingAlong[1] : -1.0f;
++		}
+ 		count += 1;
+ 	}
+ 
+@@ -143,6 +156,11 @@ int nbMakeHumanoidGaitClip( float speed, float height, nbKeyframe* keyframes, b3
+ 		b3Quat* pose = rotations + count * nb_humanoidBoneCount;
+ 		memcpy( pose, rotations, sizeof( b3Quat ) * nb_humanoidBoneCount );
+ 		keyframes[count] = (nbKeyframe){ cycle, pose, keyframes[0].root };
++		if ( swings != NULL )
++		{
++			swings[2 * count] = swings[0];
++			swings[2 * count + 1] = swings[1];
++		}
+ 		count += 1;
+ 
+ 		float offset = start - floorf( start );

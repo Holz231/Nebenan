@@ -2,8 +2,10 @@
 // move (mode 1, as cost84), walk steered facing ahead while they go to the side (mode 2, faceVelocity false), walk
 // forward and run backward facing ahead (mode 3), or walk steadily to the side at 1.6 m/s facing ahead (mode 4). Modes
 // 5 and 6 are modes 1 and 2 for figures with clips of their gait, the gait of the library recorded at 1.6 and 4.8 m/s,
-// see nbMakeHumanoidGaitClip.
-#include "nebenan/nebenan.h"
+// see nbMakeHumanoidGaitClip. 7 and 8 are 5 and 6 with the legs of the clips changed as style245.h says, the knees
+// bent 26, the thighs turned ahead 10 and the toes pointed down 12 degrees farther in the swing in the faster clip and
+// a third of that in the slower one: clips whose legs are not those of the gait of the library, round 245.
+#include "style245.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -32,15 +34,21 @@ int main( int argc, char** argv )
 	static nbKeyframe keyframes[2][128];
 	static b3Quat rotations[2][128 * nb_humanoidBoneCount];
 	nbGaitClipDef clips[2];
-	bool clipped = mode == 5 || mode == 6;
+	bool clipped = mode >= 5 && mode <= 8;
+	bool styled = mode == 7 || mode == 8;
 	if ( clipped )
 	{
-		mode = mode == 5 ? 1 : 2;
+		mode = mode == 5 || mode == 7 ? 1 : 2;
 		if ( nbMakeHumanoidGaitClip( 1.6f, 1.8f, keyframes[0], rotations[0], 128, clips ) == 0 ||
 			 nbMakeHumanoidGaitClip( 4.8f, 1.8f, keyframes[1], rotations[1], 128, clips + 1 ) == 0 )
 		{
 			printf( "no clips\n" );
 			return 1;
+		}
+		for ( int c = 0; c < 2 && styled; ++c )
+		{
+			float share = ( c == 0 ? 1.0f / 3.0f : 1.0f ) * 3.14159265f / 180.0f;
+			StyleClip245( clips + c, rotations[c], bones, (Style245){ 26.0f * share, 10.0f * share, 12.0f * share, 0.0f } );
 		}
 	}
 	nbFigureId figures[64];

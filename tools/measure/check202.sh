@@ -598,6 +598,59 @@ case $G in
       fresh244h) export GAIT=kick KICK=33; WALKS="$HELD" ;;
       *) export GAIT=lib; WALKS="$FACING" ;;
     esac ;;
+  dev245t | fresh245t)
+    # Round 245: a figure with a stance of its own, staggered as stance202.c makes it, whose stance is its idle clip
+    # only (STANCE=0), walking and running out of it after the changed clips of dev245s and fresh245s: dev245t for
+    # development, fresh245t with a stance, speeds and times that have not run.
+    export ROOT=0 STANCE=0 GAIT=style
+    case $G in
+      dev245t)
+        export KICK=26 LIFT=10 TOE=12
+        STANCES="0.30:0.10:0.07:45:0.04:0.09:13:1"
+        WALKS="1.0:0:1 1.6:0:1 3.2:0:1 4.8:0:1 1.6:0:1:4.8:1.5:3.0 4.8:0:1:1.6:1.5:3.0 1.6:90:0 4.8:45:0" ;;
+      *)
+        export KICK=23 LIFT=11 TOE=14
+        STANCES="0.27:0.09:0.06:38:0.03:0.08:16:1"
+        WALKS="1.0637:0:1 1.5937:0:1 3.2237:0:1 4.7737:0:1 1.5537:0:1:4.7337:1.319:2.737 4.8337:0:1:1.5737:1.271:2.699"
+        WALKS="$WALKS 1.5237:90:0 4.7437:45:0" ;;
+    esac ;;
+  dev245s | dev245m | dev245n)
+    # Round 245: the walks and runs of dev244k after clips the library makes itself, changed as style245.h says, see
+    # GAIT=style in stance202.c: the knees bent 26, the thighs turned ahead 10 and the toes pointed down 12 degrees
+    # farther in the swing in the faster clip and a third of that in the slower one, for development. dev245m: with
+    # the marks of the clips 17 ms late, a keyframe; dev245n: 17 ms early.
+    export ROOT=0 GAIT=style KICK=26 LIFT=10 TOE=12
+    STANCES="0:0:0:0:0:0:0:0"
+    WALKS="0.6:0:1 1.0:0:1 1.6:0:1 2.4:0:1 3.2:0:1 4.0:0:1 4.8:0:1 1.6:0:1:4.8:1.5:3.0 4.8:0:1:1.6:1.5:3.0 1.6:30:1"
+    WALKS="$WALKS 4.8:-20:1 1.6:90:0 4.8:90:0 1.6:180:0 4.8:45:0"
+    case $G in
+      dev245m) export SHIFT=17 ;;
+      dev245n) export SHIFT=-17 ;;
+    esac ;;
+  fresh245k | fresh245s | fresh245m | fresh245n | fresh245h | fresh245l)
+    # Round 245: the groups of development at speeds, times and angles that have not run. fresh245k: after the clips
+    # with the knees bent 27 degrees farther; fresh245s: the knees 23, the thighs ahead 11 and the toes down 14 degrees
+    # farther; fresh245m and fresh245n: the clips of fresh245s with their marks 21 ms late and 13 ms early; each 15
+    # walks and runs at a steady 0.5437 to 5.1537 m/s facing where it goes, five that change between walking and
+    # running and three a little off straight ahead. fresh245h: after the clips of fresh245s with a fixed heading to
+    # eight sides, walking and running. fresh245l: the walks and runs of fresh245k after the gait of the library as it
+    # records it (GAIT=lib).
+    export ROOT=0 GAIT=style KICK=23 LIFT=11 TOE=14
+    STANCES="0:0:0:0:0:0:0:0"
+    FACING="0.5437:0:1 0.8137:0:1 1.0537:0:1 1.2837:0:1 1.5137:0:1 1.7437:0:1 1.9537:0:1 2.2337:0:1 2.6537:0:1 3.1037:0:1"
+    FACING="$FACING 3.5437:0:1 3.9937:0:1 4.4037:0:1 4.8137:0:1 5.1537:0:1 1.2337:0:1:4.6037:1.311:2.729"
+    FACING="$FACING 1.6237:0:1:4.8837:1.277:2.683 4.7137:0:1:1.4537:1.359:2.791 3.2937:0:1:0.9137:1.301:2.647"
+    FACING="$FACING 0.7537:0:1:2.9337:1.363:2.779 1.3937:19:1 4.5537:-14:1 2.0537:-26:1"
+    HELD="1.3137:90:0 1.4737:-90:0 1.1937:45:0 1.6037:-45:0 1.1137:135:0 1.3837:-135:0 1.3337:180:0 1.7737:0:0"
+    HELD="$HELD 3.1637:90:0 3.4937:-90:0 4.2737:45:0 4.6537:-45:0 3.2337:135:0 3.7837:-135:0 4.4837:180:0 5.0337:0:0"
+    WALKS="$FACING"
+    case $G in
+      fresh245k) export KICK=27 LIFT=0 TOE=0 ;;
+      fresh245m) export SHIFT=21 ;;
+      fresh245n) export SHIFT=-13 ;;
+      fresh245h) WALKS="$HELD" ;;
+      fresh245l) export GAIT=lib ;;
+    esac ;;
   dev244k | dev244l)
     # Round 244: a figure out of standing as the library stands, walking and running after clips the library makes
     # itself, see GAIT in stance202.c: dev244l after its own gait recorded (GAIT=lib), dev244k after the same with the
