@@ -580,6 +580,27 @@ case $G in
       fresh241a) export CLIP=1; WALKS="$FACING" ;;
       *) export CLIP=fight; WALKS="$FACING" ;;
     esac ;;
+  fresh243 | fresh243h | fresh243n | fresh243a)
+    # Round 243: the groups of round 241 at speeds and times that have not run, a figure whose stance is its idle clip
+    # only (STANCE=0), walking and running after the recorded clips (GAIT=rec, ROOT=0). fresh243: out of the fighting
+    # stance of the demo (CLIP=fight), 15 walks and runs at a steady 0.5319 to 5.1419 m/s facing where it goes, five
+    # that change between walking and running and three a little off straight ahead; fresh243h: with a fixed heading
+    # to eight sides walking and running; fresh243n: the walks of fresh243 out of standing as the library stands;
+    # fresh243a: out of the aggressive stance of the demo (CLIP=1).
+    export GAIT=rec STANCE=0 ROOT=0
+    STANCES="0:0:0:0:0:0:0:0"
+    FACING="0.5319:0:1 0.8119:0:1 1.0533:0:1 1.2819:0:1 1.4757:0:1 1.6819:0:1 1.8919:0:1 2.2419:0:1 2.5819:0:1 3.1219:0:1"
+    FACING="$FACING 3.4657:0:1 3.9219:0:1 4.4419:0:1 4.8219:0:1 5.1419:0:1 1.1819:0:1:4.6219:1.329:2.741"
+    FACING="$FACING 1.5757:0:1:4.9119:1.251:2.649 4.7319:0:1:1.3919:1.367:2.769 3.3019:0:1:0.9257:1.287:2.631"
+    FACING="$FACING 0.7619:0:1:2.9419:1.343:2.759 1.4293:21:1 4.5619:-16:1 2.0819:-24:1"
+    HELD="1.2793:90:0 1.4419:-90:0 1.1919:45:0 1.5419:-45:0 1.1133:135:0 1.3819:-135:0 1.3319:180:0 1.7319:0:0"
+    HELD="$HELD 3.1157:90:0 3.4319:-90:0 4.2219:45:0 4.6319:-45:0 3.2319:135:0 3.7419:-135:0 4.4219:180:0 5.0319:0:0"
+    case $G in
+      fresh243h) export CLIP=fight; WALKS="$HELD" ;;
+      fresh243n) WALKS="$FACING" ;;
+      fresh243a) export CLIP=1; WALKS="$FACING" ;;
+      *) export CLIP=fight; WALKS="$FACING" ;;
+    esac ;;
   dev240)
     # Round 240: the figure of the demo as the user chose it, out of the fighting stance of the demo as its idle clip
     # (CLIP=fight), walking and running after the clips of demo/recorded_walk.h and demo/recorded_run.h (GAIT=rec):

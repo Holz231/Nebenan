@@ -1,0 +1,50 @@
+--- a/src/figure.c
++++ b/src/figure.c
+@@ -1596,11 +1596,22 @@
+ // see nbFitGaitClips, and is NB_COLD: taken into
+ // nbCopyGaitClips, the update of figures without clips ran 0.58 to 0.73 % more instructions, as gcc then took less into
+ // nbSteerFeet and nbReachAnkle; so 0.02 to 0.03 % more.
++#ifdef NB_X_FITWARM
++static __attribute__( ( noinline ) ) void nbFitGaitPose( const nbFigure* f, b3Quat* pose )
++#else
+ static NB_COLD void nbFitGaitPose( const nbFigure* f, b3Quat* pose )
++#endif
+ {
+ 	for ( int i = nb_humanoidBelly; i < nb_humanoidThighLeft; ++i )
+ 	{
+ 		b3Quat limited = nbLimitBoneRotation( f->bones + i, pose[i] );
++#ifdef NB_X_FITSKIP
++		// Trial: a bone within the limits of its joint stays as it is, to the bit, and so does the one after it
++		if ( limited.v.x == pose[i].v.x && limited.v.y == pose[i].v.y && limited.v.z == pose[i].v.z && limited.s == pose[i].s )
++		{
++			continue;
++		}
++#endif
+ 		if ( i < nb_humanoidHead )
+ 		{
+ 			const nbBone* next = f->bones + i + 1;
+@@ -10815,6 +10826,10 @@
+ 	{
+ 		f->pose[i] = b3NLerp( f->pose[i], pose[i], bodyEase );
+ 	}
++#if NB_X_FITPOSE == 2
++	// Trial: only what the clips and the idle clip blend to, before the gait lays its lean and its turn over it
++	nbFitGaitPose( f, f->pose );
++#endif
+ 	ease = rootEase;
+ 
+ 	// The root runs as low as the faster clip has it no longer than the gait runs, as the crouch of running goes with the
+@@ -11165,6 +11180,13 @@
+ 	if ( f->steered && f->swinging == false )
+ 	{
+ 		nbGaitPose( world, f, up, timeStep );
++#if NB_X_FITPOSE == 1
++		// What the gait lays over the pose of a figure with clips of its gait stays within the limits of the joints too
++		if ( nbGaitClipped( f ) )
++		{
++			nbFitGaitPose( f, f->pose );
++		}
++#endif
+ 	}
+ 
+ 	// The feet of the humanoid on the ground, held where they stand while it steps, and after its last step back where the

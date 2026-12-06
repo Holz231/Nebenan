@@ -1,6 +1,8 @@
 // cost110.c mode count steps: time of the figure update for figures that stand (mode 0), walk steered facing where they
 // move (mode 1, as cost84), walk steered facing ahead while they go to the side (mode 2, faceVelocity false), walk
-// forward and run backward facing ahead (mode 3), or walk steadily to the side at 1.6 m/s facing ahead (mode 4)
+// forward and run backward facing ahead (mode 3), or walk steadily to the side at 1.6 m/s facing ahead (mode 4). Modes
+// 5 and 6 are modes 1 and 2 for figures with clips of their gait, the gait of the library recorded at 1.6 and 4.8 m/s,
+// see nbMakeHumanoidGaitClip.
 #include "nebenan/nebenan.h"
 
 #include <math.h>
@@ -27,6 +29,20 @@ int main( int argc, char** argv )
 	nbRigDef rig = nbDefaultRigDef();
 	rig.bones = bones;
 	rig.boneCount = nb_humanoidBoneCount;
+	static nbKeyframe keyframes[2][128];
+	static b3Quat rotations[2][128 * nb_humanoidBoneCount];
+	nbGaitClipDef clips[2];
+	bool clipped = mode == 5 || mode == 6;
+	if ( clipped )
+	{
+		mode = mode == 5 ? 1 : 2;
+		if ( nbMakeHumanoidGaitClip( 1.6f, 1.8f, keyframes[0], rotations[0], 128, clips ) == 0 ||
+			 nbMakeHumanoidGaitClip( 4.8f, 1.8f, keyframes[1], rotations[1], 128, clips + 1 ) == 0 )
+		{
+			printf( "no clips\n" );
+			return 1;
+		}
+	}
 	nbFigureId figures[64];
 	for ( int k = 0; k < count; ++k )
 	{
@@ -35,6 +51,8 @@ int main( int argc, char** argv )
 		fd.standHeight = stand;
 		fd.position = b3ToPos( (b3Vec3){ 3.0f * (float)( k % 8 ) - 10.0f, 0.0f, 6.0f * (float)( k / 8 ) - 10.0f } );
 		fd.steered = mode != 0;
+		fd.gaitClips = clipped ? clips : NULL;
+		fd.gaitClipCount = clipped ? 2 : 0;
 		figures[k] = nbCreateFigure( world, &fd );
 	}
 	double update = 0.0;
@@ -68,6 +86,6 @@ int main( int argc, char** argv )
 		nbProfile profile = nbWorld_GetProfile( world );
 		update += profile.stages[nb_profileFigures];
 	}
-	printf( "mode %d, %d figures: figure update avg %.4f ms\n", mode, count, update / steps );
+	printf( "mode %d%s, %d figures: figure update avg %.4f ms\n", mode, clipped ? " with clips" : "", count, update / steps );
 	return 0;
 }

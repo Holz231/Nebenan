@@ -1,0 +1,98 @@
+Regel für Runde 243, vor jedem Lauf mit den frischen Gruppen festgeschrieben. Gemessen wird gegen active-ragdoll-242
+(bcf8c56, Stand c241d): die Runden 240 und 241 mit der Korrektur des Fehlers, den der Bau mit Sanitizern fand.
+
+Worum es geht. Die Runden 240 und 241 (der Kampfstand als Idle-Animation, Gehen und Rennen nach den Aufnahmen) sind
+gebaut und gepusht, aber nicht ausgeliefert: Der Job der CI mit den Sanitizern fand, dass nbCreateFigure die Clips aus
+nbFigureDef::gaitClips einpasste, bevor die Figur ihre Knochen hatte. Mit der Korrektur (e7da94f) hält die Zeile Z4 der
+Regel 241 nicht: In Blickrichtung liegen Rumpf oder Kopf in 5 von 23 Läufen von fresh241 mehr als ein Grad neben ihren
+Grenzen, höchstens 2,3 Grad, vorher in 23 bis 10,7; RULE241.txt bleibt, wie sie ist. Die feste Regel des Nutzers vom 5.
+Dezember 2026 gilt: Kein Gelenk verlässt den Bereich, den ein Mensch erreicht. Diese Runde schließt den Oberkörper einer
+Figur mit Clips ihres Gangs, bevor etwas ausgeliefert wird.
+
+Was die Verfolgung zeigt (c241d, aus dem Kampfstand mit den Aufnahmen):
+- Die Clips selbst liegen in den Grenzen, seit die Figur sie beim Laden einpasst. Daneben liegt, was der Gang danach
+  über die Pose legt.
+- Beschleunigen. Der Gang lehnt den Rumpf in die Beschleunigung, nbLeanShared teilt die Vorlage auf die vier Gelenke der
+  Wirbelsäule und misst den Platz eines Gelenks um eine Achse. Die Aufnahme des Laufs beugt den Bauch schon 5 Grad zur
+  Seite und dreht ihn 5 Grad um die Wirbelsäule; die Grenzen sind eine Ellipse, und mit 25 Grad Vorlage liegt der Bauch
+  bis 2,3 Grad daneben, in den vier Läufen, die aus dem Stand auf 4,4 m/s und mehr beschleunigen.
+- Anhalten. Der Rumpf lehnt zurück, der Kopf hält sich gerade: 20 Grad nach vorn, wo ihn der Clip schon 10 Grad zur
+  Seite und 7 Grad gedreht hat, bis 2,0 Grad daneben.
+- Aus dem Aggro-Stand (fresh241a) liegt der Bauch in allen 23 Läufen daneben, bis 7,6 Grad: Der Stand selbst hat ihn so,
+  und der Idle-Clip wird nicht eingepasst. Der Kopf in 5 Läufen bis 2,0 Grad wie oben.
+- Mit gehaltener Blickrichtung (fresh241h) dreht das Becken mit den Beinen und die Wirbelsäule dreht die Brust zurück,
+  nbTurnTrunk, ohne Grenze: ein Gelenk des Oberkörpers in 14 von 16 Läufen daneben, der Bauch bis 18,0 Grad, das Becken
+  bis 89,2 Grad gegen die Brust gedreht. Die Figur der Bibliothek liegt dort in 12 Läufen daneben, bis 16,4 Grad: die
+  Verdrehung des Rumpfs, offen seit Runde 235, F94.
+
+Varianten (docs/Regeln/trial243.patch, auf dem Stand c241d):
+- Die gemischte Pose einpassen, bevor der Gang etwas darüberlegt, in nbGaitClipPose (NB_X_FITPOSE=2, t243b): Aus dem
+  Aggro-Stand bleibt der Stand selbst in den Grenzen, höchstens 2,3 statt 7,6 Grad. Die Vorlage bleibt: in Blickrichtung
+  weiter 5 von 23 Läufen, mit gehaltener Blickrichtung weiter 14 von 16. Verworfen.
+- Die fertige Pose einpassen, nach nbGaitPose (NB_X_FITPOSE=1, t243a): in keinem Lauf mehr daneben, höchstens 0,1 bis
+  0,2 Grad, in Blickrichtung, aus dem Aggro-Stand und mit gehaltener Blickrichtung. Was ein Gelenk der Wirbelsäule nicht
+  kann, übernimmt das nächste darüber, wie beim Laden. Das Update einer Figur mit Clips führt 4,63 und 5,24 % mehr
+  Befehle aus (in Blickrichtung, mit gehaltener Blickrichtung zur Seite), das einer Figur ohne Clips 0,02 % weniger.
+- Dazu bleibt ein Knochen, der in seinen Grenzen liegt, auf das Bit, wie er ist, und der nächste auch (NB_X_FITSKIP,
+  t243c): dieselben Tabellen wie t243a bis auf das Update, in dem ein Höchstwert fällt, und 0,1 mm an einer Hand in
+  einem Lauf. 3,71 und 5,11 % mehr Befehle mit Clips, 0,02 % weniger ohne.
+- Dazu nbFitGaitPose nicht mehr als selten markiert (NB_X_FITWARM statt NB_COLD, t243d): 3,48 und 4,93 % mit Clips, aber
+  0,55, 0,61 und 0,69 % mehr für Figuren ohne Clips, weil gcc dann anders einbindet. Verworfen.
+
+Der Prototyp p243 (docs/Regeln/trial243.patch mit -DNB_X_FITPOSE=1 -DNB_X_FITSKIP, Stand t243c), zum Stand c241d:
+- Eine gesteuerte Figur mit Clips ihres Gangs passt nach nbGaitPose ihre Pose in die Grenzen der Gelenke von Rumpf, Kopf
+  und Armen ein, mit nbFitGaitPose, in jedem Update, in dem ihr Gang die Pose führt.
+- Ein Knochen, der in seinen Grenzen liegt, bleibt dabei unberührt, auch beim Laden der Clips.
+- Sonst nichts: Figuren ohne Clips ihres Gangs rechnen dasselbe.
+
+Was der Prototyp misst (tools/measure/eval243.py, gegen c241d, auf den Gruppen der Runden 240 und 241 und auf aggro215g
+und walk215, zusammen 182 Läufe):
+- Ein Gelenk von Rumpf, Kopf und Armen liegt in keinem Lauf mehr als ein Grad daneben, höchstens 0,2 Grad. Vorher:
+  fresh241 5 von 23 Läufen (2,3 Grad), fresh241n 5 von 23 (2,3), fresh241a 23 von 23 (7,6), fresh241h 14 von 16 (18,0),
+  fresh240 5 von 23, fresh240h 14 von 16, dev240 6 von 18 (18,2), dev241a 18 von 18 (18,3), aggro215g 11 von 11 (13,3),
+  walk215 4 von 11 (13,1).
+- Mit gehaltener Blickrichtung ist das Becken höchstens 46,0 statt 89,2 Grad gegen die Brust gedreht (fresh241h;
+  fresh240h 45,9, dev240 44,8, dev241a 45,0), bei der Figur der Bibliothek 85,5.
+- Becken, Beine und Füße sind in allen 182 Läufen dieselben, Spalte für Spalte.
+- Eine Hand ruckt im Mittel 23,43 statt 23,43 mm (fresh241), 25,62 statt 25,62 (fresh241a), 23,52 statt 23,46
+  (fresh241h), 23,66 statt 23,07 (fresh240h), 17,87 statt 17,00 (aggro215g); die der Figur der Bibliothek 62 bis 117 mm.
+  In einzelnen Läufen mit gehaltener Blickrichtung 8,6 mm mehr (19,7 statt 11,1) und 4,7 weniger.
+- Knochen liegen höchstens so tief ineinander wie vorher, mit gehaltener Blickrichtung 68,6 statt 76,3 mm (fresh241h)
+  und 63,8 statt 114,5 (dev241a); in einem Lauf von aggro215g 2,9 mm tiefer.
+- Über die 148 bekannten Gruppen, 12 861 Läufe, schreibt der Prototyp t243a dieselben 296 Tabellen wie c241d; die
+  Figuren dort haben keine Clips.
+- Tests: Alle 262 bestehen bis auf GaitClipDeterminismTest, dessen Prüfsumme sich ändert (0xdd036373 statt 0x3dc54d51);
+  jeder andere gedruckte Wert bleibt.
+
+Preise, die der Prototyp hat:
+- Das Update einer Figur mit Clips ihres Gangs führt 3,7 bis 5,1 % mehr Befehle aus.
+- Mit gehaltener Blickrichtung zur Seite dreht die Brust nicht mehr ganz in die Blickrichtung zurück, wo die Wirbelsäule
+  es nicht kann: Hände und Kopf liegen dort anders als im Clip.
+- Die Figur der Bibliothek ohne Clips bleibt mit gehaltener Blickrichtung, wie sie ist, auch neben ihren Grenzen.
+
+Die frischen Gruppen (check202.sh, 85 Läufe mit Geschwindigkeiten und Zeiten, die nie gelaufen sind, 0,5319 bis 5,1419
+m/s, wie die der Runde 241 gebaut): fresh243 (aus dem Kampfstand in Blickrichtung, 23 Läufe), fresh243n (aus dem Stand
+der Bibliothek, 23), fresh243a (aus dem Aggro-Stand, 23), fresh243h (mit gehaltener Blickrichtung nach acht Seiten, 16).
+Der saubere Bau gegen c241d, mit eval243.py:
+- O1, alle vier Gruppen: Ein Gelenk von Rumpf, Kopf und Armen liegt in keinem Lauf mehr als ein Grad neben seinen
+  Grenzen, höchstens 0,5 Grad; vorher in mindestens 3 Läufen der Gruppe.
+- T1, fresh243h: Das Becken ist höchstens 50 Grad gegen die Brust gedreht, vorher mindestens 70.
+- G1, alle vier: Becken, Beine und Füße sind in jedem Lauf dieselben wie vorher, in jeder Spalte der Tabellen außer
+  denen von Händen und Kopf.
+- H1, fresh243, fresh243a, fresh243h: Eine Hand ruckt im Mittel der Gruppe höchstens 1,5 mm mehr als vorher und in
+  keinem Lauf mehr als die der Figur der Bibliothek in diesem Lauf.
+- D1, alle vier: Knochen liegen in keinem Lauf mehr als 5,0 mm tiefer ineinander als vorher, und am tiefsten höchstens
+  1,0 mm tiefer als vorher.
+- S1, alle vier: Die Figur der Bibliothek ist in jeder Tabelle dieselbe.
+
+Dazu, auf dem sauberen Bau:
+- Er schreibt über die 148 bekannten Gruppen dieselben 296 Tabellen wie c241d und über die Gruppen der Runden 240 und
+  241, aggro215g und walk215 dieselben wie der Prototyp t243c.
+- Jeder Test besteht; nur die Prüfsumme von GaitClipDeterminismTest ist neu, mit 1, 2 und 4 Threads dieselbe. Ein neuer
+  Test fällt auf dem Stand davor.
+- Kosten, gezählt mit cost_count.sh: Das Update von Figuren ohne Clips führt höchstens 0,1 % mehr Befehle aus (Modi 3, 2
+  und 4), das von Figuren mit Clips höchstens 6 % mehr (Modi 5 und 6).
+- Die Endzustände des Benchmarks sind dieselben.
+
+Verfehlt der saubere Bau auf den frischen Gruppen eine Bedingung, wird er nicht gebaut, außer der Nutzer entscheidet es.
+Die Regel wird danach nicht geändert.
