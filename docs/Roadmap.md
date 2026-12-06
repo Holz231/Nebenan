@@ -17145,9 +17145,9 @@ Lauf schwingt der linke Oberarm 10 Grad weniger weit zurück. Ein Fuß, dessen G
 einer Kante seiner Sohle statt flach und dreht dabei am Boden: Die Füße rutschen 182 statt 173 mm im Mittel, mit
 gehaltener Blickrichtung 752 statt 641. Mit gehaltener Blickrichtung liegt weiter in 10 von 16 Läufen ein Gelenk eines
 Beins daneben. Aus dem Aggro-Stand mit den Aufnahmen ruckt ein Schienbein 38,28 statt 36,88 mm, sein Oberschenkel liegt
-im Stand selbst 6,8 Grad daneben, die Rippen 7,6, und eine Sohle taucht bis 19,9 mm in den Boden, vor Runde 240 6,0.
-Eine Figur, die in ihrem Stand geht, bleibt, wie sie ist, ihre Beine liegen in jedem bekannten Lauf neben den Grenzen.
-Offen: das Becken nach den Aufnahmen, der Sprint als dritter Clip, eigene Clips für Losgehen und Anhalten.
+im Stand selbst 6,8 Grad daneben, der Bauch 7,6, und eine Sohle taucht bis 19,9 mm in den Boden, vor Runde 240 6,0. Eine
+Figur, die in ihrem Stand geht, bleibt, wie sie ist, ihre Beine liegen in jedem bekannten Lauf neben den Grenzen. Offen:
+das Becken nach den Aufnahmen, der Sprint als dritter Clip, eigene Clips für Losgehen und Anhalten.
 
 Nachtrag vom 6. Dezember 2026: der Fehler, den der Bau mit Sanitizern fand. `nbCreateFigure` passte die Clips aus
 `nbFigureDef::gaitClips` ein, bevor es die Knochen der Figur angelegt hatte: `nbFitGaitPose` las die Grenzen der Gelenke
@@ -17165,11 +17165,11 @@ liegt bis 2,3 Grad daneben, während die Figur beschleunigt, der Kopf bis 2,0, w
 241, kein Lauf, hält damit auf `fresh241` und `fresh241n` nicht. Die Clips selbst liegen in den Grenzen. Aber der Gang
 legt beim Beschleunigen und Bremsen die Vorlage des Rumpfs über sie, und `nbLeanShared` misst den Platz eines Gelenks um
 eine Achse, während die Aufnahmen den Rumpf schon zur Seite beugen und um die Wirbelsäule drehen. Jede andere Zeile hält
-mit denselben Zahlen wie oben: Becken, Schienbeine, Beine, Füße, Sohlen. Aus dem Aggro-Stand liegen die Rippen in allen
-23 Läufen daneben, bis 7,6 Grad (vorher 10,7), der linke Oberarm in 5 bis 2,0: Dort liegt der Stand selbst neben den
-Grenzen. Mit gehaltener Blickrichtung liegt ein Gelenk des Oberkörpers in 14 von 16 Läufen daneben, bis 18,0 Grad, bei
-der Figur der Bibliothek in 12 bis 16,4: die Verdrehung des Rumpfs, offen seit Runde 235. Offen bleibt damit der
-Oberkörper dort, wo der Gang etwas über die Clips legt.
+mit denselben Zahlen wie oben: Becken, Schienbeine, Beine, Füße, Sohlen. Aus dem Aggro-Stand liegt der Bauch in allen 23
+Läufen daneben, bis 7,6 Grad (vorher 10,7), der Kopf in 5 bis 2,0: Dort liegt der Stand selbst neben den Grenzen. Mit
+gehaltener Blickrichtung liegt ein Gelenk des Oberkörpers in 14 von 16 Läufen daneben, bis 18,0 Grad, bei der Figur der
+Bibliothek in 12 bis 16,4: die Verdrehung des Rumpfs, offen seit Runde 235. Offen bleibt damit der Oberkörper dort, wo
+der Gang etwas über die Clips legt.
 
 Runde 242: Clips aus Animationen, die nicht ins Repo dürfen. Der Nutzer will für Gehen und Rennen auch Animationen aus
 gekauften oder kostenlosen Paketen verwenden können, deren Lizenz das Verwenden im eigenen Programm erlaubt, das
