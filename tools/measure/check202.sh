@@ -469,6 +469,39 @@ case $G in
       fresh237h | fresh237hs) WALKS="$HELD" ;;
       *) WALKS="$FACING $HELD" ;;
     esac ;;
+  fresh238 | fresh238s | fresh238h | fresh238hs | fresh238a)
+    # Round 238: the gait of the library facing where it goes, from a slow walk to a run faster than the demo runs.
+    # fresh238: 16 walks and runs at a steady 0.6141 to 5.4741 m/s, eight that change between walking and running,
+    # two of them into a sprint out of a walk, and three a little off straight ahead; fresh238h: with a fixed heading
+    # to eight sides walking and running and two that break into a run, to guard. Out of standing as the library
+    # stands, with s out of four made stances, and fresh238a both sets out of the aggressive stance of the demo:
+    # speeds, times and stances that have not run
+    FACING="0.6141:0:1 0.9341:0:1 1.1741:0:1 1.4141:0:1 1.6741:0:1 1.8941:0:1 2.1141:0:1 2.3141:0:1 2.4741:0:1 2.9341:0:1"
+    FACING="$FACING 3.4167:0:1 3.8967:0:1 4.3141:0:1 4.7141:0:1 5.0941:0:1 5.4741:0:1 1.2641:0:1:4.4189:1.36:2.79"
+    FACING="$FACING 1.7941:0:1:5.3341:1.24:2.73 2.1741:0:1:5.5341:1.42:2.66 0.7441:0:1:3.0741:1.34:2.76"
+    FACING="$FACING 4.9741:0:1:1.7141:1.28:2.86 5.3941:0:1:2.0341:1.44:2.68 3.6341:0:1:0.8341:1.26:2.58"
+    FACING="$FACING 5.2341:0:1:4.1341:1.31:2.74 2.2341:25:1 5.2741:-15:1 1.5341:-35:1"
+    HELD="1.3341:90:0 1.4941:-90:0 1.2341:45:0 1.6123:-45:0 1.1141:135:0 1.4341:-135:0 1.3741:180:0 1.7741:0:0"
+    HELD="$HELD 3.1141:90:0 3.4741:-90:0 4.2767:45:0 4.6741:-45:0 3.2341:135:0 3.7967:-135:0 4.4741:180:0 5.0341:0:0"
+    HELD="$HELD 1.5941:90:0:4.3741:1.38:2.82 1.4741:180:0:3.7141:1.22:2.62"
+    case $G in
+      *s) STANCES="0.26:0.07:0.06:31:0.03:0.06:12:1 0.35:0.09:0.05:43:0.04:0.07:17:0 0.21:0.10:0.04:22:0.02:0.05:8:0"
+        STANCES="$STANCES 0.39:0.05:0.07:55:0.05:0.08:21:1" ;;
+      fresh238a) export CLIP=1; STANCES="0:0:0:0:0:0:0:0" ;;
+      *) STANCES="0:0:0:0:0:0:0:0" ;;
+    esac
+    case $G in
+      fresh238 | fresh238s) WALKS="$FACING" ;;
+      fresh238h | fresh238hs) WALKS="$HELD" ;;
+      *) WALKS="$FACING $HELD" ;;
+    esac ;;
+  dev238)
+    # Round 238: the figure of the library facing where it goes from a slow walk to a run faster than the demo runs,
+    # with changes between walking and running and a little off straight ahead, and four with a fixed heading to
+    # guard, for development
+    STANCES="0:0:0:0:0:0:0:0"
+    WALKS="1.2:0:1 1.6:0:1 2.0:0:1 2.3:0:1 2.6:0:1 3.5:0:1 4.8:0:1 5.2:0:1 5.6:0:1 1.6:0:1:5.2:1.5:3.0 5.2:0:1:1.6:1.5:3.0"
+    WALKS="$WALKS 2.0:0:1:5.6:1.4:2.9 2.0:30:1 5.0:-20:1 2.0:90:0 5.2:90:0 5.2:180:0 2.0:45:0" ;;
   norm237)
     # Round 237, a survey: the figure of the library, the reference of every run, at the speeds of the demo, 1.6 m/s
     # walking and 4.8 m/s running, and slowly and in between, facing where it goes and with a fixed heading to eight
