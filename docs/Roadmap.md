@@ -17112,10 +17112,11 @@ ein Schienbein ruckte dort bis 15 mm mehr. Darum nur für die Figur, deren Stand
 
 Die frischen Gruppen der Runde 241 (`fresh241`, `fresh241h`, `fresh241n`, `fresh241a`: 85 Läufe mit Geschwindigkeiten
 und Zeiten, die nie gelaufen sind, 0,57 bis 5,18 m/s), mit `tools/measure/eval241.py`, gegen den Stand von Runde 239.
-Jede Zeile hält. Aus dem Kampfstand in Blickrichtung (`fresh241`, 23 Läufe): Das Becken sackt in keinem statt 23 Läufen
+Jede Zeile bis auf die des Oberkörpers hält, siehe den Nachtrag unten. Aus dem Kampfstand in Blickrichtung (`fresh241`,
+23 Läufe): Das Becken sackt in keinem statt 23 Läufen
 mehr als 35 mm unter das der Figur der Bibliothek, höchstens 8,2 statt 140,6 mm. Das Becken ruckt 6,67 statt 12,00 mm im
 Mittel (Figur der Bibliothek 6,46), ein Schienbein 30,64 statt 49,96, mehr als 50 mm in keinem statt 10 Läufen. Rumpf,
-Kopf und Arme liegen in keinem statt 23 Läufen mehr als ein Grad neben ihren Grenzen, höchstens 0,3 statt 10,7 Grad. Ein
+Kopf und Arme liegen in 5 statt 23 Läufen mehr als ein Grad neben ihren Grenzen, höchstens 2,3 statt 10,7 Grad. Ein
 Gelenk eines Beins in keinem statt 23 Läufen, höchstens 0,8 statt 50,9 Grad; mit Runde 240 allein wären es 23 Läufe und
 9,4 Grad. In Ruhe stehen die Füße 0,7 mm von dort, wo der Stand sie hat. Ein Schritt ist 0,82 m lang (vorher 1,09, Figur
 der Bibliothek 0,84), die Füße rutschen 182 statt 357 mm (Figur der Bibliothek 189). Aus dem Stand der Bibliothek als
@@ -17144,9 +17145,31 @@ Lauf schwingt der linke Oberarm 10 Grad weniger weit zurück. Ein Fuß, dessen G
 einer Kante seiner Sohle statt flach und dreht dabei am Boden: Die Füße rutschen 182 statt 173 mm im Mittel, mit
 gehaltener Blickrichtung 752 statt 641. Mit gehaltener Blickrichtung liegt weiter in 10 von 16 Läufen ein Gelenk eines
 Beins daneben. Aus dem Aggro-Stand mit den Aufnahmen ruckt ein Schienbein 38,28 statt 36,88 mm, sein Oberschenkel liegt
-im Stand selbst 6,8 Grad daneben, der Bauch 6,8, und eine Sohle taucht bis 19,9 mm in den Boden, vor Runde 240 6,0. Eine
-Figur, die in ihrem Stand geht, bleibt, wie sie ist, ihre Beine liegen in jedem bekannten Lauf neben den Grenzen. Offen:
-das Becken nach den Aufnahmen, der Sprint als dritter Clip, eigene Clips für Losgehen und Anhalten.
+im Stand selbst 6,8 Grad daneben, die Rippen 7,6, und eine Sohle taucht bis 19,9 mm in den Boden, vor Runde 240 6,0.
+Eine Figur, die in ihrem Stand geht, bleibt, wie sie ist, ihre Beine liegen in jedem bekannten Lauf neben den Grenzen.
+Offen: das Becken nach den Aufnahmen, der Sprint als dritter Clip, eigene Clips für Losgehen und Anhalten.
+
+Nachtrag vom 6. Dezember 2026: der Fehler, den der Bau mit Sanitizern fand. `nbCreateFigure` passte die Clips aus
+`nbFigureDef::gaitClips` ein, bevor es die Knochen der Figur angelegt hatte: `nbFitGaitPose` las die Grenzen der Gelenke
+aus Speicher, in dem noch nichts stand. Der Job `linux-sanitizers` der CI meldete es am Commit dieser beiden Runden als
+gelesenen Wert, der kein `bool` ist. Mit `nbFigure_SetGaitClips`, so setzt die Demo ihre Clips, war es immer richtig;
+die Messwerkzeuge und zwei Tests geben die Clips mit der Definition. Jetzt passt `nbFitGaitClips` sie ein, sobald die
+Figur ihre Gelenke hat. `GaitClipDefLimitsTest` bewacht es: Die Figur von `GaitClipLimitsTest` mit den Clips in ihrer
+Definition liegt 0,2 Grad daneben, auf das Bit so weit wie mit `nbFigure_SetGaitClips`; auf dem Stand davor 146,0 Grad.
+262 Tests, jeder andere druckt dieselben Zahlen wie vorher, und die 296 Tabellen der 148 bekannten Gruppen sind
+dieselben.
+Die Folge für die Messung. Was oben zum Oberkörper steht, war mit falsch eingepassten Clips gemessen und ist berichtigt.
+Mit der Korrektur über dieselben Gruppen: In Blickrichtung liegen Rumpf oder Kopf in 5 von 23 Läufen mehr als ein Grad
+neben ihren Grenzen, höchstens 2,3 Grad, vorher in 23 Läufen bis 10,7. Alle fünf laufen mit 4,4 m/s und mehr: Der Bauch
+liegt bis 2,3 Grad daneben, während die Figur beschleunigt, der Kopf bis 2,0, während sie anhält. Die Zeile Z4 der Regel
+241, kein Lauf, hält damit auf `fresh241` und `fresh241n` nicht. Die Clips selbst liegen in den Grenzen. Aber der Gang
+legt beim Beschleunigen und Bremsen die Vorlage des Rumpfs über sie, und `nbLeanShared` misst den Platz eines Gelenks um
+eine Achse, während die Aufnahmen den Rumpf schon zur Seite beugen und um die Wirbelsäule drehen. Jede andere Zeile hält
+mit denselben Zahlen wie oben: Becken, Schienbeine, Beine, Füße, Sohlen. Aus dem Aggro-Stand liegen die Rippen in allen
+23 Läufen daneben, bis 7,6 Grad (vorher 10,7), der linke Oberarm in 5 bis 2,0: Dort liegt der Stand selbst neben den
+Grenzen. Mit gehaltener Blickrichtung liegt ein Gelenk des Oberkörpers in 14 von 16 Läufen daneben, bis 18,0 Grad, bei
+der Figur der Bibliothek in 12 bis 16,4: die Verdrehung des Rumpfs, offen seit Runde 235. Offen bleibt damit der
+Oberkörper dort, wo der Gang etwas über die Clips legt.
 
 Runde 242: Clips aus Animationen, die nicht ins Repo dürfen. Der Nutzer will für Gehen und Rennen auch Animationen aus
 gekauften oder kostenlosen Paketen verwenden können, deren Lizenz das Verwenden im eigenen Programm erlaubt, das

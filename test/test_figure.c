@@ -11503,7 +11503,10 @@ static int GaitClipShowTest( void )
 // about the spine in every keyframe: nbCheckClip finds them more than 30 degrees past the limits. A steered humanoid
 // walks and runs after them, and in every update, with nbFigure_CheckPose, no joint of its trunk, head and arms lies
 // more than a degree past its limits. Until then it took the clips as they are, 40.5 degrees past.
-static int GaitClipLimitsTest( void )
+//
+// GaitClipsPast: how far past at most, in radians, with the clips taken with the definition of the figure or with
+// nbFigure_SetGaitClips, and how far past the clips are as given; negative where the figure does not stay on its feet.
+static float GaitClipsPast( bool withDef, float* given )
 {
 	const float degree = B3_PI / 180.0f;
 	static GaitClips changed;
@@ -11522,8 +11525,24 @@ static int GaitClipLimitsTest( void )
 	CreateFigureScene( &scene, 1 );
 	float past[nb_humanoidBoneCount];
 	nbPoseCheck asGiven = nbCheckClip( &scene.rig, &changed.clips[0].clip, past, nb_humanoidBoneCount );
-	nbFigureId figure = AddSteeredFigure( &scene, (b3Vec3){ 0.0f, 0.0f, -45.0f }, 0.0f );
-	nbFigure_SetGaitClips( figure, changed.clips, 2 );
+	nbFigureId figure;
+	if ( withDef )
+	{
+		nbFigureDef def = nbDefaultFigureDef();
+		def.rig = &scene.rig;
+		def.standHeight = scene.standHeight;
+		def.position = b3ToPos( (b3Vec3){ 0.0f, 0.0f, -45.0f } );
+		def.steered = true;
+		def.steering.startAcceleration = 0.0f;
+		def.gaitClips = changed.clips;
+		def.gaitClipCount = 2;
+		figure = nbCreateFigure( scene.world, &def );
+	}
+	else
+	{
+		figure = AddSteeredFigure( &scene, (b3Vec3){ 0.0f, 0.0f, -45.0f }, 0.0f );
+		nbFigure_SetGaitClips( figure, changed.clips, 2 );
+	}
 	float most = 0.0f;
 	for ( int step = 0; step < 480; ++step )
 	{
@@ -11537,12 +11556,41 @@ static int GaitClipLimitsTest( void )
 	}
 	bool stands = nbFigure_GetState( figure ) == nb_figureAnimated;
 	DestroyFigureScene( &scene );
+	*given = asGiven.past;
+	return stands ? most : -1.0f;
+}
+
+static int GaitClipLimitsTest( void )
+{
+	const float degree = B3_PI / 180.0f;
+	float given;
+	float most = GaitClipsPast( false, &given );
 	printf( "  clips of the gait %.1f degrees past the limits of the joints: walking and running after them, a joint of "
 			"trunk, head and arms lies %.1f degrees past at most\n",
-			asGiven.past / degree, most / degree );
-	ENSURE( stands );
-	ENSURE( asGiven.past > 30.0f * degree );
+			given / degree, most / degree );
+	ENSURE( most >= 0.0f );
+	ENSURE( given > 30.0f * degree );
 	ENSURE( most < 1.0f * degree );
+	return 0;
+}
+
+// A figure that takes the clips of its gait with its definition has them within the limits of its joints as one that
+// takes them with nbFigure_SetGaitClips, see nbFitGaitClips in figure.c. The figure of GaitClipLimitsTest, with the
+// clips in nbFigureDef::gaitClips: no joint of its trunk, head and arms lies more than a degree past its limits, and it
+// lies as far past as the other one, to the bit. Until then nbCreateFigure brought the clips within limits before it
+// had set up the bones, so the limits it read were whatever the memory held: a build with sanitizers found that.
+static int GaitClipDefLimitsTest( void )
+{
+	const float degree = B3_PI / 180.0f;
+	float given;
+	float set = GaitClipsPast( false, &given );
+	float most = GaitClipsPast( true, &given );
+	printf( "  clips of the gait %.1f degrees past the limits, taken with the definition of the figure: a joint of trunk, "
+			"head and arms lies %.1f degrees past at most, %.1f with nbFigure_SetGaitClips\n",
+			given / degree, most / degree, set / degree );
+	ENSURE( most >= 0.0f );
+	ENSURE( most < 1.0f * degree );
+	ENSURE( most == set );
 	return 0;
 }
 
@@ -12505,6 +12553,7 @@ int FigureTest( void )
 	RUN_TEST( GaitClipFollowTest );
 	RUN_TEST( GaitClipShowTest );
 	RUN_TEST( GaitClipLimitsTest );
+	RUN_TEST( GaitClipDefLimitsTest );
 	RUN_TEST( GaitClipStanceTest );
 	RUN_TEST( SteerIdleStanceLegsTest );
 	RUN_TEST( GaitClipHitTest );
