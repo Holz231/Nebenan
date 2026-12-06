@@ -352,6 +352,16 @@ was schon verworfen wurde.
   Bein und Hüfte, steht in `ankleRolled` und klingt über `NB_ANKLE_ROLL_FADE` aus. Der Abdruck (`footPush`) kommt danach
   noch oben drauf, und die Grenzen der Rollbeschleunigung (`NB_FOOT_ROLL_GAIN`) gelten für alles zusammen. Wirkt auch
   treppab und über Trümmer. `SteerAnkleOnGroundTest`. Offen: rennend treppab.
+- **Der Stand als Idle-Animation.** Seit Runde 240 läuft `nbWalkFromStance` auch mit Clips des Gangs, `nbGaitClipPose`
+  blendet Rumpf, Arme und Kopf mit `poseShare` und das Becken der Clips mit `stanceShare` ein, und `nbFitGaitPose` (in
+  `nbCopyGaitClips`, `NB_COLD`) bringt jedes Schlüsselbild in die Grenzen von Rumpf, Kopf und Armen. Seit Runde 241 gilt
+  für `nbStanceIdleOnly` (eigener Idle-Clip und `stanceWalkSpeed` 0): das Abrollen für Hüfte und Fußgelenk in
+  `nbLowerSteered` wie bei der Figur der Bibliothek, und in `nbReachAnkle` zuerst `nbKneeForHip` (das Knie um die Linie
+  Hüfte–Fußgelenk, bis der Oberschenkel in den Grenzen der Hüfte liegt), am Ende `nbFootForAnkle` (der Fuß zur nächsten
+  erlaubten Stellung; schwingend bleibt die Sohle über dem Boden, stehend bleibt ihre tiefste Ecke, wo sie war). Beide
+  geben Werte zurück, keine Adressen von Variablen von `nbReachAnkle`. Das Messwerkzeug `stance202.c` gibt seiner Figur
+  immer einen eigenen Clip, auch für den Stand der Bibliothek. `GaitClipLimitsTest`, `GaitClipStanceTest`,
+  `SteerIdleStanceLegsTest`. Offen: Figuren, die in ihrem Stand gehen, der Aggro-Stand, das Becken nach den Aufnahmen.
 - **Um den anderen Fuß herum.** `NB_SWING_CLEAR` in `nbSteerFeet`: beim Abheben einmal festgelegt, wie weit der Fuß
   ausschwenkt. Seit Runde 237 gemessen gegen das Ziel des anderen Fußes, wenn der in der Luft ist; rennend hebt ein Fuß
   immer ab, während der andere fliegt.

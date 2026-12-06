@@ -7531,8 +7531,9 @@ static void MakeStancePose( const FigureScene* scene, b3Quat* rotations, b3Trans
 // ahead than the right one. Since then the gait walks from a stance of its own, see nbWalkFromStance in figure.c: 0 mm
 // lower, no more than 35, and 1 mm farther, no more than 25, and at rest in the end the feet stand within 46 mm of
 // where the clip has them, turned as it has them within 5 degrees. tools/measure/stance202.c measures the same on more
-// stances.
-static int SteerStanceTest( void )
+// stances. With clips of the gait both figures walk and run after them, see GaitClipStanceTest.
+static bool WalkFromStance( const nbGaitClipDef* gaitClips, int gaitClipCount, float* lower, float* farther, float* off,
+							float* turned )
 {
 	FigureScene scene;
 	CreateFigureScene( &scene, 1 );
@@ -7550,6 +7551,8 @@ static int SteerStanceTest( void )
 		def.position = b3ToPos( (b3Vec3){ 10.0f * (float)n, 0.0f, 0.0f } );
 		def.steered = true;
 		def.clips[nb_clipIdle] = n == 0 ? &clip : NULL;
+		def.gaitClips = gaitClips;
+		def.gaitClipCount = gaitClipCount;
 		figures[n] = nbCreateFigure( scene.world, &def );
 	}
 
@@ -7579,15 +7582,15 @@ static int SteerStanceTest( void )
 			}
 		}
 	}
-	ENSURE( nbFigure_GetState( figures[0] ) == nb_figureAnimated && nbFigure_GetState( figures[1] ) == nb_figureAnimated );
+	bool stand = nbFigure_GetState( figures[0] ) == nb_figureAnimated && nbFigure_GetState( figures[1] ) == nb_figureAnimated;
 
-	float lower = b3MinFloat( lowest[1], root.p.y ) - lowest[0];
+	*lower = b3MinFloat( lowest[1], root.p.y ) - lowest[0];
 	float skew[2];
 	for ( int n = 0; n < 2; ++n )
 	{
 		skew[n] = 0.5f * ( least[n][0] + most[n][0] ) - 0.5f * ( least[n][1] + most[n][1] );
 	}
-	float farther = fabsf( skew[0] - skew[1] );
+	*farther = fabsf( skew[0] - skew[1] );
 	b3Transform pose[nb_humanoidBoneCount];
 	pose[0] = root;
 	for ( int i = 1; i < nb_humanoidBoneCount; ++i )
@@ -7596,15 +7599,24 @@ static int SteerStanceTest( void )
 		pose[i] = b3MulTransforms( pose[scene.bones[i].parent], local );
 	}
 	b3Vec3 frame = b3ToVec3( nbFigure_GetFrame( figures[0] ).p );
-	float off = 0.0f, turned = 0.0f;
+	*off = 0.0f;
+	*turned = 0.0f;
 	for ( int k = 0; k < 2; ++k )
 	{
-		off = b3MaxFloat( off, b3Length( b3Sub( b3Sub( BonePosition( figures[0], feet[k] ), frame ), pose[feet[k]].p ) ) );
+		*off = b3MaxFloat( *off, b3Length( b3Sub( b3Sub( BonePosition( figures[0], feet[k] ), frame ), pose[feet[k]].p ) ) );
 		b3Vec3 toes = b3RotateVector( b3Body_GetRotation( nbFigure_GetBody( figures[0], feet[k] ) ), b3Vec3_axisY );
 		b3Vec3 clipToes = b3RotateVector( pose[feet[k]].q, b3Vec3_axisY );
 		float across = toes.x * clipToes.z - toes.z * clipToes.x, along = toes.x * clipToes.x + toes.z * clipToes.z;
-		turned = b3MaxFloat( turned, fabsf( atan2f( across, along ) ) );
+		*turned = b3MaxFloat( *turned, fabsf( atan2f( across, along ) ) );
 	}
+	DestroyFigureScene( &scene );
+	return stand;
+}
+
+static int SteerStanceTest( void )
+{
+	float lower, farther, off, turned;
+	ENSURE( WalkFromStance( NULL, 0, &lower, &farther, &off, &turned ) );
 	printf( "  from the stance of a fighter the pelvis gets %.1f mm lower starting to walk, one foot steps %.1f mm farther "
 			"than the other, and at rest the feet stand %.1f mm from the clip, turned %.1f degrees\n",
 			1000.0f * lower, 1000.0f * farther, 1000.0f * off, turned * 180.0f / B3_PI );
@@ -7612,7 +7624,6 @@ static int SteerStanceTest( void )
 	ENSURE( farther <= 0.025f );
 	ENSURE( off <= 0.046f );
 	ENSURE( turned <= 5.0f * B3_PI / 180.0f );
-	DestroyFigureScene( &scene );
 	return 0;
 }
 
@@ -11305,10 +11316,12 @@ typedef struct GaitClips
 
 static const float s_gaitClipSpeeds[2] = { 1.6f, 4.8f };
 
-// Record the clips, and change the upper arms by a turn forward and the root by a lift in every keyframe
+// Record the clips, and change the upper arms by a turn forward, back with a negative angle, and the root by a lift in
+// every keyframe. Until round 240 the turn went back, 60 degrees in GaitClipShowTest, 40.5 degrees farther than the
+// shoulder lets an upper arm go.
 static void MakeGaitClips( GaitClips* gait, float armRaise, float rootLift )
 {
-	b3Quat raise = b3MakeQuatFromAxisAngle( b3Vec3_axisX, -armRaise );
+	b3Quat raise = b3MakeQuatFromAxisAngle( b3Vec3_axisX, armRaise );
 	for ( int c = 0; c < 2; ++c )
 	{
 		gait->counts[c] = nbMakeHumanoidGaitClip( s_gaitClipSpeeds[c], 1.8f, gait->keyframes[c], gait->rotations[c], 128,
@@ -11482,6 +11495,140 @@ static int GaitClipShowTest( void )
 	ENSURE( hands > 0.15f );
 	ENSURE( 0.01f < lift && lift < 0.03f );
 	ENSURE( lowest > 0.8f );
+	return 0;
+}
+
+// The clips of the gait come within the limits of the joints as a figure takes them, round 240, see nbFitGaitPose in
+// figure.c. The clips of the gait of the library with the upper arms 60 degrees back and the belly turned 25 degrees
+// about the spine in every keyframe: nbCheckClip finds them more than 30 degrees past the limits. A steered humanoid
+// walks and runs after them, and in every update, with nbFigure_CheckPose, no joint of its trunk, head and arms lies
+// more than a degree past its limits. Until then it took the clips as they are, 40.5 degrees past.
+static int GaitClipLimitsTest( void )
+{
+	const float degree = B3_PI / 180.0f;
+	static GaitClips changed;
+	MakeGaitClips( &changed, -60.0f * degree, 0.0f );
+	b3Quat twist = b3MakeQuatFromAxisAngle( b3Vec3_axisY, 25.0f * degree );
+	for ( int c = 0; c < 2; ++c )
+	{
+		for ( int k = 0; k < changed.counts[c]; ++k )
+		{
+			b3Quat* pose = changed.rotations[c] + k * nb_humanoidBoneCount;
+			pose[nb_humanoidBelly] = b3MulQuat( pose[nb_humanoidBelly], twist );
+		}
+	}
+
+	FigureScene scene;
+	CreateFigureScene( &scene, 1 );
+	float past[nb_humanoidBoneCount];
+	nbPoseCheck asGiven = nbCheckClip( &scene.rig, &changed.clips[0].clip, past, nb_humanoidBoneCount );
+	nbFigureId figure = AddSteeredFigure( &scene, (b3Vec3){ 0.0f, 0.0f, -45.0f }, 0.0f );
+	nbFigure_SetGaitClips( figure, changed.clips, 2 );
+	float most = 0.0f;
+	for ( int step = 0; step < 480; ++step )
+	{
+		SteerVelocity( figure, (b3Vec3){ 0.0f, 0.0f, step < 240 ? 1.6f : 4.8f } );
+		StepFigures( &scene, 1 );
+		nbFigure_CheckPose( figure, past, nb_humanoidBoneCount );
+		for ( int i = nb_humanoidBelly; i < nb_humanoidThighLeft; ++i )
+		{
+			most = b3MaxFloat( most, past[i] );
+		}
+	}
+	bool stands = nbFigure_GetState( figure ) == nb_figureAnimated;
+	DestroyFigureScene( &scene );
+	printf( "  clips of the gait %.1f degrees past the limits of the joints: walking and running after them, a joint of "
+			"trunk, head and arms lies %.1f degrees past at most\n",
+			asGiven.past / degree, most / degree );
+	ENSURE( stands );
+	ENSURE( asGiven.past > 30.0f * degree );
+	ENSURE( most < 1.0f * degree );
+	return 0;
+}
+
+// A figure with a stance of its own walks out of it and back into it with clips of its gait as without them, round 240,
+// see nbWalkFromStance and nbGaitClipPose in figure.c. The two figures of SteerStanceTest, both with the clips of the
+// gait of the library, see GaitClipRecordTest: within the bounds of that test. Until then a figure with clips of its
+// gait walked from the pose of its idle clip, as every figure did before round 202.
+static int GaitClipStanceTest( void )
+{
+	float lower, farther, off, turned;
+	ENSURE( WalkFromStance( s_gaitClips.clips, 2, &lower, &farther, &off, &turned ) );
+	printf( "  with clips of its gait, from the stance of a fighter the pelvis gets %.1f mm lower starting to walk, one foot "
+			"steps %.1f mm farther than the other, and at rest the feet stand %.1f mm from the clip, turned %.1f degrees\n",
+			1000.0f * lower, 1000.0f * farther, 1000.0f * off, turned * 180.0f / B3_PI );
+	ENSURE( lower <= 0.035f );
+	ENSURE( farther <= 0.025f );
+	ENSURE( off <= 0.046f );
+	ENSURE( turned <= 5.0f * B3_PI / 180.0f );
+	return 0;
+}
+
+// How far a joint of a leg of a steered humanoid lies past its limits at most, with nbFigure_CheckPose in every
+// update, in radians: in the stance of a fighter, see MakeStancePose, it walks off ahead at a speed for three seconds
+// and stands again, walking in its stance below stanceWalkSpeed, see nbFigureSteering, and with the clips of the gait
+// of the library or without. Whether it stands in the end.
+static float IdleStanceLegs( float stanceWalkSpeed, float speed, bool clips, bool* stands )
+{
+	FigureScene scene;
+	CreateFigureScene( &scene, 1 );
+	b3Quat rotations[nb_humanoidBoneCount];
+	b3Transform root;
+	MakeStancePose( &scene, rotations, &root );
+	nbKeyframe keys[2] = { { 0.0f, rotations, root }, { 2.0f, rotations, root } };
+	nbClipDef clip = { keys, 2, nb_humanoidBoneCount, true, true };
+	nbFigureDef def = nbDefaultFigureDef();
+	def.rig = &scene.rig;
+	def.standHeight = scene.standHeight;
+	def.steered = true;
+	def.clips[nb_clipIdle] = &clip;
+	def.steering.stanceWalkSpeed = stanceWalkSpeed;
+	def.gaitClips = clips ? s_gaitClips.clips : NULL;
+	def.gaitClipCount = clips ? 2 : 0;
+	nbFigureId figure = nbCreateFigure( scene.world, &def );
+	float past[nb_humanoidBoneCount];
+	float most = 0.0f;
+	for ( int step = 0; step < 450; ++step )
+	{
+		nbSteer steer = { { 0.0f, 0.0f, step >= 30 && step < 210 ? speed : 0.0f }, 0.0f, true };
+		nbFigure_Steer( figure, &steer );
+		StepFigures( &scene, 1 );
+		nbFigure_CheckPose( figure, past, nb_humanoidBoneCount );
+		for ( int i = nb_humanoidThighLeft; i < nb_humanoidBoneCount; ++i )
+		{
+			most = b3MaxFloat( most, past[i] );
+		}
+	}
+	*stands = nbFigure_GetState( figure ) == nb_figureAnimated;
+	DestroyFigureScene( &scene );
+	return most;
+}
+
+// The legs of a figure whose stance is its idle clip only stay within the limits of hip and ankle, round 241, see
+// nbStanceIdleOnly in figure.c. A steered humanoid in the stance of a fighter that never walks in it,
+// nbFigureSteering::stanceWalkSpeed 0, walks off ahead at 1.4, 2.0 and 4.8 m/s and stands again, without clips of its
+// gait and with those of the gait of the library: in no update a joint of a leg lies more than a degree past its
+// limits, 0.0 degrees. Until then 8.9 degrees without clips and 9.9 with them, 21.7 before round 240: the thigh of
+// the leg behind too far back with the first step, the ankle of the foot behind bent too far as it stepped back into
+// the stance. The figure that walks in its stance below 0.55 m/s stays as it is, 8.9 degrees.
+static int SteerIdleStanceLegsTest( void )
+{
+	const float degree = B3_PI / 180.0f;
+	const float speeds[3] = { 1.4f, 2.0f, 4.8f };
+	float most = 0.0f, mostClips = 0.0f, usual = 0.0f;
+	for ( int k = 0; k < 3; ++k )
+	{
+		bool stands[3];
+		most = b3MaxFloat( most, IdleStanceLegs( 0.0f, speeds[k], false, stands ) );
+		mostClips = b3MaxFloat( mostClips, IdleStanceLegs( 0.0f, speeds[k], true, stands + 1 ) );
+		usual = b3MaxFloat( usual, IdleStanceLegs( 0.55f, speeds[k], false, stands + 2 ) );
+		ENSURE( stands[0] && stands[1] && stands[2] );
+	}
+	printf( "  out of the stance of a fighter as its idle clip only and back into it, a joint of a leg lies %.1f degrees past "
+			"its limits at most, %.1f with clips of its gait; one that walks in its stance %.1f\n",
+			most / degree, mostClips / degree, usual / degree );
+	ENSURE( most <= 1.0f * degree );
+	ENSURE( mostClips <= 1.0f * degree );
 	return 0;
 }
 
@@ -12133,8 +12280,10 @@ static int ThinBoardTest( void )
 // the steps of people, see NB_GAIT_CADENCE_WALK, and the ankle of a swinging foot bends up as far as theirs, see
 // NB_SWING_ANKLE_SOFT. Round 113 and round 131 as for RunSteerScenario. Round 203: the clips are recorded from a gait
 // whose root comes up faster, see NB_ROOT_SETTLE_STEADY; the figure that walks after them is as it was. Round 214,
-// round 235 and rounds 237 to 239 as for RunSteerScenario.
-#define NB_EXPECTED_GAIT_CLIP_HASH 0xdd036373u
+// round 235 and rounds 237 to 239 as for RunSteerScenario. Round 240: as the figure takes its gait clips, every
+// keyframe comes within the limits of the joints of trunk, head and arms, see nbFitGaitPose; RunSteerScenario, without
+// clips, stays.
+#define NB_EXPECTED_GAIT_CLIP_HASH 0x3dc54d51u
 
 static int FigureFollowDeterminismTest( void )
 {
@@ -12355,6 +12504,9 @@ int FigureTest( void )
 	RUN_TEST( GaitClipRecordTest );
 	RUN_TEST( GaitClipFollowTest );
 	RUN_TEST( GaitClipShowTest );
+	RUN_TEST( GaitClipLimitsTest );
+	RUN_TEST( GaitClipStanceTest );
+	RUN_TEST( SteerIdleStanceLegsTest );
 	RUN_TEST( GaitClipHitTest );
 	RUN_TEST( GaitClipSwitchTest );
 	RUN_TEST( FigureWallTest );

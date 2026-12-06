@@ -1170,6 +1170,32 @@ Zehen und Fersen 37 mm, Hände 15 mm, Becken 10 mm, Becken tief ab 15 cm unter d
 - **Ein Skript, das Dokumente ändert, hält an, wenn sein Anker fehlt.** Runde 239 fand den Absatz der README von Runde
   238 unverändert: Das Skript suchte einen Text über einen Zeilenumbruch hinweg und tat still nichts. Jeder Anker mit
   `assert`, und Absätze vor dem Suchen zu einer Zeile machen.
+- **Eine Bedingung als Verhältnis zum alten Stand hängt davon ab, wie schlecht der alte Stand in der frischen Gruppe
+  gerade war.** Runde 240 verlangte, dass das Becken höchstens 0,6-mal so viel ruckt wie vorher, nach 0,48 in der
+  Entwicklung. Frisch waren es 0,64, bei 0,74 mm über der Figur der Bibliothek, und die Runde war verfehlt. Wo es ein
+  festes Maß gibt, hier die Figur der Bibliothek im selben Lauf, steht es in der Bedingung vorn und das Verhältnis mit
+  Luft daneben.
+- **Was außerhalb der Regel liegt, trotzdem auf den frischen Gruppen ansehen.** Runde 240 hielt bis auf eine Zeile ihre
+  Regel, und die gezeigten Zeilen sagten: Beine in 23 von 23 Läufen daneben, und in der Schutzgruppe 10 statt 0. Der
+  Preis stand in der Regel, aber kleiner, als er frisch war. Daraus wurde Runde 241.
+- **Eine Schutzgruppe braucht einen Zwilling in der Entwicklung.** `fresh240n` (der Stand der Bibliothek als Clip) lief
+  nur frisch. Dass das Messwerkzeug auch dort einen eigenen Clip gibt und die Figur damit seit Runde 240 als eine mit
+  eigenem Stand zählt, zeigte erst der frische Lauf.
+- **Den Hebel an der Größe prüfen, die er bewegen soll, bevor er eingebaut wird.** Runde 241: Das Abrollen über die
+  Zehen für das Fußgelenk eines ausgedrehten Fußes war in drei Dimensionen gebaut, bevor eine Kurve „Roll gegen Grad
+  daneben“ zeigte, dass 52 Grad Abrollen 9 Grad bringen und im Stand jedes Abrollen schadet. Die Kurve kostet eine Zeile
+  Ausgabe im Versuchsbaum.
+- **Eine Grenze als Projektion ist stetig, eine Suche nicht.** Der Fuß, der zur nächsten erlaubten Stellung dreht und
+  auf seiner tiefsten Ecke stehen bleibt, braucht keinen Zustand und ruckt nicht; die Suche nach der Rolle pendelte und
+  fiel in einem Update auf null.
+- **Neuer Code in einer heißen Funktion kostet auch Figuren, die ihn nie erreichen.** Zweimal in Runde 240 und 241: gcc
+  band wegen einer Funktion, die nur beim Laden läuft, an heißer Stelle weniger ein (0,6 bis 0,7 %), und hielt Variablen
+  im Speicher, deren Adresse ein seltener Zweig weitergab (0,4 %). Seltenes steht mit `NB_COLD` für sich und bekommt
+  Werte, keine Adressen heißer Variablen. Die Befehle zählen und die Größen der Funktionen mit `nm -S` vergleichen,
+  bevor die Abschlussläufe starten.
+- **Ein Verhalten nur dort ändern, wo es gebraucht wird, wenn Tests anderswo fallen.** Die Regeln für die Beine für jede
+  Figur mit eigenem Stand ließen 5 Tests fallen, deren Figuren in ihrem Stand gehen. Für die Figur, deren Stand nur ihr
+  Idle-Clip ist, bleibt jede andere Figur Zeile für Zeile gleich, und genau das prüft die Regel.
 - **Die frischen Läufe decken den Bereich ab, für den entwickelt wurde, oder die Regel nennt ihn.** Runde 237: Die Hüfte
   im Schwung war bis 4,8 m/s entwickelt, dem Renntempo der Demo; die frischen Läufe gingen bis 5,2 m/s, wo die Hüfte
   schon am stehenden Fuß über ihre Grenze geht. Z4 verfehlt, 42 statt höchstens 19 Läufe und 6,0 statt 5 Grad. Vor dem

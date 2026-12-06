@@ -1584,9 +1584,36 @@ static void nbFreeGaitClips( nbFigure* f )
 	f->gaitClipRoot = false;
 }
 
+// Bring a pose of a clip of the gait within the limits of the joints of trunk, head and arms, see nbLimitBoneRotation:
+// the bones from the belly to the hands, each after the one that carries it. What a joint of the spine or the neck
+// cannot take, the next one up takes, so chest and head stay turned as the clip has them as far as the joints above
+// have room; an arm goes as far as its shoulder lets it. The legs stay as they are, the gait places them. A recorded
+// run had the belly 10.6 degrees past its twist and the left upper arm 10.0 degrees past the shoulder toward the back,
+// a recorded walk the belly 2.7 degrees, and the muscles pulled toward a pose the body cannot take: of 14 runs facing
+// where they go, a joint of trunk, head or arms lay more than a degree past its limits in 13, by up to 10.7 degrees; so
+// in none, by 0.3 degrees at most, round 240. It runs as the figure takes its clips and is NB_COLD: taken into
+// nbCopyGaitClips, the update of figures without clips ran 0.58 to 0.73 % more instructions, as gcc then took less into
+// nbSteerFeet and nbReachAnkle; so 0.02 to 0.03 % more.
+static NB_COLD void nbFitGaitPose( const nbFigure* f, b3Quat* pose )
+{
+	for ( int i = nb_humanoidBelly; i < nb_humanoidThighLeft; ++i )
+	{
+		b3Quat limited = nbLimitBoneRotation( f->bones + i, pose[i] );
+		if ( i < nb_humanoidHead )
+		{
+			const nbBone* next = f->bones + i + 1;
+			b3Quat kept = b3MulQuat( b3Conjugate( limited ), pose[i] );
+			pose[i + 1] = b3NormalizeQuat(
+				b3MulQuat( b3MulQuat( b3Conjugate( next->rest.q ), b3MulQuat( kept, next->rest.q ) ), pose[i + 1] ) );
+		}
+		pose[i] = limited;
+	}
+}
+
 // Copy the clips of the gait of the program for a humanoid, the slower first, see nbGaitClip. A clip that does not fit
 // the bones or has no cycle stays out. It loops, and a foot stands for as long a share of its cycle as both feet stand
-// in it on average, see NB_GAIT_CLIP_STANCE_LEAST.
+// in it on average, see NB_GAIT_CLIP_STANCE_LEAST. Every keyframe comes within the limits of the joints of trunk, head
+// and arms, see nbFitGaitPose.
 static void nbCopyGaitClips( nbFigure* f, const nbGaitClipDef* defs, int count )
 {
 	nbFreeGaitClips( f );
@@ -1609,6 +1636,10 @@ static void nbCopyGaitClips( nbFigure* f, const nbGaitClipDef* defs, int count )
 			continue;
 		}
 
+		for ( int k = 0; k < gait->clip.keyframeCount; ++k )
+		{
+			nbFitGaitPose( f, gait->clip.rotations + k * f->boneCount );
+		}
 		gait->clip.loop = true;
 		gait->speed = def->speed;
 		gait->start = gait->clip.times[0];
@@ -3422,6 +3453,86 @@ static b3Vec3 nbKneeWithFoot( b3Vec3 kneeSide, b3Quat poseFoot, b3Quat foot, flo
 #define NB_HIP_IN 0.3f
 #define NB_HIP_OUT 0.3f
 #define NB_HIP_STRAIGHT 0.35f
+
+// Whether the stance of a steered humanoid is its idle clip only: it has an idle clip of its own and never walks in
+// it, see nbFigureSteering::stanceWalkSpeed. Its legs keep within the limits of hip and ankle, round 241, see
+// nbKneeForHip and nbFootForAnkle: the figure of the demo in its fighting stance, walking and running after recorded
+// clips, had a joint of a leg more than a degree past its limits in all of 23 known runs that face where they go, by
+// up to 15.6 degrees, so in 1, by 4.1. Leaving the stance the thigh of the leg behind lay 28 to 30 degrees back where
+// the hip lets it 20: a foot on the ground rolls for its hip and its ankle, see nbRollForHip, but no figure with a
+// stance of its own did, see nbLowerSteered. Stopping it brakes with a step ahead as the figure of the library does,
+// the pelvis down to 0.78 m, and the foot behind swings to where the stance has it, 23 cm behind the pelvis and turned
+// out, the knee bent 88 degrees and the sole near level, its ankle 8 to 10 degrees past, then lands flat in a lunge,
+// the feet 0.80 m apart: the ankle bent up 47 degrees, 15.6 past. And the thigh of that leg turned 47 to 51 degrees
+// about itself where the hip lets it 45. A figure that walks in its stance stays as it is: with these for every figure
+// with a stance of its own, a shin jolted 45.4 instead of 39.0, 48.4 instead of 33.3, 54.9 instead of 46.1 and 42.7
+// instead of 36.0 mm leaving the stances of four tests, and walking off out of the stance of SteerStanceLeaveTest 34.0
+// instead of 23.6 mm. See docs/Regeln/RULE241.txt and SteerIdleStanceLegsTest.
+static bool nbStanceIdleOnly( const nbFigure* f )
+{
+	return f->stanceOwn && f->def.steering.stanceWalkSpeed <= 0.0f;
+}
+
+// Where the knee of a leg goes for its thigh to stay within the limits of its hip: round the line from the hip to the
+// ankle until its axis is the one the hip lets the thigh have, as a side for nbSolveTwoBones. False while the thigh
+// is within them. NB_COLD as nbFitGaitPose is: only a figure whose stance is its idle clip comes here.
+static NB_COLD bool nbKneeForHip( const nbBone* thighBone, b3Quat pelvis, b3Vec3 line, b3Quat thighRotation, b3Vec3* kneeSide )
+{
+	b3Quat frame = b3MulQuat( pelvis, thighBone->rest.q );
+	b3Quat relative = nbJointRotation( thighBone, b3NormalizeQuat( b3InvMulQuat( frame, thighRotation ) ) );
+	if ( nbLimitJointRotation( thighBone, &relative ) == false )
+	{
+		return false;
+	}
+	b3Quat limited = b3MulQuat( b3MulQuat( thighBone->jointFrame, relative ), b3Conjugate( thighBone->jointFrame ) );
+	b3Vec3 side = b3Cross( b3RotateVector( b3MulQuat( frame, limited ), b3Vec3_axisX ), line );
+	if ( b3LengthSquared( side ) <= 1.0e-10f )
+	{
+		return false;
+	}
+	*kneeSide = side;
+	return true;
+}
+
+// A foot turns about its ankle to the nearest rotation the joint lets it take, all of its limits, see
+// nbLimitJointRotation, and says how far its ankle goes up for that. A swinging foot keeps its sole above floor, a
+// height above its ankle, as far as the turn takes a corner of it down below that. A foot that stands goes on standing
+// on the edge or the corner of its sole that is lowest then, as low as its sole was lowest before. False while the
+// ankle is within its limits. Neither this nor nbKneeForHip is handed a variable of nbReachAnkle to write to: with the
+// rotation of the foot and the side of the knee given by their addresses, gcc kept them in memory through the whole of
+// it, and the update of figures that never come here ran 0.39 to 0.42 % more instructions. Rolling over its toes
+// instead, see nbRollForAnkle, does little for a foot that stands turned out: in that lunge 52 degrees of roll took 9
+// of the 15.6 degrees, and at rest in the stance, the ankle tilted 14 degrees to the side where it may go 15, any roll
+// put it farther past. Turned after the leg was solved, without the lift, a sole went 47 mm into the ground. NB_COLD
+// as nbKneeForHip.
+static NB_COLD bool nbFootForAnkle( const nbBone* footBone, b3Quat shinRotation, b3Quat footRotation, float floor, bool stands,
+									b3Quat* turnedOut, float* lift )
+{
+	b3Quat frame = b3MulQuat( shinRotation, footBone->rest.q );
+	b3Quat relative = nbJointRotation( footBone, b3NormalizeQuat( b3InvMulQuat( frame, footRotation ) ) );
+	if ( nbLimitJointRotation( footBone, &relative ) == false )
+	{
+		return false;
+	}
+	b3Quat limited = b3MulQuat( b3MulQuat( footBone->jointFrame, relative ), b3Conjugate( footBone->jointFrame ) );
+	b3Quat turned = b3NormalizeQuat( b3MulQuat( frame, limited ) );
+	b3Vec3 h = footBone->halfExtents;
+	float below = 0.0f, lowBefore = FLT_MAX, lowAfter = FLT_MAX;
+	for ( int c = 0; c < 4; ++c )
+	{
+		b3Vec3 corner = { footBone->center.x + ( c & 1 ? h.x : -h.x ), footBone->center.y + ( c & 2 ? h.y : -h.y ),
+						  footBone->center.z - h.z };
+		float before = b3RotateVector( footRotation, corner ).y;
+		float after = b3RotateVector( turned, corner ).y;
+		below = b3MaxFloat( below, b3MaxFloat( floor - after, 0.0f ) - b3MaxFloat( floor - before, 0.0f ) );
+		lowBefore = b3MinFloat( lowBefore, before );
+		lowAfter = b3MinFloat( lowAfter, after );
+	}
+	*turnedOut = turned;
+	*lift = stands ? lowBefore - lowAfter : below;
+	return true;
+}
+
 static void nbReachAnkle( const nbFigure* f, int thigh, b3Transform pelvis, b3Vec3 ankle, b3Quat footRotation, b3Quat* pose,
 						  float along, float* held, float* hipHeld, b3Vec3 kneeSide, float floor )
 {
@@ -3502,6 +3613,21 @@ static void nbReachAnkle( const nbFigure* f, int thigh, b3Transform pelvis, b3Ve
 	}
 	b3Quat thighRotation = nbRotationFromAxes( axis, b3Sub( knee, hip ) );
 	b3Quat shinRotation = nbRotationFromAxes( axis, b3Sub( end, knee ) );
+	// The legs of a figure whose stance is its idle clip only stay within the limits of hip and ankle, see
+	// nbStanceIdleOnly: first the knee turns for the hip
+	bool within = nbStanceIdleOnly( f );
+	if ( within )
+	{
+		b3Vec3 side;
+		if ( nbKneeForHip( thighBone, pelvis.q, b3Sub( ankle, hip ), thighRotation, &side ) )
+		{
+			kneeSide = side;
+			axis =
+				nbSolveTwoBones( hip, ankle, b3Length( shinBone->rest.p ), b3Length( footBone->rest.p ), kneeSide, &knee, &end );
+			thighRotation = nbRotationFromAxes( axis, b3Sub( knee, hip ) );
+			shinRotation = nbRotationFromAxes( axis, b3Sub( end, knee ) );
+		}
+	}
 	if ( along >= 0.0f )
 	{
 		b3Vec3 shin = b3Normalize( b3Sub( knee, end ) );
@@ -3542,6 +3668,24 @@ static void nbReachAnkle( const nbFigure* f, int thigh, b3Transform pelvis, b3Ve
 			if ( below > 0.0f )
 			{
 				ankle.y += below;
+				axis = nbSolveTwoBones( hip, ankle, b3Length( shinBone->rest.p ), b3Length( footBone->rest.p ), kneeSide, &knee,
+										&end );
+				thighRotation = nbRotationFromAxes( axis, b3Sub( knee, hip ) );
+				shinRotation = nbRotationFromAxes( axis, b3Sub( end, knee ) );
+			}
+		}
+	}
+	// then the foot turns for its ankle, and the leg reaches the ankle where that has it
+	if ( within )
+	{
+		b3Quat turned;
+		float lift;
+		if ( nbFootForAnkle( footBone, shinRotation, footRotation, floor - ankle.y, along < 0.0f, &turned, &lift ) )
+		{
+			footRotation = turned;
+			if ( lift != 0.0f )
+			{
+				ankle.y += lift;
 				axis = nbSolveTwoBones( hip, ankle, b3Length( shinBone->rest.p ), b3Length( footBone->rest.p ), kneeSide, &knee,
 										&end );
 				thighRotation = nbRotationFromAxes( axis, b3Sub( knee, hip ) );
@@ -3924,7 +4068,8 @@ static bool nbWalksFastSide( const nbFigure* f )
 // So far as the foot points where the legs go, laid level: fully up to NB_HIP_TOES of the sine of the angle between
 // them, not at all from twice that on. And not a figure with a stance of its own: its foot stands turned out and rolls
 // about an axis that lies across its leg, and leaving its stance a shin jolted 1.2 to 2.4 mm more in the mean of a
-// group, one run 84 instead of 26 mm; it stays as it was, in every row of 12 297 known runs.
+// group, one run 84 instead of 26 mm; it stays as it was, in every row of 12 297 known runs. Since round 241 one
+// whose stance is its idle clip only rolls too, see nbStanceIdleOnly: it leaves the stance with every step.
 //
 // At a run, the legs straight ahead, the hip loses the foot as the leg does, see nbTimeToLose: it lifts once the shin
 // would not reach it, rolled over its toes by NB_FOOT_ROLL, from the knee of a thigh as far back as the hip lets it.
@@ -4414,13 +4559,15 @@ static float nbLowerSteered( nbFigure* f, b3Transform root, const int* thighs, b
 			roll = way * b3MaxFloat( way * roll, planted * rollAhead * ahead );
 		}
 		// And as far as its hip and its ankle need, see nbRollForHip and nbRollForAnkle: the legs going forward and straight
-		// ahead, the foot pointing where they go, and not a figure with a stance of its own
+		// ahead, the foot pointing where they go, and not a figure with a stance of its own, unless that is its idle clip
+		// only, see nbStanceIdleOnly
 		bool hipRolled = false;
 		float ankleMore = 0.0f;
 		const nbBone* ankleBone = f->bones + thighs[k] + 2;
 		bool hipLimited = f->bones[thighs[k]].swingLimits && f->bones[thighs[k]].swingInverseTans[1] > 0.0f;
 		bool ankleLimited = ankleBone->swingLimits && ankleBone->swingInverseTans[0] > 0.0f;
-		if ( side > 0.0f && behind[k] && f->footSwings[k] == false && f->stanceOwn == false && ( hipLimited || ankleLimited ) )
+		bool rolls = f->stanceOwn == false || f->def.steering.stanceWalkSpeed <= 0.0f;
+		if ( side > 0.0f && behind[k] && f->footSwings[k] == false && rolls && ( hipLimited || ankleLimited ) )
 		{
 			float straight = b3MaxFloat( 1.0f - fabsf( f->legTurn ) * ( 1.0f / NB_HIP_STRAIGHT ), 0.0f );
 			b3Vec3 toesFlat = b3RotateVector( rotations[k], b3Vec3_axisY );
@@ -4479,7 +4626,7 @@ static float nbLowerSteered( nbFigure* f, b3Transform root, const int* thighs, b
 				// And at a run its hip loses it once the shin would not reach it, rolled that far, from the knee of a
 				// thigh as far back as the hip lets it, see nbRollForHip
 				const nbBone* thighBone = f->bones + thighs[k];
-				if ( side > 0.0f && f->legTurn == 0.0f && f->stanceOwn == false && thighBone->swingLimits &&
+				if ( side > 0.0f && f->legTurn == 0.0f && rolls && thighBone->swingLimits &&
 					 b3MinFloat( f->runTurn, f->gaitRun ) >= NB_HIP_LOSE_RUN && thighBone->swingInverseTans[1] > 0.0f )
 				{
 					float quarter = 1.0f / thighBone->swingInverseTans[1];
@@ -10617,6 +10764,11 @@ static void nbTurnBones( nbFigure* f )
 // runs, see NB_RUN_TURN_LAG, and in from the idle clip as it speeds up, see NB_GAIT_EASE. Its legs keep the idle clip,
 // its gait places them. Where all its clips move the root, how far they move it from where the idle clip has it, which
 // its gait applies after it planned the feet, see nbSteerFeet and nbPlaceFeet.
+// A figure with a stance of its own, see nbWalkFromStance, takes trunk, arms and head from the clips as far as it has
+// left its idle clip, nbFigure::poseShare, and their root as far as pelvis and legs have left it,
+// nbFigure::stanceShare. Stopping, the stance goes back to the idle clip by the time, while the clips go on by the
+// speed, see NB_GAIT_EASE: with both in full the thigh of the rear leg turned 58 degrees about itself as the figure
+// stopped, 13 past its limit; so nothing lies past, round 240.
 static void nbGaitClipPose( const nbWorld* world, nbFigure* f, float timeStep )
 {
 	float run = 0.0f, stance = 0.0f, land = 0.0f;
@@ -10644,10 +10796,13 @@ static void nbGaitClipPose( const nbWorld* world, nbFigure* f, float timeStep )
 			pose[i] = b3NLerp( pose[i], fastPose[i], fast );
 		}
 	}
+	float bodyEase = f->stanceOwn ? ease * f->poseShare : ease;
+	float rootEase = f->stanceOwn ? ease * f->stanceShare : ease;
 	for ( int i = nb_humanoidBelly; i < nb_humanoidThighLeft; ++i )
 	{
-		f->pose[i] = b3NLerp( f->pose[i], pose[i], ease );
+		f->pose[i] = b3NLerp( f->pose[i], pose[i], bodyEase );
 	}
+	ease = rootEase;
 
 	// The root runs as low as the faster clip has it no longer than the gait runs, as the crouch of running goes with the
 	// speed, see nbSteerFeet
@@ -10683,6 +10838,10 @@ static void nbGaitClipPose( const nbWorld* world, nbFigure* f, float timeStep )
 // a foot was dragged 12 cm stopping from 3.5 m/s; back only once the gait had ended, the figure stood down and then
 // slid a foot 30 cm over the ground. The trunk stays turned in the frame as the clip has it: what the pelvis gives up,
 // the first bone of the spine takes. With the idle clip of the library nothing of this runs.
+// A figure with clips of its gait, see nbGaitClipPose, walks from the stance the same way since round 240. Until then
+// this left it out, and out of the clip of a fighting stance at 1.6 m/s its pelvis sank 128 mm below that of the figure
+// of the library, one foot stepped 321 mm farther than the other and a step was 1.09 instead of 0.77 m long; of 18 runs
+// the pelvis sank more than 35 mm in all, by up to 135 mm, so in none, by 7.4 mm at most.
 #define NB_GAIT_STANCE_TIME 0.15f
 
 // Trunk, head and arms of an idle clip of its own go to the stance of the gait as well while the figure walks, and back
@@ -10701,7 +10860,7 @@ static void nbWalkFromStance( nbFigure* f, const nbClip* clip, float timeStep )
 	f->stanceOwn = false;
 	bool walked = f->stanceWalks;
 	f->stanceWalks = false;
-	if ( f->steered == false || f->stanceClip == NULL || clip == f->stanceClip || nbGaitClipped( f ) )
+	if ( f->steered == false || f->stanceClip == NULL || clip == f->stanceClip )
 	{
 		// Without a stance of its own it neither walks in one nor has left one
 		f->stanceRateShare = 0.0f;

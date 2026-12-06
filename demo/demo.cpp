@@ -19,6 +19,8 @@
 #include "fight_idle.h"
 #include "kick.h"
 #include "normal_walk.h"
+#include "recorded_run.h"
+#include "recorded_walk.h"
 
 #include <algorithm>
 #include <float.h>
@@ -565,15 +567,23 @@ struct App
 	// Whether the figure of the player walks and runs after clips of its gait, see nbFigure_SetGaitClips, and the clips:
 	// the gait of the library recorded at the speeds of the keys, see nbMakeHumanoidGaitClip, as they are and with the
 	// upper arms held forward, so a program sees the figure follow its clips. Recorded once, when first asked for.
-	bool playerGaitClips = false;
+	// From the start since round 240, with the recorded gait, on the user's choice.
+	bool playerGaitClips = true;
 	// With playerGaitClips, it walks after the clip of normal_walk.h and runs after the gait of the library recorded
 	bool playerNormalWalk = false;
+	// With playerGaitClips, it walks and runs after the clips of recorded_walk.h and recorded_run.h, two recordings,
+	// the project's own material: trunk, arms and head as the clips have them, fitted into the limits of the joints by
+	// the library, the pelvis as the gait of the library moves it. With the root of the clips the pelvis jolted 28.7
+	// instead of 7.1 mm running at 4.8 m/s: the run was recorded at 3 m/s, and its pelvis flies higher than the legs
+	// reach the ground from.
+	bool playerRecordedGait = true;
 	// The stance of the figure of the player, its idle clip: 0 that of the library, 1 the stance of a fighter of
 	// fight_idle.h, 2 the aggressive stance of aggro_idle.h. The fighter from the start from round 205 to 235: with the
-	// library, a user looking for the animation saw the idle clip of the library, which moves 6 mm. Since round 236 that
-	// of the library again, on the user's choice: the game goes toward elemental powers, and a figure stands, walks and
-	// runs as people do; the two stances stay to choose.
-	int playerStance = 0;
+	// library, a user looking for the animation saw the idle clip of the library, which moves 6 mm. From round 236 to
+	// 239 that of the library, on the user's choice. Since round 240 the fighter again, on the user's choice of 6
+	// December 2026: the fighting stance is the idle animation, and the figure walks and runs after the recordings, see
+	// playerRecordedGait.
+	int playerStance = 1;
 	// The figure of the player plays the clip of kick.h, a high kick: whether it still plays, see nbFigure_GetClipLeft,
 	// the impulse of its strike in newton seconds, see nbFigure_Strike, and whether the key or the button just asked
 	// for it
@@ -596,6 +606,8 @@ struct App
 	nbGaitClipDef gaitClips[2][2];
 	// The walk of normal_walk.h and the run of gaitClips, see playerNormalWalk
 	nbGaitClipDef normalClips[2];
+	// The walk and the run of the recordings without their root, see playerRecordedGait
+	nbGaitClipDef recordedClips[2];
 
 	// Every part of the body of a figure in its own color, or each figure in one. The menu asks for the figures to be
 	// drawn again, and the next frame does it before the steps start.
@@ -2544,10 +2556,12 @@ static void BuildPlayerScene( App& app )
 	def.steering.acceleration = app.playerAcceleration;
 	def.steering.startAcceleration = app.playerStartAcceleration;
 	def.steering.stopBraking = app.playerStopBraking;
-	// In a stance of its own it walks in that stance up to PlayerStanceLimit, see nbFigureSteering::stanceWalkSpeed
+	// In a stance of its own it walks in that stance up to PlayerStanceLimit, see nbFigureSteering::stanceWalkSpeed. With
+	// the recorded gait the stance is its idle animation only: it walks after the recording at any speed, and the
+	// library keeps its legs within the limits of hip and ankle as it leaves the stance and steps back into it.
 	if ( app.playerStance > 0 )
 	{
-		def.steering.stanceWalkSpeed = PlayerStanceLimit;
+		def.steering.stanceWalkSpeed = app.playerGaitClips && app.playerRecordedGait ? 0.0f : PlayerStanceLimit;
 	}
 	app.player = nbCreateFigure( app.destruction, &def );
 	if ( nbFigure_IsValid( app.player ) )
@@ -3311,6 +3325,8 @@ static const float PlayerClipArmRaise = 60.0f * B3_PI / 180.0f;
 // The clips of the gait of the figure of the player, see App::gaitClips: the gait of the library at the speeds of the
 // keys for the humanoid of MakeFigureDef, as it is and with the upper arms turned forward in every keyframe. Each clip
 // steps a world of its own for a few seconds of its time, so they are made once, when the menu first asks for them.
+// Until round 240 the turn went back, 40.5 degrees farther than the shoulder lets an upper arm go; the library fits a
+// clip into the limits of the joints since, see nbGaitClipDef, and the arms would have stayed down.
 static void MakePlayerGaitClips( App& app )
 {
 	if ( app.gaitClipsMade )
@@ -3319,7 +3335,7 @@ static void MakePlayerGaitClips( App& app )
 	}
 
 	const float speeds[2] = { PlayerWalkSpeed, PlayerRunSpeed };
-	b3Quat raise = b3MakeQuatFromAxisAngle( b3Vec3_axisX, -PlayerClipArmRaise );
+	b3Quat raise = b3MakeQuatFromAxisAngle( b3Vec3_axisX, PlayerClipArmRaise );
 	for ( int c = 0; c < 2; ++c )
 	{
 		int count = nbMakeHumanoidGaitClip( speeds[c], 1.8f, app.gaitKeyframes[0][c], app.gaitRotations[0][c], 128,
@@ -3351,6 +3367,16 @@ static void ApplyPlayerGaitClips( App& app )
 	if ( app.playerGaitClips == false )
 	{
 		nbFigure_SetGaitClips( app.player, nullptr, 0 );
+		return;
+	}
+
+	if ( app.playerRecordedGait )
+	{
+		app.recordedClips[0] = recordedWalkGait;
+		app.recordedClips[1] = recordedRunGait;
+		app.recordedClips[0].clip.moveRoot = false;
+		app.recordedClips[1].clip.moveRoot = false;
+		nbFigure_SetGaitClips( app.player, app.recordedClips, 2 );
 		return;
 	}
 
@@ -3856,14 +3882,29 @@ static void DrawUi( App& app )
 			ImGui::SameLine();
 			if ( ImGui::Checkbox( "Gang nach Clips", &app.playerGaitClips ) )
 			{
-				ApplyPlayerGaitClips( app );
+				// The figure is made again: in a stance of its own it walks in that stance or not, see MakeFigures
+				app.rebuildFigures = true;
 			}
 			if ( ImGui::IsItemHovered() )
 			{
 				ImGui::SetTooltip( "Die Spielfigur geht und rennt nach Clips ihres Gangs, F85: Rumpf, Arme, Kopf und Becken\n"
 								   "aus den Clips, im Takt ihrer Schritte, die Füße setzt weiter die Bibliothek, Treffer wie\n"
-								   "immer. Die Clips sind der Gang der Bibliothek, aufgezeichnet mit nbMakeHumanoidGaitClip,\n"
-								   "so sieht sie damit aus wie ohne. Ein Spiel gibt hier seine eigenen Clips." );
+								   "immer. Ohne \"Aufnahmen\" sind die Clips der Gang der Bibliothek, aufgezeichnet mit\n"
+								   "nbMakeHumanoidGaitClip, so sieht sie damit aus wie ohne. Ein Spiel gibt hier seine Clips." );
+			}
+			ImGui::SameLine();
+			ImGui::BeginDisabled( app.playerGaitClips == false );
+			if ( ImGui::Checkbox( "Aufnahmen", &app.playerRecordedGait ) )
+			{
+				app.rebuildFigures = true;
+			}
+			ImGui::EndDisabled();
+			if ( ImGui::IsItemHovered( ImGuiHoveredFlags_AllowWhenDisabled ) )
+			{
+				ImGui::SetTooltip( "Gehen und Rennen nach zwei Aufnahmen eines Menschen (eigenes Material des Projekts,\n"
+								   "je ein Doppelschritt mit 1,2 und 3,0 m/s, umgerechnet mit make_clip.py --gait --still):\n"
+								   "Rumpf, Arme und Kopf aus den Clips, von der Bibliothek in die Grenzen der Gelenke\n"
+								   "eingepasst; Becken und Beine setzt die Bibliothek. Der Stand ist dann nur Stand-Animation." );
 			}
 			ImGui::SameLine();
 			ImGui::BeginDisabled( app.playerGaitClips == false );
@@ -3874,8 +3915,9 @@ static void DrawUi( App& app )
 			ImGui::EndDisabled();
 			if ( ImGui::IsItemHovered( ImGuiHoveredFlags_AllowWhenDisabled ) )
 			{
-				ImGui::SetTooltip( "Dieselben Clips mit den Oberarmen in jedem Schlüsselbild 60° nach vorn gedreht: Die\n"
-								   "Figur folgt ihren Clips, die Beine und Füße bleiben, wie die Bibliothek sie setzt." );
+				ImGui::SetTooltip( "Die Clips der Bibliothek mit den Oberarmen in jedem Schlüsselbild 60° nach vorn gedreht:\n"
+								   "Die Figur folgt ihren Clips, die Beine und Füße bleiben, wie die Bibliothek sie setzt.\n"
+								   "Ohne Wirkung mit \"Aufnahmen\"." );
 			}
 			ImGui::SameLine();
 			ImGui::BeginDisabled( app.playerGaitClips == false );
@@ -3902,7 +3944,8 @@ static void DrawUi( App& app )
 								   "ein Fuß zurück (Quaternius, CC0, umgerechnet mit tools/mannequin/make_clip.py). Aggro:\n"
 								   "ein tiefer, seitlicher Kampfstand (eigenes Material des Projekts). Sie geht daraus los wie\n"
 								   "aus dem Stand der Bibliothek, behält den Oberkörper der Animation und tritt beim Anhalten\n"
-								   "wieder in den Stand. Mit \"Gang nach Clips\" gilt der Gang der Clips." );
+								   "wieder in den Stand. Mit \"Gang nach Clips\" geht sie aus dem Stand in den Gang der Clips\n"
+								   "und tritt beim Anhalten wieder hinein." );
 			}
 			ImGui::SameLine();
 			if ( ImGui::Button( "Tritt (Linksklick, K)" ) )
@@ -6184,10 +6227,16 @@ int main( int argc, char** argv )
 		}
 		else if ( strcmp( argv[i], "--gait-clips" ) == 0 || strcmp( argv[i], "--clip-arms" ) == 0 )
 		{
-			// The figure of the player walks after clips of its gait, with --clip-arms the upper arms held forward in
-			// them, as the menu does with "Gang nach Clips" and "Arme im Clip vorn"
+			// The figure of the player walks after clips of the gait of the library, with --clip-arms the upper arms
+			// held forward in them, as the menu does with "Gang nach Clips" without "Aufnahmen" and "Arme im Clip vorn"
 			app.playerGaitClips = true;
+			app.playerRecordedGait = false;
 			app.playerClipArms = strcmp( argv[i], "--clip-arms" ) == 0;
+		}
+		else if ( strcmp( argv[i], "--library-gait" ) == 0 )
+		{
+			// The figure of the player walks and runs as the gait of the library moves it, without clips
+			app.playerGaitClips = false;
 		}
 		else if ( strcmp( argv[i], "--kick" ) == 0 )
 		{
@@ -6206,6 +6255,7 @@ int main( int argc, char** argv )
 		{
 			// The figure of the player walks after the clip of normal_walk.h, as the menu does with "Normaler Gang"
 			app.playerGaitClips = true;
+			app.playerRecordedGait = false;
 			app.playerNormalWalk = true;
 		}
 		else if ( strcmp( argv[i], "--scene" ) == 0 && i + 1 < argc )

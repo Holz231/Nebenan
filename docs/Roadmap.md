@@ -17037,6 +17037,117 @@ Der Lauf, der aus dem Gehen mit 2,06 m/s anhält, ruckt am Knie 42 statt 29 mm, 
 Update stehen bleibt. Alles mit gehaltener Blickrichtung zur Seite und rückwärts und Figuren im eigenen Stand bleiben,
 wie sie waren.
 
+Runde 240 und 241: Der Kampfstand als Idle-Animation, Gehen und Rennen nach den Aufnahmen. Nach Runde 239 hat der Nutzer
+am 6. Dezember 2026 die Spielfigur festgelegt: „der kampfstand soll die idle animation sein, das gehen und rennen aus
+den was ich geschickt habe“. Das ersetzt „Standard ist die normale Figur“ vom 5. Dezember, `CLAUDE.md` ist angepasst.
+Geschickt hat er in Runde 237 drei Bewegungsaufnahmen, eigenes Material des Projekts: einen Gang, einen Lauf und einen
+Sprint. Die Bibliothek nimmt zwei Clips des Gangs, der Sprint bleibt liegen. Es wurden zwei Runden mit zwei Regeln,
+`docs/Regeln/RULE240.txt` und `docs/Regeln/RULE241.txt`, jede festgeschrieben und gepusht vor ihren frischen Läufen, und
+ein Bau für beide.
+
+Wie groß das Thema war. Die Bibliothek konnte beides einzeln, einen eigenen Stand (seit Runde 202) und Clips des Gangs
+(seit Runde 98), aber nicht zusammen: `nbWalkFromStance` stieg aus, sobald die Figur Clips ihres Gangs hatte, und jeder
+Schritt zielte wieder von der Fußstellung des Stands aus, wie vor Runde 202. Mit Kampfstand und den aufgenommenen Clips
+sackte das Becken mit 1,6 m/s 128 mm unter das der Figur der Bibliothek, ein Fuß trat 321 mm weiter als der andere, ein
+Schritt war 1,09 statt 0,77 m lang und ein Schienbein ruckte 68 statt 18 mm. Dazu lagen die Clips selbst neben den
+Grenzen der Gelenke (`nbCheckClip`): im Lauf der Bauch 10,6 Grad über seiner Drehgrenze und der linke Oberarm 10,0 Grad
+über der Grenze der Schulter nach hinten, im Gang der Bauch 2,7 Grad.
+
+Die Clips. `tools/mannequin/make_clip.py` bekam `--still`: Ein Fuß steht, solange eine Ecke seiner Sohle langsamer über
+den Boden geht als das halbe Tempo des Clips und seine tiefste Ecke höchstens 3 cm über dem Boden liegt. Nach der Höhe
+der Sohle stand im aufgenommenen Gang ein Fuß 53 % und der andere 75 % des Zyklus, weil eine schwingende Sohle 2 bis 4
+cm über den Boden streift, und die Bibliothek hätte den Clip in der einen Hälfte des Schritts fast dreimal so schnell
+gespielt wie in der anderen. So entstanden `demo/recorded_walk.h` (1,21 m/s, Zyklus 1,17 s, jeder Fuß steht 60 %) und
+`demo/recorded_run.h` (3,03 m/s, Zyklus 0,67 s, jeder Fuß steht 35 %, 0,1 s Flug). Die Rohdaten liegen nicht im Repo.
+
+Gebaut in Runde 240, in `src/figure.c`. Eine gesteuerte Figur mit eigenem Stand und Clips ihres Gangs geht aus dem Stand
+los und tritt beim Anhalten wieder hinein wie ohne Clips (`nbWalkFromStance`). Ihr Rumpf, ihre Arme und ihr Kopf folgen
+den Clips so weit, wie sie ihren Stand-Clip verlassen hat, das Becken der Clips so weit, wie Becken und Beine ihn
+verlassen haben (`nbGaitClipPose`): Mit beidem in voller Stärke drehte beim Anhalten der Oberschenkel des hinteren Beins
+58 Grad um sich, 13 über der Grenze, weil der Stand nach der Zeit zurückgeht und die Clips nach dem Tempo weiterlaufen.
+Und jedes Schlüsselbild eines Clips des Gangs kommt beim Laden in die Grenzen der Gelenke von Rumpf, Kopf und Armen
+(`nbFitGaitPose`): Was ein Gelenk der Wirbelsäule oder der Hals nicht kann, übernimmt das nächste darüber, ein Arm geht
+so weit, wie seine Schulter lässt. In der Demo bewegt der Gang der Bibliothek das Becken, nicht die Aufnahme
+(`nbClipDef::moveRoot` aus): Der Lauf ist mit 3 m/s aufgenommen, sein Becken fliegt 0,96 m hoch, und mit ihm ruckte das
+Becken der Figur mit 4,8 m/s 28,7 statt 7,1 mm.
+
+Die frischen Läufe der Runde 240 (`fresh240`, `fresh240h`, `fresh240n`, 62 Läufe). Eine Bedingung verfehlt, Z2: Das
+Becken ruckt 7,47 statt 11,65 mm im Mittel, 0,64-mal so viel wie vorher, wo höchstens 0,6-mal verlangt war (0,74 mm über
+der Figur der Bibliothek). Alles andere hielt: Das Becken sackt in keinem statt 23 Läufen mehr als 35 mm, ein Schienbein
+ruckt 31,97 statt 48,79 mm, Rumpf, Kopf und Arme liegen in keinem statt 23 Läufen neben ihren Grenzen. Außerhalb der
+Regel lag aber ein Gelenk eines Beins in allen 23 Läufen mehr als ein Grad daneben, bis 15,6 Grad (vorher 47,6), und aus
+dem Stand der Bibliothek als Clip in 10 von 23 Läufen bis 8,0 Grad, wo vorher keiner war. Nach der Regel entschied der
+Nutzer: „Erst die Beine“. Runde 240 wurde nicht allein gebaut.
+
+Was die Verfolgung der Beine zeigte. Beim Losgehen liegt der Oberschenkel des hinteren Beins in den ersten zwei
+Schritten 28 bis 30 Grad zurück, wo die Hüfte 20 lässt: Die Bibliothek rollt einen Fuß am Boden für Hüfte und Fußgelenk
+ab (Runden 238 und 239), eine Figur mit eigenem Stand ausgenommen, und bis Runde 240 galt eine Figur mit Clips ihres
+Gangs nicht als solche. Beim Anhalten bremst die Figur wie die der Bibliothek mit einem Schritt nach vorn, das Becken
+sinkt auf 0,78 m, und der hintere Fuß schwingt in seine Stellung im Stand, 23 cm hinter dem Becken und ausgedreht, das
+Knie 88 Grad gebeugt, die Sohle fast waagerecht, das Fußgelenk 8 bis 10 Grad neben seinen Grenzen. Dann landet er flach
+in einem Ausfallschritt, die Füße 0,80 m auseinander, das Fußgelenk 47 Grad gebeugt, 15,6 Grad daneben. Der Oberschenkel
+dieses Beins dreht 47 bis 51 Grad um sich, wo die Hüfte 45 lässt. Und im Stand selbst liegt das Fußgelenk 0,3 bis 3 Grad
+daneben: Seine Grenzen sind eine Ellipse, 40 Grad nach oben und 10 bis 15 zur Seite, und der hintere Fuß des Kampfstands
+steht 14 Grad gekippt und 19 bis 24 Grad gebeugt.
+
+Gebaut in Runde 241. Die neuen Regeln gelten für eine Figur, deren Stand nur ihr Idle-Clip ist: Sie hat einen eigenen
+Idle-Clip und geht nie in ihm, `nbFigureSteering::stanceWalkSpeed` 0 (`nbStanceIdleOnly`). So eine Figur rollt einen Fuß
+am Boden für Hüfte und Fußgelenk ab wie die Figur der Bibliothek (`nbLowerSteered`). Ihr Oberschenkel bleibt in den
+Grenzen der Hüfte: Das Knie geht um die Linie von der Hüfte zum Fußgelenk, bis seine Achse die ist, die die Hüfte dem
+Oberschenkel lässt (`nbKneeForHip`). Und ihr Fußgelenk bleibt in allen Grenzen seines Gelenks, schwingend und stehend:
+Der Fuß dreht um sein Fußgelenk zur nächsten Stellung, die das Gelenk lässt (`nbFootForAnkle`). Schwingend bleibt die
+Sohle über dem Boden, stehend steht der Fuß auf der Kante oder Ecke seiner Sohle, die dann unten liegt, so tief wie die
+Sohle vorher. Jede andere Figur bleibt, wie sie ist, auch eine, die in ihrem Stand geht.
+
+Varianten davor, mit Zahlen in der Regel. Das Abrollen für jede Figur mit eigenem Stand, solange sie nicht in ihm geht:
+Aus dem Aggro-Stand ruckte ein Schienbein 54,2 statt 50,7 mm, sein Fußgelenk lag 13,9 statt 3,8 Grad daneben, und
+`SteerStanceLeaveTest` fiel. Der stehende Fuß rollt über die Zehen, bis sein Fußgelenk in den Grenzen liegt, in drei
+Dimensionen gerechnet: verworfen. Dem ausgedrehten Fuß hilft Abrollen kaum, im Ausfallschritt nehmen 52 Grad Abrollen 9
+der 15,6 Grad, im Stand legt jedes Abrollen das Gelenk weiter daneben; die Rolle pendelte zwischen 0,72 und 1,0 rad und
+fiel in einem Update auf 0, ein Schienbein ruckte 68,9 statt 26,6 mm. Das Fußgelenk des schwingenden Fußes nach dem Bein
+begrenzt: in 9 statt 23 Läufen daneben, aber eine Sohle tauchte 47 mm in den Boden; in `nbReachAnkle`, wo das Fußgelenk
+um so viel höher kommt, bleibt die Sohle. Mit dem stehenden Fuß dazu 3 statt 23 Läufe, mit dem Knie für die Hüfte 1
+statt 23. Alles für jede Figur mit eigenem Stand: 5 Tests fielen, deren Figuren in ihrem Stand gehen und ihn verlassen,
+ein Schienbein ruckte dort bis 15 mm mehr. Darum nur für die Figur, deren Stand nur ihr Idle-Clip ist.
+
+Die frischen Gruppen der Runde 241 (`fresh241`, `fresh241h`, `fresh241n`, `fresh241a`: 85 Läufe mit Geschwindigkeiten
+und Zeiten, die nie gelaufen sind, 0,57 bis 5,18 m/s), mit `tools/measure/eval241.py`, gegen den Stand von Runde 239.
+Jede Zeile hält. Aus dem Kampfstand in Blickrichtung (`fresh241`, 23 Läufe): Das Becken sackt in keinem statt 23 Läufen
+mehr als 35 mm unter das der Figur der Bibliothek, höchstens 8,2 statt 140,6 mm. Das Becken ruckt 6,67 statt 12,00 mm im
+Mittel (Figur der Bibliothek 6,46), ein Schienbein 30,64 statt 49,96, mehr als 50 mm in keinem statt 10 Läufen. Rumpf,
+Kopf und Arme liegen in keinem statt 23 Läufen mehr als ein Grad neben ihren Grenzen, höchstens 0,3 statt 10,7 Grad. Ein
+Gelenk eines Beins in keinem statt 23 Läufen, höchstens 0,8 statt 50,9 Grad; mit Runde 240 allein wären es 23 Läufe und
+9,4 Grad. In Ruhe stehen die Füße 0,7 mm von dort, wo der Stand sie hat. Ein Schritt ist 0,82 m lang (vorher 1,09, Figur
+der Bibliothek 0,84), die Füße rutschen 182 statt 357 mm (Figur der Bibliothek 189). Aus dem Stand der Bibliothek als
+Clip (`fresh241n`): kein Gelenk eines Beins daneben, mit Runde 240 allein in 10 von 23 Läufen. Mit gehaltener
+Blickrichtung (`fresh241h`): Das Becken ruckt 6,83 statt 14,37 mm, ein Schienbein 37,70 statt 45,69; ein Gelenk eines
+Beins liegt in 10 statt 16 von 16 Läufen daneben, höchstens 7,5 statt 46,4 Grad, die Figur der Bibliothek dort selbst
+bis 16,2. Aus dem Aggro-Stand (`fresh241a`): Das Becken sackt in keinem statt 23 Läufen, es ruckt 7,19 statt 13,33 mm,
+ein Schienbein 38,28 statt 44,76, und ein Gelenk eines Beins liegt höchstens 6,8 statt 98,2 Grad daneben. Die Figur der
+Bibliothek ist in allen 170 Tabellen dieselbe.
+
+Tests, Kosten, Prüfungen. 261 Tests, drei neu, jeder fällt auf dem Stand davor: `GaitClipLimitsTest` (Clips 40 Grad über
+den Grenzen, die Figur höchstens ein Grad), `GaitClipStanceTest` (aus dem Stand eines Kämpfers mit Clips, die Grenzen
+von `SteerStanceTest`; vorher 39,5 mm tiefer und 257,7 mm weiter) und `SteerIdleStanceLegsTest` (kein Gelenk eines Beins
+mehr als ein Grad daneben, 0,0 Grad; vorher 8,9 ohne und 9,9 mit Clips, vor Runde 240 21,7). Der Clip von
+`GaitClipShowTest` drehte die Oberarme 60 Grad nach hinten statt nach vorn, 40,5 Grad über die Grenze der Schulter; er
+dreht sie jetzt nach vorn. Eine Prüfsumme ist neu (`NB_EXPECTED_GAIT_CLIP_HASH`). Der saubere Bau schreibt über alle 148
+bekannten Gruppen, 12 861 Läufe, dieselben 296 Tabellen wie der Stand von Runde 239 und über die übrigen dieselben wie
+die Prototypen. Das Update der Figuren führt 0,07, 0,06 und 0,06 % mehr Befehle aus, die Endzustände des Benchmarks sind
+gleich, mit 1, 2 und 4 Threads, gcc und clang. Zweimal kostete der saubere Code zuerst mehr, obwohl die Figur der
+Bibliothek nichts anderes rechnet: 0,58 bis 0,73 %, als gcc das Einpassen der Clips in `nbCopyGaitClips` einband und
+dafür weniger in `nbSteerFeet` und `nbReachAnkle` (jetzt `NB_COLD`), und 0,39 bis 0,42 %, als die Hilfsfunktionen der
+Beine Variablen von `nbReachAnkle` über ihre Adresse schrieben und gcc sie durch die ganze Funktion im Speicher hielt.
+
+Preise und offen. Das Becken geht nicht nach den Aufnahmen, und ein eingepasster Clip sieht anders aus als gegeben: Im
+Lauf schwingt der linke Oberarm 10 Grad weniger weit zurück. Ein Fuß, dessen Gelenk an seiner Grenze liegt, steht auf
+einer Kante seiner Sohle statt flach und dreht dabei am Boden: Die Füße rutschen 182 statt 173 mm im Mittel, mit
+gehaltener Blickrichtung 752 statt 641. Mit gehaltener Blickrichtung liegt weiter in 10 von 16 Läufen ein Gelenk eines
+Beins daneben. Aus dem Aggro-Stand mit den Aufnahmen ruckt ein Schienbein 38,28 statt 36,88 mm, sein Oberschenkel liegt
+im Stand selbst 6,8 Grad daneben, der Bauch 6,8, und eine Sohle taucht bis 19,9 mm in den Boden, vor Runde 240 6,0. Eine
+Figur, die in ihrem Stand geht, bleibt, wie sie ist, ihre Beine liegen in jedem bekannten Lauf neben den Grenzen. Offen:
+das Becken nach den Aufnahmen, der Sprint als dritter Clip, eigene Clips für Losgehen und Anhalten.
+
 | Nr. | Schritt | Gewinn | Voraussetzung | Stand |
 | ---: | --- | --- | --- | --- |
 | F1 | **Federn mit Grenze in Box3D**: Dreh- und Kugelgelenke ziehen mit begrenztem Drehmoment, nach 27.15 P2 der Roadmap des Spiels, bitgleich ohne Grenze | Voraussetzung der aktiven Ragdolls | – | ✅ auf `active-ragdoll-1`: `maxSpringTorque`, siehe „Federn mit Grenze“ in [`extern/README.md`](../extern/README.md) |
@@ -17132,7 +17243,7 @@ wie sie waren.
 | F91 | **Blickziel: Kopf, Brust und Augen zum Gegner**: Auf Frage des Nutzers am 1. Dezember 2026, mit der Liste der Constraint-Komponenten von Unity (Aim, Look At). Heute dreht ein Spiel nur die ganze Figur (`nbFigure_Steer`, Blick in Laufrichtung oder seitwärts gehen); Kopf und Brust folgen dem Clip. Neu: ein Ziel, auf das Kopf und Brust sich drehen, der Kopf zuerst, die Brust mit Verzögerung und nur so weit, wie die weichen Grenzen von Hals und Wirbelsäule es zulassen, als Schicht über dem Clip. Anders als in Unity setzt die Bibliothek die Drehung nicht hart, sondern die Motoren ziehen mit begrenzter Kraft dorthin, damit ein Treffer den Kopf weiter wegdrehen kann | Ein Kämpfer behält den Gegner im Blick, beim Gehen, im Stand und nach einem Treffer; auch Grundlage für den Kopf, der in F89 beim Haken führt | F84, F85 | 🔜 vorgeschlagen am 1. Dezember 2026. Position Constraint entspricht F65 (Ziele für Hand und Fuß) und F80 (Abstützen), die Füße setzt die Bibliothek schon selbst; Rotation Constraint entspricht den Drehungen der Clips (`nbFigure_PlayClip`, `nbFigure_SetGaitClips`); Scale ist die Größe der Figur beim Anlegen (`nbFigureScale`), zur Laufzeit für Physik nicht sinnvoll |
 | F92 | **Greifen und Halten**: Auf Frage des Nutzers am 1. Dezember 2026, nach dem Parent Constraint von Unity. Heute kann ein Spiel Dinge an Knochen hängen, indem es sie mit `nbFigure_GetDrawTransforms` mitzeichnet; physikalisch hält eine Hand nichts. Neu: eine Hand greift einen Körper oder einen Knochen eines Gegners und hält ihn mit einem Gelenk begrenzter Kraft, das reißt, wenn zu viel zieht. Daraus werden Waffen in der Hand, die beim Treffer mitschwingen, Griffe, Würfe und das Festhalten am Gegner | Griffe und Würfe für das Kampfspiel, Waffen mit echter Masse | F65, F80 | 🔜 vorgeschlagen am 1. Dezember 2026, nach dem Gehen und der Balance |
 | F93 | **Dynamisches Blocken und Ausweichen**: Auf Wunsch des Nutzers am 2. Dezember 2026: Ein Block soll einen Tritt oder Schlag an der Stelle abfangen, an der er ankommt, und nicht mit einer Animation für alles; ebenso das Ausweichen. Der Weg: (1) Die Bibliothek sagt aus `nbFigure_Strike` (Knochen, Zeitfenster, Bahn des Clips) voraus, wo und wann ein Angriff ankommt. (2) Eine Grundhaltung aus wenigen Block-Posen (hoch, mitte, tief, je links und rechts) gibt den Stil, gemischt nach Höhe und Seite des Treffers. (3) Ziele für die Glieder (F65) schieben den Unterarm per IK genau auf den Trefferpunkt. (4) Der Arm spannt sich vor dem Kontakt an (F66), und der Treffer wirkt echt auf ihn: Je nach Wucht gibt er nach, der Körper wird geschoben oder fängt sich mit einem Schritt. (5) Der Kopf verfolgt den Angriff (F91). Ausweichen ist eine Bewegung des ganzen Körpers: wenige kurze Clips (abducken, zurückweichen, zur Seite), deren Richtung und Weite die Bibliothek nach der Bahn des Angriffs anpasst, mit Füßen und Gleichgewicht der Bibliothek | Ein Kampf, in dem Blocks und Ausweichen zu jedem Angriff passen, ohne eine Animation je Fall | F65, F66, F91, Strike seit Runde 210; Block-Posen und Ausweich-Clips vom Nutzer | 🔜 vorgeschlagen am 2. Dezember 2026, unter Kampf nach Gehen und Balance; jeder Baustein eine eigene Runde |
-| F94 | **Jede Bewegung menschenmöglich**: Feste Regel des Nutzers vom 5. Dezember 2026. Kein Gelenk einer Figur verlässt den Bereich, den ein Mensch erreicht, kein Körperteil liegt in einem anderen, auch nicht in der Haltung, die der Gang oder ein Clip schreibt. Der Weg: (1) messen, wo die Haltung den Bereich verlässt, mit den Grenzen des Skeletts als Maßstab; (2) die Prüfung als Funktion der Bibliothek und als Test über alle bekannten Läufe; (3) die Ursachen der Reihe nach, so dass der Gang eine mögliche Haltung wählt, statt Winkel nachträglich zu kappen: das Knie zu seinem Fuß, die Drehung des Beckens gegen die Brust, Arme und Hände am Körper vorbei; (4) Clips beim Laden prüfen | Figuren, die sich bewegen wie Menschen, als Grundlage vor jedem Feintuning der Rucke | F47, F84 | ✅ Runde 234, (1) und (2): gemessen über 10 866 bekannte Läufe, und die Prüfung steht in der Bibliothek, `nbCheckJoint`, `nbCheckPose`, `nbCheckClip` und `nbFigure_CheckPose`, mit vier Tests, die halten, was heute besteht und was nicht; die Figur selbst ist Bit für Bit die von Runde 232. Mit festem Blick zur Seite zeigen Becken und Zehen 70 bis 90 Grad in Laufrichtung, das Knie beugt aber in Blickrichtung: die Hüfte bis 60 und das Fußgelenk bis 78 Grad über ihren Grenzen, im eigenen Stand bis 89 und 109, die Oberschenkel bis 140 mm ineinander. Ein erster Versuch, das Knie dreht mit seinem Fuß, nimmt bei der Figur der Bibliothek 8443 von 8580 Läufen mit einem Gelenk über 20 Grad neben der Grenze (gezählt mit dem ersten Messwerkzeug; mit der Prüfung der Bibliothek sind es heute 9003 Läufe). ✅ Runde 235, (3) erste Ursache: Das Knie einer gesteuerten Figur dreht mit seinem Fuß (`nbKneeWithFoot`). Über die bekannten Läufe hat die Figur der Bibliothek in 318 statt 9003 ein Gelenk mehr als 20 Grad neben seinen Grenzen, die Figur im eigenen Stand in 2765 statt 10 138; auf 770 frischen Läufen 0 statt 695 und 113 statt 745. Preis: Ein Schienbein der Figur im Stand ruckt 34,20 statt 31,44 mm im Mittel. ✅ Runde 237, (3) für Gehen und Rennen in Blickrichtung: Die Arme schwingen nur so weit, wie die Schulter lässt, eine Vorlage verteilt sich nach dem Raum der Gelenke auf Wirbelsäule, Kopf und Hals, ein Fuß schwingt weit genug um das andere Bein, und der Oberschenkel eines schwingenden Beins kommt weich an die Grenze der Hüfte. Auf 258 frischen Läufen liegt ein Oberarm in keinem statt 102 neben seinen Grenzen, in Blickrichtung Kopf oder Hals in keinem statt 84 und die Wirbelsäule in keinem statt 114, rennend ein Fuß mehr als 20 mm im anderen Schienbein in keinem statt 84. Das Ziel für die Hüfte ist verfehlt, 42 statt 78 von 96 Läufen und höchstens 6,0 statt 12,4 Grad, erlaubt waren 19 und 5; der Nutzer entschied, mit der Hüfte zu bauen. ✅ Runde 238, die Hüfte am stehenden Fuß: Ein Fuß am Boden hinter der Hüfte rollt so weit über die Zehen, wie die Hüfte braucht, das Knie beugt vor dem Abheben, und rennend hebt er ab, wenn die Hüfte ihn verliert. Auf 270 frischen Läufen von 0,6 bis 5,5 m/s streckt ein Oberschenkel in Blickrichtung gehend in keinem statt 36 und rennend in keinem statt 54 Läufen zu weit nach hinten, höchstens 0,3 statt 7,3 Grad; jede Zeile der Regel hält, und Figuren im eigenen Stand sind unverändert. ✅ Runde 239, das Fußgelenk am stehenden Fuß: Ein Fuß am Boden hinter der Hüfte rollt so weit über die Zehen, wie sein Fußgelenk braucht, die Ferse hebt von der Mitte des Stands an, und was er dafür weiter rollt, klingt über 0,1 s aus. Auf 294 frischen Läufen von 0,66 bis 5,58 m/s liegt in Blickrichtung in keinem statt 78 von 186 Läufen ein Gelenk mehr als ein Grad neben seinen Grenzen, höchstens 0,9 statt 6,8 Grad; jede Zeile der Regel hält. Treppab gehend liegt ein Fuß 1,7 statt 26,9 Grad darüber. 🔜 (3) und (4): rennend treppab (12 und 23 Grad), alles mit gehaltener Blickrichtung (Rumpf, Hände, Hüfte), die Drehung des gebeugten Knies als echte Grenze, Gang und Lauf nach den Aufnahmen des Projekts, die Clips |
+| F94 | **Jede Bewegung menschenmöglich**: Feste Regel des Nutzers vom 5. Dezember 2026. Kein Gelenk einer Figur verlässt den Bereich, den ein Mensch erreicht, kein Körperteil liegt in einem anderen, auch nicht in der Haltung, die der Gang oder ein Clip schreibt. Der Weg: (1) messen, wo die Haltung den Bereich verlässt, mit den Grenzen des Skeletts als Maßstab; (2) die Prüfung als Funktion der Bibliothek und als Test über alle bekannten Läufe; (3) die Ursachen der Reihe nach, so dass der Gang eine mögliche Haltung wählt, statt Winkel nachträglich zu kappen: das Knie zu seinem Fuß, die Drehung des Beckens gegen die Brust, Arme und Hände am Körper vorbei; (4) Clips beim Laden prüfen | Figuren, die sich bewegen wie Menschen, als Grundlage vor jedem Feintuning der Rucke | F47, F84 | ✅ Runde 234, (1) und (2): gemessen über 10 866 bekannte Läufe, und die Prüfung steht in der Bibliothek, `nbCheckJoint`, `nbCheckPose`, `nbCheckClip` und `nbFigure_CheckPose`, mit vier Tests, die halten, was heute besteht und was nicht; die Figur selbst ist Bit für Bit die von Runde 232. Mit festem Blick zur Seite zeigen Becken und Zehen 70 bis 90 Grad in Laufrichtung, das Knie beugt aber in Blickrichtung: die Hüfte bis 60 und das Fußgelenk bis 78 Grad über ihren Grenzen, im eigenen Stand bis 89 und 109, die Oberschenkel bis 140 mm ineinander. Ein erster Versuch, das Knie dreht mit seinem Fuß, nimmt bei der Figur der Bibliothek 8443 von 8580 Läufen mit einem Gelenk über 20 Grad neben der Grenze (gezählt mit dem ersten Messwerkzeug; mit der Prüfung der Bibliothek sind es heute 9003 Läufe). ✅ Runde 235, (3) erste Ursache: Das Knie einer gesteuerten Figur dreht mit seinem Fuß (`nbKneeWithFoot`). Über die bekannten Läufe hat die Figur der Bibliothek in 318 statt 9003 ein Gelenk mehr als 20 Grad neben seinen Grenzen, die Figur im eigenen Stand in 2765 statt 10 138; auf 770 frischen Läufen 0 statt 695 und 113 statt 745. Preis: Ein Schienbein der Figur im Stand ruckt 34,20 statt 31,44 mm im Mittel. ✅ Runde 237, (3) für Gehen und Rennen in Blickrichtung: Die Arme schwingen nur so weit, wie die Schulter lässt, eine Vorlage verteilt sich nach dem Raum der Gelenke auf Wirbelsäule, Kopf und Hals, ein Fuß schwingt weit genug um das andere Bein, und der Oberschenkel eines schwingenden Beins kommt weich an die Grenze der Hüfte. Auf 258 frischen Läufen liegt ein Oberarm in keinem statt 102 neben seinen Grenzen, in Blickrichtung Kopf oder Hals in keinem statt 84 und die Wirbelsäule in keinem statt 114, rennend ein Fuß mehr als 20 mm im anderen Schienbein in keinem statt 84. Das Ziel für die Hüfte ist verfehlt, 42 statt 78 von 96 Läufen und höchstens 6,0 statt 12,4 Grad, erlaubt waren 19 und 5; der Nutzer entschied, mit der Hüfte zu bauen. ✅ Runde 238, die Hüfte am stehenden Fuß: Ein Fuß am Boden hinter der Hüfte rollt so weit über die Zehen, wie die Hüfte braucht, das Knie beugt vor dem Abheben, und rennend hebt er ab, wenn die Hüfte ihn verliert. Auf 270 frischen Läufen von 0,6 bis 5,5 m/s streckt ein Oberschenkel in Blickrichtung gehend in keinem statt 36 und rennend in keinem statt 54 Läufen zu weit nach hinten, höchstens 0,3 statt 7,3 Grad; jede Zeile der Regel hält, und Figuren im eigenen Stand sind unverändert. ✅ Runde 239, das Fußgelenk am stehenden Fuß: Ein Fuß am Boden hinter der Hüfte rollt so weit über die Zehen, wie sein Fußgelenk braucht, die Ferse hebt von der Mitte des Stands an, und was er dafür weiter rollt, klingt über 0,1 s aus. Auf 294 frischen Läufen von 0,66 bis 5,58 m/s liegt in Blickrichtung in keinem statt 78 von 186 Läufen ein Gelenk mehr als ein Grad neben seinen Grenzen, höchstens 0,9 statt 6,8 Grad; jede Zeile der Regel hält. Treppab gehend liegt ein Fuß 1,7 statt 26,9 Grad darüber. ✅ Runden 240 und 241, der Kampfstand als Idle-Animation, Gehen und Rennen nach den Aufnahmen: Eine Figur mit eigenem Stand geht auch mit Clips ihres Gangs aus ihm los und in ihn zurück, die Clips kommen beim Laden in die Grenzen von Rumpf, Kopf und Armen, und eine Figur, deren Stand nur ihr Idle-Clip ist, hält Hüfte und Fußgelenk in ihren Grenzen: Das Knie dreht für die Hüfte, der Fuß dreht um sein Fußgelenk und steht auf einer Kante seiner Sohle. Auf 85 frischen Läufen liegt aus dem Kampfstand in Blickrichtung in keinem statt 23 von 23 Läufen ein Gelenk mehr als ein Grad neben seinen Grenzen, die Beine höchstens 0,8 statt 50,9 Grad; jede Zeile der Regel hält. 🔜 (3) und (4): rennend treppab (12 und 23 Grad), alles mit gehaltener Blickrichtung (Rumpf, Hände, Hüfte), die Drehung des gebeugten Knies als echte Grenze, Figuren, die in ihrem Stand gehen, das Becken nach den Aufnahmen, der Sprint, eigene Clips für Losgehen und Anhalten |
 
 ## Kleinere Punkte
 

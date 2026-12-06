@@ -125,6 +125,17 @@ int nbGetThreadToken( void );
 #define NB_NOINLINE
 #endif
 
+// Keeps a function that runs rarely, as when a figure is made, or that few figures run, out of line and compiled for
+// size: what it would take in leaves the compiler less room to take in what runs in every update of every figure, see
+// nbFitGaitPose
+#if defined( _MSC_VER )
+#define NB_COLD __declspec( noinline )
+#elif defined( __GNUC__ ) || defined( __clang__ )
+#define NB_COLD __attribute__( ( cold, noinline ) )
+#else
+#define NB_COLD
+#endif
+
 // A growable array of plain old data. The element type is part of the macro argument so
 // the arrays stay type safe. Growth doubles the capacity.
 #define NB_ARRAY_DECLARE( T, name )                                                                                              \

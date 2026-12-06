@@ -1212,7 +1212,9 @@ typedef struct nbClipDef
 /// steady speed on level ground, and when each foot touches down and lifts off in it, as the animation pipeline of a
 /// game marks them. The keyframes may start anywhere in the cycle and end on the pose they started with, the clip
 /// loops. The figure plays it in time with its own steps, both touchdowns of the clip on those of its feet, see
-/// nbMakeHumanoidGaitClip.
+/// nbMakeHumanoidGaitClip. As the figure takes the clip, every keyframe comes within the limits of the joints of its
+/// trunk, head and arms: what a joint of the spine or the neck cannot take, the next one up takes, and an arm goes as
+/// far as its shoulder lets it. nbCheckClip says how far a clip lies past them.
 typedef struct nbGaitClipDef
 {
 	/// The keyframes of the cycle, see nbClipDef. With nbClipDef::moveRoot the pelvis bobs, sways and turns as the
@@ -1473,8 +1475,10 @@ typedef struct nbFigureSteering
 	/// 0.6 m/s, where it was held to 0.3 m/s: faster than 0.3 m/s across, its feet stand down to 0.3 of the cycle and
 	/// its legs turn up to 50 degrees toward where it goes. Backward it goes no faster than 0.3 m/s. Faster, and steered
 	/// faster than 0.6 m/s across where it faces, it walks from the stance of its gait as before, and in its stance
-	/// again once it goes as slowly. Zero never walks in its stance. The default is 0.55; the demo walks its fighter in
-	/// its stance up to 1.1.
+	/// again once it goes as slowly. Zero never walks in its stance: the stance is the idle clip only, and as the figure
+	/// leaves it and steps back into it, its legs stay within the limits of hip and ankle, a foot on the edge of its sole
+	/// where its ankle bends no farther. The default is 0.55; the demo walks its fighter in its stance up to 1.1, and
+	/// not at all with recorded clips of its gait.
 	float stanceWalkSpeed;
 } nbFigureSteering;
 
@@ -1512,7 +1516,9 @@ typedef struct nbFigureDef
 	/// pelvis goes only as much lower than the clips have it as the legs need, and on stairs it goes up and down with the
 	/// ground at the height the clips have it on average. Hits act on the body as the clips move it. While a clip of
 	/// nbFigure_PlayClip plays, the library moves the body over that clip as without these, the steps keep their timing.
-	/// Without, the library moves the body over the idle clip itself. See nbFigure_SetGaitClips.
+	/// Without, the library moves the body over the idle clip itself. A figure whose idle clip stands in a stance of
+	/// its own, see clips, walks out of that stance and steps back into it with these clips as without them: its trunk,
+	/// arms and head follow them as far as it has left its idle clip. See nbFigure_SetGaitClips.
 	const nbGaitClipDef* gaitClips;
 	int gaitClipCount;
 

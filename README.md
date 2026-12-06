@@ -360,8 +360,12 @@ Bildzeit.
   `active-ragdoll-204` 2,5-mal und seit `active-ragdoll-205` 4-mal und seit `active-ragdoll-206` 2,25-mal so weit wie in
   der Datei und halb so schnell, **Stand** wählt ihre Stand-Animation: die der Bibliothek, **Kampfstand** oder seit
   `active-ragdoll-215` **Aggro**, einen tiefen, seitlichen Kampfstand (`demo/aggro_idle.h`, eigenes Material des
-  Projekts). Der Kampfstand ist eine eigene Stand-Animation; im Gehen blendet sie seit `active-ragdoll-206` in den Gang,
-  und der Haken ist seit `active-ragdoll-205` von Anfang an gesetzt
+  Projekts). Der Kampfstand ist eine eigene Stand-Animation; im Gehen blendet sie seit `active-ragdoll-206` in den Gang.
+  Seit `active-ragdoll-241` steht die Spielfigur von Anfang an im Kampfstand als reine Idle-Animation und geht und rennt
+  nach zwei aufgenommenen Clips (`demo/recorded_walk.h` und `demo/recorded_run.h`, eigenes Material des Projekts): Die
+  Haken **Gang nach Clips** und **Aufnahmen** sind gesetzt, Rumpf, Arme und Kopf kommen aus den Aufnahmen, Becken und
+  Schritte aus dem Gang der Bibliothek, und im Stand selbst geht sie damit nie. Ohne **Aufnahmen** gelten die Clips und
+  das Gehen im Stand von vorher, siehe „Gehen und Rennen nach Clips“ und „Der Stand als Idle-Animation“
 
 **Aufrufoptionen**: `--scene 0..7` startet eine Szene, `--fragment-scale 3` setzt die Bruchstückgröße, `--vsync`
 schaltet VSync ein, `--msaa 4` schaltet Kantenglättung ein (Standard aus), `--highdpi` rendert auf hochauflösenden
@@ -380,12 +384,13 @@ mit `--look-down 40` dazu aus 40 Grad von oben, aus einem Winkel um sie und eine
 dann seitwärts, `--gait-clips` und `--clip-arms` schalten „Gang nach Clips“ und „Arme im Clip vorn“ ein, mit gehaltener
 Alt-Taste geht die Spielfigur seit `active-ragdoll-217` langsam, 0,45 m/s, im Kampfstand und im Aggro-Stand mit
 Nachstellschritten (seit `active-ragdoll-223` geht sie dort auch mit W im Nachstellschritt, 1,0 m/s) und fängt sich seit
-`active-ragdoll-222` nach einem Treffer im eigenen Stand, `--normal-walk` schaltet „Stand“ Kampfstand, Aggro oder den
-Stand der Bibliothek (von `active-ragdoll-205` bis 235 war der Kampfstand gewählt, seit 236 wieder der der Bibliothek),
-`--normal-walk` schaltet „Gang nach Clips“ mit „Normaler Gang“ ein (seit `active-ragdoll-205` ist er an), `--kick` lässt
-die Spielfigur beim Start treten, `--frames N` beendet nach N Bildern und meldet Bildzeiten, CPU-Zeiten, Uploads und
-Dreiecke pro Bild und einen Hash der Lagen aller Bruchstücke und der Knochen der Figuren, `--screenshot datei.ppm`
-speichert das letzte Bild (nur OpenGL).
+`active-ragdoll-222` nach einem Treffer im eigenen Stand, `--fight-stance`, `--aggro-stance` und `--no-fight-stance`
+wählen als „Stand“ Kampfstand, Aggro oder den Stand der Bibliothek (von `active-ragdoll-205` bis 235 war der Kampfstand
+gewählt, mit 236 der der Bibliothek, seit 241 wieder der Kampfstand), `--library-gait` schaltet „Gang nach Clips“ aus,
+`--gait-clips`, `--clip-arms` und `--normal-walk` nehmen statt der Aufnahmen die Clips von vorher, `--normal-walk` mit
+„Normaler Gang“, `--kick` lässt die Spielfigur beim Start treten, `--frames N` beendet nach N Bildern und meldet
+Bildzeiten, CPU-Zeiten, Uploads und Dreiecke pro Bild und einen Hash der Lagen aller Bruchstücke und der Knochen der
+Figuren, `--screenshot datei.ppm` speichert das letzte Bild (nur OpenGL).
 
 Hinkt die Physik hinterher, lässt `nbWorld_Advance` die Zeit langsamer laufen, statt Schritte nachzuholen: Mehr als
 1/60 s Physik im selben Bild kommt nur, solange der letzte Schritt weniger als 4 ms pro 1/60 s kostete, bei 60 Hz
@@ -2316,6 +2321,27 @@ gehaltener Blickrichtung zur Seite bleiben dabei, wie sie waren; rennend treppab
 weit zurück“, „Ein Fuß am Boden hinter der Hüfte rollt“ und die Zeilen danach in
 [Optimierungen.md](docs/Optimierungen.md) und die Runden 237 bis 239 in der [Roadmap](docs/Roadmap.md).
 
+**Der Stand als Idle-Animation.** Seit `active-ragdoll-241` gehen ein eigener Stand und Clips des Gangs zusammen: Eine
+Figur mit einem eigenen Idle-Clip (`nbFigureDef::clips`) und Clips ihres Gangs (`nbFigureDef::gaitClips`) geht aus ihrem
+Stand los und tritt beim Anhalten wieder hinein wie ohne Clips, und Rumpf, Arme und Kopf folgen den Clips so weit, wie
+sie den Stand verlassen hat. Bis dahin zielte mit Clips jeder Schritt von der Fußstellung des Stands aus, und aus einem
+Kampfstand sackte das Becken beim Losgehen 128 mm. Die Clips des Gangs kommen beim Laden in die Grenzen der Gelenke von
+Rumpf, Kopf und Armen: Was ein Gelenk der Wirbelsäule nicht kann, übernimmt das nächste darüber, ein Arm geht so weit,
+wie seine Schulter lässt; `nbCheckClip` sagt vorher, wie weit ein Clip daneben liegt. Mit
+`nbFigureSteering::stanceWalkSpeed` 0 ist der Stand nur die Idle-Animation, die Figur geht nie in ihm, und ihre Beine
+bleiben dann auch beim Losgehen und Anhalten in den Grenzen von Hüfte und Fußgelenk: Der Fuß am Boden rollt für beide ab
+wie bei der Figur der Bibliothek, das Knie dreht um die Linie von der Hüfte zum Fußgelenk, bis der Oberschenkel in den
+Grenzen der Hüfte liegt, und der Fuß dreht um sein Fußgelenk zur nächsten Stellung, die das Gelenk lässt, und steht dann
+auf einer Kante seiner Sohle. Aus dem Kampfstand der Demo mit zwei aufgenommenen Clips liegt so in Blickrichtung in
+keinem von 23 frischen Läufen mit 0,57 bis 5,18 m/s ein Gelenk mehr als 1° neben seinen Grenzen, vorher in allen, die
+Beine bis 50,9°; das Becken ruckt 6,67 statt 12,00 mm und sackt beim Losgehen höchstens 8 statt 141 mm. Ein Schritt ist
+dabei so lang wie der der Bibliothek, das Becken bewegt ihr Gang: Mit `nbClipDef::moveRoot` der Clips des Gangs käme es
+aus den Clips, die Demo lässt das aus. Eine Figur, die in ihrem Stand geht (`stanceWalkSpeed` über 0), bleibt, wie sie
+war; mit gehaltener Blickrichtung zur Seite liegen die Beine noch bis 7,5° daneben. `GaitClipLimitsTest`,
+`GaitClipStanceTest` und `SteerIdleStanceLegsTest` bewachen das. Siehe die Runden 240 und 241 in der
+[Roadmap](docs/Roadmap.md) und „Eigener Stand und Clips des Gangs zusammen“ und die Zeilen danach in
+[Optimierungen.md](docs/Optimierungen.md).
+
 **Gehen und Rennen nach Clips.** Seit `active-ragdoll-98` folgt eine gesteuerte Figur auf Wunsch den Clips des Spiels,
 nach 27.3 der Roadmap des Spiels: Im Gehen und Rennen bestimmen Animation und IK die Pose, bei einem Treffer übernimmt
 der Controller. Ein Spiel gibt ihr bis zu zwei Clips ihres Gangs, `nbFigureDef::gaitClips` oder `nbFigure_SetGaitClips`,
@@ -4029,7 +4055,7 @@ lange die Threads im Löser rechnen und worauf sie sonst warten.
 ## Tests und Benchmark
 
 ```sh
-build/bin/nebenan_test            # 258 Tests: Geometrie, Voronoi, Hüllen, Öffnungen, Stöße, Stützgraph, Etagen, Lastprüfung, Mauern, Schutt, Ruhe, Durchschlagen, Threads, Knoten, große Blöcke, Gelenke in Paketen und Gebieten, Suchbaum, Kontaktlisten, Streaming, Stream, Laden im Hintergrund, Speichern und Zurückholen, gemeinsamer Thread-Pool, Ruhe-Prüfung auf den Workern, Schritt auf eigenem Thread, Schritte pro Bild, Takt der Physik, Wahl der Threads, Profil und Skalierung, Figuren, Ausgleichsschritt, Abfangen, rudernde Arme, Muskeln, Treffer entlang des Skeletts, Kegel je Richtung, Gelenke wie beim Menschen, Drehung um die Längsachse, Armature, ruhiger Kopf, Drücken, Füße auf dem Boden, Platz zum Aufstehen, Ragdoll durch die Wand, dünne Bretter, Determinismus …
+build/bin/nebenan_test            # 261 Tests: Geometrie, Voronoi, Hüllen, Öffnungen, Stöße, Stützgraph, Etagen, Lastprüfung, Mauern, Schutt, Ruhe, Durchschlagen, Threads, Knoten, große Blöcke, Gelenke in Paketen und Gebieten, Suchbaum, Kontaktlisten, Streaming, Stream, Laden im Hintergrund, Speichern und Zurückholen, gemeinsamer Thread-Pool, Ruhe-Prüfung auf den Workern, Schritt auf eigenem Thread, Schritte pro Bild, Takt der Physik, Wahl der Threads, Profil und Skalierung, Figuren, Ausgleichsschritt, Abfangen, rudernde Arme, Muskeln, Treffer entlang des Skeletts, Kegel je Richtung, Gelenke wie beim Menschen, Drehung um die Längsachse, Armature, ruhiger Kopf, Drücken, Füße auf dem Boden, Platz zum Aufstehen, Ragdoll durch die Wand, dünne Bretter, Determinismus …
 build/bin/nebenan_benchmark 4     # Zahl = Threads für Bruch und Physik, 0 = so viele, wie ein Spiel nähme
 build/bin/nebenan_benchmark scaling   # die Städte unter Beschuss mit 1, 2, 4 … Threads und die Tabelle der Skalierung
 build/bin/nebenan_benchmark rates     # die Städte unter Beschuss mit 30, 60 und 120 Hz, was eine simulierte Sekunde kostet
