@@ -1591,7 +1591,9 @@ static void nbFreeGaitClips( nbFigure* f )
 // run had the belly 10.6 degrees past its twist and the left upper arm 10.0 degrees past the shoulder toward the back,
 // a recorded walk the belly 2.7 degrees, and the muscles pulled toward a pose the body cannot take: of 14 runs facing
 // where they go, a joint of trunk, head or arms lay more than a degree past its limits in 13, by up to 10.7 degrees; so
-// in none, by 0.3 degrees at most, round 240. It runs as the figure takes its clips and is NB_COLD: taken into
+// in 3, by up to 1.7 degrees, round 240: the clips are within the limits, and running the gait still leans the trunk
+// over them, see nbLeanShared, which finds the room of a joint about one axis. It runs as the figure takes its clips,
+// see nbFitGaitClips, and is NB_COLD: taken into
 // nbCopyGaitClips, the update of figures without clips ran 0.58 to 0.73 % more instructions, as gcc then took less into
 // nbSteerFeet and nbReachAnkle; so 0.02 to 0.03 % more.
 static NB_COLD void nbFitGaitPose( const nbFigure* f, b3Quat* pose )
@@ -1610,10 +1612,25 @@ static NB_COLD void nbFitGaitPose( const nbFigure* f, b3Quat* pose )
 	}
 }
 
+// Bring every keyframe of the clips of the gait of a figure within the limits of its joints, see nbFitGaitPose. After
+// nbCopyGaitClips, and once the figure has its joints: nbCreateFigure copies the clips before it sets up the bones, and
+// fitted there, the limits were read from bones that were not set yet, which the build with sanitizers found.
+static NB_COLD void nbFitGaitClips( nbFigure* f )
+{
+	for ( int i = 0; i < f->gaitClipCount; ++i )
+	{
+		nbGaitClip* gait = f->gaitClips + i;
+		for ( int k = 0; k < gait->clip.keyframeCount; ++k )
+		{
+			nbFitGaitPose( f, gait->clip.rotations + k * f->boneCount );
+		}
+	}
+}
+
 // Copy the clips of the gait of the program for a humanoid, the slower first, see nbGaitClip. A clip that does not fit
 // the bones or has no cycle stays out. It loops, and a foot stands for as long a share of its cycle as both feet stand
 // in it on average, see NB_GAIT_CLIP_STANCE_LEAST. Every keyframe comes within the limits of the joints of trunk, head
-// and arms, see nbFitGaitPose.
+// and arms after that, see nbFitGaitClips.
 static void nbCopyGaitClips( nbFigure* f, const nbGaitClipDef* defs, int count )
 {
 	nbFreeGaitClips( f );
@@ -1636,10 +1653,6 @@ static void nbCopyGaitClips( nbFigure* f, const nbGaitClipDef* defs, int count )
 			continue;
 		}
 
-		for ( int k = 0; k < gait->clip.keyframeCount; ++k )
-		{
-			nbFitGaitPose( f, gait->clip.rotations + k * f->boneCount );
-		}
 		gait->clip.loop = true;
 		gait->speed = def->speed;
 		gait->start = gait->clip.times[0];
@@ -12219,6 +12232,8 @@ nbFigureId nbCreateFigure( nbWorldId worldId, const nbFigureDef* def )
 		}
 	}
 
+	// The clips of its gait come within the limits of its joints, now that it has them, see nbFitGaitClips
+	nbFitGaitClips( f );
 	// How the upper body of the humanoid turns about its long axis against how it tilts, from the shapes of its bones
 	nbComputeTwist( f );
 
@@ -12570,6 +12585,7 @@ void nbFigure_SetGaitClips( nbFigureId figureId, const nbGaitClipDef* clips, int
 
 	bool had = f->gaitClipCount > 0;
 	nbCopyGaitClips( f, clips, count );
+	nbFitGaitClips( f );
 	f->gaitRoot = b3Transform_identity;
 	if ( f->state == nb_figureAnimated )
 	{

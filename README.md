@@ -2333,12 +2333,15 @@ bleiben dann auch beim Losgehen und Anhalten in den Grenzen von Hüfte und Fußg
 wie bei der Figur der Bibliothek, das Knie dreht um die Linie von der Hüfte zum Fußgelenk, bis der Oberschenkel in den
 Grenzen der Hüfte liegt, und der Fuß dreht um sein Fußgelenk zur nächsten Stellung, die das Gelenk lässt, und steht dann
 auf einer Kante seiner Sohle. Aus dem Kampfstand der Demo mit zwei aufgenommenen Clips liegt so in Blickrichtung in
-keinem von 23 frischen Läufen mit 0,57 bis 5,18 m/s ein Gelenk mehr als 1° neben seinen Grenzen, vorher in allen, die
-Beine bis 50,9°; das Becken ruckt 6,67 statt 12,00 mm und sackt beim Losgehen höchstens 8 statt 141 mm. Ein Schritt ist
+keinem von 23 frischen Läufen mit 0,57 bis 5,18 m/s ein Gelenk eines Beins mehr als 1° neben seinen Grenzen, vorher in
+allen, bis 50,9°. Rumpf oder Kopf liegen noch in 5 dieser Läufe daneben, ab 4,4 m/s und bis 2,3° (vorher in allen, bis
+10,7°): Beim Beschleunigen und Bremsen legt der Gang die Vorlage des Rumpfs über die Clips. Das Becken ruckt 6,67 statt
+12,00 mm und sackt beim Losgehen höchstens 8 statt 141 mm. Ein Schritt ist
 dabei so lang wie der der Bibliothek, das Becken bewegt ihr Gang: Mit `nbClipDef::moveRoot` der Clips des Gangs käme es
 aus den Clips, die Demo lässt das aus. Eine Figur, die in ihrem Stand geht (`stanceWalkSpeed` über 0), bleibt, wie sie
 war; mit gehaltener Blickrichtung zur Seite liegen die Beine noch bis 7,5° daneben. `GaitClipLimitsTest`,
-`GaitClipStanceTest` und `SteerIdleStanceLegsTest` bewachen das. Siehe die Runden 240 und 241 in der
+`GaitClipDefLimitsTest`, `GaitClipStanceTest` und `SteerIdleStanceLegsTest` bewachen das. Siehe die Runden 240 und 241
+in der
 [Roadmap](docs/Roadmap.md) und „Eigener Stand und Clips des Gangs zusammen“ und die Zeilen danach in
 [Optimierungen.md](docs/Optimierungen.md).
 
@@ -4055,7 +4058,7 @@ lange die Threads im Löser rechnen und worauf sie sonst warten.
 ## Tests und Benchmark
 
 ```sh
-build/bin/nebenan_test            # 261 Tests: Geometrie, Voronoi, Hüllen, Öffnungen, Stöße, Stützgraph, Etagen, Lastprüfung, Mauern, Schutt, Ruhe, Durchschlagen, Threads, Knoten, große Blöcke, Gelenke in Paketen und Gebieten, Suchbaum, Kontaktlisten, Streaming, Stream, Laden im Hintergrund, Speichern und Zurückholen, gemeinsamer Thread-Pool, Ruhe-Prüfung auf den Workern, Schritt auf eigenem Thread, Schritte pro Bild, Takt der Physik, Wahl der Threads, Profil und Skalierung, Figuren, Ausgleichsschritt, Abfangen, rudernde Arme, Muskeln, Treffer entlang des Skeletts, Kegel je Richtung, Gelenke wie beim Menschen, Drehung um die Längsachse, Armature, ruhiger Kopf, Drücken, Füße auf dem Boden, Platz zum Aufstehen, Ragdoll durch die Wand, dünne Bretter, Determinismus …
+build/bin/nebenan_test            # 262 Tests: Geometrie, Voronoi, Hüllen, Öffnungen, Stöße, Stützgraph, Etagen, Lastprüfung, Mauern, Schutt, Ruhe, Durchschlagen, Threads, Knoten, große Blöcke, Gelenke in Paketen und Gebieten, Suchbaum, Kontaktlisten, Streaming, Stream, Laden im Hintergrund, Speichern und Zurückholen, gemeinsamer Thread-Pool, Ruhe-Prüfung auf den Workern, Schritt auf eigenem Thread, Schritte pro Bild, Takt der Physik, Wahl der Threads, Profil und Skalierung, Figuren, Ausgleichsschritt, Abfangen, rudernde Arme, Muskeln, Treffer entlang des Skeletts, Kegel je Richtung, Gelenke wie beim Menschen, Drehung um die Längsachse, Armature, ruhiger Kopf, Drücken, Füße auf dem Boden, Platz zum Aufstehen, Ragdoll durch die Wand, dünne Bretter, Determinismus …
 build/bin/nebenan_benchmark 4     # Zahl = Threads für Bruch und Physik, 0 = so viele, wie ein Spiel nähme
 build/bin/nebenan_benchmark scaling   # die Städte unter Beschuss mit 1, 2, 4 … Threads und die Tabelle der Skalierung
 build/bin/nebenan_benchmark rates     # die Städte unter Beschuss mit 30, 60 und 120 Hz, was eine simulierte Sekunde kostet
