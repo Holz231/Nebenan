@@ -1,0 +1,154 @@
+Regel für Runde 239, vor jedem Lauf mit den frischen Gruppen festgeschrieben. Gemessen wird gegen active-ragdoll-238
+(80a8e59, Stand c238a; c238b ist Byte für Byte derselbe Bau). Über die bekannten Gruppen stehen dessen Tabellen unter
+c238a.
+
+Worum es geht. Runde 238 hat die Hüfte am stehenden Fuß in ihre Grenze gebracht. Danach lag in Blickrichtung noch ein
+Gelenk neben seiner Grenze: das Fußgelenk, das rennend in der Mitte des Stands die Zehen zu weit hebt. Der Nutzer wählte
+„b“: das Fußgelenk beim Rennen, die Ferse hebt für das Gelenk nach demselben Muster wie für die Hüfte. Seine Regel steht
+in CLAUDE.md: Jede Bewegung muss einem Menschen möglich sein.
+
+Wie groß das Thema ist. Die Figur der Bibliothek in Blickrichtung auf c238a, in jedem Update geprüft (HUMAN=1
+check202.sh, Gruppe dev238): Das Fußgelenk lässt die Zehen 40 Grad heben. Bis 3,5 m/s liegt nichts daneben. Mit 4,8 m/s
+heben die Zehen 2,2 Grad zu weit, mit 5,2 m/s 5,0, mit 5,6 m/s 7,3, 20 Grad neben geradeaus mit 5,0 m/s 3,8 und beim
+Antritt aus dem Gehen in den Sprint mit 5,2 und 5,6 m/s 3,9 und 7,5 Grad. Über alle 12 567 Läufe der 143 bekannten
+Gruppen sehen 468 dorthin, wohin sie gehen. Davon rennen 244, und in 100 heben die Zehen eines Fußes mehr als ein Grad
+zu weit, bis 7,5 Grad. Irgendein Gelenk liegt in Blickrichtung in 106 der 468 Läufe mehr als ein Grad daneben, und immer
+ist es das Fußgelenk: in den 100 rennend und in 6 beim Anhalten aus dem Gehen mit 2,0637 m/s, 3,8 Grad.
+
+Was die Verfolgung zeigt (JOINTTRACE=1, HUMANTRACE=1 und FOOTDUMP=1 von stance202.c):
+- Rennend steht der Fuß durch die Mitte des Stands flach, das Knie ist 51 bis 57 Grad gebeugt, und das Schienbein lehnt
+  weiter nach vorn, als das Gelenk die Zehen heben lässt. Mit 5,6 m/s im ersten vollen Stand über fünf Updates 39,8,
+  42,3, 43,2, 41,5 und 36,9 Grad, der Knöchel 18 bis 47 cm hinter der Hüfte. Danach rollt der Fuß für Bein und Hüfte
+  über die Zehen, wie seit Runde 238, das Gelenk streckt (29,0 und 16,0 Grad) und der Fuß hebt ab. Ein Mensch hebt die
+  Ferse von der Mitte des Stands an.
+- Hält die Figur aus dem Gehen mit 2,06 m/s an, steht der hintere Fuß 39 cm hinter der Hüfte flach, während das Becken
+  in fünf Updates 7 cm sinkt: 44,2 Grad.
+- Treppab, zwanzig Stufen von 15 mal 30 cm mit 1,5 m/s, bleibt der Fuß auf der oberen Stufe flach, während die Hüfte
+  sinkt: bis 26,9 Grad zu weit, in 157 von 432 Updates eines Fußes auf der Treppe mehr als ein Grad. Rennend treppab mit
+  3,0 und 4,5 m/s 118,3 und 122,9 Grad.
+
+Varianten (docs/Regeln/trial239.patch; „Schienbein“ ist der mittlere Ruck eines Schienbeins der Figur der Bibliothek in
+fresh238, vorher 29,10 mm):
+- Der stehende Fuß hinter der Hüfte rollt so weit über die Zehen, wie das Fußgelenk braucht (t239b, NB_X_ANKLEROLL=0.01f
+  und NB_X_ANKLESOFT=0.065f): Die Zehen kommen gegen das Schienbein von 5 Grad vor der Grenze an weich an sie heran.
+  Gerechnet mit dem Bein wie für die Hüfte, in der Ebene des Oberschenkels, das Knie voraus, und mit der Sekante in zwei
+  Schritten: Hebt die Ferse, steigt der Knöchel und das Knie beugt, davon lehnt das Schienbein weiter, etwa die Hälfte
+  einer Rolle geht so verloren. Das Größere aus dem, was Bein und Hüfte brauchen, und dem, was das Gelenk braucht. Das
+  Gelenk bleibt im Bereich, aber mit 5,6 m/s liegt ein Oberschenkel 3,1 Grad zu weit hinten: Die Ferse hebt für das
+  Gelenk früh (0,09 bis 0,45 rad), bremst (0,06 rad je Update) und müsste für die Hüfte in zwei Updates auf 0,19 und
+  0,33 rad je Update beschleunigen; die Rolle wird aber je Update höchstens um 0,083 rad je Update schneller
+  (NB_FOOT_ROLL_GAIN).
+- Dazu rollt der Fuß nicht langsamer weiter, als er rollt, bis zu dem, was sein Bein in den nächsten 0,08 s braucht
+  (t239d, NB_X_ROLLKEEP=1.0f): Schienbein 31,97 mm, ein Oberschenkel in 2 Läufen bis 2,1 Grad zu weit hinten. Der Ruck
+  sitzt am Knie des stehenden Beins im letzten Update am Boden, 44 statt 28 mm mit 4,8 m/s.
+- Die weiche Zone breiter, 0,15 und 0,25 statt 0,065 als Sinus (t239e, t239f): 34,16 und 34,38 mm, ohne NB_X_ROLLKEEP
+  41,71 (t239g). Verworfen: Am Einsetzen liegt es nicht.
+- Beide Anteile als Wurzel der Summe ihrer Quadrate oder ihrer vierten Potenzen, das Gelenk vom flachen Fuß aus
+  gerechnet (t239h, t239i, NB_X_ANKLENORM): 37,14 und 32,17 mm, ein Oberschenkel bis 9,1 und 3,7 Grad. Vom flachen Fuß
+  aus verschwindet der Bedarf des Gelenks, sobald das Bein gestreckt wäre. Verworfen.
+- Was der Fuß für das Gelenk weiter rollt als für Bein und Hüfte, verliert er über eine Zeit und nicht schneller
+  (NB_X_ANKLEFADE): über 0,05 s (t239m) 28,57 mm, über 0,1 s (t239n) 28,47, über 0,15 und 0,2 s (t239u, t239w) ein Lauf
+  45 und 47 statt 42 mm; mit der weichen Zone 0,15 (t239o) 29,03 und mit 0,1 (t239v) kein Gewinn. Gelenk und Hüfte in
+  jedem Lauf im Bereich. Dazu NB_X_ROLLKEEP (t239p): 29,15, kein Gewinn. Gewählt: 0,065 und 0,1 s.
+- Das Gelenk erst nach dem Abdruck des Fußes gerechnet, damit beides nicht doppelt zählt (t239q, NB_X_ANKLELATE): 32,20
+  mm, ein Oberschenkel in 4 Läufen bis 3,9 Grad. Verworfen.
+- t239n über die Tests: SteerRubbleTest fällt. Über Trümmer beugt ein Standknie in 9 von 1546 Updates über 120 Grad,
+  erlaubt sind 7, vorher in keinem, und die Beine stehen in 35 statt 14 in schlechter Haltung. Die Figur steigt von
+  einem 46 cm hohen Stück ab, das obere Bein ist tief gebeugt, und der Fuß rollt 1,0 rad für das Gelenk.
+- Nur so weit, wie das Rollen dem Gelenk hilft (t239y, t239z, NB_X_ANKLEHELP=0.2f und 0.15f): 6 und 7 Updates über 120
+  Grad. Rennend kommen 0,44 bis 0,72 einer Rolle am Gelenk an, über Trümmern meist ebenso viel. Verworfen.
+- Nur so weit, wie das Knie davon nicht weiter beugt als ein Winkel, die Länge des Beins zwischen den letzten beiden
+  gerechneten Rollen geradlinig genommen (NB_X_ANKLEKNEE, sein Kosinus). 70 Grad (t239kc): Auf der Ebene greift es, die
+  Zehen heben in 6 von 77 Läufen wieder bis 2,7 Grad zu weit. 75 Grad (t239kd): auf der Ebene jede Tabelle wie ohne,
+  über Trümmer 22 schlechte Haltungen und kein Knie über 120 Grad, aber treppab bleiben 16,7 Grad. 80 und 90 Grad
+  (t239ka, t239kb): treppab 12,9 und 4,0 Grad. 100 Grad (t239ke): treppab 1,7 Grad wie ohne Grenze, über Trümmer 26
+  schlechte Haltungen und kein Knie über 120 Grad, auf der Ebene jede Tabelle der 143 bekannten Gruppen wie ohne.
+  Gewählt.
+
+Der Prototyp p239 (docs/Regeln/trial239.patch mit -DNB_X_ANKLEROLL=0.01f -DNB_X_ANKLESOFT=0.065f -DNB_X_ANKLEFADE=0.1f
+-DNB_X_ANKLEKNEE=-0.17365f, Stand t239ke), zum Stand c238a:
+- Ein Fuß am Boden hinter der Hüfte rollt so weit über die Zehen, wie sein Fußgelenk braucht: Die Zehen kommen gegen das
+  Schienbein des Beins, das den Knöchel erreicht, von 5 Grad vor der Grenze des Gelenks an weich an sie heran. Die Ferse
+  hebt.
+- Was der Fuß dafür weiter rollt als für Bein und Hüfte, verliert er über 0,1 s und nicht schneller.
+- Er rollt dafür nur so weit, wie das Knie davon nicht weiter als 100 Grad beugt, und höchstens 1,0 rad.
+- Das gilt wie die Rolle für die Hüfte: so weit die Beine geradeaus gehen und vorwärts, so weit der Fuß dorthin zeigt,
+  wohin die Beine gehen, und nicht für eine Figur mit eigenem Stand.
+- Eine Figur mit eigenem Stand, eine, die mit gehaltener Blickrichtung zur Seite oder rückwärts geht, und eine, die
+  nicht gesteuert wird, bleiben, wie sie sind.
+
+Entwicklung. Über alle 12 567 bekannten Läufe, die Figur der Bibliothek: In den 244 Läufen, die in Blickrichtung rennen,
+heben die Zehen eines Fußes in keinem statt 100 mehr als ein Grad zu weit, am weitesten 0,0 statt 7,5 Grad. Irgendein
+Gelenk liegt in Blickrichtung in keinem statt 106 von 468 Läufen mehr als ein Grad daneben, am weitesten 0,3 statt 7,5
+Grad. Ein Oberschenkel streckt wie nach Runde 238 in keinem zu weit nach hinten. In keinem Lauf liegt ein Gelenk mehr
+als ein Grad weiter daneben als vorher und nichts mehr als 5 mm tiefer ineinander. Das Becken ruckt wie vorher (6,95 und
+7,64 mm im Mittel), die Sohlen bleiben, wo sie waren. Ein Schienbein der Figur der Bibliothek ruckt 29,47 statt 29,50 mm
+im Mittel, rennend 30,77 statt 30,83, in 41 Läufen wie vorher mehr als 50 mm, 6 härter und 9 weicher. Die Figur im
+eigenen Stand ist in jeder der 25 134 Zeilen der Tabellen dieselbe wie vorher. Von 257 Tests fallen zwei, die Prüfsummen
+NB_EXPECTED_STEER_HASH und NB_EXPECTED_GAIT_CLIP_HASH. Treppab gehend liegt ein Fuß 1,7 statt 26,9 Grad über seiner
+Grenze und rennend mit 3,0 und 4,5 m/s 12,3 und 23,1 statt 118,3 und 122,9 Grad, das Knie ruckt dabei wie vorher (40,2,
+31,9 und 46,8 mm).
+
+Preise, die diese Regel zulässt:
+- Rennend hebt die Ferse der Figur der Bibliothek schon in der Mitte des Stands, sichtbar von etwa 3,5 m/s an, und das
+  Knie beugt dort etwas tiefer, mit 5,6 m/s bis 63 statt 57 Grad.
+- Treppab steht der Fuß auf der oberen Stufe seltener flach: gehend in 93 statt 186 Updates, rennend mit 3,0 und 4,5 m/s
+  in 20 statt 68 und 7 statt 32 (SteerStairsTest und SteerRunStairsTest zählen sie).
+- Über Trümmer stehen die Beine in 26 statt 14 von 1546 Updates in schlechter Haltung, erlaubt sind 61; kein Standknie
+  beugt über 120 Grad, wie vorher (SteerRubbleTest). Auf ebenem Boden gibt es nach diesem Maß mit 1,2 bis 5,6 m/s keine,
+  vorher wie nachher.
+- Der Lauf, der aus dem Gehen mit 2,0637 m/s anhält, ruckt am Knie 42 statt 29 mm: Die Ferse des hinteren Fußes hebt,
+  während das Becken sinkt, und das Becken hält in einem Update an.
+- Die Prüfsummen der gesteuerten Figuren ändern sich.
+
+Kosten des Prototyps: Gegen c238a führt das Update der Figuren 0,28, 0,06 und 0,03 % mehr Befehle aus (cost110.c unter
+callgrind, Modi 3, 2 und 4).
+
+Frisch: die Gruppen fresh239, fresh239s, fresh239h, fresh239hs und fresh239a von check202.sh, 294 Läufe. fresh239 geht
+aus dem Stand der Bibliothek dorthin sehend, wohin sie geht: 19 Läufe mit gleichmäßig 0,6583 bis 5,5183 m/s, neun davon
+ab 4,3 m/s, acht, die zwischen Gehen und Rennen wechseln, zwei davon aus dem Gehen in den Sprint mit 5,3783 und 5,5783
+m/s, und vier 12 bis 30 Grad neben geradeaus, 31 Läufe. fresh239h geht mit gehaltener Blickrichtung nach acht Seiten
+gehend und rennend, zwei davon wechseln in den Lauf, 18 Läufe, zum Schutz. Mit s dasselbe aus vier erzeugten Ständen,
+die noch nie gelaufen sind, 124 und 72 Läufe. fresh239a geht beide Sätze aus dem aggressiven Stand der Demo, 49 Läufe.
+Keine Geschwindigkeit, kein Stand und keine Zeit ist je gelaufen, weder nach speeds.py noch als Zahl in den Prüfskripten
+und Regeln. Der Bereich ist der, an dem entwickelt wurde: dev238 geht in Blickrichtung mit 1,2 bis 5,6 m/s und wechselt
+bis in den Sprint mit 5,6 m/s, norm237, fresh237 und fresh238 gehen ab 0,45 m/s. Gemessen mit check202.sh mit und ohne
+HUMAN=1, c238a und der saubere Bau c239. Ausgewertet mit tools/measure/eval239.py c238a c239 fresh239 fresh239s
+fresh239h fresh239hs fresh239a. Ein Lauf sieht dorthin, wohin er geht, wenn sein Weg es sagt (Tempo:Winkel:1), und
+rennt, wenn er irgendwann 2,5 m/s oder schneller geht.
+
+Ziel. Über die Läufe der frischen Gruppen, die dorthin sehen, wohin sie gehen, mit 0,6 bis 5,6 m/s, in jedem Update
+geprüft mit nbFigure_CheckPose, für die Figur der Bibliothek:
+Z1 Rennend heben die Zehen eines Fußes in höchstens 5 von 100 so vielen Läufen wie vorher mehr als ein Grad weiter, als
+    das Fußgelenk lässt, vorher in mindestens 10, und in keinem mehr als 3 Grad.
+Z2 Gehend und rennend liegt irgendein Gelenk in höchstens 5 von 100 so vielen Läufen wie vorher mehr als ein Grad neben
+    seinen Grenzen, vorher in mindestens 10, und in keinem mehr als 3 Grad.
+Z3 Ein Oberschenkel streckt in höchstens 1 von 100 Läufen mehr als vorher mehr als ein Grad zu weit nach hinten, und in
+    keinem mehr als 3 Grad oder, wo es vorher mehr war, mehr als vorher.
+Z4 Die Figur im eigenen Stand ist in jeder Zeile der Tabellen dieselbe wie vorher: alles, was HUMAN=1 für sie misst, und
+    der Ruck von Schienbein und Becken und die Sohle unter dem Boden.
+
+Schutz. Über alle Läufe der frischen Gruppen, für die Figur der Bibliothek und die Figur im Stand je für sich:
+S1 In höchstens 1 von 100 Läufen liegt ein Gelenk mehr als ein Grad weiter neben seinen Grenzen als vorher.
+S2 In höchstens 3 von 100 Läufen liegt eine Hand mehr als 5 mm tiefer in einem Oberschenkel als vorher, in höchstens 1
+    von 100 anderes mehr als 5 mm tiefer ineinander.
+S3 Das Becken ruckt im Mittel höchstens 0,1 mm mehr als vorher und in höchstens 1 von 100 Läufen mehr als 5 mm mehr.
+S4 Eine Sohle kommt im Mittel höchstens 0,1 mm tiefer unter den Boden als vorher und am tiefsten höchstens 1,0 mm
+    tiefer.
+S5 Ein Schienbein der Figur der Bibliothek ruckt im Mittel höchstens 1,0 mm mehr als vorher, mehr als 50 mm in höchstens
+    2 von 100 Läufen mehr.
+S6 Ein Schienbein der Figur im Stand ebenso.
+
+Dazu: Der saubere Bau schreibt über alle 143 bekannten Gruppen dieselben Tabellen wie der Prototyp t239ke, die der
+Haltung und die der Sprünge, Datei für Datei. Alle Tests bestehen mit den zwei neuen Prüfsummen, SteerRubbleTest mit
+seinen Grenzen von vorher. Ein neuer Test bewacht das Fußgelenk im Sprint, beim Antritt in den Sprint und treppab und
+fällt auf dem Stand davor. Das Update der Figuren führt höchstens 0,5 % mehr Befehle aus; die Endzustände des Benchmarks
+ändern sich nur, wo er Figuren steuert.
+
+Nicht Teil dieser Regel: Treppe und Trümmer haben keine frischen Sätze, sie sind mit den Tests und einer Probe gemessen
+und stehen oben unter Entwicklung und Preise. Rennend treppab bleibt ein Fuß 12 und 23 Grad über seiner Grenze.
+Treppauf, alles mit gehaltener Blickrichtung zur Seite und rückwärts, Figuren im eigenen Stand und Gang und Lauf nach
+den Aufnahmen des Projekts.
+
+Verfehlt der saubere Bau eine Bedingung auf den frischen Gruppen, wird er nicht gebaut, außer der Nutzer entscheidet
+anders. Die Regel wird danach nicht geändert.
