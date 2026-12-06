@@ -3412,7 +3412,11 @@ static b3Vec3 nbKneeWithFoot( b3Vec3 kneeSide, b3Quat poseFoot, b3Quat foot, flo
 // stays where it stands: the hip of the first step out of standing still goes up to 7.5 degrees past, and running
 // faster than 4.7 m/s it passes its limit on the ground already, by 2 to 6 degrees at up to 5.2 m/s where it was 6.6
 // to 12.4. On the 258 fresh runs of the round that missed its rule, 42 instead of 78 of 96 runs where 19 were let;
-// the user decided to build it.
+// the user decided to build it. Since round 238 the foot on the ground rolls for its hip, see nbRollForHip, and a leg
+// whose foot rolled so keeps what its thigh was beyond the soft limit on the ground, in its last update there, not
+// in the first of the swing: over 5 m/s the thigh turns 5.5 degrees an update, and taken in the swing that was 6
+// degrees already. Never farther forward at once: with nothing kept, a foot jumped 54.8 instead of 48.6 mm turning
+// about at a run, see SteerTurnLandTest.
 #define NB_HIP_KEEP 0.01f
 #define NB_HIP_SOFT 0.087f
 #define NB_HIP_IN 0.3f
@@ -3428,6 +3432,14 @@ static void nbReachAnkle( const nbFigure* f, int thigh, b3Transform pelvis, b3Ve
 	b3Vec3 knee, end;
 	b3Vec3 axis = nbSolveTwoBones( hip, ankle, b3Length( shinBone->rest.p ), b3Length( footBone->rest.p ), kneeSide,
 								   &knee, &end );
+	// A foot on the ground that rolls for its hip, see nbRollForHip, which says so with a negative hipHeld: how far back
+	// its thigh is with that, as a sine, kept as minus one less that for the update in which the foot lifts
+	if ( along < 0.0f && hipHeld != NULL && *hipHeld < 0.0f )
+	{
+		b3Vec3 onGround = b3InvRotateVector( b3MulQuat( pelvis.q, thighBone->rest.q ), b3Sub( knee, hip ) );
+		float planarGround = sqrtf( onGround.y * onGround.y + onGround.z * onGround.z );
+		*hipHeld = -1.0f - ( planarGround > 1.0e-6f ? b3ClampFloat( -onGround.z / planarGround, 0.0f, 1.0f ) : 0.0f );
+	}
 	if ( along >= 0.0f && thighBone->swingLimits && thighBone->swingInverseTans[1] > 0.0f )
 	{
 		// Sine and cosine of the limit from the tangent of a quarter of it
@@ -3447,6 +3459,8 @@ static void nbReachAnkle( const nbFigure* f, int thigh, b3Transform pelvis, b3Ve
 		float alongY = b3Dot( d, restY ), alongZ = b3Dot( d, restZ );
 		float from = keepSin - NB_HIP_SOFT;
 		bool within = alongZ >= 0.0f || alongZ * alongZ < 0.98f * from * from * ( alongY * alongY + alongZ * alongZ );
+		bool rolledForHip = *held < 0.0f && *hipHeld < 0.0f;
+		float groundBack = rolledForHip ? -*hipHeld - 1.0f : 0.0f;
 		if ( within && *held < 0.0f )
 		{
 			*hipHeld = 0.0f;
@@ -3462,7 +3476,8 @@ static void nbReachAnkle( const nbFigure* f, int thigh, b3Transform pelvis, b3Ve
 		}
 		if ( *held < 0.0f && within == false )
 		{
-			*hipHeld = b3MaxFloat( back - soft, 0.0f );
+			// A leg whose foot rolled for its hip goes on from where that had its thigh, no farther forward at once
+			*hipHeld = b3MaxFloat( ( rolledForHip ? b3MinFloat( groundBack, back ) : back ) - soft, 0.0f );
 		}
 		float in = b3MinFloat( along / NB_HIP_IN, 1.0f );
 		float out = b3ClampFloat( ( 1.0f - along ) / NB_HIP_OUT, 0.0f, 1.0f );
@@ -3890,6 +3905,102 @@ static bool nbWalksFastSide( const nbFigure* f )
 // on, see nbSteerFeet, counts as one the hip did not pass yet and keeps the roll the gait gives it, before it lands and
 // while it comes down, and a foot rolled over one edge comes flat before it rolls over the other. A swinging foot goes
 // where the leg reaches: the gait lowers the root before it lands.
+// A foot on the ground behind the hip rolls over its toes for its hip too, round 238: as far as the thigh of the leg
+// that reaches it comes to the limit of the hip as softly as that of a swinging leg, see NB_HIP_SOFT. The knee stays
+// where that has it, and the foot rolls until the shin reaches the ankle from that knee: the knee bends while the toes
+// stay down, as a person's does before the foot lifts. Until then a foot rolled only as far as its stretched leg needed
+// to reach it, see nbRollToReach, and the leg behind stayed near straight while the hip went on: in the first step at 2
+// m/s the ankle lay 51 cm behind the hip and the thigh 27.7 degrees back where the hip lets it 20, and at 1.6 m/s 23.
+// Returns that roll. The ankle and the rotation of the foot flat, roll what its leg needs to reach it, straight how far
+// the legs go straight ahead and the foot points where they go, see NB_HIP_STRAIGHT and NB_HIP_TOES below.
+//
+// The thigh of the leg that reaches the ankle is taken in the plane of y and z of its rest frame, its knee ahead: the
+// line to the ankle less the angle between it and the thigh, by their sines and cosines. With the knee in three
+// dimensions as nbReachAnkle has it, a run into a sprint kept 5.5 instead of 3.9 degrees and the run at 4.8 m/s jolted
+// 32 instead of 29 mm. Rolling over its toes the ankle goes round the edge of the toes on a circle, see nbRollFoot, and
+// is as far from the knee as the shin is long where the cosine of the angle to where it is closest says so: a search
+// in ten steps, see nbRollOnToes, cost 0.98 % more instructions in the update of the figures, this 0.35 %.
+//
+// So far as the foot points where the legs go, laid level: fully up to NB_HIP_TOES of the sine of the angle between
+// them, not at all from twice that on. And not a figure with a stance of its own: its foot stands turned out and rolls
+// about an axis that lies across its leg, and leaving its stance a shin jolted 1.2 to 2.4 mm more in the mean of a
+// group, one run 84 instead of 26 mm; it stays as it was, in every row of 12 297 known runs.
+//
+// At a run, the legs straight ahead, the hip loses the foot as the leg does, see nbTimeToLose: it lifts once the shin
+// would not reach it, rolled over its toes by NB_FOOT_ROLL, from the knee of a thigh as far back as the hip lets it.
+// Breaking into a sprint out of a walk the foot was rolled by NB_FOOT_ROLL_MOST and stayed down, the thigh 3.9 degrees
+// past. From NB_HIP_LOSE_RUN of the gait of a run on: walking, a foot lifted too early for it, the pelvis jolted 9.6
+// instead of 6.2 mm at 2 m/s and a shin 34 instead of 18 mm.
+//
+// Of 306 known runs that face where they go, a thigh goes more than a degree too far back walking in none instead of
+// 52 of 158 and running in none instead of 52 of 148, where it was up to 7.5 degrees. See SteerHipOnGroundTest.
+#define NB_HIP_TOES 0.26f
+#define NB_HIP_LOSE_RUN 0.9f
+static float nbRollForHip( const nbFigure* f, int thigh, b3Transform pelvis, b3Vec3 hip, b3Vec3 ankle, b3Quat rotation,
+						   float roll, float straight )
+{
+	const nbBone* thighBone = f->bones + thigh;
+	const nbBone* footBone = f->bones + thigh + 2;
+	float thighLength = b3Length( f->bones[thigh + 1].rest.p );
+	float shinLength = b3Length( footBone->rest.p );
+	b3Quat restFrame = b3MulQuat( pelvis.q, thighBone->rest.q );
+	float quarter = 1.0f / thighBone->swingInverseTans[1];
+	float half = 2.0f * quarter / ( 1.0f - quarter * quarter );
+	float limitCos = ( 1.0f - half * half ) / ( 1.0f + half * half );
+	float limitSin = 2.0f * half / ( 1.0f + half * half );
+	float from = limitSin - NB_HIP_KEEP * limitCos - NB_HIP_SOFT;
+	// The ankle where the roll its leg needs has it. The thigh points no farther back than the line to it.
+	b3Vec3 at = ankle;
+	b3Quat turned = rotation;
+	if ( roll > 0.0f )
+	{
+		nbRollFoot( footBone, roll, 0.0f, &at, &turned );
+	}
+	b3Vec3 a = b3InvRotateVector( restFrame, b3Sub( at, hip ) );
+	float planar = a.y * a.y + a.z * a.z;
+	if ( a.z >= 0.0f || a.z * a.z <= from * from * planar )
+	{
+		return 0.0f;
+	}
+	float d = sqrtf( planar );
+	float cosine = ( thighLength * thighLength + planar - shinLength * shinLength ) / ( 2.0f * thighLength * d );
+	cosine = b3ClampFloat( cosine, -1.0f, 1.0f );
+	float back = ( -a.z * cosine - a.y * sqrtf( 1.0f - cosine * cosine ) ) / d;
+	if ( back <= from )
+	{
+		return 0.0f;
+	}
+	float t = ( back - from ) / NB_HIP_SOFT;
+	float wanted = back - straight * ( back - ( from + NB_HIP_SOFT * t / ( 1.0f + t ) ) );
+	b3Vec3 kept = { 0.0f, thighLength * sqrtf( 1.0f - wanted * wanted ), -thighLength * wanted };
+	b3Vec3 kneeAt = b3Add( hip, b3RotateVector( restFrame, kept ) );
+	// The circle of the ankle about the edge of the toes, and the knee against it
+	b3Vec3 h = footBone->halfExtents;
+	b3Vec3 edge = b3Add(
+		ankle, b3RotateVector( rotation, (b3Vec3){ footBone->center.x, footBone->center.y + h.y, footBone->center.z - h.z } ) );
+	b3Vec3 axis = b3Normalize( b3Cross( b3RotateVector( rotation, b3Vec3_axisZ ), b3RotateVector( rotation, b3Vec3_axisY ) ) );
+	b3Vec3 toAnkle = b3Sub( ankle, edge );
+	b3Vec3 toKnee = b3Sub( kneeAt, edge );
+	float off = b3Dot( toAnkle, axis ) - b3Dot( toKnee, axis );
+	toAnkle = b3MulSub( toAnkle, b3Dot( toAnkle, axis ), axis );
+	toKnee = b3MulSub( toKnee, b3Dot( toKnee, axis ), axis );
+	float radius = b3Length( toAnkle ), away = b3Length( toKnee );
+	float closest = b3Atan2( b3Dot( axis, b3Cross( toAnkle, toKnee ) ), b3Dot( toAnkle, toKnee ) );
+	if ( closest <= 0.0f || radius * away < 1.0e-8f )
+	{
+		return 0.0f;
+	}
+	float between = ( off * off + radius * radius + away * away - shinLength * shinLength ) / ( 2.0f * radius * away );
+	if ( between >= 1.0f )
+	{
+		// Even closest the shin does not reach it
+		return b3MinFloat( closest, NB_FOOT_ROLL_MOST );
+	}
+	float before = between <= -1.0f ? B3_PI : b3Atan2( sqrtf( 1.0f - between * between ), between );
+	float forHip = closest - before;
+	return b3ClampFloat( forHip, 0.0f, NB_FOOT_ROLL_MOST );
+}
+
 static float nbLowerSteered( nbFigure* f, b3Transform root, const int* thighs, b3Vec3* ankles, b3Quat* rotations,
 							 const float* reaches, float planted, float timeStep )
 {
@@ -4169,6 +4280,34 @@ static float nbLowerSteered( nbFigure* f, b3Transform root, const int* thighs, b
 			}
 			roll = way * b3MaxFloat( way * roll, planted * rollAhead * ahead );
 		}
+		// And as far as its hip needs, see nbRollForHip: the legs going forward and straight ahead, the foot pointing
+		// where they go, and not a figure with a stance of its own
+		bool hipRolled = false;
+		if ( side > 0.0f && behind[k] && f->footSwings[k] == false && f->stanceOwn == false && f->bones[thighs[k]].swingLimits &&
+			 f->bones[thighs[k]].swingInverseTans[1] > 0.0f )
+		{
+			float straight = b3MaxFloat( 1.0f - fabsf( f->legTurn ) * ( 1.0f / NB_HIP_STRAIGHT ), 0.0f );
+			b3Vec3 toesFlat = b3RotateVector( rotations[k], b3Vec3_axisY );
+			b3Vec3 legsAhead = b3RotateVector( low.q, b3Vec3_axisZ );
+			float flatLength = sqrtf( ( toesFlat.x * toesFlat.x + toesFlat.z * toesFlat.z ) *
+									  ( legsAhead.x * legsAhead.x + legsAhead.z * legsAhead.z ) );
+			float across =
+				flatLength > 1.0e-6f ? fabsf( toesFlat.x * legsAhead.z - toesFlat.z * legsAhead.x ) / flatLength : 1.0f;
+			float along = toesFlat.x * legsAhead.x + toesFlat.z * legsAhead.z;
+			straight *= along > 0.0f ? b3ClampFloat( 2.0f - across * ( 1.0f / NB_HIP_TOES ), 0.0f, 1.0f ) : 0.0f;
+			if ( straight > 0.0f )
+			{
+				float forHip =
+					nbRollForHip( f, thighs[k], low, hip, ankles[k], rotations[k], b3MaxFloat( roll, 0.0f ), straight );
+				roll = b3MaxFloat( roll, planted * forHip );
+				hipRolled = forHip > 0.0f;
+			}
+		}
+		// The leg of a foot that rolls so goes on from there as the foot lifts, see nbReachAnkle: negative says so
+		if ( f->footSwings[k] == false )
+		{
+			f->hipHeld[k] = hipRolled ? -1.0f : 0.0f;
+		}
 		if ( f->footSwings[k] )
 		{
 			roll = side * roll > 0.0f ? side * b3MaxFloat( side * roll, side * f->footRoll[k] ) : f->footRoll[k];
@@ -4187,6 +4326,24 @@ static float nbLowerSteered( nbFigure* f, b3Transform root, const int* thighs, b
 				nbRollFoot( footBone, side > 0.0f ? NB_FOOT_ROLL : -heelLift, 0.0f, &rolled, &turned );
 				b3Vec3 toes = b3RotateVector( rotations[k], b3Vec3_axisY );
 				f->footOut[k] = nbTimeToLose( &path, ankles[k], rolled, toes, hip, reaches[k], 0.0f, false );
+				// And at a run its hip loses it once the shin would not reach it, rolled that far, from the knee of a
+				// thigh as far back as the hip lets it, see nbRollForHip
+				const nbBone* thighBone = f->bones + thighs[k];
+				if ( side > 0.0f && f->legTurn == 0.0f && f->stanceOwn == false && thighBone->swingLimits &&
+					 b3MinFloat( f->runTurn, f->gaitRun ) >= NB_HIP_LOSE_RUN && thighBone->swingInverseTans[1] > 0.0f )
+				{
+					float quarter = 1.0f / thighBone->swingInverseTans[1];
+					float half = 2.0f * quarter / ( 1.0f - quarter * quarter );
+					float limitCos = ( 1.0f - half * half ) / ( 1.0f + half * half );
+					float limitSin = 2.0f * half / ( 1.0f + half * half );
+					float thighLength = b3Length( f->bones[thighs[k] + 1].rest.p );
+					b3Vec3 kept = { 0.0f, thighLength * ( limitCos + NB_HIP_KEEP * limitSin ),
+									-thighLength * ( limitSin - NB_HIP_KEEP * limitCos ) };
+					b3Vec3 kneeAt = b3Add( hip, b3RotateVector( b3MulQuat( low.q, thighBone->rest.q ), kept ) );
+					float forHip =
+						nbTimeToLose( &path, ankles[k], rolled, toes, kneeAt, b3Length( footBone->rest.p ), 0.0f, false );
+					f->footOut[k] = b3MinFloat( f->footOut[k], forHip );
+				}
 			}
 			float edge = edges[k];
 			if ( edge * roll <= 0.0f )

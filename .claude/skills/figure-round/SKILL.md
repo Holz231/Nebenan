@@ -1136,6 +1136,21 @@ Zehen und Fersen 37 mm, Hände 15 mm, Becken 10 mm, Becken tief ab 15 cm unter d
   von zwei Stellen mehr gerufen, und GCC rief es aus `nbSteerFeet` heraus: 0,18 bis 0,33 % mehr Befehle, ohne dass eine
   Zeile im Update anders war. Steigt die Zahl ohne Grund, zuerst nach Funktionen sehen, die neu in der Liste stehen; was
   oft gerufen wird und klein ist, bekommt `B3_FORCE_INLINE`.
+- **Dieselbe Grenze am Boden und in der Luft, mit demselben Maß.** Runde 238: Runde 237 hielt die Hüfte nur im Schwung
+  und verfehlte ihr Ziel. Mit derselben weichen Grenze am stehenden Fuß (Abrollen, das Knie beugt) geht das Bein beim
+  Abheben ohne Sprung weiter, und was vorher beim Abheben übernommen werden musste, entfällt. Ein Eingriff, der nur in
+  einer Phase des Schritts wirkt, schiebt die Verletzung in die andere.
+- **Was beim Abheben übernommen wird, kommt aus dem letzten Update am Boden.** Runde 238: Über 5 m/s dreht ein
+  Oberschenkel 5,5 Grad je Update; aus dem ersten Update des Schwungs genommen, waren schon 6 Grad über der Grenze
+  „übernommen“. Bei schnellen Bewegungen ist ein Update später ein anderer Zustand.
+- **Eine Suche durch die geschlossene Form ersetzen, wenn die Geometrie eine hat, und danach alle bekannten Läufe neu
+  fahren.** Runde 238: Die Rolle in zehn Schritten kostete 0,98 %, als Kreis um die Kante der Zehen gerechnet 0,35 %.
+  Die neue Fassung zeigte in sechs Läufen 2,8 Grad, wo die Suche 0 hatte: An der Obergrenze der Rolle entschied in der
+  Suche eine Toleranz von 2 mm über einen Schalter. Ein Schalter, der an einer Toleranz hängt, ist ein Fehler, den erst
+  die andere Rechnung zeigt.
+- **Figuren, die nicht weiterverfolgt werden, ausdrücklich ausnehmen und das als Zeile der Regel prüfen.** Runde 238:
+  Figuren im eigenen Stand ruckten mit dem neuen Abrollen mehr. Statt sie mitzuziehen, bleiben sie Bit für Bit, wie sie
+  waren, und die Regel verlangt genau das (Z3: jede Zeile jeder Tabelle gleich).
 - **Die frischen Läufe decken den Bereich ab, für den entwickelt wurde, oder die Regel nennt ihn.** Runde 237: Die Hüfte
   im Schwung war bis 4,8 m/s entwickelt, dem Renntempo der Demo; die frischen Läufe gingen bis 5,2 m/s, wo die Hüfte
   schon am stehenden Fuß über ihre Grenze geht. Z4 verfehlt, 42 statt höchstens 19 Läufe und 6,0 statt 5 Grad. Vor dem

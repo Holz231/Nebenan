@@ -334,9 +334,16 @@ was schon verworfen wurde.
   Hüfte nach hinten (`NB_HIP_SOFT`, `NB_HIP_KEEP`): das Knie an der Grenze, der Knöchel auf der Kugel um dieses Knie.
   `hipHeld` trägt, was das Bein beim Abheben darüber liegt, und gibt es über `NB_HIP_IN` des Schwungs ab; über
   `NB_HIP_OUT` vor dem Landen geht der Knöchel zurück an seinen Ort. Nur, so weit die Beine geradeaus gehen
-  (`NB_HIP_STRAIGHT` gegen `legTurn`), und nicht für `stepBack`. Offen: der stehende Fuß, der die Hüfte beim ersten
-  Schritt und über 4,7 m/s über ihre Grenze zieht (`NB_X_HIPROLL` in `docs/Regeln/trial237.patch`), und das Fußgelenk in
-  der Mitte des Stands (`NB_X_ANKLE`).
+  (`NB_HIP_STRAIGHT` gegen `legTurn`), und nicht für `stepBack`. Am stehenden Fuß: der nächste Punkt. Offen: das
+  Fußgelenk in der Mitte des Stands (`NB_X_ANKLE` in `docs/Regeln/trial237.patch`).
+- **Die Hüfte am stehenden Fuß.** Seit Runde 238 rollt ein Fuß am Boden hinter der Hüfte in `nbLowerSteered` auch für
+  die Hüfte (`nbRollForHip`, nach dem Vorausrollen): das Knie an der weichen Grenze, die Rolle in geschlossener Form,
+  bis das Schienbein den Knöchel von dort erreicht. Gewichtet mit `legTurn` (`NB_HIP_STRAIGHT`), mit der Richtung der
+  Zehen (`NB_HIP_TOES`), nur vorwärts, nicht für `stanceOwn`. `hipHeld` ist für einen Fuß am Boden negativ, wenn er so
+  rollte (minus eins weniger dem Sinus, wie weit der Oberschenkel zurück liegt), und `nbReachAnkle` nimmt daraus, was
+  das Bein beim Abheben behält. Rennend setzt `footOut` auch die Zeit, bis die Hüfte den Fuß verliert
+  (`NB_HIP_LOSE_RUN`, `nbTimeToLose` gegen das Knie an der Grenze). `SteerHipOnGroundTest`. Offen: das Fußgelenk in der
+  Mitte des Stands, mit demselben Muster.
 - **Um den anderen Fuß herum.** `NB_SWING_CLEAR` in `nbSteerFeet`: beim Abheben einmal festgelegt, wie weit der Fuß
   ausschwenkt. Seit Runde 237 gemessen gegen das Ziel des anderen Fußes, wenn der in der Luft ist; rennend hebt ein Fuß
   immer ab, während der andere fliegt.
