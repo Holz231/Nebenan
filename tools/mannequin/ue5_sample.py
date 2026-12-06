@@ -1,10 +1,11 @@
-"""ue5_sample.py out.glb [facing]: a small glTF binary to try make_clip.py with, no asset of anyone: a skeleton with the
-joint names of the mannequin of Unreal Engine 5 (pelvis, spine_01 to spine_05, neck_01, neck_02, head, clavicle,
-upperarm, lowerarm, hand, thigh, calf, foot, ball), bound with the arms down by its sides, that walks 2.5 cycles ahead
-at 1 m/s: each foot stands still on the ground for 0.6 of a cycle and swings ahead for the rest, 8 cm up, its leg
-reaching for it with the knee ahead, and the arms swing against the legs. It faces +z, or with facing that many degrees
-to the left of it, as a file may that another tool wrote. Lengths in centimeters, to show that the unit does not
-matter. Run with python3 -I, needs numpy."""
+"""ue5_sample.py [--idle] out.glb [facing]: a small glTF binary to try make_clip.py with, no asset of anyone: a skeleton
+with the joint names of the mannequin of Unreal Engine 5 (pelvis, spine_01 to spine_05, neck_01, neck_02, head,
+clavicle, upperarm, lowerarm, hand, thigh, calf, foot, ball), bound with the arms down by its sides, that walks 2.5
+cycles ahead at 1 m/s: each foot stands still on the ground for 0.6 of a cycle and swings ahead for the rest, 8 cm up,
+its leg reaching for it with the knee ahead, and the arms swing against the legs. It faces +z, or with facing that many
+degrees to the left of it, as a file may that another tool wrote. Lengths in centimeters, to show that the unit does not
+matter. With --idle it stands instead and sways for two seconds: its spine leans 3 degrees to each side and its arms
+swing a little, the feet stay where they are. Run with python3 -I, needs numpy."""
 import json
 import struct
 import sys
@@ -21,8 +22,10 @@ def qaxis(axis, angle):
 
 
 def main():
+    idle = '--idle' in sys.argv
+    sys.argv = [a for a in sys.argv if a != '--idle']
     if len(sys.argv) not in (2, 3):
-        sys.exit('ue5_sample.py out.glb [facing]')
+        sys.exit('ue5_sample.py [--idle] out.glb [facing]')
     facing = np.radians(float(sys.argv[2])) if len(sys.argv) == 3 else 0.0
     # name, parent, where it is from its parent in centimeters: x to the left, y up, z ahead
     joints = [('root', None, (0, 0, 0)), ('pelvis', 'root', (0, 96, 0)), ('spine_01', 'pelvis', (0, 6, 0)),
@@ -43,17 +46,24 @@ def main():
             nodes[index[parent]].setdefault('children', []).append(index[name])
     nodes[0]['rotation'] = list(map(float, qaxis((0, 1, 0), facing)))
 
-    times = np.arange(int(round(CYCLES * CYCLE * RATE)) + 1) / RATE
-    phase = 2.0 * np.pi * times / CYCLE
+    times = np.arange(int(round((2.0 if idle else CYCLES * CYCLE) * RATE)) + 1) / RATE
+    phase = 2.0 * np.pi * times / (2.0 if idle else CYCLE)
     tracks = []
+    if idle:
+        lean = np.radians(3.0) * np.sin(phase)
+        tracks.append(('spine_03', 'rotation', np.array([qaxis((0, 0, 1), a) for a in lean])))
+        for side in ('l', 'r'):
+            tracks.append(('upperarm_' + side, 'rotation', np.array([qaxis((1, 0, 0), 2.0 * a) for a in lean])))
     # the root goes ahead where it faces, in its parent, which is the scene
     ahead = np.array([np.sin(facing), 0.0, np.cos(facing)])
-    tracks.append(('root', 'translation', np.outer(100.0 * SPEED * times, ahead)))
-    # the pelvis that much lower than bound, so a leg reaches its foot at both ends of its stance
-    tracks.append(('pelvis', 'translation', np.tile([0.0, 96.0 - DOWN, 0.0], (len(times), 1))))
+    walks = [] if idle else [('l', 0.0), ('r', 0.5)]
+    if not idle:
+        tracks.append(('root', 'translation', np.outer(100.0 * SPEED * times, ahead)))
+        # the pelvis that much lower than bound, so a leg reaches its foot at both ends of its stance
+        tracks.append(('pelvis', 'translation', np.tile([0.0, 96.0 - DOWN, 0.0], (len(times), 1))))
     reach = 0.5 * STANCE * 100.0 * SPEED * CYCLE
     height = 96.0 - DOWN - 3.0 - (96.0 - 3.0 - THIGH - CALF)
-    for side, shift in (('l', 0.0), ('r', 0.5)):
+    for side, shift in walks:
         thighs, calves, feet = [], [], []
         for t in times:
             u = (t / CYCLE + shift) % 1.0
@@ -89,7 +99,7 @@ def main():
         channels.append({'sampler': len(samplers) - 1, 'target': {'node': index[name], 'path': path}})
     js = {'asset': {'version': '2.0', 'generator': 'tools/mannequin/ue5_sample.py'}, 'scene': 0, 'scenes': [{'nodes': [0]}],
           'nodes': nodes, 'buffers': [{'byteLength': len(blob)}], 'bufferViews': views, 'accessors': accessors,
-          'animations': [{'name': 'walk', 'samplers': samplers, 'channels': channels}]}
+          'animations': [{'name': 'idle' if idle else 'walk', 'samplers': samplers, 'channels': channels}]}
     text = json.dumps(js).encode('utf-8')
     text += b' ' * (-len(text) % 4)
     blob += b'\0' * (-len(blob) % 4)

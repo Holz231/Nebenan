@@ -17163,10 +17163,14 @@ Probe ein kleines Skelett mit den Namen des Mannequins, das geht, ohne fremde Da
 entsteht daraus Zahl für Zahl derselbe Clip. Ohne die neuen Schalter schreibt das Werkzeug die beiden aufgenommenen
 Clips Bit für Bit wie vorher.
 
-Die Demo nimmt Clips aus `demo/private/` (`private_walk.h`, `private_run.h`), wenn sie beim Konfigurieren dort liegen,
-statt der aufgenommenen des Projekts; `.gitignore` hält den Ordner aus dem Repo, die CI baut ohne ihn. Die Anleitung
-steht in `tools/mannequin/README.md`. Solche Dateien werden vom Nutzer auf seinem Rechner umgewandelt, sie gehen weder
-ins Repo noch durch eine Sitzung des Assistenten, siehe `CLAUDE.md`.
+Die Demo nimmt Clips aus `demo/private/`, wenn sie beim Konfigurieren dort liegen: `private_walk.h` und `private_run.h`
+statt der aufgenommenen Clips des Gangs, `private_idle.h` als Idle-Animation von Anfang an („Privat“ unter „Stand“; mit
+ihr geht die Figur mit dem Tempo des normalen Gangs los, nicht mit dem der Schritte im Kampfstand). `.gitignore` hält
+den Ordner aus dem Repo, die CI baut ohne ihn. `tools/mannequin/private_clips.py` macht alle drei Clips in einem Schritt
+aus drei Dateien und prüft, dass der Gang langsamer ist als der Lauf; die Anleitung steht in
+`tools/mannequin/README.md`. Mit drei Probe-Clips aus `ue5_sample.py` steht die Spielfigur in der privaten
+Idle-Animation und geht nach dem privaten Clip. Solche Dateien werden vom Nutzer auf seinem Rechner umgewandelt, sie
+gehen weder ins Repo noch durch eine Sitzung des Assistenten, siehe `CLAUDE.md`.
 
 | Nr. | Schritt | Gewinn | Voraussetzung | Stand |
 | ---: | --- | --- | --- | --- |

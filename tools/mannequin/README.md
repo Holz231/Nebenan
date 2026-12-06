@@ -124,43 +124,43 @@ sein erstes Schlüsselbild 3,0 mm höher.
 
 Manche Animationen darf ein Spiel verwenden und mit ausliefern, aber nicht weitergeben: gekaufte oder kostenlose Pakete,
 deren Lizenz das Teilen nur im fertigen Programm oder in einem privaten Repository erlaubt. Dieses Repo ist öffentlich,
-also bleiben solche Dateien und die Clips daraus draußen. Dafür gibt es seit Runde 242 den Ordner `demo/private/`:
-`.gitignore` hält ihn aus dem Repo, und liegen dort `private_walk.h` und `private_run.h`, geht und rennt die Spielfigur
-der Demo nach ihnen statt nach den aufgenommenen Clips des Projekts (Haken **Aufnahmen**). CMake meldet dann beim
-Konfigurieren „gait clips of demo/private“. Die CI kennt den Ordner nicht, ihre Zip enthält immer die Clips des
+also bleiben solche Dateien und die Clips daraus draußen. Dafür gibt es seit Runde 242 den Ordner `demo/private/`, den
+`.gitignore` aus dem Repo hält. Liegen dort `private_walk.h` und `private_run.h`, geht und rennt die Spielfigur der Demo
+nach ihnen statt nach den aufgenommenen Clips des Projekts (Haken **Aufnahmen**); liegt dort `private_idle.h`, ist das
+von Anfang an ihre Idle-Animation, **Privat** unter **Stand**. CMake meldet beim Konfigurieren „gait clips of
+demo/private“ und „idle clip of demo/private“. Die CI kennt den Ordner nicht, ihre Zip enthält immer die Clips des
 Projekts; die eigene Fassung baut `build.bat` auf dem eigenen Rechner.
 
-`make_clip.py` liest dafür seit Runde 242 auch das Skelett des Mannequins von Unreal Engine 5: die Gelenke `pelvis`,
-`spine_01` bis `spine_05`, `neck_01`, `neck_02`, `head`, `upperarm_l`, `lowerarm_l`, `hand_l`, `thigh_l`, `calf_l`,
-`foot_l`, `ball_l` und dieselben rechts, als glTF-Binärdatei (`.glb`) mit einer Animation, wie der glTF-Exporter von
-Unreal eine Animation Sequence mit ihrem Skelett schreibt. Die Arme dürfen in der Grundhaltung am Körper hängen, die
-Einheit ist gleich, und steht die Grundhaltung nicht nach +z, dreht das Werkzeug sie dorthin und sagt es. `--cycle`
-findet in einer längeren Bewegung einen Zyklus des Gangs selbst, vom Aufsetzen des linken Fußes bis zu seinem nächsten,
-das Paar am nächsten zur Mitte; ist die Bewegung schon genau ein Zyklus, bleibt sie ganz. Findet es keinen, sagt es das,
-und `--from` und `--to` schneiden ihn von Hand.
+`make_clip.py` liest dafür auch das Skelett des Mannequins von Unreal Engine 5: die Gelenke `pelvis`, `spine_01` bis
+`spine_05`, `neck_01`, `neck_02`, `head`, `upperarm_l`, `lowerarm_l`, `hand_l`, `thigh_l`, `calf_l`, `foot_l`, `ball_l`
+und dieselben rechts, als glTF-Binärdatei (`.glb`) mit einer Animation, wie der glTF-Exporter von Unreal eine Animation
+Sequence mit ihrem Skelett schreibt. Die Arme dürfen in der Grundhaltung am Körper hängen, die Einheit ist gleich, und
+steht die Grundhaltung nicht nach +z, dreht das Werkzeug sie dorthin und sagt es. `--cycle` findet in einer längeren
+Bewegung einen Zyklus des Gangs selbst, vom Aufsetzen des linken Fußes bis zu seinem nächsten, das Paar am nächsten zur
+Mitte; ist die Bewegung schon genau ein Zyklus, bleibt sie ganz. Findet es keinen, sagt es das, und `--from` und `--to`
+schneiden ihn von Hand.
 
-So geht es, von der Wurzel des Repos aus, mit Python 3 und numpy:
-
-```
-python -I tools\mannequin\ue5_sample.py probe.glb
-python -I tools\mannequin\make_clip.py --ground --gait --still --cycle probe.glb privateWalk ^
-    demo\private\private_walk.h
-```
-
-Das ist die Probe ohne fremde Daten: `ue5_sample.py` schreibt ein kleines Skelett mit den Namen des Mannequins, das 2,5
-Zyklen mit 1 m/s geht, und `make_clip.py` muss melden: einen Zyklus von 1,033 bis 2,033 s, 1,035 m/s, die Füße setzen
-bei 0,000 und 0,500 s auf. Dann dasselbe mit den eigenen Dateien, ein Gang und ein Lauf, die Namen `privateWalk` und
-`privateRun` müssen so heißen:
+`private_clips.py` macht alle drei Clips in einem Schritt: eine Idle-Animation, einen Gang und einen Lauf, jede Datei
+bleibt auf dem eigenen Rechner. Erst die Probe ohne fremde Daten, von der Wurzel des Repos aus, mit Python 3 und numpy;
+`ue5_sample.py` schreibt dafür ein kleines Skelett mit den Namen des Mannequins, das steht oder geht:
 
 ```
-python -I tools\mannequin\make_clip.py --ground --gait --still --cycle Gang.glb privateWalk ^
-    demo\private\private_walk.h
-python -I tools\mannequin\make_clip.py --gait --still --cycle Lauf.glb privateRun demo\private\private_run.h
+python -I tools\mannequin\ue5_sample.py --idle probe_idle.glb
+python -I tools\mannequin\ue5_sample.py probe_walk.glb
+python -I tools\mannequin\private_clips.py probe_idle.glb probe_walk.glb -
+```
+
+Es muss für den Gang melden: einen Zyklus von 1,033 bis 2,033 s, 1,035 m/s, die Füße setzen bei 0,000 und 0,500 s auf.
+Ein Strich lässt einen Clip, wie er ist, hier den Lauf. Dann mit den eigenen Dateien und bauen:
+
+```
+python -I tools\mannequin\private_clips.py Idle.glb Gang.glb Lauf.glb
 build.bat
 ```
 
-`--ground` nur für den Gang, ein Lauf hat eine Flugphase. Das Werkzeug meldet die Geschwindigkeit des Clips und wann die
-Füße aufsetzen und abheben; der Gang sollte langsamer sein als der Lauf, und jeder Fuß einmal aufsetzen. Die Bibliothek
-passt die Clips beim Laden in die Grenzen der Gelenke ein und spielt sie im Takt ihrer eigenen Schritte, siehe „Der
-Stand als Idle-Animation“ im README des Repos. In der ersten Zeile jeder erzeugten Datei steht der Name der Quelldatei;
-auch darum bleibt der Ordner privat.
+Das Skript ruft `make_clip.py` dreimal: für die Idle-Animation mit `--ground` und dem Faktor 1, der die Füße dort hält,
+wo sie im Mittel stehen, für den Gang mit `--ground --gait --still --cycle`, für den Lauf ohne `--ground`, weil er eine
+Flugphase hat. Es zeigt, was `make_clip.py` meldet, und bricht ab, wenn der Gang nicht langsamer ist als der Lauf. Die
+Bibliothek passt die Clips des Gangs beim Laden in die Grenzen der Gelenke ein und spielt sie im Takt ihrer eigenen
+Schritte, siehe „Der Stand als Idle-Animation“ im README des Repos. In der ersten Zeile jeder erzeugten Datei steht der
+Name der Quelldatei; auch darum bleibt der Ordner privat.

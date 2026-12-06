@@ -21,10 +21,14 @@
 #include "normal_walk.h"
 #include "recorded_run.h"
 #include "recorded_walk.h"
-// Clips of the gait that are not part of the repository, see demo/CMakeLists.txt and tools/mannequin/README.md
+// Clips that are not part of the repository, see demo/CMakeLists.txt and tools/mannequin/README.md: of the gait, and
+// an idle clip
 #if defined( NEBENAN_PRIVATE_GAIT )
 #include "private/private_run.h"
 #include "private/private_walk.h"
+#endif
+#if defined( NEBENAN_PRIVATE_IDLE )
+#include "private/private_idle.h"
 #endif
 
 #include <algorithm>
@@ -587,8 +591,12 @@ struct App
 	// library, a user looking for the animation saw the idle clip of the library, which moves 6 mm. From round 236 to
 	// 239 that of the library, on the user's choice. Since round 240 the fighter again, on the user's choice of 6
 	// December 2026: the fighting stance is the idle animation, and the figure walks and runs after the recordings, see
-	// playerRecordedGait.
+	// playerRecordedGait. 3 is the idle clip of demo/private where there is one, and then it is the one from the start.
+#if defined( NEBENAN_PRIVATE_IDLE )
+	int playerStance = 3;
+#else
 	int playerStance = 1;
+#endif
 	// The figure of the player plays the clip of kick.h, a high kick: whether it still plays, see nbFigure_GetClipLeft,
 	// the impulse of its strike in newton seconds, see nbFigure_Strike, and whether the key or the button just asked
 	// for it
@@ -2555,6 +2563,13 @@ static void BuildPlayerScene( App& app )
 	{
 		def.clips[nb_clipIdle] = app.playerStance == 1 ? &fightIdle : &aggroIdle;
 	}
+#if defined( NEBENAN_PRIVATE_IDLE )
+	static const nbClipDef privateIdle = { privateIdleKeyframes, PRIVATEIDLE_KEYFRAMES, nb_humanoidBoneCount, true, true };
+	if ( app.playerStance == 3 )
+	{
+		def.clips[nb_clipIdle] = &privateIdle;
+	}
+#endif
 	def.position = b3ToPos( { 0.0f, 0.0f, 5.0f } );
 	def.heading = B3_PI;
 	def.steered = true;
@@ -3445,7 +3460,10 @@ static void UpdatePlayer( App& app, float dt )
 		{
 			app.camera.yaw += PlayerCameraTurn * dt;
 		}
-		speed = app.keys[SAPP_KEYCODE_LEFT_SHIFT] ? PlayerRunSpeed : app.playerStance > 0 ? PlayerStanceSpeed : PlayerWalkSpeed;
+		// In the stance of a fighter it walks at the speed of its steps there; out of an idle clip of demo/private as out
+		// of that of the library
+		bool fighter = app.playerStance == 1 || app.playerStance == 2;
+		speed = app.keys[SAPP_KEYCODE_LEFT_SHIFT] ? PlayerRunSpeed : fighter ? PlayerStanceSpeed : PlayerWalkSpeed;
 		if ( app.keys[SAPP_KEYCODE_LEFT_ALT] )
 		{
 			speed = PlayerSlowSpeed;
@@ -3944,7 +3962,12 @@ static void DrawUi( App& app )
 					"tritt die Figur öfter; rennen tut sie nach dem aufgezeichneten Gang der Bibliothek." );
 			}
 			ImGui::SetNextItemWidth( 130.0f );
-			if ( ImGui::Combo( "Stand", &app.playerStance, "Bibliothek\0Kampfstand\0Aggro\0" ) )
+#if defined( NEBENAN_PRIVATE_IDLE )
+			const char* stances = "Bibliothek\0Kampfstand\0Aggro\0Privat\0";
+#else
+			const char* stances = "Bibliothek\0Kampfstand\0Aggro\0";
+#endif
+			if ( ImGui::Combo( "Stand", &app.playerStance, stances ) )
 			{
 				app.rebuildFigures = true;
 			}
