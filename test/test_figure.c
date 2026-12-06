@@ -5638,6 +5638,58 @@ static int SteerHipOnGroundTest( void )
 	return 0;
 }
 
+// A foot on the ground rolls over its toes for its ankle, round 239, see nbRollForAnkle in figure.c. Facing where it
+// goes, a steered humanoid sprints at 5.6 m/s out of standing still and stops, another walks at 2 m/s and breaks into
+// that sprint after 1.4 s, and three go down twenty stairs of 15 by 30 cm, walking at 1.5 m/s and running at 3.0 and
+// 4.5 m/s. In every update, with nbFigure_CheckPose: how far a joint lies past its limits at most on level ground, and
+// on the stairs a foot. Until then a foot stood flat through the middle of its stance at a sprint, the shin leaning
+// over it, and its toes came up 7.0 and 6.8 degrees farther than the ankle lets them; going down the stairs the foot
+// on the tread above stayed flat while the hip went down, 26.9 degrees past walking and 118.3 and 122.9 running.
+// Running down the stairs a foot still lies 12.3 and 23.1 degrees past: that is open.
+static int SteerAnkleOnGroundTest( void )
+{
+	const float degree = B3_PI / 180.0f;
+	const float down[3] = { 1.5f, 3.0f, 4.5f };
+	float most[5] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
+	for ( int part = 0; part < 5; ++part )
+	{
+		FigureScene scene;
+		CreateFigureScene( &scene, 1 );
+		bool stairs = part >= 2;
+		float top = stairs ? AddSteerCourse( &scene, 4 ) : 0.0f;
+		nbFigureId figure = AddSteeredFigure( &scene, (b3Vec3){ 0.0f, top, stairs ? 11.0f : 0.0f }, stairs ? B3_PI : 0.0f );
+		StepFigures( &scene, 30 );
+		for ( int i = 0; i < ( stairs ? 600 : 360 ); ++i )
+		{
+			float speed = part == 0 ? ( i < 240 ? 5.6f : 0.0f ) : part == 1 ? ( i < 84 ? 2.0f : 5.6f ) : -down[part - 2];
+			nbSteer steer = { { 0.0f, 0.0f, speed }, 0.0f, true };
+			nbFigure_Steer( figure, &steer );
+			StepFigures( &scene, 1 );
+			float past[nb_humanoidBoneCount];
+			nbFigure_CheckPose( figure, past, nb_humanoidBoneCount );
+			float z = BonePosition( figure, nb_humanoidPelvis ).z;
+			for ( int k = 0; k < nb_humanoidBoneCount; ++k )
+			{
+				bool foot = k == nb_humanoidFootLeft || k == nb_humanoidFootRight;
+				if ( stairs ? foot && z > 3.3f && z < 8.7f : true )
+				{
+					most[part] = b3MaxFloat( most[part], past[k] );
+				}
+			}
+		}
+		ENSURE( nbFigure_GetState( figure ) == nb_figureAnimated );
+		DestroyFigureScene( &scene );
+	}
+	printf( "  sprinting at 5.6 m/s out of standing and stopping, facing where it goes, a joint lies %.1f degrees past its "
+			"limits at most, breaking into that sprint out of a walk %.1f; going down stairs a foot %.1f walking and %.1f and "
+			"%.1f running at 3.0 and 4.5 m/s\n",
+			most[0] / degree, most[1] / degree, most[2] / degree, most[3] / degree, most[4] / degree );
+	ENSURE( most[0] < 1.0f * degree && most[1] < 1.0f * degree );
+	ENSURE( most[2] < 3.0f * degree );
+	ENSURE( most[3] < 30.0f * degree && most[4] < 30.0f * degree );
+	return 0;
+}
+
 // How far the knee of a leg points past where its toes point, about up, at most over the updates of a steered humanoid
 // that keeps its heading and goes at a velocity, from the second on: the part of hip to knee across the line from hip
 // to ankle against the long axis of the foot, both laid level, in every update in which the knee stands at least 3 cm
@@ -12068,8 +12120,10 @@ static int ThinBoardTest( void )
 // Round 131: a foot that only just landed stands where the other foot is free to lift, see NB_GAIT_FRESH_KEEP.
 // Round 203: walking steadily on even ground the root comes up faster after a foot lands, see NB_ROOT_SETTLE_STEADY.
 // Round 214: a small change of the way bends the knees more slowly than a turn-about, see NB_GAIT_BEND_IN_SMALL.
-// Round 235: the knee turns with its foot, see nbKneeWithFoot.
-#define NB_EXPECTED_STEER_HASH 0x20c51b20u
+// Round 235: the knee turns with its foot, see nbKneeWithFoot. Round 237: the gait keeps arms, trunk and head within
+// their joints, see nbSwingRoom and nbLeanShared. Round 238: a foot on the ground rolls over its toes for its hip, see
+// nbRollForHip. Round 239: and for its ankle, see nbRollForAnkle.
+#define NB_EXPECTED_STEER_HASH 0x19ce86b4u
 
 // See RunGaitClipScenario. Since round 99 as for RunSteerScenario. Since round 100 the figure that is told to turn on
 // the spot while it still walks, not facing where it moves, keeps its legs where they face as its heading turns, and
@@ -12078,9 +12132,9 @@ static int ThinBoardTest( void )
 // RunSteerScenario. Since round 111 as for RunSteerScenario. Round 112: the clips are recorded from a gait that takes
 // the steps of people, see NB_GAIT_CADENCE_WALK, and the ankle of a swinging foot bends up as far as theirs, see
 // NB_SWING_ANKLE_SOFT. Round 113 and round 131 as for RunSteerScenario. Round 203: the clips are recorded from a gait
-// whose root comes up faster, see NB_ROOT_SETTLE_STEADY; the figure that walks after them is as it was. Round 214 and
-// round 235 as for RunSteerScenario.
-#define NB_EXPECTED_GAIT_CLIP_HASH 0x7acade2eu
+// whose root comes up faster, see NB_ROOT_SETTLE_STEADY; the figure that walks after them is as it was. Round 214,
+// round 235 and rounds 237 to 239 as for RunSteerScenario.
+#define NB_EXPECTED_GAIT_CLIP_HASH 0xdd036373u
 
 static int FigureFollowDeterminismTest( void )
 {
@@ -12209,6 +12263,7 @@ int FigureTest( void )
 	RUN_TEST( SteerKneeOverFootTest );
 	RUN_TEST( SteerRunLimitsTest );
 	RUN_TEST( SteerHipOnGroundTest );
+	RUN_TEST( SteerAnkleOnGroundTest );
 	RUN_TEST( SteerHumanGaitTest );
 	RUN_TEST( SteerEvenRunTest );
 	RUN_TEST( SteerStrafeTest );

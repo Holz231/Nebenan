@@ -1151,6 +1151,25 @@ Zehen und Fersen 37 mm, Hände 15 mm, Becken 10 mm, Becken tief ab 15 cm unter d
 - **Figuren, die nicht weiterverfolgt werden, ausdrücklich ausnehmen und das als Zeile der Regel prüfen.** Runde 238:
   Figuren im eigenen Stand ruckten mit dem neuen Abrollen mehr. Statt sie mitzuziehen, bleiben sie Bit für Bit, wie sie
   waren, und die Regel verlangt genau das (Z3: jede Zeile jeder Tabelle gleich).
+- **Zwei Bedürfnisse an dieselbe Stellgröße nicht hart als das Größere nehmen, wenn sie in ihrer Beschleunigung begrenzt
+  ist.** Runde 239: Die Rolle des Fußes als das Größere aus Fußgelenk und Hüfte hob die Ferse früh, bremste und kam für
+  die Hüfte nicht mehr nach (3,1 Grad). Was das eine mehr braucht, klingt jetzt aus, statt zu verschwinden. Vor dem
+  Abtasten von Konstanten den Verlauf der Anteile pro Update ausgeben: Vier Varianten, die am Einsetzen drehten, waren
+  umsonst, der Knick saß an der Übergabe.
+- **Den Prototyp gegen die ganze Testsuite fahren, bevor Konstanten abgetastet werden.** Runde 239: Die Gruppen sind
+  ebener Boden. Erst die Tests zeigten, was der Eingriff über Trümmer (ein Standknie über 120 Grad) und auf der Treppe
+  tut (hier ein Gewinn: 1,7 statt 26,9 Grad). Die Ausgaben aller Tests alt gegen neu vergleichen, nicht nur, welche
+  fallen: Die Treppe stand nur in einer Zahl, die kein Test prüft.
+- **Ein Maß eines Tests in einer Kopie des Tests nachmessen.** Runde 239: Kopie von `test/` im Arbeitsordner, der eine
+  Test mit einer Ausgabe pro Update hinter einer Umgebungsvariable, gegen alte und neue Bibliothek gebunden. So war der
+  Abstieg vom Trümmerstück in Minuten gefunden. Die Kopie mit den Headern der Bibliothek bauen, gegen die sie gebunden
+  wird.
+- **Ein Feld, das der Versuch der Figur gibt, steht im Versuchsbaum ohne Schalter im Header.** Runde 239: Tests und
+  Werkzeuge, die `figure.h` lesen, werden ohne die Schalter des Versuchs gebaut und sähen sonst die Felder dahinter an
+  anderer Stelle.
+- **Ein Skript, das Dokumente ändert, hält an, wenn sein Anker fehlt.** Runde 239 fand den Absatz der README von Runde
+  238 unverändert: Das Skript suchte einen Text über einen Zeilenumbruch hinweg und tat still nichts. Jeder Anker mit
+  `assert`, und Absätze vor dem Suchen zu einer Zeile machen.
 - **Die frischen Läufe decken den Bereich ab, für den entwickelt wurde, oder die Regel nennt ihn.** Runde 237: Die Hüfte
   im Schwung war bis 4,8 m/s entwickelt, dem Renntempo der Demo; die frischen Läufe gingen bis 5,2 m/s, wo die Hüfte
   schon am stehenden Fuß über ihre Grenze geht. Z4 verfehlt, 42 statt höchstens 19 Läufe und 6,0 statt 5 Grad. Vor dem

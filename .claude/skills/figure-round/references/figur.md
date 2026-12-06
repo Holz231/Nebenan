@@ -342,8 +342,16 @@ was schon verworfen wurde.
   Zehen (`NB_HIP_TOES`), nur vorwärts, nicht für `stanceOwn`. `hipHeld` ist für einen Fuß am Boden negativ, wenn er so
   rollte (minus eins weniger dem Sinus, wie weit der Oberschenkel zurück liegt), und `nbReachAnkle` nimmt daraus, was
   das Bein beim Abheben behält. Rennend setzt `footOut` auch die Zeit, bis die Hüfte den Fuß verliert
-  (`NB_HIP_LOSE_RUN`, `nbTimeToLose` gegen das Knie an der Grenze). `SteerHipOnGroundTest`. Offen: das Fußgelenk in der
-  Mitte des Stands, mit demselben Muster.
+  (`NB_HIP_LOSE_RUN`, `nbTimeToLose` gegen das Knie an der Grenze). `SteerHipOnGroundTest`. Das Fußgelenk: der nächste
+  Punkt.
+- **Das Fußgelenk am stehenden Fuß.** Seit Runde 239 rollt ein Fuß am Boden hinter der Hüfte in `nbLowerSteered` auch
+  für sein Fußgelenk (`nbRollForAnkle`, gleich nach `nbRollForHip` und unter denselben Bedingungen): `nbToesUp` gibt den
+  Sinus, wie weit die Zehen gegen das Schienbein hoch stehen, und die Länge des Beins von Hüfte zu Knöchel bei einer
+  Rolle; die Sekante in zwei Schritten sucht die Rolle, bei der die Zehen an der weichen Grenze stehen (`NB_ANKLE_SOFT`,
+  `NB_ANKLE_KEEP`), und das Knie beugt davon nicht über 100 Grad (`NB_ANKLE_KNEE`). Was der Fuß so mehr rollt als für
+  Bein und Hüfte, steht in `ankleRolled` und klingt über `NB_ANKLE_ROLL_FADE` aus. Der Abdruck (`footPush`) kommt danach
+  noch oben drauf, und die Grenzen der Rollbeschleunigung (`NB_FOOT_ROLL_GAIN`) gelten für alles zusammen. Wirkt auch
+  treppab und über Trümmer. `SteerAnkleOnGroundTest`. Offen: rennend treppab.
 - **Um den anderen Fuß herum.** `NB_SWING_CLEAR` in `nbSteerFeet`: beim Abheben einmal festgelegt, wie weit der Fuß
   ausschwenkt. Seit Runde 237 gemessen gegen das Ziel des anderen Fußes, wenn der in der Luft ist; rennend hebt ein Fuß
   immer ab, während der andere fliegt.

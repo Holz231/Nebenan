@@ -587,6 +587,9 @@ typedef struct nbFigure
 	// NB_HIP_SOFT. For a foot on the ground that rolls for its hip, minus one less how far back its thigh is, as a sine,
 	// see nbRollForHip, and zero for any other foot on the ground.
 	float hipHeld[2];
+	// How far a foot on the ground is rolled farther over its toes for its ankle than for its leg and its hip, in
+	// radians, see nbRollForAnkle and NB_ANKLE_ROLL_FADE. Zero for any other foot.
+	float ankleRolled[2];
 	// How long the leg of a swinging foot was in the last update, hip to ankle, and how far a foot that landed still is
 	// from where it stands, along its leg, see NB_LEG_BRAKE. Zero for a foot that stands.
 	float legLong[2];

@@ -2303,10 +2303,18 @@ jeder Seite; vorher schwangen sie mit 4,8 m/s 10° zu weit. Eine Vorlage verteil
 Wirbelsäule, wie jedes Raum hat, und der Kopf hält sich gerade, erst selbst und dann mit dem Hals; vorher beugte die
 Brust beim Bremsen 5,6° zu weit zurück und der Kopf 9,7° zu weit vor. Ein Fuß schwingt rennend weit genug um das andere
 Bein, 12 cm statt 7 bis 9,5 cm von Knöchel zu Knöchel; vorher lag er bis 32 mm im anderen Schienbein. Und der
-Oberschenkel eines schwingenden Beins kommt weich an die Grenze der Hüfte, statt bis 7,4° über sie zu gehen; bis 4,5 m/s
-bleibt die Hüfte so im Bereich, schneller geht sie am stehenden Fuß noch 2 bis 6° darüber. `SteerRunLimitsTest` bewacht
-das. Siehe „Die Arme schwingen nur so weit zurück“ und die Zeilen danach in [Optimierungen.md](docs/Optimierungen.md)
-und Runde 237 in der [Roadmap](docs/Roadmap.md).
+Oberschenkel eines schwingenden Beins kommt weich an die Grenze der Hüfte, statt bis 7,4° über sie zu gehen. Seit
+`active-ragdoll-238` gilt das auch am Boden: Ein Fuß hinter der Hüfte rollt so weit über die Zehen, wie die Hüfte
+braucht, das Knie beugt vor dem Abheben, wie bei einem Menschen, und rennend hebt der Fuß ab, sobald die Hüfte ihn
+verliert. Beim ersten Schritt mit 2,0 m/s lag der Oberschenkel vorher 7,5° über der Grenze, über 5 m/s rennend 6 bis 7°.
+Seit `active-ragdoll-239` rollt der Fuß am Boden auch für sein Fußgelenk: Rennend hebt die Ferse von der Mitte des
+Stands an, statt dass der Fuß flach bleibt und das Schienbein die Zehen bis 7,5° weiter hebt, als das Gelenk lässt, und
+treppab hebt die Ferse des Fußes auf der oberen Stufe (1,7 statt 26,9° über der Grenze). In Blickrichtung liegt von 0,6
+bis 5,6 m/s auf ebenem Boden kein Gelenk mehr als 1° neben seinen Grenzen. Figuren mit eigenem Stand und Wege mit
+gehaltener Blickrichtung zur Seite bleiben dabei, wie sie waren; rennend treppab liegt ein Fuß noch 12 bis 23° darüber.
+`SteerRunLimitsTest`, `SteerHipOnGroundTest` und `SteerAnkleOnGroundTest` bewachen das. Siehe „Die Arme schwingen nur so
+weit zurück“, „Ein Fuß am Boden hinter der Hüfte rollt“ und die Zeilen danach in
+[Optimierungen.md](docs/Optimierungen.md) und die Runden 237 bis 239 in der [Roadmap](docs/Roadmap.md).
 
 **Gehen und Rennen nach Clips.** Seit `active-ragdoll-98` folgt eine gesteuerte Figur auf Wunsch den Clips des Spiels,
 nach 27.3 der Roadmap des Spiels: Im Gehen und Rennen bestimmen Animation und IK die Pose, bei einem Treffer übernimmt
@@ -4021,7 +4029,7 @@ lange die Threads im Löser rechnen und worauf sie sonst warten.
 ## Tests und Benchmark
 
 ```sh
-build/bin/nebenan_test            # 257 Tests: Geometrie, Voronoi, Hüllen, Öffnungen, Stöße, Stützgraph, Etagen, Lastprüfung, Mauern, Schutt, Ruhe, Durchschlagen, Threads, Knoten, große Blöcke, Gelenke in Paketen und Gebieten, Suchbaum, Kontaktlisten, Streaming, Stream, Laden im Hintergrund, Speichern und Zurückholen, gemeinsamer Thread-Pool, Ruhe-Prüfung auf den Workern, Schritt auf eigenem Thread, Schritte pro Bild, Takt der Physik, Wahl der Threads, Profil und Skalierung, Figuren, Ausgleichsschritt, Abfangen, rudernde Arme, Muskeln, Treffer entlang des Skeletts, Kegel je Richtung, Gelenke wie beim Menschen, Drehung um die Längsachse, Armature, ruhiger Kopf, Drücken, Füße auf dem Boden, Platz zum Aufstehen, Ragdoll durch die Wand, dünne Bretter, Determinismus …
+build/bin/nebenan_test            # 258 Tests: Geometrie, Voronoi, Hüllen, Öffnungen, Stöße, Stützgraph, Etagen, Lastprüfung, Mauern, Schutt, Ruhe, Durchschlagen, Threads, Knoten, große Blöcke, Gelenke in Paketen und Gebieten, Suchbaum, Kontaktlisten, Streaming, Stream, Laden im Hintergrund, Speichern und Zurückholen, gemeinsamer Thread-Pool, Ruhe-Prüfung auf den Workern, Schritt auf eigenem Thread, Schritte pro Bild, Takt der Physik, Wahl der Threads, Profil und Skalierung, Figuren, Ausgleichsschritt, Abfangen, rudernde Arme, Muskeln, Treffer entlang des Skeletts, Kegel je Richtung, Gelenke wie beim Menschen, Drehung um die Längsachse, Armature, ruhiger Kopf, Drücken, Füße auf dem Boden, Platz zum Aufstehen, Ragdoll durch die Wand, dünne Bretter, Determinismus …
 build/bin/nebenan_benchmark 4     # Zahl = Threads für Bruch und Physik, 0 = so viele, wie ein Spiel nähme
 build/bin/nebenan_benchmark scaling   # die Städte unter Beschuss mit 1, 2, 4 … Threads und die Tabelle der Skalierung
 build/bin/nebenan_benchmark rates     # die Städte unter Beschuss mit 30, 60 und 120 Hz, was eine simulierte Sekunde kostet
