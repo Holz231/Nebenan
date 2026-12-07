@@ -1,0 +1,106 @@
+"""env.py: the shared library of nebenan_sim.c for Python, many humanoids of the library in Box3D stepped at
+once. Sim holds the arrays the library reads and writes, in the axes and the joint coordinates of the model of
+export_mjcf.c, see nebenan_sim.c. Needs numpy; the worlds are stepped by threads, which the library lets run at once
+because a call into it holds no lock of Python."""
+import ctypes
+import os
+from concurrent.futures import ThreadPoolExecutor
+
+import numpy as np
+
+FLOATS = ctypes.POINTER(ctypes.c_float)
+INTS = ctypes.POINTER(ctypes.c_int)
+
+
+def floats(array):
+    return array.ctypes.data_as(FLOATS)
+
+
+class Sim:
+    """envs figures in worlds worlds, each world stepped by a thread of its own. After a step or a reset the arrays
+    body_pos, body_rot (x y z w), body_vel, body_spin and body_force, [envs, bodies, 3 or 4], and dof_pos, dof_vel and
+    dof_force, [envs, dofs], hold what the figures do. body_force is the force of the ground on a body and dof_force the
+    torque of the spring of a joint, both of the last step, and 0 for a figure put somewhere since."""
+
+    def __init__(self, library, envs, worlds=1, gravity=True):
+        self.lib = ctypes.CDLL(os.path.abspath(library))
+        self.lib.nbsim_hertz.restype = ctypes.c_float
+        self.lib.nbsim_hertz.argtypes = [ctypes.c_int, ctypes.c_float, ctypes.c_float]
+        self.lib.nbsim_step_world.argtypes = [ctypes.c_int, ctypes.c_float, ctypes.c_int, ctypes.c_int]
+        self.lib.nbsim_read_world.argtypes = [ctypes.c_int, ctypes.c_float] + [FLOATS] * 8
+        self.lib.nbsim_reset.argtypes = [ctypes.c_int, INTS] + [FLOATS] * 6
+        self.lib.nbsim_push.argtypes = [ctypes.c_int, INTS] + [FLOATS] * 2
+        self.lib.nbsim_set_targets.argtypes = [FLOATS]
+        self.lib.nbsim_set_springs.argtypes = [FLOATS] * 4
+        self.envs, self.worlds = envs, worlds
+        self.dofs = self.lib.nbsim_create(envs, worlds, 1 if gravity else 0)
+        if self.dofs == 0:
+            raise RuntimeError('the figures could not be made')
+        self.bodies = self.lib.nbsim_bodies()
+        self.body_pos = np.zeros((envs, self.bodies, 3), np.float32)
+        self.body_rot = np.zeros((envs, self.bodies, 4), np.float32)
+        self.body_vel = np.zeros((envs, self.bodies, 3), np.float32)
+        self.body_spin = np.zeros((envs, self.bodies, 3), np.float32)
+        self.body_force = np.zeros((envs, self.bodies, 3), np.float32)
+        self.dof_pos = np.zeros((envs, self.dofs), np.float32)
+        self.dof_vel = np.zeros((envs, self.dofs), np.float32)
+        self.dof_force = np.zeros((envs, self.dofs), np.float32)
+        self.pool = ThreadPoolExecutor(max_workers=worlds) if worlds > 1 else None
+
+    def bone_dofs(self, bone):
+        """How many coordinates the joint of a bone has: 1 for a hinge, 3 for a ball joint"""
+        return int(self.lib.nbsim_bone_dofs(bone))
+
+    def hertz(self, bone, stiffness, armature=0.0):
+        """The cycles per second that make the spring of the joint of a bone as stiff as newton meters per radian"""
+        return float(self.lib.nbsim_hertz(bone, stiffness, armature))
+
+    def set_springs(self, hertz, ratio, torque, armature):
+        """One value a bone, the first unused: cycles per second, damping ratio, most torque, armature"""
+        arrays = [np.ascontiguousarray(a, np.float32) for a in (hertz, ratio, torque, armature)]
+        self.lib.nbsim_set_springs(*[floats(a) for a in arrays])
+
+    def set_targets(self, targets):
+        targets = np.ascontiguousarray(targets, np.float32)
+        assert targets.shape == (self.envs, self.dofs)
+        self.lib.nbsim_set_targets(floats(targets))
+
+    def reset(self, envs, root_pos, root_rot, root_vel, root_spin, dof_pos, dof_vel):
+        """Puts the figures of envs where the rows say, the root in the world, rotation x y z w, and reads them"""
+        ids = np.ascontiguousarray(envs, np.int32)
+        arrays = [np.ascontiguousarray(a, np.float32) for a in (root_pos, root_rot, root_vel, root_spin, dof_pos, dof_vel)]
+        self.lib.nbsim_reset(len(ids), ids.ctypes.data_as(INTS), *[floats(a) for a in arrays])
+        self.body_force[ids] = 0.0
+        self.dof_force[ids] = 0.0
+        self.read(0.0)
+
+    def push(self, envs, velocity, spin):
+        """Adds a velocity and an angular velocity about the root, in the world, to the whole figures of envs"""
+        ids = np.ascontiguousarray(envs, np.int32)
+        arrays = [np.ascontiguousarray(a, np.float32) for a in (velocity, spin)]
+        self.lib.nbsim_push(len(ids), ids.ctypes.data_as(INTS), *[floats(a) for a in arrays])
+        self.read(0.0)
+
+    def _arrays(self):
+        return [floats(a) for a in (self.body_pos, self.body_rot, self.body_vel, self.body_spin, self.body_force,
+                                    self.dof_pos, self.dof_vel, self.dof_force)]
+
+    def read(self, seconds):
+        for world in range(self.worlds):
+            self.lib.nbsim_read_world(world, seconds, *self._arrays())
+
+    def _step_world(self, world, seconds, substeps, times):
+        self.lib.nbsim_step_world(world, seconds, substeps, times)
+        self.lib.nbsim_read_world(world, seconds, *self._arrays())
+
+    def step(self, seconds=1.0 / 60.0, substeps=4, times=1):
+        """Steps every world times steps of seconds and reads the figures"""
+        if self.pool is None:
+            self._step_world(0, seconds, substeps, times)
+        else:
+            list(self.pool.map(lambda w: self._step_world(w, seconds, substeps, times), range(self.worlds)))
+
+    def close(self):
+        if self.pool is not None:
+            self.pool.shutdown()
+        self.lib.nbsim_destroy()

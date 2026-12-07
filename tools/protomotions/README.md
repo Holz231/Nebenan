@@ -22,6 +22,12 @@ ist hier nicht gelaufen.
 | `export_100style.py` | dasselbe für den ganzen Datensatz 100STYLE, jede Bewegung von ihrem ersten guten Bild bis zum letzten (`Frame_Cuts.csv`) |
 | `to_proto.py` | macht aus diesen Dateien die Bewegungsdateien von ProtoMotions, mit dessen eigenen Funktionen; läuft in dessen Umgebung |
 | `smoke_env.py` | baut die Trainingsumgebung von ProtoMotions für die Figur auf der CPU und rechnet einige Schritte; läuft in dessen Umgebung |
+| `sim/nebenan_sim.c`, `sim/nebenan_sim.h` | die Figuren der Bibliothek in Box3D als gemeinsame Bibliothek für einen Trainer: viele Figuren in mehreren Welten, je Welt ein Thread |
+| `sim/sim_check.c` | prüft sie ohne Python: Ein zweiter Lauf und ein Lauf mit allen Figuren in einer Welt enden bitgleich |
+| `sim/nebenan/env.py` | der Zugang dazu aus Python, braucht nur numpy |
+| `sim/nebenan/simulator.py` | der Simulator `nebenan` für ProtoMotions |
+| `sim/run.py` | startet ein Skript von ProtoMotions mit diesem Simulator |
+| `sim/test_sim.py`, `sim/rate_sim.py` | stellen die gemeinsame Bibliothek neben die Kinematik von ProtoMotions und messen ihr Tempo |
 
 ## Wie die Figur übersetzt ist
 
@@ -121,6 +127,10 @@ Grafikkarte rät ProtoMotions zu `--num-envs 1024`.
 
 ## Ohne Linux: WSL2 unter Windows
 
+Mit dem Simulator `nebenan` von oben braucht es Newton nicht: In Ubuntu unter WSL2 baut `cmake` die gemeinsame
+Bibliothek wie unter Linux, und statt `--simulator newton` steht `--simulator nebenan` hinter `sim/run.py`. Die
+Schritte 1 bis 3 bleiben, ohne `newton[sim]` und `requirements_newton.txt`.
+
 ProtoMotions nennt in seiner Anleitung weder Windows noch WSL. Für seinen Simulator IsaacLab verlangt es Linux, für
 Newton nur Python ab 3.10, eine NVIDIA-Karte und den Treiber ab 545. Newton ist darum der Simulator, mit dem es unter
 WSL2 gehen sollte, dem Linux, das Windows selbst mitbringt; geprüft ist das nicht, weder hier noch von ProtoMotions.
@@ -151,6 +161,92 @@ keine gemessenen: Läuft es, mehr Umgebungen und mehr Stile; meldet die Karte vo
 Geht es so nicht, bleiben zwei Wege: Ubuntu neben Windows installieren, das ist der Weg, den ProtoMotions beschreibt,
 oder eine Grafikkarte in der Cloud mieten. Ohne NVIDIA-Karte im Rechner bleibt nur die Cloud.
 
+## Box3D als Simulator von ProtoMotions
+
+ProtoMotions trainiert in einem Simulator, und seine eigenen sind IsaacGym, IsaacLab, Newton und MuJoCo. In `sim/` liegt
+ein fünfter, `nebenan`: die Figuren der Bibliothek in Box3D. Das Netz lernt dann in der Physik, in der es später läuft,
+und Gelände und loser Schutt werden möglich (F96 und F97 in `docs/Roadmap.md`). ProtoMotions selbst bleibt
+unverändert. Die Physik rechnet auf den Kernen der CPU, die Grafikkarte trainiert nur das Netz.
+
+**Wie er gebaut ist**
+
+- **Die Figur ist die des Spiels.** Jede Figur kommt aus `nbCreateFigure` mit den Knochen von `nbMakeHumanoidBones`:
+  Körper, Formen, Massen, Gelenke und Grenzen sind die der Bibliothek. Eine stehende Figur der Bibliothek wird an ihrer
+  Animation entlang bewegt; hier sind ihre Knochen dynamische Körper, die nur Box3D rechnet.
+- **Die Gelenke zieht die Feder von Box3D** mit begrenztem Drehmoment zu einem Ziel, der Motor des Spiels. Das Netz
+  gibt die Ziele vor (`ControlType.BUILT_IN_PD`).
+- **Steifigkeit und Dämpfung von ProtoMotions** werden zu dem, was Box3D kennt: Die Frequenz der Feder kommt aus der
+  Regel der Bibliothek für eine Steifigkeit in N m/rad, das Dämpfungsmaß ist Dämpfung mal Kreisfrequenz durch die
+  doppelte Steifigkeit. Ein Kugelgelenk hat eine Feder für seine drei Koordinaten, sie brauchen dieselben Werte.
+- **Mehrere Welten, je Welt ein Thread.** Die Figuren einer Welt gehen durcheinander hindurch und berühren nur den
+  Boden. Wie viele Welten es sind, ändert kein Ergebnis.
+- **Achsen und Gelenkkoordinaten sind die des Modells**: x vorn, z oben, ein Scharnier als Winkel, ein Kugelgelenk als
+  Drehvektor. Die Simulatoren von ProtoMotions lesen die drei Zahlen eines Kugelgelenks als drei Scharniere
+  nacheinander, das ist bei ihnen eine Näherung.
+- **Der Takt ist der des Spiels**: 60 Schritte je Sekunde mit 4 Teilschritten, der Regler mit 30.
+
+**Bauen**, aus dem Wurzelordner des Repos:
+
+```
+cmake -S . -B build-sim -DNEBENAN_PROTOMOTIONS_SIM=ON -DNEBENAN_TESTS=OFF -DNEBENAN_BENCHMARK=OFF -DNEBENAN_DEMO=OFF
+cmake --build build-sim --config Release --target nebenan_sim nebenan_sim_check
+```
+
+Das gibt `build-sim/bin/libnebenan_sim.so` unter Linux und `build-sim\bin\Release\nebenan_sim.dll` unter Windows, und
+daneben `nebenan_sim_check`, das die Bibliothek ohne Python prüft. Die Datei gehört neben `sim/run.py`, oder ihr Pfad
+in die Variable `NEBENAN_SIM_LIBRARY`. Für Windows liegt die fertige DLL im Demo-Download der CI, im Ordner
+`protomotions`.
+
+**Starten**, aus dem Wurzelordner von ProtoMotions, mit `<N>` für `tools/protomotions`:
+
+```
+python <N>/sim/run.py <N>/smoke_env.py <motions>.pt 60 nebenan examples/experiments/mimic/mlp.py 64
+python <N>/sim/run.py protomotions/train_agent.py --robot-name nebenan --simulator nebenan \
+  --experiment-path examples/experiments/mimic/mlp.py --experiment-name nebenan_mimic \
+  --motion-file <motions>.pt --num-envs 1024 --batch-size 4096
+```
+
+`run.py` meldet den Simulator bei ProtoMotions an, das die Namen seiner eigenen fest im Code hat, und startet dann das
+genannte Skript. Die erste Zeile ist der Probelauf und hier gelaufen. Die zweite, das Training, ist hier nicht
+gelaufen: Der Trainer verlangt eine Grafikkarte von NVIDIA.
+
+**Geprüft**, auf einer VM mit 4 Kernen, ohne Grafikkarte:
+
+- `nebenan_sim_check`: 6 Figuren stehen eine Sekunde auf ihren Federn; ein zweiter Lauf und ein Lauf mit allen Figuren
+  in einer Welt enden bitgleich. Die CI baut und prüft das unter Windows und Linux.
+- `sim/test_sim.py` gegen die Kinematik von ProtoMotions, 64 Figuren in zufälligen Posen: Die Körper liegen höchstens
+  9,5e-7 m neben denen, die ProtoMotions aus denselben Koordinaten rechnet; Gelenkkoordinaten und Geschwindigkeiten
+  kommen zurück, wie sie gesetzt sind (3,6e-7 und 2,5e-6). Ohne Schwerkraft hält die Figur eine Pose auf 2e-5 rad und
+  folgt neuen Zielen. Das gelesene Drehmoment der Federn zieht an allen Scharnieren und Kugelgelenken zum Ziel.
+- In der Trainingsumgebung von ProtoMotions steht die Figur nach einem Reset höchstens 0,9 mm neben der Bewegung, mit
+  MuJoCo 15,5 mm; auf ganzen Bildern der Bewegung 1,2e-6 m. Die 15,5 mm sind die Näherung von oben.
+- Die Geschwindigkeiten der Körper, die aus den Gelenkgeschwindigkeiten einer Bewegung folgen, liegen im Mittel 0,011
+  m/s und 0,019 rad/s neben den Unterschieden von Bild zu Bild, bei 1,0 rad/s im Mittel. Neben den
+  Körpergeschwindigkeiten der Datei selbst liegen sie bis 1,2 m/s: ProtoMotions glättet die über drei Bilder und die
+  Gelenkgeschwindigkeiten nicht, auch in seinem eigenen Umrechner.
+- Die Umgebung rechnet mit Aktionen null für alle Figuren zusammen 188 Schritte des Reglers je Sekunde mit einer Figur,
+  4 767 mit 64 und 8 878 mit 256. Ohne ProtoMotions, nur Ziele setzen, rechnen und lesen (`sim/rate_sim.py`), sind es
+  mit 64 Figuren 41 754 Schritte der Physik je Sekunde in 4 Welten und 11 959 in einer, bitgleich.
+- Mit den Gelenkkoordinaten der Bewegung als Ziel und sonst nichts folgen die Gelenke im Mittel auf 0,05 bis 0,08 rad,
+  und die Figur fällt nach etwa einer halben Sekunde: Ohne Netz hält sie nichts im Gleichgewicht, das ist richtig so.
+
+**Noch nicht da**
+
+- **Unebener Boden und loser Schutt**, der Grund für diesen Simulator: der nächste Schritt, F97. Bis dahin meldet er
+  unebenes Gelände als Fehler, statt wie MuJoCo und Newton still eine Ebene zu nehmen.
+- **Dinge in der Szene, Projektile, die treffen, Drehmomente als Aktionen** und die veränderte Reibung und Masse der
+  Domain Randomization. Stöße auf die Figur gibt es.
+- **Reibung.** Die Formen haben die Reibung der Bibliothek, nicht die aus der Konfiguration von ProtoMotions.
+- **Die Federn.** Die Werte in `nebenan.py` sind die des SMPL-Körpers von ProtoMotions, Dämpfung ein Zehntel der
+  Steifigkeit. Für die Figur sind das Dämpfungsmaße von 6 bis 9,4; die Motoren des Spiels haben 1. Was besser
+  trainiert, ist offen.
+- **Die Grenzen der Gelenke** vergleicht ProtoMotions beim Start mit denen des Simulators. Die gemeinsame Bibliothek
+  gibt sie nicht ein zweites Mal heraus, der Vergleich prüft hier nichts.
+- **Exaktes Zurücksetzen.** Box3D behält die Impulse des letzten Schritts: Eine zurückgesetzte Figur weicht im ersten
+  Schritt 0,7 mm von einem frischen Lauf ab.
+- **Ein Fenster.** Der Simulator hat keins; die Figuren zeigt die Demo.
+- **Windows ohne WSL2.** Die DLL baut und prüft die CI. Ob ProtoMotions selbst unter Windows läuft, ist nicht getestet.
+
 ## Offen
 
 - **Das Training** und was dabei an Steifigkeit, Zusatzträgheit und Belohnung nachzustellen ist.
@@ -161,7 +257,7 @@ oder eine Grafikkarte in der Cloud mieten. Ohne NVIDIA-Karte im Rechner bleibt n
   (`deployment/export_to_onnx.py`). Die Bibliothek braucht dafür einen eigenen kleinen Rechenschritt, deterministisch
   wie alles in ihr, hinter einem Schalter und gemessen gegen den Regler von heute. Und sie rechnet anders als die
   Simulatoren von ProtoMotions: Ob ein dort gelerntes Netz die Figur in Box3D führt, ist die eigentliche Frage dieses
-  Wegs.
+  Wegs. Mit dem Simulator `nebenan` stellt sie sich nicht: Das Netz lernt gleich in Box3D.
 
 ## Selbst bauen und prüfen
 

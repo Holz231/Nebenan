@@ -12,3 +12,6 @@ imgui.ini
 __pycache__/
 # clips made from assets that must not be handed on, see tools/mannequin/README.md
 demo/private/
+# the simulator module for ProtoMotions, built by NEBENAN_PROTOMOTIONS_SIM and put beside run.py
+tools/protomotions/sim/libnebenan_sim.so
+tools/protomotions/sim/nebenan_sim.dll

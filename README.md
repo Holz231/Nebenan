@@ -121,7 +121,9 @@ build/bin/nebenan_demo
 ```
 
 CMake-Optionen: `NEBENAN_DEMO`, `NEBENAN_TESTS`, `NEBENAN_BENCHMARK` (bei eigenständigem Bau alle an),
-`NEBENAN_WARNINGS_AS_ERRORS` und `NEBENAN_PROFILE` für Zonen des Profilers Tracy, siehe „Mit Tracy messen“.
+`NEBENAN_WARNINGS_AS_ERRORS` und `NEBENAN_PROFILE` für Zonen des Profilers Tracy, siehe „Mit Tracy messen“. Dazu
+`NEBENAN_PROTOMOTIONS_SIM` (aus): die Figuren als Simulator für das Training mit ProtoMotions, eine gemeinsame
+Bibliothek, siehe `tools/protomotions/README.md`.
 
 ## Steuerung
 
@@ -4161,7 +4163,8 @@ docs/               vorgemerkte und verworfene Optimierungen, die Roadmap der Ph
   Regeln/           die festgeschriebenen Regeln der Runden, ab Runde 118
 tools/              Auswertung einer Aufnahme von Tracy
   measure/          die Messwerkzeuge der Runden der gesteuerten Figur, siehe tools/measure/README.md
-  protomotions/     die Figur als MuJoCo-Modell für das Training mit ProtoMotions, siehe tools/protomotions/README.md
+  protomotions/     die Figur als MuJoCo-Modell für das Training mit ProtoMotions und Box3D als dessen Simulator,
+                    siehe tools/protomotions/README.md
 extern/             Box3D (mit sokol, ergänzt für große Szenen) und Dear ImGui, siehe extern/README.md
 .github/workflows/  CI für Windows, Linux und macOS
 ```

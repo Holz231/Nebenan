@@ -1,0 +1,25 @@
+// nebenan_sim.h: what the shared library of nebenan_sim.c gives, see there for each function
+#pragma once
+
+#if defined( _WIN32 ) && defined( NBSIM_BUILD )
+#define NBSIM_API __declspec( dllexport )
+#elif defined( _WIN32 )
+#define NBSIM_API __declspec( dllimport )
+#else
+#define NBSIM_API __attribute__( ( visibility( "default" ) ) )
+#endif
+
+NBSIM_API int nbsim_create( int envCount, int worldCount, int gravity );
+NBSIM_API void nbsim_destroy( void );
+NBSIM_API int nbsim_bodies( void );
+NBSIM_API int nbsim_dofs( void );
+NBSIM_API int nbsim_bone_dofs( int bone );
+NBSIM_API float nbsim_hertz( int bone, float stiffness, float armature );
+NBSIM_API void nbsim_set_springs( const float* hertz, const float* ratio, const float* torque, const float* armature );
+NBSIM_API void nbsim_set_targets( const float* targets );
+NBSIM_API void nbsim_reset( int count, const int* envs, const float* rootPos, const float* rootRot, const float* rootVel,
+							const float* rootSpin, const float* dofPos, const float* dofVel );
+NBSIM_API void nbsim_push( int count, const int* envs, const float* velocity, const float* spin );
+NBSIM_API void nbsim_read_world( int world, float seconds, float* bodyPos, float* bodyRot, float* bodyVel, float* bodySpin,
+								 float* bodyForce, float* dofPos, float* dofVel, float* dofForce );
+NBSIM_API void nbsim_step_world( int world, float seconds, int substeps, int times );

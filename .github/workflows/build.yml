@@ -59,6 +59,20 @@ jobs:
         if: ${{ !matrix.profile }}
         run: ${{ matrix.benchmark }} 2
 
+      # The figures as a simulator module for ProtoMotions, tools/protomotions/sim: a shared library in a build of its
+      # own, and its check without Python, on the two systems it is used on
+      - name: Build and check the simulator module for ProtoMotions
+        if: ${{ matrix.name == 'windows' || matrix.name == 'linux' }}
+        run: |
+          cmake -S . -B build-sim -DCMAKE_BUILD_TYPE=Release -DNEBENAN_PROTOMOTIONS_SIM=ON -DNEBENAN_TESTS=OFF \
+            -DNEBENAN_BENCHMARK=OFF -DNEBENAN_DEMO=OFF
+          cmake --build build-sim --config Release --parallel --target nebenan_sim nebenan_sim_check
+          if [ -f build-sim/bin/Release/nebenan_sim_check.exe ]; then
+            build-sim/bin/Release/nebenan_sim_check.exe
+          else
+            build-sim/bin/nebenan_sim_check
+          fi
+
       # Without the tools of Tracy next to it, the script that records the demolition fetches them first
       - name: Test fetching Tracy in the recording script
         if: ${{ matrix.profile }}
@@ -160,6 +174,11 @@ jobs:
           cp extern/box3d/extern/sokol/LICENSE package/lizenzen/sokol.txt
           cp extern/imgui/LICENSE.txt package/lizenzen/imgui.txt
           cp tools/mannequin/LICENSE.txt package/lizenzen/mannequin.txt
+          if [ -f build-sim/bin/Release/nebenan_sim.dll ]; then
+            # The simulator module for ProtoMotions, built above; it belongs beside tools/protomotions/sim/run.py
+            mkdir -p package/protomotions
+            cp build-sim/bin/Release/nebenan_sim.dll package/protomotions/
+          fi
           if [ "${{ matrix.profile }}" = "true" ]; then
             # The build put the script next to the demo, as it does for build.bat tracy
             cp "$(dirname "${{ matrix.demo }}")/Tracy-Aufnahme.bat" package/
