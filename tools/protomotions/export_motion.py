@@ -1,0 +1,122 @@
+"""export_motion.py [--from=s] [--to=s] [--check=packages] file.bvh model.xml out.npz: a motion of a BVH file, as
+tools/mannequin/make_clip.py reads it, on the model of export_mjcf.c: for a trainer that takes its motions as the place
+of the root and the rotation of every body against its parent, as ProtoMotions does, see README.md here. Reads the files
+only, runs nothing from them.
+
+The motion goes onto the 19 bones as make_clip.py does it, at 30 frames per second, with --from and --to only that part
+of it in seconds, and is written in the axes of the model, x ahead and z up. In out.npz:
+  fps         frames per second
+  bodies      the names of the bodies, in the order of the model
+  joints      the names of the hinges, in the order of the model
+  root_pos    [frames, 3], the place of the root in meters
+  root_quat   [frames, 4], its rotation, x y z w
+  local_rot   [frames, bodies, 3, 3], the rotation of every body against its parent as a matrix, the rest pose of the
+              model taken out: what its joint is turned by, in the frame of the body
+  qpos        [frames, 7 + hinges], the same as the coordinates of MuJoCo: the root, its rotation w x y z, and the angle
+              of every hinge, a ball joint as the three angles of its hinges in a row, about x, then y, then z
+  past        [hinges], the most each hinge lies past its range in the motion, in radians, 0 within it
+With --check and the directory MuJoCo is installed in, see check_mjcf.py, the model takes qpos frame by frame, and the
+most its bodies lie beside the bones as make_clip.py has them is printed. Run with python3 -I, needs numpy."""
+import json
+import os
+import sys
+import xml.etree.ElementTree as ET
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, '..', 'mannequin'))
+import make_clip as mc  # noqa: E402
+
+
+def turn(v):
+    """A vector of the library in the axes of the model"""
+    return np.array([v[2], v[0], v[1]])
+
+
+def matrix(q):
+    """The rotation matrix of a quaternion x y z w"""
+    return np.column_stack([mc.qrot(q, np.eye(3)[k]) for k in range(3)])
+
+
+def model_joints(path):
+    """The bodies of the model in its order, and for each the names, axes and ranges of its hinges"""
+    bodies = []
+
+    def walk(node):
+        for body in node.findall('body'):
+            hinges = [(j.get('name'), np.array([float(x) for x in j.get('axis').split()]),
+                       [float(x) for x in j.get('range').split()]) for j in body.findall('joint')]
+            bodies.append((body.get('name'), hinges))
+            walk(body)
+    walk(ET.parse(path).getroot().find('worldbody'))
+    return bodies
+
+
+def angles(rotation, hinges):
+    """The angles of the hinges of a body in a row that turn it as the matrix does: one hinge about its axis, three
+    about three axes at right angles, the first, then the second, then the third"""
+    if len(hinges) == 1:
+        axis = hinges[0][1]
+        r = rotation
+        twice = np.array([r[2, 1] - r[1, 2], r[0, 2] - r[2, 0], r[1, 0] - r[0, 1]])
+        return [float(np.arctan2(0.5 * np.dot(twice, axis), 0.5 * (np.trace(r) - 1.0)))]
+    frame = np.column_stack([h[1] for h in hinges])
+    r = frame.T @ rotation @ frame
+    return [float(np.arctan2(-r[1, 2], r[2, 2])), float(np.arcsin(np.clip(r[0, 2], -1.0, 1.0))),
+            float(np.arctan2(-r[0, 1], r[0, 0]))]
+
+
+def main():
+    window = {a.split('=')[0]: a.split('=', 1)[1] for a in sys.argv if a.startswith(('--from=', '--to=', '--check='))}
+    args = [a for a in sys.argv[1:] if not a.startswith('--')]
+    if len(args) != 3:
+        sys.exit('export_motion.py [--from=s] [--to=s] [--check=packages] file.bvh model.xml out.npz')
+    scene = mc.BvhScene(args[0])
+    if '--from' in window or '--to' in window:
+        scene = mc.Window(scene, float(window.get('--from', 0.0)), float(window.get('--to', scene.duration)))
+    bones = json.load(open(os.path.join(HERE, '..', 'mannequin', 'bones.json')))['bones']
+    frames, scale, _, _ = mc.retarget(scene, bones)
+    bodies = model_joints(args[1])
+    names = [b['name'].replace(' ', '_') for b in bones]
+    if [b[0] for b in bodies] != names:
+        sys.exit('the model does not have the bodies of bones.json in their order')
+    hinges = [h for _, hs in bodies for h in hs]
+    root_pos, root_quat, local, qpos = [], [], [], []
+    for f in frames:
+        p, q = turn(f['root_p']), np.append(turn(f['root_q'][:3]), f['root_q'][3])
+        rotations = [np.eye(3)] + [matrix(np.append(turn(r[:3]), r[3])) for r in f['rotations'][1:]]
+        row = list(p) + [q[3], q[0], q[1], q[2]]
+        for rotation, (_, hs) in zip(rotations, bodies):
+            row += angles(rotation, hs) if hs else []
+        root_pos.append(p)
+        root_quat.append(q)
+        local.append(rotations)
+        qpos.append(row)
+    qpos = np.array(qpos)
+    low, high = np.array([h[2][0] for h in hinges]), np.array([h[2][1] for h in hinges])
+    past = np.maximum(np.maximum(low - qpos[:, 7:], qpos[:, 7:] - high), 0.0).max(axis=0)
+    np.savez_compressed(args[2], fps=mc.FPS, bodies=np.array(names), joints=np.array([h[0] for h in hinges]),
+                        root_pos=np.array(root_pos), root_quat=np.array(root_quat), local_rot=np.array(local),
+                        qpos=qpos, past=past)
+    worst = int(np.argmax(past))
+    print('%d frames at %d per second, %.1f s, %d bodies, %d hinges; legs of the library %.3f of those of the file' % (
+        len(frames), mc.FPS, (len(frames) - 1) / mc.FPS, len(names), len(hinges), scale))
+    print('%d hinges lie past their range somewhere, the most %s by %.1f degrees' % (
+        int(np.sum(past > 0.0)), hinges[worst][0], float(np.degrees(past[worst]))))
+    if '--check' in window:
+        sys.path.insert(0, window['--check'])
+        import mujoco
+        model = mujoco.MjModel.from_xml_path(args[1])
+        data = mujoco.MjData(model)
+        most = 0.0
+        for f, row in zip(frames, qpos):
+            data.qpos[:] = row
+            mujoco.mj_kinematics(model, data)
+            p, _ = mc.pose(bones, f['rotations'], f['root_p'], f['root_q'])
+            most = max(most, max(float(np.linalg.norm(data.xpos[i + 1] - turn(p[i]))) for i in range(len(bones))))
+        print('posed by qpos, the bodies of the model lie %.2e m beside the bones of make_clip.py at most' % most)
+
+
+if __name__ == '__main__':
+    main()
