@@ -81,6 +81,12 @@ Die Roadmap des Spiels liegt als Referenz in `docs/Referenz/`, als PDF und als T
 dort in Kapitel 17. Dort liegen auch die Analysen des Nutzers von endorphin, von Delirium Physics und von MuJoCo, je mit
 einer Zusammenfassung der Ideen: Für Nebenan gelten daraus nur Ideen, kein Code, keine Zahlen, Formeln oder Formate.
 
+Eine Ausnahme, auf Entscheidung des Nutzers vom 7. Dezember 2026: ProtoMotions von NVIDIA (Code unter Apache-2.0) wird
+für einen gelernten Regler genommen, wie es ist, und nicht nachgebaut. Was dafür aus ProtoMotions stammt oder ihm
+folgt, seine Konfiguration für unsere Figur mit seinen Werten für Steifigkeit und Dämpfung, liegt in
+`tools/protomotions/`, mit Herkunft und Lizenz im Kopf der Datei. In die Bibliothek kommt daraus nichts: Dort gilt
+weiter, nur Ideen. Siehe `tools/protomotions/README.md` und F95 in `docs/Roadmap.md`.
+
 ## Runden an der Figur
 
 Wie eine Runde an der gesteuerten Figur abläuft, von der Ursache über die festgeschriebene Regel bis zum Bericht, steht

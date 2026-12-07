@@ -11,7 +11,8 @@ of it in seconds, and is written in the axes of the model, x ahead and z up. In 
   root_pos    [frames, 3], the place of the root in meters
   root_quat   [frames, 4], its rotation, x y z w
   local_rot   [frames, bodies, 3, 3], the rotation of every body against its parent as a matrix, the rest pose of the
-              model taken out: what its joint is turned by, in the frame of the body
+              model taken out: what its joint is turned by, in the frame of the body; for the root, its rotation in
+              the world. What ProtoMotions calls joint_rot_mats, see to_proto.py
   qpos        [frames, 7 + hinges], the same as the coordinates of MuJoCo: the root, its rotation w x y z, and the angle
               of every hinge, a ball joint as the three angles of its hinges in a row, about x, then y, then z
   past        [hinges], the most each hinge lies past its range in the motion, in radians, 0 within it
@@ -85,9 +86,9 @@ def main():
     root_pos, root_quat, local, qpos = [], [], [], []
     for f in frames:
         p, q = turn(f['root_p']), np.append(turn(f['root_q'][:3]), f['root_q'][3])
-        rotations = [np.eye(3)] + [matrix(np.append(turn(r[:3]), r[3])) for r in f['rotations'][1:]]
+        rotations = [matrix(q)] + [matrix(np.append(turn(r[:3]), r[3])) for r in f['rotations'][1:]]
         row = list(p) + [q[3], q[0], q[1], q[2]]
-        for rotation, (_, hs) in zip(rotations, bodies):
+        for rotation, (_, hs) in zip(rotations[1:], bodies[1:]):
             row += angles(rotation, hs) if hs else []
         root_pos.append(p)
         root_quat.append(q)

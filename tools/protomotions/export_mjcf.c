@@ -6,11 +6,14 @@
 // origin of the body, which is the pivot of the joint in the library too. The root has a free joint and is as high that
 // the lowest point of the rest pose, its legs straight, is on the ground: the stand height of the library is lower, a
 // figure of the library stands with its knees a little bent. A hinge of the library is a hinge with its range. A ball
-// joint is three hinges in a row, named after the bone with _x, _y and _z: about the x and the y axis of its joint
-// frame, its swing, and then about the z axis, its twist, with the ranges the library has in those directions. That is
-// wider than the library: between the directions the library limits the swing by a quarter of an ellipse, and three
-// ranges are a box around it. Every joint has a motor of the most torque its motors have in the library,
-// nbFigureMotors::maxTorque times nbBoneDef::strength, as the gear of a motor with a control from -1 to 1.
+// joint is three hinges in a row about the x, the y and the z axis of the body, named after the bone with _x, _y and
+// _z, as ProtoMotions has the joints of its human bodies and takes their three angles for one rotation. Each has the
+// range the library has about that axis: the axes of the joint frames of the humanoid lie along those of its bones,
+// so two of the three are its swing in two directions and one its twist. That is wider than the library: between the
+// directions the library limits the swing by a quarter of an ellipse, and three ranges are a box around it. Every
+// joint has a motor of the most torque its motors have in the library,
+// nbFigureMotors::maxTorque times nbBoneDef::strength, as the gear of a motor with a control from -1 to 1, and the
+// same as the range of the force of its actuators, actuatorfrcrange, which is where ProtoMotions reads it.
 //
 // The library has y up and z ahead, MuJoCo z up and, as ProtoMotions has its robots, x ahead: a point (x, y, z) of the
 // library is (z, x, y) in the file, and every frame is turned the same way.
@@ -19,6 +22,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+// The most torque the motors of a figure have on a joint of strength 1, nbFigureMotors::maxTorque
+static float s_maxTorque;
 
 // A vector of the library in the axes of the file
 static b3Vec3 Turn( b3Vec3 v )
@@ -49,6 +55,7 @@ static void Hinge( int depth, const char* name, const char* suffix, const nbBone
 	Indent( depth );
 	printf( "<joint name=\"%s%s\" type=\"hinge\" axis=\"%.6f %.6f %.6f\" range=\"%.6f %.6f\"", name, suffix, a.x, a.y, a.z, lower,
 			upper );
+	printf( " actuatorfrcrange=\"%.3f %.3f\"", -s_maxTorque * bone->strength, s_maxTorque * bone->strength );
 	if ( bone->armature > 0.0f )
 	{
 		printf( " armature=\"%.6f\"", bone->armature );
@@ -105,11 +112,43 @@ static void Body( const nbBoneDef* bones, int count, int index, int depth, float
 	{
 		bool cone =
 			bone->lowerSwingX == 0.0f && bone->upperSwingX == 0.0f && bone->lowerSwingY == 0.0f && bone->upperSwingY == 0.0f;
-		Hinge( depth + 1, name, "_x", bone, ( b3Vec3 ){ 1.0f, 0.0f, 0.0f }, cone ? -bone->coneAngle : bone->lowerSwingX,
-			   cone ? bone->coneAngle : bone->upperSwingX );
-		Hinge( depth + 1, name, "_y", bone, ( b3Vec3 ){ 0.0f, 1.0f, 0.0f }, cone ? -bone->coneAngle : bone->lowerSwingY,
-			   cone ? bone->coneAngle : bone->upperSwingY );
-		Hinge( depth + 1, name, "_z", bone, ( b3Vec3 ){ 0.0f, 0.0f, 1.0f }, bone->lowerAngle, bone->upperAngle );
+		// the ranges about the axes of the joint frame: the swing about x and y, the twist about z
+		const float lower[3] = { cone ? -bone->coneAngle : bone->lowerSwingX, cone ? -bone->coneAngle : bone->lowerSwingY,
+								 bone->lowerAngle };
+		const float upper[3] = { cone ? bone->coneAngle : bone->upperSwingX, cone ? bone->coneAngle : bone->upperSwingY,
+								 bone->upperAngle };
+		const b3Vec3 units[3] = { { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0.0f, 0.0f, 1.0f } };
+		const char* suffixes[3] = { "_x", "_y", "_z" };
+		for ( int k = 0; k < 3; ++k )
+		{
+			// the axis of the joint frame that lies along this axis of the body in the file, and which way
+			int found = -1;
+			float along = 0.0f;
+			for ( int j = 0; j < 3; ++j )
+			{
+				float d = b3Dot( Turn( b3RotateVector( bone->jointFrame, units[j] ) ), units[k] );
+				if ( d > 0.999f || d < -0.999f )
+				{
+					found = j;
+					along = d;
+				}
+			}
+			if ( found < 0 )
+			{
+				fprintf( stderr, "the joint frame of %s does not lie along the axes of its bone\n", name );
+				exit( 1 );
+			}
+			Indent( depth + 1 );
+			printf( "<joint name=\"%s%s\" type=\"hinge\" axis=\"%g %g %g\" range=\"%.6f %.6f\"", name, suffixes[k], units[k].x,
+					units[k].y, units[k].z, along > 0.0f ? lower[found] : -upper[found],
+					along > 0.0f ? upper[found] : -lower[found] );
+			printf( " actuatorfrcrange=\"%.3f %.3f\"", -s_maxTorque * bone->strength, s_maxTorque * bone->strength );
+			if ( bone->armature > 0.0f )
+			{
+				printf( " armature=\"%.6f\"", bone->armature );
+			}
+			printf( "/>\n" );
+		}
 	}
 	Indent( depth + 1 );
 	float grip = bone->friction > 0.0f ? bone->friction : friction;
@@ -146,6 +185,7 @@ int main( int argc, char** argv )
 	static nbBoneDef bones[nb_humanoidBoneCount];
 	float standHeight = nbMakeHumanoidBones( height, mass, bones, nb_humanoidBoneCount );
 	nbFigureMotors motors = nbDefaultFigureMotors();
+	s_maxTorque = motors.maxTorque;
 	nbRigDef rig = nbDefaultRigDef();
 	float restHeight = Lowest( bones, nb_humanoidBoneCount );
 	printf( "<!-- The humanoid of Nebenan, nbMakeHumanoidBones( %g, %g ), written by tools/protomotions/export_mjcf.c: x "

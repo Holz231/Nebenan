@@ -1,0 +1,30 @@
+"""smoke_env.py motions.pt [steps]: builds the tracking environment of ProtoMotions for the robot nebenan on the CPU
+with MuJoCo, as its own tests build one for g1, resets it and steps it with zero actions: whether the body, its control
+values, its contact bodies and the motion library fit together. Run from the root of a checkout of ProtoMotions."""
+import sys
+
+import torch
+
+from protomotions.envs import component_manager
+from protomotions.tests.support import recipe_stages as stages
+from protomotions.utils.config_builder import build_experiment
+
+component_manager.TORCH_COMPILE_AVAILABLE = False
+argv = stages.training_argv('examples/experiments/mimic/mlp.py', sys.argv[1], robot_name='nebenan')
+configs = build_experiment(argv)
+env = stages.build_env(configs)
+env.reset()
+actions = torch.zeros(env.num_envs, configs.robot.number_of_actions)
+steps = int(sys.argv[2]) if len(sys.argv) > 2 else 30
+heights, rewards = [], []
+for _ in range(steps):
+    obs, reward, *_ = env.step(actions)
+    state = env.simulator.get_robot_state()
+    heights.append(float(state.rigid_body_pos[0, 0, 2]))
+    rewards.append(float(reward.mean()))
+print('robot %s: %d actions; observations %s' % (
+    type(configs.robot).__name__, configs.robot.number_of_actions,
+    {k: tuple(v.shape) for k, v in obs.items()} if isinstance(obs, dict) else tuple(obs.shape)))
+print('%d steps with zero actions: root height %.3f to %.3f m, reward %.3f to %.3f, all finite: %s' % (
+    steps, min(heights), max(heights), min(rewards), max(rewards),
+    all(bool(torch.isfinite(v).all()) for v in (obs.values() if isinstance(obs, dict) else [obs]))))
