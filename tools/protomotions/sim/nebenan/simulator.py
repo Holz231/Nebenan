@@ -15,8 +15,12 @@ stiffness in newton meters per radian, nbsim_hertz, and the ratio is the one tha
 damping times the angular frequency over twice the stiffness. A ball joint has one spring for its three coordinates,
 so they need the same values.
 
-Not there yet: uneven ground and things in the scene, projectiles that hit, torques as actions, and the changed
-friction and masses of domain randomization. A viewer is not planned: the demo of Nebenan shows the figures."""
+The ground is the terrain of ProtoMotions as a mesh of triangles in every world, with its friction; Box3D takes the
+root of the product of the frictions of the ground and of a shape of the figure, whatever combine mode the terrain
+names.
+
+Not there yet: loose things on the ground and things in the scene, projectiles that hit, torques as actions, and the
+changed friction and masses of domain randomization. A viewer is not planned: the demo of Nebenan shows the figures."""
 import math
 import os
 from dataclasses import dataclass, field
@@ -124,11 +128,16 @@ class NebenanSimulator(Simulator):
     # setup
 
     def _create_simulation(self) -> None:
-        if self.terrain is not None and not self.terrain.is_flat():
-            raise NotImplementedError("the simulator nebenan has flat ground only so far, uneven ground is the next step")
         params = self.config.sim
         worlds = params.worlds if params.worlds > 0 else (os.cpu_count() or 1)
-        self._sim = Sim(library_path(params.library), self.num_envs, worlds=max(1, min(worlds, self.num_envs)))
+        ground = {}
+        if self.terrain is not None:
+            # the ground of ProtoMotions as it gives it to IsaacGym and IsaacLab: the mesh of its terrain, flat or not
+            vertices = np.array(self.terrain.vertices, dtype=np.float32)
+            vertices[:, 2] += self.terrain.sim_config.height_offset
+            ground = dict(friction=float(self.terrain.sim_config.static_friction), vertices=vertices,
+                          triangles=np.asarray(self.terrain.triangles).astype(np.int32))
+        self._sim = Sim(library_path(params.library), self.num_envs, worlds=max(1, min(worlds, self.num_envs)), **ground)
         info = self.robot_config.kinematic_info
         counts = [len(axes) for axes in info.hinge_axes_map.values()]
         mine = [self._sim.bone_dofs(bone) for bone in range(1, self._sim.bodies)]

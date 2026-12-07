@@ -22,7 +22,9 @@ class Sim:
     dof_force, [envs, dofs], hold what the figures do. body_force is the force of the ground on a body and dof_force the
     torque of the spring of a joint, both of the last step, and 0 for a figure put somewhere since."""
 
-    def __init__(self, library, envs, worlds=1, gravity=True):
+    def __init__(self, library, envs, worlds=1, gravity=True, friction=0.0, vertices=None, triangles=None):
+        """vertices [n, 3] and triangles [m, 3], counter-clockwise seen from above, are the ground; without them it is
+        flat at height 0. friction is that of the ground, 0 for the one Box3D gives a shape."""
         self.lib = ctypes.CDLL(os.path.abspath(library))
         self.lib.nbsim_hertz.restype = ctypes.c_float
         self.lib.nbsim_hertz.argtypes = [ctypes.c_int, ctypes.c_float, ctypes.c_float]
@@ -32,8 +34,16 @@ class Sim:
         self.lib.nbsim_push.argtypes = [ctypes.c_int, INTS] + [FLOATS] * 2
         self.lib.nbsim_set_targets.argtypes = [FLOATS]
         self.lib.nbsim_set_springs.argtypes = [FLOATS] * 4
+        self.lib.nbsim_create.argtypes = [ctypes.c_int] * 3 + [ctypes.c_float, FLOATS, ctypes.c_int, INTS, ctypes.c_int]
         self.envs, self.worlds = envs, worlds
-        self.dofs = self.lib.nbsim_create(envs, worlds, 1 if gravity else 0)
+        if triangles is None:
+            self.dofs = self.lib.nbsim_create(envs, worlds, 1 if gravity else 0, friction, None, 0, None, 0)
+        else:
+            points = np.ascontiguousarray(vertices, np.float32)
+            corners = np.ascontiguousarray(triangles, np.int32)
+            assert points.ndim == 2 and points.shape[1] == 3 and corners.ndim == 2 and corners.shape[1] == 3
+            self.dofs = self.lib.nbsim_create(envs, worlds, 1 if gravity else 0, friction, floats(points), len(points),
+                                              corners.ctypes.data_as(INTS), len(corners))
         if self.dofs == 0:
             raise RuntimeError('the figures could not be made')
         self.bodies = self.lib.nbsim_bodies()

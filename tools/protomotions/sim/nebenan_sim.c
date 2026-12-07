@@ -10,7 +10,7 @@
 //
 // The figures live in a number of worlds, one for each thread of the caller: step_world steps one world and reads its
 // figures, and different worlds may be stepped at the same time. Figures of one world pass through each other, they
-// touch only the ground.
+// touch only the ground, which is flat or a mesh of triangles that every world has.
 //
 // Everything goes in and out as the trainer has it, in the axes of the model of export_mjcf.c: x ahead, y left, z up,
 // where the library has y up and z ahead, and quaternions as x y z w. A joint has the coordinates of that model: a
@@ -40,6 +40,8 @@ static struct
 	b3WorldId* physics;
 	nbWorldId* worlds;
 	Env* envs;
+	// the ground as a mesh, shared by the worlds, NULL for flat ground
+	b3MeshData* terrain;
 	nbBoneDef bones[N];
 	// where the coordinates of the joint of a bone begin and how many it has
 	int dofStart[N], dofs[N];
@@ -145,15 +147,23 @@ NBSIM_API void nbsim_destroy( void )
 		nbDestroyWorld( s.worlds[w] );
 		b3DestroyWorld( s.physics[w] );
 	}
+	if ( s.terrain != NULL )
+	{
+		b3DestroyMesh( s.terrain );
+	}
 	free( s.physics );
 	free( s.worlds );
 	free( s.envs );
 	memset( &s, 0, sizeof( s ) );
 }
 
-// Makes the worlds and the figures, flat ground under them with its top at height 0, with the gravity of Box3D or
-// without any. Returns the number of coordinates of the joints of a figure, 0 if it could not be made.
-NBSIM_API int nbsim_create( int envCount, int worldCount, int gravity )
+// Makes the worlds and the figures, with the gravity of Box3D or without any. The ground is flat with its top at height
+// 0, or a mesh of triangles when there are any: three numbers a vertex in the axes of the model and three vertices a
+// triangle, counter-clockwise seen from above, as ProtoMotions has its terrain. With a friction above 0 the ground has
+// that one, else the one Box3D gives a shape. Returns the number of coordinates of the joints of a figure, 0 if the
+// worlds could not be made.
+NBSIM_API int nbsim_create( int envCount, int worldCount, int gravity, float friction, const float* vertices, int vertexCount,
+							const int* triangles, int triangleCount )
 {
 	if ( s.envCount > 0 )
 	{
@@ -162,6 +172,28 @@ NBSIM_API int nbsim_create( int envCount, int worldCount, int gravity )
 	if ( envCount < 1 || worldCount < 1 || worldCount > envCount )
 	{
 		return 0;
+	}
+	if ( triangleCount > 0 )
+	{
+		b3Vec3* points = malloc( (size_t)vertexCount * sizeof( b3Vec3 ) );
+		for ( int i = 0; i < vertexCount; ++i )
+		{
+			points[i] = Back( vertices + 3 * (size_t)i );
+		}
+		// the turn of the axes keeps the sense of the triangles. Their shared edges are marked, so a foot that slides
+		// over the ground does not catch on the edge between two triangles of one plane.
+		b3MeshDef md = { 0 };
+		md.vertices = points;
+		md.indices = (int32_t*)triangles;
+		md.vertexCount = vertexCount;
+		md.triangleCount = triangleCount;
+		md.identifyEdges = true;
+		s.terrain = b3CreateMesh( &md, NULL, 0 );
+		free( points );
+		if ( s.terrain == NULL )
+		{
+			return 0;
+		}
 	}
 	s.envCount = envCount;
 	s.worldCount = worldCount;
@@ -187,11 +219,21 @@ NBSIM_API int nbsim_create( int envCount, int worldCount, int gravity )
 		}
 		s.physics[w] = b3CreateWorld( &wd );
 		b3BodyDef bd = b3DefaultBodyDef();
-		bd.position = b3ToPos( ( b3Vec3 ){ 0.0f, -1.0f, 0.0f } );
-		b3BodyId ground = b3CreateBody( s.physics[w], &bd );
-		b3BoxHull box = b3MakeBoxHull( 4000.0f, 1.0f, 4000.0f );
 		b3ShapeDef sd = b3DefaultShapeDef();
-		b3CreateHullShape( ground, &sd, &box.base );
+		if ( friction > 0.0f )
+		{
+			sd.baseMaterial.friction = friction;
+		}
+		if ( s.terrain != NULL )
+		{
+			b3CreateMeshShape( b3CreateBody( s.physics[w], &bd ), &sd, s.terrain, ( b3Vec3 ){ 1.0f, 1.0f, 1.0f } );
+		}
+		else
+		{
+			bd.position = b3ToPos( ( b3Vec3 ){ 0.0f, -1.0f, 0.0f } );
+			b3BoxHull box = b3MakeBoxHull( 4000.0f, 1.0f, 4000.0f );
+			b3CreateHullShape( b3CreateBody( s.physics[w], &bd ), &sd, &box.base );
+		}
 		nbWorldDef def = nbDefaultWorldDef();
 		def.physicsWorld = s.physics[w];
 		s.worlds[w] = nbCreateWorld( &def );

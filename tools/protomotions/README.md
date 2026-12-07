@@ -165,8 +165,9 @@ oder eine Grafikkarte in der Cloud mieten. Ohne NVIDIA-Karte im Rechner bleibt n
 
 ProtoMotions trainiert in einem Simulator, und seine eigenen sind IsaacGym, IsaacLab, Newton und MuJoCo. In `sim/` liegt
 ein fünfter, `nebenan`: die Figuren der Bibliothek in Box3D. Das Netz lernt dann in der Physik, in der es später läuft,
-und Gelände und loser Schutt werden möglich (F96 und F97 in `docs/Roadmap.md`). ProtoMotions selbst bleibt
-unverändert. Die Physik rechnet auf den Kernen der CPU, die Grafikkarte trainiert nur das Netz.
+auf dem Gelände von ProtoMotions als echtem unebenem Boden, und loser Schutt wird möglich (F96 und F97 in
+`docs/Roadmap.md`). ProtoMotions selbst bleibt unverändert. Die Physik rechnet auf den Kernen der CPU, die Grafikkarte
+trainiert nur das Netz.
 
 **Wie er gebaut ist**
 
@@ -180,6 +181,10 @@ unverändert. Die Physik rechnet auf den Kernen der CPU, die Grafikkarte trainie
   doppelte Steifigkeit. Ein Kugelgelenk hat eine Feder für seine drei Koordinaten, sie brauchen dieselben Werte.
 - **Mehrere Welten, je Welt ein Thread.** Die Figuren einer Welt gehen durcheinander hindurch und berühren nur den
   Boden. Wie viele Welten es sind, ändert kein Ergebnis.
+- **Der Boden ist das Gelände von ProtoMotions** als Dreiecksnetz in jeder Welt, flach oder mit Hängen, Treppen,
+  Trittsteinen und Hindernissen, so wie es IsaacGym und IsaacLab bekommen. Er hat die Reibung des Geländes, die Formen
+  der Figur haben die der Bibliothek, und Box3D nimmt die Wurzel aus dem Produkt der beiden, welchen Combine-Mode das
+  Gelände auch nennt.
 - **Achsen und Gelenkkoordinaten sind die des Modells**: x vorn, z oben, ein Scharnier als Winkel, ein Kugelgelenk als
   Drehvektor. Die Simulatoren von ProtoMotions lesen die drei Zahlen eines Kugelgelenks als drei Scharniere
   nacheinander, das ist bei ihnen eine Näherung.
@@ -206,6 +211,9 @@ python <N>/sim/run.py protomotions/train_agent.py --robot-name nebenan --simulat
   --motion-file <motions>.pt --num-envs 1024 --batch-size 4096
 ```
 
+Mit `examples/experiments/mimic/mlp_complex_terrain.py` statt `mlp.py` steht die Figur auf unebenem Boden, und das Netz
+bekommt die Höhenkarte um sie.
+
 `run.py` meldet den Simulator bei ProtoMotions an, das die Namen seiner eigenen fest im Code hat, und startet dann das
 genannte Skript. Die erste Zeile ist der Probelauf und hier gelaufen. Die zweite, das Training, ist hier nicht
 gelaufen: Der Trainer verlangt eine Grafikkarte von NVIDIA.
@@ -218,25 +226,33 @@ gelaufen: Der Trainer verlangt eine Grafikkarte von NVIDIA.
   9,5e-7 m neben denen, die ProtoMotions aus denselben Koordinaten rechnet; Gelenkkoordinaten und Geschwindigkeiten
   kommen zurück, wie sie gesetzt sind (3,6e-7 und 2,5e-6). Ohne Schwerkraft hält die Figur eine Pose auf 2e-5 rad und
   folgt neuen Zielen. Das gelesene Drehmoment der Federn zieht an allen Scharnieren und Kugelgelenken zum Ziel.
-- In der Trainingsumgebung von ProtoMotions steht die Figur nach einem Reset höchstens 0,9 mm neben der Bewegung, mit
-  MuJoCo 15,5 mm; auf ganzen Bildern der Bewegung 1,2e-6 m. Die 15,5 mm sind die Näherung von oben.
+- In der Trainingsumgebung von ProtoMotions steht die Figur nach einem Reset unter einem Millimeter neben der Bewegung
+  (0,7 und 0,9 mm in zwei Läufen), mit MuJoCo 15,5 mm; auf ganzen Bildern der Bewegung 1,2e-6 m. Die 15,5 mm sind die
+  Näherung von oben.
 - Die Geschwindigkeiten der Körper, die aus den Gelenkgeschwindigkeiten einer Bewegung folgen, liegen im Mittel 0,011
   m/s und 0,019 rad/s neben den Unterschieden von Bild zu Bild, bei 1,0 rad/s im Mittel. Neben den
   Körpergeschwindigkeiten der Datei selbst liegen sie bis 1,2 m/s: ProtoMotions glättet die über drei Bilder und die
   Gelenkgeschwindigkeiten nicht, auch in seinem eigenen Umrechner.
-- Die Umgebung rechnet mit Aktionen null für alle Figuren zusammen 188 Schritte des Reglers je Sekunde mit einer Figur,
-  4 767 mit 64 und 8 878 mit 256. Ohne ProtoMotions, nur Ziele setzen, rechnen und lesen (`sim/rate_sim.py`), sind es
-  mit 64 Figuren 41 754 Schritte der Physik je Sekunde in 4 Welten und 11 959 in einer, bitgleich.
+- Die Umgebung rechnet mit Aktionen null für alle Figuren zusammen 4 142 Schritte des Reglers je Sekunde mit 64
+  Figuren und 9 102 mit 256, auf dem Gelände des Rezepts 3 273 und 7 750. Ohne ProtoMotions, nur Ziele setzen, rechnen
+  und lesen (`sim/rate_sim.py`), sind es mit 64 Figuren 41 754 Schritte der Physik je Sekunde in 4 Welten und 11 959 in
+  einer, bitgleich.
+- Unebener Boden. `nebenan_sim_check` lässt die Figuren auch auf einem Dreiecksnetz mit handhohen Wellen stehen, wieder
+  bitgleich. Das Gelände des Rezepts `mlp_complex_terrain.py`, 2,0 Millionen Dreiecke auf 220 mal 250 m und bis 8,3 m
+  hoch, ist in 1,3 bis 1,6 s angelegt und braucht etwa 520 MB, einmal für alle Welten. 64 Figuren, aus 2 m darauf
+  fallen gelassen, liegen nach vier Sekunden alle auf dem Boden, keine darunter, und rechnen so schnell wie auf der
+  Ebene. In der Umgebung von ProtoMotions stehen 64 Figuren nach einem Reset auf Boden zwischen 1,0 und 6,3 m Höhe, die
+  Wurzel 0,96 bis 1,09 m über dem Boden unter ihr, und liegen 60 Schritte später, ohne Netz gefallen, auf ihm.
 - Mit den Gelenkkoordinaten der Bewegung als Ziel und sonst nichts folgen die Gelenke im Mittel auf 0,05 bis 0,08 rad,
   und die Figur fällt nach etwa einer halben Sekunde: Ohne Netz hält sie nichts im Gleichgewicht, das ist richtig so.
 
 **Noch nicht da**
 
-- **Unebener Boden und loser Schutt**, der Grund für diesen Simulator: der nächste Schritt, F97. Bis dahin meldet er
-  unebenes Gelände als Fehler, statt wie MuJoCo und Newton still eine Ebene zu nehmen.
+- **Loser Schutt**, Trümmerteile, die unter den Füßen nachgeben: Schritt 2 von F97. Fester unebener Boden ist da.
 - **Dinge in der Szene, Projektile, die treffen, Drehmomente als Aktionen** und die veränderte Reibung und Masse der
   Domain Randomization. Stöße auf die Figur gibt es.
-- **Reibung.** Die Formen haben die Reibung der Bibliothek, nicht die aus der Konfiguration von ProtoMotions.
+- **Reibung der Figur.** Ihre Formen haben die Reibung der Bibliothek, nicht `default_robot_friction` aus der
+  Konfiguration von ProtoMotions.
 - **Die Federn.** Die Werte in `nebenan.py` sind die des SMPL-Körpers von ProtoMotions, Dämpfung ein Zehntel der
   Steifigkeit. Für die Figur sind das Dämpfungsmaße von 6 bis 9,4; die Motoren des Spiels haben 1. Was besser
   trainiert, ist offen.

@@ -9,7 +9,8 @@
 #define NBSIM_API __attribute__( ( visibility( "default" ) ) )
 #endif
 
-NBSIM_API int nbsim_create( int envCount, int worldCount, int gravity );
+NBSIM_API int nbsim_create( int envCount, int worldCount, int gravity, float friction, const float* vertices, int vertexCount,
+							const int* triangles, int triangleCount );
 NBSIM_API void nbsim_destroy( void );
 NBSIM_API int nbsim_bodies( void );
 NBSIM_API int nbsim_dofs( void );
