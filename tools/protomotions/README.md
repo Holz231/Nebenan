@@ -470,8 +470,26 @@ python ~/Nebenan/tools/protomotions/sim/run.py protomotions/train_agent.py --rob
 ```
 
 Der Warmstart nimmt die Gewichte, nicht den Zustand des alten Trainings; ein neuer Start mit demselben Namen setzt ab
-`results/nebenan_mimic_self/last.ckpt` fort. In seiner ersten Auswertung scheitern FR, TR1 und SR. Erfolg heißt: alle
-8 Bewegungen ganz in der Bibliothek mit ihrer Vorgabe, also mit Selbstkollision. Gemessen ist das noch nicht.
+`results/nebenan_mimic_self/last.ckpt` fort. Die Auswertung von ProtoMotions alle 200 Epochen: in der ersten scheitern
+FR, TR1 und SR, bei Epoche 200 nur noch SR, bei 400 und 600 keine mehr.
+
+**Gelungen.** Mit dem Checkpoint der Epoche 680, nach 43 Minuten, folgt die Bibliothek mit ihrer Vorgabe, also mit
+Selbstkollision, allen 8 Bewegungen ganz, jede vom ersten bis zum letzten Bild:
+
+| Bewegung | Länge | ProtoMotions | Bibliothek | Bibliothek mit `--no-self-collision` |
+| --- | ---: | --- | --- | --- |
+| ID | 15,0 s | ganz | ganz, 0,098 m | ganz, 0,098 m |
+| SW | 89,6 s | ganz | ganz, 0,316 m | ganz, 0,312 m |
+| FR | 64,5 s | ganz | ganz, 0,338 m | ganz, 0,338 m |
+| TR1 | 107,9 s | ganz | ganz, 0,376 m | ganz, 0,343 m |
+| SR | 45,4 s | ganz | ganz, 0,296 m | ganz, 0,306 m |
+| FW | 118,6 s | ganz | ganz, 0,259 m | ganz, 0,258 m |
+| BR | 85,7 s | ganz | ganz, 0,378 m | ganz, 0,378 m |
+| BW | 130,9 s | ganz | ganz, 0,276 m | ganz, 0,280 m |
+
+Jeder Lauf endet bei einem zweiten Lauf und mit vier Threads bitgleich. Die Ziele der Gelenke liegen über alle
+Entscheidungen höchstens 5,3e-6 rad neben denen von ProtoMotions, eine Entscheidung kostet auf einem Kern 0,44 bis
+0,54 ms. Das Netz braucht die Selbstkollision nun nicht mehr zu meiden: Ohne sie liegen die Abstände fast gleich.
 
 **Beim Exportieren während des Trainings:** Die gemeinsame Bibliothek, die das Training geladen hat, nie überschreiben,
 sonst bricht das Training mit einem Bus error ab, so geschehen am 7. Dezember 2026. Ein Training lädt darum besser eine
@@ -491,8 +509,8 @@ Regler von heute ist nichts.
   Ziel.
 - **Zurück in die Bibliothek.** Der eigene Rechenschritt ist seit Runde 249 da, siehe „Das Netz in der Bibliothek“;
   er liest den Checkpoint über `export_tracker.py`, nicht die ONNX-Datei von ProtoMotions
-  (`deployment/export_to_onnx.py`). Offen sind ein Netz, das mit Selbstkollision allen Bewegungen folgt (das zweite
-  Training läuft seit Runde 250), die Zielbewegung aus Gang und Clips und die Messung gegen den Regler von heute. Dass ein in Newton gelerntes Netz die Figur in Box3D führen müsste, stellt sich mit dem Simulator `nebenan`
+  (`deployment/export_to_onnx.py`). Seit Runde 250 folgt ein Netz mit Selbstkollision allen 8 Bewegungen des
+  neutralen Stils. Offen sind die Zielbewegung aus Gang und Clips und die Messung gegen den Regler von heute. Dass ein in Newton gelerntes Netz die Figur in Box3D führen müsste, stellt sich mit dem Simulator `nebenan`
   nicht: Das Netz lernt gleich in Box3D.
 
 ## Selbst bauen und prüfen
