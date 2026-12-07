@@ -1,0 +1,158 @@
+<!-- The humanoid of Nebenan, nbMakeHumanoidBones( 1.8, 74 ), written by tools/protomotions/export_mjcf.c: x ahead, y left, z up, the root 0.98 m over the ground, its legs straight; the stand height of the library is 0.96 m. -->
+<mujoco model="nebenan_humanoid">
+  <compiler angle="radian" autolimits="true"/>
+  <worldbody>
+    <body name="pelvis" pos="0.000000 0.000000 0.980000" quat="1.0000000 0.0000000 0.0000000 0.0000000">
+      <freejoint name="root"/>
+      <geom name="pelvis" type="box" pos="0.000000 0.000000 -0.040000" size="0.110000 0.165000 0.110000" mass="11.000000" friction="0.600"/>
+      <body name="belly" pos="0.000000 0.000000 0.070000" quat="1.0000000 0.0000000 0.0000000 0.0000000">
+        <joint name="belly_x" type="hinge" axis="0.000000 1.000000 0.000000" range="-0.209440 0.436332"/>
+        <joint name="belly_y" type="hinge" axis="-1.000000 0.000000 0.000000" range="-0.174533 0.174533"/>
+        <joint name="belly_z" type="hinge" axis="0.000000 0.000000 1.000000" range="-0.087266 0.087266"/>
+        <geom name="belly" type="box" pos="0.000000 0.000000 0.060000" size="0.100000 0.148000 0.060000" mass="5.000000" friction="0.600"/>
+        <body name="ribs" pos="0.000000 0.000000 0.120000" quat="1.0000000 0.0000000 0.0000000 0.0000000">
+          <joint name="ribs_x" type="hinge" axis="0.000000 1.000000 0.000000" range="-0.174533 0.436332"/>
+          <joint name="ribs_y" type="hinge" axis="-1.000000 0.000000 0.000000" range="-0.209440 0.209440"/>
+          <joint name="ribs_z" type="hinge" axis="0.000000 0.000000 1.000000" range="-0.174533 0.174533"/>
+          <geom name="ribs" type="box" pos="0.000000 0.000000 0.060000" size="0.105000 0.145000 0.055000" mass="5.000000" friction="0.600"/>
+          <body name="lower_chest" pos="0.000000 0.000000 0.110000" quat="1.0000000 0.0000000 0.0000000 0.0000000">
+            <joint name="lower_chest_x" type="hinge" axis="0.000000 1.000000 0.000000" range="-0.087266 0.261799"/>
+            <joint name="lower_chest_y" type="hinge" axis="-1.000000 0.000000 0.000000" range="-0.104720 0.104720"/>
+            <joint name="lower_chest_z" type="hinge" axis="0.000000 0.000000 1.000000" range="-0.174533 0.174533"/>
+            <geom name="lower_chest" type="box" pos="0.015000 0.000000 0.065000" size="0.120000 0.140000 0.060000" mass="5.000000" friction="0.600"/>
+            <body name="chest" pos="0.000000 0.000000 0.120000" quat="1.0000000 0.0000000 0.0000000 0.0000000">
+              <joint name="chest_x" type="hinge" axis="0.000000 1.000000 0.000000" range="-0.052360 0.174533"/>
+              <joint name="chest_y" type="hinge" axis="-1.000000 0.000000 0.000000" range="-0.104720 0.104720"/>
+              <joint name="chest_z" type="hinge" axis="0.000000 0.000000 1.000000" range="-0.261799 0.261799"/>
+              <geom name="chest" type="box" pos="0.015000 0.000000 0.075000" size="0.125000 0.180000 0.080000" mass="7.000000" friction="0.600"/>
+              <body name="neck" pos="0.000000 0.000000 0.140000" quat="1.0000000 0.0000000 0.0000000 0.0000000">
+                <joint name="neck_x" type="hinge" axis="0.000000 1.000000 0.000000" range="-0.436332 0.436332" armature="0.001000"/>
+                <joint name="neck_y" type="hinge" axis="-1.000000 0.000000 0.000000" range="-0.436332 0.436332" armature="0.001000"/>
+                <joint name="neck_z" type="hinge" axis="0.000000 0.000000 1.000000" range="-0.523599 0.523599" armature="0.001000"/>
+                <geom name="neck" type="capsule" fromto="0.000000 0.000000 0.000000 0.000000 0.000000 0.070000" size="0.060000" mass="1.000000" friction="0.600"/>
+                <body name="head" pos="0.000000 0.000000 0.080000" quat="1.0000000 0.0000000 0.0000000 0.0000000">
+                  <joint name="head_x" type="hinge" axis="0.000000 1.000000 0.000000" range="-0.349066 0.349066" armature="0.001000"/>
+                  <joint name="head_y" type="hinge" axis="-1.000000 0.000000 0.000000" range="-0.349066 0.349066" armature="0.001000"/>
+                  <joint name="head_z" type="hinge" axis="0.000000 0.000000 1.000000" range="-0.698132 0.698132" armature="0.001000"/>
+                  <geom name="head" type="box" pos="0.000000 0.000000 0.065000" size="0.100000 0.076500 0.115000" mass="5.000000" friction="0.600"/>
+                </body>
+              </body>
+              <body name="upper_arm_left" pos="-0.034000 0.187000 0.046000" quat="-0.0254225 0.9996768 0.0000000 0.0000000">
+                <joint name="upper_arm_left_x" type="hinge" axis="0.000000 1.000000 0.000000" range="-0.698132 2.792527" armature="0.050000"/>
+                <joint name="upper_arm_left_y" type="hinge" axis="-1.000000 0.000000 0.000000" range="-2.792527 0.698132" armature="0.050000"/>
+                <joint name="upper_arm_left_z" type="hinge" axis="0.000000 0.000000 1.000000" range="-1.047198 1.570796" armature="0.050000"/>
+                <geom name="upper_arm_left" type="capsule" fromto="0.000000 0.000000 0.050000 0.000000 0.000000 0.250000" size="0.050000" mass="2.000000" friction="0.600"/>
+                <body name="forearm_left" pos="0.000000 0.000000 0.300000" quat="1.0000000 0.0000000 0.0000000 0.0000000">
+                  <joint name="forearm_left" type="hinge" axis="0.000000 1.000000 0.000000" range="-0.087000 2.530000"/>
+                  <geom name="forearm_left" type="capsule" fromto="0.000000 0.000000 0.040000 0.000000 0.000000 0.235000" size="0.040000" mass="1.200000" friction="0.600"/>
+                  <body name="hand_left" pos="0.000000 0.000000 0.275000" quat="1.0000000 0.0000000 0.0000000 0.0000000">
+                    <joint name="hand_left_x" type="hinge" axis="0.000000 1.000000 0.000000" range="-0.610865 0.436332"/>
+                    <joint name="hand_left_y" type="hinge" axis="-1.000000 0.000000 0.000000" range="-0.959931 1.047198"/>
+                    <joint name="hand_left_z" type="hinge" axis="0.000000 0.000000 1.000000" range="-1.396263 1.396263"/>
+                    <geom name="hand_left" type="capsule" fromto="0.000000 0.000000 0.035000 0.000000 0.000000 0.160000" size="0.035000" mass="0.800000" friction="0.600"/>
+                  </body>
+                </body>
+              </body>
+              <body name="upper_arm_right" pos="-0.034000 -0.187000 0.046000" quat="0.0254225 0.9996768 0.0000000 0.0000000">
+                <joint name="upper_arm_right_x" type="hinge" axis="0.000000 1.000000 0.000000" range="-0.698132 2.792527" armature="0.050000"/>
+                <joint name="upper_arm_right_y" type="hinge" axis="-1.000000 0.000000 0.000000" range="-0.698132 2.792527" armature="0.050000"/>
+                <joint name="upper_arm_right_z" type="hinge" axis="0.000000 0.000000 1.000000" range="-1.570796 1.047198" armature="0.050000"/>
+                <geom name="upper_arm_right" type="capsule" fromto="0.000000 0.000000 0.050000 0.000000 0.000000 0.250000" size="0.050000" mass="2.000000" friction="0.600"/>
+                <body name="forearm_right" pos="0.000000 0.000000 0.300000" quat="1.0000000 0.0000000 0.0000000 0.0000000">
+                  <joint name="forearm_right" type="hinge" axis="0.000000 1.000000 0.000000" range="-0.087000 2.530000"/>
+                  <geom name="forearm_right" type="capsule" fromto="0.000000 0.000000 0.040000 0.000000 0.000000 0.235000" size="0.040000" mass="1.200000" friction="0.600"/>
+                  <body name="hand_right" pos="0.000000 0.000000 0.275000" quat="1.0000000 0.0000000 0.0000000 0.0000000">
+                    <joint name="hand_right_x" type="hinge" axis="0.000000 1.000000 0.000000" range="-0.610865 0.436332"/>
+                    <joint name="hand_right_y" type="hinge" axis="-1.000000 0.000000 0.000000" range="-1.047198 0.959931"/>
+                    <joint name="hand_right_z" type="hinge" axis="0.000000 0.000000 1.000000" range="-1.396263 1.396263"/>
+                    <geom name="hand_right" type="capsule" fromto="0.000000 0.000000 0.035000 0.000000 0.000000 0.160000" size="0.035000" mass="0.800000" friction="0.600"/>
+                  </body>
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+      <body name="thigh_left" pos="0.000000 0.090000 -0.030000" quat="0.0000000 1.0000000 0.0000000 0.0000000">
+        <joint name="thigh_left_x" type="hinge" axis="0.000000 1.000000 0.000000" range="-0.349066 2.356194"/>
+        <joint name="thigh_left_y" type="hinge" axis="-1.000000 0.000000 0.000000" range="-0.785398 0.436332"/>
+        <joint name="thigh_left_z" type="hinge" axis="0.000000 0.000000 1.000000" range="-0.785398 0.698132"/>
+        <geom name="thigh_left" type="capsule" fromto="0.000000 0.000000 0.070000 0.000000 0.000000 0.380000" size="0.070000" mass="7.500000" friction="0.600"/>
+        <body name="shin_left" pos="0.000000 0.000000 0.450000" quat="1.0000000 0.0000000 0.0000000 0.0000000">
+          <joint name="shin_left" type="hinge" axis="0.000000 1.000000 0.000000" range="-2.440000 0.087000"/>
+          <geom name="shin_left" type="capsule" fromto="0.000000 0.000000 0.060000 0.000000 0.000000 0.380000" size="0.060000" mass="3.500000" friction="0.600"/>
+          <body name="foot_left" pos="0.000000 0.000000 0.440000" quat="0.7071068 0.0000000 0.7071068 0.0000000">
+            <joint name="foot_left_x" type="hinge" axis="0.000000 1.000000 0.000000" range="-0.872665 0.698132"/>
+            <joint name="foot_left_y" type="hinge" axis="-1.000000 0.000000 0.000000" range="-0.174533 0.261799"/>
+            <joint name="foot_left_z" type="hinge" axis="0.000000 0.000000 1.000000" range="-0.523599 0.349066"/>
+            <geom name="foot_left" type="box" pos="-0.030000 0.000000 0.070000" size="0.030000 0.050000 0.135000" mass="2.500000" friction="1.100"/>
+          </body>
+        </body>
+      </body>
+      <body name="thigh_right" pos="0.000000 -0.090000 -0.030000" quat="0.0000000 1.0000000 0.0000000 0.0000000">
+        <joint name="thigh_right_x" type="hinge" axis="0.000000 1.000000 0.000000" range="-0.349066 2.356194"/>
+        <joint name="thigh_right_y" type="hinge" axis="-1.000000 0.000000 0.000000" range="-0.436332 0.785398"/>
+        <joint name="thigh_right_z" type="hinge" axis="0.000000 0.000000 1.000000" range="-0.698132 0.785398"/>
+        <geom name="thigh_right" type="capsule" fromto="0.000000 0.000000 0.070000 0.000000 0.000000 0.380000" size="0.070000" mass="7.500000" friction="0.600"/>
+        <body name="shin_right" pos="0.000000 0.000000 0.450000" quat="1.0000000 0.0000000 0.0000000 0.0000000">
+          <joint name="shin_right" type="hinge" axis="0.000000 1.000000 0.000000" range="-2.440000 0.087000"/>
+          <geom name="shin_right" type="capsule" fromto="0.000000 0.000000 0.060000 0.000000 0.000000 0.380000" size="0.060000" mass="3.500000" friction="0.600"/>
+          <body name="foot_right" pos="0.000000 0.000000 0.440000" quat="0.7071068 0.0000000 0.7071068 0.0000000">
+            <joint name="foot_right_x" type="hinge" axis="0.000000 1.000000 0.000000" range="-0.872665 0.698132"/>
+            <joint name="foot_right_y" type="hinge" axis="-1.000000 0.000000 0.000000" range="-0.261799 0.174533"/>
+            <joint name="foot_right_z" type="hinge" axis="0.000000 0.000000 1.000000" range="-0.349066 0.523599"/>
+            <geom name="foot_right" type="box" pos="-0.030000 0.000000 0.070000" size="0.030000 0.050000 0.135000" mass="2.500000" friction="1.100"/>
+          </body>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+  <actuator>
+    <motor name="belly_x" joint="belly_x" gear="240.000" ctrlrange="-1 1"/>
+    <motor name="belly_y" joint="belly_y" gear="240.000" ctrlrange="-1 1"/>
+    <motor name="belly_z" joint="belly_z" gear="240.000" ctrlrange="-1 1"/>
+    <motor name="ribs_x" joint="ribs_x" gear="240.000" ctrlrange="-1 1"/>
+    <motor name="ribs_y" joint="ribs_y" gear="240.000" ctrlrange="-1 1"/>
+    <motor name="ribs_z" joint="ribs_z" gear="240.000" ctrlrange="-1 1"/>
+    <motor name="lower_chest_x" joint="lower_chest_x" gear="240.000" ctrlrange="-1 1"/>
+    <motor name="lower_chest_y" joint="lower_chest_y" gear="240.000" ctrlrange="-1 1"/>
+    <motor name="lower_chest_z" joint="lower_chest_z" gear="240.000" ctrlrange="-1 1"/>
+    <motor name="chest_x" joint="chest_x" gear="240.000" ctrlrange="-1 1"/>
+    <motor name="chest_y" joint="chest_y" gear="240.000" ctrlrange="-1 1"/>
+    <motor name="chest_z" joint="chest_z" gear="240.000" ctrlrange="-1 1"/>
+    <motor name="neck_x" joint="neck_x" gear="45.000" ctrlrange="-1 1"/>
+    <motor name="neck_y" joint="neck_y" gear="45.000" ctrlrange="-1 1"/>
+    <motor name="neck_z" joint="neck_z" gear="45.000" ctrlrange="-1 1"/>
+    <motor name="head_x" joint="head_x" gear="45.000" ctrlrange="-1 1"/>
+    <motor name="head_y" joint="head_y" gear="45.000" ctrlrange="-1 1"/>
+    <motor name="head_z" joint="head_z" gear="45.000" ctrlrange="-1 1"/>
+    <motor name="upper_arm_left_x" joint="upper_arm_left_x" gear="90.000" ctrlrange="-1 1"/>
+    <motor name="upper_arm_left_y" joint="upper_arm_left_y" gear="90.000" ctrlrange="-1 1"/>
+    <motor name="upper_arm_left_z" joint="upper_arm_left_z" gear="90.000" ctrlrange="-1 1"/>
+    <motor name="forearm_left" joint="forearm_left" gear="60.000" ctrlrange="-1 1"/>
+    <motor name="hand_left_x" joint="hand_left_x" gear="22.500" ctrlrange="-1 1"/>
+    <motor name="hand_left_y" joint="hand_left_y" gear="22.500" ctrlrange="-1 1"/>
+    <motor name="hand_left_z" joint="hand_left_z" gear="22.500" ctrlrange="-1 1"/>
+    <motor name="upper_arm_right_x" joint="upper_arm_right_x" gear="90.000" ctrlrange="-1 1"/>
+    <motor name="upper_arm_right_y" joint="upper_arm_right_y" gear="90.000" ctrlrange="-1 1"/>
+    <motor name="upper_arm_right_z" joint="upper_arm_right_z" gear="90.000" ctrlrange="-1 1"/>
+    <motor name="forearm_right" joint="forearm_right" gear="60.000" ctrlrange="-1 1"/>
+    <motor name="hand_right_x" joint="hand_right_x" gear="22.500" ctrlrange="-1 1"/>
+    <motor name="hand_right_y" joint="hand_right_y" gear="22.500" ctrlrange="-1 1"/>
+    <motor name="hand_right_z" joint="hand_right_z" gear="22.500" ctrlrange="-1 1"/>
+    <motor name="thigh_left_x" joint="thigh_left_x" gear="300.000" ctrlrange="-1 1"/>
+    <motor name="thigh_left_y" joint="thigh_left_y" gear="300.000" ctrlrange="-1 1"/>
+    <motor name="thigh_left_z" joint="thigh_left_z" gear="300.000" ctrlrange="-1 1"/>
+    <motor name="shin_left" joint="shin_left" gear="225.000" ctrlrange="-1 1"/>
+    <motor name="foot_left_x" joint="foot_left_x" gear="120.000" ctrlrange="-1 1"/>
+    <motor name="foot_left_y" joint="foot_left_y" gear="120.000" ctrlrange="-1 1"/>
+    <motor name="foot_left_z" joint="foot_left_z" gear="120.000" ctrlrange="-1 1"/>
+    <motor name="thigh_right_x" joint="thigh_right_x" gear="300.000" ctrlrange="-1 1"/>
+    <motor name="thigh_right_y" joint="thigh_right_y" gear="300.000" ctrlrange="-1 1"/>
+    <motor name="thigh_right_z" joint="thigh_right_z" gear="300.000" ctrlrange="-1 1"/>
+    <motor name="shin_right" joint="shin_right" gear="225.000" ctrlrange="-1 1"/>
+    <motor name="foot_right_x" joint="foot_right_x" gear="120.000" ctrlrange="-1 1"/>
+    <motor name="foot_right_y" joint="foot_right_y" gear="120.000" ctrlrange="-1 1"/>
+    <motor name="foot_right_z" joint="foot_right_z" gear="120.000" ctrlrange="-1 1"/>
+  </actuator>
+</mujoco>
