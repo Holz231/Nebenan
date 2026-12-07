@@ -69,6 +69,8 @@ Mit ProtoMotions selbst:
 - `smoke_env.py`: Die Umgebung seines Rezepts `examples/experiments/mimic/mlp.py` baut sich mit der Figur, setzt sie in
   eine Bewegung und rechnet 60 Schritte, alle Werte endlich. Ohne gelerntes Netz fällt die Figur dabei, das ist richtig
   so.
+- Dasselbe mit seinem Simulator Newton auf der CPU (`smoke_env.py <motions>.pt 30 newton`, Newton 1.0.0 mit den
+  Versionen aus `requirements_newton.txt`): Die Umgebung baut sich und rechnet 30 Schritte, alle Werte endlich.
 - Der ganze neutrale Stil von 100STYLE, acht Bewegungen, 657,7 Sekunden, geht durch diese Kette; die gepackte
   Bibliothek hat 27 MB. Der ganze Datensatz wäre etwa hundertmal so viel: Für eine Grafikkarte mit wenig Speicher hat
   ProtoMotions `scripts/subset_motion_lib.py`.
@@ -129,7 +131,13 @@ pip install "newton[sim]==1.0.0"
 pip install -e . && pip install -r requirements_newton.txt
 ```
 
-4. Weiter wie oben unter „Der Weg zum Training“, mit `--simulator newton` statt `isaaclab`.
+4. Weiter wie oben unter „Der Weg zum Training“, mit `--simulator newton` statt `isaaclab`, und der Probelauf als
+   `python <N>/smoke_env.py <motions>.pt 30 newton`.
+
+Der Rechner des Nutzers hat eine RTX 4070 SUPER mit 12 GB Speicher (Stand 7. Dezember 2026). Als Anfang dafür: nur der
+neutrale Stil (`--styles=Neutral`, 27 MB gepackt) und `--num-envs 1024 --batch-size 4096`, die kleinere Zahl von
+Umgebungen, zu der ProtoMotions bei knappem Speicher rät, im selben Verhältnis wie sein Beispiel. Das sind Startwerte,
+keine gemessenen: Läuft es, mehr Umgebungen und mehr Stile; meldet die Karte vollen Speicher, weniger.
 
 Geht es so nicht, bleiben zwei Wege: Ubuntu neben Windows installieren, das ist der Weg, den ProtoMotions beschreibt,
 oder eine Grafikkarte in der Cloud mieten. Ohne NVIDIA-Karte im Rechner bleibt nur die Cloud.
