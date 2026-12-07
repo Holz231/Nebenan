@@ -1,7 +1,8 @@
-"""smoke_env.py motions.pt [steps [simulator]]: builds the tracking environment of ProtoMotions for the robot nebenan on
-the CPU, as its own tests build one for g1, resets it and steps it with zero actions: whether the body, its control
-values, its contact bodies and the motion library fit together. With MuJoCo without a simulator named, or with newton.
-Run from the root of a checkout of ProtoMotions."""
+"""smoke_env.py motions.pt [steps [simulator [recipe]]]: builds the tracking environment of ProtoMotions for the robot
+nebenan on the CPU, as its own tests build one for g1, resets it and steps it with zero actions: whether the body, its
+control values, its contact bodies and the motion library fit together. With MuJoCo without a simulator named, or with
+newton; with the recipe examples/experiments/mimic/mlp.py without one named, or with another, as
+examples/experiments/mimic/mlp_complex_terrain.py for uneven ground. Run from the root of a checkout of ProtoMotions."""
 import sys
 
 import torch
@@ -11,7 +12,8 @@ from protomotions.tests.support import recipe_stages as stages
 from protomotions.utils.config_builder import build_experiment
 
 component_manager.TORCH_COMPILE_AVAILABLE = False
-argv = stages.training_argv('examples/experiments/mimic/mlp.py', sys.argv[1], robot_name='nebenan')
+recipe = sys.argv[4] if len(sys.argv) > 4 else 'examples/experiments/mimic/mlp.py'
+argv = stages.training_argv(recipe, sys.argv[1], robot_name='nebenan')
 if len(sys.argv) > 3:
     argv[argv.index('--simulator') + 1] = sys.argv[3]
 configs = build_experiment(argv)

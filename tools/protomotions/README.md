@@ -71,6 +71,11 @@ Mit ProtoMotions selbst:
   so.
 - Dasselbe mit seinem Simulator Newton auf der CPU (`smoke_env.py <motions>.pt 30 newton`, Newton 1.0.0 mit den
   Versionen aus `requirements_newton.txt`): Die Umgebung baut sich und rechnet 30 Schritte, alle Werte endlich.
+- Unebener Boden: Mit dem Rezept `examples/experiments/mimic/mlp_complex_terrain.py` (Hänge, Treppen, Trittsteine,
+  Hindernisse, raues Gelände, dazu eine Höhenkarte um die Figur als Eingabe des Netzes) baut sich die Umgebung mit der
+  Figur ebenfalls und rechnet, mit MuJoCo und mit Newton (`smoke_env.py <motions>.pt 30 newton
+  examples/experiments/mimic/mlp_complex_terrain.py`). Das ist fester Boden. Loser Schutt, der unter den Füßen
+  nachgibt, kommt in keinem Simulator von ProtoMotions vor: Den gibt es nur in der Physik der Bibliothek.
 - Der ganze neutrale Stil von 100STYLE, acht Bewegungen, 657,7 Sekunden, geht durch diese Kette; die gepackte
   Bibliothek hat 27 MB. Der ganze Datensatz wäre etwa hundertmal so viel: Für eine Grafikkarte mit wenig Speicher hat
   ProtoMotions `scripts/subset_motion_lib.py`.
