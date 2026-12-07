@@ -125,11 +125,112 @@ python protomotions/train_agent.py --robot-name nebenan --simulator isaaclab \
 `smoke_env.py` braucht MuJoCo in der Umgebung (`pip install -r requirements_mujoco.txt`). Bei zu wenig Speicher der
 Grafikkarte rät ProtoMotions zu `--num-envs 1024`.
 
-## Ohne Linux: WSL2 unter Windows
+## Schritt für Schritt: das erste Training unter Windows
 
-Mit dem Simulator `nebenan` von oben braucht es Newton nicht: In Ubuntu unter WSL2 baut `cmake` die gemeinsame
-Bibliothek wie unter Linux, und statt `--simulator newton` steht `--simulator nebenan` hinter `sim/run.py`. Die
-Schritte 1 bis 3 bleiben, ohne `newton[sim]` und `requirements_newton.txt`.
+Über WSL2, das Linux, das Windows selbst mitbringt, und mit dem Simulator `nebenan` von unten. Direkt unter Windows
+geht es nicht: ProtoMotions nennt in seinem `pyproject.toml` nur Linux als Betriebssystem. Windows bleibt, wie es ist,
+und reicht die Grafikkarte an das Linux durch.
+
+Geprüft ist dieser Weg unter Linux ohne Grafikkarte, bis zu einem kurzen Training auf der CPU (siehe „Geprüft“ beim
+Simulator). Unter WSL2 und mit der Karte ist er nicht geprüft.
+
+1. **Windows vorbereiten.** Den aktuellen NVIDIA-Treiber einspielen. Dann in einer PowerShell als Administrator
+   `wsl --install -d Ubuntu-24.04`, neu starten, Ubuntu aus dem Startmenü öffnen und Benutzername und Passwort wählen.
+   Alles Weitere wird in diesem Ubuntu-Fenster getippt.
+2. **Die Karte prüfen.** `nvidia-smi` muss die Karte zeigen. Zeigt es sie nicht, geht dieser Weg nicht.
+3. **Werkzeuge:**
+
+```
+sudo apt update && sudo apt install -y git build-essential cmake python3-venv python3-pip
+```
+
+4. **Beide Repos holen**, ProtoMotions auf dem Stand, gegen den hier geprüft ist. Ohne `git-lfs` bleiben seine großen
+   Dateien Platzhalter; sie werden nicht gebraucht.
+
+```
+cd ~
+git clone -b active-ragdoll-248 https://github.com/Holz231/Nebenan.git
+git clone https://github.com/NVlabs/ProtoMotions.git
+git -C ProtoMotions checkout ad3be4df7d0841c30d2cb1e26d2a60262ce43b6d
+```
+
+5. **Den Simulator bauen und prüfen.** Die beiden Zeilen des Prüfprogramms müssen mit `the same to the bit: yes, all in
+   one world the same: yes` enden.
+
+```
+cd ~/Nebenan
+cmake -S . -B build-sim -DCMAKE_BUILD_TYPE=Release -DNEBENAN_PROTOMOTIONS_SIM=ON -DNEBENAN_TESTS=OFF \
+  -DNEBENAN_BENCHMARK=OFF -DNEBENAN_DEMO=OFF
+cmake --build build-sim --parallel --target nebenan_sim nebenan_sim_check
+./build-sim/bin/nebenan_sim_check
+cp build-sim/bin/libnebenan_sim.so tools/protomotions/sim/
+```
+
+6. **Die Python-Umgebung.** Die letzte Zeile muss `True` und den Namen der Karte ausgeben.
+
+```
+cd ~/ProtoMotions
+python3 -m venv .venv && source .venv/bin/activate
+pip install --upgrade pip
+pip install torch
+pip install -e .
+python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0))"
+```
+
+7. **Die Figur eintragen:**
+
+```
+cp ~/Nebenan/tools/protomotions/nebenan.py protomotions/robot_configs/
+cp ~/Nebenan/tools/protomotions/nebenan_humanoid.xml protomotions/data/assets/mjcf/
+```
+
+8. **Die Bewegungen.** Entweder selbst machen, siehe „Der Weg zum Training“, oder die fertige Datei des neutralen
+   Stils nehmen, acht Bewegungen und 657,7 Sekunden, falls sie vorliegt. Unter WSL2 liegt der Windows-Ordner
+   `Downloads` unter `/mnt/c/Users/<Nutzer>/Downloads/`:
+
+```
+cp /mnt/c/Users/<Nutzer>/Downloads/nebenan_100style_neutral.pt ~/
+```
+
+9. **Der Probelauf**, auf der CPU, etwa eine Minute. Am Ende stehen zwei Zeilen: `60 steps with zero actions: ... all
+   finite: True` und `64 figures: ... steps of the controller a second`.
+
+```
+python ~/Nebenan/tools/protomotions/sim/run.py ~/Nebenan/tools/protomotions/smoke_env.py \
+  ~/nebenan_100style_neutral.pt 60 nebenan examples/experiments/mimic/mlp.py 64
+```
+
+10. **Das Training.** Es schreibt nach `results/nebenan_mimic/`, darunter `last.ckpt`, das Netz. Jede Runde meldet
+    sich mit `Epoch N, collecting data...` und `Epoch N, training...`; mit Strg+C hört es auf.
+
+```
+python ~/Nebenan/tools/protomotions/sim/run.py protomotions/train_agent.py --robot-name nebenan --simulator nebenan \
+  --experiment-path examples/experiments/mimic/mlp.py --experiment-name nebenan_mimic \
+  --motion-file ~/nebenan_100style_neutral.pt --num-envs 1024 --batch-size 4096 --headless true
+```
+
+Die Physik rechnet dabei auf den Kernen der CPU, die Karte das Netz. `--num-envs 1024 --batch-size 4096` sind
+Startwerte, keine gemessenen: Dauert das Sammeln einer Runde lange, weniger Figuren; ist die CPU nicht ausgelastet,
+mehr. In einer neuen Sitzung braucht es vor Schritt 9 und 10 wieder `cd ~/ProtoMotions && source .venv/bin/activate`.
+
+11. **Zusehen.** In einem zweiten Ubuntu-Fenster, dann im Browser von Windows `http://localhost:6006`:
+
+```
+cd ~/ProtoMotions && source .venv/bin/activate && pip install tensorboard
+tensorboard --logdir results/nebenan_mimic
+```
+
+Worauf es ankommt: `info/episode_length` und `info/episode_reward` sollen steigen. Eine Episode endet, wenn die Figur
+zu weit von der Bewegung abkommt; am Anfang sind das um die zehn Schritte des Reglers, eine Drittelsekunde.
+`times/fps_last_epoch` sagt, wie viele Schritte des Reglers je Sekunde alle Figuren zusammen schaffen. Wie lange es
+dauert, bis die Figur geht, ist nicht bekannt: Mit diesem Körper und dieser Physik hat noch niemand trainiert.
+
+Bleibt es an einer Stelle hängen: die letzten 30 Zeilen der Ausgabe aufheben. Sie sagen, an welchem Schritt.
+
+## Ohne Linux: WSL2 unter Windows mit Newton
+
+Der ältere Weg, mit dem Simulator Newton von ProtoMotions statt `nebenan`. Er trainiert nur auf der Ebene, siehe
+„Geprüft“.
 
 ProtoMotions nennt in seiner Anleitung weder Windows noch WSL. Für seinen Simulator IsaacLab verlangt es Linux, für
 Newton nur Python ab 3.10, eine NVIDIA-Karte und den Treiber ab 545. Newton ist darum der Simulator, mit dem es unter
@@ -215,8 +316,8 @@ Mit `examples/experiments/mimic/mlp_complex_terrain.py` statt `mlp.py` steht die
 bekommt die Höhenkarte um sie.
 
 `run.py` meldet den Simulator bei ProtoMotions an, das die Namen seiner eigenen fest im Code hat, und startet dann das
-genannte Skript. Die erste Zeile ist der Probelauf und hier gelaufen. Die zweite, das Training, ist hier nicht
-gelaufen: Der Trainer verlangt eine Grafikkarte von NVIDIA.
+genannte Skript. Die erste Zeile ist der Probelauf und hier gelaufen. Die zweite, das Training, verlangt eine
+Grafikkarte von NVIDIA; hier ist sie nur mit einem auf die CPU gezwungenen Trainer gelaufen, siehe „Geprüft“.
 
 **Geprüft**, auf einer VM mit 4 Kernen, ohne Grafikkarte:
 
@@ -243,6 +344,10 @@ gelaufen: Der Trainer verlangt eine Grafikkarte von NVIDIA.
   fallen gelassen, liegen nach vier Sekunden alle auf dem Boden, keine darunter, und rechnen so schnell wie auf der
   Ebene. In der Umgebung von ProtoMotions stehen 64 Figuren nach einem Reset auf Boden zwischen 1,0 und 6,3 m Höhe, die
   Wurzel 0,96 bis 1,09 m über dem Boden unter ihr, und liegen 60 Schritte später, ohne Netz gefallen, auf ihm.
+- Ein kurzes Training, mit dem Trainer von ProtoMotions für diesen Lauf auf die CPU gezwungen: 29 Runden mit 64
+  Figuren laufen durch, Daten sammeln, lernen und das Netz speichern, mit etwa 1 100 Schritten des Reglers je Sekunde.
+  Gelernt ist damit nichts, die Episoden wurden von 9,6 auf 10,6 Schritte länger. Mit einer Grafikkarte ist das nicht
+  gelaufen.
 - Mit den Gelenkkoordinaten der Bewegung als Ziel und sonst nichts folgen die Gelenke im Mittel auf 0,05 bis 0,08 rad,
   und die Figur fällt nach etwa einer halben Sekunde: Ohne Netz hält sie nichts im Gleichgewicht, das ist richtig so.
 
