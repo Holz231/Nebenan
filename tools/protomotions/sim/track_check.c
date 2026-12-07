@@ -1,10 +1,11 @@
 // track_check.c: a figure of the library tracks a motion with a network that ProtoMotions trained, F99 in the roadmap,
 // without ProtoMotions and without Python: nbFigure_TrackMotion with the two files export_tracker.py writes.
-//   nebenan_track_check tracker.bin motion.bin [seconds [poses]] [--box]
+//   nebenan_track_check tracker.bin motion.bin [seconds [poses]] [--box] [--no-self-collision]
 // With poses it writes there the place and rotation of every bone at every decision of the first run, seven numbers
 // float32 a bone, as export_tracker.py --dump writes those of ProtoMotions, to lay the two side by side.
 // The world steps at 60 Hz with 4 substeps as in the training, on flat ground with the friction of the terrain of
-// ProtoMotions, a mesh of triangles, or with --box on a box. Prints how long the figure stays within half a meter of
+// ProtoMotions, a mesh of triangles, or with --box on a box. The bones of the figure collide with each other as in the
+// library, or with --no-self-collision pass through each other, as in the simulator before round 250. Prints how long the figure stays within half a meter of
 // the motion, where the training ends an episode, how long one decision of the network takes, and runs it again and
 // with four threads: both times every bone has to end where it ended before, to the bit. Returns 0 if it does.
 #define _CRT_SECURE_NO_WARNINGS
@@ -26,6 +27,10 @@
 
 // The ground a mesh of triangles as the terrain of the training, or a box
 static int flatMesh = 1;
+
+// Whether bones of the figure that are not joined collide with each other, as the library has it, or pass through each
+// other, as in the simulator of the training before round 250, see nbRigDef::selfCollision
+static int selfCollision = 1;
 
 typedef struct Motion
 {
@@ -187,6 +192,7 @@ static int Run( const nbTracker* tracker, const Motion* m, float seconds, int th
 	nbRigDef rig = nbDefaultRigDef();
 	rig.bones = bones;
 	rig.boneCount = BONES;
+	rig.selfCollision = selfCollision != 0;
 	nbFigureDef figureDef = nbDefaultFigureDef();
 	figureDef.rig = &rig;
 	figureDef.standHeight = stand;
@@ -243,7 +249,8 @@ static int Run( const nbTracker* tracker, const Motion* m, float seconds, int th
 
 int main( int argc, char** argv )
 {
-	// --box anywhere puts the figure on a box instead of the mesh of the training
+	// --box anywhere puts the figure on a box instead of the mesh of the training, --no-self-collision lets its bones
+	// pass through each other
 	const char* args[4] = { NULL, NULL, NULL, NULL };
 	int count = 0;
 	for ( int i = 1; i < argc; ++i )
@@ -252,6 +259,10 @@ int main( int argc, char** argv )
 		{
 			flatMesh = 0;
 		}
+		else if ( strcmp( argv[i], "--no-self-collision" ) == 0 )
+		{
+			selfCollision = 0;
+		}
 		else if ( count < 4 )
 		{
 			args[count++] = argv[i];
@@ -259,7 +270,8 @@ int main( int argc, char** argv )
 	}
 	if ( count < 2 )
 	{
-		printf( "nebenan_track_check tracker.bin motion.bin [seconds [poses]] [--box]: the files of export_tracker.py\n" );
+		printf( "nebenan_track_check tracker.bin motion.bin [seconds [poses]] [--box] [--no-self-collision]: the files of "
+				"export_tracker.py\n" );
 		return 1;
 	}
 	size_t networkSize = 0, motionSize = 0;

@@ -10,7 +10,8 @@
 //
 // The figures live in a number of worlds, one for each thread of the caller: step_world steps one world and reads its
 // figures, and different worlds may be stepped at the same time. Figures of one world pass through each other, they
-// touch only the ground, which is flat or a mesh of triangles that every world has.
+// touch only the ground, which is flat or a mesh of triangles that every world has, and themselves: bones that are not
+// joined collide, as in the library, see nbRigDef::selfCollision.
 //
 // Everything goes in and out as the trainer has it, in the axes of the model of export_mjcf.c: x ahead, y left, z up,
 // where the library has y up and z ahead, and quaternions as x y z w. A joint has the coordinates of that model: a
@@ -258,12 +259,15 @@ NBSIM_API int nbsim_create( int envCount, int worldCount, int gravity, float fri
 			env->body[i] = nbFigure_GetBody( env->figure, i );
 			b3Body_SetType( env->body[i], b3_dynamicBody );
 			b3Body_EnableSleep( env->body[i], false );
-			// a figure touches the ground and what lies on it, not another figure and not itself
+			// a figure touches the ground and what lies on it, and itself as the library has it: its bones that are not
+			// joined collide, nbRigDef::selfCollision, so the network learns with the body of the game. Its group, which
+			// the library gave it, stays; figures of one world have groups of their own and pass through each other, as
+			// their categories do not take each other.
 			b3ShapeId shapes[8];
 			int count = b3Body_GetShapes( env->body[i], shapes, 8 );
 			for ( int k = 0; k < count; ++k )
 			{
-				b3Filter filter = b3DefaultFilter();
+				b3Filter filter = b3Shape_GetFilter( shapes[k] );
 				filter.categoryBits = 2;
 				filter.maskBits = 1;
 				b3Shape_SetFilter( shapes[k], filter, false );

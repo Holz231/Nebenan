@@ -29,7 +29,7 @@ ist hier nicht gelaufen.
 | `sim/run.py` | startet ein Skript von ProtoMotions mit diesem Simulator |
 | `sim/test_sim.py`, `sim/rate_sim.py` | stellen die gemeinsame Bibliothek neben die Kinematik von ProtoMotions und messen ihr Tempo |
 | `export_tracker.py` | schreibt das trainierte Netz aus einem Checkpoint als Datei für die Bibliothek (`nbCreateTracker`) und eine Bewegung dazu, und stellt die Rechnung der Bibliothek neben die von ProtoMotions; läuft in dessen Umgebung über `sim/run.py` |
-| `sim/track_check.c` | `nebenan_track_check`: Eine Figur der Bibliothek folgt mit diesen beiden Dateien der Bewegung, ohne ProtoMotions und ohne Python, und muss beim zweiten Lauf und mit vier Threads bitgleich enden |
+| `sim/track_check.c` | `nebenan_track_check`: Eine Figur der Bibliothek folgt mit diesen beiden Dateien der Bewegung, ohne ProtoMotions und ohne Python, und muss beim zweiten Lauf und mit vier Threads bitgleich enden; `--box` legt einen Kasten als Boden, `--no-self-collision` lässt die Knochen durcheinander hindurch |
 
 ## Wie die Figur übersetzt ist
 
@@ -288,6 +288,9 @@ trainiert nur das Netz.
   doppelte Steifigkeit. Ein Kugelgelenk hat eine Feder für seine drei Koordinaten, sie brauchen dieselben Werte.
 - **Mehrere Welten, je Welt ein Thread.** Die Figuren einer Welt gehen durcheinander hindurch und berühren nur den
   Boden. Wie viele Welten es sind, ändert kein Ergebnis.
+- **Die Figur stößt an sich selbst**, wie in der Bibliothek: Knochen, die kein Gelenk verbindet, kollidieren
+  (`nbRigDef::selfCollision`). Bis Runde 250 gingen sie hier durcheinander hindurch, und ein so gelerntes Netz verliert
+  in der Bibliothek die meisten Bewegungen, siehe „Der dritte Fund“ unter „Das Netz in der Bibliothek“.
 - **Der Boden ist das Gelände von ProtoMotions** als Dreiecksnetz in jeder Welt, flach oder mit Hängen, Treppen,
   Trittsteinen und Hindernissen, so wie es IsaacGym und IsaacLab bekommen. Er hat die Reibung des Geländes, die Formen
   der Figur haben die der Bibliothek, und Box3D nimmt die Wurzel aus dem Produkt der beiden, welchen Combine-Mode das
@@ -432,6 +435,44 @@ etwa 5 mm tiefer, und das Netz hat auf dem Dreiecksnetz gelernt. `nebenan_track_
 flaches Dreiecksnetz als Boden, `--box` nimmt den Kasten. Zweitens die Höhe beim Start. ProtoMotions setzt die Figur 5 cm
 über die Bewegung (`ref_respawn_offset`). Ohne diesen Abstand folgte die Figur kürzer; die Datei des Netzes trägt ihn mit.
 
+**Der dritte Fund: die Selbstkollision.** Am 7. Dezember 2026, mit dem Checkpoint des ersten Trainings nach mehr als
+1000 Epochen, über alle 8 Bewegungen des neutralen Stils von 100STYLE, jede von ihrem ersten bis zu ihrem letzten Bild.
+„Ganz“ heißt: die ganze Bewegung innerhalb von 0,5 m, dahinter steht der größte Abstand.
+
+| Bewegung | Länge | ProtoMotions | Bibliothek | Bibliothek mit `--no-self-collision` |
+| --- | ---: | --- | --- | --- |
+| ID | 15,0 s | ganz | ganz, 0,123 m | ganz, 0,123 m |
+| SW | 89,6 s | ganz | ganz, 0,340 m | ganz, 0,340 m |
+| FR | 64,5 s | ganz | verloren nach 10,75 s | ganz, 0,398 m |
+| TR1 | 107,9 s | ganz | verloren nach 13,77 s | ganz, 0,358 m |
+| SR | 45,4 s | ganz | verloren nach 2,03 s | ganz, 0,318 m |
+| FW | 118,6 s | ganz | verloren nach 8,70 s | ganz, 0,458 m |
+| BR | 85,7 s | ganz | verloren nach 51,37 s | ganz, 0,334 m |
+| BW | 130,9 s | ganz | verloren nach 42,33 s | ganz, 0,242 m |
+
+Die Ziele der Gelenke liegen dabei über etwa 16 000 Entscheidungen höchstens 4,5e-6 rad neben denen von ProtoMotions;
+das Netz rechnet also richtig. Der Unterschied war der Körper: Der Simulator ließ die Knochen einer Figur durcheinander
+hindurch, die Bibliothek lässt sie aneinanderstoßen, und das Netz hatte gelernt, Arme und Beine durch den Körper zu
+führen. Ohne die Selbstkollision folgt die Bibliothek allen 8 Bewegungen ganz, bitgleich bei einem zweiten Lauf und mit
+vier Threads. Seit Runde 250 stößt die Figur auch im Simulator an sich selbst; mit demselben Netz verliert ProtoMotions
+dann SR nach 2,00 s und FR nach 10,77 s, fast wie die Bibliothek (2,03 s und 10,75 s). `nebenan_track_check` nimmt
+mit `--no-self-collision` den alten Körper, die Vorgabe ist der der Bibliothek.
+
+**Das zweite Training**, ab Runde 250, mit Selbstkollision: ein Warmstart vom Netz des ersten Trainings (Epoche 1600),
+mit eigenem Namen und eigener Kopie des Simulators, aus dem Ordner von ProtoMotions:
+
+```
+NEBENAN_SIM_LIBRARY=~/nebenan_train_self/libnebenan_sim.so \
+python ~/Nebenan/tools/protomotions/sim/run.py protomotions/train_agent.py --robot-name nebenan --simulator nebenan \
+  --experiment-path examples/experiments/mimic/mlp.py --experiment-name nebenan_mimic_self \
+  --checkpoint results/nebenan_mimic/last.ckpt \
+  --motion-file <motions>.pt --num-envs 1024 --batch-size 4096 --headless true
+```
+
+Der Warmstart nimmt die Gewichte, nicht den Zustand des alten Trainings; ein neuer Start mit demselben Namen setzt ab
+`results/nebenan_mimic_self/last.ckpt` fort. In seiner ersten Auswertung scheitern FR, TR1 und SR. Erfolg heißt: alle
+8 Bewegungen ganz in der Bibliothek mit ihrer Vorgabe, also mit Selbstkollision. Gemessen ist das noch nicht.
+
 **Beim Exportieren während des Trainings:** Die gemeinsame Bibliothek, die das Training geladen hat, nie überschreiben,
 sonst bricht das Training mit einem Bus error ab, so geschehen am 7. Dezember 2026. Ein Training lädt darum besser eine
 eigene Kopie, auf die `NEBENAN_SIM_LIBRARY` zeigt, und ein neuer Build ersetzt die Datei nur über eine neue Datei und
@@ -450,8 +491,8 @@ Regler von heute ist nichts.
   Ziel.
 - **Zurück in die Bibliothek.** Der eigene Rechenschritt ist seit Runde 249 da, siehe „Das Netz in der Bibliothek“;
   er liest den Checkpoint über `export_tracker.py`, nicht die ONNX-Datei von ProtoMotions
-  (`deployment/export_to_onnx.py`). Offen sind die Zielbewegung aus Gang und Clips und die Messung gegen den Regler von
-  heute. Dass ein in Newton gelerntes Netz die Figur in Box3D führen müsste, stellt sich mit dem Simulator `nebenan`
+  (`deployment/export_to_onnx.py`). Offen sind ein Netz, das mit Selbstkollision allen Bewegungen folgt (das zweite
+  Training läuft seit Runde 250), die Zielbewegung aus Gang und Clips und die Messung gegen den Regler von heute. Dass ein in Newton gelerntes Netz die Figur in Box3D führen müsste, stellt sich mit dem Simulator `nebenan`
   nicht: Das Netz lernt gleich in Box3D.
 
 ## Selbst bauen und prüfen
