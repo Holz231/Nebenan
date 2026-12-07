@@ -17515,6 +17515,21 @@ und nicht-kommerzielle Nutzung frei (an der Quelle nicht geprüft), Gelände ler
 Trümmerteil wegrutscht. Vorgemerkt, nicht verfolgt. Weitere Namen aus dem Text, NDM Gym, Metatron, DynaMimic und
 HoloMotion 2, sind nicht geprüft.
 
+Ein zweiter Text, am selben Tag: das „IK Rig“ von Ubisoft (Alexander Bereznyak, GDC 2016) und was der Text als
+Nachfolger nennt. Die Frage des Nutzers: ob das ein Drittes ist. Als Schicht ja: Zwischen der Wahl einer Bewegung und
+ihrer physikalischen Ausführung wird die Bewegung an die Lage angepasst. In der Zweiteilung oben gehört das zur ersten
+Frage, zur Zielbewegung, und für Nebenan ist es kein fehlender Baustein. Die Bibliothek passt die Zielbewegung schon an:
+Sie setzt die Füße per IK auf den Boden, auch auf Treppen und Schutt, neigt die Figur beim Beschleunigen, legt Takt und
+Beine eines Clips auf den Gang in jedem Tempo und hält die Gelenke in den Grenzen eines Menschen. Was das IK Rig darüber
+hinaus hat: Es speichert eine Pose als Ketten mit Zielen für Hände und Füße statt als Drehungen der Knochen, so dass ein
+Clip auf Körper mit anderen Proportionen passt, und es macht aus einem Clip starke Varianten, hinken, geduckt gehen,
+etwas Schweres tragen. Für solche Varianten gibt es einen kürzeren Weg: 100STYLE hat sie als Aufnahmen, unter seinen
+hundert Stilen `LimpLeft`, `LimpRight`, `DragLeftLeg`, `Crouched`, `BentForward`, `Old`, `Drunk`, `Heavyset` und
+`WalkingStickLeft`, und ein Tracker, der mit ihnen trainiert ist, führt sie aus. Vorgemerkt bei F98, nicht verfolgt. Die
+im Text genannten neueren Arbeiten, Environment-aware Motion Matching, DragPoser, ReConForM und Adaptive Reference
+Refinement, und ihre Lizenzen sind nicht geprüft; es gilt die Regel des Projekts, nur Ideen, und ein Datensatz erst nach
+Prüfung seiner Lizenz an der Quelle.
+
 Offen und Risiken. Ob das Training in Box3D so gut gelingt wie in den Simulatoren von NVIDIA, weiß niemand, bevor es
 läuft. Wie viele Schritte je Sekunde das Training auf dem Rechner des Nutzers braucht und bekommt, und wie viel Schutt
 davon kostet. Das exakte Zurücksetzen einer Figur, siehe die 0,7 mm oben. Der Speicher je Welt. Windows ohne WSL2. Und
