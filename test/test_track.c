@@ -1,0 +1,465 @@
+// SPDX-License-Identifier: MIT
+
+// A figure driven by a learned network, F99 in the roadmap, see figure_track.c: the file of a network as
+// tools/protomotions/export_tracker.py writes it, here a small one of made-up weights, what the network sees and gives
+// out, and a figure that tracks a motion with it, the same to the bit with any number of threads. That the library
+// computes what ProtoMotions computes for a trained network checks export_tracker.py, that a figure of the library
+// tracks as in the training tools/protomotions/sim/track_check.c.
+
+#include "test_macros.h"
+
+#include "nebenan/nebenan.h"
+
+#include <math.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define TRACK_BONES nb_humanoidBoneCount
+#define TRACK_HIDDEN 16
+#define TRACK_BODY 13
+
+typedef struct TrackNet
+{
+	unsigned char* data;
+	size_t size;
+	int dofs, inputs;
+	// where the floats of the file begin, and of every layer its weights and biases
+	const float* weights[2];
+	const float* biases[2];
+} TrackNet;
+
+static uint32_t TrackRandom( uint32_t* state )
+{
+	*state = *state * 1664525u + 1013904223u;
+	return *state;
+}
+
+// A number from -scale to scale
+static float TrackNumber( uint32_t* state, float scale )
+{
+	return scale * ( (float)( TrackRandom( state ) >> 8 ) / 8388608.0f - 1.0f );
+}
+
+static int TrackDofs( void )
+{
+	nbBoneDef bones[TRACK_BONES];
+	nbMakeHumanoidBones( 1.8f, 74.0f, bones, TRACK_BONES );
+	int dofs = 0;
+	for ( int i = 1; i < TRACK_BONES; ++i )
+	{
+		dofs += bones[i].joint == nb_hingeJoint ? 1 : bones[i].joint == nb_ballJoint ? 3 : 0;
+	}
+	return dofs;
+}
+
+// The file of a network of two layers with made-up weights: the inputs as they are, the output as it is over the joints
+static void MakeTrackNet( TrackNet* net )
+{
+	int dofs = TrackDofs();
+	int inputs = 1 + 15 * TRACK_BONES - 3 + 24 * TRACK_BONES + dofs;
+	int head[6] = { 1, TRACK_BONES, dofs, inputs, 0, 2 };
+	int sizes[3] = { inputs, TRACK_HIDDEN, dofs };
+	size_t floats = 3 + 2 * (size_t)inputs + 2 * (size_t)dofs + 4 * TRACK_BONES + (size_t)inputs * TRACK_HIDDEN + TRACK_HIDDEN +
+					TRACK_HIDDEN * (size_t)dofs + (size_t)dofs;
+	net->size = 8 + sizeof( head ) + sizeof( sizes ) + floats * sizeof( float );
+	net->data = malloc( net->size );
+	net->dofs = dofs;
+	net->inputs = inputs;
+	memcpy( net->data, "NBTRACK1", 8 );
+	memcpy( net->data + 8, head, sizeof( head ) );
+	memcpy( net->data + 8 + sizeof( head ), sizes, sizeof( sizes ) );
+	float* p = (float*)( net->data + 8 + sizeof( head ) + sizeof( sizes ) );
+	uint32_t seed = 99;
+	*p++ = 30.0f;
+	*p++ = 5.0f;
+	*p++ = 0.05f;
+	for ( int i = 0; i < inputs; ++i )
+	{
+		*p++ = TrackNumber( &seed, 0.1f );
+	}
+	for ( int i = 0; i < inputs; ++i )
+	{
+		*p++ = 1.0f + TrackNumber( &seed, 0.5f );
+	}
+	for ( int k = 0; k < dofs; ++k )
+	{
+		*p++ = TrackNumber( &seed, 0.2f );
+	}
+	for ( int k = 0; k < dofs; ++k )
+	{
+		*p++ = 1.0f;
+	}
+	for ( int i = 0; i < TRACK_BONES; ++i )
+	{
+		*p++ = i == 0 ? 0.0f : 6.0f;
+	}
+	for ( int i = 0; i < TRACK_BONES; ++i )
+	{
+		*p++ = 1.0f;
+	}
+	for ( int i = 0; i < TRACK_BONES; ++i )
+	{
+		*p++ = 300.0f;
+	}
+	for ( int i = 0; i < TRACK_BONES; ++i )
+	{
+		*p++ = 0.02f;
+	}
+	for ( int l = 0; l < 2; ++l )
+	{
+		net->weights[l] = p;
+		for ( int i = 0; i < sizes[l] * sizes[l + 1]; ++i )
+		{
+			*p++ = TrackNumber( &seed, l == 0 ? 0.05f : 0.2f );
+		}
+		net->biases[l] = p;
+		for ( int j = 0; j < sizes[l + 1]; ++j )
+		{
+			*p++ = TrackNumber( &seed, 0.05f );
+		}
+	}
+}
+
+// The file is taken whole and only as it is meant
+static int TrackerFileTest( void )
+{
+	TrackNet net;
+	MakeTrackNet( &net );
+	nbTracker* tracker = nbCreateTracker( net.data, net.size );
+	ENSURE( tracker != NULL );
+	ENSURE( nbTracker_GetDofCount( tracker ) == net.dofs );
+	ENSURE( nbTracker_GetInputCount( tracker ) == net.inputs );
+	nbDestroyTracker( tracker );
+	nbDestroyTracker( NULL );
+
+	ENSURE( nbCreateTracker( net.data, net.size - 4 ) == NULL );
+	ENSURE( nbCreateTracker( NULL, net.size ) == NULL );
+
+	unsigned char* copy = malloc( net.size );
+	memcpy( copy, net.data, net.size );
+	copy[7] = '2';
+	ENSURE( nbCreateTracker( copy, net.size ) == NULL );
+
+	// the spread of an input must be above zero, the network divides by it
+	memcpy( copy, net.data, net.size );
+	size_t spread = 8 + 6 * sizeof( int ) + 3 * sizeof( int ) + ( 3 + (size_t)net.inputs + 7 ) * sizeof( float );
+	float zero = 0.0f;
+	memcpy( copy + spread, &zero, sizeof( float ) );
+	ENSURE( nbCreateTracker( copy, net.size ) == NULL );
+
+	// the inputs must be those of the bodies of the humanoid
+	memcpy( copy, net.data, net.size );
+	int wrong = net.inputs + 1;
+	memcpy( copy + 8 + 3 * sizeof( int ), &wrong, sizeof( int ) );
+	ENSURE( nbCreateTracker( copy, net.size ) == NULL );
+
+	free( copy );
+	free( net.data );
+	return 0;
+}
+
+// The turn by angle about z, the up axis of the trainer, as x y z w
+static void TrackTurn( float angle, const float* v, float* out )
+{
+	float c = cosf( angle ), s = sinf( angle );
+	out[0] = c * v[0] - s * v[1];
+	out[1] = s * v[0] + c * v[1];
+	out[2] = v[2];
+}
+
+// Bodies and motion seen from somewhere else on the ground and turned about up
+static void TrackMove( const float* in, float angle, float dx, float dy, float* out )
+{
+	float half[4] = { 0.0f, 0.0f, sinf( 0.5f * angle ), cosf( 0.5f * angle ) };
+	for ( int i = 0; i < TRACK_BONES; ++i )
+	{
+		const float* b = in + TRACK_BODY * i;
+		float* o = out + TRACK_BODY * i;
+		TrackTurn( angle, b, o );
+		o[0] += dx;
+		o[1] += dy;
+		// the rotation turned: half times q
+		const float* q = b + 3;
+		o[3] = half[3] * q[0] + half[0] * q[3] + half[1] * q[2] - half[2] * q[1];
+		o[4] = half[3] * q[1] - half[0] * q[2] + half[1] * q[3] + half[2] * q[0];
+		o[5] = half[3] * q[2] + half[0] * q[1] - half[1] * q[0] + half[2] * q[3];
+		o[6] = half[3] * q[3] - half[0] * q[0] - half[1] * q[1] - half[2] * q[2];
+		TrackTurn( angle, b + 7, o + 7 );
+		TrackTurn( angle, b + 10, o + 10 );
+	}
+}
+
+static void TrackBodies( uint32_t* seed, float* bodies )
+{
+	for ( int i = 0; i < TRACK_BONES; ++i )
+	{
+		float* b = bodies + TRACK_BODY * i;
+		b[0] = TrackNumber( seed, 0.4f ) + 2.0f;
+		b[1] = TrackNumber( seed, 0.4f ) - 1.0f;
+		b[2] = TrackNumber( seed, 0.8f ) + 0.9f;
+		float q[4] = { TrackNumber( seed, 1.0f ), TrackNumber( seed, 1.0f ), TrackNumber( seed, 1.0f ),
+					   TrackNumber( seed, 1.0f ) + 1.5f };
+		float length = sqrtf( q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3] );
+		for ( int k = 0; k < 4; ++k )
+		{
+			b[3 + k] = q[k] / length;
+		}
+		for ( int k = 7; k < TRACK_BODY; ++k )
+		{
+			b[k] = TrackNumber( seed, 2.0f );
+		}
+	}
+}
+
+// What the network sees: the root over the ground, nothing between a body and the same body of the motion, the same
+// wherever on the ground and however turned about up the figure is; and what it gives out, its layers as written
+static int TrackerActTest( void )
+{
+	TrackNet net;
+	MakeTrackNet( &net );
+	nbTracker* tracker = nbCreateTracker( net.data, net.size );
+	ENSURE( tracker != NULL );
+	int dofs = net.dofs, inputs = net.inputs;
+	float bodies[TRACK_BONES * TRACK_BODY], motion[TRACK_BONES * TRACK_BODY];
+	uint32_t seed = 7;
+	TrackBodies( &seed, bodies );
+	TrackBodies( &seed, motion );
+	float* previous = malloc( sizeof( float ) * (size_t)dofs );
+	for ( int k = 0; k < dofs; ++k )
+	{
+		previous[k] = TrackNumber( &seed, 1.0f );
+	}
+	float* seen = malloc( sizeof( float ) * (size_t)inputs );
+	float* moved = malloc( sizeof( float ) * (size_t)inputs );
+	float* action = malloc( sizeof( float ) * (size_t)dofs );
+	float* targets = malloc( sizeof( float ) * (size_t)dofs );
+
+	// the motion where the bodies are: the places, velocities and rotations against the bodies are nothing
+	nbTracker_Act( tracker, bodies, bodies, 0.1f, previous, seen, action, targets );
+	ENSURE( seen[0] == bodies[2] - 0.1f );
+	int state = 1 + 15 * TRACK_BONES - 3;
+	for ( int i = 0; i < 3 * TRACK_BONES; ++i )
+	{
+		ENSURE_SMALL( seen[state + 3 * TRACK_BONES + i], 1.0e-6f );
+		ENSURE_SMALL( seen[state + 18 * TRACK_BONES + i], 1.0e-6f );
+		ENSURE_SMALL( seen[state + 21 * TRACK_BONES + i], 1.0e-6f );
+	}
+	for ( int i = 0; i < TRACK_BONES; ++i )
+	{
+		const float* axes = seen + state + 12 * TRACK_BONES + 6 * i;
+		ENSURE_SMALL( axes[0] - 1.0f, 1.0e-5f );
+		ENSURE_SMALL( axes[5] - 1.0f, 1.0e-5f );
+		ENSURE_SMALL( axes[1], 1.0e-5f );
+		ENSURE_SMALL( axes[3], 1.0e-5f );
+	}
+	for ( int k = 0; k < dofs; ++k )
+	{
+		ENSURE( seen[inputs - dofs + k] == previous[k] );
+	}
+
+	// elsewhere on the ground and turned about up it sees the same
+	nbTracker_Act( tracker, bodies, motion, 0.1f, previous, seen, action, targets );
+	float bodiesMoved[TRACK_BONES * TRACK_BODY], motionMoved[TRACK_BONES * TRACK_BODY];
+	TrackMove( bodies, 2.5f, 30.0f, -12.0f, bodiesMoved );
+	TrackMove( motion, 2.5f, 30.0f, -12.0f, motionMoved );
+	nbTracker_Act( tracker, bodiesMoved, motionMoved, 0.1f, previous, moved, NULL, NULL );
+	float apart = 0.0f;
+	for ( int i = 0; i < inputs; ++i )
+	{
+		apart = fmaxf( apart, fabsf( seen[i] - moved[i] ) );
+	}
+	printf( "  turned and moved the network sees up to %g more or less\n", (double)apart );
+	ENSURE( apart < 1.0e-4f );
+
+	// its layers in double precision: normalized and clamped, a ramp between, the output bent into the joints
+	const float* floats = (const float*)( net.data + 8 + 9 * sizeof( int ) );
+	const float *mean = floats + 3, *spread = mean + inputs, *offset = spread + inputs, *scale = offset + dofs;
+	double hidden[TRACK_HIDDEN];
+	for ( int j = 0; j < TRACK_HIDDEN; ++j )
+	{
+		double sum = net.biases[0][j];
+		for ( int i = 0; i < inputs; ++i )
+		{
+			double x = fmin( 5.0, fmax( -5.0, ( (double)seen[i] - mean[i] ) / spread[i] ) );
+			sum += x * net.weights[0][(size_t)i * TRACK_HIDDEN + (size_t)j];
+		}
+		hidden[j] = fmax( 0.0, sum );
+	}
+	float worst = 0.0f, worstTarget = 0.0f;
+	for ( int k = 0; k < dofs; ++k )
+	{
+		double sum = net.biases[1][k];
+		for ( int j = 0; j < TRACK_HIDDEN; ++j )
+		{
+			sum += hidden[j] * net.weights[1][(size_t)j * (size_t)dofs + (size_t)k];
+		}
+		worst = fmaxf( worst, fabsf( action[k] - (float)sum ) );
+		worstTarget = fmaxf( worstTarget, fabsf( targets[k] - (float)( offset[k] + scale[k] * tanh( sum ) ) ) );
+	}
+	printf( "  output %g, targets %g from double precision\n", (double)worst, (double)worstTarget );
+	ENSURE( worst < 1.0e-5f );
+	ENSURE( worstTarget < 1.0e-5f );
+
+	free( previous );
+	free( seen );
+	free( moved );
+	free( action );
+	free( targets );
+	nbDestroyTracker( tracker );
+	free( net.data );
+	return 0;
+}
+
+typedef struct TrackScene
+{
+	b3WorldId physicsWorld;
+	nbWorldId world;
+	nbTaskSystem* pool;
+	nbBoneDef bones[TRACK_BONES];
+	nbRigDef rig;
+	nbFigureId figure;
+} TrackScene;
+
+static void CreateTrackScene( TrackScene* scene, int threadCount )
+{
+	memset( scene, 0, sizeof( TrackScene ) );
+	b3WorldDef worldDef = b3DefaultWorldDef();
+	if ( threadCount > 1 )
+	{
+		scene->pool = nbCreateTaskSystem( threadCount - 1 );
+		worldDef.workerCount = (uint32_t)threadCount;
+		worldDef.enqueueTask = nbEnqueueTask;
+		worldDef.finishTask = nbFinishTask;
+		worldDef.userTaskContext = scene->pool;
+	}
+	scene->physicsWorld = b3CreateWorld( &worldDef );
+	b3BodyDef bodyDef = b3DefaultBodyDef();
+	bodyDef.position = ( b3Vec3 ){ 0.0f, -1.0f, 0.0f };
+	b3BoxHull box = b3MakeBoxHull( 50.0f, 1.0f, 50.0f );
+	b3ShapeDef shapeDef = b3DefaultShapeDef();
+	b3CreateHullShape( b3CreateBody( scene->physicsWorld, &bodyDef ), &shapeDef, &box.base );
+
+	nbWorldDef def = nbDefaultWorldDef();
+	def.physicsWorld = scene->physicsWorld;
+	def.workerCount = threadCount;
+	def.taskSystem = scene->pool;
+	scene->world = nbCreateWorld( &def );
+
+	float stand = nbMakeHumanoidBones( 1.8f, 74.0f, scene->bones, TRACK_BONES );
+	scene->rig = nbDefaultRigDef();
+	scene->rig.bones = scene->bones;
+	scene->rig.boneCount = TRACK_BONES;
+	nbFigureDef figureDef = nbDefaultFigureDef();
+	figureDef.rig = &scene->rig;
+	figureDef.standHeight = stand;
+	figureDef.heading = 0.4f;
+	scene->figure = nbCreateFigure( scene->world, &figureDef );
+}
+
+static void DestroyTrackScene( TrackScene* scene )
+{
+	nbDestroyWorld( scene->world );
+	b3DestroyWorld( scene->physicsWorld );
+	if ( scene->pool != NULL )
+	{
+		nbDestroyTaskSystem( scene->pool );
+	}
+}
+
+static uint32_t TrackHash( uint32_t hash, const void* data, size_t size )
+{
+	const unsigned char* bytes = data;
+	for ( size_t i = 0; i < size; ++i )
+	{
+		hash = ( hash ^ bytes[i] ) * 16777619u;
+	}
+	return hash;
+}
+
+// A figure tracks the pose it stands in for two seconds with the made-up network; returns a hash of where its bones are
+// at every decision, 0 if something is off
+static uint32_t RunTrackScenario( int threadCount )
+{
+	TrackNet net;
+	MakeTrackNet( &net );
+	nbTracker* tracker = nbCreateTracker( net.data, net.size );
+	TrackScene scene;
+	CreateTrackScene( &scene, threadCount );
+
+	enum
+	{
+		frames = 61
+	};
+	b3WorldTransform stand[TRACK_BONES];
+	nbFigure_GetBoneTransforms( scene.figure, stand, TRACK_BONES );
+	b3WorldTransform* transforms = malloc( sizeof( b3WorldTransform ) * frames * TRACK_BONES );
+	b3Vec3* velocities = calloc( frames * TRACK_BONES, sizeof( b3Vec3 ) );
+	for ( int k = 0; k < frames; ++k )
+	{
+		memcpy( transforms + k * TRACK_BONES, stand, sizeof( stand ) );
+	}
+	nbTrackMotion motion = { transforms, velocities, velocities, frames, 30.0f, 0.0f };
+
+	uint32_t hash = 2166136261u;
+	nbTrackMotion empty = motion;
+	empty.frameCount = 0;
+	bool fine = tracker != NULL && nbFigure_TrackMotion( scene.figure, tracker, &empty ) == false &&
+				nbFigure_GetState( scene.figure ) == nb_figureAnimated &&
+				nbFigure_TrackMotion( scene.figure, tracker, &motion ) && nbFigure_GetState( scene.figure ) == nb_figureTracked;
+	for ( int step = 0; fine && step < 120; ++step )
+	{
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		if ( step % 2 == 1 )
+		{
+			b3WorldTransform now[TRACK_BONES];
+			nbFigure_GetBoneTransforms( scene.figure, now, TRACK_BONES );
+			hash = TrackHash( hash, now, sizeof( now ) );
+		}
+		if ( step == 59 )
+		{
+			// a second of the motion, thirty decisions after the first
+			float seconds = nbFigure_GetTrackTime( scene.figure );
+			fine = fabsf( seconds - 1.0f ) < 1.0e-4f && isfinite( nbFigure_GetTrackError( scene.figure ) );
+		}
+	}
+	fine = fine && nbFigure_GetState( scene.figure ) == nb_figureTracked;
+
+	// a knockdown ends it
+	nbFigure_Knockdown( scene.figure );
+	fine = fine && nbFigure_GetState( scene.figure ) == nb_figureRagdoll && nbFigure_GetTrackError( scene.figure ) == 0.0f;
+
+	DestroyTrackScene( &scene );
+	nbDestroyTracker( tracker );
+	free( transforms );
+	free( velocities );
+	free( net.data );
+	return fine ? hash : 0u;
+}
+
+// The made-up network of MakeTrackNet drives a figure that stood with heading 0.4 toward its standing pose for two
+// seconds, in the same bits with one thread and with four, on every platform. Round 249.
+#define NB_EXPECTED_TRACK_HASH 0xdeea7c91u
+
+static int TrackFigureTest( void )
+{
+	uint32_t one = RunTrackScenario( 1 );
+	uint32_t again = RunTrackScenario( 1 );
+	uint32_t four = RunTrackScenario( 4 );
+	printf( "  track hash: 0x%08x\n", one );
+	ENSURE( one != 0u );
+	ENSURE( one == again );
+	ENSURE( one == four );
+	ENSURE( one == NB_EXPECTED_TRACK_HASH );
+	return 0;
+}
+
+int TrackTest( void );
+
+int TrackTest( void )
+{
+	RUN_TEST( TrackerFileTest );
+	RUN_TEST( TrackerActTest );
+	RUN_TEST( TrackFigureTest );
+	return 0;
+}

@@ -12205,6 +12205,9 @@ void nbUpdateFigures( nbWorld* world, float timeStep )
 			case nb_figureBalancing:
 				nbUpdateBalancing( world, index, f, timeStep, up );
 				break;
+			case nb_figureTracked:
+				nbUpdateTracked( f, timeStep );
+				break;
 			default:
 				nbUpdateGettingUp( world, index, f, timeStep, up );
 				break;
@@ -12628,6 +12631,7 @@ static void nbDestroyFigureAt( nbWorld* world, int index )
 	}
 	nbFreeClip( &f->playClip );
 	nbFreeGaitClips( f );
+	nbFreeTrack( f );
 	size_t boneCount = (size_t)f->boneCount;
 	nbFree( f->bones, sizeof( nbBone ) * boneCount );
 	nbFree( f->pose, sizeof( b3Quat ) * boneCount );
@@ -12983,6 +12987,52 @@ void nbFigure_Knockdown( nbFigureId figureId )
 		// A figure that catches itself lets go of its upright hold, see nbFall
 		nbFall( world, f, false );
 	}
+}
+
+bool nbFigure_TrackMotion( nbFigureId figureId, const nbTracker* tracker, const nbTrackMotion* motion )
+{
+	nbWorld* world;
+	nbFigure* f = nbGetFigureFromId( figureId, &world );
+	if ( f == NULL || tracker == NULL || motion == NULL )
+	{
+		return false;
+	}
+
+	// The network was trained on bones that only the physics moves, without a hold, a drive toward a clip or damping, see
+	// tools/protomotions/sim/nebenan_sim.c: what the state before left goes
+	nbEndFollowing( world, f, false );
+	if ( f->state == nb_figureBalancing )
+	{
+		nbEndBalance( f );
+	}
+	if ( nbStartTracking( f, tracker, motion ) == false )
+	{
+		return false;
+	}
+	nbSetDamping( f, 0.0f );
+	nbStopSwings( f );
+	f->pushed = false;
+	f->armPush[0] = 0.0f;
+	f->armPush[1] = 0.0f;
+	f->balancing = false;
+	f->swingFoot = -1;
+	f->footWeight = 0.0f;
+	f->springs = true;
+	f->state = nb_figureTracked;
+	f->stateTime = 0.0f;
+	return true;
+}
+
+float nbFigure_GetTrackError( nbFigureId figureId )
+{
+	nbFigure* f = nbGetFigureFromId( figureId, NULL );
+	return f == NULL || f->state != nb_figureTracked ? 0.0f : nbTrackError( f );
+}
+
+float nbFigure_GetTrackTime( nbFigureId figureId )
+{
+	nbFigure* f = nbGetFigureFromId( figureId, NULL );
+	return f == NULL || f->state != nb_figureTracked ? 0.0f : nbTrackTime( f );
 }
 
 int nbFigure_GetBoneTransforms( nbFigureId figureId, b3WorldTransform* transforms, int capacity )

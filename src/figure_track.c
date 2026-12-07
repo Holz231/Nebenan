@@ -1,0 +1,903 @@
+// SPDX-License-Identifier: MIT
+
+// A figure driven by a learned network, F99 in the roadmap: the network is trained by ProtoMotions with the figures of
+// this library in Box3D as its simulator, tools/protomotions/sim/, and computed here, so that a game runs it without
+// ProtoMotions, without Python and without ONNX Runtime. Round 249.
+//
+// What the network sees and does is what its trainer gives it and makes of it, rebuilt here from its description, not
+// from its code (tools/protomotions/README.md): the bodies of the figure seen from its root, turned so that the root
+// looks ahead, and the same of the motion one decision ahead, the height of the root over the ground and what the
+// network gave out the decision before; the numbers normalized with the mean and spread the training measured; layers of
+// weights with a ramp between them; the output bent into -1 to 1 and spread over the range of every joint. The joints
+// then go there as the simulator of the training drives them, tools/protomotions/sim/nebenan_sim.c: the springs of
+// Box3D with the strength, damping and armature the training gave them, toward the targets of the joints.
+//
+// Deterministic as the rest of the library: every sum in a fixed order, no fused multiply-add (the library is built
+// with -ffp-contract=off), and the functions the network needs beyond the four rules computed here from their series,
+// not by the libm, whose results differ between systems. The trainer computes with the functions of its platform, so
+// the library and the trainer differ in the last digits; tools/protomotions/check_tracker.py measures by how much.
+//
+// The trainer has x ahead, y left and z up, the library y up and z ahead: a vector (x, y, z) of the library is (z, x,
+// y) there, as in nebenan_sim.c.
+
+#include "figure.h"
+
+#include "core.h"
+#include "world.h"
+
+#include "nebenan/nebenan.h"
+
+#include <math.h>
+#include <stdint.h>
+#include <string.h>
+
+#define NB_TRACK_MAX_LAYERS 16
+
+// Thirteen numbers a body: place, rotation as x y z w, velocity, angular velocity
+#define NB_TRACK_BODY 13
+
+struct nbTracker
+{
+	int bones;
+	int dofs;
+	int inputs;
+	int anchor;
+	int layerCount;
+	int widest;
+	int sizes[NB_TRACK_MAX_LAYERS + 1];
+
+	// The decisions a second, how far a normalized input may go, and how high above the first frame of its motion a
+	// figure starts, as the training put it there
+	float controlHz;
+	float clamp;
+	float lift;
+
+	const float* mean;
+	const float* spread;
+	const float* offset;
+	const float* scale;
+
+	// The springs of the joints, one value a bone, as the training set them
+	const float* hertz;
+	const float* ratio;
+	const float* torque;
+	const float* armature;
+
+	// The weights of a layer for every input in turn, all its outputs next to each other, then its biases
+	const float* weights[NB_TRACK_MAX_LAYERS];
+	const float* biases[NB_TRACK_MAX_LAYERS];
+
+	float* data;
+	size_t dataSize;
+};
+
+typedef struct nbTrack
+{
+	const nbTracker* tracker;
+	int boneCount;
+
+	// The motion as the program gave it
+	b3WorldTransform* transforms;
+	b3Vec3* velocities;
+	b3Vec3* spins;
+	int frameCount;
+	float frameRate;
+	float groundHeight;
+
+	// The decisions taken since the figure began to track, and the seconds since the last
+	int decisions;
+	float wait;
+
+	// Of every joint where its coordinates begin, and the frames of the joint in its two bodies as Box3D keeps them
+	int* dofStart;
+	b3Quat* frameA;
+	b3Quat* frameB;
+	bool* boneIsB;
+
+	// Room for one decision: the bodies and the motion as the network sees them, its inputs, two layers, what it gave out
+	// the decision before and now, and the targets of the joints
+	float* work;
+	size_t workSize;
+	float* bodies;
+	float* motion;
+	float* input;
+	float* layers;
+	float* previous;
+	float* action;
+	float* targets;
+} nbTrack;
+
+//----------------------------------------------------------------------------------------------------------------------
+// The functions beyond the four rules, from their series
+
+// e to the power of y for y from 0 to 18: y split into a multiple of the logarithm of 2 and a rest of at most half of
+// it, the rest by its series to the tenth power
+static float nbTrackExp( float y )
+{
+	int k = (int)( y * 1.44269504f + 0.5f );
+	float r = ( y - (float)k * 0.693145751953125f ) - (float)k * 1.42860682e-6f;
+	float p = 1.0f + r * ( 1.0f / 9.0f + r * ( 1.0f / 90.0f ) );
+	p = 1.0f + r * ( 1.0f / 8.0f ) * p;
+	p = 1.0f + r * ( 1.0f / 7.0f ) * p;
+	p = 1.0f + r * ( 1.0f / 6.0f ) * p;
+	p = 1.0f + r * ( 1.0f / 5.0f ) * p;
+	p = 1.0f + r * ( 1.0f / 4.0f ) * p;
+	p = 1.0f + r * ( 1.0f / 3.0f ) * p;
+	p = 1.0f + r * ( 1.0f / 2.0f ) * p;
+	p = 1.0f + r * p;
+	return p * (float)( 1 << k );
+}
+
+// The hyperbolic tangent; past 9 it is 1 in single precision
+static float nbTrackTanh( float x )
+{
+	float a = b3AbsFloat( x );
+	if ( a > 9.0f )
+	{
+		return x < 0.0f ? -1.0f : 1.0f;
+	}
+	float t = 1.0f - 2.0f / ( nbTrackExp( 2.0f * a ) + 1.0f );
+	return x < 0.0f ? -t : t;
+}
+
+// Cosine and sine: the angle less a multiple of a quarter turn, at most an eighth of a turn, by their series to the
+// thirteenth and fourteenth power. The quarter turn in two parts keeps the rest exact for angles of a few turns.
+static b3CosSin nbTrackCosSin( float x )
+{
+	float q = x * 0.636619772f;
+	int k = (int)( q < 0.0f ? q - 0.5f : q + 0.5f );
+	float y = ( x - (float)k * 1.57079625129699707f ) - (float)k * 7.54978995e-8f;
+	float y2 = y * y;
+	float s = 1.0f / 6227020800.0f;
+	s = 1.0f / 39916800.0f - y2 * s;
+	s = 1.0f / 362880.0f - y2 * s;
+	s = 1.0f / 5040.0f - y2 * s;
+	s = 1.0f / 120.0f - y2 * s;
+	s = 1.0f / 6.0f - y2 * s;
+	s = y - y * y2 * s;
+	float c = 1.0f / 87178291200.0f;
+	c = 1.0f / 479001600.0f - y2 * c;
+	c = 1.0f / 3628800.0f - y2 * c;
+	c = 1.0f / 40320.0f - y2 * c;
+	c = 1.0f / 720.0f - y2 * c;
+	c = 1.0f / 24.0f - y2 * c;
+	c = 0.5f - y2 * c;
+	c = 1.0f - y2 * c;
+	switch ( k & 3 )
+	{
+		case 0:
+			return ( b3CosSin ){ c, s };
+		case 1:
+			return ( b3CosSin ){ -s, c };
+		case 2:
+			return ( b3CosSin ){ -c, -s };
+		default:
+			return ( b3CosSin ){ s, -c };
+	}
+}
+
+// The angle of the point (x, y), from minus to plus half a turn: the smaller over the larger of the two, past the
+// tangent of 15 degrees turned back by 30 degrees, then the series to the fifteenth power
+static float nbTrackAtan2( float y, float x )
+{
+	if ( x == 0.0f && y == 0.0f )
+	{
+		return 0.0f;
+	}
+	float ax = b3AbsFloat( x );
+	float ay = b3AbsFloat( y );
+	float a = b3MinFloat( ax, ay ) / b3MaxFloat( ax, ay );
+	float base = 0.0f;
+	if ( a > 0.267949194f )
+	{
+		a = ( a * 1.73205081f - 1.0f ) / ( a + 1.73205081f );
+		base = 0.523598776f;
+	}
+	float s = a * a;
+	float r = 1.0f / 15.0f;
+	r = 1.0f / 13.0f - s * r;
+	r = 1.0f / 11.0f - s * r;
+	r = 1.0f / 9.0f - s * r;
+	r = 1.0f / 7.0f - s * r;
+	r = 1.0f / 5.0f - s * r;
+	r = 1.0f / 3.0f - s * r;
+	r = base + ( a - a * s * r );
+	if ( ay > ax )
+	{
+		r = 1.57079633f - r;
+	}
+	if ( x < 0.0f )
+	{
+		r = 3.14159265f - r;
+	}
+	return y < 0.0f ? -r : r;
+}
+
+//----------------------------------------------------------------------------------------------------------------------
+// Rotations as the trainer writes them, x y z w in four numbers, in its order of operations
+
+static void nbTrackRotate( const float* q, const float* v, float* out )
+{
+	float w = q[3];
+	float a = 2.0f * ( w * w ) - 1.0f;
+	float cx = q[1] * v[2] - q[2] * v[1];
+	float cy = q[2] * v[0] - q[0] * v[2];
+	float cz = q[0] * v[1] - q[1] * v[0];
+	float d = q[0] * v[0] + q[1] * v[1] + q[2] * v[2];
+	out[0] = v[0] * a + cx * w * 2.0f + q[0] * d * 2.0f;
+	out[1] = v[1] * a + cy * w * 2.0f + q[1] * d * 2.0f;
+	out[2] = v[2] * a + cz * w * 2.0f + q[2] * d * 2.0f;
+}
+
+static void nbTrackMultiply( const float* a, const float* b, float* out )
+{
+	float x1 = a[0], y1 = a[1], z1 = a[2], w1 = a[3];
+	float x2 = b[0], y2 = b[1], z2 = b[2], w2 = b[3];
+	float ww = ( z1 + x1 ) * ( x2 + y2 );
+	float yy = ( w1 - y1 ) * ( w2 + z2 );
+	float zz = ( w1 + y1 ) * ( w2 - z2 );
+	float xx = ww + yy + zz;
+	float qq = 0.5f * ( xx + ( z1 - x1 ) * ( x2 - y2 ) );
+	out[3] = qq - ww + ( z1 - y1 ) * ( y2 - z2 );
+	out[0] = qq - xx + ( x1 + w1 ) * ( x2 + w2 );
+	out[1] = qq - yy + ( w1 - x1 ) * ( y2 + z2 );
+	out[2] = qq - zz + ( z1 + y1 ) * ( w2 - x2 );
+}
+
+// A rotation as the axes x and z it turns to, six numbers
+static float* nbTrackTanNorm( const float* q, float* out )
+{
+	const float ahead[3] = { 1.0f, 0.0f, 0.0f };
+	const float up[3] = { 0.0f, 0.0f, 1.0f };
+	nbTrackRotate( q, ahead, out );
+	nbTrackRotate( q, up, out + 3 );
+	return out + 6;
+}
+
+// The turn about z that takes back where a rotation looks along the ground: the half angles from the cosine and sine of
+// the heading, each from the formula that stays exact where the other loses digits
+static void nbTrackHeadingInverse( const float* q, float* out )
+{
+	const float ahead[3] = { 1.0f, 0.0f, 0.0f };
+	float dir[3];
+	nbTrackRotate( q, ahead, dir );
+	float length = sqrtf( dir[0] * dir[0] + dir[1] * dir[1] );
+	float halfCos = 1.0f, halfSin = 0.0f;
+	if ( length > 0.0f )
+	{
+		float c = dir[0] / length, s = dir[1] / length;
+		if ( c >= 0.0f )
+		{
+			halfCos = sqrtf( 0.5f * ( 1.0f + c ) );
+			halfSin = s / ( 2.0f * halfCos );
+		}
+		else
+		{
+			halfSin = sqrtf( 0.5f * ( 1.0f - c ) );
+			halfSin = s < 0.0f ? -halfSin : halfSin;
+			halfCos = s / ( 2.0f * halfSin );
+		}
+	}
+	out[0] = 0.0f;
+	out[1] = 0.0f;
+	out[2] = -halfSin;
+	out[3] = halfCos;
+}
+
+static float* nbTrackPut( const float* heading, const float* v, float* out )
+{
+	nbTrackRotate( heading, v, out );
+	return out + 3;
+}
+
+static float* nbTrackPutDifference( const float* heading, const float* a, const float* b, float* out )
+{
+	float d[3] = { a[0] - b[0], a[1] - b[1], a[2] - b[2] };
+	nbTrackRotate( heading, d, out );
+	return out + 3;
+}
+
+//----------------------------------------------------------------------------------------------------------------------
+// One decision
+
+// What the network sees, in the order of its trainer: the root over the ground, the other bodies seen from the root, the
+// rotations, velocities and angular velocities of all; then of the motion one decision ahead the places seen from the
+// root and from each body, the rotations seen from the root and from each body, and the velocities and angular
+// velocities against those of the bodies; then what the network gave out the decision before
+static void nbTrackObserve( const nbTracker* t, const float* bodies, const float* motion, float rootHeight, const float* previous,
+							float* out )
+{
+	int n = t->bones;
+	const float* root = bodies + NB_TRACK_BODY * t->anchor;
+	float heading[4];
+	nbTrackHeadingInverse( root + 3, heading );
+
+	float* o = out;
+	*o++ = rootHeight;
+	for ( int i = 0; i < n; ++i )
+	{
+		if ( i != t->anchor )
+		{
+			o = nbTrackPutDifference( heading, bodies + NB_TRACK_BODY * i, root, o );
+		}
+	}
+	for ( int i = 0; i < n; ++i )
+	{
+		float q[4];
+		nbTrackMultiply( heading, bodies + NB_TRACK_BODY * i + 3, q );
+		o = nbTrackTanNorm( q, o );
+	}
+	for ( int i = 0; i < n; ++i )
+	{
+		o = nbTrackPut( heading, bodies + NB_TRACK_BODY * i + 7, o );
+	}
+	for ( int i = 0; i < n; ++i )
+	{
+		o = nbTrackPut( heading, bodies + NB_TRACK_BODY * i + 10, o );
+	}
+
+	for ( int i = 0; i < n; ++i )
+	{
+		o = nbTrackPutDifference( heading, motion + NB_TRACK_BODY * i, root, o );
+	}
+	for ( int i = 0; i < n; ++i )
+	{
+		o = nbTrackPutDifference( heading, motion + NB_TRACK_BODY * i, bodies + NB_TRACK_BODY * i, o );
+	}
+	for ( int i = 0; i < n; ++i )
+	{
+		float q[4];
+		nbTrackMultiply( heading, motion + NB_TRACK_BODY * i + 3, q );
+		o = nbTrackTanNorm( q, o );
+	}
+	for ( int i = 0; i < n; ++i )
+	{
+		const float* b = bodies + NB_TRACK_BODY * i + 3;
+		float back[4] = { -b[0], -b[1], -b[2], b[3] };
+		float q[4];
+		nbTrackMultiply( back, motion + NB_TRACK_BODY * i + 3, q );
+		o = nbTrackTanNorm( q, o );
+	}
+	for ( int i = 0; i < n; ++i )
+	{
+		o = nbTrackPutDifference( heading, motion + NB_TRACK_BODY * i + 7, bodies + NB_TRACK_BODY * i + 7, o );
+	}
+	for ( int i = 0; i < n; ++i )
+	{
+		o = nbTrackPutDifference( heading, motion + NB_TRACK_BODY * i + 10, bodies + NB_TRACK_BODY * i + 10, o );
+	}
+
+	memcpy( o, previous, sizeof( float ) * (size_t)t->dofs );
+}
+
+// The layers: every input normalized and held within the clamp, then each layer its biases plus every input in turn
+// times its weights, a ramp after all but the last. An input of zero, as the ramp gives many, adds nothing and is left
+// out, which changes no sum.
+static void nbTrackForward( const nbTracker* t, const float* input, float* layers, float* output )
+{
+	float* x = layers;
+	float* y = layers + t->widest;
+	for ( int i = 0; i < t->inputs; ++i )
+	{
+		float v = ( input[i] - t->mean[i] ) / t->spread[i];
+		x[i] = b3ClampFloat( v, -t->clamp, t->clamp );
+	}
+
+	for ( int l = 0; l < t->layerCount; ++l )
+	{
+		int in = t->sizes[l], out = t->sizes[l + 1];
+		bool last = l == t->layerCount - 1;
+		float* to = last ? output : y;
+		memcpy( to, t->biases[l], sizeof( float ) * (size_t)out );
+		const float* w = t->weights[l];
+		for ( int i = 0; i < in; ++i )
+		{
+			float xi = x[i];
+			if ( xi == 0.0f )
+			{
+				continue;
+			}
+			const float* row = w + (size_t)i * (size_t)out;
+			for ( int j = 0; j < out; ++j )
+			{
+				to[j] += xi * row[j];
+			}
+		}
+		if ( last == false )
+		{
+			for ( int j = 0; j < out; ++j )
+			{
+				to[j] = to[j] > 0.0f ? to[j] : 0.0f;
+			}
+			float* swap = x;
+			x = y;
+			y = swap;
+		}
+	}
+}
+
+// The output bent into -1 to 1 and spread over the range of every joint
+static void nbTrackTargets( const nbTracker* t, const float* action, float* targets )
+{
+	for ( int k = 0; k < t->dofs; ++k )
+	{
+		targets[k] = t->offset[k] + t->scale[k] * nbTrackTanh( action[k] );
+	}
+}
+
+//----------------------------------------------------------------------------------------------------------------------
+// The network
+
+nbTracker* nbCreateTracker( const void* data, size_t size )
+{
+	const unsigned char* bytes = data;
+	if ( bytes == NULL || size < 40 || memcmp( bytes, "NBTRACK1", 8 ) != 0 )
+	{
+		return NULL;
+	}
+
+	int head[6];
+	memcpy( head, bytes + 8, sizeof( head ) );
+	int version = head[0], bones = head[1], dofs = head[2], inputs = head[3], anchor = head[4], layerCount = head[5];
+	if ( version != 1 || bones != nb_humanoidBoneCount || dofs < 1 || anchor < 0 || anchor >= bones || layerCount < 1 ||
+		 layerCount > NB_TRACK_MAX_LAYERS || inputs != 1 + 15 * bones - 3 + 24 * bones + dofs )
+	{
+		return NULL;
+	}
+
+	size_t at = 8 + sizeof( head );
+	int sizes[NB_TRACK_MAX_LAYERS + 1];
+	if ( size < at + sizeof( int ) * (size_t)( layerCount + 1 ) )
+	{
+		return NULL;
+	}
+	memcpy( sizes, bytes + at, sizeof( int ) * (size_t)( layerCount + 1 ) );
+	at += sizeof( int ) * (size_t)( layerCount + 1 );
+	if ( sizes[0] != inputs || sizes[layerCount] != dofs )
+	{
+		return NULL;
+	}
+
+	size_t floats = 3 + 2 * (size_t)inputs + 2 * (size_t)dofs + 4 * (size_t)bones;
+	int widest = inputs;
+	for ( int l = 0; l < layerCount; ++l )
+	{
+		if ( sizes[l + 1] < 1 || sizes[l + 1] > 65536 )
+		{
+			return NULL;
+		}
+		floats += (size_t)sizes[l] * (size_t)sizes[l + 1] + (size_t)sizes[l + 1];
+		widest = b3MaxInt( widest, sizes[l + 1] );
+	}
+	if ( size != at + sizeof( float ) * floats )
+	{
+		return NULL;
+	}
+
+	nbTracker* t = nbAlloc( sizeof( nbTracker ) );
+	memset( t, 0, sizeof( nbTracker ) );
+	t->bones = bones;
+	t->dofs = dofs;
+	t->inputs = inputs;
+	t->anchor = anchor;
+	t->layerCount = layerCount;
+	t->widest = widest;
+	memcpy( t->sizes, sizes, sizeof( int ) * (size_t)( layerCount + 1 ) );
+	t->dataSize = sizeof( float ) * floats;
+	t->data = nbAlloc( t->dataSize );
+	memcpy( t->data, bytes + at, t->dataSize );
+
+	const float* p = t->data;
+	t->controlHz = p[0];
+	t->clamp = p[1];
+	t->lift = p[2];
+	p += 3;
+	t->mean = p;
+	p += inputs;
+	t->spread = p;
+	p += inputs;
+	t->offset = p;
+	p += dofs;
+	t->scale = p;
+	p += dofs;
+	t->hertz = p;
+	p += bones;
+	t->ratio = p;
+	p += bones;
+	t->torque = p;
+	p += bones;
+	t->armature = p;
+	p += bones;
+	for ( int l = 0; l < layerCount; ++l )
+	{
+		t->weights[l] = p;
+		p += (size_t)sizes[l] * (size_t)sizes[l + 1];
+		t->biases[l] = p;
+		p += sizes[l + 1];
+	}
+
+	bool valid = t->controlHz > 0.0f && t->clamp > 0.0f && t->lift >= 0.0f && t->lift < 1.0f;
+	for ( int i = 0; i < inputs; ++i )
+	{
+		valid = valid && t->spread[i] > 0.0f;
+	}
+	if ( valid == false )
+	{
+		nbDestroyTracker( t );
+		return NULL;
+	}
+	return t;
+}
+
+void nbDestroyTracker( nbTracker* tracker )
+{
+	if ( tracker == NULL )
+	{
+		return;
+	}
+	nbFree( tracker->data, tracker->dataSize );
+	nbFree( tracker, sizeof( nbTracker ) );
+}
+
+int nbTracker_GetDofCount( const nbTracker* tracker )
+{
+	return tracker == NULL ? 0 : tracker->dofs;
+}
+
+int nbTracker_GetInputCount( const nbTracker* tracker )
+{
+	return tracker == NULL ? 0 : tracker->inputs;
+}
+
+void nbTracker_Act( const nbTracker* tracker, const float* bodies, const float* motion, float groundHeight, const float* previous,
+					float* observation, float* action, float* targets )
+{
+	if ( tracker == NULL || bodies == NULL || motion == NULL || previous == NULL )
+	{
+		return;
+	}
+	const nbTracker* t = tracker;
+	size_t size = sizeof( float ) * ( (size_t)t->inputs + 2 * (size_t)t->widest + 2 * (size_t)t->dofs );
+	float* work = nbAlloc( size );
+	float* input = work;
+	float* layers = input + t->inputs;
+	float* out = layers + 2 * t->widest;
+	float* joints = out + t->dofs;
+	nbTrackObserve( t, bodies, motion, bodies[NB_TRACK_BODY * t->anchor + 2] - groundHeight, previous, input );
+	nbTrackForward( t, input, layers, out );
+	nbTrackTargets( t, out, joints );
+	if ( observation != NULL )
+	{
+		memcpy( observation, input, sizeof( float ) * (size_t)t->inputs );
+	}
+	if ( action != NULL )
+	{
+		memcpy( action, out, sizeof( float ) * (size_t)t->dofs );
+	}
+	if ( targets != NULL )
+	{
+		memcpy( targets, joints, sizeof( float ) * (size_t)t->dofs );
+	}
+	nbFree( work, size );
+}
+
+//----------------------------------------------------------------------------------------------------------------------
+// A tracked figure
+
+static int nbTrackDofs( const nbBone* bone )
+{
+	return bone->joint == nb_hingeJoint ? 1 : bone->joint == nb_ballJoint ? 3 : 0;
+}
+
+// A vector of the library in the axes of the trainer
+static float* nbTrackTurn( b3Vec3 v, float* out )
+{
+	out[0] = v.z;
+	out[1] = v.x;
+	out[2] = v.y;
+	return out + 3;
+}
+
+// The thirteen numbers of a body seen from a place, in the axes of the trainer
+static void nbTrackBody( b3Pos origin, b3WorldTransform transform, b3Vec3 velocity, b3Vec3 spin, float* out )
+{
+	float* o = nbTrackTurn( b3SubPos( transform.p, origin ), out );
+	o = nbTrackTurn( transform.q.v, o );
+	*o++ = transform.q.s;
+	o = nbTrackTurn( velocity, o );
+	nbTrackTurn( spin, o );
+}
+
+// The rotation of a rotation vector of the library, its axis times its angle
+static b3Quat nbTrackFromVector( b3Vec3 v )
+{
+	float angle = b3Length( v );
+	if ( angle < 1.0e-9f )
+	{
+		return b3NormalizeQuat( ( b3Quat ){ b3MulSV( 0.5f, v ), 1.0f } );
+	}
+	b3CosSin cs = nbTrackCosSin( 0.5f * angle );
+	return ( b3Quat ){ b3MulSV( cs.sine / angle, v ), cs.cosine };
+}
+
+// The springs pull every joint toward its target: the coordinates of the joint in the frame of its bone at rest, a hinge
+// its angle about the z axis of its joint frame, a ball joint a rotation vector, turned into what Box3D pulls the
+// second frame of the joint toward against its first, as nebenan_sim.c does for the training
+static void nbTrackApply( nbFigure* f, const nbTrack* track, const float* targets )
+{
+	for ( int i = 1; i < f->boneCount; ++i )
+	{
+		const nbBone* bone = f->bones + i;
+		int dofs = nbTrackDofs( bone );
+		if ( dofs == 0 )
+		{
+			continue;
+		}
+		const float* dof = targets + track->dofStart[i];
+		b3Vec3 vector = dofs == 1 ? b3MulSV( dof[0], b3RotateVector( bone->jointFrame, ( b3Vec3 ){ 0.0f, 0.0f, 1.0f } ) )
+								  : ( b3Vec3 ){ dof[1], dof[2], dof[0] };
+		b3Quat turned = b3MulQuat( bone->rest.q, nbTrackFromVector( vector ) );
+		b3Quat across = track->boneIsB[i] ? turned : b3Conjugate( turned );
+		b3Quat target =
+			b3NormalizeQuat( b3MulQuat( b3MulQuat( b3Conjugate( track->frameA[i] ), across ), track->frameB[i] ) );
+		if ( dofs == 1 )
+		{
+			b3RevoluteJoint_SetTargetAngle( bone->jointId, 2.0f * nbTrackAtan2( target.v.z, target.s ) );
+		}
+		else
+		{
+			b3SphericalJoint_SetTargetRotation( bone->jointId, target );
+		}
+	}
+}
+
+// The motion at a time since the figure began to track: between two frames the places in a line and the rotations by
+// the shorter way, normalized; past the end the last frame, standing still
+static void nbTrackSample( const nbTrack* track, double seconds, int bone, b3WorldTransform* transform, b3Vec3* velocity,
+						   b3Vec3* spin )
+{
+	double x = seconds * (double)track->frameRate;
+	double nearest = (double)(int64_t)( x + 0.5 );
+	if ( x - nearest < 1.0e-6 && nearest - x < 1.0e-6 )
+	{
+		x = nearest;
+	}
+	int last = track->frameCount - 1;
+	int k = (int)x;
+	if ( k >= last )
+	{
+		*transform = track->transforms[(size_t)last * track->boneCount + bone];
+		*velocity = b3Vec3_zero;
+		*spin = b3Vec3_zero;
+		return;
+	}
+	float a = (float)( x - (double)k );
+	size_t i0 = (size_t)k * track->boneCount + bone, i1 = i0 + track->boneCount;
+	if ( a == 0.0f )
+	{
+		*transform = track->transforms[i0];
+		*velocity = track->velocities[i0];
+		*spin = track->spins[i0];
+		return;
+	}
+	b3WorldTransform t0 = track->transforms[i0], t1 = track->transforms[i1];
+	b3Vec3 step = b3SubPos( t1.p, t0.p );
+	transform->p = b3OffsetPos( t0.p, b3MulSV( a, step ) );
+	b3Quat q1 = t1.q;
+	if ( t0.q.s * q1.s + b3Dot( t0.q.v, q1.v ) < 0.0f )
+	{
+		q1 = ( b3Quat ){ b3Neg( q1.v ), -q1.s };
+	}
+	transform->q = b3NormalizeQuat(
+		( b3Quat ){ b3Lerp( t0.q.v, q1.v, a ), ( 1.0f - a ) * t0.q.s + a * q1.s } );
+	*velocity = b3Lerp( track->velocities[i0], track->velocities[i1], a );
+	*spin = b3Lerp( track->spins[i0], track->spins[i1], a );
+}
+
+// The velocity of the origin of a bone, where Box3D has that of its center of mass
+static b3Vec3 nbTrackOriginVelocity( b3BodyId body )
+{
+	b3Vec3 spin = b3Body_GetAngularVelocity( body );
+	b3Vec3 arm = b3SubPos( b3Body_GetWorldCenter( body ), b3Body_GetPosition( body ) );
+	return b3Sub( b3Body_GetLinearVelocity( body ), b3Cross( spin, arm ) );
+}
+
+// The network decides: what it sees of the bodies now and of the motion one decision ahead, what it gives out, where the
+// joints go
+static void nbTrackDecide( nbFigure* f, nbTrack* track )
+{
+	const nbTracker* t = track->tracker;
+	b3Pos origin = b3Body_GetPosition( f->bones[t->anchor].bodyId );
+	double ahead = (double)( track->decisions + 1 ) / (double)t->controlHz;
+	for ( int i = 0; i < f->boneCount; ++i )
+	{
+		b3BodyId body = f->bones[i].bodyId;
+		b3WorldTransform now = b3Body_GetTransform( body );
+		nbTrackBody( origin, now, nbTrackOriginVelocity( body ), b3Body_GetAngularVelocity( body ),
+					 track->bodies + NB_TRACK_BODY * i );
+		b3WorldTransform transform;
+		b3Vec3 velocity, spin;
+		nbTrackSample( track, ahead, i, &transform, &velocity, &spin );
+		nbTrackBody( origin, transform, velocity, spin, track->motion + NB_TRACK_BODY * i );
+	}
+	float rootHeight = (float)( origin.y - (double)track->groundHeight );
+	nbTrackObserve( t, track->bodies, track->motion, rootHeight, track->previous, track->input );
+	nbTrackForward( t, track->input, track->layers, track->action );
+	nbTrackTargets( t, track->action, track->targets );
+	memcpy( track->previous, track->action, sizeof( float ) * (size_t)t->dofs );
+	nbTrackApply( f, track, track->targets );
+	track->decisions += 1;
+}
+
+void nbFreeTrack( nbFigure* f )
+{
+	nbTrack* track = f->track;
+	if ( track == NULL )
+	{
+		return;
+	}
+	size_t frames = (size_t)track->frameCount * (size_t)track->boneCount;
+	nbFree( track->transforms, sizeof( b3WorldTransform ) * frames );
+	nbFree( track->velocities, sizeof( b3Vec3 ) * frames );
+	nbFree( track->spins, sizeof( b3Vec3 ) * frames );
+	size_t bones = (size_t)track->boneCount;
+	nbFree( track->dofStart, sizeof( int ) * bones );
+	nbFree( track->frameA, sizeof( b3Quat ) * bones );
+	nbFree( track->frameB, sizeof( b3Quat ) * bones );
+	nbFree( track->boneIsB, sizeof( bool ) * bones );
+	nbFree( track->work, track->workSize );
+	nbFree( track, sizeof( nbTrack ) );
+	f->track = NULL;
+}
+
+bool nbStartTracking( nbFigure* f, const nbTracker* tracker, const nbTrackMotion* motion )
+{
+	const nbTracker* t = tracker;
+	if ( motion->transforms == NULL || motion->velocities == NULL || motion->angularVelocities == NULL ||
+		 motion->frameCount < 1 || motion->frameRate <= 0.0f || f->boneCount != t->bones )
+	{
+		return false;
+	}
+	int dofs = 0;
+	for ( int i = 1; i < f->boneCount; ++i )
+	{
+		dofs += nbTrackDofs( f->bones + i );
+	}
+	if ( dofs != t->dofs )
+	{
+		return false;
+	}
+
+	nbFreeTrack( f );
+	nbTrack* track = nbAlloc( sizeof( nbTrack ) );
+	memset( track, 0, sizeof( nbTrack ) );
+	f->track = track;
+	track->tracker = t;
+	int n = f->boneCount;
+	track->boneCount = n;
+	track->frameCount = motion->frameCount;
+	track->frameRate = motion->frameRate;
+	track->groundHeight = motion->groundHeight;
+	size_t frames = (size_t)motion->frameCount * (size_t)n;
+	track->transforms = nbAlloc( sizeof( b3WorldTransform ) * frames );
+	track->velocities = nbAlloc( sizeof( b3Vec3 ) * frames );
+	track->spins = nbAlloc( sizeof( b3Vec3 ) * frames );
+	memcpy( track->transforms, motion->transforms, sizeof( b3WorldTransform ) * frames );
+	memcpy( track->velocities, motion->velocities, sizeof( b3Vec3 ) * frames );
+	memcpy( track->spins, motion->angularVelocities, sizeof( b3Vec3 ) * frames );
+
+	track->dofStart = nbAlloc( sizeof( int ) * (size_t)n );
+	track->frameA = nbAlloc( sizeof( b3Quat ) * (size_t)n );
+	track->frameB = nbAlloc( sizeof( b3Quat ) * (size_t)n );
+	track->boneIsB = nbAlloc( sizeof( bool ) * (size_t)n );
+	track->workSize = sizeof( float ) * ( 2 * NB_TRACK_BODY * (size_t)n + (size_t)t->inputs + 2 * (size_t)t->widest +
+										  3 * (size_t)t->dofs );
+	track->work = nbAlloc( track->workSize );
+	memset( track->work, 0, track->workSize );
+	track->bodies = track->work;
+	track->motion = track->bodies + NB_TRACK_BODY * n;
+	track->input = track->motion + NB_TRACK_BODY * n;
+	track->layers = track->input + t->inputs;
+	track->previous = track->layers + 2 * t->widest;
+	track->action = track->previous + t->dofs;
+	track->targets = track->action + t->dofs;
+
+	// The bones placed in the first frame with its velocities, as high above it as the training put them, dynamic and
+	// awake, the springs as in the training
+	int start = 0;
+	for ( int i = 0; i < n; ++i )
+	{
+		nbBone* bone = f->bones + i;
+		track->dofStart[i] = start;
+		start += i == 0 ? 0 : nbTrackDofs( bone );
+		b3WorldTransform place = motion->transforms[i];
+		place.p = b3OffsetPos( place.p, ( b3Vec3 ){ 0.0f, t->lift, 0.0f } );
+		b3Body_SetType( bone->bodyId, b3_dynamicBody );
+		b3Body_EnableSleep( bone->bodyId, false );
+		b3Body_SetTransform( bone->bodyId, place.p, place.q );
+		b3Vec3 arm = b3SubPos( b3Body_GetWorldCenter( bone->bodyId ), place.p );
+		b3Body_SetLinearVelocity( bone->bodyId, b3Add( motion->velocities[i], b3Cross( motion->angularVelocities[i], arm ) ) );
+		b3Body_SetAngularVelocity( bone->bodyId, motion->angularVelocities[i] );
+		if ( i == 0 || nbTrackDofs( bone ) == 0 )
+		{
+			continue;
+		}
+		track->frameA[i] = b3Joint_GetLocalFrameA( bone->jointId ).q;
+		track->frameB[i] = b3Joint_GetLocalFrameB( bone->jointId ).q;
+		track->boneIsB[i] = B3_ID_EQUALS( b3Joint_GetBodyB( bone->jointId ), bone->bodyId );
+		float hertz = t->hertz[i], ratio = t->ratio[i], torque = t->torque[i], armature = t->armature[i];
+		if ( bone->joint == nb_hingeJoint )
+		{
+			b3RevoluteJoint_EnableSpring( bone->jointId, true );
+			b3RevoluteJoint_SetSpringHertz( bone->jointId, hertz );
+			b3RevoluteJoint_SetSpringDampingRatio( bone->jointId, ratio );
+			b3RevoluteJoint_SetMaxSpringTorque( bone->jointId, torque );
+			b3RevoluteJoint_SetArmature( bone->jointId, armature );
+			b3RevoluteJoint_SetTargetSpeed( bone->jointId, 0.0f );
+		}
+		else
+		{
+			b3SphericalJoint_EnableSpring( bone->jointId, true );
+			b3SphericalJoint_SetSpringHertz( bone->jointId, hertz );
+			b3SphericalJoint_SetSpringDampingRatio( bone->jointId, ratio );
+			b3SphericalJoint_SetMaxSpringTorque( bone->jointId, torque );
+			b3SphericalJoint_SetArmature( bone->jointId, armature );
+			b3SphericalJoint_SetTargetVelocity( bone->jointId, b3Vec3_zero );
+		}
+		// What the muscles of the other states last gave the spring, so that they give it again after a knockdown
+		bone->springOn = true;
+		bone->springHertz = hertz;
+		bone->springDamping = ratio;
+		bone->springTorque = torque;
+	}
+
+	// The first decision right away, as the training decides right after it places the body
+	nbTrackDecide( f, track );
+	return true;
+}
+
+void nbUpdateTracked( nbFigure* f, float timeStep )
+{
+	nbTrack* track = f->track;
+	if ( track == NULL )
+	{
+		return;
+	}
+	float period = 1.0f / track->tracker->controlHz;
+	track->wait += timeStep;
+	if ( track->wait >= period * ( 1.0f - 1.0e-4f ) )
+	{
+		track->wait -= period;
+		nbTrackDecide( f, track );
+	}
+}
+
+float nbTrackTime( const nbFigure* f )
+{
+	const nbTrack* track = f->track;
+	if ( track == NULL || track->decisions == 0 )
+	{
+		return 0.0f;
+	}
+	return (float)( track->decisions - 1 ) / track->tracker->controlHz + track->wait;
+}
+
+float nbTrackError( const nbFigure* f )
+{
+	const nbTrack* track = f->track;
+	if ( track == NULL )
+	{
+		return 0.0f;
+	}
+	double seconds = (double)nbTrackTime( f );
+	float farthest = 0.0f;
+	for ( int i = 0; i < f->boneCount; ++i )
+	{
+		b3WorldTransform transform;
+		b3Vec3 velocity, spin;
+		nbTrackSample( track, seconds, i, &transform, &velocity, &spin );
+		float d = b3Length( b3SubPos( b3Body_GetPosition( f->bones[i].bodyId ), transform.p ) );
+		farthest = b3MaxFloat( farthest, d );
+	}
+	return farthest;
+}

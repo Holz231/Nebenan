@@ -3,6 +3,7 @@ set(NEBENAN_TEST_FILES
 	test_macros.h
 	test_figure.c
 	test_poly.c
+	test_track.c
 	test_world.c
 )
 

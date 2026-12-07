@@ -1639,7 +1639,34 @@ typedef enum nbFigureState
 	/// balance of the branch ragdoll-11 and the roadmap of the game, 26.13 to 26.15 and 28.3. Calm on its feet it stands
 	/// animated again, where no step catches it it falls as a ragdoll. See nbFigureMotors::uprightTorque.
 	nb_figureBalancing,
+
+	/// The bones are dynamic and a learned network drives the springs of the joints, so that the body follows a motion,
+	/// see nbFigure_TrackMotion and F99 in the roadmap. Debris and other bodies push its bones as Box3D gives it, the
+	/// network answers what it sees; nbFigure_Knockdown makes it fall as a ragdoll.
+	nb_figureTracked,
 } nbFigureState;
+
+/// A learned network that drives the joints of a humanoid of the library toward a motion, made by nbCreateTracker from
+/// the file tools/protomotions/export_tracker.py writes out of a network trained by ProtoMotions
+typedef struct nbTracker nbTracker;
+
+/// A motion for a tracked figure to follow, see nbFigure_TrackMotion: for every frame the transform of the origin of
+/// every bone in the world, the velocity of that origin and the angular velocity of the bone, frame by frame, the bones
+/// of a frame in the order of the rig. The library copies it.
+typedef struct nbTrackMotion
+{
+	const b3WorldTransform* transforms;
+	const b3Vec3* velocities;
+	const b3Vec3* angularVelocities;
+	int frameCount;
+
+	/// The frames a second; the network decides as often as it was trained to, and a motion at another rate is read
+	/// between its frames
+	float frameRate;
+
+	/// The height of the ground under the figure along the up axis of the world, which the network sees its root over
+	float groundHeight;
+} nbTrackMotion;
 
 /// Why a lying figure does not get up yet, see nbFigureInfo::wait
 typedef enum nbFigureWait

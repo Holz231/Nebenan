@@ -519,3 +519,26 @@ NBSIM_API void nbsim_step_world( int world, float seconds, int substeps, int tim
 		b3World_Step( s.physics[world], seconds, substeps );
 	}
 }
+
+// The network of a figure of the library that tracks a motion, F99 in the roadmap, computed by the library as a game
+// computes it, nbTracker_Act: tools/protomotions/export_tracker.py sets what it gives beside what ProtoMotions computes
+// for the same bodies. Loads the file export_tracker.py wrote and returns the number of inputs of the network, 0 if the
+// library does not take the file; with no data it only lets go of the last network.
+static nbTracker* tracker;
+
+NBSIM_API int nbsim_tracker_load( const void* data, size_t size )
+{
+	nbDestroyTracker( tracker );
+	tracker = data == NULL ? NULL : nbCreateTracker( data, size );
+	return nbTracker_GetInputCount( tracker );
+}
+
+// One decision of the network: of every body and of the motion one decision ahead thirteen numbers, place, rotation as x
+// y z w, velocity and angular velocity, in the world and in the axes of the model; the height of the ground under the
+// root and what the network gave out the decision before. Gives what the network saw, what it gave out and the targets
+// of the joints.
+NBSIM_API void nbsim_tracker_act( const float* bodies, const float* motion, float groundHeight, const float* previous,
+								  float* observation, float* action, float* targets )
+{
+	nbTracker_Act( tracker, bodies, motion, groundHeight, previous, observation, action, targets );
+}

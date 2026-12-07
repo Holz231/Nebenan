@@ -28,6 +28,8 @@ ist hier nicht gelaufen.
 | `sim/nebenan/simulator.py` | der Simulator `nebenan` für ProtoMotions |
 | `sim/run.py` | startet ein Skript von ProtoMotions mit diesem Simulator |
 | `sim/test_sim.py`, `sim/rate_sim.py` | stellen die gemeinsame Bibliothek neben die Kinematik von ProtoMotions und messen ihr Tempo |
+| `export_tracker.py` | schreibt das trainierte Netz aus einem Checkpoint als Datei für die Bibliothek (`nbCreateTracker`) und eine Bewegung dazu, und stellt die Rechnung der Bibliothek neben die von ProtoMotions; läuft in dessen Umgebung über `sim/run.py` |
+| `sim/track_check.c` | `nebenan_track_check`: Eine Figur der Bibliothek folgt mit diesen beiden Dateien der Bewegung, ohne ProtoMotions und ohne Python, und muss beim zweiten Lauf und mit vier Threads bitgleich enden |
 
 ## Wie die Figur übersetzt ist
 
@@ -372,17 +374,85 @@ Grafikkarte von NVIDIA; hier ist sie nur mit einem auf die CPU gezwungenen Train
 - **Ein Fenster.** Der Simulator hat keins; die Figuren zeigt die Demo.
 - **Windows ohne WSL2.** Die DLL baut und prüft die CI. Ob ProtoMotions selbst unter Windows läuft, ist nicht getestet.
 
+## Das Netz in der Bibliothek (F99)
+
+Seit Runde 249 lädt die Bibliothek ein Netz, das ProtoMotions mit dem Simulator `nebenan` trainiert hat, und eine Figur
+folgt damit einer Bewegung: `nbCreateTracker` liest die Datei des Netzes, `nbFigure_TrackMotion` legt die Figur in das
+erste Bild der Bewegung, mit dynamischen Knochen, und alle 1/30 s entscheidet das Netz, wohin die Federn die Gelenke
+ziehen. Der Zustand heißt `nb_figureTracked`. Trümmer und andere Körper stoßen die Knochen, wie Box3D es gibt, das Netz
+antwortet auf das, was es sieht, und `nbFigure_Knockdown` macht die Figur zum Ragdoll. Das Netz rechnet die Bibliothek
+selbst, in C mit fester Reihenfolge und eigener Reihe für tanh, ohne ONNX Runtime und ohne die libm. Aus ProtoMotions
+kommt nur die Datei, kein Code.
+
+So kommt das Netz in die Bibliothek, aus dem Ordner von ProtoMotions in dessen Umgebung:
+
+```
+python ~/Nebenan/tools/protomotions/sim/run.py ~/Nebenan/tools/protomotions/export_tracker.py \
+  --checkpoint results/nebenan_mimic/last.ckpt --out tracker.bin --motion-out motion.bin --motion 0
+```
+
+`export_tracker.py` liest den Checkpoint, wie ProtoMotions ihn für die Inferenz lädt, und nimmt nur Netze an, die die
+Bibliothek rechnen kann: die Normalisierung der Eingaben mit ihrer Klammer, Schichten aus Linear und ReLU, die Ausgabe
+über tanh auf die Bereiche der Gelenke. Die Datei `NBTRACK1` trägt dazu den Takt der Entscheidungen, die Federn der
+Gelenke und die Höhe, in der das Training die Figur absetzt. `motion.bin` (`NBMOTION`) ist eine Bewegung der
+Bewegungsdatei des Trainings, in jedem Takt der Entscheidungen alle Körper mit Lage, Drehung, Geschwindigkeit und
+Drehgeschwindigkeit, schon in den Achsen der Bibliothek. Mit `--check 150` (der Vorgabe) spielt das Skript die Bewegung
+in ProtoMotions mit dem Netz ab und lässt die Bibliothek neben jeder Entscheidung mitrechnen.
+
+Dann ohne ProtoMotions, gebaut mit dem Simulator-Baustein:
+
+```
+cmake -S . -B build-sim -DCMAKE_BUILD_TYPE=Release -DNEBENAN_PROTOMOTIONS_SIM=ON
+cmake --build build-sim --target nebenan_track_check
+build-sim/bin/nebenan_track_check tracker.bin motion.bin 10
+```
+
+Die Demo zeigt die Figur in der Szene „Gelerntes Netz“, mit beiden Dateien im Ordner `protomotions` neben
+`nebenan_demo` oder mit `--track ORDNER`.
+
+**Geprüft**, mit dem neuesten Checkpoint des ersten Trainings beim Nutzer am 7. Dezember 2026 und der Bewegung 0:
+
+- Die Bibliothek rechnet über 449 Entscheidungen, was ProtoMotions rechnet: die Eingaben bis 5,7e-6 genau, normalisiert
+  bis 6,9e-6, die Ausgabe des Netzes bis 8,3e-7 und die Ziele der Gelenke bis 1,4e-6 rad.
+- Die Bewegung der Datei liegt auf der, die ProtoMotions dem Netz zeigt: die Lagen bis 1,5e-5 m, die Geschwindigkeiten
+  bis 1,8e-5 m/s, die Drehungen bis 5e-4. Das Letzte liegt an ProtoMotions: Seine Interpolation der Drehungen gibt bei
+  fast gleichen Drehungen deren Mitte zurück. Die Datei nimmt darum die Bilder der Bewegung selbst, wo ihr Takt der der
+  Entscheidungen ist.
+- Eine Figur der Bibliothek folgt der Bewegung alle 10 s innerhalb von 0,5 m, wo das Training eine Episode abbricht,
+  höchstens 0,273 m daneben, und liegt über die ersten 1,5 s wenige Millimeter neben der Figur in ProtoMotions. In
+  ProtoMotions bleibt das Netz die ganzen 15 s der Bewegung innerhalb von 0,5 m.
+- Ein zweiter Lauf und ein Lauf mit vier Threads enden bitgleich. Unter Linux und mit MSVC unter Windows gibt
+  `nebenan_track_check` dieselben Zahlen aus.
+- Eine Entscheidung kostet auf einem Kern 0,4 bis 1,6 ms, das Netz hat sechs Schichten mit 1024 Neuronen; 10 s der Welt
+  rechnen in 0,2 s.
+
+**Zwei Funde.** Erstens der Boden. Auf einem Kasten verliert die Figur der Bibliothek die Bewegung nach 8,70 s, auf
+einem flachen Dreiecksnetz gar nicht. Das Gelände von ProtoMotions ist ein Dreiecksnetz, auf dem Kasten stehen die Füße
+etwa 5 mm tiefer, und das Netz hat auf dem Dreiecksnetz gelernt. `nebenan_track_check` und die Demo legen darum ein
+flaches Dreiecksnetz als Boden, `--box` nimmt den Kasten. Zweitens die Höhe beim Start. ProtoMotions setzt die Figur 5 cm
+über die Bewegung (`ref_respawn_offset`). Ohne diesen Abstand folgte die Figur kürzer; die Datei des Netzes trägt ihn mit.
+
+**Beim Exportieren während des Trainings:** Die gemeinsame Bibliothek, die das Training geladen hat, nie überschreiben,
+sonst bricht das Training mit einem Bus error ab, so geschehen am 7. Dezember 2026. Ein Training lädt darum besser eine
+eigene Kopie, auf die `NEBENAN_SIM_LIBRARY` zeigt, und ein neuer Build ersetzt die Datei nur über eine neue Datei und
+`mv`. Ein Training, das abbricht, macht ProtoMotions beim nächsten Start ab `last.ckpt` weiter.
+
+**Noch nicht da:** Die Zielbewegung kommt aus einer Datei, nicht aus Gang und Clips der Bibliothek, und die Bibliothek
+nimmt sie noch nicht Entscheidung für Entscheidung an; das braucht jede Quelle einer Zielbewegung. Aus
+`nb_figureTracked` führt nur der Knockdown heraus, und nach dem letzten Bild steht die Figur in ihm. Gemessen gegen den
+Regler von heute ist nichts.
+
 ## Offen
 
 - **Das Training** und was dabei an Steifigkeit, Zusatzträgheit und Belohnung nachzustellen ist.
 - **Die Grenzen der Gelenke in den Aufnahmen.** `export_motion.py` meldet, wo eine Aufnahme über die Bereiche der Figur
   geht, im Gehen des neutralen Stils das rechte Fußgelenk um 6,3 Grad. ProtoMotions führt solche Bilder trotzdem als
   Ziel.
-- **Zurück in die Bibliothek.** ProtoMotions schreibt das trainierte Netz als ONNX-Datei
-  (`deployment/export_to_onnx.py`). Die Bibliothek braucht dafür einen eigenen kleinen Rechenschritt, deterministisch
-  wie alles in ihr, hinter einem Schalter und gemessen gegen den Regler von heute. Und sie rechnet anders als die
-  Simulatoren von ProtoMotions: Ob ein dort gelerntes Netz die Figur in Box3D führt, ist die eigentliche Frage dieses
-  Wegs. Mit dem Simulator `nebenan` stellt sie sich nicht: Das Netz lernt gleich in Box3D.
+- **Zurück in die Bibliothek.** Der eigene Rechenschritt ist seit Runde 249 da, siehe „Das Netz in der Bibliothek“;
+  er liest den Checkpoint über `export_tracker.py`, nicht die ONNX-Datei von ProtoMotions
+  (`deployment/export_to_onnx.py`). Offen sind die Zielbewegung aus Gang und Clips und die Messung gegen den Regler von
+  heute. Dass ein in Newton gelerntes Netz die Figur in Box3D führen müsste, stellt sich mit dem Simulator `nebenan`
+  nicht: Das Netz lernt gleich in Box3D.
 
 ## Selbst bauen und prüfen
 

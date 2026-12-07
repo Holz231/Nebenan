@@ -1,6 +1,8 @@
 // nebenan_sim.h: what the shared library of nebenan_sim.c gives, see there for each function
 #pragma once
 
+#include <stddef.h>
+
 #if defined( _WIN32 ) && defined( NBSIM_BUILD )
 #define NBSIM_API __declspec( dllexport )
 #elif defined( _WIN32 )
@@ -24,3 +26,6 @@ NBSIM_API void nbsim_push( int count, const int* envs, const float* velocity, co
 NBSIM_API void nbsim_read_world( int world, float seconds, float* bodyPos, float* bodyRot, float* bodyVel, float* bodySpin,
 								 float* bodyForce, float* dofPos, float* dofVel, float* dofForce );
 NBSIM_API void nbsim_step_world( int world, float seconds, int substeps, int times );
+NBSIM_API int nbsim_tracker_load( const void* data, size_t size );
+NBSIM_API void nbsim_tracker_act( const float* bodies, const float* motion, float groundHeight, const float* previous,
+								  float* observation, float* action, float* targets );

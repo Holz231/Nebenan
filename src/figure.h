@@ -875,6 +875,10 @@ typedef struct nbFigure
 	float carryRoot;
 	bool carryGait;
 
+	// Driven by a learned network toward a motion, see figure_track.c: the network, the motion and what the network
+	// gave out last, NULL for a figure that never tracked
+	struct nbTrack* track;
+
 	uint16_t generation;
 	bool isFree;
 } nbFigure;
@@ -902,6 +906,16 @@ NB_ARRAY_DECLARE( nbBoneRef, nbBoneRefArray );
 
 // Move the animated figures, set the joints of the ragdolls and get up those that can, in every update after a step
 void nbUpdateFigures( nbWorld* world, float timeStep );
+
+// A figure driven by a learned network, figure_track.c: start to follow a motion, placed in its first frame with its
+// bones dynamic, false where the figure, the network and the motion do not fit; let the network decide when its time has
+// come, in every update of a tracked figure; how far the bone farthest from the motion is from it; free what tracking
+// took, as the figure goes
+bool nbStartTracking( nbFigure* f, const nbTracker* tracker, const nbTrackMotion* motion );
+void nbUpdateTracked( nbFigure* f, float timeStep );
+float nbTrackError( const nbFigure* f );
+float nbTrackTime( const nbFigure* f );
+void nbFreeTrack( nbFigure* f );
 
 // e to the minus x for x from 0 to a few, the same bits everywhere, see figure.c
 float nbDecay( float x );

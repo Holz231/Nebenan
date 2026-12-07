@@ -34,7 +34,9 @@
 
 #include <algorithm>
 #include <float.h>
+#include <fstream>
 #include <initializer_list>
+#include <iterator>
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -68,17 +70,20 @@ enum SceneKind
 	SceneFigureTown,
 	SceneFight,
 	ScenePlayer,
+	SceneTrack,
 	SceneCount
 };
 
 static const char* s_sceneNames[SceneCount] = { "Mauern",  "Stresstest",		"Stadt", "Große Stadt",
-												"Figuren", "Stadt mit Figuren", "Kampf", "Spielfigur" };
+												"Figuren", "Stadt mit Figuren", "Kampf", "Spielfigur",
+												"Gelerntes Netz" };
 static const char* s_toolNames[ToolCount] = { "Gewehr", "Granate", "Kanone", "Stock" };
 
 // The scenes whose figures the menu, the overlay and the reports show
 static bool HasFigures( SceneKind scene )
 {
-	return scene == SceneFigures || scene == SceneFigureTown || scene == SceneFight || scene == ScenePlayer;
+	return scene == SceneFigures || scene == SceneFigureTown || scene == SceneFight || scene == ScenePlayer ||
+		   scene == SceneTrack;
 }
 
 struct ToolSettings
@@ -573,6 +578,16 @@ struct App
 	bool showFigureTargets = false;
 	bool figureMuscles = false;
 	bool figureLegHold = false;
+
+	// The scene of the learned network, see BuildTrackScene: the folder of its two files, the network while its figure
+	// tracks, the mesh of its ground, what the menu says of it, and where the pelvis of the figure was the frame before,
+	// for the camera that goes along
+	std::string trackFolder = "protomotions/";
+	nbTracker* tracker = nullptr;
+	b3MeshData* trackGround = nullptr;
+	std::string trackMessage;
+	b3Vec3 trackPelvis = b3Vec3_zero;
+	bool trackFollow = false;
 
 	// Whether the figure of the player walks and runs after clips of its gait, see nbFigure_SetGaitClips, and the clips:
 	// the gait of the library recorded at the speeds of the keys, see nbMakeHumanoidGaitClip, as they are and with the
@@ -2617,6 +2632,116 @@ static void BuildPlayerScene( App& app )
 	app.camera.position = { 0.45f, 2.55f, 8.9f };
 }
 
+static std::vector<unsigned char> ReadWholeFile( const std::string& path )
+{
+	std::ifstream in( path, std::ios::binary );
+	return std::vector<unsigned char>( std::istreambuf_iterator<char>( in ), std::istreambuf_iterator<char>() );
+}
+
+// The scene of the learned network, F99 in the roadmap: one figure follows a motion of its training as the network
+// trained with ProtoMotions drives it, see nbFigure_TrackMotion. tools/protomotions/export_tracker.py writes both files,
+// tracker.bin and motion.bin, here into the folder protomotions next to the demo or into the one of --track. The motion
+// begins over the middle on a ground of triangles as the terrain of the training; on a box the figure loses it sooner.
+// What hits the figure pushes its bones, the network answers what it sees.
+static void BuildTrackScene( App& app )
+{
+	// Right of the menu, going along with the figure
+	app.camera.position = { -2.5f, 1.6f, 6.0f };
+	app.camera.yaw = 0.0f;
+	app.camera.pitch = -0.12f;
+	app.trackFollow = false;
+
+	// A ground of 200 m of triangles of 5 m, counter-clockwise from above, with the friction of the training
+	const int grid = 40;
+	const float cell = 5.0f;
+	std::vector<b3Vec3> points( ( grid + 1 ) * ( grid + 1 ) );
+	std::vector<int32_t> corners( grid * grid * 6 );
+	for ( int j = 0; j <= grid; ++j )
+	{
+		for ( int i = 0; i <= grid; ++i )
+		{
+			points[j * ( grid + 1 ) + i] = { cell * (float)( i - grid / 2 ), 0.0f, cell * (float)( j - grid / 2 ) };
+		}
+	}
+	for ( int j = 0; j < grid; ++j )
+	{
+		for ( int i = 0; i < grid; ++i )
+		{
+			int a = j * ( grid + 1 ) + i, b = a + 1, c = a + grid + 1, d = c + 1;
+			int32_t* t = corners.data() + 6 * ( j * grid + i );
+			t[0] = a, t[1] = c, t[2] = d;
+			t[3] = a, t[4] = d, t[5] = b;
+		}
+	}
+	b3MeshDef meshDef = {};
+	meshDef.vertices = points.data();
+	meshDef.indices = corners.data();
+	meshDef.vertexCount = (int)points.size();
+	meshDef.triangleCount = grid * grid * 2;
+	meshDef.identifyEdges = true;
+	app.trackGround = b3CreateMesh( &meshDef, nullptr, 0 );
+	b3BodyDef groundDef = b3DefaultBodyDef();
+	b3ShapeDef groundShape = b3DefaultShapeDef();
+	groundShape.baseMaterial.friction = 1.0f;
+	b3CreateMeshShape( b3CreateBody( app.physics, &groundDef ), &groundShape, app.trackGround, { 1.0f, 1.0f, 1.0f } );
+
+	std::vector<unsigned char> network = ReadWholeFile( app.trackFolder + "tracker.bin" );
+	std::vector<unsigned char> file = ReadWholeFile( app.trackFolder + "motion.bin" );
+	app.tracker = network.empty() ? nullptr : nbCreateTracker( network.data(), network.size() );
+
+	// The motion: its frames of all bones, of each its place, rotation, velocity and angular velocity in the axes of the
+	// library, see export_tracker.py
+	const int body = 13;
+	int head[3] = {};
+	float rate = 0.0f, groundHeight = 0.0f;
+	if ( file.size() >= 28 && memcmp( file.data(), "NBMOTION", 8 ) == 0 )
+	{
+		memcpy( head, file.data() + 8, sizeof( head ) );
+		memcpy( &rate, file.data() + 20, sizeof( float ) );
+		memcpy( &groundHeight, file.data() + 24, sizeof( float ) );
+	}
+	int frames = head[0] == 1 && head[1] == nb_humanoidBoneCount && rate > 0.0f ? head[2] : 0;
+	size_t count = (size_t)( frames > 0 ? frames : 0 ) * nb_humanoidBoneCount;
+	if ( app.tracker == nullptr || count == 0 || file.size() != 28 + count * body * sizeof( float ) )
+	{
+		app.trackMessage = "Kein Netz in " + app.trackFolder + ":\ntracker.bin und motion.bin schreibt\n"
+							"tools/protomotions/export_tracker.py,\nder Ordner geht auch mit --track";
+		return;
+	}
+
+	// Moved over the middle of the scene and onto its ground
+	std::vector<float> raw( count * body );
+	memcpy( raw.data(), file.data() + 28, raw.size() * sizeof( float ) );
+	float startX = raw[0], startZ = raw[2];
+	std::vector<b3WorldTransform> transforms( count );
+	std::vector<b3Vec3> velocities( count ), spins( count );
+	for ( size_t k = 0; k < count; ++k )
+	{
+		const float* b = raw.data() + body * k;
+		transforms[k].p = b3ToPos( { b[0] - startX, b[1] - groundHeight, b[2] - startZ } );
+		transforms[k].q = b3NormalizeQuat( b3Quat{ { b[3], b[4], b[5] }, b[6] } );
+		velocities[k] = { b[7], b[8], b[9] };
+		spins[k] = { b[10], b[11], b[12] };
+	}
+
+	// The figure of the training: the humanoid of the library with the motors it was trained with, not those of the menu
+	nbRigDef rig;
+	nbFigureDef def = MakeFigureDef( app, &rig );
+	def.motors = nbDefaultFigureDef().motors;
+	nbFigureId figure = nbCreateFigure( app.destruction, &def );
+	nbTrackMotion motion = { transforms.data(), velocities.data(), spins.data(), frames, rate, 0.0f };
+	if ( nbFigure_IsValid( figure ) == false || nbFigure_TrackMotion( figure, app.tracker, &motion ) == false )
+	{
+		app.trackMessage = "Das Netz passt nicht zur Figur der Bibliothek";
+		return;
+	}
+	AddFigureVisual( app, figure );
+	char text[160];
+	snprintf( text, sizeof( text ), "Das Netz führt die Figur durch %.1f s Bewegung,\ndanach steht sie im letzten Bild. Neu laden (R)\nfängt von vorn an.",
+			  (double)( (float)( frames - 1 ) / rate ) );
+	app.trackMessage = text;
+}
+
 static void DestroyScene( App& app )
 {
 	// The worlds wait for their last steps by themselves, and their poses go with them
@@ -2631,6 +2756,15 @@ static void DestroyScene( App& app )
 	if ( b3World_IsValid( app.physics ) )
 	{
 		b3DestroyWorld( app.physics );
+	}
+
+	// The figure that tracked went with the world, its network and the mesh of its ground go after it
+	nbDestroyTracker( app.tracker );
+	app.tracker = nullptr;
+	if ( app.trackGround != nullptr )
+	{
+		b3DestroyMesh( app.trackGround );
+		app.trackGround = nullptr;
 	}
 
 	for ( size_t i = 0; i < app.chunks.size(); ++i )
@@ -2722,13 +2856,17 @@ static void LoadScene( App& app, SceneKind scene )
 	// The ground of the large city reaches 100 m beyond its houses
 	float groundSize = scene == SceneCity ? 7.0f * (float)CitySide + 100.0f : 150.0f;
 	BuildGround( app, groundSize );
-	b3BodyDef groundDef = b3DefaultBodyDef();
-	groundDef.position = b3ToPos( { 0.0f, -1.0f, 0.0f } );
-	b3BodyId ground = b3CreateBody( app.physics, &groundDef );
-	b3BoxHull box = b3MakeBoxHull( groundSize, 1.0f, groundSize );
-	b3ShapeDef groundShape = b3DefaultShapeDef();
-	groundShape.baseMaterial.friction = 0.8f;
-	b3CreateHullShape( ground, &groundShape, &box.base );
+	if ( scene != SceneTrack )
+	{
+		// The figure of the learned network stands on a mesh as in its training instead, see BuildTrackScene
+		b3BodyDef groundDef = b3DefaultBodyDef();
+		groundDef.position = b3ToPos( { 0.0f, -1.0f, 0.0f } );
+		b3BodyId ground = b3CreateBody( app.physics, &groundDef );
+		b3BoxHull box = b3MakeBoxHull( groundSize, 1.0f, groundSize );
+		b3ShapeDef groundShape = b3DefaultShapeDef();
+		groundShape.baseMaterial.friction = 0.8f;
+		b3CreateHullShape( ground, &groundShape, &box.base );
+	}
 
 	nbWorldDef def = nbDefaultWorldDef();
 	def.physicsWorld = app.physics;
@@ -2768,6 +2906,9 @@ static void LoadScene( App& app, SceneKind scene )
 			break;
 		case ScenePlayer:
 			BuildPlayerScene( app );
+			break;
+		case SceneTrack:
+			BuildTrackScene( app );
 			break;
 		default:
 			BuildTownScene( app );
@@ -3718,6 +3859,10 @@ static void DrawUi( App& app )
 	{
 		LoadScene( app, app.scene );
 	}
+	if ( app.scene == SceneTrack )
+	{
+		ImGui::TextUnformatted( app.trackMessage.c_str() );
+	}
 	if ( app.scene == SceneCity )
 	{
 		if ( ImGui::SliderFloat( "Laderadius", &app.cityRadius, 40.0f, 250.0f, "%.0f m" ) )
@@ -4579,6 +4724,10 @@ static void RunStickScript( App& app, float time )
 // What a figure does, for the label over its head
 static const char* FigureStateName( const nbFigureInfo& info )
 {
+	if ( info.state == nb_figureTracked )
+	{
+		return "folgt dem Netz";
+	}
 	if ( info.state == nb_figureAnimated && info.following )
 	{
 		return info.stepping ? "folgt dem Clip, tritt nach" : "folgt dem Clip";
@@ -4639,6 +4788,9 @@ static void DrawFigureOverlay( App& app )
 				break;
 			case nb_figureBalancing:
 				color = IM_COL32( 240, 230, 110, 255 );
+				break;
+			case nb_figureTracked:
+				color = IM_COL32( 200, 160, 250, 255 );
 				break;
 			default:
 				break;
@@ -5938,6 +6090,20 @@ static void OnFrame()
 		UpdateCamera( app, dt );
 	}
 
+	// The camera of the scene of the learned network goes along with its figure as far as the figure moved over the ground
+	// since the frame before; the keys and the mouse move and turn it as anywhere else
+	if ( app.comparison.active == false && app.scene == SceneTrack && app.figures.empty() == false )
+	{
+		b3Vec3 pelvis = b3ToVec3( b3Body_GetPosition( nbFigure_GetBody( app.figures[0].id, nb_humanoidPelvis ) ) );
+		if ( app.trackFollow )
+		{
+			app.camera.position.x += pelvis.x - app.trackPelvis.x;
+			app.camera.position.z += pelvis.z - app.trackPelvis.z;
+		}
+		app.trackPelvis = pelvis;
+		app.trackFollow = true;
+	}
+
 	// Automatic fire while the button is held. The worlds change in the same order as without parallel physics: the
 	// impacts of a frame come after the steps of the frame before and before its own.
 	uint64_t impactTicks = b3GetTicks();
@@ -6239,8 +6405,19 @@ int main( int argc, char** argv )
 	static App app;
 	s_app = &app;
 
+	// The files of the learned network lie in the folder protomotions next to the demo, see BuildTrackScene
+	std::string exe = argc > 0 ? argv[0] : "";
+	size_t slash = exe.find_last_of( "/\\" );
+	app.trackFolder = ( slash == std::string::npos ? std::string() : exe.substr( 0, slash + 1 ) ) + "protomotions/";
+
 	for ( int i = 1; i < argc; ++i )
 	{
+		if ( strcmp( argv[i], "--track" ) == 0 && i + 1 < argc )
+		{
+			// The folder of tracker.bin and motion.bin for the scene of the learned network instead
+			app.trackFolder = std::string( argv[++i] ) + "/";
+			continue;
+		}
 		if ( strcmp( argv[i], "--frames" ) == 0 && i + 1 < argc )
 		{
 			app.automation.frameLimit = atoi( argv[++i] );

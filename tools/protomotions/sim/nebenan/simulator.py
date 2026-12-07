@@ -178,7 +178,8 @@ class NebenanSimulator(Simulator):
             hertz[bone] = self._sim.hertz(bone, stiffness, armature[bone])
             ratio[bone] = damping * 2.0 * math.pi * hertz[bone] / (2.0 * stiffness) if stiffness > 0.0 else 0.0
         self._sim.set_springs(hertz, ratio, torque, armature)
-        self.spring_hertz, self.spring_ratio = hertz, ratio
+        # export_tracker.py writes them beside the network, the library sets them on a figure that tracks a motion
+        self.spring_hertz, self.spring_ratio, self.spring_torque, self.spring_armature = hertz, ratio, torque, armature
 
     def _get_sim_body_ordering(self) -> SimBodyOrdering:
         # the bones of the library in their order are the bodies of the model in theirs, _create_simulation checked it

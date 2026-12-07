@@ -15,7 +15,13 @@ add_executable(nebenan_sim_check sim_check.c)
 target_link_libraries(nebenan_sim_check PRIVATE nebenan_sim)
 set_target_properties(nebenan_sim_check PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS YES)
 
-foreach(target nebenan_sim nebenan_sim_check)
+# A figure of the library that tracks a motion with a trained network, F99: with the files of export_tracker.py
+#   nebenan_track_check tracker.bin motion.bin [seconds]
+add_executable(nebenan_track_check track_check.c)
+target_link_libraries(nebenan_track_check PRIVATE nebenan::nebenan)
+set_target_properties(nebenan_track_check PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS YES)
+
+foreach(target nebenan_sim nebenan_sim_check nebenan_track_check)
 	if(MSVC)
 		target_compile_options(${target} PRIVATE /W4 /wd4201)
 	else()
@@ -24,4 +30,5 @@ foreach(target nebenan_sim nebenan_sim_check)
 endforeach()
 if(UNIX AND NOT APPLE)
 	target_link_libraries(nebenan_sim_check PRIVATE m)
+	target_link_libraries(nebenan_track_check PRIVATE m)
 endif()

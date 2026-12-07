@@ -610,4 +610,40 @@ NB_API nbFigureId nbWorld_GetFigureFromBody( nbWorldId worldId, b3BodyId bodyId,
 /// What the figures of a world do.
 NB_API nbFigureStats nbWorld_GetFigureStats( nbWorldId worldId );
 
+/// A learned network out of the bytes of the file tools/protomotions/export_tracker.py writes: its layers, what it
+/// expects of the body and how it drives the joints, see F99 in the roadmap. The library copies what it needs.
+/// @return the network, NULL if the bytes are no such file or not for the humanoid of the library
+NB_API nbTracker* nbCreateTracker( const void* data, size_t size );
+
+/// Free a network. No figure may track with it any more.
+NB_API void nbDestroyTracker( nbTracker* tracker );
+
+/// How many coordinates of joints the network drives and how many numbers it sees, see nbTracker_Act
+NB_API int nbTracker_GetDofCount( const nbTracker* tracker );
+NB_API int nbTracker_GetInputCount( const nbTracker* tracker );
+
+/// One decision of the network as its trainer has it, for checking the library against ProtoMotions: of every body its
+/// place, rotation as x y z w, velocity and angular velocity, thirteen numbers a body, and the same of the motion one
+/// decision ahead, in the axes of the trainer, x ahead, y left and z up, with the height of the ground under the body,
+/// and what the network gave out in the decision before, zeros at first. Writes what it sees, what it gives out and the
+/// targets of the joints that follow, in the coordinates of the joints of the trainer, each where it is not NULL.
+NB_API void nbTracker_Act( const nbTracker* tracker, const float* bodies, const float* motion, float groundHeight,
+						   const float* previous, float* observation, float* action, float* targets );
+
+/// The figure follows a motion, its bones dynamic and driven by the network, see nb_figureTracked: it is placed in the
+/// first frame of the motion, with its velocities and as high above it as the training started its figures, and the
+/// network decides at its own rate where the joints go, toward
+/// the frame one decision ahead. At the end of the motion it keeps going for the last frame, standing still. The bones
+/// of the figure must be those of nbMakeHumanoidBones, as the network was trained on them, and the up axis of the world
+/// y. A figure tracks until a knockdown, see nbFigure_Knockdown, or until it tracks another motion.
+/// @return false where the figure, the network or the motion do not fit together
+NB_API bool nbFigure_TrackMotion( nbFigureId figureId, const nbTracker* tracker, const nbTrackMotion* motion );
+
+/// How far the bone farthest from its place in the motion is from it now, in meters, zero for a figure that does not
+/// track. ProtoMotions ends an episode of the training past half a meter.
+NB_API float nbFigure_GetTrackError( nbFigureId figureId );
+
+/// How many seconds a tracking figure has followed its motion, zero for one that does not track
+NB_API float nbFigure_GetTrackTime( nbFigureId figureId );
+
 /** @} */
