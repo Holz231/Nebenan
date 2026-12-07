@@ -74,8 +74,12 @@ Mit ProtoMotions selbst:
 - Unebener Boden: Mit dem Rezept `examples/experiments/mimic/mlp_complex_terrain.py` (Hänge, Treppen, Trittsteine,
   Hindernisse, raues Gelände, dazu eine Höhenkarte um die Figur als Eingabe des Netzes) baut sich die Umgebung mit der
   Figur ebenfalls und rechnet, mit MuJoCo und mit Newton (`smoke_env.py <motions>.pt 30 newton
-  examples/experiments/mimic/mlp_complex_terrain.py`). Das ist fester Boden. Loser Schutt, der unter den Füßen
-  nachgibt, kommt in keinem Simulator von ProtoMotions vor: Den gibt es nur in der Physik der Bibliothek.
+  examples/experiments/mimic/mlp_complex_terrain.py`). Korrigiert am 7. Dezember 2026: Das prüft nur, dass sich die
+  Umgebung mit der Höhenkarte baut. Die Simulatoren MuJoCo und Newton von ProtoMotions 3.1.0 legen eine flache Ebene in
+  die Physik, das Dreiecksnetz des Geländes bekommen nur IsaacGym und IsaacLab: Mit Newton sieht das Netz ein Gelände,
+  auf dem die Figur nicht steht. Loser Schutt, der unter den Füßen nachgibt, kommt in keinem Simulator von ProtoMotions
+  vor: Den gibt es nur in der Physik der Bibliothek. Für beides wird Box3D ein Simulator von ProtoMotions, F96 und F97
+  in `docs/Roadmap.md`.
 - Der ganze neutrale Stil von 100STYLE, acht Bewegungen, 657,7 Sekunden, geht durch diese Kette; die gepackte
   Bibliothek hat 27 MB. Der ganze Datensatz wäre etwa hundertmal so viel: Für eine Grafikkarte mit wenig Speicher hat
   ProtoMotions `scripts/subset_motion_lib.py`.
