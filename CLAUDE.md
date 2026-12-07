@@ -51,7 +51,10 @@ Spiel hätte sie nachbauen müssen. Das darf nicht wieder passieren.
   Dezember 2026: nicht mehr seine Clips verwenden. Entwickelt und gemessen wird mit Clips, die die Bibliothek selbst
   erzeugt, auch künstlich verändert (`tools/measure/style245.h`), und, auf Entscheidung des Nutzers vom 7. Dezember
   2026, mit dem Datensatz 100STYLE (CC BY 4.0), der mit der Namensnennung „The 100STYLE Dataset - Ian Mason“ ins Repo
-  darf. Jeder andere Datensatz erst, wenn seine Lizenz an der Quelle geprüft ist.
+  darf. Jeder andere Datensatz erst, wenn seine Lizenz an der Quelle geprüft ist. Seit Runde 246 liegen daraus
+  `demo/style_walk.h` und `demo/style_run.h` im Repo; die Namensnennung nennt alle drei Urheber, wie die Quelle sie
+  führt (Ian Mason, Sebastian Starke, Taku Komura), und steht im Kopf jeder Datei, in `tools/mannequin/LICENSE.txt`
+  und im README unter „Lizenzen“.
 - Die Grenzen der Figur sind gemessene Werte des Menschen, mit Quelle, nicht Schätzung. Der Nutzer am 5. Dezember 2026:
   nach echten Grenzen des Menschen suchen. So gelesen: Wo eine Grenze fehlt oder abweicht, wird sie nachgeschlagen
   (Neutral-Null-Methode, CDC, AAOS), bevor ein Hebel einen eigenen Wert setzt; der Vergleich steht in der Roadmap, Runde

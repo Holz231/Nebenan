@@ -164,3 +164,27 @@ Flugphase hat. Es zeigt, was `make_clip.py` meldet, und bricht ab, wenn der Gang
 Bibliothek passt die Clips des Gangs beim Laden in die Grenzen der Gelenke ein und spielt sie im Takt ihrer eigenen
 Schritte, siehe „Der Stand als Idle-Animation“ im README des Repos. In der ersten Zeile jeder erzeugten Datei steht der
 Name der Quelldatei; auch darum bleibt der Ordner privat.
+
+## 100STYLE
+
+Seit Runde 246 liest `make_clip.py` auch das Skelett des Datensatzes 100STYLE (`MAP_100STYLE`: `Hips`, `Chest` bis
+`Chest4`, `Neck`, `Head`, `LeftShoulder`, `LeftElbow`, `LeftWrist`, `LeftHip`, `LeftKnee`, `LeftAnkle`, `LeftToe` und
+rechts dasselbe), BVH mit 60 Bildern je Sekunde in Zentimetern. Der Datensatz von Ian Mason, Sebastian Starke und Taku
+Komura steht unter CC BY 4.0, <https://zenodo.org/records/8127870>, und darf mit Namensnennung ins Repo, siehe
+`LICENSE.txt`. Die Dateien selbst liegen nicht hier, `100STYLE.zip` hat 1,5 GB. Die beiden Clips der Demo entstehen aus
+`Neutral_FW.bvh` und `Neutral_FR.bvh`:
+
+```
+python3 -I tools/mannequin/make_clip.py --gait --cycle --still --ground --from=8.45 --to=11.45 --turn=-6 \
+  "--terms=<Herkunft, Lizenz, was geändert ist>" Neutral_FW.bvh styleWalk demo/style_walk.h
+python3 -I tools/mannequin/make_clip.py --gait --cycle --still --ground --from=7.6 --to=9.4 --turn=-9 \
+  "--terms=<Herkunft, Lizenz, was geändert ist>" Neutral_FR.bvh styleRun demo/style_run.h
+```
+
+`--terms` schreibt Herkunft, Lizenz und was geändert ist in den Kopf der Datei, für Dateien, die das nicht selbst sagen;
+der Text der beiden Clips steht in ihrem Kopf. Die Aufnahmen gehen in einem kleinen Raum hin und her: `--from` und
+`--to` wählen ein gerades Stück, `--turn` dreht es nach vorn, `--cycle` sucht darin einen Zyklus. Das Werkzeug meldet
+für das Gehen einen Zyklus mit 0,939 m/s, 40 Schlüsselbilder, 1,300 s, die Füße setzen bei 0,000 und 0,633 s auf, und
+für das Rennen 1,918 m/s, 24 Schlüsselbilder, 0,767 s. Das „Rennen“ des neutralen Stils ist ein Trab in einem Raum, in
+dem niemand schnell rennt: Als Clip für ein Rennen mit 4,8 m/s taugt er nicht, siehe „Gehen nach 100STYLE“ im README des
+Repos.

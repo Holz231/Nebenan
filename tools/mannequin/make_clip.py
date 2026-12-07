@@ -1,13 +1,13 @@
-"""make_clip.py [--once] [--ground] [--from=s] [--to=s] [--turn=deg] [--gait] [--still] [--cycle] [--feet] file name
-out.h [gain [slow]]:
+"""make_clip.py [--once] [--ground] [--from=s] [--to=s] [--turn=deg] [--gait] [--still] [--cycle] [--feet]
+[--terms=text] file name out.h [gain [slow]]:
 the first animation of a glTF binary, or the motion of a BVH file, as a clip for the humanoid of the library,
 nbMakeHumanoidBones, as C tables to give to nbFigureDef::clips or nbFigure_PlayClip. The bones of the library come
 from bones.json, written by dump_bones.c. A glTF file must have the joints named in MAP, those of the rig of
 Quaternius that the mannequin of this directory has, or those named in MAP_UE5, the mannequin of Unreal Engine 5 with
 five joints of the spine and two of the neck; a BVH file those named in MAP_SMPL, the body joints of SMPL and SMPL-X,
-as tools write them that take a motion from a video. The file is bound standing upright along +y, its arms out or
-down; a bind pose that faces another way than +z is turned to it, see retarget. Reads the file only, runs nothing from
-it.
+as tools write them that take a motion from a video, or those named in MAP_100STYLE, the skeleton of the 100STYLE
+dataset. The file is bound standing upright along +y, its arms out or down; a bind pose that faces another way than +z
+is turned to it, see retarget. Reads the file only, runs nothing from it.
 
 Each bone turns as its joint turns away from the bind pose of the file. The trunk, the head and the feet take the bind
 pose for the rest pose of the library; arms and legs point as those of the file do, and since elbows and knees of the
@@ -28,7 +28,9 @@ when each foot touches down and lifts off, see gait, for nbFigureDef::gaitClips.
 cycle while a corner of its sole stands still on the ground, not by how high its sole is: for a motion whose feet do
 not come clear of the ground by much, or dip into it, as a recorded one may, and for a run. With --cycle the tool
 finds that cycle in a longer motion by itself, see find_cycle: from a touchdown of the left foot to its next one, the
-pair nearest the middle of the motion. With --feet and a gain each foot stands on the ground, see exaggerate.
+pair nearest the middle of the motion. With --feet and a gain each foot stands on the ground, see exaggerate. With
+--terms the text goes into the head of the tables: where the motion comes from, its license and what was changed, for a
+file that does not say so itself, as a glTF file may in its asset block and a BVH file cannot.
 Run with python3 -I, needs numpy."""
 import json
 import os
@@ -96,6 +98,21 @@ MAP_UE5 = [('pelvis', 'pelvis', None, 'keep'), ('belly', 'spine_02', None, 'keep
            ('foot right', 'foot_r', 'ball_r', 'yaw')]
 LIMBS_SMPL = ((7, 8, 'left_wrist', 1.0), (10, 11, 'right_wrist', 1.0), (13, 14, 'left_ankle', -1.0),
               (16, 17, 'right_ankle', -1.0))
+# The same for the skeleton of the 100STYLE dataset, recorded with an Xsens suit and written as BVH: four joints of the
+# chest over the hips, a collar before each shoulder, which goes into where the upper arm points, and a toe on each foot
+MAP_100STYLE = [('pelvis', 'Hips', None, 'keep'), ('belly', 'Chest', None, 'keep'), ('ribs', 'Chest2', None, 'keep'),
+                ('lower chest', 'Chest3', None, 'keep'), ('chest', 'Chest4', None, 'keep'), ('neck', 'Neck', None, 'keep'),
+                ('head', 'Head', None, 'keep'),
+                ('upper arm left', 'LeftShoulder', 'LeftElbow', 'aim'), ('forearm left', 'LeftElbow', 'LeftWrist', 'aim'),
+                ('hand left', 'LeftWrist', None, 'parent'),
+                ('upper arm right', 'RightShoulder', 'RightElbow', 'aim'),
+                ('forearm right', 'RightElbow', 'RightWrist', 'aim'), ('hand right', 'RightWrist', None, 'parent'),
+                ('thigh left', 'LeftHip', 'LeftKnee', 'aim'), ('shin left', 'LeftKnee', 'LeftAnkle', 'aim'),
+                ('foot left', 'LeftAnkle', 'LeftToe', 'yaw'),
+                ('thigh right', 'RightHip', 'RightKnee', 'aim'), ('shin right', 'RightKnee', 'RightAnkle', 'aim'),
+                ('foot right', 'RightAnkle', 'RightToe', 'yaw')]
+LIMBS_100STYLE = ((7, 8, 'LeftWrist', 1.0), (10, 11, 'RightWrist', 1.0), (13, 14, 'LeftAnkle', -1.0),
+                  (16, 17, 'RightAnkle', -1.0))
 FEET = (15, 18)
 # Thigh, shin and foot of each leg
 LEGS = ((13, 14, 15), (16, 17, 18))
@@ -333,9 +350,12 @@ def retarget(scene, bones):
     the places of its joints, and how each joint is turned away from its bind pose. Returns the frames, the length of
     the legs of the library by that of the file, how far the soles are about the ground, and that angle in degrees."""
     count = len(bones)
-    # the skeleton of the file: that of the mannequin, that of Unreal Engine 5, or that of SMPL
-    joints, limbs = (MAP_SMPL, LIMBS_SMPL) if 'left_hip' in scene.name else (
-        (MAP_UE5, LIMBS) if 'spine_05' in scene.name else (MAP, LIMBS))
+    # the skeleton of the file: that of the mannequin, that of Unreal Engine 5, that of SMPL or that of 100STYLE
+    joints, limbs = (MAP_UE5, LIMBS) if 'spine_05' in scene.name else (MAP, LIMBS)
+    if 'Chest4' in scene.name:
+        joints, limbs = MAP_100STYLE, LIMBS_100STYLE
+    elif 'left_hip' in scene.name:
+        joints, limbs = MAP_SMPL, LIMBS_SMPL
     if [b['name'] for b in bones] != [m[0] for m in joints]:
         raise ValueError('bones.json does not have the bones of nbMakeHumanoidBones')
     missing = sorted({n for m in joints for n in (m[1], m[2]) if n is not None and n not in scene.name} |
@@ -666,11 +686,12 @@ def main():
     still, find = '--still' in sys.argv, '--cycle' in sys.argv
     window = {a.split('=')[0]: float(a.split('=')[1]) for a in sys.argv if a.startswith(('--from=', '--to=', '--turn='))}
     turn = np.radians(window.pop('--turn', 0.0))
-    flags = ('--once', '--ground', '--gait', '--still', '--cycle', '--feet', '--from=', '--to=', '--turn=')
+    said = [a.split('=', 1)[1] for a in sys.argv if a.startswith('--terms=')]
+    flags = ('--once', '--ground', '--gait', '--still', '--cycle', '--feet', '--from=', '--to=', '--turn=', '--terms=')
     sys.argv = [a for a in sys.argv if not a.startswith(flags)]
     if len(sys.argv) not in (4, 5, 6):
         sys.exit('make_clip.py [--once] [--ground] [--from=s] [--to=s] [--turn=deg] [--gait] [--still] [--cycle] [--feet] '
-                 'file.glb|file.bvh name out.h [gain [slow]]')
+                 '[--terms=text] file.glb|file.bvh name out.h [gain [slow]]')
     scene = BvhScene(sys.argv[1]) if sys.argv[1].lower().endswith('.bvh') else Scene(sys.argv[1])
     if window:
         scene = Window(scene, window.get('--from', 0.0), window.get('--to', scene.duration))
@@ -715,7 +736,7 @@ def main():
     asset = scene.js.get('asset', {})
     terms = [str(asset[key]) for key in ('copyright',) if key in asset]
     terms += ['License: %s' % asset['extras']['license'] for _ in (0,) if 'license' in asset.get('extras', {})]
-    write(frames, sys.argv[2], sys.argv[3], os.path.basename(sys.argv[1]), terms, slow, cycle)
+    write(frames, sys.argv[2], sys.argv[3], os.path.basename(sys.argv[1]), terms + said, slow, cycle)
     print('%d keyframes, %.3f s, legs of the library %.3f of those of the file, soles %.1f to %.1f mm about the ground' % (
         len(frames), slow * frames[-1]['time'], scale, 1000.0 * soles[0], 1000.0 * soles[1]))
 

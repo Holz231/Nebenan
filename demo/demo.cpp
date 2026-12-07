@@ -21,6 +21,7 @@
 #include "normal_walk.h"
 #include "recorded_run.h"
 #include "recorded_walk.h"
+#include "style_walk.h"
 // Clips that are not part of the repository, see demo/CMakeLists.txt and tools/mannequin/README.md: of the gait, and
 // an idle clip
 #if defined( NEBENAN_PRIVATE_GAIT )
@@ -578,12 +579,16 @@ struct App
 	// upper arms held forward, so a program sees the figure follow its clips. Recorded once, when first asked for.
 	// From the start from round 240 to 243, with the recorded gait, on the user's choice. Since round 245 from the start
 	// only with clips of demo/private, see NEBENAN_PRIVATE_GAIT, on the user's word of 6 December 2026: the recordings
-	// of the project are no longer what the figure moves after unless they are chosen.
-#if defined( NEBENAN_PRIVATE_GAIT )
+	// of the project are no longer what the figure moves after unless they are chosen. Since round 246 from the start
+	// again, with the walk of 100STYLE, see playerStyleWalk.
 	bool playerGaitClips = true;
-#else
-	bool playerGaitClips = false;
-#endif
+	// With playerGaitClips and without playerRecordedGait, it walks after the clip of style_walk.h, a walk of the neutral
+	// style of the 100STYLE dataset at 0.94 m/s, and runs after the gait of the library recorded: trunk, arms and head
+	// as the clip has them, the legs of a swinging foot as it has them, the pelvis as the gait of the library moves
+	// it. The run of that style, style_run.h, is a jog at 1.9 m/s: as the clip of a run at 4.8 m/s it had the figure
+	// step 218 times a minute instead of 183 and land twice as hard, 72 instead of 37 to 51 mm, so the run stays that
+	// of the library. From the start since round 246, on the user's word of 7 December 2026.
+	bool playerStyleWalk = true;
 	// With playerGaitClips, it walks after the clip of normal_walk.h and runs after the gait of the library recorded
 	bool playerNormalWalk = false;
 	// With playerGaitClips, it walks and runs after the clips of recorded_walk.h and recorded_run.h, two recordings,
@@ -632,6 +637,8 @@ struct App
 	nbGaitClipDef normalClips[2];
 	// The walk and the run of the recordings without their root, see playerRecordedGait
 	nbGaitClipDef recordedClips[2];
+	// The walk of style_walk.h and the run of gaitClips without their root, see playerStyleWalk
+	nbGaitClipDef styleClips[2];
 
 	// Every part of the body of a figure in its own color, or each figure in one. The menu asks for the figures to be
 	// drawn again, and the next frame does it before the steps start.
@@ -2592,7 +2599,8 @@ static void BuildPlayerScene( App& app )
 	// library keeps its legs within the limits of hip and ankle as it leaves the stance and steps back into it.
 	if ( app.playerStance > 0 )
 	{
-		def.steering.stanceWalkSpeed = app.playerGaitClips && app.playerRecordedGait ? 0.0f : PlayerStanceLimit;
+		bool recorded = app.playerRecordedGait || app.playerStyleWalk;
+		def.steering.stanceWalkSpeed = app.playerGaitClips && recorded ? 0.0f : PlayerStanceLimit;
 	}
 	app.player = nbCreateFigure( app.destruction, &def );
 	if ( nbFigure_IsValid( app.player ) )
@@ -3417,6 +3425,15 @@ static void ApplyPlayerGaitClips( App& app )
 	}
 
 	MakePlayerGaitClips( app );
+	if ( app.playerStyleWalk )
+	{
+		app.styleClips[0] = styleWalkGait;
+		app.styleClips[1] = app.gaitClips[0][1];
+		app.styleClips[0].clip.moveRoot = false;
+		app.styleClips[1].clip.moveRoot = false;
+		nbFigure_SetGaitClips( app.player, app.styleClips, 2 );
+		return;
+	}
 	if ( app.playerNormalWalk )
 	{
 		app.normalClips[0] = normalWalkGait;
@@ -3928,8 +3945,9 @@ static void DrawUi( App& app )
 			{
 				ImGui::SetTooltip( "Die Spielfigur geht und rennt nach Clips ihres Gangs, F85: Rumpf, Arme, Kopf und Becken\n"
 								   "aus den Clips, im Takt ihrer Schritte, die Füße setzt weiter die Bibliothek, Treffer wie\n"
-								   "immer. Ohne \"Aufnahmen\" sind die Clips der Gang der Bibliothek, aufgezeichnet mit\n"
-								   "nbMakeHumanoidGaitClip, so sieht sie damit aus wie ohne. Ein Spiel gibt hier seine Clips." );
+								   "immer. Ohne \"Aufnahmen\" und \"100STYLE\" sind die Clips der Gang der Bibliothek,\n"
+								   "aufgezeichnet mit nbMakeHumanoidGaitClip, so sieht sie damit aus wie ohne. Ein Spiel\n"
+								   "gibt hier seine Clips." );
 			}
 			ImGui::SameLine();
 			ImGui::BeginDisabled( app.playerGaitClips == false );
@@ -3944,6 +3962,21 @@ static void DrawUi( App& app )
 								   "je ein Doppelschritt mit 1,2 und 3,0 m/s, umgerechnet mit make_clip.py --gait --still):\n"
 								   "Rumpf, Arme und Kopf aus den Clips, von der Bibliothek in die Grenzen der Gelenke\n"
 								   "eingepasst; Becken und Beine setzt die Bibliothek. Der Stand ist dann nur Stand-Animation." );
+			}
+			ImGui::SameLine();
+			ImGui::BeginDisabled( app.playerGaitClips == false || app.playerRecordedGait );
+			if ( ImGui::Checkbox( "100STYLE", &app.playerStyleWalk ) )
+			{
+				app.rebuildFigures = true;
+			}
+			ImGui::EndDisabled();
+			if ( ImGui::IsItemHovered( ImGuiHoveredFlags_AllowWhenDisabled ) )
+			{
+				ImGui::SetTooltip( "Gehen nach einem Clip aus dem Datensatz 100STYLE (Ian Mason, Sebastian Starke, Taku Komura,\n"
+								   "CC BY 4.0): ein Doppelschritt des neutralen Stils mit 0,94 m/s, umgerechnet mit\n"
+								   "tools/mannequin/make_clip.py. Rumpf, Arme und Kopf aus dem Clip, das Bein eines\n"
+								   "schwingenden Fußes, wie der Clip es führt. Rennen nach dem aufgezeichneten Gang der\n"
+								   "Bibliothek. Der Stand ist dann nur Stand-Animation. Ohne Wirkung mit \"Aufnahmen\"." );
 			}
 			ImGui::SameLine();
 			ImGui::BeginDisabled( app.playerGaitClips == false );
@@ -6275,6 +6308,7 @@ int main( int argc, char** argv )
 			// held forward in them, as the menu does with "Gang nach Clips" without "Aufnahmen" and "Arme im Clip vorn"
 			app.playerGaitClips = true;
 			app.playerRecordedGait = false;
+			app.playerStyleWalk = false;
 			app.playerClipArms = strcmp( argv[i], "--clip-arms" ) == 0;
 		}
 		else if ( strcmp( argv[i], "--library-gait" ) == 0 )
@@ -6300,6 +6334,7 @@ int main( int argc, char** argv )
 			// The figure of the player walks after the clip of normal_walk.h, as the menu does with "Normaler Gang"
 			app.playerGaitClips = true;
 			app.playerRecordedGait = false;
+			app.playerStyleWalk = false;
 			app.playerNormalWalk = true;
 		}
 		else if ( strcmp( argv[i], "--scene" ) == 0 && i + 1 < argc )

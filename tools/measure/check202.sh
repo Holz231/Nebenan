@@ -614,6 +614,23 @@ case $G in
         WALKS="1.0637:0:1 1.5937:0:1 3.2237:0:1 4.7737:0:1 1.5537:0:1:4.7337:1.319:2.737 4.8337:0:1:1.5737:1.271:2.699"
         WALKS="$WALKS 1.5237:90:0 4.7437:45:0" ;;
     esac ;;
+  dev246t)
+    # Round 246: the figure of dev245t, with a stance of its own that is its idle clip only (STANCE=0), walking and
+    # running out of it after the clips of dev246s, as the demo has its figure from the start, for development
+    export ROOT=0 STANCE=0 GAIT=100
+    STANCES="0.30:0.10:0.07:45:0.04:0.09:13:1"
+    WALKS="1.0:0:1 1.6:0:1 3.2:0:1 4.8:0:1 1.6:0:1:4.8:1.5:3.0 4.8:0:1:1.6:1.5:3.0 1.6:90:0 4.8:45:0" ;;
+  dev246s | dev246r)
+    # Round 246: the walks and runs of dev245s after the walk of 100STYLE, demo/style_walk.h, and the run of the
+    # library recorded (GAIT=100), as the demo has it, for development; dev246r: after the walk and the run of
+    # 100STYLE, demo/style_run.h (GAIT=100r). Without the root of the clips (ROOT=0).
+    export ROOT=0 GAIT=100
+    STANCES="0:0:0:0:0:0:0:0"
+    WALKS="0.6:0:1 1.0:0:1 1.6:0:1 2.4:0:1 3.2:0:1 4.0:0:1 4.8:0:1 1.6:0:1:4.8:1.5:3.0 4.8:0:1:1.6:1.5:3.0 1.6:30:1"
+    WALKS="$WALKS 4.8:-20:1 1.6:90:0 4.8:90:0 1.6:180:0 4.8:45:0"
+    case $G in
+      dev246r) export GAIT=100r ;;
+    esac ;;
   dev245s | dev245m | dev245n)
     # Round 245: the walks and runs of dev244k after clips the library makes itself, changed as style245.h says, see
     # GAIT=style in stance202.c: the knees bent 26, the thighs turned ahead 10 and the toes pointed down 12 degrees

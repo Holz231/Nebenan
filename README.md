@@ -372,7 +372,11 @@ Bildzeit.
   Spiel verwenden, aber nicht weitergeben darf; der Ordner bleibt aus dem Repo. Seit `active-ragdoll-245` sind die Haken
   **Gang nach Clips** und **Aufnahmen** von Anfang an nur noch gesetzt, wo Clips in `demo/private/` liegen: Ohne sie
   geht und rennt die Spielfigur aus dem Kampfstand mit dem Gang der Bibliothek, die Aufnahmen des Projekts bleiben
-  wählbar. Mit Clips folgen auch ihre Beine den Clips, siehe „Die Beine nach den Clips“
+  wählbar. Mit Clips folgen auch ihre Beine den Clips, siehe „Die Beine nach den Clips“. Seit `active-ragdoll-246` ist
+  **Gang nach Clips** wieder von Anfang an gesetzt, mit dem neuen Haken **100STYLE**: Die Spielfigur geht nach einer
+  Aufnahme aus dem Datensatz 100STYLE (`demo/style_walk.h`, CC BY 4.0, siehe „Lizenzen“) und rennt nach dem
+  aufgezeichneten Gang der Bibliothek, siehe „Gehen nach 100STYLE“; der Stand ist damit nur Stand-Animation, wie mit
+  **Aufnahmen**
 
 **Aufrufoptionen**: `--scene 0..7` startet eine Szene, `--fragment-scale 3` setzt die Bruchstückgröße, `--vsync`
 schaltet VSync ein, `--msaa 4` schaltet Kantenglättung ein (Standard aus), `--highdpi` rendert auf hochauflösenden
@@ -394,10 +398,10 @@ Nachstellschritten (seit `active-ragdoll-223` geht sie dort auch mit W im Nachst
 `active-ragdoll-222` nach einem Treffer im eigenen Stand, `--fight-stance`, `--aggro-stance` und `--no-fight-stance`
 wählen als „Stand“ Kampfstand, Aggro oder den Stand der Bibliothek (von `active-ragdoll-205` bis 235 war der Kampfstand
 gewählt, mit 236 der der Bibliothek, seit 241 wieder der Kampfstand), `--library-gait` schaltet „Gang nach Clips“ aus,
-`--gait-clips`, `--clip-arms` und `--normal-walk` nehmen statt der Aufnahmen die Clips von vorher, `--normal-walk` mit
-„Normaler Gang“, `--kick` lässt die Spielfigur beim Start treten, `--frames N` beendet nach N Bildern und meldet
-Bildzeiten, CPU-Zeiten, Uploads und Dreiecke pro Bild und einen Hash der Lagen aller Bruchstücke und der Knochen der
-Figuren, `--screenshot datei.ppm` speichert das letzte Bild (nur OpenGL).
+`--gait-clips`, `--clip-arms` und `--normal-walk` nehmen statt der Aufnahmen und statt 100STYLE die Clips von vorher,
+`--normal-walk` mit „Normaler Gang“, `--kick` lässt die Spielfigur beim Start treten, `--frames N` beendet nach N
+Bildern und meldet Bildzeiten, CPU-Zeiten, Uploads und Dreiecke pro Bild und einen Hash der Lagen aller Bruchstücke und
+der Knochen der Figuren, `--screenshot datei.ppm` speichert das letzte Bild (nur OpenGL).
 
 Hinkt die Physik hinterher, lässt `nbWorld_Advance` die Zeit langsamer laufen, statt Schritte nachzuholen: Mehr als
 1/60 s Physik im selben Bild kommt nur, solange der letzte Schritt weniger als 4 ms pro 1/60 s kostete, bei 60 Hz
@@ -2379,6 +2383,30 @@ Stück des Zyklus so weit wie in einem ganzen Update, der Oberschenkel 7° in 4 
 `GaitClipLoopTest` bewachen das. Siehe die Runden 244 und 245 in der [Roadmap](docs/Roadmap.md) und „Die Beine einer
 Figur mit Clips ihres Gangs“ in [Optimierungen.md](docs/Optimierungen.md).
 
+**Gehen nach 100STYLE.** Seit `active-ragdoll-246` liegen zwei Aufnahmen eines Menschen im Repo, aus dem Datensatz
+100STYLE von Ian Mason, Sebastian Starke und Taku Komura (CC BY 4.0, siehe „Lizenzen“): `demo/style_walk.h`, ein
+Doppelschritt des neutralen Stils mit 0,94 m/s, und `demo/style_run.h`, einer mit 1,92 m/s, beide umgerechnet mit
+`tools/mannequin/make_clip.py`. Die Spielfigur der Demo geht von Anfang an nach der ersten und rennt nach dem
+aufgezeichneten Gang der Bibliothek (Haken **100STYLE**). Die Aufnahme liegt nah am Gang der Bibliothek in ihrem Tempo:
+In der Luft beugt sie das Knie im Mittel 50,8 statt 48,8 Grad, hebt den Oberschenkel 10,6 statt 3,8 Grad nach vorn,
+streckt den Fuß 43,6 statt 35,7 Grad und hebt das Fußgelenk 12,4 statt 12,5 cm. Die Figur folgt ihr mit 0,94 m/s: Knie
+53,8 Grad (ohne das Folgen der Beine 49,9), Oberschenkel 9,9 (3,1), Fuß 46,0 (39,2). Von 0,6 bis 1,9 m/s ruckt ihr
+Fußgelenk am härtesten 9,5 bis 22,7 mm, höchstens 3,7 mm härter als ohne das Folgen, und im Mittel nicht mehr. In 15
+Läufen vom langsamen Gehen bis zum Rennen, mit Wechseln und festem Blick, ruckt das Becken 7,37 mm wie vorher, ein
+Schienbein 31,99 statt 30,97 mm (die Figur ohne Clips 26,10), und die Füße rutschen 324 statt 352 mm; aus dem Kampfstand
+heraus, wie die Demo anfängt, ein Schienbein 29,24 statt 29,51 mm und die Füße 219 statt 258 mm.
+
+Was die Aufnahmen zeigen, die künstlich veränderten Clips von Runde 245 nicht: Die Aufnahme streckt die Ellbogen 1,7 und
+2,0 Grad über die Grenze der Figur, `nbCheckClip` meldet es, und die Figur spielt es so; das Einpassen der Clips reicht
+bis zur Schulter. Aus dem Kampfstand gehend kommt die rechte Hand mit 1,6 m/s bis 29,8 mm in den Oberschenkel, 17,9 ohne
+das Folgen der Beine. Und die zweite Aufnahme, das „Rennen“ des neutralen Stils, ist ein Trab: Als Clip des Rennens
+tritt die Figur mit 4,8 m/s 218- statt 183-mal je Minute, ihr Fußgelenk ruckt bei der Landung 71,8 statt 25,3 mm, ein
+Schienbein in den 15 Läufen im Mittel 47,71 statt 31,99 mm. Die Bibliothek stellt jeden Clip neben ihren eigenen Gang im
+Tempo des Clips, und mit 1,92 m/s geht sie noch zu 94 %: Der Unterschied ist dann der zwischen Traben und Gehen, nicht
+der eines Stils. Darum rennt die Demo nach dem Gang der Bibliothek; beides ist offen, siehe Runde 246 in
+[`docs/Roadmap.md`](docs/Roadmap.md). Gemessen auf den Sätzen der Entwicklung `dev246`, `dev246w`, `dev246s`, `dev246r`
+und `dev246t`, die Bibliothek ist die von `active-ragdoll-245`.
+
 **Gehen und Rennen nach Clips.** Seit `active-ragdoll-98` folgt eine gesteuerte Figur auf Wunsch den Clips des Spiels,
 nach 27.3 der Roadmap des Spiels: Im Gehen und Rennen bestimmen Animation und IK die Pose, bei einem Treffer übernimmt
 der Controller. Ein Spiel gibt ihr bis zu zwei Clips ihres Gangs, `nbFigureDef::gaitClips` oder `nbFigure_SetGaitClips`,
@@ -4291,6 +4319,10 @@ Nebenan steht unter der MIT-Lizenz (SPDX-Kennung in jeder Quelldatei). Verwendet
 - [sokol](https://github.com/floooh/sokol) von Andre Weissflog, zlib-Lizenz (kommt mit Box3D)
 - [Dear ImGui](https://github.com/ocornut/imgui) von Omar Cornut, MIT-Lizenz
 - [Tracy](https://github.com/wolfpld/tracy) von Bartosz Taudul, BSD-Lizenz mit drei Klauseln, nur mit `NEBENAN_PROFILE`
+- [100STYLE](https://zenodo.org/records/8127870), ein Datensatz von Ian Mason, Sebastian Starke und Taku Komura, [CC BY
+  4.0](https://creativecommons.org/licenses/by/4.0/): Daraus sind `demo/style_walk.h` und `demo/style_run.h`
+  umgerechnet, je ein Zyklus des neutralen Stils auf den 19 Knochen der Figur; was geändert ist, steht im Kopf der
+  Dateien und in `tools/mannequin/LICENSE.txt`
 
 Die Lizenztexte liegen in `extern` neben dem Quellcode der Bibliotheken und dem Demo-Download im Ordner
 `lizenzen` bei, der von Tracy nur in `nebenan-demo-windows-tracy`.

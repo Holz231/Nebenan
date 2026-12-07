@@ -61,6 +61,8 @@
 #include "normal_walk.h"
 #include "recorded_run.h"
 #include "recorded_walk.h"
+#include "style_run.h"
+#include "style_walk.h"
 
 #define N nb_humanoidBoneCount
 #define HZ 60
@@ -584,6 +586,23 @@ int main( int argc, char** argv )
 			styled = true;
 		}
 		// ROOT=0: without the root of the clips, the gait of the library moves the pelvis
+		if ( getenv( "ROOT" ) != NULL && atoi( getenv( "ROOT" ) ) == 0 )
+		{
+			gaitClips[0].clip.moveRoot = false;
+			gaitClips[1].clip.moveRoot = false;
+		}
+	}
+	else if ( getenv( "GAIT" ) != NULL && strncmp( getenv( "GAIT" ), "100", 3 ) == 0 )
+	{
+		// Round 246: the walk of 100STYLE, demo/style_walk.h, with the run of the library recorded, as the demo has it,
+		// or with GAIT=100r with the run of 100STYLE, demo/style_run.h
+		gaitClips[0] = styleWalkGait;
+		gaitClips[1] = styleRunGait;
+		if ( strcmp( getenv( "GAIT" ), "100r" ) != 0 )
+		{
+			nbMakeHumanoidGaitClip( 4.8f, 1.8f, runKeys, runRotations, 128, gaitClips + 1 );
+		}
+		gaitClipCount = 2;
 		if ( getenv( "ROOT" ) != NULL && atoi( getenv( "ROOT" ) ) == 0 )
 		{
 			gaitClips[0].clip.moveRoot = false;
