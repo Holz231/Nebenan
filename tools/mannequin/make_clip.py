@@ -12,25 +12,25 @@ is turned to it, see retarget. Reads the file only, runs nothing from it.
 Each bone turns as its joint turns away from the bind pose of the file. The trunk, the head and the feet take the bind
 pose for the rest pose of the library; arms and legs point as those of the file do, and since elbows and knees of the
 library bend about one axis, upper and lower bone turn about themselves so that this axis lies across the plane they
-bend in. The pelvis moves as that of the file, sideways and ahead scaled by the lengths of the legs, and as high that
-the soles stand on the ground on average. The last keyframe becomes the first, so the clip loops without a jump; with
---once it stays as it is, for a move that is played once, a strike or a kick. With --ground the lowest corner of a sole
-is on the ground in every keyframe, see ground: for a motion without a jump whose height drifts. With a gain the clip
-moves that many times as far about its mean pose while its feet stand still, see exaggerate: for an idle animation whose
-movement is hard to see from the distance of a game camera; a gain of 1 only plants the feet. With slow the clip takes
-that many times as long, its keyframes that much farther apart. With --from and --to only that part of the motion
-becomes the clip, in seconds from its start, moved over the ground so that the middle between the ankles is under the
-origin on average, see center: a part from the middle of a motion that goes somewhere stands where the figure stands.
-With --turn the clip turns about up by that many degrees, toward the left, before: for a motion that goes ahead in
-another direction than +z. With --gait it is one cycle of a gait, from a foot touching down to the
-same foot touching down again: the file also gets an nbGaitClipDef with the speed the clip goes over the ground and
-when each foot touches down and lifts off, see gait, for nbFigureDef::gaitClips. With --still a foot stands in that
-cycle while a corner of its sole stands still on the ground, not by how high its sole is: for a motion whose feet do
-not come clear of the ground by much, or dip into it, as a recorded one may, and for a run. With --cycle the tool
-finds that cycle in a longer motion by itself, see find_cycle: from a touchdown of the left foot to its next one, the
-pair nearest the middle of the motion. With --feet and a gain each foot stands on the ground, see exaggerate. With
---terms the text goes into the head of the tables: where the motion comes from, its license and what was changed, for a
-file that does not say so itself, as a glTF file may in its asset block and a BVH file cannot.
+bend in, and the lower bone turns about that axis alone. The pelvis moves as that of the file, sideways and ahead scaled
+by the lengths of the legs, and as high that the soles stand on the ground on average. The last keyframe becomes the
+first, so the clip loops without a jump; with --once it stays as it is, for a move that is played once, a strike or a
+kick. With --ground the lowest corner of a sole is on the ground in every keyframe, see ground: for a motion without a
+jump whose height drifts. With a gain the clip moves that many times as far about its mean pose while its feet stand
+still, see exaggerate: for an idle animation whose movement is hard to see from the distance of a game camera; a gain of
+1 only plants the feet. With slow the clip takes that many times as long, its keyframes that much farther apart. With
+--from and --to only that part of the motion becomes the clip, in seconds from its start, moved over the ground so that
+the middle between the ankles is under the origin on average, see center: a part from the middle of a motion that goes
+somewhere stands where the figure stands. With --turn the clip turns about up by that many degrees, toward the left,
+before: for a motion that goes ahead in another direction than +z. With --gait it is one cycle of a gait, from a foot
+touching down to the same foot touching down again: the file also gets an nbGaitClipDef with the speed the clip goes
+over the ground and when each foot touches down and lifts off, see gait, for nbFigureDef::gaitClips. With --still a foot
+stands in that cycle while a corner of its sole stands still on the ground, not by how high its sole is: for a motion
+whose feet do not come clear of the ground by much, or dip into it, as a recorded one may, and for a run. With --cycle
+the tool finds that cycle in a longer motion by itself, see find_cycle: from a touchdown of the left foot to its next
+one, the pair nearest the middle of the motion. With --feet and a gain each foot stands on the ground, see exaggerate.
+With --terms the text goes into the head of the tables: where the motion comes from, its license and what was changed,
+for a file that does not say so itself, as a glTF file may in its asset block and a BVH file cannot.
 Run with python3 -I, needs numpy."""
 import json
 import os
@@ -416,8 +416,12 @@ def retarget(scene, bones):
             ahead = unit(share * side / max(bend, 1e-9) + (1.0 - share) * was)
             hinge = unit(np.cross(along, ahead))
             world[upper] = from_axes(hinge, along, np.cross(hinge, along))
-            across = unit(np.cross(hinge, below))
-            world[lower] = from_axes(np.cross(below, across), below, across)
+            # The lower bone turns about the hinge alone. Where the limb is nearly straight and the hinge is that of the
+            # rotation of the file, the joint below lies a little out of the plane the hinge bends in: the forearms of a
+            # walk of 100STYLE came out turned 1.7 and 2.0 degrees about another axis than that of their elbows, which
+            # no hinge follows and nbCheckClip reports, round 246. The bone then points that little beside the file.
+            below = unit(below - np.dot(below, hinge) * hinge)
+            world[lower] = from_axes(hinge, below, np.cross(hinge, below))
         rotations = [identity] * count
         for i in range(1, count):
             rotations[i] = unit(qmul(qconj(rest_q[i]), qmul(qconj(world[parent[i]]), world[i])))

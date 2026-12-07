@@ -184,7 +184,7 @@ python3 -I tools/mannequin/make_clip.py --gait --cycle --still --ground --from=7
 `--terms` schreibt Herkunft, Lizenz und was geändert ist in den Kopf der Datei, für Dateien, die das nicht selbst sagen;
 der Text der beiden Clips steht in ihrem Kopf. Die Aufnahmen gehen in einem kleinen Raum hin und her: `--from` und
 `--to` wählen ein gerades Stück, `--turn` dreht es nach vorn, `--cycle` sucht darin einen Zyklus. Das Werkzeug meldet
-für das Gehen einen Zyklus mit 0,939 m/s, 40 Schlüsselbilder, 1,300 s, die Füße setzen bei 0,000 und 0,633 s auf, und
+für das Gehen einen Zyklus mit 0,941 m/s, 41 Schlüsselbilder, 1,333 s, die Füße setzen bei 0,000 und 0,633 s auf, und
 für das Rennen 1,918 m/s, 24 Schlüsselbilder, 0,767 s. Das „Rennen“ des neutralen Stils ist ein Trab in einem Raum, in
 dem niemand schnell rennt: Als Clip für ein Rennen mit 4,8 m/s taugt er nicht, siehe „Gehen nach 100STYLE“ im README des
 Repos.

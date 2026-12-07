@@ -586,8 +586,8 @@ struct App
 	// style of the 100STYLE dataset at 0.94 m/s, and runs after the gait of the library recorded: trunk, arms and head
 	// as the clip has them, the legs of a swinging foot as it has them, the pelvis as the gait of the library moves
 	// it. The run of that style, style_run.h, is a jog at 1.9 m/s: as the clip of a run at 4.8 m/s it had the figure
-	// step 218 times a minute instead of 183 and land twice as hard, 72 instead of 37 to 51 mm, so the run stays that
-	// of the library. From the start since round 246, on the user's word of 7 December 2026.
+	// step 218 times a minute instead of 183 and its ankle jolt 71 mm landing, 25 at most after the gait of the library,
+	// so the run stays that of the library. From the start since round 246, on the user's word of 7 December 2026.
 	bool playerStyleWalk = true;
 	// With playerGaitClips, it walks after the clip of normal_walk.h and runs after the gait of the library recorded
 	bool playerNormalWalk = false;

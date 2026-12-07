@@ -2388,24 +2388,25 @@ Figur mit Clips ihres Gangs“ in [Optimierungen.md](docs/Optimierungen.md).
 Doppelschritt des neutralen Stils mit 0,94 m/s, und `demo/style_run.h`, einer mit 1,92 m/s, beide umgerechnet mit
 `tools/mannequin/make_clip.py`. Die Spielfigur der Demo geht von Anfang an nach der ersten und rennt nach dem
 aufgezeichneten Gang der Bibliothek (Haken **100STYLE**). Die Aufnahme liegt nah am Gang der Bibliothek in ihrem Tempo:
-In der Luft beugt sie das Knie im Mittel 50,8 statt 48,8 Grad, hebt den Oberschenkel 10,6 statt 3,8 Grad nach vorn,
-streckt den Fuß 43,6 statt 35,7 Grad und hebt das Fußgelenk 12,4 statt 12,5 cm. Die Figur folgt ihr mit 0,94 m/s: Knie
-53,8 Grad (ohne das Folgen der Beine 49,9), Oberschenkel 9,9 (3,1), Fuß 46,0 (39,2). Von 0,6 bis 1,9 m/s ruckt ihr
-Fußgelenk am härtesten 9,5 bis 22,7 mm, höchstens 3,7 mm härter als ohne das Folgen, und im Mittel nicht mehr. In 15
-Läufen vom langsamen Gehen bis zum Rennen, mit Wechseln und festem Blick, ruckt das Becken 7,37 mm wie vorher, ein
-Schienbein 31,99 statt 30,97 mm (die Figur ohne Clips 26,10), und die Füße rutschen 324 statt 352 mm; aus dem Kampfstand
-heraus, wie die Demo anfängt, ein Schienbein 29,24 statt 29,51 mm und die Füße 219 statt 258 mm.
+In der Luft beugt sie das Knie im Mittel 48,9 statt 48,8 Grad, hebt den Oberschenkel 10,5 statt 3,8 Grad nach vorn,
+streckt den Fuß 40,4 statt 35,8 Grad und hebt das Fußgelenk 11,5 statt 12,5 cm. Die Figur folgt ihr mit 0,94 m/s: Knie
+51,4 Grad (ohne das Folgen der Beine 48,8), Oberschenkel 7,0 (1,6), Fuß 45,2 (40,1). Der Preis: Von 0,6 bis 1,9 m/s
+ruckt ihr Fußgelenk am härtesten 12,0 bis 26,8 mm, ohne das Folgen 7,8 bis 18,4, bis 8,4 mm härter; im Mittel ruckt es
+nicht mehr, 2,44 statt 2,56 mm. In 15 Läufen vom langsamen Gehen bis zum Rennen, mit Wechseln und festem Blick, ruckt
+das Becken 7,36 mm wie vorher, ein Schienbein 30,95 statt 29,89 mm (die Figur ohne Clips 26,10), und die Füße rutschen
+395 statt 434 mm (ohne Clips 281); aus dem Kampfstand heraus, wie die Demo anfängt, ein Schienbein 28,47 statt 29,26 mm
+und die Füße 305 statt 322 mm. Rumpf, Kopf und Arme liegen in keinem der 23 Läufe mehr als ein Grad neben ihren Grenzen.
 
-Was die Aufnahmen zeigen, die künstlich veränderten Clips von Runde 245 nicht: Die Aufnahme streckt die Ellbogen 1,7 und
-2,0 Grad über die Grenze der Figur, `nbCheckClip` meldet es, und die Figur spielt es so; das Einpassen der Clips reicht
-bis zur Schulter. Aus dem Kampfstand gehend kommt die rechte Hand mit 1,6 m/s bis 29,8 mm in den Oberschenkel, 17,9 ohne
-das Folgen der Beine. Und die zweite Aufnahme, das „Rennen“ des neutralen Stils, ist ein Trab: Als Clip des Rennens
-tritt die Figur mit 4,8 m/s 218- statt 183-mal je Minute, ihr Fußgelenk ruckt bei der Landung 71,8 statt 25,3 mm, ein
-Schienbein in den 15 Läufen im Mittel 47,71 statt 31,99 mm. Die Bibliothek stellt jeden Clip neben ihren eigenen Gang im
-Tempo des Clips, und mit 1,92 m/s geht sie noch zu 94 %: Der Unterschied ist dann der zwischen Traben und Gehen, nicht
-der eines Stils. Darum rennt die Demo nach dem Gang der Bibliothek; beides ist offen, siehe Runde 246 in
-[`docs/Roadmap.md`](docs/Roadmap.md). Gemessen auf den Sätzen der Entwicklung `dev246`, `dev246w`, `dev246s`, `dev246r`
-und `dev246t`, die Bibliothek ist die von `active-ragdoll-245`.
+Was die Aufnahmen zeigen, die künstlich veränderten Clips von Runde 245 nicht: Aus dem Kampfstand gehend kommt die
+rechte Hand 29,1 und 34,1 mm in den Oberschenkel (1,0 und 1,6 m/s), ohne das Folgen der Beine 17,0 und gar nicht, die
+Figur ohne Clips nie; die Arme der Aufnahme hängen näher am Körper, als die Figur breit ist, und der Oberschenkel kommt
+ihnen mit dem Clip weiter entgegen. Und die zweite Aufnahme, das „Rennen“ des neutralen Stils, ist ein Trab: Als Clip
+des Rennens tritt die Figur mit 4,8 m/s 218- statt 183-mal je Minute, ihr Fußgelenk ruckt bei der Landung 71,1 mm, nach
+dem Gang der Bibliothek höchstens 24,6, und ein Schienbein in den 15 Läufen im Mittel 45,59 statt 30,95 mm. Die
+Bibliothek stellt jeden Clip neben ihren eigenen Gang im Tempo des Clips, und mit 1,92 m/s geht sie noch zu 94 %: Der
+Unterschied ist dann der zwischen Traben und Gehen, nicht der eines Stils. Darum rennt die Demo nach dem Gang der
+Bibliothek; beides ist offen, siehe Runde 246 in [`docs/Roadmap.md`](docs/Roadmap.md). Gemessen auf den Sätzen der
+Entwicklung `dev246`, `dev246w`, `dev246s`, `dev246r` und `dev246t`, die Bibliothek ist die von `active-ragdoll-245`.
 
 **Gehen und Rennen nach Clips.** Seit `active-ragdoll-98` folgt eine gesteuerte Figur auf Wunsch den Clips des Spiels,
 nach 27.3 der Roadmap des Spiels: Im Gehen und Rennen bestimmen Animation und IK die Pose, bei einem Treffer übernimmt
