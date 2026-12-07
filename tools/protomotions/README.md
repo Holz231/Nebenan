@@ -132,7 +132,11 @@ geht es nicht: ProtoMotions nennt in seinem `pyproject.toml` nur Linux als Betri
 und reicht die Grafikkarte an das Linux durch.
 
 Geprüft ist dieser Weg unter Linux ohne Grafikkarte, bis zu einem kurzen Training auf der CPU (siehe „Geprüft“ beim
-Simulator). Unter WSL2 und mit der Karte ist er nicht geprüft.
+Simulator). Am 7. Dezember 2026 ist er auf dem Rechner des Nutzers gelaufen, unter WSL2 mit Ubuntu 24.04, Python 3.12
+und der RTX 4070 SUPER, bis zum Training. Dafür brauchte der Simulator eine Korrektur: Er las beim Start die Grenzen der
+Gelenke mit numpy, und mit der Karte liegen die auf ihr. In den ersten 64 Runden, je etwa 4 Sekunden, wurden die
+Episoden von 13,9 auf 17,3 Schritte des Reglers länger, bei um die 6 400 Schritten je Sekunde; die Karte rechnete dabei
+zu etwa 85 %, die 16 Kerne der CPU zu gut 10 %.
 
 1. **Windows vorbereiten.** Den aktuellen NVIDIA-Treiber einspielen. Dann in einer PowerShell als Administrator
    `wsl --install -d Ubuntu-24.04`, neu starten, Ubuntu aus dem Startmenü öffnen und Benutzername und Passwort wählen.
@@ -346,8 +350,8 @@ Grafikkarte von NVIDIA; hier ist sie nur mit einem auf die CPU gezwungenen Train
   Wurzel 0,96 bis 1,09 m über dem Boden unter ihr, und liegen 60 Schritte später, ohne Netz gefallen, auf ihm.
 - Ein kurzes Training, mit dem Trainer von ProtoMotions für diesen Lauf auf die CPU gezwungen: 29 Runden mit 64
   Figuren laufen durch, Daten sammeln, lernen und das Netz speichern, mit etwa 1 100 Schritten des Reglers je Sekunde.
-  Gelernt ist damit nichts, die Episoden wurden von 9,6 auf 10,6 Schritte länger. Mit einer Grafikkarte ist das nicht
-  gelaufen.
+  Gelernt ist damit nichts, die Episoden wurden von 9,6 auf 10,6 Schritte länger. Mit der Grafikkarte des Nutzers
+  läuft es seit einer Korrektur in `_check_model`, siehe „Schritt für Schritt“.
 - Mit den Gelenkkoordinaten der Bewegung als Ziel und sonst nichts folgen die Gelenke im Mittel auf 0,05 bis 0,08 rad,
   und die Figur fällt nach etwa einer halben Sekunde: Ohne Netz hält sie nichts im Gleichgewicht, das ist richtig so.
 

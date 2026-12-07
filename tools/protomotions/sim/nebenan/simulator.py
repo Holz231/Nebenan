@@ -148,15 +148,16 @@ class NebenanSimulator(Simulator):
 
     def _check_model(self, info) -> None:
         """Puts the first figure into a pose and sets its bodies beside those ProtoMotions computes for the model"""
-        low, high = info.dof_limits_lower.numpy(), info.dof_limits_upper.numpy()
+        low, high = info.dof_limits_lower.detach().cpu().numpy(), info.dof_limits_upper.detach().cpu().numpy()
         dof_pos = np.clip(np.full(self._num_dof, 0.15, np.float32), 0.5 * low, 0.5 * high).astype(np.float32)[None]
         root_pos, root_rot = np.array([[0.3, -0.2, 1.5]], np.float32), np.array([[0.0, 0.0, 0.6, 0.8]], np.float32)
         zero3, zero = np.zeros((1, 3), np.float32), np.zeros((1, self._num_dof), np.float32)
         self._sim.reset([0], root_pos, root_rot, zero3, zero3, dof_pos, zero)
-        qpos = torch.from_numpy(np.concatenate([root_pos, root_rot[:, [3, 0, 1, 2]], dof_pos], axis=1))
+        qpos = torch.from_numpy(np.concatenate([root_pos, root_rot[:, [3, 0, 1, 2]], dof_pos], axis=1)).to(
+            info.dof_limits_lower.device)
         _, mats = extract_transforms_from_qpos(info, qpos, qpos_is_exp_map_on_3dof_joints=True)
         pos, _ = compute_forward_kinematics_from_transforms(info, qpos[:, :3], mats)
-        beside = float(np.abs(self._sim.body_pos[0] - pos[0].numpy()).max())
+        beside = float(np.abs(self._sim.body_pos[0] - pos[0].detach().cpu().numpy()).max())
         if beside > 1.0e-4:
             raise ValueError("the model of the robot is not the humanoid of this library: in a pose a body lies %.4f m "
                              "beside where the model has it; write the model again with export_mjcf" % beside)
