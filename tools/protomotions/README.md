@@ -108,6 +108,32 @@ python protomotions/train_agent.py --robot-name nebenan --simulator isaaclab \
 `smoke_env.py` braucht MuJoCo in der Umgebung (`pip install -r requirements_mujoco.txt`). Bei zu wenig Speicher der
 Grafikkarte rät ProtoMotions zu `--num-envs 1024`.
 
+## Ohne Linux: WSL2 unter Windows
+
+ProtoMotions nennt in seiner Anleitung weder Windows noch WSL. Für seinen Simulator IsaacLab verlangt es Linux, für
+Newton nur Python ab 3.10, eine NVIDIA-Karte und den Treiber ab 545. Newton ist darum der Simulator, mit dem es unter
+WSL2 gehen sollte, dem Linux, das Windows selbst mitbringt; geprüft ist das nicht, weder hier noch von ProtoMotions.
+Windows bleibt dabei, wie es ist.
+
+1. In Windows den aktuellen NVIDIA-Treiber einspielen, dann in einer PowerShell als Administrator `wsl --install` und
+   neu starten. Das richtet Ubuntu ein.
+2. In Ubuntu muss `nvidia-smi` die Karte zeigen. Zeigt es sie nicht, geht dieser Weg nicht.
+3. In Ubuntu, nach der Anleitung von ProtoMotions für Newton:
+
+```
+sudo apt update && sudo apt install -y git git-lfs python3-venv python3-pip build-essential
+git clone https://github.com/NVlabs/ProtoMotions.git && cd ProtoMotions
+python3 -m venv .venv_newton && source .venv_newton/bin/activate
+pip install torch --index-url https://download.pytorch.org/whl/cu124
+pip install "newton[sim]==1.0.0"
+pip install -e . && pip install -r requirements_newton.txt
+```
+
+4. Weiter wie oben unter „Der Weg zum Training“, mit `--simulator newton` statt `isaaclab`.
+
+Geht es so nicht, bleiben zwei Wege: Ubuntu neben Windows installieren, das ist der Weg, den ProtoMotions beschreibt,
+oder eine Grafikkarte in der Cloud mieten. Ohne NVIDIA-Karte im Rechner bleibt nur die Cloud.
+
 ## Offen
 
 - **Das Training** und was dabei an Steifigkeit, Zusatzträgheit und Belohnung nachzustellen ist.
