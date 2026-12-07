@@ -11629,6 +11629,127 @@ static int GaitClipHeldLimitsTest( void )
 	return 0;
 }
 
+// How high the ankles of a steered humanoid come over where they stand and how far its knees bend at most, in meters
+// and radians, in the last two of four seconds running at 4.8 m/s after clips of its gait; false where it falls
+static bool RunAfterClips( const GaitClips* gait, float* ankleUp, float* kneeBend )
+{
+	FigureScene scene;
+	CreateFigureScene( &scene, 1 );
+	nbFigureId figure = AddSteeredFigure( &scene, (b3Vec3){ 0.0f, 0.0f, -45.0f }, 0.0f );
+	nbFigure_SetGaitClips( figure, gait->clips, 2 );
+	b3WorldTransform targets[nb_humanoidBoneCount];
+	nbFigure_GetTargetTransforms( figure, targets, nb_humanoidBoneCount );
+	float stands[2] = { (float)targets[nb_humanoidFootLeft].p.y, (float)targets[nb_humanoidFootRight].p.y };
+	*ankleUp = 0.0f;
+	*kneeBend = 0.0f;
+	for ( int step = 0; step < 240; ++step )
+	{
+		SteerVelocity( figure, (b3Vec3){ 0.0f, 0.0f, 4.8f } );
+		StepFigures( &scene, 1 );
+		nbFigure_GetTargetTransforms( figure, targets, nb_humanoidBoneCount );
+		for ( int k = 0; k < 2 && step >= 120; ++k )
+		{
+			int thigh = nb_humanoidThighLeft + 3 * k;
+			b3Vec3 upper = b3Normalize( b3SubPos( targets[thigh + 1].p, targets[thigh].p ) );
+			b3Vec3 lower = b3Normalize( b3SubPos( targets[thigh + 2].p, targets[thigh + 1].p ) );
+			*kneeBend = b3MaxFloat( *kneeBend, acosf( b3ClampFloat( b3Dot( upper, lower ), -1.0f, 1.0f ) ) );
+			*ankleUp = b3MaxFloat( *ankleUp, (float)targets[thigh + 2].p.y - stands[k] );
+		}
+	}
+	bool up = nbFigure_GetState( figure ) == nb_figureAnimated;
+	DestroyFigureScene( &scene );
+	return up;
+}
+
+// With clips of its gait the leg of a swinging foot goes as the clips have it, round 245, F85 stage 2, see
+// nbTurnLegAsClips in figure.c. The clips of the gait of the library, and the same with each knee of the faster clip
+// bent up to 30 degrees farther in the middle of the swing of its foot, so its heel comes up as no gait of the library
+// has it: running at 4.8 m/s after them, the ankles of a steered humanoid come at least 8 cm higher and its knees bend
+// at least 15 degrees farther than after the clips as the library made them, and it stays on its feet. Until then its
+// legs swung as the gait of the library swings them after any clips, the same after both.
+static int GaitClipLegsTest( void )
+{
+	const float degree = B3_PI / 180.0f;
+	static GaitClips kicked;
+	MakeGaitClips( &kicked, 0.0f, 0.0f );
+	const nbGaitClipDef* run = kicked.clips + 1;
+	const nbKeyframe* keys = kicked.keyframes[1];
+	float cycle = keys[kicked.counts[1] - 1].time - keys[0].time;
+	for ( int k = 0; k < 2; ++k )
+	{
+		int shin = nb_humanoidShinLeft + 3 * k;
+		// The knee is a hinge about x of the shin: the way it is bent where it is bent most is the way that bends it
+		float most = 0.0f;
+		for ( int i = 0; i < kicked.counts[1]; ++i )
+		{
+			float x = kicked.rotations[1][i * nb_humanoidBoneCount + shin].v.x;
+			most = fabsf( x ) > fabsf( most ) ? x : most;
+		}
+		float swing = run->footDown[k] - run->footUp[k];
+		swing -= cycle * floorf( swing / cycle );
+		for ( int i = 0; i < kicked.counts[1]; ++i )
+		{
+			float since = keys[i].time - keys[0].time - run->footUp[k];
+			since -= cycle * floorf( since / cycle );
+			if ( since <= swing )
+			{
+				float s = sinf( B3_PI * since / swing );
+				b3Quat* q = kicked.rotations[1] + i * nb_humanoidBoneCount + shin;
+				float angle = ( most >= 0.0f ? 30.0f : -30.0f ) * degree * s * s;
+				*q = b3NormalizeQuat( b3MulQuat( *q, b3MakeQuatFromAxisAngle( b3Vec3_axisX, angle ) ) );
+			}
+		}
+	}
+
+	float ankle, knee, ankleKicked, kneeKicked;
+	ENSURE( RunAfterClips( &s_gaitClips, &ankle, &knee ) );
+	ENSURE( RunAfterClips( &kicked, &ankleKicked, &kneeKicked ) );
+	printf( "  running after clips of its gait an ankle comes %.1f cm up and a knee bends %.0f degrees; with the knees of "
+			"the clip bent 30 degrees farther in the swing %.1f cm and %.0f degrees\n",
+			100.0f * ankle, knee / degree, 100.0f * ankleKicked, kneeKicked / degree );
+	ENSURE( ankleKicked > ankle + 0.08f );
+	ENSURE( kneeKicked > knee + 15.0f * degree );
+	return 0;
+}
+
+// A clip the library makes of its own gait comes round evenly, round 245, see nbMakeHumanoidGaitClip: over the last
+// piece of its cycle, to the keyframe that is the first again, a thigh turns no more than half again as fast as over
+// the piece before it, and 60 degrees a second. A cycle of the gait is no whole number of updates, and closed on its
+// first keyframe as it was, the thigh of the swinging leg of the clip at 4.8 m/s turned 7 degrees over the last 4 ms.
+static int GaitClipLoopTest( void )
+{
+	const float degree = B3_PI / 180.0f;
+	float worst = 0.0f, before = 0.0f;
+	for ( int c = 0; c < 2; ++c )
+	{
+		const nbKeyframe* keys = s_gaitClips.keyframes[c];
+		int count = s_gaitClips.counts[c];
+		ENSURE( count > 4 );
+		for ( int k = 0; k < 2; ++k )
+		{
+			int thigh = nb_humanoidThighLeft + 3 * k;
+			float rates[2];
+			for ( int i = 0; i < 2; ++i )
+			{
+				const nbKeyframe* a = keys + count - 3 + i;
+				b3Quat turn = b3MulQuat( a[1].rotations[thigh], b3Conjugate( a[0].rotations[thigh] ) );
+				ENSURE( a[1].time > a[0].time );
+				rates[i] = 2.0f * atan2f( b3Length( turn.v ), fabsf( turn.s ) ) / ( a[1].time - a[0].time );
+			}
+			if ( ( c == 0 && k == 0 ) || rates[1] - 1.5f * rates[0] > worst - 1.5f * before )
+			{
+				worst = rates[1];
+				before = rates[0];
+			}
+		}
+	}
+	printf( "  a thigh of a clip of the gait of the library turns %.0f degrees a second over the last piece of its cycle, "
+			"%.0f over the piece before it\n",
+			worst / degree, before / degree );
+	ENSURE( worst <= 1.5f * before + 60.0f * degree );
+	return 0;
+}
+
 // A figure with a stance of its own walks out of it and back into it with clips of its gait as without them, round 240,
 // see nbWalkFromStance and nbGaitClipPose in figure.c. The two figures of SteerStanceTest, both with the clips of the
 // gait of the library, see GaitClipRecordTest: within the bounds of that test. Until then a figure with clips of its
@@ -12367,8 +12488,10 @@ static int ThinBoardTest( void )
 // keyframe comes within the limits of the joints of trunk, head and arms, see nbFitGaitPose; RunSteerScenario, without
 // clips, stays. Round 243: the pose of every update comes within those limits too, with what the gait lays over the
 // clips, see nbUpdateAnimated: the trunk of a figure that does not face where it moves turns no farther than its spine
-// lets it; RunSteerScenario stays.
-#define NB_EXPECTED_GAIT_CLIP_HASH 0xdd036373u
+// lets it; RunSteerScenario stays. Round 245: a clip the library makes of its gait comes round evenly, see
+// nbMakeHumanoidGaitClip, so the clips of this scenario are others; the legs after them stay as the gait has them, to
+// the bit, see nbTurnLegAsClips; RunSteerScenario stays.
+#define NB_EXPECTED_GAIT_CLIP_HASH 0xb0456099u
 
 static int FigureFollowDeterminismTest( void )
 {
@@ -12592,6 +12715,8 @@ int FigureTest( void )
 	RUN_TEST( GaitClipLimitsTest );
 	RUN_TEST( GaitClipDefLimitsTest );
 	RUN_TEST( GaitClipHeldLimitsTest );
+	RUN_TEST( GaitClipLegsTest );
+	RUN_TEST( GaitClipLoopTest );
 	RUN_TEST( GaitClipStanceTest );
 	RUN_TEST( SteerIdleStanceLegsTest );
 	RUN_TEST( GaitClipHitTest );

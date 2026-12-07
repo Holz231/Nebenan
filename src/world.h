@@ -569,6 +569,9 @@ typedef struct nbWorld
 
 	// The figures, see figure.h, by Box3D body index the bone of one, and how many updates moved them
 	nbFigureArray figures;
+	// The legs of the gait of the library at the speeds of the clips figures took, see nbGaitLegsAt
+	nbGaitLegs gaitLegs[NB_GAIT_LEGS_KEPT];
+	int gaitLegsNext;
 	nbIntArray freeFigures;
 	nbBoneRefArray bodyToBone;
 	int figureUpdates;

@@ -445,7 +445,9 @@ NB_API nbPoseCheck nbCheckClip( const nbRigDef* rig, const nbClipDef* clip, floa
 /// The gait of the library for the humanoid of nbMakeHumanoidBones of this height at this speed straight ahead on level
 /// ground, recorded as a clip of its gait, see nbGaitClipDef: the pose its gait goes for in every update of one cycle,
 /// 60 keyframes a second up to capacity, and their rotations, the bones of each keyframe one after the other, with the
-/// touchdowns and lift-offs where its gait times them and the idle clip held, so the clip loops without a jump. Given
+/// touchdowns and lift-offs where its gait times them and the idle clip held, so the clip loops without a jump. A cycle
+/// of the gait is no whole number of updates: what the pose a cycle on differs from the first keyframe is spread over
+/// the cycle, and the legs come round on the first keyframe as evenly as the rest. Given
 /// back as the clip of the gait at that speed, it moves the body as the gait of the library does. It steps a world of
 /// its own for a few seconds, two worlds while it runs, so call it where worlds are made. Returns the number of
 /// keyframes, zero if the arrays are too small or no world was free.

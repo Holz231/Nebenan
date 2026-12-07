@@ -46,6 +46,12 @@ Spiel hätte sie nachbauen müssen. Das darf nicht wieder passieren.
   dort, siehe `tools/mannequin/README.md`. Ist ein Paket als „keine Nutzung mit KI“ markiert, wandelt der Nutzer es
   selbst auf seinem Rechner um; die Dateien gehen nicht durch eine Sitzung des Assistenten. Vor dem Verwenden prüft der
   Nutzer, unter welcher Lizenz er das Paket hat. Besprochen am 6. Dezember 2026.
+- Die Clips des Projekts (`demo/recorded_walk.h`, `demo/recorded_run.h`, `demo/normal_walk.h`, `demo/aggro_idle.h`)
+  werden nicht mehr zum Entwickeln und Messen verwendet und sind nicht mehr der Anfang der Demo. Der Nutzer am 6.
+  Dezember 2026: nicht mehr seine Clips verwenden. Entwickelt und gemessen wird mit Clips, die die Bibliothek selbst
+  erzeugt, auch künstlich verändert (`tools/measure/style245.h`), und, auf Entscheidung des Nutzers vom 7. Dezember
+  2026, mit dem Datensatz 100STYLE (CC BY 4.0), der mit der Namensnennung „The 100STYLE Dataset - Ian Mason“ ins Repo
+  darf. Jeder andere Datensatz erst, wenn seine Lizenz an der Quelle geprüft ist.
 - Die Grenzen der Figur sind gemessene Werte des Menschen, mit Quelle, nicht Schätzung. Der Nutzer am 5. Dezember 2026:
   nach echten Grenzen des Menschen suchen. So gelesen: Wo eine Grenze fehlt oder abweicht, wird sie nachgeschlagen
   (Neutral-Null-Methode, CDC, AAOS), bevor ein Hebel einen eigenen Wert setzt; der Vergleich steht in der Roadmap, Runde

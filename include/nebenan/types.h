@@ -1218,6 +1218,15 @@ typedef struct nbClipDef
 /// them the same way, with what the gait of the figure lays over the clips: its lean, the stance of an idle clip of its
 /// own, and the turn of its trunk when it goes to a side with a fixed heading, where the chest then turns back toward
 /// the heading only as far as the spine lets it.
+/// The leg of a swinging foot goes as the clip has it: as the figure takes the clip, the gait of the library is
+/// recorded at the speed of the clip, and thigh, shin and foot of a swinging leg turn as much farther from where the
+/// gait reaches for the foot as the clip turns them other than that gait does, in after the foot lifts and out before
+/// it lands. So the knee bends, the thigh lifts and the foot points as in the clip, at any speed and on any ground,
+/// while the gait still says where each foot lifts and lands and when. No joint is turned past its limit by that, and
+/// the sole stays a centimeter over the ground the foot lands on. A clip of nbMakeHumanoidGaitClip turns nothing, the
+/// legs then stay as the gait has them. The recording steps a figure in a world of its own, about 12 ms for each speed
+/// of a clip the world has not seen, and a world keeps what it recorded for four speeds: give the first figure its
+/// clips where the game loads. Where no world is free for it, the legs stay as the gait has them.
 typedef struct nbGaitClipDef
 {
 	/// The keyframes of the cycle, see nbClipDef. With nbClipDef::moveRoot the pelvis bobs, sways and turns as the
@@ -1515,7 +1524,8 @@ typedef struct nbFigureDef
 	/// Its trunk, arms, head and pelvis then move as the clips have them, in time with its steps, blended in from the idle
 	/// clip as it starts and from walking to running as its gait goes over. Its feet stand for as long a share of a cycle
 	/// as in the clips, and it steps as often as they do at their speed, as much more often as it goes faster, see
-	/// nbMakeHumanoidGaitClip. Its feet go where its gait puts them, on the ground it finds, and its legs reach them: the
+	/// nbMakeHumanoidGaitClip. Its feet go where its gait puts them, on the ground it finds, and its legs reach them, a
+	/// swinging leg bent and lifted as the clips have it, see nbGaitClipDef: the
 	/// pelvis goes only as much lower than the clips have it as the legs need, and on stairs it goes up and down with the
 	/// ground at the height the clips have it on average. Hits act on the body as the clips move it. While a clip of
 	/// nbFigure_PlayClip plays, the library moves the body over that clip as without these, the steps keep their timing.

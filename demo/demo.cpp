@@ -576,22 +576,33 @@ struct App
 	// Whether the figure of the player walks and runs after clips of its gait, see nbFigure_SetGaitClips, and the clips:
 	// the gait of the library recorded at the speeds of the keys, see nbMakeHumanoidGaitClip, as they are and with the
 	// upper arms held forward, so a program sees the figure follow its clips. Recorded once, when first asked for.
-	// From the start since round 240, with the recorded gait, on the user's choice.
+	// From the start from round 240 to 243, with the recorded gait, on the user's choice. Since round 245 from the start
+	// only with clips of demo/private, see NEBENAN_PRIVATE_GAIT, on the user's word of 6 December 2026: the recordings
+	// of the project are no longer what the figure moves after unless they are chosen.
+#if defined( NEBENAN_PRIVATE_GAIT )
 	bool playerGaitClips = true;
+#else
+	bool playerGaitClips = false;
+#endif
 	// With playerGaitClips, it walks after the clip of normal_walk.h and runs after the gait of the library recorded
 	bool playerNormalWalk = false;
 	// With playerGaitClips, it walks and runs after the clips of recorded_walk.h and recorded_run.h, two recordings,
 	// the project's own material: trunk, arms and head as the clips have them, fitted into the limits of the joints by
 	// the library, the pelvis as the gait of the library moves it. With the root of the clips the pelvis jolted 28.7
 	// instead of 7.1 mm running at 4.8 m/s: the run was recorded at 3 m/s, and its pelvis flies higher than the legs
-	// reach the ground from.
+	// reach the ground from. From the start only where clips of demo/private take their place, since round 245.
+#if defined( NEBENAN_PRIVATE_GAIT )
 	bool playerRecordedGait = true;
+#else
+	bool playerRecordedGait = false;
+#endif
 	// The stance of the figure of the player, its idle clip: 0 that of the library, 1 the stance of a fighter of
 	// fight_idle.h, 2 the aggressive stance of aggro_idle.h. The fighter from the start from round 205 to 235: with the
 	// library, a user looking for the animation saw the idle clip of the library, which moves 6 mm. From round 236 to
 	// 239 that of the library, on the user's choice. Since round 240 the fighter again, on the user's choice of 6
-	// December 2026: the fighting stance is the idle animation, and the figure walks and runs after the recordings, see
-	// playerRecordedGait. 3 is the idle clip of demo/private where there is one, and then it is the one from the start.
+	// December 2026: the fighting stance is the idle animation, and the figure walked and ran after the recordings until
+	// round 243, see playerRecordedGait. 3 is the idle clip of demo/private where there is one, and then it is the one
+	// from the start.
 #if defined( NEBENAN_PRIVATE_IDLE )
 	int playerStance = 3;
 #else

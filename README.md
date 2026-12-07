@@ -369,7 +369,10 @@ Bildzeit.
   `demo/private/` eigene Clips (`private_idle.h`, `private_walk.h` und `private_run.h`, siehe
   [`tools/mannequin/README.md`](tools/mannequin/README.md)), nimmt die Demo seit `active-ragdoll-242` sie als
   Idle-Animation (**Privat** unter **Stand**) und statt der aufgenommenen Clips des Gangs: für Animationen, die ein
-  Spiel verwenden, aber nicht weitergeben darf; der Ordner bleibt aus dem Repo
+  Spiel verwenden, aber nicht weitergeben darf; der Ordner bleibt aus dem Repo. Seit `active-ragdoll-245` sind die Haken
+  **Gang nach Clips** und **Aufnahmen** von Anfang an nur noch gesetzt, wo Clips in `demo/private/` liegen: Ohne sie
+  geht und rennt die Spielfigur aus dem Kampfstand mit dem Gang der Bibliothek, die Aufnahmen des Projekts bleiben
+  wählbar. Mit Clips folgen auch ihre Beine den Clips, siehe „Die Beine nach den Clips“
 
 **Aufrufoptionen**: `--scene 0..7` startet eine Szene, `--fragment-scale 3` setzt die Bruchstückgröße, `--vsync`
 schaltet VSync ein, `--msaa 4` schaltet Kantenglättung ein (Standard aus), `--highdpi` rendert auf hochauflösenden
@@ -2354,6 +2357,28 @@ Fußgelenk in Blickrichtung in 2 von 23 Läufen bis 2,7°. `GaitClipLimitsTest`,
 243 in der [Roadmap](docs/Roadmap.md) und „Eigener Stand und Clips des Gangs zusammen“ und die Zeilen danach in
 [Optimierungen.md](docs/Optimierungen.md).
 
+**Die Beine nach den Clips.** Seit `active-ragdoll-245` geht auch das Bein eines schwingenden Fußes, wie die Clips es
+haben: Das Knie beugt, der Oberschenkel hebt und der Fuß streckt sich wie im Clip, in jedem Tempo und auf jedem Boden,
+und der Gang der Bibliothek bestimmt weiter, wo jeder Fuß abhebt und landet und wann. Dafür nimmt die Bibliothek, wenn
+eine Figur ihre Clips bekommt, ihren eigenen Gang im Tempo jedes Clips auf und hält fest, wie der Clip Oberschenkel,
+Schienbein und Fuß im Schwung anders dreht als dieser Gang; so viel weiter dreht sie das Bein, nach dem Abheben
+eingeblendet und vor dem Aufsetzen aus. Kein Gelenk wird dadurch über seine Grenze gedreht, und die Sohle bleibt einen
+Zentimeter über dem Boden, auf dem der Fuß landet. Rennend mit 4,8 m/s nach einem Clip, dessen Knie im Schwung 30°
+weiter beugt, beugt das Knie 134 statt 104° und das Fußgelenk kommt 44,5 statt 28,7 cm hoch, der Clip hat 134° und 44,1
+cm. Auf frischen Sätzen tut das Bein 0,93 bis 1,08 von dem, was die Clips mehr tun als der Gang, ein Schienbein ruckt
+mit richtig gesetzten Marken wie vorher, und die Füße rutschen 135 bis 160 statt 197 mm. Clips, die
+`nbMakeHumanoidGaitClip` gemacht hat, drehen nichts, die Beine bleiben auf das Bit, wie der Gang sie hat. Die Aufnahme
+kostet etwa 12 ms je Tempo eines Clips, das die Welt noch nicht kennt, und läuft in einer eigenen Welt: Die erste Figur
+bekommt ihre Clips am besten dort, wo das Spiel lädt. Ist keine Welt frei, bleiben die Beine beim Gang. Eine Figur ohne
+Clips rechnet dasselbe wie vorher, 0,04, 0,03, 0,04 und 0,04 % mehr Befehle je Update; eine mit Clips, deren Beine
+anders gehen, bis 4,87 % mehr. Zwei Zeilen der Regel sind knapp verfehlt: Mit 13 ms zu früh gesetzten Marken ruckt ein
+Schienbein im Anlauf mit 5,15 m/s 45,8 statt 38,7 mm, und bei 34° mehr Kniebeuge ruckt ein Fußgelenk im Mittel 0,52 mm
+mehr als der Clip selbst. Gemessen ist mit künstlich veränderten Clips der Bibliothek, noch nicht mit Aufnahmen von
+Menschen. `nbMakeHumanoidGaitClip` schließt seine Clips dabei gleichmäßig: Vorher gingen ihre Beine über das letzte
+Stück des Zyklus so weit wie in einem ganzen Update, der Oberschenkel 7° in 4 ms. `GaitClipLegsTest` und
+`GaitClipLoopTest` bewachen das. Siehe die Runden 244 und 245 in der [Roadmap](docs/Roadmap.md) und „Die Beine einer
+Figur mit Clips ihres Gangs“ in [Optimierungen.md](docs/Optimierungen.md).
+
 **Gehen und Rennen nach Clips.** Seit `active-ragdoll-98` folgt eine gesteuerte Figur auf Wunsch den Clips des Spiels,
 nach 27.3 der Roadmap des Spiels: Im Gehen und Rennen bestimmen Animation und IK die Pose, bei einem Treffer übernimmt
 der Controller. Ein Spiel gibt ihr bis zu zwei Clips ihres Gangs, `nbFigureDef::gaitClips` oder `nbFigure_SetGaitClips`,
@@ -4067,7 +4092,7 @@ lange die Threads im Löser rechnen und worauf sie sonst warten.
 ## Tests und Benchmark
 
 ```sh
-build/bin/nebenan_test            # 263 Tests: Geometrie, Voronoi, Hüllen, Öffnungen, Stöße, Stützgraph, Etagen, Lastprüfung, Mauern, Schutt, Ruhe, Durchschlagen, Threads, Knoten, große Blöcke, Gelenke in Paketen und Gebieten, Suchbaum, Kontaktlisten, Streaming, Stream, Laden im Hintergrund, Speichern und Zurückholen, gemeinsamer Thread-Pool, Ruhe-Prüfung auf den Workern, Schritt auf eigenem Thread, Schritte pro Bild, Takt der Physik, Wahl der Threads, Profil und Skalierung, Figuren, Ausgleichsschritt, Abfangen, rudernde Arme, Muskeln, Treffer entlang des Skeletts, Kegel je Richtung, Gelenke wie beim Menschen, Drehung um die Längsachse, Armature, ruhiger Kopf, Drücken, Füße auf dem Boden, Platz zum Aufstehen, Ragdoll durch die Wand, dünne Bretter, Determinismus …
+build/bin/nebenan_test            # 265 Tests: Geometrie, Voronoi, Hüllen, Öffnungen, Stöße, Stützgraph, Etagen, Lastprüfung, Mauern, Schutt, Ruhe, Durchschlagen, Threads, Knoten, große Blöcke, Gelenke in Paketen und Gebieten, Suchbaum, Kontaktlisten, Streaming, Stream, Laden im Hintergrund, Speichern und Zurückholen, gemeinsamer Thread-Pool, Ruhe-Prüfung auf den Workern, Schritt auf eigenem Thread, Schritte pro Bild, Takt der Physik, Wahl der Threads, Profil und Skalierung, Figuren, Ausgleichsschritt, Abfangen, rudernde Arme, Muskeln, Treffer entlang des Skeletts, Kegel je Richtung, Gelenke wie beim Menschen, Drehung um die Längsachse, Armature, ruhiger Kopf, Drücken, Füße auf dem Boden, Platz zum Aufstehen, Ragdoll durch die Wand, dünne Bretter, Determinismus …
 build/bin/nebenan_benchmark 4     # Zahl = Threads für Bruch und Physik, 0 = so viele, wie ein Spiel nähme
 build/bin/nebenan_benchmark scaling   # die Städte unter Beschuss mit 1, 2, 4 … Threads und die Tabelle der Skalierung
 build/bin/nebenan_benchmark rates     # die Städte unter Beschuss mit 30, 60 und 120 Hz, was eine simulierte Sekunde kostet

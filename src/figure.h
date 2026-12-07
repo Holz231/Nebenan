@@ -62,6 +62,9 @@ typedef struct nbClip
 // it was made at, the time of its first keyframe and how long its cycle is, when each foot touches down in it from its
 // first keyframe on, the share of its cycle a foot stands, how far its root goes over the ground in a second, which the
 // figure takes out, and how high its root is on average over the cycle
+// and, since round 245, what the clip turns the legs other than the gait of the library does, see legsMore. A swing is
+// kept at this many even shares of it.
+#define NB_GAIT_LEG_SAMPLES 17
 typedef struct nbGaitClip
 {
 	nbClip clip;
@@ -72,7 +75,33 @@ typedef struct nbGaitClip
 	float stance;
 	b3Vec3 drift;
 	float level;
+	// What the clip turns thigh, shin and foot of each leg other than the gait of the library does at the speed of the
+	// clip, at even shares of the swing of its foot, see nbMeasureGaitLegs: the thigh in the frame of the figure, shin
+	// and foot each against its parent. And whether any of that is a turn at all.
+	b3Quat legsMore[2][NB_GAIT_LEG_SAMPLES][3];
+	bool legsOther;
 } nbGaitClip;
+
+// The legs of the gait of the library at a speed, of a humanoid that stands so high, see nbGaitLegsAt: at even shares
+// of the swing of each foot the phase of the gait and thigh, shin and foot of its leg, each against its parent, the
+// thigh against the pelvis
+typedef struct nbGaitLegs
+{
+	float speed;
+	float standHeight;
+	bool made;
+	float phase[2][NB_GAIT_LEG_SAMPLES];
+	b3Quat legs[2][NB_GAIT_LEG_SAMPLES][3];
+	// and how the pelvis is turned in the frame of the figure
+	b3Quat root[2][NB_GAIT_LEG_SAMPLES];
+} nbGaitLegs;
+
+// A world keeps them for this many speeds and heights
+#define NB_GAIT_LEGS_KEPT 4
+
+// nbMakeHumanoidGaitClip, and how far each foot is along its swing in every keyframe, see figure_gait.c
+int nbRecordHumanoidGait( float speed, float height, nbKeyframe* keyframes, b3Quat* rotations, int capacity, nbGaitClipDef* clip,
+						  float* swings );
 
 // A bone of a figure: its body, the joint to its parent and what the figure needs of its definition
 typedef struct nbBone
@@ -352,6 +381,11 @@ typedef struct nbFigure
 	bool gaitClipRoot;
 	b3Transform gaitRoot;
 	float gaitClipEase;
+	// How far the leg of each swinging foot goes as the clips have it, see nbShareClipLegs: as far as the body followed
+	// the clips as the foot lifted, how far in this update, and how far along its swing the foot is
+	float clipLegLatch[2];
+	float clipLegShare[2];
+	float clipLegAlong[2];
 	float gaitClipFast;
 	float gaitClipLevel;
 	float gaitClipCrouch;
