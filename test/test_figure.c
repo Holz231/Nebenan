@@ -3308,6 +3308,63 @@ static int FigureWakeStandingTest( void )
 	return 0;
 }
 
+// Sixteen figures, each with an idle clip of its own, keep their clips while the world makes room for more figures. The
+// figures lie in one array that moves as it grows, and each figure points at the copies of its own clips in it, see
+// nbFigure::ownClips. Until round 253 those pointers stayed where the array had been: once the ninth figure was made,
+// the first eight read their clips from freed memory, and from ten figures on the update stopped with a fault.
+static int FigureOwnClipsManyTest( void )
+{
+	FigureScene scene;
+	CreateFigureScene( &scene, 1 );
+	b3Quat rotations[nb_humanoidBoneCount];
+	for ( int i = 0; i < nb_humanoidBoneCount; ++i )
+	{
+		rotations[i] = b3Quat_identity;
+	}
+	rotations[nb_humanoidUpperArmLeft] = b3MakeQuatFromAxisAngle( b3Vec3_axisX, 1.0f );
+	rotations[nb_humanoidUpperArmRight] = rotations[nb_humanoidUpperArmLeft];
+	nbKeyframe key = { 0.0f, rotations, b3Transform_identity };
+	nbClipDef idle = { &key, 1, nb_humanoidBoneCount, true, false };
+	enum
+	{
+		count = 16
+	};
+	nbFigureId figures[count];
+	for ( int k = 0; k < count; ++k )
+	{
+		nbFigureDef def = nbDefaultFigureDef();
+		def.rig = &scene.rig;
+		def.standHeight = scene.standHeight;
+		def.position = b3ToPos( ( b3Vec3 ){ 3.0f * (float)( k % 4 ), 0.0f, 3.0f * (float)( k / 4 ) } );
+		def.clips[nb_clipIdle] = &idle;
+		figures[k] = nbCreateFigure( scene.world, &def );
+		ENSURE( nbFigure_IsValid( figures[k] ) );
+	}
+	StepFigures( &scene, 60 );
+
+	// Each holds its upper arms against its chest as the last one made does, whose clips never moved
+	b3WorldTransform last[nb_humanoidBoneCount];
+	ENSURE( nbFigure_GetBoneTransforms( figures[count - 1], last, nb_humanoidBoneCount ) == nb_humanoidBoneCount );
+	float least = 1.0f;
+	for ( int k = 0; k < count; ++k )
+	{
+		b3WorldTransform transforms[nb_humanoidBoneCount];
+		ENSURE( nbFigure_GetBoneTransforms( figures[k], transforms, nb_humanoidBoneCount ) == nb_humanoidBoneCount );
+		for ( int side = 0; side < 2; ++side )
+		{
+			int arm = side == 0 ? nb_humanoidUpperArmLeft : nb_humanoidUpperArmRight;
+			b3Quat q = b3MulQuat( b3Conjugate( transforms[nb_humanoidChest].q ), transforms[arm].q );
+			b3Quat r = b3MulQuat( b3Conjugate( last[nb_humanoidChest].q ), last[arm].q );
+			least = b3MinFloat( least, fabsf( b3Dot( q.v, r.v ) + q.s * r.s ) );
+		}
+	}
+	printf( "  %d figures with clips of their own: their upper arms turn against the chest %.4f radians apart at most\n", count,
+			2.0f * acosf( b3MinFloat( least, 1.0f ) ) );
+	ENSURE( least > 0.9999f );
+	DestroyFigureScene( &scene );
+	return 0;
+}
+
 // A figure on a box falls when the box goes, and does not hang in the air
 static int FigureGroundTest( void )
 {
@@ -12673,6 +12730,7 @@ int FigureTest( void )
 	RUN_TEST( FigureGetUpRoomTest );
 	RUN_TEST( FigureRoomTest );
 	RUN_TEST( FigureWakeStandingTest );
+	RUN_TEST( FigureOwnClipsManyTest );
 	RUN_TEST( FigureStepTest );
 	RUN_TEST( FigureStepBlockedTest );
 	RUN_TEST( FigureFeetTest );

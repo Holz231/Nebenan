@@ -22,6 +22,8 @@
 
 #include <float.h>
 #include <math.h>
+#include <stddef.h>
+#include <stdint.h>
 #include <string.h>
 
 // Damping ratio of the joint constraints of a figure. Measured on the ragdoll of ragdoll-1: the knees and elbows then
@@ -12479,6 +12481,27 @@ static const nbClipSet* nbGetHumanoidClips( nbWorld* world, float standHeight )
 	return set;
 }
 
+// The figures lie in one array that moves as it grows, and each figure points at the copies of its own clips in it, see
+// nbFigure::ownClips: once the array moved from before, those pointers move with their figures. Until round 253 they
+// stayed where the array had been, and once a ninth figure was made, the first eight read their own clips from freed
+// memory, see FigureOwnClipsManyTest.
+static void nbMoveOwnClips( nbWorld* world, uintptr_t before )
+{
+	for ( int i = 0; i < world->figures.count - 1; ++i )
+	{
+		nbFigure* f = world->figures.data + i;
+		uintptr_t was = before + (uintptr_t)i * sizeof( nbFigure ) + offsetof( nbFigure, ownClips );
+		for ( int k = 0; k < nb_figureClipCount; ++k )
+		{
+			uintptr_t clip = (uintptr_t)f->clips[k];
+			if ( clip >= was && clip < was + sizeof( f->ownClips ) )
+			{
+				f->clips[k] = f->ownClips + ( clip - was ) / sizeof( nbClip );
+			}
+		}
+	}
+}
+
 nbFigureId nbCreateFigure( nbWorldId worldId, const nbFigureDef* def )
 {
 	NB_ASSERT( def->internalValue == NB_SECRET_COOKIE );
@@ -12507,9 +12530,14 @@ nbFigureId nbCreateFigure( nbWorldId worldId, const nbFigureDef* def )
 	}
 	else
 	{
+		uintptr_t before = (uintptr_t)world->figures.data;
 		nbFigure blank = { 0 };
 		nbArray_Push( world->figures, blank );
 		index = world->figures.count - 1;
+		if ( before != 0 && (uintptr_t)world->figures.data != before )
+		{
+			nbMoveOwnClips( world, before );
+		}
 	}
 
 	int boneCount = rig->boneCount;
