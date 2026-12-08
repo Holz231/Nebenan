@@ -21,7 +21,13 @@ add_executable(nebenan_track_check track_check.c)
 target_link_libraries(nebenan_track_check PRIVATE nebenan::nebenan)
 set_target_properties(nebenan_track_check PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS YES)
 
-foreach(target nebenan_sim nebenan_sim_check nebenan_track_check)
+# The gait of a steered humanoid of the library recorded as motions for nebenan_track_check
+#   nebenan_gait_check DIR
+add_executable(nebenan_gait_check gait_check.c)
+target_link_libraries(nebenan_gait_check PRIVATE nebenan::nebenan)
+set_target_properties(nebenan_gait_check PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS YES)
+
+foreach(target nebenan_sim nebenan_sim_check nebenan_track_check nebenan_gait_check)
 	if(MSVC)
 		target_compile_options(${target} PRIVATE /W4 /wd4201)
 	else()
@@ -31,4 +37,5 @@ endforeach()
 if(UNIX AND NOT APPLE)
 	target_link_libraries(nebenan_sim_check PRIVATE m)
 	target_link_libraries(nebenan_track_check PRIVATE m)
+	target_link_libraries(nebenan_gait_check PRIVATE m)
 endif()

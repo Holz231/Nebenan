@@ -879,6 +879,11 @@ typedef struct nbFigure
 	// gave out last, NULL for a figure that never tracked
 	struct nbTrack* track;
 
+	// The time step of the last update of the animation: the bodies of an animated figure reach the pose of an update
+	// in the step after it, so its animation is this far ahead of them, see nbFigure_TrackAnimation. Zero before the
+	// first update.
+	float animatedStep;
+
 	uint16_t generation;
 	bool isFree;
 } nbFigure;
@@ -916,6 +921,17 @@ void nbUpdateTracked( nbFigure* f, float timeStep );
 float nbTrackError( const nbFigure* f );
 float nbTrackTime( const nbFigure* f );
 void nbFreeTrack( nbFigure* f );
+
+// A figure that follows its own animation, figure_track.c and nbFigure_TrackAnimation: start with its bones dynamic
+// where they stand, its animation as the motion, false where the figure and the network do not fit; after every update
+// of the animation, which no longer moves the bones, take its pose of that update as the motion one decision ahead and
+// its velocities from the pose before; the first decision; how long a decision lasts; whether a tracking figure follows
+// its animation
+bool nbStartTrackingAnimation( nbFigure* f, const nbTracker* tracker );
+void nbTrackAnimationMoved( nbFigure* f, float timeStep );
+void nbTrackDecideNow( nbFigure* f );
+float nbTrackPeriod( const nbFigure* f );
+bool nbTracksAnimation( const nbFigure* f );
 
 // e to the minus x for x from 0 to a few, the same bits everywhere, see figure.c
 float nbDecay( float x );

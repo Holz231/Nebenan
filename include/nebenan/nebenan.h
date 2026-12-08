@@ -639,8 +639,20 @@ NB_API void nbTracker_Act( const nbTracker* tracker, const float* bodies, const 
 /// @return false where the figure, the network or the motion do not fit together
 NB_API bool nbFigure_TrackMotion( nbFigureId figureId, const nbTracker* tracker, const nbTrackMotion* motion );
 
+/// The standing figure follows its own animation, its bones dynamic and driven by the network, see nb_figureTracked:
+/// steering, gait and clips go on as before, see nbFigure_Steer, nbFigure_PlayClip and nbFigure_SetGaitClips, but as a
+/// ghost one decision ahead of the bones, whose pose the network goes for in every decision. The bones stay where they
+/// are with their velocities, as high above it as the training started its figures. Where a bone is more than half a
+/// meter from where the network sent it, where the training ends an episode, or where the ghost loses its ground, the
+/// figure falls as a ragdoll and gets up as any figure, animated again. The bones of the figure must be those of
+/// nbMakeHumanoidBones and the up axis of the world y. A figure tracks until it falls, a knockdown, see
+/// nbFigure_Knockdown, or until it tracks a motion.
+/// @return false where the figure does not stand animated, the network does not fit it or it fell
+NB_API bool nbFigure_TrackAnimation( nbFigureId figureId, const nbTracker* tracker );
+
 /// How far the bone farthest from its place in the motion is from it now, in meters, zero for a figure that does not
-/// track. ProtoMotions ends an episode of the training past half a meter.
+/// track. ProtoMotions ends an episode of the training past half a meter. Following the animation, how far the bone
+/// farthest from where the decision before sent it was from that place at the last decision.
 NB_API float nbFigure_GetTrackError( nbFigureId figureId );
 
 /// How many seconds a tracking figure has followed its motion, zero for one that does not track

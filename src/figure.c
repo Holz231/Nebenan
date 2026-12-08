@@ -11391,11 +11391,13 @@ static void nbAnimate( nbWorld* world, int index, nbFigure* f, float timeStep )
 	}
 }
 
-// A standing figure: its ground, what presses on it, its pose and its bones
-static void nbUpdateAnimated( nbWorld* world, int index, nbFigure* f, float timeStep, b3Vec3 up )
+// A standing figure: its ground, what presses on it, its pose and its bones. The ghost of a figure that tracks its
+// animation, see nbFigure_TrackAnimation, finds only its ground and its pose: the network moves the bones, and what hits
+// them, presses on them or pushes them it answers as it sees them.
+static void nbUpdateAnimated( nbWorld* world, int index, nbFigure* f, float timeStep, b3Vec3 up, bool ghost )
 {
 	// Debris that hit it in the step
-	if ( f->debrisImpulse > 0.0f )
+	if ( ghost == false && f->debrisImpulse > 0.0f )
 	{
 		nbTakeHit( world, f, f->debrisBone, b3MulSV( f->debrisImpulse, f->debrisDirection ), f->debrisPoint, true );
 		if ( f->state == nb_figureRagdoll || f->state == nb_figureBalancing )
@@ -11407,7 +11409,7 @@ static void nbUpdateAnimated( nbWorld* world, int index, nbFigure* f, float time
 	// What presses on it from above, in turn with the other figures. What its bones push aside presses back on them, but
 	// does not weigh on it. A sideways push at two checks in a row, a few steps, makes a humanoid catch itself: a blow
 	// lasts a step or two and is a hit.
-	if ( ( world->figureUpdates + index ) % NB_CRUSH_PERIOD == 0 )
+	if ( ghost == false && ( world->figureUpdates + index ) % NB_CRUSH_PERIOD == 0 )
 	{
 		float push = 0.0f;
 		float arms[2] = { 0.0f, 0.0f };
@@ -11449,7 +11451,7 @@ static void nbUpdateAnimated( nbWorld* world, int index, nbFigure* f, float time
 	}
 
 	// Near another figure it follows its clip with dynamic bones, and what pushes them moves them
-	if ( f->def.engageRadius > 0.0f && nbUpdateFollowing( world, f, timeStep ) == false )
+	if ( ghost == false && f->def.engageRadius > 0.0f && nbUpdateFollowing( world, f, timeStep ) == false )
 	{
 		return;
 	}
@@ -11570,7 +11572,8 @@ static void nbUpdateAnimated( nbWorld* world, int index, nbFigure* f, float time
 				}
 			}
 		}
-		else if ( f->footWeight > 0.0f && nbStepFeet( world, index, f, transforms, clips, up, timeStep ) == false )
+		else if ( ghost == false && f->footWeight > 0.0f &&
+				  nbStepFeet( world, index, f, transforms, clips, up, timeStep ) == false )
 		{
 			// A step without ground: the figure catches itself with dynamic bones, if it can
 			nbBeginBalancing( world, f );
@@ -11597,6 +11600,10 @@ static void nbUpdateAnimated( nbWorld* world, int index, nbFigure* f, float time
 	}
 
 	nbComputePose( f, b3MulWorldTransforms( f->frame, f->root ), f->pose, f->targets );
+	if ( ghost )
+	{
+		return;
+	}
 	if ( f->following )
 	{
 		nbFollowClip( f, timeStep );
@@ -11606,6 +11613,24 @@ static void nbUpdateAnimated( nbWorld* world, int index, nbFigure* f, float time
 	{
 		nbDriveBodies( f, timeStep );
 	}
+}
+
+// How far a bone of a figure that tracks its animation may be from where the network sent it before the figure falls, in
+// meters: as far as ProtoMotions lets the body go before it ends an episode of the training. Beyond it the network never
+// learned to act, and a body on the ground it does not raise. Round 251.
+#define NB_TRACK_LOST 0.5f
+
+// The animation of a standing figure, or the ghost of one that tracks it. Under a clip the game plays a steered figure
+// stands, whatever it is steered to, see nbFigure_PlayClip.
+static void nbRunAnimation( nbWorld* world, int index, nbFigure* f, float timeStep, b3Vec3 up, bool ghost )
+{
+	b3Vec3 asked = f->steer.velocity;
+	if ( f->steered && f->playing )
+	{
+		f->steer.velocity = b3Vec3_zero;
+	}
+	nbUpdateAnimated( world, index, f, timeStep, up, ghost );
+	f->steer.velocity = asked;
 }
 
 // How far a flying ragdoll protects itself and how much of that it braces: a sphere cast along its velocity finds what it
@@ -12188,17 +12213,9 @@ void nbUpdateFigures( nbWorld* world, float timeStep )
 		switch ( f->state )
 		{
 			case nb_figureAnimated:
-			{
-				// Under a clip the game plays a steered figure stands, whatever it is steered to, see nbFigure_PlayClip
-				b3Vec3 asked = f->steer.velocity;
-				if ( f->steered && f->playing )
-				{
-					f->steer.velocity = b3Vec3_zero;
-				}
-				nbUpdateAnimated( world, index, f, timeStep, up );
-				f->steer.velocity = asked;
+				nbRunAnimation( world, index, f, timeStep, up, false );
+				f->animatedStep = timeStep;
 				break;
-			}
 			case nb_figureRagdoll:
 				nbUpdateRagdoll( world, index, f, timeStep, up );
 				break;
@@ -12206,7 +12223,23 @@ void nbUpdateFigures( nbWorld* world, float timeStep )
 				nbUpdateBalancing( world, index, f, timeStep, up );
 				break;
 			case nb_figureTracked:
+				if ( nbTracksAnimation( f ) )
+				{
+					// The ghost goes on one decision ahead of the bones, see nbFigure_TrackAnimation. Where it loses its
+					// ground the figure falls.
+					nbRunAnimation( world, index, f, timeStep, up, true );
+					if ( f->state != nb_figureTracked )
+					{
+						break;
+					}
+					nbTrackAnimationMoved( f, timeStep );
+				}
 				nbUpdateTracked( f, timeStep );
+				if ( nbTracksAnimation( f ) && nbTrackError( f ) > NB_TRACK_LOST )
+				{
+					// The network lost the body: it falls, gets up as any figure and stands animated again
+					nbFall( world, f, false );
+				}
 				break;
 			default:
 				nbUpdateGettingUp( world, index, f, timeStep, up );
@@ -12857,7 +12890,7 @@ void nbFigure_PlayClip( nbFigureId figureId, const nbClipDef* clip, float speed 
 	f->clipTime = 0.0f;
 	f->clipSpeed = speed;
 	f->striking = false;
-	if ( f->state == nb_figureAnimated )
+	if ( f->state == nb_figureAnimated || nbTracksAnimation( f ) )
 	{
 		nbStartFade( f, NB_CLIP_FADE );
 		if ( f->steered )
@@ -12942,7 +12975,7 @@ void nbFigure_SetGaitClips( nbFigureId figureId, const nbGaitClipDef* clips, int
 	nbFitGaitClips( f );
 	nbMeasureGaitLegs( world, f );
 	f->gaitRoot = b3Transform_identity;
-	if ( f->state == nb_figureAnimated )
+	if ( f->state == nb_figureAnimated || nbTracksAnimation( f ) )
 	{
 		// Taken away, its own gait comes in as the body blends from the clips, so its arms do not swing twice
 		nbStartFade( f, NB_CLIP_FADE );
@@ -12989,26 +13022,19 @@ void nbFigure_Knockdown( nbFigureId figureId )
 	}
 }
 
-bool nbFigure_TrackMotion( nbFigureId figureId, const nbTracker* tracker, const nbTrackMotion* motion )
+// The network was trained on bones that only the physics moves, without a hold, a drive toward a clip or damping, see
+// tools/protomotions/sim/nebenan_sim.c: what the state before left goes
+static void nbLeaveForTracking( nbWorld* world, nbFigure* f )
 {
-	nbWorld* world;
-	nbFigure* f = nbGetFigureFromId( figureId, &world );
-	if ( f == NULL || tracker == NULL || motion == NULL )
-	{
-		return false;
-	}
-
-	// The network was trained on bones that only the physics moves, without a hold, a drive toward a clip or damping, see
-	// tools/protomotions/sim/nebenan_sim.c: what the state before left goes
 	nbEndFollowing( world, f, false );
 	if ( f->state == nb_figureBalancing )
 	{
 		nbEndBalance( f );
 	}
-	if ( nbStartTracking( f, tracker, motion ) == false )
-	{
-		return false;
-	}
+}
+
+static void nbEnterTracked( nbFigure* f )
+{
 	nbSetDamping( f, 0.0f );
 	nbStopSwings( f );
 	f->pushed = false;
@@ -13020,6 +13046,57 @@ bool nbFigure_TrackMotion( nbFigureId figureId, const nbTracker* tracker, const 
 	f->springs = true;
 	f->state = nb_figureTracked;
 	f->stateTime = 0.0f;
+}
+
+bool nbFigure_TrackMotion( nbFigureId figureId, const nbTracker* tracker, const nbTrackMotion* motion )
+{
+	nbWorld* world;
+	nbFigure* f = nbGetFigureFromId( figureId, &world );
+	if ( f == NULL || tracker == NULL || motion == NULL )
+	{
+		return false;
+	}
+
+	nbLeaveForTracking( world, f );
+	if ( nbStartTracking( f, tracker, motion ) == false )
+	{
+		return false;
+	}
+	nbEnterTracked( f );
+	return true;
+}
+
+bool nbFigure_TrackAnimation( nbFigureId figureId, const nbTracker* tracker )
+{
+	nbWorld* world;
+	nbFigure* f = nbGetFigureFromId( figureId, &world );
+	if ( f == NULL || tracker == NULL || f->state != nb_figureAnimated )
+	{
+		return false;
+	}
+
+	nbLeaveForTracking( world, f );
+	if ( nbStartTrackingAnimation( f, tracker ) == false )
+	{
+		return false;
+	}
+	nbEnterTracked( f );
+
+	// The bones go where the animation is now in the next step, see nbDriveBodies, so they are a step behind it. The ghost
+	// goes on by what is left of a decision, and the network sees from then on in every decision the pose one decision
+	// ahead, as in the training. A figure whose ghost loses its ground there falls.
+	float ahead = nbTrackPeriod( f ) - f->animatedStep;
+	if ( ahead > 0.0f )
+	{
+		int index = (int)( f - world->figures.data );
+		nbRunAnimation( world, index, f, ahead, nbUpOf( world ), true );
+		if ( f->state != nb_figureTracked )
+		{
+			return false;
+		}
+		nbTrackAnimationMoved( f, ahead );
+	}
+	nbTrackDecideNow( f );
 	return true;
 }
 

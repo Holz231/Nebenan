@@ -66,7 +66,8 @@ jobs:
         run: |
           cmake -S . -B build-sim -DCMAKE_BUILD_TYPE=Release -DNEBENAN_PROTOMOTIONS_SIM=ON -DNEBENAN_TESTS=OFF \
             -DNEBENAN_BENCHMARK=OFF -DNEBENAN_DEMO=OFF
-          cmake --build build-sim --config Release --parallel --target nebenan_sim nebenan_sim_check nebenan_track_check
+          cmake --build build-sim --config Release --parallel --target nebenan_sim nebenan_sim_check nebenan_track_check \
+            nebenan_gait_check
           if [ -f build-sim/bin/Release/nebenan_sim_check.exe ]; then
             build-sim/bin/Release/nebenan_sim_check.exe
           else

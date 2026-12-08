@@ -1641,8 +1641,9 @@ typedef enum nbFigureState
 	nb_figureBalancing,
 
 	/// The bones are dynamic and a learned network drives the springs of the joints, so that the body follows a motion,
-	/// see nbFigure_TrackMotion and F99 in the roadmap. Debris and other bodies push its bones as Box3D gives it, the
-	/// network answers what it sees; nbFigure_Knockdown makes it fall as a ragdoll.
+	/// see nbFigure_TrackMotion, or the animation of the figure, see nbFigure_TrackAnimation, and F99 in the roadmap.
+	/// Debris and other bodies push its bones as Box3D gives it, the network answers what it sees; nbFigure_Knockdown
+	/// makes it fall as a ragdoll.
 	nb_figureTracked,
 } nbFigureState;
 

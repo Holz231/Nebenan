@@ -321,7 +321,7 @@ typedef struct TrackScene
 	nbFigureId figure;
 } TrackScene;
 
-static void CreateTrackScene( TrackScene* scene, int threadCount )
+static void CreateTrackScene( TrackScene* scene, int threadCount, bool steered )
 {
 	memset( scene, 0, sizeof( TrackScene ) );
 	b3WorldDef worldDef = b3DefaultWorldDef();
@@ -354,6 +354,7 @@ static void CreateTrackScene( TrackScene* scene, int threadCount )
 	figureDef.rig = &scene->rig;
 	figureDef.standHeight = stand;
 	figureDef.heading = 0.4f;
+	figureDef.steered = steered;
 	scene->figure = nbCreateFigure( scene->world, &figureDef );
 }
 
@@ -385,7 +386,7 @@ static uint32_t RunTrackScenario( int threadCount )
 	MakeTrackNet( &net );
 	nbTracker* tracker = nbCreateTracker( net.data, net.size );
 	TrackScene scene;
-	CreateTrackScene( &scene, threadCount );
+	CreateTrackScene( &scene, threadCount, false );
 
 	enum
 	{
@@ -454,6 +455,95 @@ static int TrackFigureTest( void )
 	return 0;
 }
 
+// A steered figure tracks its own animation with the made-up network as it is steered to walk ahead, see
+// nbFigure_TrackAnimation, until the network lost the body and the figure fell; it gets up animated, and follows its
+// animation again. Returns a hash of where its bones are at every decision, 0 if something is off.
+static uint32_t RunTrackAnimationScenario( int threadCount )
+{
+	TrackNet net;
+	MakeTrackNet( &net );
+	nbTracker* tracker = nbCreateTracker( net.data, net.size );
+	TrackScene scene;
+	CreateTrackScene( &scene, threadCount, true );
+
+	// a step animated first, so that its animation is a step ahead of its bones
+	nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+	b3Vec3 ahead = { sinf( 0.4f ), 0.0f, cosf( 0.4f ) };
+	nbSteer walk = { b3MulSV( 2.0f, ahead ), 0.4f, true, false };
+	nbSteer stand = { b3Vec3_zero, 0.4f, true, false };
+	nbFigure_Steer( scene.figure, &walk );
+	b3Pos start = nbFigure_GetFrame( scene.figure ).p;
+
+	uint32_t hash = 2166136261u;
+	bool fine = tracker != NULL && nbFigure_TrackAnimation( scene.figure, NULL ) == false &&
+				nbFigure_GetState( scene.figure ) == nb_figureAnimated && nbFigure_TrackAnimation( scene.figure, tracker ) &&
+				nbFigure_GetState( scene.figure ) == nb_figureTracked;
+	// only a figure that stands animated tracks its animation
+	fine = fine && nbFigure_TrackAnimation( scene.figure, tracker ) == false;
+	b3Pos ghost = start;
+	int fell = -1, stood = -1;
+	for ( int step = 0; fine && step < 600 && stood < 0; ++step )
+	{
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		if ( step % 2 == 1 )
+		{
+			b3WorldTransform now[TRACK_BONES];
+			nbFigure_GetBoneTransforms( scene.figure, now, TRACK_BONES );
+			hash = TrackHash( hash, now, sizeof( now ) );
+		}
+		nbFigureState state = nbFigure_GetState( scene.figure );
+		if ( step == 11 )
+		{
+			// a fifth of a second, six decisions after the first, the bones within half a meter of their animation
+			float seconds = nbFigure_GetTrackTime( scene.figure );
+			fine = state == nb_figureTracked && fabsf( seconds - 0.2f ) < 1.0e-4f &&
+				   nbFigure_GetTrackError( scene.figure ) < 0.5f;
+		}
+		if ( state == nb_figureTracked )
+		{
+			ghost = nbFigure_GetFrame( scene.figure ).p;
+		}
+		else if ( fell < 0 )
+		{
+			// the animation went on as steered, though the figure no longer moved as its capsule, and the network lost the
+			// body: it fell as a ragdoll
+			fell = step;
+			fine = state == nb_figureRagdoll && b3Dot( b3SubPos( ghost, start ), ahead ) > 0.1f &&
+				   nbFigure_GetTrackError( scene.figure ) == 0.0f;
+			nbFigure_Steer( scene.figure, &stand );
+		}
+		else if ( state == nb_figureAnimated )
+		{
+			// up again it follows its animation again
+			stood = step;
+			fine = nbFigure_TrackAnimation( scene.figure, tracker ) && nbFigure_GetState( scene.figure ) == nb_figureTracked;
+		}
+	}
+	fine = fine && fell > 11 && stood > fell;
+
+	DestroyTrackScene( &scene );
+	nbDestroyTracker( tracker );
+	free( net.data );
+	return fine ? hash : 0u;
+}
+
+// The made-up network of MakeTrackNet drives a steered figure toward its animation as it is steered to walk until it
+// falls, and it gets up, in the same bits with one thread and with four, on every platform. Round 251.
+#define NB_EXPECTED_TRACK_ANIMATION_HASH 0x829b91f9u
+
+static int TrackAnimationTest( void )
+{
+	uint32_t one = RunTrackAnimationScenario( 1 );
+	uint32_t again = RunTrackAnimationScenario( 1 );
+	uint32_t four = RunTrackAnimationScenario( 4 );
+	printf( "  track animation hash: 0x%08x\n", one );
+	ENSURE( one != 0u );
+	ENSURE( one == again );
+	ENSURE( one == four );
+	ENSURE( one == NB_EXPECTED_TRACK_ANIMATION_HASH );
+	return 0;
+}
+
 int TrackTest( void );
 
 int TrackTest( void )
@@ -461,5 +551,6 @@ int TrackTest( void )
 	RUN_TEST( TrackerFileTest );
 	RUN_TEST( TrackerActTest );
 	RUN_TEST( TrackFigureTest );
+	RUN_TEST( TrackAnimationTest );
 	return 0;
 }

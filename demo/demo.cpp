@@ -604,6 +604,10 @@ struct App
 	// step 218 times a minute instead of 183 and its ankle jolt 71 mm landing, 25 at most after the gait of the library,
 	// so the run stays that of the library. From the start since round 246, on the user's word of 7 December 2026.
 	bool playerStyleWalk = true;
+	// Whether the network of tracker.bin in trackFolder drives the figure of the player, see nbFigure_TrackAnimation: the
+	// keys steer its animation as before, which runs as a ghost a decision ahead of the bones, and the network moves the
+	// bones after it. Standing again after a fall it follows its animation again. Round 251, F99 in the roadmap.
+	bool playerNetwork = false;
 	// With playerGaitClips, it walks after the clip of normal_walk.h and runs after the gait of the library recorded
 	bool playerNormalWalk = false;
 	// With playerGaitClips, it walks and runs after the clips of recorded_walk.h and recorded_run.h, two recordings,
@@ -2545,6 +2549,7 @@ static void AddRamp( App& app, float x0, float x1, float z, float angle, float h
 // figures to run into. The figure of the player is a figure of the library made with nbFigureDef::steered: the keys give
 // it the velocity it wants and the library moves it on its own feet, see UpdatePlayer.
 static void ApplyPlayerGaitClips( App& app );
+static std::vector<unsigned char> ReadWholeFile( const std::string& path );
 
 // In a stance of its own it walks this fast in that stance, up to the speed it walks in it at most, since round 223
 static const float PlayerStanceSpeed = 1.0f;
@@ -2624,6 +2629,25 @@ static void BuildPlayerScene( App& app )
 		if ( app.playerGaitClips )
 		{
 			ApplyPlayerGaitClips( app );
+		}
+	}
+	if ( app.playerNetwork && nbFigure_IsValid( app.player ) )
+	{
+		std::vector<unsigned char> network = ReadWholeFile( app.trackFolder + "tracker.bin" );
+		app.tracker = network.empty() ? nullptr : nbCreateTracker( network.data(), network.size() );
+		if ( app.tracker == nullptr )
+		{
+			app.trackMessage = "Kein Netz in " + app.trackFolder + ":\ntracker.bin schreibt tools/protomotions/export_tracker.py,\n"
+								"der Ordner geht auch mit --track";
+		}
+		else if ( nbFigure_TrackAnimation( app.player, app.tracker ) == false )
+		{
+			app.trackMessage = "Das Netz passt nicht zur Figur der Bibliothek";
+		}
+		else
+		{
+			app.trackMessage = "Das Netz führt die Spielfigur ihrer Animation nach. Rennen höchstens mit 3 m/s,\n"
+							   "so schnell lief der Gang, auf dem es lernte.";
 		}
 	}
 	app.playerPivot = { 0.0f, 1.56f, 5.0f };
@@ -3493,6 +3517,9 @@ static const float PlayerWalkSpeed = 1.6f;
 // nbFigureSteering::stanceWalkSpeed
 static const float PlayerSlowSpeed = 0.45f;
 static const float PlayerRunSpeed = 4.8f;
+// With the network the figure of the player runs this fast at most, as fast as the gait the network learned on, see
+// tools/protomotions/sim/gait_check.c
+static const float PlayerNetworkRunSpeed = 3.0f;
 static const float PlayerCameraDistance = 4.0f;
 static const float PlayerCameraShoulder = 0.45f;
 static const float PlayerCameraHeight = 0.6f;
@@ -3633,6 +3660,10 @@ static void UpdatePlayer( App& app, float dt )
 		// of that of the library
 		bool fighter = app.playerStance == 1 || app.playerStance == 2;
 		speed = app.keys[SAPP_KEYCODE_LEFT_SHIFT] ? PlayerRunSpeed : fighter ? PlayerStanceSpeed : PlayerWalkSpeed;
+		if ( app.tracker != nullptr )
+		{
+			speed = b3MinFloat( speed, PlayerNetworkRunSpeed );
+		}
 		if ( app.keys[SAPP_KEYCODE_LEFT_ALT] )
 		{
 			speed = PlayerSlowSpeed;
@@ -3653,6 +3684,12 @@ static void UpdatePlayer( App& app, float dt )
 		steer.faceVelocity = false;
 	}
 	nbFigure_Steer( app.player, &steer );
+
+	// Standing again after a fall, the network drives it again
+	if ( app.tracker != nullptr && nbFigure_GetState( app.player ) == nb_figureAnimated )
+	{
+		nbFigure_TrackAnimation( app.player, app.tracker );
+	}
 
 	// The kick: the library plays the clip once, see nbFigure_PlayClip, and says when it is over, see
 	// nbFigure_GetClipLeft: then the figure goes back to the idle clip. Until round 232 a clock of the demo timed the
@@ -3859,7 +3896,7 @@ static void DrawUi( App& app )
 	{
 		LoadScene( app, app.scene );
 	}
-	if ( app.scene == SceneTrack )
+	if ( app.scene == SceneTrack || ( app.scene == ScenePlayer && app.playerNetwork ) )
 	{
 		ImGui::TextUnformatted( app.trackMessage.c_str() );
 	}
@@ -4150,12 +4187,26 @@ static void DrawUi( App& app )
 					"Projekts, ein Doppelschritt, umgerechnet mit tools/mannequin/make_clip.py --gait). Schneller\n"
 					"tritt die Figur öfter; rennen tut sie nach dem aufgezeichneten Gang der Bibliothek." );
 			}
-			ImGui::SetNextItemWidth( 130.0f );
 #if defined( NEBENAN_PRIVATE_IDLE )
 			const char* stances = "Bibliothek\0Kampfstand\0Aggro\0Privat\0";
 #else
 			const char* stances = "Bibliothek\0Kampfstand\0Aggro\0";
 #endif
+			if ( ImGui::Checkbox( "Netz führt", &app.playerNetwork ) )
+			{
+				// The scene starts again, with the network or without
+				LoadScene( app, app.scene );
+			}
+			if ( ImGui::IsItemHovered() )
+			{
+				ImGui::SetTooltip( "Ein Netz, mit ProtoMotions gelernt, führt die Spielfigur, F99: Die Tasten steuern ihre\n"
+								   "Animation wie sonst, die eine Entscheidung vor dem Körper herläuft, und das Netz bewegt\n"
+								   "die Knochen als Ragdoll mit den Federn der Gelenke hinterher. Was sie trifft, wirft sie\n"
+								   "wirklich; nach einem Sturz steht sie auf und das Netz übernimmt wieder. tracker.bin\n"
+								   "schreibt tools/protomotions/export_tracker.py in den Ordner protomotions neben der Demo." );
+			}
+			ImGui::SameLine();
+			ImGui::SetNextItemWidth( 130.0f );
 			if ( ImGui::Combo( "Stand", &app.playerStance, stances ) )
 			{
 				app.rebuildFigures = true;
@@ -6492,6 +6543,11 @@ int main( int argc, char** argv )
 		{
 			// The figure of the player walks and runs as the gait of the library moves it, without clips
 			app.playerGaitClips = false;
+		}
+		else if ( strcmp( argv[i], "--network" ) == 0 )
+		{
+			// The network of tracker.bin drives the figure of the player, as the menu does with "Netz führt"
+			app.playerNetwork = true;
 		}
 		else if ( strcmp( argv[i], "--kick" ) == 0 )
 		{

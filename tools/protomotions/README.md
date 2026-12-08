@@ -30,6 +30,9 @@ ist hier nicht gelaufen.
 | `sim/test_sim.py`, `sim/rate_sim.py` | stellen die gemeinsame Bibliothek neben die Kinematik von ProtoMotions und messen ihr Tempo |
 | `export_tracker.py` | schreibt das trainierte Netz aus einem Checkpoint als Datei für die Bibliothek (`nbCreateTracker`) und eine Bewegung dazu, und stellt die Rechnung der Bibliothek neben die von ProtoMotions; läuft in dessen Umgebung über `sim/run.py` |
 | `sim/track_check.c` | `nebenan_track_check`: Eine Figur der Bibliothek folgt mit diesen beiden Dateien der Bewegung, ohne ProtoMotions und ohne Python, und muss beim zweiten Lauf und mit vier Threads bitgleich enden; `--box` legt einen Kasten als Boden, `--no-self-collision` lässt die Knochen durcheinander hindurch |
+| `sim/gait_check.c` | `nebenan_gait_check`: der Gang der Bibliothek als Bewegungen im Format von `motion.bin`, ein festes Programm aus Stehen, Gehen, Rennen, Anhalten, Rückwärts, Seitwärts und Kurve oder zufällig gesteuert (`--corpus`); mit `--track` folgt die Figur dabei mit einem Netz ihrer eigenen Animation (`nbFigure_TrackAnimation`) |
+| `export_gait.py` | macht aus diesen Dateien Bewegungen wie die von `export_motion.py`, 30 Bilder je Sekunde, für `to_proto.py`, und prüft sie gegen das Modell |
+| `merge_motions.py` | legt gepackte Bewegungsdateien von ProtoMotions zu einer zusammen, etwa den Gang der Bibliothek und 100STYLE |
 
 ## Wie die Figur übersetzt ist
 
@@ -496,10 +499,93 @@ sonst bricht das Training mit einem Bus error ab, so geschehen am 7. Dezember 20
 eigene Kopie, auf die `NEBENAN_SIM_LIBRARY` zeigt, und ein neuer Build ersetzt die Datei nur über eine neue Datei und
 `mv`. Ein Training, das abbricht, macht ProtoMotions beim nächsten Start ab `last.ckpt` weiter.
 
-**Noch nicht da:** Die Zielbewegung kommt aus einer Datei, nicht aus Gang und Clips der Bibliothek, und die Bibliothek
-nimmt sie noch nicht Entscheidung für Entscheidung an; das braucht jede Quelle einer Zielbewegung. Aus
-`nb_figureTracked` führt nur der Knockdown heraus, und nach dem letzten Bild steht die Figur in ihm. Gemessen gegen den
-Regler von heute ist nichts.
+## Der Gang der Bibliothek als Ziel (F99, Runde 251)
+
+Bis Runde 250 kam die Zielbewegung aus einer Datei. Seit Runde 251 folgt eine Figur auch ihrer eigenen Animation, also
+dem, was Steuerung, Gang und Clips der Bibliothek aus ihr machen: `nbFigure_TrackAnimation`. Die Animation läuft dabei
+weiter, bewegt aber keine Knochen mehr. Als Geist läuft sie eine Entscheidung (1/30 s) vor den Knochen her, und in
+jeder Entscheidung sieht das Netz ihre Pose als das Ziel einer Entscheidung voraus, so wie im Training das Bild der
+Bewegung eine Entscheidung voraus. Die Geschwindigkeiten des Ziels kommen aus dem Unterschied zur Pose ein Update davor.
+Wie weit die Figur daneben liegt, misst die Bibliothek in jeder Entscheidung gegen das Ziel der Entscheidung davor
+(`nbFigure_GetTrackError`). Liegt ein Knochen mehr als 0,5 m daneben, wo ProtoMotions eine Episode abbricht, fällt die
+Figur als Ragdoll, steht auf wie jede Figur und ist danach wieder animiert; ein Spiel ruft dann wieder
+`nbFigure_TrackAnimation`. Ebenso fällt sie, wenn der Geist seinen Boden verliert. Steuern (`nbFigure_Steer`), Clips
+(`nbFigure_PlayClip`) und Gangclips (`nbFigure_SetGaitClips`) wirken auf den Geist wie sonst auf die Figur.
+
+Die Demo zeigt es in der Szene „Spielfigur“ mit „Netz führt“ oder `--network`: Die Tasten steuern die Figur wie
+sonst, das Netz bewegt ihre Knochen. `tracker.bin` liegt dafür im Ordner `protomotions` neben `nebenan_demo`. Rennen
+geht dort höchstens mit 3 m/s, so schnell lief der Gang, auf dem das Netz gelernt hat.
+
+**Der Vortest.** Das Netz der Epoche 680 aus Runde 250 kannte nur 100STYLE. `nebenan_gait_check` zeichnete den Gang
+der Bibliothek in einem festen Programm auf, mit 0,8 m/s Gehen und 1,4 m/s Rennen wie im neutralen Stil, und
+`nebenan_track_check --box` ließ das Netz jedem Teil folgen:
+
+| Teil | Länge | 0,8 und 1,4 m/s | 0,6 und 1,1 m/s |
+| --- | ---: | --- | --- |
+| Stehen | 3 s | ganz, 0,078 m | ganz, 0,078 m |
+| Gehen | 8 s | ganz, 0,335 m | ganz, 0,293 m |
+| Rennen | 6 s | ganz, 0,267 m | ganz, 0,232 m |
+| Anhalten | 3 s | verloren nach 0,48 s | verloren nach 0,75 s |
+| Rückwärts | 6 s | verloren nach 3,10 s | ganz, 0,278 m |
+| Seitwärts | 6 s | verloren nach 2,40 s | verloren nach 1,55 s |
+| Kurve um 90° | 6 s | ganz, 0,307 m | ganz, 0,287 m |
+| alles am Stück | 45 s | verloren nach 26,88 s | verloren nach 17,95 s |
+
+Vorwärts im Tempo von 100STYLE hielt das Netz also mit, beim Anhalten und seitwärts nicht. Darum lernt es seitdem auch
+auf dem Gang der Bibliothek.
+
+**Die Bewegungen des Gangs.** `nebenan_gait_check DIR --corpus 24 60 1` steuert die Figur 24-mal 60 s lang zufällig,
+mit Teilen von 1,5 bis 5 s: Stehen, Drehen auf der Stelle, Gehen mit 0,3 bis 1,6 m/s, Rennen mit 1,6 bis 3,5 m/s, beide
+manchmal in einer Kurve, und mit festem Blick seitwärts, rückwärts und schräg mit 0,3 bis 1,2 m/s. `export_gait.py`
+macht daraus Bewegungen wie die von 100STYLE und stellt die Knochen aus ihnen neu: In 18 von 43 224 Bildern liegen sie
+mehr als 1 cm neben der Datei, höchstens 3,9 cm. Das sind Schritte, in denen die Bibliothek das Becken auf einmal um
+bis zu 45° dreht, wenn die Figur von vorwärts auf rückwärts oder seitwärts wechselt; Box3D erreicht eine so große
+Drehung eines kinematischen Körpers in einem Schritt nicht genau. Und die Bibliothek führt die Beine über die Bereiche
+der Gelenke: die Hüfte bis 25,9°, das Fußgelenk bis 17,7°. ProtoMotions nimmt solche Bilder trotzdem als Ziel. Gepackt
+wie 100STYLE und mit dessen neutralem Stil zusammengelegt:
+
+```
+build-sim/bin/nebenan_gait_check corpus/bin --corpus 24 60 1
+python3 -I ~/Nebenan/tools/protomotions/export_gait.py protomotions/data/assets/mjcf/nebenan_humanoid.xml \
+  corpus/bin corpus/npz
+python ~/Nebenan/tools/protomotions/to_proto.py protomotions/data/assets/mjcf/nebenan_humanoid.xml corpus/npz \
+  corpus/motions
+python protomotions/components/motion_lib.py --motion-path corpus/motions --output-file corpus/library_gait.pt \
+  --device cpu
+python ~/Nebenan/tools/protomotions/merge_motions.py nebenan_100style_gait.pt nebenan_100style_neutral.pt \
+  corpus/library_gait.pt
+```
+
+**Das dritte Training** ist ein Warmstart vom zweiten (Epoche 1510) auf diesen 32 Bewegungen, unter dem Namen
+`nebenan_mimic_gait`, sonst wie das zweite: `--experiment-name nebenan_mimic_gait --checkpoint
+results/nebenan_mimic_self/last.ckpt --motion-file nebenan_100style_gait.pt`. Die Auswertung von ProtoMotions bei den
+Epochen 200, 400 und 600: alle 8 Bewegungen von 100STYLE ganz, von den 24 des Gangs ein bis zwei. Eine Bewegung des
+Gangs ist 60 s lang, und ganz heißt kein einziges Mal 0,5 m daneben.
+
+**Geprüft**, am 8. Dezember 2026:
+
+- Der Geist geht denselben Weg wie die Animation ohne Netz: Im festen Programm endet er jeden Teil auf denselben
+  Zentimeter, etwa das Gehen bei 6,33 m und das Rückwärtsgehen bei 11,45 m.
+- Er gibt dem Netz dasselbe wie eine Datei: Mit demselben Netz verliert die Figur die ersten sechs Bewegungen des Gangs
+  nach 0,63, 10,07, 4,80, 0,60, 7,37 und 3,00 s, als Datei abgespielt nach 0,62, 10,02, 4,78, 0,58, 7,33 und 2,97 s.
+- Mit dem Netz des dritten Trainings, `nebenan_gait_check --track` auf flachem Kasten, mit Sturz, Aufstehen und
+  wieder Folgen wie im Spiel:
+
+| | Epoche 270 | Epoche 660 |
+| --- | --- | --- |
+| festes Programm, 45 s | 1 Sturz beim Anhalten, im Mittel 0,167 m daneben | kein Sturz, im Mittel 0,190 m, höchstens 0,422 m |
+| 12 neue zufällige Bewegungen, je 30 s | 40 Stürze, keine ohne | 35 Stürze, keine ohne, im Mittel 0,182 m |
+| 6 Bewegungen des Trainings, je 60 s | | 36 Stürze, keine ohne |
+
+- Ein Unit-Test mit dem ausgedachten Netz: Die Figur folgt ihrer Animation, während sie gehen soll, das Netz verliert
+  sie, sie fällt, steht auf und folgt wieder, bitgleich mit einem und mit vier Threads. Der alte Test von
+  `nbFigure_TrackMotion` ergibt denselben Hash wie vorher.
+- In der Demo unter Windows: Die Spielfigur geht vom Netz geführt auf die Treppe zu, fällt dort, das Netz hat Treppen nie
+  gesehen, steht vom Rücken auf und folgt wieder dem Netz.
+
+**Noch nicht da:** Ein Netz, das dem zufällig gesteuerten Gang länger als einige Sekunden folgt; das Training läuft
+weiter. Treppen, Rampen und unebener Boden, denn das Netz lernt auf flachem Boden. Der Übergang aus einem Sturz zurück
+in das Netz ohne Aufstehen. Gemessen gegen den Regler von heute ist nichts.
 
 ## Offen
 
@@ -510,7 +596,8 @@ Regler von heute ist nichts.
 - **Zurück in die Bibliothek.** Der eigene Rechenschritt ist seit Runde 249 da, siehe „Das Netz in der Bibliothek“;
   er liest den Checkpoint über `export_tracker.py`, nicht die ONNX-Datei von ProtoMotions
   (`deployment/export_to_onnx.py`). Seit Runde 250 folgt ein Netz mit Selbstkollision allen 8 Bewegungen des
-  neutralen Stils. Offen sind die Zielbewegung aus Gang und Clips und die Messung gegen den Regler von heute. Dass ein in Newton gelerntes Netz die Figur in Box3D führen müsste, stellt sich mit dem Simulator `nebenan`
+  neutralen Stils, seit Runde 251 eine Figur ihrer eigenen Animation, siehe „Der Gang der Bibliothek als Ziel“. Offen
+  sind ein Netz, das dem ganzen Gang folgt, und die Messung gegen den Regler von heute. Dass ein in Newton gelerntes Netz die Figur in Box3D führen müsste, stellt sich mit dem Simulator `nebenan`
   nicht: Das Netz lernt gleich in Box3D.
 
 ## Selbst bauen und prüfen
