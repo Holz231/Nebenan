@@ -6,6 +6,38 @@
 . "$(dirname "$0")/common.sh"
 V=$1; G=${2:-dev}
 case $G in
+  fresh254h | fresh254hs | fresh254rs | fresh254f | fresh254k)
+    # Round 254: hands and arms past the body, at speeds, sides, times and stances that have not run. fresh254h: with
+    # the heading held to twelve sides walking and eight running, and six that change speed on the way, from a walk to
+    # a run and from a run to a walk, the figure standing as the library stands beside the figure of the library;
+    # fresh254hs: the same out of four made stances; fresh254rs: walking in the stance (STANCE=1.1) on six ways and
+    # running off at 4.6719 m/s at four times, back 1.34 s later, out of the four made stances; fresh254f: ten facing
+    # where they go; fresh254k: ten of fresh254h after clips the library makes of its own gait (GAIT=lib) out of the
+    # fighting stance of the demo (CLIP=fight).
+    HELD="0.5573:65:0 0.6917:-65:0 0.8291:95:0 0.9467:-95:0 1.0813:25:0 1.2139:-25:0 1.3471:170:0 1.4987:-170:0"
+    HELD="$HELD 1.6343:55:0 1.7957:-55:0 1.9561:145:0 2.2177:-145:0 3.1213:80:0 3.4567:-80:0 3.8191:115:0"
+    HELD="$HELD 4.0759:-115:0 4.3171:40:0 4.5893:-40:0 4.7719:150:0 5.1593:-150:0 0.6917:85:0:4.5893:1.21:2.53"
+    HELD="$HELD 1.0813:-95:0:3.4567:1.27:2.61 0.5573:125:0:4.9877:1.39:2.71 2.2177:-30:0:3.8191:1.11:2.43"
+    HELD="$HELD 4.7719:140:0:0.6917:1.29:2.63 3.1213:-125:0:0.9467:1.37:2.69"
+    FACING="0.5973:0:1 1.2139:0:1 1.7957:0:1 3.1213:0:1 4.3171:0:1 5.1593:0:1 1.3471:0:1:4.0759:1.21:2.55"
+    FACING="$FACING 4.9877:0:1:0.9467:1.33:2.67 1.9561:20:1 0.8291:-15:1"
+    STANCES="0:0:0:0:0:0:0:0"
+    MADE="0.31:0.09:0.06:44:0.04:0.07:16:1 0.27:0.11:0.05:58:0.03:0.06:12:0 0.35:0.08:0.07:36:0.05:0.08:20:1"
+    MADE="$MADE 0.23:0.06:0.04:52:0.02:0.05:10:0"
+    case $G in
+      fresh254hs) STANCES="$MADE"; WALKS="$HELD" ;;
+      fresh254rs)
+        export STANCE=1.1
+        STANCES="$MADE"
+        BASE="0.6713:75:0 0.7591:-115:0 0.8437:40:0 0.6029:155:0 0.8893:-60:0 0.4737:-150:0"
+        WALKS=""; for w in $BASE; do for i in 0 1 2 3; do
+          WALKS="$WALKS $w:4.6719:$(echo "1.06 + 0.15 * $i" | bc):$(echo "2.40 + 0.15 * $i" | bc)"; done; done ;;
+      fresh254f) WALKS="$FACING" ;;
+      fresh254k) export ROOT=0 STANCE=0 CLIP=fight GAIT=lib
+        WALKS="0.5573:65:0 0.9467:-95:0 1.2139:-25:0 1.6343:55:0 2.2177:-145:0 3.1213:80:0 4.0759:-115:0"
+        WALKS="$WALKS 4.7719:150:0 0.6917:85:0:4.5893:1.21:2.53 4.7719:140:0:0.6917:1.29:2.63" ;;
+      *) WALKS="$HELD" ;;
+    esac ;;
   fresh253h | fresh253hs | fresh253rs | fresh253f | fresh253k)
     # Round 253: hands and arms past the body, at speeds, sides, times and stances that have not run. fresh253h: with
     # the heading held to twelve sides walking and eight running, and six that change speed on the way, from a walk to

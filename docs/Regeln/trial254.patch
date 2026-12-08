@@ -1,0 +1,889 @@
+diff -ruN a/src/figure.c b/src/figure.c
+--- a/src/figure.c	2026-12-08 10:34:02.000000000 +0000
++++ b/src/figure.c	2026-12-08 18:57:11.383261071 +0000
+@@ -6796,6 +6796,16 @@
+ 	float turnSum = f->runTurnRate + turnOmega * turnOff;
+ 	f->runTurn = b3ClampFloat( run + turnDecay * ( turnOff + timeStep * turnSum ), 0.0f, 1.0f );
+ 	f->runTurnRate = turnDecay * ( f->runTurnRate - turnOmega * timeStep * turnSum );
++#ifdef NB_X_ELBOWSPRING
++	{
++		float omega = 1.0f / NB_X_ELBOWLAG;
++		float decay = nbDecay( omega * timeStep );
++		float off = f->elbowRun - run;
++		float sum = f->elbowRunRate + omega * off;
++		f->elbowRun = b3ClampFloat( run + decay * ( off + timeStep * sum ), 0.0f, 1.0f );
++		f->elbowRunRate = decay * ( f->elbowRunRate - omega * timeStep * sum );
++	}
++#endif
+ }
+ 
+ // The twist of the joint of a bone of the pose about the z axis of its joint frame, in radians, as four times the arc
+@@ -7015,7 +7025,15 @@
+ 					b3MinFloat( most, roomRight ) * cycle.cosine * f->gaitBlend );
+ 	float running = f->runTurn;
+ 	float walk = ( 1.0f - running ) * ease;
++#if defined( NB_X_ELBOWSPRING )
++	float elbowRun = b3MaxFloat( running, f->elbowRun );
++	float elbow = ease * ( NB_GAIT_ELBOW_WALK + ( NB_GAIT_ELBOW_RUN - NB_GAIT_ELBOW_WALK ) * elbowRun );
++#elif defined( NB_X_ELBOWLEAD )
++	float elbowRun = b3MaxFloat( running, f->gaitRun );
++	float elbow = ease * ( NB_GAIT_ELBOW_WALK + ( NB_GAIT_ELBOW_RUN - NB_GAIT_ELBOW_WALK ) * elbowRun );
++#else
+ 	float elbow = ease * ( NB_GAIT_ELBOW_WALK + ( NB_GAIT_ELBOW_RUN - NB_GAIT_ELBOW_WALK ) * running );
++#endif
+ 	float elbowSwing = walk * NB_GAIT_ELBOW_SWING * cycle.cosine;
+ 	nbTurnPoseBone( f->pose, nb_humanoidForearmLeft, b3Vec3_axisX, elbow - elbowSwing );
+ 	nbTurnPoseBone( f->pose, nb_humanoidForearmRight, b3Vec3_axisX, elbow + elbowSwing );
+@@ -7040,6 +7058,22 @@
+ 	f->gaitTurnSize = size;
+ 	f->gaitSway = walk * NB_GAIT_SWAY * nbFigureScale( f ) * sway.cosine;
+ 	nbTurnTrunk( f, turn, counter );
++#ifdef NB_X_ARMOUT
++	{
++		b3Quat chain = b3Quat_identity;
++		for ( int i = nb_humanoidBelly; i <= nb_humanoidChest; ++i )
++		{
++			chain = b3MulQuat( b3MulQuat( chain, f->bones[i].rest.q ), f->pose[i] );
++		}
++		b3Vec3 ahead = b3RotateVector( chain, b3Vec3_axisZ );
++		float twist = b3Atan2( ahead.x, ahead.z );
++		b3CosSin cs = b3ComputeCosSin( twist );
++		float out = NB_X_ARMOUT_K * 0.42f * ( 1.0f / b3MaxFloat( cs.cosine, 0.2f ) - 1.0f );
++		int lead = twist < 0.0f ? NB_X_LEAD_NEG : NB_X_LEAD_POS;
++		float sign = lead == nb_humanoidUpperArmLeft ? NB_X_ARMOUT_SIGN : -NB_X_ARMOUT_SIGN;
++		nbTurnPoseBone( f->pose, lead, b3Vec3_axisZ, sign * out );
++	}
++#endif
+ }
+ 
+ // How high a walking foot is over its way, from 0 to 1 of its swing, in parts of its lift: it leaves the ground and comes
+@@ -11346,6 +11380,756 @@
+ 	}
+ }
+ 
++#ifdef NB_X_ARMCLEAR
++#ifdef NB_X_ARMCACHE
++// The ends of the capsule of a bone in the frame and its radius, a box as the capsule along its x axis that holds it
++typedef struct nbArmCapsule
++{
++	b3Vec3 p, q;
++	float radius;
++} nbArmCapsule;
++
++static nbArmCapsule nbArmCapsuleOf( const nbFigure* f, const b3Transform* tf, int i )
++{
++	const nbBone* bone = f->bones + i;
++	b3Vec3 b1 = bone->start, b2 = bone->end;
++	float radius = bone->radius;
++	if ( bone->shape != nb_capsuleBone )
++	{
++		radius = b3MaxFloat( bone->halfExtents.y, bone->halfExtents.z );
++		float along = b3MaxFloat( bone->halfExtents.x - radius, 0.0f );
++		b1 = b3MulSub( bone->center, along, b3Vec3_axisX );
++		b2 = b3MulAdd( bone->center, along, b3Vec3_axisX );
++	}
++	return ( nbArmCapsule ){ b3TransformPoint( tf[i], b1 ), b3TransformPoint( tf[i], b2 ), radius };
++}
++
++static float nbArmCapsuleGap( nbArmCapsule a, nbArmCapsule b )
++{
++	b3SegmentDistanceResult r = b3SegmentDistance( a.p, a.q, b.p, b.q );
++	return b3Length( b3Sub( r.point1, r.point2 ) ) - a.radius - b.radius;
++}
++
++// thigh left, thigh right, pelvis, belly, once per update
++static nbArmCapsule nbArmBody[4];
++
++#ifdef NB_X_ARMSLOPE
++// The gap of two capsules and, from their nearest points, how fast it grows as the arm turns about axis through pivot
++static float nbArmCapsuleGapSlope( nbArmCapsule a, nbArmCapsule b, b3Vec3 pivot, b3Vec3 axis, float* slope )
++{
++	b3SegmentDistanceResult r = b3SegmentDistance( a.p, a.q, b.p, b.q );
++	b3Vec3 d = b3Sub( r.point1, r.point2 );
++	float length = b3Length( d );
++	b3Vec3 n = length > 1.0e-6f ? b3MulSV( 1.0f / length, d ) : b3Vec3_zero;
++	*slope = b3Dot( n, b3Cross( axis, b3Sub( r.point1, pivot ) ) );
++	return length - a.radius - b.radius;
++}
++#endif
++#endif
++// The gap between the capsules of two bones in the frame, less their radii
++static float nbArmGap( const nbFigure* f, const b3Transform* tf, int a, int b )
++{
++	const nbBone* boneA = f->bones + a;
++	const nbBone* boneB = f->bones + b;
++	b3Vec3 b1 = boneB->start, b2 = boneB->end;
++	float radiusB = boneB->radius;
++#ifdef NB_X_ARMSHAPE
++	if ( boneB->shape != nb_capsuleBone )
++	{
++		radiusB = b3MaxFloat( boneB->halfExtents.y, boneB->halfExtents.z );
++		float along = b3MaxFloat( boneB->halfExtents.x - radiusB, 0.0f );
++		b1 = b3MulSub( boneB->center, along, b3Vec3_axisX );
++		b2 = b3MulAdd( boneB->center, along, b3Vec3_axisX );
++	}
++#endif
++	b3SegmentDistanceResult r =
++		b3SegmentDistance( b3TransformPoint( tf[a], boneA->start ), b3TransformPoint( tf[a], boneA->end ),
++						   b3TransformPoint( tf[b], b1 ), b3TransformPoint( tf[b], b2 ) );
++	return b3Length( b3Sub( r.point1, r.point2 ) ) - boneA->radius - radiusB;
++}
++
++// The least gap of hand and forearm of an arm to the thigh of its side and to the pelvis, with the upper arm spread out
++// by out radians about its z axis
++static float nbArmClearance2( const nbFigure* f, b3Transform* tf, int k, float out, float swing );
++
++static float nbArmClearance( const nbFigure* f, b3Transform* tf, int k, float out )
++{
++	return nbArmClearance2( f, tf, k, out, 0.0f );
++}
++
++static float nbArmClearance2( const nbFigure* f, b3Transform* tf, int k, float out, float swing )
++{
++	int upper = k == 0 ? nb_humanoidUpperArmLeft : nb_humanoidUpperArmRight;
++	int thigh = k == 0 ? nb_humanoidThighLeft : nb_humanoidThighRight;
++	float sign = k == 0 ? 1.0f : -1.0f;
++	b3Quat pose = b3NormalizeQuat( b3MulQuat( f->pose[upper], b3MakeQuatFromAxisAngle( b3Vec3_axisZ, sign * out ) ) );
++	pose = swing != 0.0f ? b3NormalizeQuat( b3MulQuat( pose, b3MakeQuatFromAxisAngle( b3Vec3_axisX, swing ) ) ) : pose;
++	for ( int i = upper; i <= upper + 2; ++i )
++	{
++		const nbBone* bone = f->bones + i;
++		b3Quat q = i == upper ? pose : f->pose[i];
++		b3Transform local = { bone->rest.p, b3NormalizeQuat( b3MulQuat( bone->rest.q, q ) ) };
++		tf[i] = b3MulTransforms( tf[bone->parent], local );
++	}
++#ifdef NB_X_ARMCACHE
++	(void)thigh;
++	{
++	nbArmCapsule forearm = nbArmCapsuleOf( f, tf, upper + 1 );
++	nbArmCapsule hand = nbArmCapsuleOf( f, tf, upper + 2 );
++	float gap = nbArmCapsuleGap( hand, nbArmBody[k] );
++	gap = b3MinFloat( gap, nbArmCapsuleGap( forearm, nbArmBody[k] ) );
++	gap = b3MinFloat( gap, nbArmCapsuleGap( forearm, nbArmBody[2] ) );
++	gap = b3MinFloat( gap, nbArmCapsuleGap( hand, nbArmBody[2] ) );
++	gap = b3MinFloat( gap, nbArmCapsuleGap( forearm, nbArmBody[3] ) );
++	return gap;
++	}
++#endif
++	float gap = nbArmGap( f, tf, upper + 2, thigh );
++	gap = b3MinFloat( gap, nbArmGap( f, tf, upper + 1, thigh ) );
++	gap = b3MinFloat( gap, nbArmGap( f, tf, upper + 1, nb_humanoidPelvis ) );
++	gap = b3MinFloat( gap, nbArmGap( f, tf, upper + 2, nb_humanoidPelvis ) );
++#ifdef NB_X_ARMSHAPE
++	gap = b3MinFloat( gap, nbArmGap( f, tf, upper + 1, nb_humanoidBelly ) );
++#endif
++	return gap;
++}
++
++#ifdef NB_X_ARMSLOPE
++static float nbArmClearanceSlope( const nbFigure* f, b3Transform* tf, int k, float out, float* slope )
++{
++	int upper = k == 0 ? nb_humanoidUpperArmLeft : nb_humanoidUpperArmRight;
++	float sign = k == 0 ? 1.0f : -1.0f;
++	b3Quat pose = b3NormalizeQuat( b3MulQuat( f->pose[upper], b3MakeQuatFromAxisAngle( b3Vec3_axisZ, sign * out ) ) );
++	for ( int i = upper; i <= upper + 2; ++i )
++	{
++		const nbBone* bone = f->bones + i;
++		b3Quat q = i == upper ? pose : f->pose[i];
++		b3Transform local = { bone->rest.p, b3NormalizeQuat( b3MulQuat( bone->rest.q, q ) ) };
++		tf[i] = b3MulTransforms( tf[bone->parent], local );
++	}
++	b3Vec3 pivot = tf[upper].p;
++	b3Vec3 axis = b3MulSV( sign, b3RotateVector( tf[upper].q, b3Vec3_axisZ ) );
++	nbArmCapsule forearm = nbArmCapsuleOf( f, tf, upper + 1 );
++	nbArmCapsule hand = nbArmCapsuleOf( f, tf, upper + 2 );
++	nbArmCapsule pairs[5][2] = { { hand, nbArmBody[k] }, { forearm, nbArmBody[k] }, { forearm, nbArmBody[2] },
++								 { hand, nbArmBody[2] }, { forearm, nbArmBody[3] } };
++	float gap = FLT_MAX;
++	*slope = 0.0f;
++	for ( int n = 0; n < 5; ++n )
++	{
++		float s;
++		float g = nbArmCapsuleGapSlope( pairs[n][0], pairs[n][1], pivot, axis, &s );
++		if ( g < gap )
++		{
++			gap = g;
++			*slope = s;
++		}
++	}
++	return gap;
++}
++#endif
++
++static float nbArmWant( const nbFigure* f, b3Transform* tf, int k, float keep )
++{
++#ifdef NB_X_ARMSLOPE
++	{
++		float want = 0.0f, slope = f->armSlopeBefore[k];
++		float gap = f->armGapBefore[k];
++		for ( int pass = 0; pass < 2; ++pass )
++		{
++			if ( pass > 0 )
++			{
++				gap = nbArmClearanceSlope( f, tf, k, want, &slope );
++			}
++			if ( gap >= keep )
++			{
++				break;
++			}
++			if ( slope <= 0.01f )
++			{
++				want = b3MaxFloat( want, f->armOut[k] );
++				break;
++			}
++			want = b3ClampFloat( want + ( keep - gap ) / slope, 0.0f, NB_X_ARMMOST );
++		}
++		return want;
++	}
++#endif
++	float want = 0.0f;
++	for ( int pass = 0; pass < 2; ++pass )
++	{
++#ifdef NB_X_ARMFAST
++		float gap = pass == 0 ? f->armGapBefore[k] : nbArmClearance( f, tf, k, want );
++#else
++		float gap = nbArmClearance( f, tf, k, want );
++#endif
++		if ( gap >= keep )
++		{
++			break;
++		}
++		float slope = ( nbArmClearance( f, tf, k, want + 0.05f ) - gap ) / 0.05f;
++		if ( slope <= 0.01f )
++		{
++#ifdef NB_X_ARMHOLD
++			want = b3MaxFloat( want, f->armOut[k] );
++#endif
++			break;
++		}
++		want = b3ClampFloat( want + ( keep - gap ) / slope, 0.0f, NB_X_ARMMOST );
++	}
++	return want;
++}
++
++#ifdef NB_X_ARM2D
++// The spread and the swing that bring the gap to keep, by Gauss-Newton steps along the slope of the gap, from both
++// zero; both zero where the gap is that much already
++static void nbArmWant2( const nbFigure* f, b3Transform* tf, int k, float keep, float* out, float* swing )
++{
++	float a = 0.0f, s = 0.0f;
++	for ( int pass = 0; pass < 3; ++pass )
++	{
++		float gap = nbArmClearance2( f, tf, k, a, s );
++		if ( gap >= keep )
++		{
++			break;
++		}
++		float ga = ( nbArmClearance2( f, tf, k, a + 0.05f, s ) - gap ) / 0.05f;
++		float gs = ( nbArmClearance2( f, tf, k, a, s + 0.05f ) - gap ) / 0.05f;
++		float g2 = ga * ga + gs * gs;
++		if ( g2 < 1.0e-4f )
++		{
++			break;
++		}
++		float step = ( keep - gap ) / g2;
++		a = b3ClampFloat( a + step * ga, NB_X_ARMIN, NB_X_ARMMOST );
++		s = b3ClampFloat( s + step * gs, -NB_X_ARMSWING, NB_X_ARMSWING );
++	}
++	*out = a;
++	*swing = s;
++}
++
++static void nbArmSpring( float want, float* x, float* rate, float timeStep )
++{
++	float omega = fabsf( want ) > fabsf( *x ) ? 1.0f / NB_X_ARMLAG : 1.0f / NB_X_ARMBACK;
++	float decay = nbDecay( omega * timeStep );
++	float off = *x - want;
++	float sum = *rate + omega * off;
++	*x = want + decay * ( off + timeStep * sum );
++	*rate = decay * ( *rate - omega * timeStep * sum );
++}
++#endif
++
++#ifdef NB_X_ARMXY
++#ifndef NB_X_ARMSWINGW
++#define NB_X_ARMSWINGW 1.0f
++#endif
++#ifndef NB_X_ARMSWINGKEEP
++#define NB_X_ARMSWINGKEEP 0.02f
++#endif
++#ifndef NB_X_ARMSWINGMOST
++#define NB_X_ARMSWINGMOST 10.0f
++#endif
++static float nbArmGapSlopeXY( nbArmCapsule a, nbArmCapsule b, b3Vec3 pivot, b3Vec3 axisZ, b3Vec3 axisX, float* slopeZ,
++							  float* slopeX )
++{
++	b3SegmentDistanceResult r = b3SegmentDistance( a.p, a.q, b.p, b.q );
++	b3Vec3 d = b3Sub( r.point1, r.point2 );
++	float length = b3Length( d );
++	b3Vec3 n = length > 1.0e-6f ? b3MulSV( 1.0f / length, d ) : b3Vec3_zero;
++	b3Vec3 arm = b3Sub( r.point1, pivot );
++	*slopeZ = b3Dot( n, b3Cross( axisZ, arm ) );
++	*slopeX = b3Dot( n, b3Cross( axisX, arm ) );
++	return length - a.radius - b.radius;
++}
++
++static float nbArmClearanceXY( const nbFigure* f, b3Transform* tf, const nbArmCapsule* body, int k, float out, float swing,
++							   float* slopeZ, float* slopeX )
++{
++	int upper = k == 0 ? nb_humanoidUpperArmLeft : nb_humanoidUpperArmRight;
++	float sign = k == 0 ? 1.0f : -1.0f;
++	b3Quat qx = b3MakeQuatFromAxisAngle( b3Vec3_axisX, swing );
++	b3Quat pose = b3NormalizeQuat(
++		b3MulQuat( b3MulQuat( f->pose[upper], b3MakeQuatFromAxisAngle( b3Vec3_axisZ, sign * out ) ), qx ) );
++	for ( int i = upper; i <= upper + 2; ++i )
++	{
++		const nbBone* bone = f->bones + i;
++		b3Quat q = i == upper ? pose : f->pose[i];
++		b3Transform local = { bone->rest.p, b3NormalizeQuat( b3MulQuat( bone->rest.q, q ) ) };
++		tf[i] = b3MulTransforms( tf[bone->parent], local );
++	}
++	b3Vec3 pivot = tf[upper].p;
++	b3Vec3 axisZ = b3MulSV( sign, b3RotateVector( tf[upper].q, b3InvRotateVector( qx, b3Vec3_axisZ ) ) );
++	b3Vec3 axisX = b3RotateVector( tf[upper].q, b3Vec3_axisX );
++	nbArmCapsule forearm = nbArmCapsuleOf( f, tf, upper + 1 );
++	nbArmCapsule hand = nbArmCapsuleOf( f, tf, upper + 2 );
++	nbArmCapsule pairs[5][2] = {
++		{ hand, body[k] }, { forearm, body[k] }, { forearm, body[2] }, { hand, body[2] }, { forearm, body[3] } };
++	float gap = FLT_MAX;
++	*slopeZ = 0.0f;
++	*slopeX = 0.0f;
++	for ( int n = 0; n < 5; ++n )
++	{
++		float sz, sx;
++		float g = nbArmGapSlopeXY( pairs[n][0], pairs[n][1], pivot, axisZ, axisX, &sz, &sx );
++		if ( g < gap )
++		{
++			gap = g;
++			*slopeZ = sz;
++			*slopeX = sx;
++		}
++	}
++	return gap;
++}
++
++static void nbArmWantXY( const nbFigure* f, b3Transform* tf, const nbArmCapsule* body, int k, float keep, float gap,
++						 float slopeZ, float slopeX, float* wantOut, float* wantSwing )
++{
++	int upper = k == 0 ? nb_humanoidUpperArmLeft : nb_humanoidUpperArmRight;
++	float sign = k == 0 ? 1.0f : -1.0f;
++	const nbBone* bone = f->bones + upper;
++	float a = 0.0f, s = 0.0f;
++#ifdef NB_X_ARMXYC
++	if ( gap >= keep )
++	{
++		*wantOut = 0.0f;
++		*wantSwing = 0.0f;
++		return;
++	}
++	a = f->armOut[k];
++	s = f->armSwing[k];
++	if ( a != 0.0f || s != 0.0f )
++	{
++		gap = nbArmClearanceXY( f, tf, body, k, a, s, &slopeZ, &slopeX );
++	}
++#endif
++	for ( int pass = 0; pass < 2; ++pass )
++	{
++		if ( pass > 0 )
++		{
++			gap = nbArmClearanceXY( f, tf, body, k, a, s, &slopeZ, &slopeX );
++		}
++		float need = keep - gap;
++		if ( need <= 0.0f )
++		{
++			break;
++		}
++		bool useZ = slopeZ > 0.01f && a < NB_X_ARMMOST;
++		bool useX = fabsf( slopeX ) > 0.01f;
++		if ( useZ == false && useX == false )
++		{
++			a = b3MaxFloat( a, f->armOut[k] );
++			s = s != 0.0f ? s : f->armSwing[k];
++			break;
++		}
++		float gz = useZ ? slopeZ : 0.0f;
++		float gx = useX ? slopeX : 0.0f;
++		float step = need / ( gz * gz + NB_X_ARMSWINGW * gx * gx );
++		a = b3ClampFloat( a + step * gz, 0.0f, NB_X_ARMMOST );
++		b3Quat spread = b3NormalizeQuat( b3MulQuat( f->pose[upper], b3MakeQuatFromAxisAngle( b3Vec3_axisZ, sign * a ) ) );
++		float ahead = nbSwingRoom( bone, spread, false, true, NB_X_ARMSWINGKEEP );
++		float back = nbSwingRoom( bone, spread, false, false, NB_X_ARMSWINGKEEP );
++		ahead = b3MinFloat( ahead, NB_X_ARMSWINGMOST );
++		back = b3MinFloat( back, NB_X_ARMSWINGMOST );
++		s = b3ClampFloat( s + NB_X_ARMSWINGW * step * gx, -back, ahead );
++	}
++	*wantOut = a;
++	*wantSwing = s;
++}
++
++static float nbArmSpreadXY( const nbFigure* f, int k )
++{
++	b3Quat chain = b3Quat_identity;
++	for ( int i = nb_humanoidBelly; i <= nb_humanoidChest; ++i )
++	{
++		chain = b3MulQuat( b3MulQuat( chain, f->bones[i].rest.q ), f->pose[i] );
++	}
++	b3Vec3 ahead = b3RotateVector( chain, b3Vec3_axisZ );
++	float twist = b3Atan2( ahead.x, ahead.z );
++	b3CosSin cs = b3ComputeCosSin( twist );
++	int lead = twist < 0.0f ? 0 : 1;
++	return k == lead ? NB_X_SPREAD * ( 1.0f / b3MaxFloat( cs.cosine, 0.2f ) - 1.0f ) : 0.0f;
++}
++
++static void nbArmSpringXY( float want, float* x, float* rate, float timeStep, bool fast )
++{
++	float omega = fabsf( want ) > fabsf( *x ) || fast ? 1.0f / NB_X_ARMLAG : 1.0f / NB_X_ARMBACK;
++	float decay = nbDecay( omega * timeStep );
++	float off = *x - want;
++	float sum = *rate + omega * off;
++	*x = want + decay * ( off + timeStep * sum );
++	*rate = decay * ( *rate - omega * timeStep * sum );
++	if ( want == 0.0f && fabsf( *x ) < 1.0e-4f )
++	{
++		*x = 0.0f;
++		*rate = 0.0f;
++	}
++}
++
++static NB_COLD void nbClearArmsXY( nbFigure* f, float timeStep )
++{
++#ifdef NB_X_ARMSTANCECLIP
++	bool turned = f->legTurn != 0.0f || f->stanceClip != NULL;
++#elif defined( NB_X_ARMOWNSTANCE )
++	bool turned = f->legTurn != 0.0f || ( f->stanceClip != NULL && f->clips[nb_clipIdle] != f->stanceClip );
++#else
++	bool turned = f->legTurn != 0.0f;
++#endif
++#ifdef NB_X_ARMSTEP
++	turned = turned || ( f->gaitSpeed < NB_X_ARMSLOW && ( f->footSwings[0] || f->footSwings[1] ) );
++#endif
++#ifdef NB_X_ARMSTEP2
++	turned = turned || ( b3LengthSquared( f->steer.velocity ) < NB_X_ARMSLOW * NB_X_ARMSLOW &&
++						 ( f->footSwings[0] || f->footSwings[1] ) );
++#endif
++	if ( turned == false && f->armOut[0] == 0.0f && f->armOut[1] == 0.0f && f->armRate[0] == 0.0f &&
++		 f->armRate[1] == 0.0f && f->armSwing[0] == 0.0f && f->armSwing[1] == 0.0f && f->armSwingRate[0] == 0.0f &&
++		 f->armSwingRate[1] == 0.0f )
++	{
++		f->armGapBefore[0] = 0.0f;
++		f->armGapBefore[1] = 0.0f;
++		return;
++	}
++#ifdef NB_X_ARMRETURN
++	if ( turned == false )
++	{
++		for ( int k = 0; k < 2; ++k )
++		{
++			f->armGapBefore[k] = 0.0f;
++			nbArmSpringXY( 0.0f, &f->armOut[k], &f->armRate[k], timeStep, false );
++			f->armOut[k] = b3MaxFloat( f->armOut[k], 0.0f );
++			nbArmSpringXY( 0.0f, &f->armSwing[k], &f->armSwingRate[k], timeStep, false );
++			int upper = k == 0 ? nb_humanoidUpperArmLeft : nb_humanoidUpperArmRight;
++			nbTurnPoseBone( f->pose, upper, b3Vec3_axisZ, ( k == 0 ? 1.0f : -1.0f ) * f->armOut[k] );
++			if ( f->armSwing[k] != 0.0f )
++			{
++				const nbBone* bone = f->bones + upper;
++				float room = nbSwingRoom( bone, f->pose[upper], false, f->armSwing[k] > 0.0f, NB_X_ARMSWINGKEEP );
++				float x = fabsf( f->armSwing[k] );
++				float y = x;
++				if ( x > 1.5f * room )
++				{
++					y = room;
++				}
++				else if ( x > 0.5f * room )
++				{
++					float over = x - 0.5f * room;
++					y = 0.5f * room + over - 0.5f * over * over / room;
++				}
++				if ( y != 0.0f )
++				{
++					nbTurnPoseBone( f->pose, upper, b3Vec3_axisX, f->armSwing[k] > 0.0f ? y : -y );
++				}
++			}
++		}
++		return;
++	}
++#endif
++	b3Transform tf[nb_humanoidBoneCount];
++	static const int need[6] = { nb_humanoidBelly, nb_humanoidRibs,		 nb_humanoidLowerChest,
++								 nb_humanoidChest, nb_humanoidThighLeft, nb_humanoidThighRight };
++	tf[0] = f->root;
++	for ( int n = 0; n < 6; ++n )
++	{
++		int i = need[n];
++		const nbBone* bone = f->bones + i;
++		b3Transform local = { bone->rest.p, b3NormalizeQuat( b3MulQuat( bone->rest.q, f->pose[i] ) ) };
++		tf[i] = b3MulTransforms( tf[bone->parent], local );
++	}
++	nbArmCapsule body[4] = { nbArmCapsuleOf( f, tf, nb_humanoidThighLeft ), nbArmCapsuleOf( f, tf, nb_humanoidThighRight ),
++							 nbArmCapsuleOf( f, tf, nb_humanoidPelvis ), nbArmCapsuleOf( f, tf, nb_humanoidBelly ) };
++	float keep = NB_X_ARMGAP * nbFigureScale( f );
++	for ( int k = 0; k < 2; ++k )
++	{
++		float slopeZ, slopeX;
++		float gapNow = nbArmClearanceXY( f, tf, body, k, 0.0f, 0.0f, &slopeZ, &slopeX );
++		float before = f->armGapBefore[k] != 0.0f ? f->armGapBefore[k] : gapNow;
++		f->armGapBefore[k] = gapNow;
++		float closing = b3MaxFloat( before - gapNow, 0.0f ) * ( NB_X_ARMRATE / timeStep );
++		float wantOut, wantSwing;
++		nbArmWantXY( f, tf, body, k, keep + closing, gapNow, slopeZ, slopeX, &wantOut, &wantSwing );
++#ifdef NB_X_SPREADGATE
++		if ( f->legTurn != 0.0f || ( f->stanceClip != NULL && f->clips[nb_clipIdle] != f->stanceClip ) )
++		{
++			wantOut = b3MaxFloat( wantOut, nbArmSpreadXY( f, k ) );
++		}
++#else
++		wantOut = b3MaxFloat( wantOut, nbArmSpreadXY( f, k ) );
++#endif
++		if ( f->playing || f->swinging )
++		{
++			wantOut = 0.0f;
++			wantSwing = 0.0f;
++		}
++		bool fastOut = false, fastSwing = false;
++#ifdef NB_X_ARMFLIP
++		fastSwing = wantSwing * f->armSwing[k] < 0.0f;
++#endif
++#ifdef NB_X_ARMSTATE
++		if ( f->armOut[k] != 0.0f || f->armSwing[k] != 0.0f )
++		{
++			float sz, sx;
++			float gapState = nbArmClearanceXY( f, tf, body, k, f->armOut[k], f->armSwing[k], &sz, &sx );
++			fastOut = fastOut || gapState < keep;
++			fastSwing = fastSwing || gapState < keep;
++		}
++#endif
++#ifdef NB_X_ARMQUICK
++		fastOut = fastOut || turned == false;
++		fastSwing = fastSwing || turned == false;
++#endif
++		nbArmSpringXY( wantOut, &f->armOut[k], &f->armRate[k], timeStep, fastOut );
++		f->armOut[k] = b3MaxFloat( f->armOut[k], 0.0f );
++		nbArmSpringXY( wantSwing, &f->armSwing[k], &f->armSwingRate[k], timeStep, fastSwing );
++#ifdef NB_X_ARMDBG
++		if ( k == NB_X_ARMDBG )
++		{
++			fprintf( stderr, "ARM k %d want %.3f %.3f out %.3f swing %.3f gap %.4f sz %.3f sx %.3f leg %.3f\n", k, wantOut,
++					 wantSwing, f->armOut[k], f->armSwing[k], gapNow, slopeZ, slopeX, f->legTurn );
++		}
++#endif
++		int upper = k == 0 ? nb_humanoidUpperArmLeft : nb_humanoidUpperArmRight;
++		nbTurnPoseBone( f->pose, upper, b3Vec3_axisZ, ( k == 0 ? 1.0f : -1.0f ) * f->armOut[k] );
++#ifdef NB_X_ARMSWINGSOFT
++		if ( f->armSwing[k] != 0.0f )
++		{
++			const nbBone* bone = f->bones + upper;
++			float room = nbSwingRoom( bone, f->pose[upper], false, f->armSwing[k] > 0.0f, NB_X_ARMSWINGKEEP );
++			float x = fabsf( f->armSwing[k] );
++			float y = x;
++			if ( x > 1.5f * room )
++			{
++				y = room;
++			}
++			else if ( x > 0.5f * room )
++			{
++				float over = x - 0.5f * room;
++				y = 0.5f * room + over - 0.5f * over * over / room;
++			}
++			if ( y != 0.0f )
++			{
++				nbTurnPoseBone( f->pose, upper, b3Vec3_axisX, f->armSwing[k] > 0.0f ? y : -y );
++			}
++		}
++#elif defined( NB_X_ARMSWINGCLAMP )
++		if ( f->armSwing[k] != 0.0f )
++		{
++			const nbBone* bone = f->bones + upper;
++			float room = nbSwingRoom( bone, f->pose[upper], false, f->armSwing[k] > 0.0f, NB_X_ARMSWINGKEEP );
++			if ( fabsf( f->armSwing[k] ) > room )
++			{
++				f->armSwing[k] = f->armSwing[k] > 0.0f ? room : -room;
++				f->armSwingRate[k] = 0.0f;
++			}
++		}
++#endif
++#ifndef NB_X_ARMSWINGSOFT
++		if ( f->armSwing[k] != 0.0f )
++		{
++			nbTurnPoseBone( f->pose, upper, b3Vec3_axisX, f->armSwing[k] );
++		}
++#endif
++	}
++}
++#endif
++
++static NB_COLD void nbClearArms( nbFigure* f, float timeStep )
++{
++#ifdef NB_X_ARMXY
++	nbClearArmsXY( f, timeStep );
++	return;
++#endif
++	b3Transform tf[nb_humanoidBoneCount];
++#ifdef NB_X_ARMSTANCECLIP
++	bool turned = f->legTurn != 0.0f || f->stanceClip != NULL;
++#elif defined( NB_X_ARMSTANCE )
++	bool turned = f->legTurn != 0.0f || f->stanceOn;
++#elif defined( NB_X_ARMTWISTGATE )
++	bool turned;
++	{
++		b3Quat chain = b3Quat_identity;
++		for ( int i = nb_humanoidBelly; i <= nb_humanoidChest; ++i )
++		{
++			chain = b3MulQuat( b3MulQuat( chain, f->bones[i].rest.q ), f->pose[i] );
++		}
++		b3Vec3 ahead = b3RotateVector( chain, b3Vec3_axisZ );
++		turned = fabsf( ahead.x ) > NB_X_ARMTWIST * b3MaxFloat( ahead.z, 0.0f ) || ahead.z <= 0.0f;
++	}
++#else
++	bool turned = f->legTurn != 0.0f;
++#endif
++#ifdef NB_X_ARMGATE
++	if ( turned == false && f->armOut[0] == 0.0f && f->armOut[1] == 0.0f && f->armRate[0] == 0.0f &&
++		 f->armRate[1] == 0.0f )
++	{
++		f->armGapBefore[0] = 0.0f;
++		f->armGapBefore[1] = 0.0f;
++		return;
++	}
++#endif
++#ifdef NB_X_ARMFAST
++	{
++		static const int need[6] = { nb_humanoidBelly, nb_humanoidRibs, nb_humanoidLowerChest, nb_humanoidChest,
++									 nb_humanoidThighLeft, nb_humanoidThighRight };
++		tf[0] = f->root;
++		for ( int n = 0; n < 6; ++n )
++		{
++			int i = need[n];
++			const nbBone* bone = f->bones + i;
++			b3Transform local = { bone->rest.p, b3NormalizeQuat( b3MulQuat( bone->rest.q, f->pose[i] ) ) };
++			tf[i] = b3MulTransforms( tf[bone->parent], local );
++		}
++	}
++#else
++	nbFramePose( f, f->root, f->pose, tf );
++#endif
++#ifdef NB_X_ARMCACHE
++	nbArmBody[0] = nbArmCapsuleOf( f, tf, nb_humanoidThighLeft );
++	nbArmBody[1] = nbArmCapsuleOf( f, tf, nb_humanoidThighRight );
++	nbArmBody[2] = nbArmCapsuleOf( f, tf, nb_humanoidPelvis );
++	nbArmBody[3] = nbArmCapsuleOf( f, tf, nb_humanoidBelly );
++#endif
++	float keep = NB_X_ARMGAP * nbFigureScale( f );
++#ifdef NB_X_ARM2D
++	for ( int k = 0; k < 2; ++k )
++	{
++		float wantOut, wantSwing;
++		nbArmWant2( f, tf, k, keep, &wantOut, &wantSwing );
++		int thigh = k == 0 ? nb_humanoidThighLeft : nb_humanoidThighRight;
++		b3Quat now = f->pose[thigh];
++		b3Quat before = f->thighBefore[k];
++		if ( before.s == 0.0f && before.v.x == 0.0f && before.v.y == 0.0f && before.v.z == 0.0f )
++		{
++			before = now;
++		}
++		b3Quat turn = b3MulQuat( b3Conjugate( before ), now );
++		turn = turn.s < 0.0f ? b3NegateQuat( turn ) : turn;
++		float sine = b3Length( turn.v );
++		if ( sine > 1.0e-6f )
++		{
++			float angle = 2.0f * b3Atan2( sine, turn.s ) * ( NB_X_ARMAHEAD / timeStep );
++			b3Quat ahead = b3MulQuat( now, b3MakeQuatFromAxisAngle( b3MulSV( 1.0f / sine, turn.v ), angle ) );
++			b3Transform keepThigh = tf[thigh];
++			const nbBone* bone = f->bones + thigh;
++			b3Transform local = { bone->rest.p, b3NormalizeQuat( b3MulQuat( bone->rest.q, ahead ) ) };
++			tf[thigh] = b3MulTransforms( tf[bone->parent], local );
++			float aheadOut, aheadSwing;
++			nbArmWant2( f, tf, k, keep, &aheadOut, &aheadSwing );
++			tf[thigh] = keepThigh;
++			if ( fabsf( aheadOut ) + fabsf( aheadSwing ) > fabsf( wantOut ) + fabsf( wantSwing ) )
++			{
++				wantOut = aheadOut;
++				wantSwing = aheadSwing;
++			}
++		}
++		f->thighBefore[k] = now;
++		nbArmSpring( wantOut, &f->armOut[k], &f->armRate[k], timeStep );
++		nbArmSpring( wantSwing, &f->armSwing[k], &f->armSwingRate[k], timeStep );
++		int upper = k == 0 ? nb_humanoidUpperArmLeft : nb_humanoidUpperArmRight;
++		nbTurnPoseBone( f->pose, upper, b3Vec3_axisZ, ( k == 0 ? 1.0f : -1.0f ) * f->armOut[k] );
++		nbTurnPoseBone( f->pose, upper, b3Vec3_axisX, f->armSwing[k] );
++	}
++	return;
++#endif
++#ifdef NB_X_ARMLEAD
++	b3Quat chain = b3Quat_identity;
++	for ( int i = nb_humanoidBelly; i <= nb_humanoidChest; ++i )
++	{
++		chain = b3MulQuat( b3MulQuat( chain, f->bones[i].rest.q ), f->pose[i] );
++	}
++	b3Vec3 chestAhead = b3RotateVector( chain, b3Vec3_axisZ );
++	int leadArm = chestAhead.x < 0.0f ? 0 : 1;
++#endif
++	for ( int k = 0; k < 2; ++k )
++	{
++#ifdef NB_X_ARMLEAD
++		if ( k != leadArm && f->armOut[k] == 0.0f && f->armRate[k] == 0.0f )
++		{
++			f->armGapBefore[k] = 0.0f;
++			continue;
++		}
++#endif
++#ifdef NB_X_ARMRATE
++#ifdef NB_X_ARMSLOPE
++		float gapNow = nbArmClearanceSlope( f, tf, k, 0.0f, &f->armSlopeBefore[k] );
++#else
++		float gapNow = nbArmClearance( f, tf, k, 0.0f );
++#endif
++		float before = f->armGapBefore[k] != 0.0f ? f->armGapBefore[k] : gapNow;
++		f->armGapBefore[k] = gapNow;
++		float closing = b3MaxFloat( before - gapNow, 0.0f ) * ( NB_X_ARMRATE / timeStep );
++		float want = nbArmWant( f, tf, k, keep + closing );
++#ifdef NB_X_ARMOWN
++		{
++			b3Quat chain = b3Quat_identity;
++			for ( int i = nb_humanoidBelly; i <= nb_humanoidChest; ++i )
++			{
++				chain = b3MulQuat( b3MulQuat( chain, f->bones[i].rest.q ), f->pose[i] );
++			}
++			b3Vec3 ahead = b3RotateVector( chain, b3Vec3_axisZ );
++			float twist = b3Atan2( ahead.x, ahead.z );
++			b3CosSin cs = b3ComputeCosSin( twist );
++			int lead = twist < 0.0f ? 0 : 1;
++			float spread = k == lead ? NB_X_SPREAD * ( 1.0f / b3MaxFloat( cs.cosine, 0.2f ) - 1.0f ) : 0.0f;
++			want = b3MaxFloat( want, spread );
++			if ( f->playing || f->swinging )
++			{
++				want = 0.0f;
++			}
++		}
++#endif
++#else
++		float want = nbArmWant( f, tf, k, keep );
++#endif
++#ifdef NB_X_ARMAHEAD
++		{
++			int thigh = k == 0 ? nb_humanoidThighLeft : nb_humanoidThighRight;
++			b3Quat now = f->pose[thigh];
++			b3Quat before = f->thighBefore[k];
++			if ( before.s == 0.0f && before.v.x == 0.0f && before.v.y == 0.0f && before.v.z == 0.0f )
++			{
++				before = now;
++			}
++			b3Quat turn = b3MulQuat( b3Conjugate( before ), now );
++			turn = turn.s < 0.0f ? b3NegateQuat( turn ) : turn;
++			float sine = b3Length( turn.v );
++			if ( sine > 1.0e-6f )
++			{
++				float angle = 2.0f * b3Atan2( sine, turn.s ) * ( NB_X_ARMAHEAD / timeStep );
++				b3Quat ahead = b3MulQuat( now, b3MakeQuatFromAxisAngle( b3MulSV( 1.0f / sine, turn.v ), angle ) );
++				b3Transform keepThigh = tf[thigh];
++				const nbBone* bone = f->bones + thigh;
++				b3Transform local = { bone->rest.p, b3NormalizeQuat( b3MulQuat( bone->rest.q, ahead ) ) };
++				tf[thigh] = b3MulTransforms( tf[bone->parent], local );
++				want = b3MaxFloat( want, nbArmWant( f, tf, k, keep ) );
++				tf[thigh] = keepThigh;
++			}
++			f->thighBefore[k] = now;
++		}
++#endif
++#ifdef NB_X_ARMSPRING
++		float omega = want > f->armOut[k] ? 1.0f / NB_X_ARMLAG : 1.0f / NB_X_ARMBACK;
++		float decay = nbDecay( omega * timeStep );
++		float off = f->armOut[k] - want;
++		float sum = f->armRate[k] + omega * off;
++		f->armOut[k] = b3MaxFloat( want + decay * ( off + timeStep * sum ), 0.0f );
++		f->armRate[k] = decay * ( f->armRate[k] - omega * timeStep * sum );
++#ifdef NB_X_ARMGATE
++		if ( want == 0.0f && f->armOut[k] < 1.0e-4f )
++		{
++			f->armOut[k] = 0.0f;
++			f->armRate[k] = 0.0f;
++		}
++#endif
++#else
++		float back = f->armOut[k] * nbDecay( timeStep / NB_X_ARMBACK );
++		f->armOut[k] = b3MaxFloat( want, back );
++#endif
++		int upper = k == 0 ? nb_humanoidUpperArmLeft : nb_humanoidUpperArmRight;
++		nbTurnPoseBone( f->pose, upper, b3Vec3_axisZ, ( k == 0 ? 1.0f : -1.0f ) * f->armOut[k] );
++	}
++}
++#endif
++
+ // The gait of a steered humanoid walks from a stance of its own: the idle clip of the library, its feet side by side
+ // under the hips. Until round 202 it walked from the pose of the clip that plays, and nbSteerFeet aims every step from
+ // where that pose has the foot: with the clip of a fighting stance, a foot 29 cm back and the other 13 cm ahead, it
+@@ -11795,7 +12579,30 @@
+ 		}
+ 	}
+ 
++#ifdef NB_X_ARMKEEP
++	b3Quat keptArms[2] = { b3Quat_identity, b3Quat_identity };
++	bool clears = f->boneCount == nb_humanoidBoneCount && f->steered;
++	if ( clears )
++	{
++		keptArms[0] = f->pose[nb_humanoidUpperArmLeft];
++		keptArms[1] = f->pose[nb_humanoidUpperArmRight];
++		nbClearArms( f, timeStep );
++	}
+ 	nbComputePose( f, b3MulWorldTransforms( f->frame, f->root ), f->pose, f->targets );
++	if ( clears )
++	{
++		f->pose[nb_humanoidUpperArmLeft] = keptArms[0];
++		f->pose[nb_humanoidUpperArmRight] = keptArms[1];
++	}
++#else
++#ifdef NB_X_ARMCLEAR
++	if ( f->boneCount == nb_humanoidBoneCount && f->steered )
++	{
++		nbClearArms( f, timeStep );
++	}
++#endif
++	nbComputePose( f, b3MulWorldTransforms( f->frame, f->root ), f->pose, f->targets );
++#endif
+ 	if ( ghost )
+ 	{
+ 		return;
+diff -ruN a/src/figure.h b/src/figure.h
+--- a/src/figure.h	2026-12-08 10:34:02.000000000 +0000
++++ b/src/figure.h	2026-12-08 18:57:11.380018944 +0000
+@@ -594,6 +594,8 @@
+ 	b3Vec3 leanAcceleration;
+ 	float runTurn;
+ 	float runTurnRate;
++	float elbowRun;
++	float elbowRunRate;
+ 	float gaitRun;
+ 	bool footSwings[2];
+ 	bool canLift[2];
+@@ -839,6 +841,15 @@
+ 	// NB_GAIT_HEEL, how long in a row they waited for the feet on the ground and whether each of those holds them back,
+ 	// see NB_LEG_KEEP
+ 	float legTurn;
++#ifdef NB_X_ARMCLEAR
++	float armOut[2];
++	float armRate[2];
++	b3Quat thighBefore[2];
++	float armSwing[2];
++	float armSwingRate[2];
++	float armGapBefore[2];
++	float armSlopeBefore[2];
++#endif
+ 	float legHeading;
+ 	float legHeadingRate;
+ 	bool legFar;
+diff -ruN a/src/figure_steer.c b/src/figure_steer.c
+--- a/src/figure_steer.c	2026-12-08 10:34:02.000000000 +0000
++++ b/src/figure_steer.c	2026-12-08 18:57:11.383883370 +0000
+@@ -460,6 +460,10 @@
+ 	f->leanAcceleration = b3Vec3_zero;
+ 	f->runTurn = 0.0f;
+ 	f->runTurnRate = 0.0f;
++#ifdef NB_X_ELBOWSPRING
++	f->elbowRun = 0.0f;
++	f->elbowRunRate = 0.0f;
++#endif
+ 	f->gaitRun = 0.0f;
+ 	f->legReach = 0.98f;
+ 	f->gaitTurn = 0.0f;
