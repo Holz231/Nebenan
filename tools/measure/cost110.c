@@ -4,7 +4,9 @@
 // 5 and 6 are modes 1 and 2 for figures with clips of their gait, the gait of the library recorded at 1.6 and 4.8 m/s,
 // see nbMakeHumanoidGaitClip. 7 and 8 are 5 and 6 with the legs of the clips changed as style245.h says, the knees
 // bent 26, the thighs turned ahead 10 and the toes pointed down 12 degrees farther in the swing in the faster clip and
-// a third of that in the slower one: clips whose legs are not those of the gait of the library, round 245.
+// a third of that in the slower one: clips whose legs are not those of the gait of the library, round 245. With OWN=1,
+// round 253, the figures have a stance of their own, the idle clip of the library made again, so that it is not the
+// stance clip of the library.
 #include "style245.h"
 
 #include <math.h>
@@ -51,6 +53,14 @@ int main( int argc, char** argv )
 			StyleClip245( clips + c, rotations[c], bones, (Style245){ 26.0f * share, 10.0f * share, 12.0f * share, 0.0f } );
 		}
 	}
+	static nbKeyframe ownKeys[NB_HUMANOID_CLIP_KEYFRAMES];
+	static b3Quat ownRotations[NB_HUMANOID_CLIP_KEYFRAMES * nb_humanoidBoneCount];
+	static nbClipDef own;
+	bool owned = getenv( "OWN" ) != NULL && atoi( getenv( "OWN" ) ) != 0;
+	if ( owned )
+	{
+		nbMakeHumanoidClip( nb_clipIdle, 1.8f, ownKeys, ownRotations, NB_HUMANOID_CLIP_KEYFRAMES, &own );
+	}
 	nbFigureId figures[64];
 	for ( int k = 0; k < count; ++k )
 	{
@@ -61,6 +71,7 @@ int main( int argc, char** argv )
 		fd.steered = mode != 0;
 		fd.gaitClips = clipped ? clips : NULL;
 		fd.gaitClipCount = clipped ? 2 : 0;
+		fd.clips[nb_clipIdle] = owned ? &own : NULL;
 		figures[k] = nbCreateFigure( world, &fd );
 	}
 	double update = 0.0;

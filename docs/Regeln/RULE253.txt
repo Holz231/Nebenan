@@ -1,0 +1,161 @@
+Regel für Runde 253, vor jedem Lauf mit den frischen Gruppen festgeschrieben. Gemessen wird gegen active-ragdoll-253
+0ee873d (Stand b253a), den Stand von Runde 252. Der Commit f084914 davor behebt einen Absturz, den diese Runde gefunden
+hat: Figuren mit eigenen Clips lasen ab der neunten Figur einer Welt freigegebenen Speicher (FigureOwnClipsManyTest).
+Er ändert keine Messung; jede Gruppe läuft mit zwei Figuren in ihrer Welt.
+
+Worum es geht. F94 der Roadmap, die feste Regel des Nutzers vom 5. Dezember 2026: Jede Bewegung muss menschenmöglich
+sein. Nach dem Rumpf in Runde 252 hat der Nutzer am 8. Dezember 2026 die Hände und Arme am Körper vorbei freigegeben,
+nur auf flachem Boden, mit der Erlaubnis, die Grenze von 0,5 Prozent mehr Befehlen begründet zu überschreiten; die
+Grenze steht vorher in der Regel. Als der erste Prototyp das Ziel nur zum Teil erreichte, entschied der Nutzer: erst
+verbessern, aber die Variante für jede Figur im Auge behalten; dann t253zb, und den Absturz in dieser Runde beheben.
+
+Die Ursachen.
+- Geht eine gesteuerte Figur mit gehaltener Blickrichtung zur Seite, schräg oder rückwärts, dreht das Becken gegen die
+  Brust (nbTurnTrunk), bis 36 bis 40 Grad. Die Schulter der Seite, zu der das Becken dreht, kommt vor ihre Hüfte, und
+  ihre Hand hängt dort, wo der Oberschenkel dieser Seite nach vorn schwingt. Nichts hielt Hand und Unterarm davon ab:
+  Über die 88 bekannten Gruppen lag mit gehaltener Blickrichtung eine Hand oder ein Unterarm in 11 641 von 19 084
+  Figuren mehr als 20 mm in einem Oberschenkel, im Becken oder im Bauch, bis 109,3 mm, wo sie sich trafen im Mittel
+  41,3 mm.
+- Am tiefsten, wo ein Lauf beginnt, aus dem Gehen oder aus dem Stand: Der Oberschenkel schwingt bis 55 Grad nach vorn,
+  und der Abstand schließt sich um bis 40 mm in einem Update, während die Ellbogen noch wie beim Gehen gebeugt sind.
+- Beim Anhalten aus schnellem Laufen schräg rückwärts schwingt der Oberschenkel so unter die Hand, dass Abspreizen
+  nicht hilft: Um 0,25 rad abgespreizt lag die Hand 21 mm tiefer, erst bei 0,5 rad draußen. Um 0,25 rad vor oder
+  zurück geschwungen lag sie 7 mm davon.
+- Gemachte Stände legen die Hand schon im Stand bis 17 bis 25 mm in den Oberschenkel; der Clip des Stands kommt vom
+  Spiel.
+
+Womit gemessen wird (tools/measure):
+- human234.h schreibt seit dieser Runde armDeep: wie tief eine Hand oder ein Unterarm in einem Oberschenkel, im Becken
+  oder im Bauch liegt, aus den Kapseln der Knochen, ein Kasten als die Kapsel entlang seiner x-Achse, die ihn hält; dazu
+  das Paar, das Update und in wie vielen Updates mehr als 20 mm. Die Prüfung der Pose nennt nur das tiefste Paar.
+- limits252.c: `limits252 corpus ANZAHL SEKUNDEN SAAT`, das zufällige Programm von nebenan_gait_check.
+- cost110.c: die Befehle im Update; mit OWN=1, seit dieser Runde, haben die Figuren einen eigenen Stand, den Idle-Clip
+  der Bibliothek noch einmal gemacht. Weil der Stand b253a ab der neunten Figur mit eigenen Clips abstürzt, misst C2 mit
+  8 Figuren.
+- check202.sh: die frischen Gruppen unten. eval253.py: die Zeilen dieser Regel.
+
+Der Weg (docs/Regeln/trial253.patch, der Versuchsbaum auf 0ee873d, die Schalter einzeln):
+- t253a, NB_X_ARMOUT: Der Arm der Seite, zu der das Becken dreht, spreizt sich so weit ab, dass seine Hand vom Becken
+  so weit zur Seite bleibt wie in Blickrichtung, um 0,42 mal (1 / cos(Drehung) - 1) rad. Seitwärts mit 1,6 m/s und 60
+  Grad noch 16 mm im Oberschenkel; das Doppelte spreizt weiter ab, als nötig ist. Ein fester Anteil reicht nicht.
+- t253b und t253c, NB_X_ARMCLEAR: Jeder Arm misst den Abstand von Hand und Unterarm zum Oberschenkel seiner Seite und
+  zum Becken und spreizt sich ab, bis er 20 mm ist, sofort: Der Oberarm ändert seine Drehung um bis 2 905 statt 136
+  rad/s² in einem Update. Mit einer kritisch gedämpften Feder ohne Vorausschau kommt der Oberschenkel eines Laufs in
+  zwei Updates 94 mm in die Hand.
+- t253e: Vorausschau nach der Drehung des Oberschenkels: 104 von 384 Läufen einer Gruppe bleiben drin.
+- t253f: Abspreizen und Schwingen nach der Steigung des Abstands: Der Oberarm geht bis 14 Grad über seine Grenzen.
+- t253g bis t253m: Der Arm hält, wo Abspreizen den Abstand nicht weitet, die Vorausschau nach dem, was den Abstand
+  schließt, mal 0,15 s, die Feder hinaus in 0,055 s und zurück in 0,25 s, auch der Bauch als Kapsel. Wie stark die
+  Feder ist, verschiebt nur zwischen Ruck und Rest.
+- t253n bis t253t: kostet erst 19 bis 22 Prozent mehr Befehle; nur mit gedrehten Beinen, die Steigung aus den nächsten
+  Punkten statt aus einer zweiten Rechnung, der Abstand vom Update davor: 9,4 bis 10,1 Prozent seitwärts, 0,12 in
+  Blickrichtung. Nur der vordere Arm (t253q) sparte nichts und ließ mehr drin; ein Tor nach der Drehung der Brust
+  (t253s) kostete auch in Blickrichtung 10 Prozent.
+- t253u, NB_X_ARMKEEP: Abspreizen nur für die Ziele des Updates, nicht in der Pose, die die Figur behält: ein Schlag,
+  seitwärts gespielt, blendete aus der abgespreizten Pose ein und bekam das Abspreizen noch einmal, der Arm ruckte 258
+  statt 49 mm. Über die bekannten Gruppen noch 1 142 von 19 084 Figuren über 20 mm, bis 104,3 mm, das Anhalten aus dem
+  Rückwärtslaufen.
+- t253v und t253w: auch für Figuren in ihrem Stand; t253v fragte stanceOn, das die gemachten Stände nicht setzen, t253w
+  jeden Stand-Clip, den jede Figur hat: 311 Figuren, aber jede Figur zahlt auch in Blickrichtung 9,4 bis 10,2 Prozent,
+  und das normale Laufen spreizt die Arme bis 11 Grad ab.
+- t253x, NB_X_ARMXY: zusätzlich der Schwung um die x-Achse des Oberarms, vor oder zurück, beide nach Gauß-Newton aus den
+  Steigungen. Beim Anhalten 0 statt 104 mm, aber beim Wechsel zum Laufen verlangt ein Abstand, der sich um 35 mm in
+  einem Update schließt, 0,37 m Vorausschau und 1,36 rad Schwung: 73,5 statt 64 mm.
+- t253y, NB_X_ARMSWINGMOST=0.5: höchstens 0,5 rad Schwung, im Platz der Schulter (nbSwingRoom). Der Oberarm geht aber
+  bis 11 Grad über seine Grenze: Der Schwung kommt in 0,25 s zurück, während der Gang den Arm selbst weiter nach hinten
+  schwingt.
+- t253z, NB_X_ARMSWINGCLAMP: der Schwung in jedem Update im Platz: in den Grenzen, aber der Arm bleibt an der Grenze in
+  einem Update stehen, bis 234 statt 188 rad/s².
+- t253za, NB_X_ARMSWINGSOFT: Der Schwung biegt ab der Hälfte des Platzes zum ganzen Platz beim Anderthalbfachen ab, mit
+  gegen null gehender Geschwindigkeit, wie die Drehung des Rumpfs in Runde 252. 1 050 Figuren über 20 mm, davon 415
+  aus gemachten Ständen, die schon im Stand so tief lagen.
+- t253zaw, mit NB_X_ARMSTANCECLIP für jede Figur: 216 Figuren; alle 834 weniger haben einen eigenen Stand.
+- t253zb, NB_X_ARMOWNSTANCE: an mit gedrehten Beinen oder mit einem eigenen Stand, einem Idle-Clip, der nicht der der
+  Bibliothek ist. Daraus der Prototyp.
+
+Der Prototyp t253zb (trial253.patch mit -DNB_X_ARMCLEAR -DNB_X_ARMMOST=0.8f -DNB_X_ARMBACK=0.25f -DNB_X_ARMSHAPE
+-DNB_X_ARMSPRING -DNB_X_ARMGAP=0.02f -DNB_X_ARMHOLD -DNB_X_ARMLAG=0.055f -DNB_X_ARMRATE=0.15f -DNB_X_ARMGATE
+-DNB_X_ARMFAST -DNB_X_ARMCACHE -DNB_X_ARMSLOPE -DNB_X_ARMOWN -DNB_X_SPREAD=0.63f -DNB_X_ARMKEEP -DNB_X_ARMXY
+-DNB_X_ARMSWINGMOST=0.5f -DNB_X_ARMSWINGSOFT -DNB_X_ARMOWNSTANCE):
+- Sind die Beine einer gesteuerten Figur gesetzt, misst jeder Arm den kleinsten Abstand von Hand und Unterarm zum
+  Oberschenkel seiner Seite, zum Becken und zum Bauch. Kommt er näher als 20 mm plus Vorausschau (um wie viel sich der
+  Abstand seit dem Update davor geschlossen hat, mal 0,15 s), spreizt er sich um die z-Achse des Oberarms ab, bis 0,8
+  rad, und schwingt um seine x-Achse vor oder zurück, bis 0,5 rad und im Platz der Schulter, nach zwei Schritten von
+  Gauß-Newton aus den Steigungen der nächsten Punkte. Er folgt einer kritisch gedämpften Feder, hinaus in 0,055 s,
+  zurück in 0,25 s. Der Arm der Seite, zu der das Becken dreht, will mindestens 0,63 mal (1 / cos(Drehung) - 1) rad.
+- An nur mit gedrehten Beinen oder mit einem eigenen Stand. Spielt die Figur einen Clip oder schwingt sie, wollen die
+  Arme nichts und kommen mit der Feder zurück. Abspreizen und Schwung gelten nur für die Ziele des Updates.
+- Beine, Füße, Becken und Rumpf bleiben auf das Bit, wie sie sind. Die Figur der Bibliothek in Blickrichtung ebenso.
+
+Was der Prototyp misst (eval253.py, t253zb gegen b253a, alle 88 bekannten Gruppen ohne Clips des Projekts und die vier
+von Runde 252, 10 257 Läufe):
+- Mit gehaltener Blickrichtung liegt eine Hand oder ein Unterarm in 216 von 19 316 Figuren mehr als 20 mm in einem
+  Oberschenkel, im Becken oder im Bauch, vorher in 11 812; 134 davon mit eigenem Stand, 82 im Stand der Bibliothek, 214
+  in Läufen, die unterwegs vom Gehen zum Rennen wechseln, gleich nach dem Wechsel. Jede liegt weniger tief als vorher.
+- Höchstens 70,7 statt 109,7 mm tief, wo sie sich treffen im Mittel 1,29 statt 41,46 mm.
+- Kein Oberarm über seinen Grenzen, wie vorher.
+- Die Drehung eines Oberarms ändert sich von einem Update zum nächsten im Mittel über die Figuren um höchstens 72,0
+  statt 44,7 rad/s², am meisten um 187 statt 188.
+- Alles außer den Armen ist in allen 10 257 Läufen dasselbe, in beiden Tabellen. In Blickrichtung ist die Figur der
+  Bibliothek in allen 590 Läufen dieselbe; die Figur mit eigenem Stand hat dort in keinem von 568 Läufen eine Hand
+  mehr als 20 mm im Bein oder Rumpf, vorher in 4, höchstens 16,8 statt 30,4 mm.
+- Zwei Knochen kommen höchstens 91,4 statt 109,7 mm ineinander, im Mittel 25,3 statt 47,2 mm.
+- Nach Clips (dev244k, dev245s und fresh252k, 40 Läufe) liegt kein Gelenk von Rumpf, Kopf und Armen mehr als ein Grad
+  daneben, höchstens 0,1 Grad.
+- Das Programm, 24 Bewegungen von 60 s mit der Saat 1: eine Hand in 18 statt 169 von 86 400 Updates mehr als 20 mm in
+  einem anderen Knochen, höchstens 41,0 statt 100,9 mm, immer die Hand im Oberschenkel ihrer Seite; Wirbelsäule, Hals
+  und Kopf und die Beine in 0, 117 und 6 230 Updates über ihren Grenzen, wie vorher.
+- Die Tests: 272, mit dem neuen ArmsAsideTest. Er scheitert auf 0ee873d (die Hand 75, 96, 79 und 28 mm im Bein) und
+  besteht auf dem Prototyp. Zwei Prüfsummen ändern sich, da die Arme anders gehen: Strafe und Gait Clip.
+- Befehle im Update der Figuren (cost110.c, je die zweiten 1 200 von 2 400 Schritten, gegen b253a): in Blickrichtung
+  0,15, 0,15, 0,17 und 0,16 Prozent mehr (Modi 1, 3, 5, 7), seitwärts 11,84, 12,22, 11,58 und 11,58 (Modi 2, 4, 6, 8);
+  Figuren mit eigenem Stand (OWN=1, 8 Figuren) 12,41, 11,81, 11,63 und 12,31 (Modi 1 bis 4).
+
+Die Preise. Die Arme bewegen sich mehr: Der Oberarm ändert seine Drehung im Mittel um mehr als vorher, an der Spitze
+nicht: So hart dreht der Oberarm schon im Gang der Bibliothek, wenn er rennt. Seitwärts kostet jede Figur rund 12
+Prozent mehr Befehle, eine Figur mit eigenem Stand auch in Blickrichtung; die Figur der Bibliothek in Blickrichtung
+0,15.
+
+Was offen bleibt und nicht Teil dieser Regel ist. Der Wechsel vom Gehen zum Laufen im Stand lässt noch Reste von 20 bis
+30 mm für wenige Updates. Der Schwung der Füße um das andere Bein, die Verdrehung der Oberschenkel, der Kopf rennend,
+der Schwung der Wirbelsäule beim Neigen (O2), Treppen und unebener Boden.
+
+Die frischen Gruppen, mit Tempi, Winkeln, Zeiten und Ständen, die nicht gelaufen sind (check202.sh):
+- fresh253h: 26 Läufe mit gehaltener Blickrichtung, zwölf Richtungen gehend und acht rennend, 0,5431 bis 5,1029 m/s,
+  und sechs mit einem Wechsel des Tempos unterwegs, vom Gehen zum Rennen und vom Rennen zum Gehen, die Figur im Stand
+  der Bibliothek neben der Figur der Bibliothek.
+- fresh253hs: dieselben aus vier gemachten Ständen.
+- fresh253rs: im Stand gehend (STANCE=1.1) auf sechs Wegen, zu vier Zeiten mit 4,7537 m/s losrennend, 1,34 s später
+  zurück, aus denselben vier gemachten Ständen.
+- fresh253f: zehn in Blickrichtung, 0,6283 bis 5,1029 m/s, zwei mit einem Wechsel des Tempos, zwei leicht schräg.
+- fresh253k: zehn Läufe von fresh253h nach Clips, die die Bibliothek aus ihrem Gang macht (GAIT=lib), aus dem Kampfstand
+  der Demo (CLIP=fight).
+- Das Programm mit 12 Bewegungen von 60 s und der Saat 11.
+
+Die Zeilen. Der saubere Bau (ohne Schalter) gegen b253a, mit eval253.py über die frischen Gruppen zusammen:
+- A1: Mit gehaltener Blickrichtung liegt eine Hand oder ein Unterarm in höchstens einem Zwanzigstel so vieler Figuren
+  wie vorher mehr als 20 mm in einem Oberschenkel, im Becken oder im Bauch, und in höchstens 2 Prozent der Figuren;
+  vorher in mindestens 20. Gezählt werden die Figur der Bibliothek und die Figur, die keinen Clip nachgeht.
+- A2: Dabei höchstens drei Viertel so tief wie vorher, und wo sie sich treffen im Mittel höchstens ein Viertel.
+- U1: Kein Oberarm liegt weiter über seinen Grenzen als vorher oder ein Grad.
+- J1: Die Drehung eines Oberarms ändert sich von einem Update zum nächsten im Mittel über die Figuren um höchstens 40
+  rad/s² mehr als vorher, am meisten um höchstens 30 mehr. Mehr als vorher, weil die Arme ausweichen; die Spitze nicht.
+- G1: Alles außer den Armen ist in jedem Lauf dasselbe, in beiden Tabellen.
+- F1: In Blickrichtung ist die Figur der Bibliothek in jedem Lauf dieselbe.
+- F2: Dort liegt eine Hand oder ein Unterarm der Figur mit eigenem Stand in höchstens so vielen Läufen wie vorher mehr
+  als 20 mm in einem Oberschenkel oder im Rumpf, und nicht tiefer.
+- D1: Zwei Knochen kommen höchstens so tief ineinander wie vorher, im Mittel nicht tiefer.
+- K1: Nach Clips liegt kein Gelenk von Rumpf, Kopf und Armen mehr als ein Grad daneben.
+- Z1: Im Programm mit der Saat 11 liegt eine Hand in höchstens einem Fünftel so vieler Updates wie vorher mehr als 20 mm
+  in einem anderen Knochen, vorher in mindestens 20, und höchstens halb so tief; Wirbelsäule, Hals und Kopf und die
+  Beine in genau so vielen Updates über ihren Grenzen wie vorher.
+- C1: Das Update der Figuren führt in den Modi 1, 3, 5 und 7 von cost110.c höchstens 1,0 Prozent mehr Befehle aus als
+  b253a, in den Modi 2, 4, 6 und 8, seitwärts, höchstens 14 Prozent.
+- C2: Mit OWN=1, Figuren mit eigenem Stand, in den Modi 1 bis 4 höchstens 14 Prozent. Mehr als die 0,5 Prozent, die
+  sonst gelten, weil der Nutzer es erlaubt hat, wo es wichtig ist: Hände und Arme gehen nicht mehr durch den Körper.
+- B1: Der saubere Bau schreibt für die frischen Gruppen dieselben Tabellen wie der Prototyp t253zb, Byte für Byte, und
+  im Programm dieselben Zahlen.
+- X1: Alle Tests bestehen, mit den neuen Prüfsummen; der neue Test scheitert auf 0ee873d.
+
+Verfehlt der saubere Bau eine Zeile auf den frischen Gruppen, wird er nicht gebaut, es sei denn, der Nutzer
+entscheidet es. Die Regel wird nachträglich nicht geändert. Keine Messung wird wiederholt, bis sie besteht.

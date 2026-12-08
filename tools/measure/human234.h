@@ -50,6 +50,11 @@ typedef struct Human
 	// Round 236: how far the pelvis is turned about up against the chest from stand on, at most and in the mean, in
 	// radians, and how far the pelvis gets over the ground in the second in which it gets farthest, in meters
 	float twist, twistMean, goes;
+	// Round 253: how deep a hand or a forearm lies in a thigh, the pelvis or the belly, meters, which pair and when, and
+	// in how many updates deeper than HUMAN_DEEP; from the capsules of the bones, a box as the capsule along its x axis
+	// that holds it, see nbArmGap, not from the pose check, which tells only the deepest pair of an update
+	float armDeep;
+	int armA, armB, armAt, armCount;
 } Human;
 
 static b3Vec3 HumanPoint( b3Transform t, b3Vec3 p )
@@ -61,6 +66,33 @@ static b3Vec3 HumanPoint( b3Transform t, b3Vec3 p )
 static b3Vec3 HumanCenter( const nbBoneDef* bone )
 {
 	return bone->shape == nb_capsuleBone ? b3Lerp( bone->start, bone->end, 0.5f ) : bone->center;
+}
+
+// How deep two bones lie in each other, meters, from their capsules, a box as the capsule along its x axis that holds
+// it with the larger of its half extents in y and z as the radius; negative where they are apart
+static void HumanCapsule( const nbBoneDef* bone, b3Transform t, b3Vec3* p, b3Vec3* q, float* radius )
+{
+	b3Vec3 a = bone->start, b = bone->end;
+	*radius = bone->radius;
+	if ( bone->shape != nb_capsuleBone )
+	{
+		*radius = fmaxf( bone->halfExtents.y, bone->halfExtents.z );
+		float along = fmaxf( bone->halfExtents.x - *radius, 0.0f );
+		a = b3MulSub( bone->center, along, b3Vec3_axisX );
+		b = b3MulAdd( bone->center, along, b3Vec3_axisX );
+	}
+	*p = HumanPoint( t, a );
+	*q = HumanPoint( t, b );
+}
+
+static float HumanDepth( const nbBoneDef* bones, const b3Transform* t, int i, int k )
+{
+	b3Vec3 p1, q1, p2, q2;
+	float r1, r2;
+	HumanCapsule( bones + i, t[i], &p1, &q1, &r1 );
+	HumanCapsule( bones + k, t[k], &p2, &q2, &r2 );
+	b3SegmentDistanceResult r = b3SegmentDistance( p1, q1, p2, q2 );
+	return r1 + r2 - b3Length( b3Sub( r.point1, r.point2 ) );
 }
 
 // The rotation of a bone against its rest pose, as a keyframe has it, from the bones as they are
@@ -233,6 +265,31 @@ static void Humanly( const nbBoneDef* bones, const b3Transform ( *tf )[HUMAN_BON
 		}
 
 		out->deepCount += checks[step].depth > HUMAN_DEEP ? 1 : 0;
+		{
+			static const int arms[4] = { nb_humanoidForearmLeft, nb_humanoidHandLeft, nb_humanoidForearmRight,
+										 nb_humanoidHandRight };
+			static const int body[4] = { nb_humanoidThighLeft, nb_humanoidThighRight, nb_humanoidPelvis, nb_humanoidBelly };
+			float most = -1.0f;
+			for ( int a = 0; a < 4; ++a )
+			{
+				for ( int b = 0; b < 4; ++b )
+				{
+					float depth = HumanDepth( bones, tf[step], arms[a], body[b] );
+					if ( depth > most )
+					{
+						most = depth;
+					}
+					if ( depth > out->armDeep )
+					{
+						out->armDeep = depth;
+						out->armA = arms[a];
+						out->armB = body[b];
+						out->armAt = step;
+					}
+				}
+			}
+			out->armCount += most > HUMAN_DEEP ? 1 : 0;
+		}
 		if ( checks[step].depth > out->deep )
 		{
 			out->deep = checks[step].depth;
@@ -365,7 +422,9 @@ static void HumanPrint( const char* name, const Human* h, int from )
 	{
 		printf( "%s%d", i > 1 ? ", " : "", h->accelAt[i] - from );
 	}
-	printf( "], \"apart\": %.2f, \"deep\": %.1f, \"deepPair\": [%d, %d], \"deepAt\": %d, \"deepN\": %d, \"zmp\": %.0f, "
+	printf( "], \"armDeep\": %.1f, \"armPair\": [%d, %d], \"armAt\": %d, \"armN\": %d", 1000.0f * h->armDeep, h->armA, h->armB,
+			h->armAt - from, h->armCount );
+	printf( ", \"apart\": %.2f, \"deep\": %.1f, \"deepPair\": [%d, %d], \"deepAt\": %d, \"deepN\": %d, \"zmp\": %.0f, "
 			"\"zmpAt\": %d, \"zmpN\": %d, \"grounded\": %d, \"airborne\": %d, \"twist\": %.1f, \"twistMean\": %.1f, "
 			"\"goes\": %.3f}",
 			1000.0f * h->apart, 1000.0f * h->deep, h->deepA, h->deepB, h->deepAt - from, h->deepCount, 1000.0f * h->zmp,
