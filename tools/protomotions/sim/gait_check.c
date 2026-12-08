@@ -19,6 +19,8 @@
 // gets up and follows its animation again, as a game would have it. It tells for every part and every motion how far
 // the bones were from where the decision before sent them, at worst and on average, how often the figure fell and when
 // first. The files are then those of the tracked bones, DIR/tracked_<part>.bin and DIR/library_tracked_000.bin and on.
+// Either way it tells how far the pose of the bones lies past what a body can do, see nbFigure_CheckPose: animated the
+// pose of the gait itself, tracked that the network gives the bones.
 #define _CRT_SECURE_NO_WARNINGS
 #include "nebenan/nebenan.h"
 
@@ -47,16 +49,11 @@ typedef struct Part
 
 // The speeds of a part as shares of the walk and the run given, see main
 static Part parts[] = {
-	{ "stand", 3.0f, { 0.0f, 0.0f, 0.0f }, 0.0f, true, 0.0f },
-	{ "walk", 8.0f, { 0.0f, 0.0f, 1.0f }, 0.0f, true, 0.0f },
-	{ "run", 6.0f, { 0.0f, 0.0f, 1.0f }, 0.0f, true, 0.0f },
-	{ "stop", 3.0f, { 0.0f, 0.0f, 0.0f }, 0.0f, true, 0.0f },
-	{ "back", 6.0f, { 0.0f, 0.0f, -0.75f }, 0.0f, false, 0.0f },
-	{ "rest", 2.0f, { 0.0f, 0.0f, 0.0f }, 0.0f, false, 0.0f },
-	{ "side", 6.0f, { 0.65f, 0.0f, 0.0f }, 0.0f, false, 0.0f },
-	{ "pause", 2.0f, { 0.0f, 0.0f, 0.0f }, 0.0f, false, 0.0f },
-	{ "bend", 6.0f, { 0.0f, 0.0f, 1.0f }, 0.0f, true, 1.5707963f },
-	{ "end", 3.0f, { 0.0f, 0.0f, 0.0f }, 0.0f, true, 0.0f },
+	{ "stand", 3.0f, { 0.0f, 0.0f, 0.0f }, 0.0f, true, 0.0f },		{ "walk", 8.0f, { 0.0f, 0.0f, 1.0f }, 0.0f, true, 0.0f },
+	{ "run", 6.0f, { 0.0f, 0.0f, 1.0f }, 0.0f, true, 0.0f },		{ "stop", 3.0f, { 0.0f, 0.0f, 0.0f }, 0.0f, true, 0.0f },
+	{ "back", 6.0f, { 0.0f, 0.0f, -0.75f }, 0.0f, false, 0.0f },	{ "rest", 2.0f, { 0.0f, 0.0f, 0.0f }, 0.0f, false, 0.0f },
+	{ "side", 6.0f, { 0.65f, 0.0f, 0.0f }, 0.0f, false, 0.0f },		{ "pause", 2.0f, { 0.0f, 0.0f, 0.0f }, 0.0f, false, 0.0f },
+	{ "bend", 6.0f, { 0.0f, 0.0f, 1.0f }, 0.0f, true, 1.5707963f }, { "end", 3.0f, { 0.0f, 0.0f, 0.0f }, 0.0f, true, 0.0f },
 };
 
 #define PART_COUNT ( (int)( sizeof( parts ) / sizeof( parts[0] ) ) )
@@ -65,13 +62,23 @@ static Part parts[] = {
 static nbTracker* tracker = NULL;
 
 // How far the bones were from where the decisions sent them over the steps the figure tracked: at worst, all together,
-// in how many steps; how often it fell and the first second of the run it fell, negative while it did not
+// in how many steps; how often it fell and the first second of the run it fell, negative while it did not. And over
+// every step, tracked or animated, the pose of the bones as the physics has it against what a body can do, see
+// nbFigure_CheckPose: the joint farthest past its limits, in how many steps a joint lies more than a degree past, and
+// the two bones that lie deepest in each other.
 typedef struct Watch
 {
 	float worst, sum;
 	int steps;
 	int falls;
 	float fell;
+	float past;
+	int pastBone;
+	nbJointLimit pastLimit;
+	int pastSteps;
+	int checked;
+	float depth;
+	int depthA, depthB;
 } Watch;
 
 static void Watch_Reset( Watch* w )
@@ -81,6 +88,52 @@ static void Watch_Reset( Watch* w )
 	w->steps = 0;
 	w->falls = 0;
 	w->fell = -1.0f;
+	w->past = 0.0f;
+	w->pastBone = -1;
+	w->pastLimit = nb_limitNone;
+	w->pastSteps = 0;
+	w->checked = 0;
+	w->depth = 0.0f;
+	w->depthA = -1;
+	w->depthB = -1;
+}
+
+static void Watch_Check( Watch* w, const nbPoseCheck* check )
+{
+	w->checked += 1;
+	if ( check->bone >= 0 && check->past > w->past )
+	{
+		w->past = check->past;
+		w->pastBone = check->bone;
+		w->pastLimit = check->limit;
+	}
+	w->pastSteps += check->bone >= 0 && check->past > PI / 180.0f;
+	if ( check->boneA >= 0 && check->depth > w->depth )
+	{
+		w->depth = check->depth;
+		w->depthA = check->boneA;
+		w->depthB = check->boneB;
+	}
+}
+
+static const char* limitNames[] = { "none",		   "upper swing x", "lower swing x", "upper swing y", "lower swing y",
+									"upper angle", "lower angle",	"hinge axis",	 "cone" };
+
+static void Watch_PrintPose( const Watch* w )
+{
+	if ( w->pastBone >= 0 )
+	{
+		printf( ", joints: bone %d %.1f deg past its %s, %d of %d steps more than a degree past", w->pastBone,
+				(double)( w->past * 180.0f / PI ), limitNames[w->pastLimit], w->pastSteps, w->checked );
+	}
+	else
+	{
+		printf( ", joints: none past its limits in %d steps", w->checked );
+	}
+	if ( w->depthA >= 0 )
+	{
+		printf( ", bones %d and %d %.1f mm in each other", w->depthA, w->depthB, (double)( w->depth * 1000.0f ) );
+	}
 }
 
 static void Watch_Add( Watch* w, float error )
@@ -168,7 +221,7 @@ static void Record( nbFigureId figure, float* out )
 		b3Vec3 arm = b3SubPos( b3Body_GetWorldCenter( body ), t.p );
 		b3Vec3 velocity = b3Sub( b3Body_GetLinearVelocity( body ), b3Cross( spin, arm ) );
 		float row[BODY] = { (float)t.p.x, (float)t.p.y, (float)t.p.z, t.q.v.x, t.q.v.y, t.q.v.z, t.q.s,
-							velocity.x,	  velocity.y,	velocity.z,	  spin.x,	spin.y,	  spin.z };
+							velocity.x,	  velocity.y,	velocity.z,	  spin.x,  spin.y,	spin.z };
 		memcpy( out + BODY * i, row, sizeof( row ) );
 	}
 }
@@ -194,8 +247,7 @@ static int Write( const char* path, const float* frames, int first, int count )
 
 // One step as steered, the given seconds into the run; whether the figure is still in its animation. With --track it
 // goes on after a fall: standing animated again it follows its animation again.
-static int Step( Scene* s, b3Vec3 velocity, float heading, bool faceVelocity, float* out, Watch* part, Watch* all,
-				 float seconds )
+static int Step( Scene* s, b3Vec3 velocity, float heading, bool faceVelocity, float* out, Watch* part, Watch* all, float seconds )
 {
 	if ( tracker != NULL && nbFigure_GetState( s->figure ) == nb_figureAnimated )
 	{
@@ -206,6 +258,14 @@ static int Step( Scene* s, b3Vec3 velocity, float heading, bool faceVelocity, fl
 	nbFigure_Steer( s->figure, &steer );
 	nbWorld_Step( s->world, 1.0f / RATE, 4 );
 	Record( s->figure, out );
+	// a fallen figure is a ragdoll, which the limits of its joints hold as Box3D can; that is not what is measured here
+	int state = nbFigure_GetState( s->figure );
+	if ( state == nb_figureAnimated || state == nb_figureTracked )
+	{
+		nbPoseCheck check = nbFigure_CheckPose( s->figure, NULL, 0 );
+		Watch_Check( part, &check );
+		Watch_Check( all, &check );
+	}
 	if ( tracker == NULL )
 	{
 		return nbFigure_GetState( s->figure ) == nb_figureAnimated;
@@ -270,8 +330,8 @@ static int Program( const char* dir, float walk, float run )
 		b3Pos root = b3Body_GetPosition( nbFigure_GetBody( s.figure, 0 ) );
 		// Tracking, the animation runs as a ghost on the ground under the figure and the figure no longer moves as its capsule
 		b3Pos ground = nbFigure_GetFrame( s.figure ).p;
-		printf( "part %s ends at %.2f %.2f %.2f, on the ground at %.2f %.2f %.2f", part->name, (double)root.x,
-				(double)root.y, (double)root.z, (double)ground.x, (double)ground.y, (double)ground.z );
+		printf( "part %s ends at %.2f %.2f %.2f, on the ground at %.2f %.2f %.2f", part->name, (double)root.x, (double)root.y,
+				(double)root.z, (double)ground.x, (double)ground.y, (double)ground.z );
 		if ( tracker == NULL )
 		{
 			printf( ", moving at %.2f m/s", (double)b3Length( nbFigure_GetInfo( s.figure ).moveVelocity ) );
@@ -280,18 +340,20 @@ static int Program( const char* dir, float walk, float run )
 		{
 			Watch_Print( &watch );
 		}
+		Watch_PrintPose( &watch );
 		printf( "\n" );
 	}
 	if ( fallen )
 	{
 		printf( "the figure left its animation on the way\n" );
 	}
+	printf( "all of it" );
 	if ( tracker != NULL )
 	{
-		printf( "all of it" );
 		Watch_Print( &all );
-		printf( "\n" );
 	}
+	Watch_PrintPose( &all );
+	printf( "\n" );
 
 	const char* name = tracker != NULL ? "tracked" : "gait";
 	char path[1024];
@@ -332,6 +394,20 @@ static b3Vec3 Toward( float angle, float speed )
 	return ( b3Vec3 ){ speed * sinf( angle ), 0.0f, speed * cosf( angle ) };
 }
 
+// The kinds of parts of a random program, to tell how each of them does over all motions
+enum
+{
+	kindStand,
+	kindTurn,
+	kindWalk,
+	kindRun,
+	kindAside,
+	kindCount
+};
+
+static const char* kindNames[kindCount] = { "standing", "turning on the spot", "walking", "running",
+											"aside with the heading held" };
+
 static int Corpus( const char* dir, int count, float seconds, uint64_t seed )
 {
 	int steps = (int)( seconds * RATE + 0.5f );
@@ -341,6 +417,11 @@ static int Corpus( const char* dir, int count, float seconds, uint64_t seed )
 	int kept = 0;
 	Watch everything;
 	Watch_Reset( &everything );
+	Watch kinds[kindCount];
+	for ( int k = 0; k < kindCount; ++k )
+	{
+		Watch_Reset( kinds + k );
+	}
 	for ( int m = 0; m < count; ++m )
 	{
 		Scene s;
@@ -366,6 +447,7 @@ static int Corpus( const char* dir, int count, float seconds, uint64_t seed )
 			float heading = now, bend = 0.0f;
 			bool face = true;
 			float* share = &stood;
+			int kind = kindStand;
 			if ( pick < 0.15f )
 			{
 				// stand
@@ -376,6 +458,7 @@ static int Corpus( const char* dir, int count, float seconds, uint64_t seed )
 				// turn on the spot
 				heading = now + Between( &state, -PI, PI );
 				face = false;
+				kind = kindTurn;
 			}
 			else if ( pick < 0.55f )
 			{
@@ -384,6 +467,7 @@ static int Corpus( const char* dir, int count, float seconds, uint64_t seed )
 				velocity = Toward( way, Between( &state, 0.3f, 1.6f ) );
 				bend = Random( &state ) < 0.4f ? Between( &state, -0.5f * PI, 0.5f * PI ) : 0.0f;
 				share = &walked;
+				kind = kindWalk;
 			}
 			else if ( pick < 0.75f )
 			{
@@ -392,6 +476,7 @@ static int Corpus( const char* dir, int count, float seconds, uint64_t seed )
 				velocity = Toward( way, Between( &state, 1.6f, 3.5f ) );
 				bend = Random( &state ) < 0.4f ? Between( &state, -0.33f * PI, 0.33f * PI ) : 0.0f;
 				share = &ran;
+				kind = kindRun;
 			}
 			else
 			{
@@ -399,13 +484,34 @@ static int Corpus( const char* dir, int count, float seconds, uint64_t seed )
 				face = false;
 				velocity = Toward( now + Between( &state, 0.25f * PI, 1.75f * PI ), Between( &state, 0.3f, 1.2f ) );
 				share = &aside;
+				kind = kindAside;
 			}
 			int partSteps = (int)( length * RATE + 0.5f );
 			for ( int k = 0; k < partSteps && frame <= steps && animated; ++k )
 			{
 				b3Quat turn = b3MakeQuatFromAxisAngle( ( b3Vec3 ){ 0.0f, 1.0f, 0.0f }, bend * (float)k / (float)partSteps );
+				Watch both = watch;
 				animated = Step( &s, b3RotateVector( turn, velocity ), heading, face, frames + (size_t)frame * BONES * BODY,
 								 &watch, &everything, (float)frame / RATE );
+				// what this step added, to the kind of the part
+				Watch* into = kinds + kind;
+				into->checked += watch.checked - both.checked;
+				into->pastSteps += watch.pastSteps - both.pastSteps;
+				into->steps += watch.steps - both.steps;
+				into->sum += watch.sum - both.sum;
+				into->falls += watch.falls - both.falls;
+				if ( watch.past > both.past && watch.past > into->past )
+				{
+					into->past = watch.past;
+					into->pastBone = watch.pastBone;
+					into->pastLimit = watch.pastLimit;
+				}
+				if ( watch.depth > both.depth && watch.depth > into->depth )
+				{
+					into->depth = watch.depth;
+					into->depthA = watch.depthA;
+					into->depthB = watch.depthB;
+				}
 				frame += 1;
 				*share += 1.0f / RATE;
 			}
@@ -418,13 +524,14 @@ static int Corpus( const char* dir, int count, float seconds, uint64_t seed )
 		{
 			written += 1;
 		}
-		printf( "  standing and turning %.0f s, walking %.0f s, running %.0f s, aside %.0f s%s", (double)stood,
-				(double)walked, (double)ran, (double)aside, animated ? "" : ", left its animation" );
+		printf( "  standing and turning %.0f s, walking %.0f s, running %.0f s, aside %.0f s%s", (double)stood, (double)walked,
+				(double)ran, (double)aside, animated ? "" : ", left its animation" );
 		if ( tracker != NULL )
 		{
 			Watch_Print( &watch );
 			kept += watch.falls == 0;
 		}
+		Watch_PrintPose( &watch );
 		printf( "\n" );
 		DestroyScene( &s );
 	}
@@ -433,6 +540,27 @@ static int Corpus( const char* dir, int count, float seconds, uint64_t seed )
 	{
 		printf( "%d of %d motions without a fall", kept, count );
 		Watch_Print( &everything );
+	}
+	else
+	{
+		printf( "all %d motions", count );
+	}
+	Watch_PrintPose( &everything );
+	printf( "\n" );
+	// The worst of a kind counts only where it was the worst of its motion so far, a lower bound
+	for ( int k = 0; k < kindCount; ++k )
+	{
+		printf( "  %s, %.0f s", kindNames[k], (double)( (float)kinds[k].checked / RATE ) );
+		if ( tracker != NULL )
+		{
+			printf( ", fell %d times", kinds[k].falls );
+		}
+		printf( ", %d steps with a joint more than a degree past its limits", kinds[k].pastSteps );
+		if ( kinds[k].pastBone >= 0 )
+		{
+			printf( ", at least bone %d %.1f deg past its %s", kinds[k].pastBone, (double)( kinds[k].past * 180.0f / PI ),
+					limitNames[kinds[k].pastLimit] );
+		}
 		printf( "\n" );
 	}
 	return written == count ? 0 : 1;
