@@ -20,11 +20,13 @@ s = s.replace(old, '\tprintf( "wall hash: 0x%08x\\n", one.hash );\n' + old)
 open(O + 'test_figure.c', 'w', encoding='utf-8').write(s)
 PY
 # an object left from an earlier run must not be linked where a file does not compile
-cd "$O" && rm -f main.o test_figure.o test_poly.o test_world.o && for f in main test_figure test_poly test_world; do
+cd "$O" && rm -f main.o test_figure.o test_poly.o test_world.o test_track.o &&
+  for f in main test_figure test_poly test_world test_track; do
   gcc -I"$T/src" -I"$T/include" -isystem "$T/extern/box3d/include" -isystem "$B/extern/box3d/src" -O3 -DNDEBUG -std=gnu17 -ffp-contract=off -c $f.c -o $f.o 2> $f.err &
 done; wait
 grep -h "error" *.err | head -5
-gcc -O3 -DNDEBUG main.o test_figure.o test_poly.o test_world.o -o "$W/res/tests_$V" "$W/vb/$V/libnebenan.a" "$B/extern/box3d/src/libbox3d.a" -lm -lpthread || exit 1
+gcc -O3 -DNDEBUG main.o test_figure.o test_poly.o test_world.o test_track.o -o "$W/res/tests_$V" \
+  "$W/vb/$V/libnebenan.a" "$B/extern/box3d/src/libbox3d.a" -lm -lpthread || exit 1
 cd "$B" && "$W/res/tests_$V" > "$W/res/tests_$V.log" 2>&1
 grep -E "test failed|condition false" "$W/res/tests_$V.log"
 grep -E "^HASH|wall hash" "$W/res/tests_$V.log" | sort -u | head -12

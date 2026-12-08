@@ -6,6 +6,31 @@
 . "$(dirname "$0")/common.sh"
 V=$1; G=${2:-dev}
 case $G in
+  fresh252h | fresh252hs | fresh252f | fresh252k)
+    # Round 252: the trunk of a steered humanoid with its heading held, at speeds and times that have not run.
+    # fresh252h: going aside, backward and at a slant with the heading held, to twelve sides walking and eight
+    # running, and three that change speed on the way, the figure standing as the library stands beside the figure of
+    # the library; fresh252hs: the same out of four made stances; fresh252f: ten facing where they go, whose trunk
+    # turns the same way since this round; fresh252k: ten of fresh252h after clips the library makes of its own gait
+    # (GAIT=lib) out of the fighting stance of the demo (CLIP=fight), whose trunk is fitted into its limits since round
+    # 243.
+    HELD="0.5713:90:0 0.7347:-90:0 0.9613:60:0 1.1287:-60:0 1.2241:120:0 1.2911:-120:0 1.3539:30:0 1.5537:-30:0"
+    HELD="$HELD 1.6873:150:0 1.7743:-150:0 0.6421:45:0 1.8613:-45:0 3.0967:90:0 3.4813:-90:0 4.2711:60:0 3.1891:-60:0"
+    HELD="$HELD 3.8857:120:0 4.6111:-120:0 3.3373:45:0 5.0453:-45:0 1.9643:90:0:4.0193:1.33:2.71"
+    HELD="$HELD 2.1477:-60:0:0.4437:1.29:2.62 2.6229:135:0:3.5927:1.36:2.68"
+    FACING="1.0187:0:1 1.4893:0:1 2.3311:0:1 2.8137:0:1 4.8869:0:1 5.2271:0:1 1.7189:0:1:3.2643:1.31:2.66"
+    FACING="$FACING 4.3961:0:1:0.8063:1.38:2.74 2.9573:25:1 0.6857:-20:1"
+    STANCES="0:0:0:0:0:0:0:0"
+    case $G in
+      fresh252hs) STANCES="0.27:0.07:0.05:33:0.04:0.06:13:0 0.35:0.09:0.06:44:0.03:0.07:21:1"
+        STANCES="$STANCES 0.21:0.06:0.04:28:0.02:0.05:9:1 0.31:0.11:0.07:49:0.05:0.08:17:0"
+        WALKS="$HELD" ;;
+      fresh252f) WALKS="$FACING" ;;
+      fresh252k) export ROOT=0 STANCE=0 CLIP=fight GAIT=lib
+        WALKS="0.5713:90:0 1.1287:-60:0 1.2241:120:0 1.5537:-30:0 1.8613:-45:0 3.0967:90:0 4.2711:60:0 3.8857:120:0"
+        WALKS="$WALKS 5.0453:-45:0 1.9643:90:0:4.0193:1.33:2.71" ;;
+      *) WALKS="$HELD" ;;
+    esac ;;
   dev)
     STANCES="0.30:0.10:0.07:45:0.04:0.09:13:1 0.20:0:0:0:0:0:0:0 0:0:0.12:20:0.03:0:0:1"
     STANCES="$STANCES 0.40:0.15:0.05:60:0.06:0.05:25:0 0.10:0.05:0.02:15:0:0.03:5:1"

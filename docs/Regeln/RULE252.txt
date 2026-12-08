@@ -1,0 +1,154 @@
+Regel für Runde 252, vor jedem Lauf mit den frischen Gruppen festgeschrieben. Gemessen wird gegen active-ragdoll-252
+e32ba8f (Stand b252a). Dessen Bibliothek ist die von active-ragdoll-251 (5ad7226); e32ba8f hat nur nebenan_gait_check
+um die Prüfung jeder Pose erweitert.
+
+Worum es geht. F94 der Roadmap, die feste Regel des Nutzers vom 5. Dezember 2026: Jede Bewegung muss menschenmöglich
+sein. Der Nutzer will am 8. Dezember 2026 vor mehr Trainingsdaten erst den Gang reparieren, nur auf flachem Boden, und
+hat erlaubt, die Grenze von 0,5 Prozent mehr Befehlen begründet zu überschreiten, wenn es wichtig ist; die Grenze steht
+vorher in der Regel. Die Messung von Runde 252 a (nebenan_gait_check mit der Prüfung der Bibliothek, e32ba8f): Über
+das zufällige Programm, das der Gang für das Training eines Netzes aufnimmt, 24 Bewegungen von 60 s, liegt die Pose in
+18 717 von 86 400 Updates mehr als ein Grad neben den Grenzen ihrer Gelenke, am häufigsten die Wirbelsäule (13 692),
+dann der Schwung der Füße, die Oberschenkel und der Kopf; Knochen kommen bis 130,6 mm ineinander. Diese Runde nimmt
+sich den Rumpf vor. Danach, auf Entscheidung des Nutzers, die Hände und Arme am Körper vorbei.
+
+Die Ursachen.
+- Geht eine gesteuerte Figur mit gehaltener Blickrichtung zur Seite, schräg oder rückwärts, drehen Becken und Beine in
+  Laufrichtung, gehend bis 70 und rennend bis 90 Grad (NB_LEG_TURN_WALK, NB_LEG_TURN_RUN), und nbTurnTrunk dreht die
+  Brust um NB_LEG_TURN_SPINE, drei Viertel davon, zurück, in vier gleichen Teilen auf Bauch, Rippen, untere Brust und
+  Brust, alle um die Hochachse des Rahmens. Die vier Gelenke drehen zusammen 40 Grad (5, 10, 10 und 15): Gehend
+  verlangt der Gang 52,5, rennend bis 67,5 Grad. Der Bauch liegt bis 13,3 Grad über seiner Grenze, Rippen und untere
+  Brust bis 8,2.
+- Geht eine Figur aus einem eigenen Stand los, nimmt der Bauch allein, was das Becken an Drehung abgibt
+  (nbWalkFromStance): aus einem Stand mit 22 Grad gedrehtem Becken bis 10,2 Grad über seiner Grenze von 5.
+
+Womit gemessen wird (tools/measure):
+- limits252.c: `limits252 corpus ANZAHL SEKUNDEN SAAT` fährt das zufällige Programm von nebenan_gait_check und zählt
+  mit nbFigure_CheckPose, in wie vielen Updates ein Gelenk der Wirbelsäule, von Hals oder Kopf und der Beine mehr als
+  ein Grad über seinen Grenzen liegt, und wie tief Knochen ineinander kommen, Hände und Unterarme eigens.
+  `limits252 aside`: seitwärts mit gehaltener Blickrichtung in acht Richtungen.
+- human234.h schreibt seit dieser Runde für Rumpf, Hals und Kopf jede Art von Grenze für sich (Feld trunk), so dass die
+  Verdrehung getrennt vom Schwung zählt. Tabellen von vorher haben das Feld nicht; für sie zählt eval252.py jede Grenze.
+- check202.sh: die frischen Gruppen unten. eval252.py: die Zeilen dieser Regel. cost110.c: die Befehle im Update.
+
+Der Weg (docs/Regeln/trial252.patch, der Versuchsbaum auf e32ba8f, die Schalter einzeln):
+- t252a, NB_X_TRUNKROOM: Die Wirbelsäule teilt die Drehung nach dem Platz jedes Gelenks, weiter um die Hochachse.
+  Teuer, im Modus 1 von cost110.c 1,83 Prozent mehr Befehle, und eine vorgeneigte Brust schwingt um die Hochachse
+  gedreht bis 1,8 Grad über ihre Grenze nach hinten. Verworfen.
+- t252b und t252c, NB_X_TRUNKROOM2 und NB_X_TRUNKTWIST: nur mit gedrehten Beinen, jedes Gelenk um die z-Achse seines
+  Gelenkrahmens verdreht, sein Schwung bleibt; wo jedes Gelenk Platz für seinen gleichen Teil hat, der alte Weg, sonst
+  gleiche Teile, soweit jedes Platz hat. Im Programm die Wirbelsäule in 1 statt 13 692 Updates daneben, um 1,0 Grad.
+- t252d, NB_X_TRUNKALWAYS, dasselbe auch mit den Beinen in Blickrichtung: im Programm dieselben Zahlen.
+- t252e, NB_X_STANCEFIT: Was der Bauch aus einem eigenen Stand nicht aufnehmen kann, nimmt das nächste Gelenk darüber,
+  bis zum Kopf, wie nbFitGaitPose es weitergibt. In zwei Gruppen aus Ständen in keinem von 336 Läufen ein Gelenk mehr
+  als ein Grad daneben, höchstens 0,7 Grad. Über alle bekannten Gruppen aber ruckt die Brust: Die Drehung eines Gelenks
+  ändert sich von einem Update zum nächsten um bis zu 378 statt 30 rad/s², über 100 rad/s² in 10 712 statt 22 der
+  20 244 Figuren. Drei Ursachen, je mit einer Variante:
+- t252f, NB_X_TRUNKNOSWITCH: Der Gang geht beim Rennen mit jedem Schritt in den Platz hinein und wieder hinaus, und
+  t252e wechselt dabei zwischen der Drehung um die Hochachse und der um die Gelenkachsen, die verschiedene Posen geben:
+  ein Sprung von 0,7 Grad in einem Update. Immer nach Platz: die Brust in der Gruppe fresh225bxs höchstens 206 statt
+  378 rad/s².
+- t252g, NB_X_TRUNKPROP: Mit gleichen Teilen, soweit Platz ist, hat am Ende nur noch die Brust Platz und nimmt jede
+  Änderung allein, bis 4 Grad in einem Update. Jedes Gelenk nimmt denselben Teil seines Platzes, wie Menschen drehen:
+  die Lende wenig, die Brust viel. Die Brust im Mittel 54 statt 96 rad/s².
+- t252h, NB_X_TRUNKKNEE mit NB_X_KNEE=0.5: Mit hartem Ende bleiben alle vier Gelenke bei jedem Schritt auf einmal
+  stehen. Bis zur Hälfte des Platzes nehmen sie die Drehung, wie sie ist, danach biegt ihr Anteil bis zum ganzen Platz
+  beim Anderthalbfachen ab, mit gegen null gehender Geschwindigkeit, und den Rest nehmen Hals und Kopf. Die Brust im
+  Mittel 36, höchstens 198.
+- t252i, mit NB_X_TRUNKALWAYS für jede Figur: Kehren die Beine in die Blickrichtung zurück, wechselt t252h wieder auf
+  den alten Weg, und der Bauch springt in einem Update von 2,9 auf 5,3 Grad. Ein Weg für jede Figur: Brust, Hals und
+  Kopf rucken über alle bekannten Gruppen wie vorher oder weniger, die Brust höchstens 42 statt 212. Aber aus eigenen
+  Ständen rucken Bauch und Rippen mehr: über 60 rad/s² in 3 276 und 1 877 statt 26 und 21 Figuren, der Bauch bis 120
+  statt 64. Der Nutzer entschied am 8. Dezember 2026: erst den Bauch glätten.
+- t252j, NB_X_TRUNKSYM: Jedes Gelenk teilt nach dem kleineren seiner beiden Plätze, gleich in beide Richtungen. Der
+  Bauch ruckt in fresh225bxs bis 115 statt 99 rad/s², weil der kleinere Platz beim Übergang durch die Mitte springt.
+  Verworfen.
+- t252k, NB_X_STANCESHARE: Die Ursache in t252i ist der Bauch, der die Drehung des Stands allein trägt und dadurch in
+  die eine Richtung 9,5 und in die andere 0,2 Grad Platz hat; wechselt die Drehung des Rumpfs die Richtung, springt sein
+  Anteil. Was der Bauch aus dem Stand übernimmt, wird nach Platz auf die vier Gelenke verteilt und nach oben
+  weitergegeben, so dass die Brust genau bleibt, wo sie war. Dann hat jedes Gelenk in beide Richtungen denselben Teil
+  seines Platzes. Daraus der Prototyp.
+
+Der Prototyp t252k (trial252.patch mit -DNB_X_TRUNKROOM2 -DNB_X_TRUNKTWIST -DNB_X_STANCEFIT -DNB_X_TRUNKNOSWITCH
+-DNB_X_TRUNKPROP -DNB_X_TRUNKKNEE -DNB_X_KNEE=0.5f -DNB_X_TRUNKALWAYS -DNB_X_STANCESHARE):
+- Der Rumpf jeder gesteuerten Figur dreht sich auf einem Weg: Die Wirbelsäule dreht die Brust von der Drehung des
+  Beckens zur Gegendrehung, Hals und Kopf drehen zurück, was den Kopf in die Blickrichtung bringt. Jedes Gelenk dreht um
+  die z-Achse seines Gelenkrahmens, nach seiner Pose, um seinen Teil am Platz aller (nbShareByRoom), mit dem weichen
+  Ende ab der Hälfte des Platzes. Der Platz eines Gelenks ist der Platz in die Richtung, in die es dreht, weniger 0,005
+  rad. Was die Wirbelsäule nicht aufnimmt, nehmen Hals und Kopf, soweit sie Platz haben.
+- Aus einem eigenen Stand verteilt nbShareStanceTurn, was der Bauch vom Becken übernimmt, ebenso auf die Wirbelsäule;
+  was danach noch über einer Grenze liegt, geht wie in t252e nach oben weiter.
+- Beine, Füße und Becken bleiben auf das Bit, wie sie sind. Figuren mit dem Idle-Clip der Bibliothek als Stand rechnen
+  nbShareStanceTurn nicht.
+
+Was der Prototyp misst (eval252.py, t252k gegen b252a, alle 88 bekannten Gruppen ohne Clips des Projekts, 10 122 Läufe,
+20 244 Figuren; die Tabellen von t252k mit dem Feld trunk):
+- Mit gehaltener Blickrichtung (9 542 Läufe) liegt ein Gelenk der Wirbelsäule in keinem Lauf mehr als ein Grad über
+  seiner Drehgrenze, höchstens 0,1 Grad; vorher lag sie in 8 880 Läufen daneben, bis 21,1 Grad. In Blickrichtung (580
+  Läufe) in keinem statt 329.
+- Über einer Grenze des Schwungs, wo der Gang die Wirbelsäule neigt, in 30 Läufen (0,31 Prozent), höchstens 1,9 Grad.
+  Vorher verdeckte die Verdrehung das; mit der Drehung um die Hochachse änderte sich auch der Schwung.
+- Hals oder Kopf mehr als ein Grad daneben in 1 698 statt 1 734 Läufen, höchstens 7,4 statt 7,5 Grad.
+- Becken, Beine und Füße: in allen 10 122 Läufen dieselben, in beiden Tabellen. Die Gelenke kommen höchstens 5,24 mm
+  auseinander wie vorher, im Mittel 1,923 statt 1,924 mm, in einem Lauf bis 1,16 mm mehr.
+- Die Drehung eines Gelenks von Rumpf, Hals oder Kopf ändert sich von einem Update zum nächsten im Mittel über die
+  Figuren um höchstens 28,4 statt 32,8 rad/s², höchstens 121 statt 212, um mehr als 60 bei 1 471 statt 1 501 Figuren.
+  Der Bauch im Mittel 11,8 statt 22,1, die Rippen 16,3 wie vorher, die Brust 17,0 statt 15,5.
+- Knochen kommen höchstens 109,3 statt 107,3 mm ineinander, im Mittel 47,0 statt 42,8 mm, in einem Lauf bis 64,1 mm
+  tiefer: die Hände in die Oberschenkel und das Becken, der Preis, den der Nutzer angenommen hat.
+- Nach Clips (dev244k und dev245s, je 15 Läufe) liegt kein Gelenk von Rumpf, Kopf und Armen mehr als ein Grad daneben,
+  höchstens 0,1 statt 0,2 Grad.
+- Das Programm, 24 Bewegungen von 60 s mit der Saat 1: die Wirbelsäule in 0 statt 13 692 von 86 400 Updates daneben,
+  Hals und Kopf in 117 wie vorher, die Beine in 6 230 wie vorher; Hände und Unterarme bis 100,9 statt 99,8 mm in anderen
+  Knochen, in 169 statt 176 Updates mehr als 5 mm.
+- Die Tests: 270, mit einem neuen. Er scheitert auf b252a (der Bauch 10,0 und 16,4 Grad daneben) und besteht auf dem
+  Prototyp. Vier Prüfsummen ändern sich, da die Rumpfdrehung eine andere ist: Strafe, Steer, Gait Clip und Track
+  Animation.
+- Befehle im Update der Figuren (cost110.c, je die zweiten 1 200 von 2 400 Schritten, t252k gegen b252a): ohne Clips
+  1,61, 1,66, 1,67 und 1,92 Prozent mehr (Modi 1, 2, 3, 4), mit Clips 0,66, -0,03, 0,63 und -0,03 (Modi 5 bis 8).
+  Davon ist ein Teil keine Rechnung: Der neue Code ändert, was der Compiler anderswo in figure.c einbettet, etwa
+  nbReachAnkle mit 20 Millionen Befehlen mehr bei gleichen Beinen. Im sauberen Bau rechnet nbShareStanceTurn, die
+  seltene Verteilung aus dem Stand, nicht eingebettet (NB_COLD), mit denselben Ergebnissen: ohne Clips 1,29, 1,38, 1,36
+  und 1,58 Prozent mehr, mit Clips 0,34, -0,28, 0,33 und -0,28 (c252e). Die Drehung nach Platz selbst kostet im Modus
+  1 etwa 1,1 Prozent.
+
+Die Preise. Die Hände kommen tiefer in Oberschenkel und Becken, weil die Brust mit gehaltener Blickrichtung weniger
+zurückdreht: zur Seite mit 90 Grad zeigt sie 30 statt 17 Grad von der Blickrichtung weg, der Kopf wie vorher. Jede
+gehende Figur rechnet die Drehung nach Platz, auch in Blickrichtung, daher die Befehle; die Grenze steht in C1.
+
+Was offen bleibt und nicht Teil dieser Regel ist. Hände und Arme am Körper vorbei (die nächste Runde, auf Entscheidung
+des Nutzers), der Schwung der Füße um das andere Bein, die Verdrehung der Oberschenkel, der Kopf rennend, der Schwung
+der Wirbelsäule beim Neigen (O2), Treppen und unebener Boden.
+
+Die frischen Gruppen, mit Tempi, Winkeln und Zeiten, die nicht gelaufen sind (check202.sh):
+- fresh252h: 23 Läufe mit gehaltener Blickrichtung, zwölf Richtungen gehend und acht rennend, 0,5713 bis 5,0453 m/s,
+  und drei mit einem Wechsel des Tempos unterwegs, die Figur im Stand der Bibliothek neben der Figur der Bibliothek.
+- fresh252hs: dieselben aus vier gemachten Ständen.
+- fresh252f: zehn in Blickrichtung, 0,6857 bis 5,2271 m/s, zwei mit einem Wechsel des Tempos, zwei leicht schräg.
+- fresh252k: zehn Läufe von fresh252h nach Clips, die die Bibliothek aus ihrem Gang macht (GAIT=lib), aus dem Kampfstand
+  der Demo (CLIP=fight).
+- Das Programm mit 12 Bewegungen von 60 s und der Saat 7.
+
+Die Zeilen. Der saubere Bau (ohne Schalter) gegen b252a, mit eval252.py über fresh252h, fresh252hs, fresh252f und
+fresh252k zusammen:
+- O1: Mit gehaltener Blickrichtung liegt bei keiner Figur ohne Clips ein Gelenk der Wirbelsäule mehr als ein Grad über
+  seiner Drehgrenze; vorher in mindestens 10 Läufen über einer Grenze.
+- O2: Über einer Grenze des Schwungs mehr als ein Grad in höchstens 1 Prozent dieser Läufe, höchstens 2,5 Grad.
+- N1: Hals oder Kopf mehr als ein Grad daneben in höchstens 2 Läufen mehr als vorher, höchstens 0,5 Grad weiter.
+- G1: Becken, Beine und Füße sind in jedem Lauf dieselben, in beiden Tabellen.
+- A1: Die Gelenke kommen höchstens 0,5 mm weiter auseinander als vorher, im Mittel höchstens 0,05 mm.
+- J1: Die Drehung eines Gelenks von Rumpf, Hals oder Kopf ändert sich von einem Update zum nächsten im Mittel über die
+  Figuren um höchstens 1 rad/s² mehr als vorher, am meisten um höchstens 10 mehr, und um mehr als 60 bei höchstens 1
+  Prozent der Figuren mehr.
+- D1: Knochen kommen höchstens 110 mm ineinander, im Mittel höchstens 5 mm tiefer als vorher.
+- K1: Nach Clips liegt kein Gelenk von Rumpf, Kopf und Armen mehr als ein Grad daneben.
+- Z1: Im Programm mit der Saat 7 die Wirbelsäule in höchstens 10 Updates daneben, vorher in mindestens 1 000; Hals und
+  Kopf in höchstens 10 mehr; die Beine in genau so vielen.
+- C1: Das Update der Figuren führt in den Modi 1 bis 4 von cost110.c höchstens 2,0 Prozent mehr Befehle aus als b252a,
+  in den Modi 5 bis 8 höchstens 1,0 Prozent. Mehr als die 0,5 Prozent, die sonst gelten, weil der Nutzer es erlaubt
+  hat, wo es wichtig ist: Jede gehende Figur hält ihren Rumpf in seinen Grenzen, ohne dass er ruckt.
+- B1: Der saubere Bau schreibt für die bekannten Gruppen, auf denen er läuft, und für die frischen dieselben Tabellen
+  wie der Prototyp t252k, Byte für Byte, und im Programm dieselben Zahlen.
+- X1: Alle Tests bestehen, mit den neuen Prüfsummen; der neue Test scheitert auf e32ba8f.
+
+Verfehlt der saubere Bau eine Zeile auf den frischen Gruppen, wird er nicht gebaut, es sei denn, der Nutzer
+entscheidet es. Die Regel wird nachträglich nicht geändert. Keine Messung wird wiederholt, bis sie besteht.

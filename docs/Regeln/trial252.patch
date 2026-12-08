@@ -1,0 +1,411 @@
+diff --git a/src/figure.c b/src/figure.c
+index 91a2495..d905195 100644
+--- a/src/figure.c
++++ b/src/figure.c
+@@ -6798,10 +6798,335 @@ static void nbStepRunTurn( nbFigure* f, float run, float timeStep )
+ 	f->runTurnRate = turnDecay * ( f->runTurnRate - turnOmega * timeStep * turnSum );
+ }
+ 
++#ifdef NB_X_TRUNKROOM
++// The twist of the joint of a bone of the pose about the z axis of its joint frame, in radians, see nbJointRotation
++static float nbJointTwist( const nbBone* bone, b3Quat pose )
++{
++	b3Quat q = { b3InvRotateVector( bone->jointFrame, pose.v ), pose.s };
++	if ( q.s < 0.0f )
++	{
++		q = b3NegateQuat( q );
++	}
++	return 2.0f * b3Atan2( q.v.z, q.s );
++}
++
++static float nbTwistUpper( const nbBone* bone )
++{
++	return 2.0f * b3Atan2( bone->upperHalf.sine, bone->upperHalf.cosine );
++}
++
++static float nbTwistLower( const nbBone* bone )
++{
++	return 2.0f * b3Atan2( bone->lowerHalf.sine, bone->lowerHalf.cosine );
++}
++
++#define NB_TRUNK_KEEP 0.005f
++
++// Shares an angle out over count joints by their rooms, equally as far as each has room; returns what none had room for
++static float nbShareByRoom( const float* room, float* give, int count, float angle )
++{
++	float left = fabsf( angle );
++	bool full[8] = { false };
++	int open = count;
++	for ( int i = 0; i < count; ++i )
++	{
++		give[i] = 0.0f;
++	}
++	for ( int pass = 0; pass < count && left > 1.0e-7f && open > 0; ++pass )
++	{
++		float share = left / (float)open;
++		for ( int i = 0; i < count; ++i )
++		{
++			if ( full[i] )
++			{
++				continue;
++			}
++			float take = b3MinFloat( share, room[i] - give[i] );
++			give[i] += take;
++			left -= take;
++			if ( give[i] >= room[i] )
++			{
++				full[i] = true;
++				open -= 1;
++			}
++		}
++	}
++	for ( int i = 0; i < count; ++i )
++	{
++		give[i] = angle < 0.0f ? -give[i] : give[i];
++	}
++	return angle < 0.0f ? -left : left;
++}
++#endif
++
++#ifdef NB_X_TRUNKROOM2
++#define NB_TRUNK_KEEP2 0.005f
++
++// The twist of the joint of a bone of the pose about the z axis of its joint frame, in radians, from the tangent of a
++// quarter of it, see nbQuarterAngle
++static float nbJointTwistQ( const nbBone* bone, b3Quat pose )
++{
++	b3Quat q = { b3InvRotateVector( bone->jointFrame, pose.v ), pose.s };
++	if ( q.s < 0.0f )
++	{
++		q = b3NegateQuat( q );
++	}
++	float w = sqrtf( q.s * q.s + q.v.z * q.v.z );
++	return nbQuarterAngle( q.v.z / ( w + q.s + FLT_MIN ) );
++}
++
++// How far that twist can still go the way sign says until its limit, less keep
++static float nbTwistRoomQ( const nbBone* bone, b3Quat pose, float sign )
++{
++	float twist = nbJointTwistQ( bone, pose );
++	b3CosSin half = sign > 0.0f ? bone->upperHalf : bone->lowerHalf;
++	float limit = nbQuarterAngle( half.sine / ( 1.0f + half.cosine ) );
++	return b3MaxFloat( sign > 0.0f ? limit - twist - NB_TRUNK_KEEP2 : twist - limit - NB_TRUNK_KEEP2, 0.0f );
++}
++
++static float nbShareByRoom2( const float* room, float* give, int count, float angle )
++{
++#ifdef NB_X_TRUNKPROP
++	{
++		float sum = 0.0f;
++		for ( int i = 0; i < count; ++i )
++		{
++			sum += room[i];
++		}
++		float want = fabsf( angle );
++		float part = want < sum ? want / sum : 1.0f;
++#ifdef NB_X_TRUNKKNEE
++		{
++			float x = sum > 0.0f ? want / sum : 2.0f;
++			float k = NB_X_KNEE;
++			float y = x <= k ? x : ( x >= 2.0f - k ? 1.0f : x - ( x - k ) * ( x - k ) / ( 4.0f * ( 1.0f - k ) ) );
++			part = y;
++		}
++#endif
++		for ( int i = 0; i < count; ++i )
++		{
++			give[i] = angle < 0.0f ? -part * room[i] : part * room[i];
++		}
++		float over = want < sum ? 0.0f : want - sum;
++#ifdef NB_X_TRUNKKNEE
++		over = b3MaxFloat( want - part * sum, 0.0f );
++#endif
++		return angle < 0.0f ? -over : over;
++	}
++#endif
++	float left = fabsf( angle );
++	bool full[8] = { false };
++	int open = count;
++	for ( int i = 0; i < count; ++i )
++	{
++		give[i] = 0.0f;
++	}
++	for ( int pass = 0; pass < count && left > 1.0e-7f && open > 0; ++pass )
++	{
++		float share = left / (float)open;
++		for ( int i = 0; i < count; ++i )
++		{
++			if ( full[i] )
++			{
++				continue;
++			}
++			float take = b3MinFloat( share, room[i] - give[i] );
++			give[i] += take;
++			left -= take;
++			if ( give[i] >= room[i] )
++			{
++				full[i] = true;
++				open -= 1;
++			}
++		}
++	}
++	for ( int i = 0; i < count; ++i )
++	{
++		give[i] = angle < 0.0f ? -give[i] : give[i];
++	}
++	return angle < 0.0f ? -left : left;
++}
++#endif
++
+ // The spine of a steered humanoid turns the chest from the pelvis, turned by turn, to counter, and the neck and the
+ // head turn back by half of counter each, all about up in the frame
+ static void nbTurnTrunk( nbFigure* f, float turn, float counter )
+ {
++#ifdef NB_X_TRUNKROOM2
++#ifdef NB_X_TRUNKALWAYS
++	if ( true )
++#else
++	if ( f->legTurn != 0.0f )
++#endif
++	{
++		enum
++		{
++			parts = nb_humanoidHead - nb_humanoidBelly + 1
++		};
++		// The way the turn about up in the frame twists each joint, by the sign of the cosine between up and the z
++		// axis of its joint frame, and the room of each that way
++		float sign[parts], room[parts];
++		float spine = counter - turn;
++		float back = -counter;
++		b3Quat chainQ = f->root.q;
++		bool roomy = true;
++		for ( int i = nb_humanoidBelly; i <= nb_humanoidHead; ++i )
++		{
++			const nbBone* bone = f->bones + i;
++			int k = i - nb_humanoidBelly;
++			chainQ = b3MulQuat( chainQ, bone->rest.q );
++			b3Vec3 axis = b3InvRotateVector( chainQ, b3Vec3_axisY );
++			float c = b3Dot( axis, b3RotateVector( bone->jointFrame, b3Vec3_axisZ ) );
++			float angle = k < NB_SPINE_COUNT ? spine : back;
++			sign[k] = ( c < 0.0f ) == ( angle < 0.0f ) ? 1.0f : -1.0f;
++			room[k] = nbTwistRoomQ( bone, f->pose[i], sign[k] );
++#ifdef NB_X_TRUNKSYM
++			room[k] = b3MinFloat( room[k], nbTwistRoomQ( bone, f->pose[i], -sign[k] ) );
++#endif
++			float share = k < NB_SPINE_COUNT ? fabsf( spine ) / (float)NB_SPINE_COUNT : 0.5f * fabsf( counter );
++			roomy = roomy && share <= room[k];
++			chainQ = b3MulQuat( chainQ, f->pose[i] );
++		}
++#ifdef NB_X_TRUNKNOSWITCH
++		roomy = false;
++#endif
++		if ( roomy == false )
++		{
++			float angles[parts], give[NB_SPINE_COUNT], top[2];
++			float spineLeft = nbShareByRoom2( room, give, NB_SPINE_COUNT, spine );
++			for ( int k = 0; k < NB_SPINE_COUNT; ++k )
++			{
++				angles[k] = give[k];
++			}
++			// The neck and the head turn back what brings the head to the heading, as far as they have room
++			float rest = -( counter - spineLeft );
++			float topRoom[2] = { room[NB_SPINE_COUNT], room[NB_SPINE_COUNT + 1] };
++			if ( ( rest < 0.0f ) != ( back < 0.0f ) )
++			{
++				// turning the other way than counter would: the room that way
++				for ( int k = 0; k < 2; ++k )
++				{
++					int i = nb_humanoidBelly + NB_SPINE_COUNT + k;
++					topRoom[k] = nbTwistRoomQ( f->bones + i, f->pose[i], -sign[NB_SPINE_COUNT + k] );
++#ifdef NB_X_TRUNKSYM
++					topRoom[k] = room[NB_SPINE_COUNT + k];
++#endif
++				}
++			}
++			nbShareByRoom2( topRoom, top, 2, rest );
++			angles[NB_SPINE_COUNT] = top[0];
++			angles[NB_SPINE_COUNT + 1] = top[1];
++#ifdef NB_X_TRUNKTWIST
++			for ( int i = nb_humanoidBelly; i <= nb_humanoidHead; ++i )
++			{
++				int k = i - nb_humanoidBelly;
++				// the twist the share asks for, the way the turn twists this joint
++				float twist = ( angles[k] < 0.0f ) == ( spine < 0.0f || k >= NB_SPINE_COUNT ) ? 1.0f : 1.0f;
++				(void)twist;
++				const nbBone* bone = f->bones + i;
++				float amount = sign[k] * fabsf( angles[k] );
++				if ( k >= NB_SPINE_COUNT && ( rest < 0.0f ) != ( back < 0.0f ) )
++				{
++					amount = -amount;
++				}
++				b3Quat local = b3MulQuat( b3MulQuat( bone->jointFrame, b3MakeQuatFromAxisAngle( b3Vec3_axisZ, amount ) ),
++										  b3Conjugate( bone->jointFrame ) );
++				f->pose[i] = b3NormalizeQuat( b3MulQuat( f->pose[i], local ) );
++			}
++			return;
++#endif
++			b3Quat frameQ = f->root.q;
++			for ( int i = nb_humanoidBelly; i <= nb_humanoidHead; ++i )
++			{
++				frameQ = b3MulQuat( frameQ, f->bones[i].rest.q );
++				b3Quat local = b3NormalizeQuat(
++					b3InvMulQuat( frameQ, b3MulQuat( nbHeadingQuat( angles[i - nb_humanoidBelly] ), frameQ ) ) );
++				f->pose[i] = b3NormalizeQuat( b3MulQuat( local, f->pose[i] ) );
++				frameQ = b3MulQuat( frameQ, f->pose[i] );
++			}
++			return;
++		}
++	}
++#endif
++#ifdef NB_X_TRUNKROOM
++	{
++		// Mostly every joint has room for its equal share: its twist and the share within its limits
++		float spineShare = ( counter - turn ) / (float)NB_SPINE_COUNT;
++		bool roomy = true;
++		for ( int i = nb_humanoidBelly; i <= nb_humanoidHead && roomy; ++i )
++		{
++			const nbBone* bone = f->bones + i;
++			float share = fabsf( i < nb_humanoidBelly + NB_SPINE_COUNT ? spineShare : 0.5f * counter );
++			float twist = fabsf( nbJointTwist( bone, f->pose[i] ) );
++			float limit = b3MinFloat( nbTwistUpper( bone ), -nbTwistLower( bone ) );
++			roomy = twist + share + NB_TRUNK_KEEP <= limit;
++		}
++		if ( roomy == false )
++		{
++			// The room of each joint the way the turn twists it, the turn about up in the frame as a twist about the z
++			// axis of the joint frame by the cosine between them
++			float room[nb_humanoidHead - nb_humanoidBelly + 1], sign[nb_humanoidHead - nb_humanoidBelly + 1];
++			b3Quat chainQ = f->root.q;
++			for ( int i = nb_humanoidBelly; i <= nb_humanoidHead; ++i )
++			{
++				const nbBone* bone = f->bones + i;
++				chainQ = b3MulQuat( chainQ, bone->rest.q );
++				b3Vec3 axis = b3InvRotateVector( chainQ, b3Vec3_axisY );
++				float c = b3Dot( axis, b3RotateVector( bone->jointFrame, b3Vec3_axisZ ) );
++				sign[i - nb_humanoidBelly] = c < 0.0f ? -1.0f : 1.0f;
++				float scale = b3MaxFloat( fabsf( c ), 0.5f );
++				float twist = nbJointTwist( bone, f->pose[i] );
++				int k = i - nb_humanoidBelly;
++				// filled in below for the direction of the turn of each part
++				room[k] = scale > 0.0f ? twist : 0.0f;
++				chainQ = b3MulQuat( chainQ, f->pose[i] );
++				(void)scale;
++			}
++			float angles[nb_humanoidHead - nb_humanoidBelly + 1];
++			float spineRoom[NB_SPINE_COUNT], give[NB_SPINE_COUNT];
++			float spine = counter - turn;
++			for ( int k = 0; k < NB_SPINE_COUNT; ++k )
++			{
++				const nbBone* bone = f->bones + nb_humanoidBelly + k;
++				bool positive = spine * sign[k] > 0.0f;
++				float twist = room[k];
++				spineRoom[k] = b3MaxFloat( ( positive ? nbTwistUpper( bone ) - twist : twist - nbTwistLower( bone ) ) -
++											   NB_TRUNK_KEEP,
++										   0.0f );
++			}
++			float spineLeft = nbShareByRoom( spineRoom, give, NB_SPINE_COUNT, spine );
++			for ( int k = 0; k < NB_SPINE_COUNT; ++k )
++			{
++				angles[k] = give[k];
++			}
++			// The neck and the head turn back what brings the head to the heading, as far as they have room
++			float back = -( counter - spineLeft );
++			float topRoom[2], topGive[2];
++			for ( int k = 0; k < 2; ++k )
++			{
++				int j = NB_SPINE_COUNT + k;
++				const nbBone* bone = f->bones + nb_humanoidBelly + j;
++				bool positive = back * sign[j] > 0.0f;
++				float twist = room[j];
++				topRoom[k] = b3MaxFloat(
++					( positive ? nbTwistUpper( bone ) - twist : twist - nbTwistLower( bone ) ) - NB_TRUNK_KEEP, 0.0f );
++			}
++			nbShareByRoom( topRoom, topGive, 2, back );
++			angles[NB_SPINE_COUNT] = topGive[0];
++			angles[NB_SPINE_COUNT + 1] = topGive[1];
++			b3Quat frameQ = f->root.q;
++			for ( int i = nb_humanoidBelly; i <= nb_humanoidHead; ++i )
++			{
++				frameQ = b3MulQuat( frameQ, f->bones[i].rest.q );
++				b3Quat local =
++					b3NormalizeQuat( b3InvMulQuat( frameQ, b3MulQuat( nbHeadingQuat( angles[i - nb_humanoidBelly] ), frameQ ) ) );
++				f->pose[i] = b3NormalizeQuat( b3MulQuat( local, f->pose[i] ) );
++				frameQ = b3MulQuat( frameQ, f->pose[i] );
++			}
++			return;
++		}
++	}
++#endif
+ 	b3Quat frameQ = f->root.q;
+ 	for ( int i = nb_humanoidBelly; i <= nb_humanoidHead; ++i )
+ 	{
+@@ -11294,7 +11619,70 @@ static void nbWalkFromStance( nbFigure* f, const nbClip* clip, float timeStep )
+ 		const nbBone* belly = f->bones + nb_humanoidBelly;
+ 		b3Quat keep = b3MulQuat( b3InvMulQuat( f->root.q, was ), belly->rest.q );
+ 		b3Quat turned = b3MulQuat( b3InvMulQuat( belly->rest.q, keep ), f->pose[nb_humanoidBelly] );
++#ifdef NB_X_STANCESHARE
++		b3Quat wasBelly = f->pose[nb_humanoidBelly];
++#endif
+ 		f->pose[nb_humanoidBelly] = b3NormalizeQuat( turned );
++#ifdef NB_X_STANCESHARE
++		{
++			float delta = nbJointTwistQ( belly, f->pose[nb_humanoidBelly] ) - nbJointTwistQ( belly, wasBelly );
++			if ( delta != 0.0f )
++			{
++				// The way each joint twists with the belly, by its twist axis against that of the belly, and its room that way
++				float sign[NB_SPINE_COUNT], room[NB_SPINE_COUNT], give[NB_SPINE_COUNT];
++				b3Quat chainQ = b3Quat_identity;
++				b3Vec3 bellyAxis = b3Vec3_zero;
++				for ( int k = 0; k < NB_SPINE_COUNT; ++k )
++				{
++					const nbBone* bone = f->bones + nb_humanoidBelly + k;
++					chainQ = b3MulQuat( b3MulQuat( chainQ, bone->rest.q ), f->pose[nb_humanoidBelly + k] );
++					b3Vec3 axis = b3RotateVector( chainQ, b3RotateVector( bone->jointFrame, b3Vec3_axisZ ) );
++					bellyAxis = k == 0 ? axis : bellyAxis;
++					sign[k] = b3Dot( axis, bellyAxis ) < 0.0f ? -1.0f : 1.0f;
++					float way = delta < 0.0f ? -sign[k] : sign[k];
++					room[k] = nbTwistRoomQ( bone, k == 0 ? wasBelly : f->pose[nb_humanoidBelly + k], way );
++				}
++				nbShareByRoom2( room, give, NB_SPINE_COUNT, delta );
++				// Each keeps its share and passes the rest up, the chest all that comes to it
++				float pass = delta - give[0];
++				for ( int k = 0; k + 1 < NB_SPINE_COUNT; ++k )
++				{
++					int i = nb_humanoidBelly + k;
++					const nbBone* bone = f->bones + i;
++					const nbBone* next = bone + 1;
++					b3Quat kept = b3MulQuat( b3MulQuat( bone->jointFrame, b3MakeQuatFromAxisAngle( b3Vec3_axisZ, pass ) ),
++											 b3Conjugate( bone->jointFrame ) );
++					float before = nbJointTwistQ( next, f->pose[i + 1] );
++					f->pose[i] = b3NormalizeQuat( b3MulQuat( f->pose[i], b3Conjugate( kept ) ) );
++					f->pose[i + 1] = b3NormalizeQuat(
++						b3MulQuat( b3MulQuat( b3Conjugate( next->rest.q ), b3MulQuat( kept, next->rest.q ) ), f->pose[i + 1] ) );
++					float came = nbJointTwistQ( next, f->pose[i + 1] ) - before;
++					float share = came < 0.0f ? -fabsf( give[k + 1] ) : fabsf( give[k + 1] );
++					pass = came - share;
++				}
++			}
++		}
++#endif
++#ifdef NB_X_STANCEFIT
++		// What the belly cannot take, the next bone up takes, as far as the head
++		for ( int i = nb_humanoidBelly; i <= nb_humanoidHead; ++i )
++		{
++			b3Quat limited = nbLimitBoneRotation( f->bones + i, f->pose[i] );
++			if ( limited.s == f->pose[i].s && limited.v.x == f->pose[i].v.x && limited.v.y == f->pose[i].v.y &&
++				 limited.v.z == f->pose[i].v.z )
++			{
++				break;
++			}
++			if ( i < nb_humanoidHead )
++			{
++				const nbBone* next = f->bones + i + 1;
++				b3Quat kept = b3MulQuat( b3Conjugate( limited ), f->pose[i] );
++				f->pose[i + 1] = b3NormalizeQuat(
++					b3MulQuat( b3MulQuat( b3Conjugate( next->rest.q ), b3MulQuat( kept, next->rest.q ) ), f->pose[i + 1] ) );
++			}
++			f->pose[i] = limited;
++		}
++#endif
+ 	}
+ 	for ( int i = nb_humanoidBelly; i < nb_humanoidThighLeft && f->poseShare > 0.0f; ++i )
+ 	{

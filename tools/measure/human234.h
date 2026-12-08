@@ -2,7 +2,8 @@
 // -DHUMAN. It reads the bones as the library shows them, update for update, and counts
 //   past    how far each joint lies past the limits of its bone, see nbCheckJoint: the twist of a ball joint or the
 //           angle of a hinge past its range, the swing of a ball joint past the edge of its cone, a hinge turned about
-//           another axis than its own
+//           another axis than its own; for the legs (legs) and since round 252 for the trunk (trunk)
+//           each kind of limit apart
 //   deep    how deep two bones that no joint joins lie in each other, see nbFigure_CheckPose
 //   speed   how fast each joint turns, and how hard its turn changes from one update to the next
 //   apart   how far the pivot of a joint in the parent lies from the origin of its bone
@@ -318,6 +319,15 @@ static void HumanPrint( const char* name, const Human* h, int from )
 		for ( int k = 0; k < 7; ++k )
 		{
 			printf( "%s%.1f", i > nb_humanoidThighLeft || k > 0 ? ", " : "", deg * h->pastOf[i][k] );
+		}
+	}
+	// Round 252: the same for the trunk, belly to head, the twist apart from the swing
+	printf( "], \"trunk\": [" );
+	for ( int i = nb_humanoidBelly; i <= nb_humanoidHead; ++i )
+	{
+		for ( int k = 0; k < 8; ++k )
+		{
+			printf( "%s%.1f", i > nb_humanoidBelly || k > 0 ? ", " : "", deg * h->pastOf[i][k] );
 		}
 	}
 	printf( "], \"pastN\": [" );
