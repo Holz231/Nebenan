@@ -587,6 +587,68 @@ Gangs ist 60 s lang, und ganz heißt kein einziges Mal 0,5 m daneben.
 weiter. Treppen, Rampen und unebener Boden, denn das Netz lernt auf flachem Boden. Der Übergang aus einem Sturz zurück
 in das Netz ohne Aufstehen. Gemessen gegen den Regler von heute ist nichts.
 
+## Training 4: nur Aufnahmen, 30 Stile von 100STYLE
+
+Der berechnete Gang des dritten Trainings hatte Fehler in Wirbelsäule und Armen, und das Netz lernte sie mit. Seitwärts,
+rückwärts, Anhalten und Drehen auf der Stelle, woran das zweite Netz scheiterte, gibt es in 100STYLE als echte
+Aufnahmen, in jedem Stil alle acht Arten: `FW`, `FR`, `BW`, `BR`, `SW`, `SR`, `ID` und `TR1`. Training 4 lernt darum nur
+Aufnahmen, 30 Stile, die zu Spielfiguren passen, 240 Bewegungen, 19 503 s, also 5,4 Stunden und etwa 30-mal so viel
+wie der neutrale Stil allein. Ganz 100STYLE wären 100 Stile und 18,8 Stunden.
+
+Aus Ubuntu (WSL2), mit `~/Nebenan` als diesem Repo und `~/ProtoMotions` mit seiner Umgebung `.venv`:
+
+1. 100STYLE holen und entpacken, einmal, 1,5 GB, entpackt 3,2 GB. Ubuntu hat oft kein `unzip`, Python entpackt
+   genauso. Die Stile liegen danach eine Ebene tiefer, in `~/100STYLE/100STYLE`:
+
+```
+cd ~ && wget https://zenodo.org/records/8127870/files/100STYLE.zip
+mkdir -p ~/100STYLE && python3 -I -c "import zipfile,sys; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" ~/100STYLE.zip ~/100STYLE
+```
+
+2. Exportieren. Der `python3` von Ubuntu hat kein `numpy`, der von ProtoMotions schon. Mit 12 Jobs auf 16 Kernen
+   6,5 Minuten, 905 MB:
+
+```
+cd ~/Nebenan
+~/ProtoMotions/.venv/bin/python -I tools/protomotions/export_100style.py --jobs=12 --styles=Neutral,Angry,Proud,Strutting,Depressed,Elated,Old,Rushed,Heavyset,Followed,CrowdAvoidance,BigSteps,ArmsBySide,HandsInPockets,ArmsBehindBack,ArmsFolded,Akimbo,BentForward,Crouched,Stiff,Tiptoe,StartStop,LeanBack,Drunk,LimpLeft,LimpRight,Swat,ShieldedLeft,ShieldedRight,Punch ~/100STYLE/100STYLE tools/protomotions/nebenan_humanoid.xml ~/corpus4/npz
+```
+
+3. Für ProtoMotions packen, 805 MB:
+
+```
+cd ~/ProtoMotions && source .venv/bin/activate
+python ~/Nebenan/tools/protomotions/to_proto.py protomotions/data/assets/mjcf/nebenan_humanoid.xml ~/corpus4/npz ~/corpus4/motions
+python protomotions/components/motion_lib.py --motion-path ~/corpus4/motions --output-file ~/nebenan_100style_30.pt --device cpu
+```
+
+4. Probelauf, etwa eine Minute; am Ende muss `all finite: True` stehen:
+
+```
+python ~/Nebenan/tools/protomotions/sim/run.py ~/Nebenan/tools/protomotions/smoke_env.py ~/nebenan_100style_30.pt 60 nebenan examples/experiments/mimic/mlp.py 64
+```
+
+5. Das Training, ein Warmstart vom zweiten, nicht vom dritten, das den fehlerhaften Gang gelernt hat:
+
+```
+NEBENAN_SIM_LIBRARY=~/nebenan_train_self/libnebenan_sim.so \
+python ~/Nebenan/tools/protomotions/sim/run.py protomotions/train_agent.py --robot-name nebenan --simulator nebenan \
+  --experiment-path examples/experiments/mimic/mlp.py --experiment-name nebenan_mimic_style \
+  --checkpoint results/nebenan_mimic_self/last.ckpt \
+  --motion-file ~/nebenan_100style_30.pt --num-envs 1024 --batch-size 4096 --headless true > ~/train4.log 2>&1
+```
+
+Ganz 100STYLE: in Schritt 2 `--styles=…` weglassen. Der Export macht da weiter, wo er aufgehört hat, die 30 Stile
+bleiben also.
+
+**Gestartet** am 8. Dezember 2026 auf einer RTX 4070 SUPER mit 12 GB: Der Probelauf ergab `all finite: True` mit 5385
+Schritten des Reglers pro Sekunde für 64 Figuren. Das Training belegt etwa 5,5 GB der Grafikkarte, eine Epoche dauert
+etwa 8 s. In den ersten Epochen übersprang ProtoMotions dreimal die Updates des Netzes (`clip_frac` über 0,6), wie
+nach einem Warmstart zu erwarten, danach nicht mehr.
+
+**Noch nicht da:** Ein Ergebnis. Dann derselbe Vortest wie für das zweite Netz, `nebenan_gait_check --track`: Hält das
+Netz jetzt Anhalten, seitwärts und rückwärts? Danach eine Steuerschicht, die passende Clips nimmt und sie an Tempo,
+Richtung und Boden anpasst, statt den Gang selbst zu berechnen.
+
 ## Offen
 
 - **Das Training** und was dabei an Steifigkeit, Zusatzträgheit und Belohnung nachzustellen ist.
