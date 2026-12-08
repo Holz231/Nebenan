@@ -528,8 +528,9 @@ static uint32_t RunTrackAnimationScenario( int threadCount )
 }
 
 // The made-up network of MakeTrackNet drives a steered figure toward its animation as it is steered to walk until it
-// falls, and it gets up, in the same bits with one thread and with four, on every platform. Round 251.
-#define NB_EXPECTED_TRACK_ANIMATION_HASH 0x829b91f9u
+// falls, and it gets up, in the same bits with one thread and with four, on every platform. Round 251. Round 252: the
+// trunk of the animation turns by what each joint has room for, see nbTurnTrunk.
+#define NB_EXPECTED_TRACK_ANIMATION_HASH 0xca28ad60u
 
 static int TrackAnimationTest( void )
 {

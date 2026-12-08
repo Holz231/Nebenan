@@ -5490,6 +5490,91 @@ static void SteeredPoseCheck( b3Vec3 velocity, bool face, int updates, nbPoseChe
 	DestroyFigureScene( &scene );
 }
 
+// How a steered humanoid that keeps its heading and goes one way for 300 updates turns its trunk: the most a joint of
+// the spine and of neck and head lies past its limits, and the most the turn of a joint of trunk, neck or head changes
+// from one update to the next, in radians per second squared
+static void TrunkTurn( b3Vec3 velocity, float* spinePast, float* topPast, float* jolt )
+{
+	FigureScene scene;
+	CreateFigureScene( &scene, 1 );
+	nbFigureId figure = AddSteeredFigure( &scene, b3Vec3_zero, 0.0f );
+	StepFigures( &scene, 30 );
+	nbSteer steer = { velocity, 0.0f, false };
+	b3Quat before[nb_humanoidBoneCount];
+	b3Vec3 turn[nb_humanoidBoneCount];
+	*spinePast = 0.0f;
+	*topPast = 0.0f;
+	*jolt = 0.0f;
+	for ( int i = 0; i < 300; ++i )
+	{
+		nbFigure_Steer( figure, &steer );
+		StepFigures( &scene, 1 );
+		float past[nb_humanoidBoneCount];
+		nbFigure_CheckPose( figure, past, nb_humanoidBoneCount );
+		b3WorldTransform transforms[nb_humanoidBoneCount];
+		nbFigure_GetBoneTransforms( figure, transforms, nb_humanoidBoneCount );
+		for ( int k = nb_humanoidBelly; k <= nb_humanoidHead; ++k )
+		{
+			if ( k < nb_humanoidNeck )
+			{
+				*spinePast = b3MaxFloat( *spinePast, past[k] );
+			}
+			else
+			{
+				*topPast = b3MaxFloat( *topPast, past[k] );
+			}
+			b3Quat frame = b3MulQuat( transforms[scene.bones[k].parent].q, scene.bones[k].restTransform.q );
+			b3Quat rotation = b3NormalizeQuat( b3InvMulQuat( frame, transforms[k].q ) );
+			b3Vec3 now = b3Vec3_zero;
+			if ( i > 0 )
+			{
+				b3Quat d = b3MulQuat( rotation, b3Conjugate( before[k] ) );
+				d = d.s < 0.0f ? b3NegateQuat( d ) : d;
+				float sine = b3Length( d.v );
+				now = sine > 1.0e-9f ? b3MulSV( 2.0f * atan2f( sine, d.s ) * 60.0f / sine, d.v ) : b3Vec3_zero;
+			}
+			if ( i > 1 )
+			{
+				*jolt = b3MaxFloat( *jolt, 60.0f * b3Length( b3Sub( now, turn[k] ) ) );
+			}
+			before[k] = rotation;
+			turn[k] = now;
+		}
+	}
+	DestroyFigureScene( &scene );
+}
+
+// A steered humanoid that keeps its heading and goes aside turns its pelvis and legs toward where it goes, and its
+// trunk turns back by what each joint has room for, see nbTurnTrunk, round 252, after the rule of the user that every
+// movement must be humanly possible. Until then the spine turned back by four equal shares of a turn of up to 67.5
+// degrees, where its four joints turn 40 in all and the belly 5: walking to the left at 1.6 m/s the belly lay 10.0
+// degrees past its limit, running at 3.5 m/s 16.4. Now no joint of the spine lies more than 0.05 degrees past, neck
+// and head 1.0 degrees at most where they were 1.1, and the turn of a joint of the trunk changes by up to 44 radians
+// per second squared in an update, as before. Shared by room only where a joint had no room for an equal share, and
+// with a hard end to the room, it changed by up to 378 instead of 30 over the known runs of the measurements.
+static int TrunkTurnLimitsTest( void )
+{
+	const float degree = B3_PI / 180.0f;
+	b3Vec3 ways[4] = { { 1.6f, 0.0f, 0.0f }, { 3.5f, 0.0f, 0.0f }, { -4.5f, 0.0f, 0.0f }, { 2.5f, 0.0f, -2.5f } };
+	const char* names[4] = { "walking to the left at 1.6 m/s", "running to the left at 3.5 m/s",
+							 "running to the right at 4.5 m/s", "back to the left at 3.5 m/s" };
+	float spine[4], top[4], jolt[4];
+	for ( int w = 0; w < 4; ++w )
+	{
+		TrunkTurn( ways[w], spine + w, top + w, jolt + w );
+		printf( "  %s: the spine %.2f degrees past its limits at most, neck and head %.2f, a joint of the trunk changes its "
+				"turn by %.0f radians per second squared in an update at most\n",
+				names[w], spine[w] / degree, top[w] / degree, jolt[w] );
+	}
+	for ( int w = 0; w < 4; ++w )
+	{
+		ENSURE( spine[w] < 0.5f * degree );
+		ENSURE( top[w] < 1.1f * degree );
+		ENSURE( jolt[w] < 50.0f );
+	}
+	return 0;
+}
+
 // nbFigure_CheckPose checks the pose a figure has, round 234, after the rule of the user that every movement must be
 // humanly possible. A steered humanoid that stands lies within every limit, no bones in each other, and the check of
 // the figure agrees with nbCheckPose for the rotations its bones have. Facing where it goes, it walks at 1.4 m/s with
@@ -5501,7 +5586,8 @@ static void SteeredPoseCheck( b3Vec3 velocity, bool face, int updates, nbPoseChe
 // Keeping its heading and going to its left, it does not pass yet, and the bounds here hold what it does today so that
 // it can only get better, see F94 in the roadmap. Since round 235 its knees turn with its feet, see nbKneeWithFoot:
 // walking at 1.2 m/s an ankle lies 11.4 degrees past its limit and a hand 52 mm in the thigh that turns toward it,
-// running at 3.5 m/s the belly 16.4 degrees, the trunk twisted between chest and pelvis, and a hand 97 mm. Until then
+// running at 3.5 m/s an ankle 13.1 degrees and a hand 96 mm. Until round 252 the belly lay 16.4 degrees past there,
+// the trunk twisted between chest and pelvis, and a hand 97 mm in the thigh, see TrunkTurnLimitsTest. Until round 235
 // pelvis and feet turned toward where it goes while the knees bent toward its heading: an ankle 62.1 degrees past its
 // limit and the thighs 105 mm in each other walking, 95.1 degrees and 140 mm running, all the way.
 static int FigurePoseCheckTest( void )
@@ -5556,7 +5642,7 @@ static int FigurePoseCheckTest( void )
 			sideRun.bone, 1000.0f * side.depth, 1000.0f * sideRun.depth, fallen.past / degree, 1000.0f * fallen.depth );
 	ENSURE( walking.bone == -1 && walking.boneA == -1 );
 	ENSURE( running.past < 1.0f * degree && running.depth < 0.010f );
-	ENSURE( side.past < 13.0f * degree && sideRun.past < 18.0f * degree );
+	ENSURE( side.past < 13.0f * degree && sideRun.past < 14.0f * degree );
 	ENSURE( side.depth < 0.055f && sideRun.depth < 0.10f );
 	return 0;
 }
@@ -5989,8 +6075,9 @@ static uint32_t RunStrafe( int threadCount, float* turns, bool* backward, float*
 // pelvis sinks as far below that stance as before. Since round 115 the legs turn for running as soon as the figure is
 // asked to run, and no farther than its feet stay uncrossed across them, see NB_LEG_KEEP: the numbers of this test
 // stay. Since round 134 the legs stretch less far while the figure brakes at a run, see NB_LEG_REACH_SLOW: running
-// backward the feet come as close as 4.6 instead of 4.5 cm, the other numbers stay.
-#define NB_EXPECTED_STRAFE_HASH 0x404a1556u
+// backward the feet come as close as 4.6 instead of 4.5 cm, the other numbers stay. Since round 252 the trunk turns
+// back by what each joint has room for, see nbTurnTrunk: legs and feet stay to the bit, and so do the numbers.
+#define NB_EXPECTED_STRAFE_HASH 0xd2ff5a54u
 static int SteerStrafeTest( void )
 {
 	float turns[3], closest[3], deepest[3];
@@ -12473,8 +12560,9 @@ static int ThinBoardTest( void )
 // Round 214: a small change of the way bends the knees more slowly than a turn-about, see NB_GAIT_BEND_IN_SMALL.
 // Round 235: the knee turns with its foot, see nbKneeWithFoot. Round 237: the gait keeps arms, trunk and head within
 // their joints, see nbSwingRoom and nbLeanShared. Round 238: a foot on the ground rolls over its toes for its hip, see
-// nbRollForHip. Round 239: and for its ankle, see nbRollForAnkle.
-#define NB_EXPECTED_STEER_HASH 0x19ce86b4u
+// nbRollForHip. Round 239: and for its ankle, see nbRollForAnkle. Round 252: the trunk turns by what each joint has
+// room for, see nbTurnTrunk.
+#define NB_EXPECTED_STEER_HASH 0x1d0bb077u
 
 // See RunGaitClipScenario. Since round 99 as for RunSteerScenario. Since round 100 the figure that is told to turn on
 // the spot while it still walks, not facing where it moves, keeps its legs where they face as its heading turns, and
@@ -12490,8 +12578,9 @@ static int ThinBoardTest( void )
 // clips, see nbUpdateAnimated: the trunk of a figure that does not face where it moves turns no farther than its spine
 // lets it; RunSteerScenario stays. Round 245: a clip the library makes of its gait comes round evenly, see
 // nbMakeHumanoidGaitClip, so the clips of this scenario are others; the legs after them stay as the gait has them, to
-// the bit, see nbTurnLegAsClips; RunSteerScenario stays.
-#define NB_EXPECTED_GAIT_CLIP_HASH 0xb0456099u
+// the bit, see nbTurnLegAsClips; RunSteerScenario stays. Round 252: the trunk turns by what each joint has room for,
+// see nbTurnTrunk.
+#define NB_EXPECTED_GAIT_CLIP_HASH 0x02b4c84cu
 
 static int FigureFollowDeterminismTest( void )
 {
@@ -12617,6 +12706,7 @@ int FigureTest( void )
 	RUN_TEST( PoseCheckBonesTest );
 	RUN_TEST( PoseCheckClipTest );
 	RUN_TEST( FigurePoseCheckTest );
+	RUN_TEST( TrunkTurnLimitsTest );
 	RUN_TEST( SteerKneeOverFootTest );
 	RUN_TEST( SteerRunLimitsTest );
 	RUN_TEST( SteerHipOnGroundTest );

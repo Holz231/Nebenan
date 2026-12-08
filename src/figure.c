@@ -6798,18 +6798,139 @@ static void nbStepRunTurn( nbFigure* f, float run, float timeStep )
 	f->runTurnRate = turnDecay * ( f->runTurnRate - turnOmega * timeStep * turnSum );
 }
 
+// The twist of the joint of a bone of the pose about the z axis of its joint frame, in radians, as four times the arc
+// tangent of the tangent of a quarter of it, see nbQuarterAngle. The rotation of the joint, see nbSwingRoom, has the
+// scalar part of the pose and its vector part in the joint frame, and its twist is the direction (s, z) at half its
+// angle.
+static float nbJointTwist( const nbBone* bone, b3Quat pose )
+{
+	b3Quat q = { b3InvRotateVector( bone->jointFrame, pose.v ), pose.s };
+	if ( q.s < 0.0f )
+	{
+		q = b3NegateQuat( q );
+	}
+	float w = sqrtf( q.s * q.s + q.v.z * q.v.z );
+	return nbQuarterAngle( q.v.z / ( w + q.s + FLT_MIN ) );
+}
+
+// How far the twist of the joint of a bone of the pose can still go until its limit, up for sign 1 and down for -1, see
+// nbBone::upperHalf, less NB_TRUNK_KEEP in radians
+#define NB_TRUNK_KEEP 0.005f
+
+static float nbTwistRoom( const nbBone* bone, b3Quat pose, float sign )
+{
+	float twist = nbJointTwist( bone, pose );
+	b3CosSin half = sign > 0.0f ? bone->upperHalf : bone->lowerHalf;
+	float limit = nbQuarterAngle( half.sine / ( 1.0f + half.cosine ) );
+	return b3MaxFloat( sign > 0.0f ? limit - twist - NB_TRUNK_KEEP : twist - limit - NB_TRUNK_KEEP, 0.0f );
+}
+
+// Shares an angle out over count joints: each takes the same part of its room, and toward the end of all the room they
+// slow down. Up to NB_TRUNK_KNEE of it they take the angle as it is; from there what they take bends over to all the
+// room at 2 - NB_TRUNK_KNEE of it, with its speed going to none, and the rest is returned, with the sign of the angle,
+// for the next joints to take. give gets the share of each, with the sign of the angle. With equal shares, each as far
+// as it had room for, near the end of all the room only the chest still had room and took every change of the turn
+// alone, up to 4 degrees in an update; with a hard end, a run aside went in and out of all the room at every step and
+// the four joints of the spine stopped at once. Each time the chest jolted: in the group of the known runs where it
+// jolted most, its turn changed in an update by up to 206 radians per second squared with equal shares and by 198 with
+// a hard end, by 27 before and by 32 with this.
+#define NB_TRUNK_KNEE 0.5f
+
+static float nbShareByRoom( const float* room, float* give, int count, float angle )
+{
+	float sum = 0.0f;
+	for ( int i = 0; i < count; ++i )
+	{
+		sum += room[i];
+	}
+	float want = fabsf( angle );
+	float x = sum > 0.0f ? want / sum : 2.0f;
+	float k = NB_TRUNK_KNEE;
+	float part = x <= k ? x : ( x >= 2.0f - k ? 1.0f : x - ( x - k ) * ( x - k ) / ( 4.0f * ( 1.0f - k ) ) );
+	for ( int i = 0; i < count; ++i )
+	{
+		give[i] = angle < 0.0f ? -part * room[i] : part * room[i];
+	}
+	float over = b3MaxFloat( want - part * sum, 0.0f );
+	return angle < 0.0f ? -over : over;
+}
+
 // The spine of a steered humanoid turns the chest from the pelvis, turned by turn, to counter, and the neck and the
-// head turn back by half of counter each, all about up in the frame
+// head turn back what brings the head to the heading, each joint by a pure twist about the z axis of its joint frame,
+// after its pose, by its share of the room of all, see nbShareByRoom: the swing it has, where the gait leaned it, stays
+// as it is. Until round 252 the spine turned all about up in the frame, by four equal shares of counter - turn, and the
+// neck and the head by half of counter each. Going aside with the heading held, see NB_LEG_TURN_WALK, the spine turned
+// the chest back by NB_LEG_TURN_SPINE of the turn of the legs, walking 52.5 of 70 degrees and running up to 67.5 of 90,
+// where its four joints turn 40 in all and the belly 5: the belly lay up to 13.3 degrees past its limit and ribs and
+// lower chest up to 8.2. Over the random program that nebenan_gait_check records for the training of a network, 24
+// motions of 60 s, a joint of the spine lay more than a degree past its limits in 13 692 of 86 400 updates, now in
+// none. Turned about up in the frame, a leaned chest swung up to 1.8 degrees past its limit to the back. As the room of
+// a joint is the room the way its turn goes, the belly, which has the least, takes the least, as people turn: the lower
+// back little, the chest much. Going aside at 90 degrees, the chest faces 30 instead of 17 degrees from the heading,
+// the head as before. Over the 88 known groups of the measurements no joint of the spine lies more than a degree past
+// its twist limits, before in 8 880 of 9 542 runs with the heading held, up to 21.1 degrees; trunk, neck and head jolt
+// as before or less, a joint of the spine by up to 42 instead of 212 radians per second squared in an update, and legs
+// and feet stay to the bit. Measured and not built: the turn by room only with the legs turned from the heading,
+// switching at the end to the turn about up in the frame, jolted the chest by up to 378 radians per second squared
+// where the two met; the room the smaller of up and down, the same both ways, jolted the belly by up to 115 instead of
+// 99 out of a stance of its own.
 static void nbTurnTrunk( nbFigure* f, float turn, float counter )
 {
-	b3Quat frameQ = f->root.q;
+	enum
+	{
+		parts = nb_humanoidHead - nb_humanoidBelly + 1
+	};
+	// The way the turn about up in the frame twists each joint, by the sign of the cosine between up and the z axis of
+	// its joint frame, and the room of each that way
+	float sign[parts], room[parts];
+	float spine = counter - turn;
+	float back = -counter;
+	b3Quat chainQ = f->root.q;
 	for ( int i = nb_humanoidBelly; i <= nb_humanoidHead; ++i )
 	{
-		float angle = i < nb_humanoidBelly + NB_SPINE_COUNT ? ( counter - turn ) / (float)NB_SPINE_COUNT : -0.5f * counter;
-		frameQ = b3MulQuat( frameQ, f->bones[i].rest.q );
-		b3Quat local = b3NormalizeQuat( b3InvMulQuat( frameQ, b3MulQuat( nbHeadingQuat( angle ), frameQ ) ) );
-		f->pose[i] = b3NormalizeQuat( b3MulQuat( local, f->pose[i] ) );
-		frameQ = b3MulQuat( frameQ, f->pose[i] );
+		const nbBone* bone = f->bones + i;
+		int k = i - nb_humanoidBelly;
+		chainQ = b3MulQuat( chainQ, bone->rest.q );
+		b3Vec3 axis = b3InvRotateVector( chainQ, b3Vec3_axisY );
+		float c = b3Dot( axis, b3RotateVector( bone->jointFrame, b3Vec3_axisZ ) );
+		float angle = k < NB_SPINE_COUNT ? spine : back;
+		sign[k] = ( c < 0.0f ) == ( angle < 0.0f ) ? 1.0f : -1.0f;
+		room[k] = nbTwistRoom( bone, f->pose[i], sign[k] );
+		chainQ = b3MulQuat( chainQ, f->pose[i] );
+	}
+	float angles[parts], give[NB_SPINE_COUNT], top[2];
+	float spineLeft = nbShareByRoom( room, give, NB_SPINE_COUNT, spine );
+	for ( int k = 0; k < NB_SPINE_COUNT; ++k )
+	{
+		angles[k] = give[k];
+	}
+	float rest = -( counter - spineLeft );
+	float topRoom[2] = { room[NB_SPINE_COUNT], room[NB_SPINE_COUNT + 1] };
+	// Turning back the other way than counter asks, where the spine had no room for more than counter: the room that way
+	bool other = ( rest < 0.0f ) != ( back < 0.0f );
+	if ( other )
+	{
+		for ( int k = 0; k < 2; ++k )
+		{
+			int i = nb_humanoidBelly + NB_SPINE_COUNT + k;
+			topRoom[k] = nbTwistRoom( f->bones + i, f->pose[i], -sign[NB_SPINE_COUNT + k] );
+		}
+	}
+	nbShareByRoom( topRoom, top, 2, rest );
+	angles[NB_SPINE_COUNT] = top[0];
+	angles[NB_SPINE_COUNT + 1] = top[1];
+	for ( int i = nb_humanoidBelly; i <= nb_humanoidHead; ++i )
+	{
+		int k = i - nb_humanoidBelly;
+		const nbBone* bone = f->bones + i;
+		float amount = sign[k] * fabsf( angles[k] );
+		if ( k >= NB_SPINE_COUNT && other )
+		{
+			amount = -amount;
+		}
+		b3Quat local = b3MulQuat( b3MulQuat( bone->jointFrame, b3MakeQuatFromAxisAngle( b3Vec3_axisZ, amount ) ),
+								  b3Conjugate( bone->jointFrame ) );
+		f->pose[i] = b3NormalizeQuat( b3MulQuat( f->pose[i], local ) );
 	}
 }
 
@@ -11173,6 +11294,58 @@ static void nbGaitClipPose( const nbWorld* world, nbFigure* f, float timeStep )
 	}
 }
 
+// The turn the belly took of what the pelvis gives up walking from a stance of its own, see nbWalkFromStance, shared
+// over the four joints of the spine by room as nbTurnTrunk shares its turn, see nbShareByRoom: each keeps its share
+// of the twist and passes the rest up to the next, so that the chest stays where it was, and the chest keeps all that
+// comes to it. So each joint keeps about the same part of its room both ways, and the turn of the trunk finds the
+// same share of room in each whichever way it goes. Until round 252 the belly carried it alone: out of a stance with
+// the pelvis turned it had room for 9.5 degrees one way and 0.2 the other, and as the turn of the trunk went from one
+// way to the other its share jumped. Over the 88 known groups the belly then changed its turn by more than 60 radians
+// per second squared in an update in 3 276 figures instead of 26, by up to 120 instead of 64; now in 26, by up to 64,
+// and by 11.8 instead of 22.1 in the mean. It runs only out of a stance of its own, so it stays out of line: inlined,
+// it changed what the compiler inlined elsewhere in this file, and the update of figures without a stance of their
+// own cost 0.35 percent more instructions for nothing.
+static NB_COLD void nbShareStanceTurn( nbFigure* f, b3Quat wasBelly )
+{
+	const nbBone* belly = f->bones + nb_humanoidBelly;
+	float delta = nbJointTwist( belly, f->pose[nb_humanoidBelly] ) - nbJointTwist( belly, wasBelly );
+	if ( delta == 0.0f )
+	{
+		return;
+	}
+	// The way each joint twists with the belly, by its twist axis against that of the belly, and its room that way
+	float sign[NB_SPINE_COUNT], room[NB_SPINE_COUNT], give[NB_SPINE_COUNT];
+	b3Quat chainQ = b3Quat_identity;
+	b3Vec3 bellyAxis = b3Vec3_zero;
+	for ( int k = 0; k < NB_SPINE_COUNT; ++k )
+	{
+		const nbBone* bone = f->bones + nb_humanoidBelly + k;
+		chainQ = b3MulQuat( b3MulQuat( chainQ, bone->rest.q ), f->pose[nb_humanoidBelly + k] );
+		b3Vec3 axis = b3RotateVector( chainQ, b3RotateVector( bone->jointFrame, b3Vec3_axisZ ) );
+		bellyAxis = k == 0 ? axis : bellyAxis;
+		sign[k] = b3Dot( axis, bellyAxis ) < 0.0f ? -1.0f : 1.0f;
+		float way = delta < 0.0f ? -sign[k] : sign[k];
+		room[k] = nbTwistRoom( bone, k == 0 ? wasBelly : f->pose[nb_humanoidBelly + k], way );
+	}
+	nbShareByRoom( room, give, NB_SPINE_COUNT, delta );
+	float pass = delta - give[0];
+	for ( int k = 0; k + 1 < NB_SPINE_COUNT; ++k )
+	{
+		int i = nb_humanoidBelly + k;
+		const nbBone* bone = f->bones + i;
+		const nbBone* next = bone + 1;
+		b3Quat kept = b3MulQuat( b3MulQuat( bone->jointFrame, b3MakeQuatFromAxisAngle( b3Vec3_axisZ, pass ) ),
+								 b3Conjugate( bone->jointFrame ) );
+		float before = nbJointTwist( next, f->pose[i + 1] );
+		f->pose[i] = b3NormalizeQuat( b3MulQuat( f->pose[i], b3Conjugate( kept ) ) );
+		f->pose[i + 1] = b3NormalizeQuat(
+			b3MulQuat( b3MulQuat( b3Conjugate( next->rest.q ), b3MulQuat( kept, next->rest.q ) ), f->pose[i + 1] ) );
+		float came = nbJointTwist( next, f->pose[i + 1] ) - before;
+		float share = came < 0.0f ? -fabsf( give[k + 1] ) : fabsf( give[k + 1] );
+		pass = came - share;
+	}
+}
+
 // The gait of a steered humanoid walks from a stance of its own: the idle clip of the library, its feet side by side
 // under the hips. Until round 202 it walked from the pose of the clip that plays, and nbSteerFeet aims every step from
 // where that pose has the foot: with the clip of a fighting stance, a foot 29 cm back and the other 13 cm ahead, it
@@ -11294,7 +11467,30 @@ static void nbWalkFromStance( nbFigure* f, const nbClip* clip, float timeStep )
 		const nbBone* belly = f->bones + nb_humanoidBelly;
 		b3Quat keep = b3MulQuat( b3InvMulQuat( f->root.q, was ), belly->rest.q );
 		b3Quat turned = b3MulQuat( b3InvMulQuat( belly->rest.q, keep ), f->pose[nb_humanoidBelly] );
+		b3Quat wasBelly = f->pose[nb_humanoidBelly];
 		f->pose[nb_humanoidBelly] = b3NormalizeQuat( turned );
+		nbShareStanceTurn( f, wasBelly );
+		// What the spine has no room for, the next bone up takes, as far as the head, see nbFitGaitPose. Until round 252
+		// the belly took it all: out of a stance with the pelvis turned 22 degrees, it lay up to 10.2 degrees past its
+		// twist of 5, and over the known runs out of made stances a joint of the spine more than a degree past its
+		// limits in 3 720 of 5 016 runs with the heading held, the figure of the library beside them in none.
+		for ( int i = nb_humanoidBelly; i <= nb_humanoidHead; ++i )
+		{
+			b3Quat limited = nbLimitBoneRotation( f->bones + i, f->pose[i] );
+			if ( limited.s == f->pose[i].s && limited.v.x == f->pose[i].v.x && limited.v.y == f->pose[i].v.y &&
+				 limited.v.z == f->pose[i].v.z )
+			{
+				break;
+			}
+			if ( i < nb_humanoidHead )
+			{
+				const nbBone* next = f->bones + i + 1;
+				b3Quat kept = b3MulQuat( b3Conjugate( limited ), f->pose[i] );
+				f->pose[i + 1] = b3NormalizeQuat(
+					b3MulQuat( b3MulQuat( b3Conjugate( next->rest.q ), b3MulQuat( kept, next->rest.q ) ), f->pose[i + 1] ) );
+			}
+			f->pose[i] = limited;
+		}
 	}
 	for ( int i = nb_humanoidBelly; i < nb_humanoidThighLeft && f->poseShare > 0.0f; ++i )
 	{

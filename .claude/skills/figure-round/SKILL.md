@@ -101,7 +101,11 @@ die Hälfte des gemeldeten Gewinns und alles, was „kippte“, dieser Block.
   rennend.
 - **Toleranz** ist die größte Streuung zwischen Sätzen, deren Geschwindigkeiten höchstens 5 % auseinanderliegen, auf
   dem alten Stand gemessen. Zählungen und Summen über zwei Sätze bekommen das Doppelte.
-- **Kosten** sind die Befehle, die `nbUpdateFigures` ausführt, höchstens 0,5 % mehr. Zeiten stehen daneben.
+- **Kosten** sind die Befehle, die `nbUpdateFigures` ausführt, höchstens 0,5 % mehr. Zeiten stehen daneben. Der Nutzer
+  erlaubt seit dem 8. Dezember 2026, die 0,5 % begründet zu überschreiten, wo es wichtig ist; die Grenze steht dann
+  vorher in der Regel (Runde 252: 2,0 % ohne Clips, weil jede gehende Figur ihren Rumpf in den Grenzen hält). Neuer Code
+  in `figure.c` kann ändern, was der Compiler anderswo einbettet: mit `callgrind_annotate` die Funktionen vergleichen,
+  bevor man Kosten dem neuen Code zuschreibt.
 - **Benchmark** ab Runde 125: Endzustände gleich und nicht mehr Befehle in Szenen, die der Eingriff nicht berührt.
   Zeiten stehen daneben.
 - Was wiederholt werden darf, steht vorher in der Regel. Eine Messung, die nicht passt, wird nie wiederholt, bis sie
