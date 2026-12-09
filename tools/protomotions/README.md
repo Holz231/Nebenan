@@ -686,8 +686,8 @@ Das dritte Netz hat auf genau diesem Gang gelernt. Training 4 folgt echter Beweg
 Gang kaum besser als das zweite: Die Schwäche liegt jetzt im Gang, den die Bibliothek ausrechnet, nicht im Netz.
 
 **Noch nicht da:** Die ungesehenen Bewegungen ganz, nicht nur 30 s, und auf anderem Boden als flachem. Wechsel von
-einem Clip in den nächsten. Danach eine Steuerschicht, die passende Clips nimmt und sie an Tempo, Richtung und Boden
-anpasst, statt den Gang selbst zu berechnen.
+einem Clip in den nächsten. Danach eine Steuerschicht, die passende Clips nimmt, statt den Gang selbst zu berechnen,
+und eine IK hinter dem Netz, die seine Vorgaben an den Boden anpasst (F101 in der Roadmap).
 
 ## Offen
 
