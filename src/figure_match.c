@@ -75,9 +75,14 @@ static const float nbMatchGroupWeight[nb_matchGroupCount] = { 0.75f, 1.0f, 1.0f,
 // The figure goes where its recording takes it and is never pulled toward where the steering wants it: a network that
 // follows the figure gets only motion a person made. Instead the steering stays near the figure, never farther from it
 // than this many meters for a figure of 1.8 m, so the future it asks for stays one the figure can reach. Only the
-// heading of the figure goes toward that of the steering, with this half-life, also standing.
+// heading of the figure goes toward that of the steering, with this half-life, also standing, but never faster than this
+// many radians per second on top of its recording: the rest of a turn comes from frames that turn. Without that bound
+// the figure turned 170 degrees on the spot in 0.62 s at up to 400 degrees per second, twisting on its feet, and a
+// network that followed it fell 12 times in 72 motions of 30 s, 8 of them turning on the spot; with it 0.83 to 0.98 s
+// at up to 239, and 6 falls.
 #define NB_MATCH_REACH 0.5f
 #define NB_MATCH_TURN_HALFLIFE 0.3f
+#define NB_MATCH_TURN_SPEED 1.0f
 
 // The frame of the body on the ground in each frame of a recording: the pelvis over the ground, its way smoothed over
 // this many frames to each side, and facing where the pelvis faces, smoothed over this many
@@ -959,8 +964,9 @@ void nbUpdateMatch( nbMatch* m, const nbSteer* steer, float scale, float timeSte
 		m->simPlace = b3OffsetPos( *place, b3MulSV( NB_MATCH_REACH * scale / distance, gap ) );
 	}
 	float headingGap = nbWrapAngle( m->simHeading - *heading );
-	*heading = nbWrapAngle(
-		*heading + headingGap * ( 1.0f - nbDecay( nbHalfDamping( NB_MATCH_TURN_HALFLIFE ) * 2.0f * timeStep ) ) );
+	float headingStep = headingGap * ( 1.0f - nbDecay( nbHalfDamping( NB_MATCH_TURN_HALFLIFE ) * 2.0f * timeStep ) );
+	headingStep = b3ClampFloat( headingStep, -NB_MATCH_TURN_SPEED * timeStep, NB_MATCH_TURN_SPEED * timeStep );
+	*heading = nbWrapAngle( *heading + headingStep );
 
 	// The pose: the sample with what dies away of the pose before
 	b3Transform sampleRoot = nbMatchRoot( rootPlace, rootRotation, ground, groundHeading, scale );

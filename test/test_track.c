@@ -720,6 +720,56 @@ static int MatchTest( void )
 	return 0;
 }
 
+// The heading a figure faces, radians about up, zero facing +z
+static float MatchHeading( nbFigureId figure )
+{
+	b3Quat q = nbFigure_GetFrame( figure ).q;
+	return 2.0f * atan2f( q.v.y, q.s );
+}
+
+// A steered figure on the made-up motions, which never turn, is steered to turn 170 degrees on the spot: the layer turns
+// it on top of its recording, never faster than a radian per second (NB_MATCH_TURN_SPEED in figure_match.c), and it
+// faces the new heading within 4 s
+static int MatchTurnTest( void )
+{
+	size_t size;
+	unsigned char* data = MakeMotionBase( &size );
+	nbMotionBase* base = nbCreateMotionBase( data, size );
+	TrackScene scene;
+	CreateTrackScene( &scene, 1, true );
+	ENSURE( base != NULL && nbFigure_SetMotionBase( scene.figure, base ) );
+	float want = 0.4f + 170.0f * B3_PI / 180.0f;
+	nbSteer turn = { b3Vec3_zero, want, false, false };
+	nbFigure_Steer( scene.figure, &turn );
+	// how fast it turned over every tenth of a second; its frame holds its heading only to the bits of b3ComputeCosSin,
+	// which takes up to 2 % off and on, so the turn after 2.7 s tells the bound: at a radian per second 2.7 of 2.97
+	float before = MatchHeading( scene.figure ), fastest = 0.0f, late = 0.0f;
+	for ( int step = 0; step < 240; ++step )
+	{
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		if ( step % 6 == 5 )
+		{
+			float now = MatchHeading( scene.figure );
+			fastest = b3MaxFloat( fastest, fabsf( atan2f( sinf( now - before ), cosf( now - before ) ) ) * 10.0f );
+			before = now;
+		}
+		if ( step == 161 )
+		{
+			late = atan2f( sinf( want - before ), cosf( want - before ) );
+		}
+	}
+	float gap = atan2f( sinf( want - before ), cosf( want - before ) );
+	printf( "  turned at most %.3f rad/s, %.1f degrees short after 2.7 s, %.1f after 4 s\n", (double)fastest,
+			(double)( late * 180.0f / B3_PI ), (double)( gap * 180.0f / B3_PI ) );
+	ENSURE( fastest > 0.9f && fastest < 1.03f );
+	ENSURE( late > 0.2f );
+	ENSURE( fabsf( gap ) < 10.0f * B3_PI / 180.0f );
+	DestroyTrackScene( &scene );
+	nbDestroyMotionBase( base );
+	free( data );
+	return 0;
+}
+
 // A steered figure tracks its own animation on the made-up motions with the made-up network, see nbFigure_TrackAnimation
 // and nbFigure_SetMotionBase, steered to stand. The network holds the made-up standing badly, and the bones drift; the
 // animation, which plays the standing in place, goes after them over the ground, see NB_TRACK_PULL in figure.c. Returns a
@@ -800,6 +850,7 @@ int TrackTest( void )
 	RUN_TEST( TrackAnimationTest );
 	RUN_TEST( MotionBaseFileTest );
 	RUN_TEST( MatchTest );
+	RUN_TEST( MatchTurnTest );
 	RUN_TEST( TrackMatchTest );
 	return 0;
 }
