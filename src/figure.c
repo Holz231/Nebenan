@@ -11589,14 +11589,31 @@ static void nbAnimate( nbWorld* world, int index, nbFigure* f, float timeStep )
 	}
 }
 
+// The half-life in seconds by which the ghost of a figure that tracks its animation on recorded motions goes after its
+// bones over the ground, see nbMoveMatched. Freely the ghost goes where its clips take it, the bones where the network
+// gets them, and the two part: 20 of 22 falls of a network on the clip layer were no falls, the figure stood with its
+// pelvis 0.2 to 0.47 m beside that of the ghost at about its height, and a foot crossed NB_TRACK_LOST with a step. Pulled
+// with this half-life the figure fell 17 times instead of 52 in 72 motions of 30 s, its feet down slid no faster, at 1 s
+// 36 times, at 0.5 s 28, at 0.1 s 15 with feet a little faster, at 0.05 s 32. A target that follows the body as DReCon
+// does, Bergamin et al., 2019.
+#define NB_TRACK_PULL 0.25f
+
 // A standing figure: its ground, what presses on it, its pose and its bones. The ghost of a figure that tracks its
 // animation, see nbFigure_TrackAnimation, finds only its ground and its pose: the network moves the bones, and what hits
 // them, presses on them or pushes them it answers as it sees them.
 // A steered figure that moves by recorded motions, see nbFigure_SetMotionBase and figure_match.c: its pose, its root and
-// its frame from the motions, its height on the ground under it. False where it has no ground.
+// its frame from the motions, its height on the ground under it. False where it has no ground. The ghost of one that
+// tracks its animation goes after its bones, see NB_TRACK_PULL: by where the anchor bone was at the last decision, over
+// the ground, a share of the way in each update.
 static bool nbMoveMatched( nbWorld* world, int index, nbFigure* f, float timeStep, b3Vec3 up )
 {
 	b3Pos place = f->frame.p;
+	if ( f->state == nb_figureTracked && nbTracksAnimation( f ) )
+	{
+		b3Vec3 drift = nbTrackDrift( f );
+		drift = b3MulSub( drift, b3Dot( drift, up ), up );
+		place = b3OffsetPos( place, b3MulSV( 1.0f - nbDecay( 0.69314718f * timeStep / NB_TRACK_PULL ), drift ) );
+	}
 	float heading = f->heading;
 	b3Vec3 velocity = f->moveVelocity;
 	nbUpdateMatch( f->match, &f->steer, nbFigureScale( f ), timeStep, &place, &heading, f->pose, &f->root, &velocity );

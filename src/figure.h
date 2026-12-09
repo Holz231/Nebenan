@@ -930,12 +930,14 @@ void nbFreeTrack( nbFigure* f );
 // where they stand, its animation as the motion, false where the figure and the network do not fit; after every update
 // of the animation, which no longer moves the bones, take its pose of that update as the motion one decision ahead and
 // its velocities from the pose before; the first decision; how long a decision lasts; whether a tracking figure follows
-// its animation
+// its animation; at the last decision, how far the anchor bone was from where the decision before sent it, zero before
+// the second decision and for a figure that follows a motion
 bool nbStartTrackingAnimation( nbFigure* f, const nbTracker* tracker );
 void nbTrackAnimationMoved( nbFigure* f, float timeStep );
 void nbTrackDecideNow( nbFigure* f );
 float nbTrackPeriod( const nbFigure* f );
 bool nbTracksAnimation( const nbFigure* f );
+b3Vec3 nbTrackDrift( const nbFigure* f );
 
 // Motion matching, figure_match.c: the state of a figure that moves by recorded motions, made for a base and freed with
 // the figure; start over where it stands; one update: from the steering and where the figure stands and faces, where it

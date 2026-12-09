@@ -720,6 +720,76 @@ static int MatchTest( void )
 	return 0;
 }
 
+// A steered figure tracks its own animation on the made-up motions with the made-up network, see nbFigure_TrackAnimation
+// and nbFigure_SetMotionBase, steered to stand. The network holds the made-up standing badly, and the bones drift; the
+// animation, which plays the standing in place, goes after them over the ground, see NB_TRACK_PULL in figure.c. Returns a
+// hash of where its bones are at every second step, 0 if something is off.
+static uint32_t RunTrackMatchScenario( int threadCount )
+{
+	TrackNet net;
+	MakeTrackNet( &net );
+	nbTracker* tracker = nbCreateTracker( net.data, net.size );
+	size_t size;
+	unsigned char* data = MakeMotionBase( &size );
+	nbMotionBase* base = nbCreateMotionBase( data, size );
+	TrackScene scene;
+	CreateTrackScene( &scene, threadCount, true );
+
+	nbSteer stand = { b3Vec3_zero, 0.4f, true, false };
+	bool fine = tracker != NULL && base != NULL && nbFigure_SetMotionBase( scene.figure, base );
+	nbFigure_Steer( scene.figure, &stand );
+	// a step animated first, so that its animation is a step ahead of its bones
+	nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+	fine = fine && nbFigure_TrackAnimation( scene.figure, tracker ) && nbFigure_GetState( scene.figure ) == nb_figureTracked;
+
+	b3Pos ghost = nbFigure_GetFrame( scene.figure ).p;
+	b3Pos pelvis = b3Body_GetPosition( nbFigure_GetBody( scene.figure, 0 ) );
+	uint32_t hash = 2166136261u;
+	for ( int step = 0; fine && step < 30; ++step )
+	{
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		if ( step % 2 == 1 )
+		{
+			b3WorldTransform now[TRACK_BONES];
+			nbFigure_GetBoneTransforms( scene.figure, now, TRACK_BONES );
+			hash = TrackHash( hash, now, sizeof( now ) );
+		}
+	}
+
+	// half a second in, still tracked, the pelvis went more than ten centimeters over the ground, and the animation a good
+	// part of the way after it; on its own the standing would have stayed where it began
+	b3Vec3 drift = b3SubPos( b3Body_GetPosition( nbFigure_GetBody( scene.figure, 0 ) ), pelvis );
+	drift.y = 0.0f;
+	float bones = b3Length( drift );
+	float went = b3Dot( b3SubPos( nbFigure_GetFrame( scene.figure ).p, ghost ), b3Normalize( drift ) );
+	fine = fine && nbFigure_GetState( scene.figure ) == nb_figureTracked && bones > 0.1f && went > 0.3f * bones &&
+		   went < 0.7f * bones;
+
+	DestroyTrackScene( &scene );
+	nbDestroyMotionBase( base );
+	free( data );
+	nbDestroyTracker( tracker );
+	free( net.data );
+	return fine ? hash : 0u;
+}
+
+// The animation of a figure that tracks it on recorded motions goes after its bones, in the same bits with one thread
+// and with four, on every platform. Branch motion-matching-1.
+#define NB_EXPECTED_TRACK_MATCH_HASH 0x248dd32au
+
+static int TrackMatchTest( void )
+{
+	uint32_t one = RunTrackMatchScenario( 1 );
+	uint32_t again = RunTrackMatchScenario( 1 );
+	uint32_t four = RunTrackMatchScenario( 4 );
+	printf( "  track match hash: 0x%08x\n", one );
+	ENSURE( one != 0u );
+	ENSURE( one == again );
+	ENSURE( one == four );
+	ENSURE( one == NB_EXPECTED_TRACK_MATCH_HASH );
+	return 0;
+}
+
 int TrackTest( void );
 
 int TrackTest( void )
@@ -730,5 +800,6 @@ int TrackTest( void )
 	RUN_TEST( TrackAnimationTest );
 	RUN_TEST( MotionBaseFileTest );
 	RUN_TEST( MatchTest );
+	RUN_TEST( TrackMatchTest );
 	return 0;
 }

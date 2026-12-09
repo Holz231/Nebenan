@@ -644,9 +644,11 @@ NB_API bool nbFigure_TrackMotion( nbFigureId figureId, const nbTracker* tracker,
 /// ghost one decision ahead of the bones, whose pose the network goes for in every decision. The bones stay where they
 /// are with their velocities, as high above it as the training started its figures. Where a bone is more than half a
 /// meter from where the network sent it, where the training ends an episode, or where the ghost loses its ground, the
-/// figure falls as a ragdoll and gets up as any figure, animated again. The bones of the figure must be those of
-/// nbMakeHumanoidBones and the up axis of the world y. A figure tracks until it falls, a knockdown, see
-/// nbFigure_Knockdown, or until it tracks a motion.
+/// figure falls as a ragdoll and gets up as any figure, animated again. On recorded motions, see nbFigure_SetMotionBase,
+/// the ghost goes after the bones over the ground, by where the pelvis was from where the network sent it, half the way
+/// in a quarter of a second: the bones go as the network gets them there, and a figure the network holds upright beside
+/// its ghost does not fall for that. The bones of the figure must be those of nbMakeHumanoidBones and the up axis of the
+/// world y. A figure tracks until it falls, a knockdown, see nbFigure_Knockdown, or until it tracks a motion.
 /// @return false where the figure does not stand animated, the network does not fit it or it fell
 NB_API bool nbFigure_TrackAnimation( nbFigureId figureId, const nbTracker* tracker );
 
