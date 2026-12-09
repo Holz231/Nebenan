@@ -545,6 +545,181 @@ static int TrackAnimationTest( void )
 	return 0;
 }
 
+// A motion base as tools/protomotions/export_motionbase.py writes one, of two made-up motions of four seconds at 30
+// frames per second: standing still, and walking straight ahead at 1.2 m/s with the legs swinging once a second
+#define MATCH_FRAMES 120
+#define MATCH_ROW ( 7 + 4 * TRACK_BONES )
+
+static void MatchPut( unsigned char** at, const void* data, size_t size )
+{
+	memcpy( *at, data, size );
+	*at += size;
+}
+
+static unsigned char* MakeMotionBase( size_t* size )
+{
+	*size = 24 + 2 * ( 32 + sizeof( int ) + MATCH_FRAMES * MATCH_ROW * sizeof( float ) );
+	unsigned char* data = calloc( *size, 1 );
+	unsigned char* at = data;
+	MatchPut( &at, "NBMBASE1", 8 );
+	int head[3] = { 1, TRACK_BONES, 2 };
+	MatchPut( &at, head, sizeof( head ) );
+	float rate = 30.0f;
+	MatchPut( &at, &rate, sizeof( rate ) );
+	const char* names[2] = { "stand", "walk" };
+	for ( int m = 0; m < 2; ++m )
+	{
+		char name[32] = { 0 };
+		strcpy( name, names[m] );
+		MatchPut( &at, name, sizeof( name ) );
+		int frames = MATCH_FRAMES;
+		MatchPut( &at, &frames, sizeof( frames ) );
+		for ( int i = 0; i < MATCH_FRAMES; ++i )
+		{
+			float t = (float)i / rate;
+			float row[MATCH_ROW] = { 0 };
+			row[1] = 0.95f;
+			row[2] = m == 1 ? 1.2f * t : 0.0f;
+			row[6] = 1.0f;
+			for ( int k = 0; k < TRACK_BONES; ++k )
+			{
+				row[7 + 4 * k + 3] = 1.0f;
+			}
+			if ( m == 1 )
+			{
+				// the thighs swing against each other about their x axis, the shins bend as their thigh comes forward
+				float swing = 0.35f * sinf( 2.0f * 3.14159265f * t );
+				const int thighs[2] = { nb_humanoidThighLeft, nb_humanoidThighRight };
+				for ( int side = 0; side < 2; ++side )
+				{
+					float angle = side == 0 ? swing : -swing;
+					float* thigh = row + 7 + 4 * thighs[side];
+					thigh[0] = sinf( 0.5f * angle );
+					thigh[3] = cosf( 0.5f * angle );
+					float bend = 0.3f + 0.3f * fmaxf( angle, 0.0f );
+					float* shin = row + 7 + 4 * ( thighs[side] + 1 );
+					shin[0] = -sinf( 0.5f * bend );
+					shin[3] = cosf( 0.5f * bend );
+				}
+			}
+			MatchPut( &at, row, sizeof( row ) );
+		}
+	}
+	return data;
+}
+
+// The file of a motion base: its motions, frames and names, and what is wrong is refused
+static int MotionBaseFileTest( void )
+{
+	size_t size;
+	unsigned char* data = MakeMotionBase( &size );
+	nbMotionBase* base = nbCreateMotionBase( data, size );
+	ENSURE( base != NULL );
+	ENSURE( nbMotionBase_GetMotionCount( base ) == 2 );
+	ENSURE( nbMotionBase_GetFrameCount( base ) == 2 * MATCH_FRAMES );
+	ENSURE( nbMotionBase_GetFrameRate( base ) == 30.0f );
+	ENSURE( strcmp( nbMotionBase_GetMotionName( base, 1 ), "walk" ) == 0 );
+	nbDestroyMotionBase( base );
+
+	// cut short, one byte too many, another version, other bones
+	ENSURE( nbCreateMotionBase( data, size - 1 ) == NULL );
+	unsigned char* longer = calloc( size + 1, 1 );
+	memcpy( longer, data, size );
+	ENSURE( nbCreateMotionBase( longer, size + 1 ) == NULL );
+	free( longer );
+	int wrong = 2;
+	memcpy( data + 8, &wrong, sizeof( int ) );
+	ENSURE( nbCreateMotionBase( data, size ) == NULL );
+	wrong = 1;
+	memcpy( data + 8, &wrong, sizeof( int ) );
+	wrong = TRACK_BONES - 1;
+	memcpy( data + 12, &wrong, sizeof( int ) );
+	ENSURE( nbCreateMotionBase( data, size ) == NULL );
+	ENSURE( nbCreateMotionBase( NULL, 0 ) == NULL );
+	free( data );
+	return 0;
+}
+
+// A steered figure takes its motion from the motion base, see nbFigure_SetMotionBase: steered to walk it plays the walk
+// and goes ahead as the walk goes, steered to stand it plays the standing and stays; without the base it walks as the
+// library computes. Returns a hash of where its bones are at every second step, 0 if something is off.
+static uint32_t RunMatchScenario( int threadCount )
+{
+	size_t size;
+	unsigned char* data = MakeMotionBase( &size );
+	nbMotionBase* base = nbCreateMotionBase( data, size );
+	TrackScene scene;
+	CreateTrackScene( &scene, threadCount, true );
+
+	b3Vec3 ahead = { sinf( 0.4f ), 0.0f, cosf( 0.4f ) };
+	nbSteer walk = { b3MulSV( 1.2f, ahead ), 0.4f, true, false };
+	nbSteer stand = { b3Vec3_zero, 0.4f, true, false };
+	int motion = -1, searches = 0, changes = 0;
+	float seconds = -1.0f;
+	bool fine = base != NULL && nbFigure_GetMotionMatch( scene.figure, &motion, &seconds, &searches, &changes ) == false &&
+				nbFigure_SetMotionBase( scene.figure, base );
+	nbFigure_Steer( scene.figure, &walk );
+	b3Pos start = nbFigure_GetFrame( scene.figure ).p;
+
+	uint32_t hash = 2166136261u;
+	b3Pos stopped = start;
+	for ( int step = 0; fine && step < 360; ++step )
+	{
+		if ( step == 180 )
+		{
+			// two seconds of walking: the walk plays, and the figure went ahead nearly as far as the walk goes
+			b3Pos now = nbFigure_GetFrame( scene.figure ).p;
+			float went = b3Dot( b3SubPos( now, start ), ahead );
+			fine = nbFigure_GetMotionMatch( scene.figure, &motion, &seconds, &searches, &changes ) && motion == 1 &&
+				   searches > 10 && went > 2.5f && went < 3.7f;
+			nbFigure_Steer( scene.figure, &stand );
+		}
+		if ( step == 300 )
+		{
+			stopped = nbFigure_GetFrame( scene.figure ).p;
+		}
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		if ( step % 2 == 1 )
+		{
+			b3WorldTransform now[TRACK_BONES];
+			nbFigure_GetBoneTransforms( scene.figure, now, TRACK_BONES );
+			hash = TrackHash( hash, now, sizeof( now ) );
+		}
+	}
+
+	// two seconds after the stop it stands and plays the standing
+	b3Pos end = nbFigure_GetFrame( scene.figure ).p;
+	fine = fine && nbFigure_GetState( scene.figure ) == nb_figureAnimated &&
+		   nbFigure_GetMotionMatch( scene.figure, &motion, &seconds, &searches, &changes ) && motion == 0 &&
+		   b3Length( b3SubPos( end, stopped ) ) < 0.05f;
+
+	// without the base the library computes the gait again
+	fine = fine && nbFigure_SetMotionBase( scene.figure, NULL ) &&
+		   nbFigure_GetMotionMatch( scene.figure, &motion, &seconds, &searches, &changes ) == false;
+
+	DestroyTrackScene( &scene );
+	nbDestroyMotionBase( base );
+	free( data );
+	return fine ? hash : 0u;
+}
+
+// A steered figure walks and stops on two made-up motions, in the same bits with one thread and with four, on every
+// platform. Branch motion-matching-1.
+#define NB_EXPECTED_MATCH_HASH 0x9281f68cu
+
+static int MatchTest( void )
+{
+	uint32_t one = RunMatchScenario( 1 );
+	uint32_t again = RunMatchScenario( 1 );
+	uint32_t four = RunMatchScenario( 4 );
+	printf( "  match hash: 0x%08x\n", one );
+	ENSURE( one != 0u );
+	ENSURE( one == again );
+	ENSURE( one == four );
+	ENSURE( one == NB_EXPECTED_MATCH_HASH );
+	return 0;
+}
+
 int TrackTest( void );
 
 int TrackTest( void )
@@ -553,5 +728,7 @@ int TrackTest( void )
 	RUN_TEST( TrackerActTest );
 	RUN_TEST( TrackFigureTest );
 	RUN_TEST( TrackAnimationTest );
+	RUN_TEST( MotionBaseFileTest );
+	RUN_TEST( MatchTest );
 	return 0;
 }

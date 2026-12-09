@@ -879,6 +879,10 @@ typedef struct nbFigure
 	// gave out last, NULL for a figure that never tracked
 	struct nbTrack* track;
 
+	// Moved by recorded motions instead of the gait of the library, see nbFigure_SetMotionBase and figure_match.c, NULL
+	// for a figure without
+	struct nbMatch* match;
+
 	// The time step of the last update of the animation: the bodies of an animated figure reach the pose of an update
 	// in the step after it, so its animation is this far ahead of them, see nbFigure_TrackAnimation. Zero before the
 	// first update.
@@ -932,6 +936,17 @@ void nbTrackAnimationMoved( nbFigure* f, float timeStep );
 void nbTrackDecideNow( nbFigure* f );
 float nbTrackPeriod( const nbFigure* f );
 bool nbTracksAnimation( const nbFigure* f );
+
+// Motion matching, figure_match.c: the state of a figure that moves by recorded motions, made for a base and freed with
+// the figure; start over where it stands; one update: from the steering and where the figure stands and faces, where it
+// stands and faces now, its pose, its root in its frame and its velocity over the ground; what it plays
+struct nbMatch* nbCreateMatch( const nbMotionBase* base );
+void nbDestroyMatch( struct nbMatch* m );
+const nbMotionBase* nbMatchBase( const struct nbMatch* m );
+void nbResetMatch( struct nbMatch* m );
+void nbUpdateMatch( struct nbMatch* m, const nbSteer* steer, float scale, float timeStep, b3Pos* place, float* heading,
+					b3Quat* pose, b3Transform* root, b3Vec3* velocity );
+void nbMatchInfo( const struct nbMatch* m, int* motion, float* seconds, int* searches, int* changes );
 
 // e to the minus x for x from 0 to a few, the same bits everywhere, see figure.c
 float nbDecay( float x );

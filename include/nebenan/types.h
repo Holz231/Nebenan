@@ -1651,6 +1651,10 @@ typedef enum nbFigureState
 /// the file tools/protomotions/export_tracker.py writes out of a network trained by ProtoMotions
 typedef struct nbTracker nbTracker;
 
+/// Recorded motions of the humanoid of the library that a steered figure matches its steering to, made by
+/// nbCreateMotionBase from the file tools/protomotions/export_motionbase.py writes, see nbFigure_SetMotionBase
+typedef struct nbMotionBase nbMotionBase;
+
 /// A motion for a tracked figure to follow, see nbFigure_TrackMotion: for every frame the transform of the origin of
 /// every bone in the world, the velocity of that origin and the angular velocity of the bone, frame by frame, the bones
 /// of a frame in the order of the rig. The library copies it.

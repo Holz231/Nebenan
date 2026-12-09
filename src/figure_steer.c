@@ -436,6 +436,10 @@ static int nbBoneBounds( const nbBone* bone, b3Vec3* points, float* round )
 
 void nbResetSteering( nbFigure* f )
 {
+	if ( f->match != NULL )
+	{
+		nbResetMatch( f->match );
+	}
 	f->moveVelocity = b3Vec3_zero;
 	f->onGround = true;
 	f->probeRate = 0.0f;

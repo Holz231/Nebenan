@@ -658,4 +658,38 @@ NB_API float nbFigure_GetTrackError( nbFigureId figureId );
 /// How many seconds a tracking figure has followed its motion, zero for one that does not track
 NB_API float nbFigure_GetTrackTime( nbFigureId figureId );
 
+/// Recorded motions out of the bytes of the file tools/protomotions/export_motionbase.py writes: of every motion every
+/// frame, the pelvis with its way over the ground and the rotation of every bone, for the humanoid of nbMakeHumanoidBones
+/// of 1.8 m. The library copies them and measures every frame for nbFigure_SetMotionBase. Motion matching, see
+/// src/figure_match.c.
+/// @return the motions, NULL if the bytes are no such file or not for the humanoid of the library
+NB_API nbMotionBase* nbCreateMotionBase( const void* data, size_t size );
+
+/// Free recorded motions. No figure may move by them any more, see nbFigure_SetMotionBase.
+NB_API void nbDestroyMotionBase( nbMotionBase* base );
+
+/// How many motions and frames, the frames a second, and the name of a motion, NULL past the last
+NB_API int nbMotionBase_GetMotionCount( const nbMotionBase* base );
+NB_API int nbMotionBase_GetFrameCount( const nbMotionBase* base );
+NB_API float nbMotionBase_GetFrameRate( const nbMotionBase* base );
+NB_API const char* nbMotionBase_GetMotionName( const nbMotionBase* base, int motion );
+
+/// A steered humanoid moves by recorded motions instead of the gait of the library: every tenth of a second the frame
+/// of the motions is searched for whose feet and hip lie and go nearest to those of the frame that plays and whose next
+/// second goes where the steering wants the figure, see nbFigure_Steer. Changing frames, the difference of the poses
+/// dies away over about a tenth of a second, also from the pose the figure had when it starts. The figure goes over the
+/// ground as the recording goes and is not pulled toward where the steering wants it, so it does not slide; where it
+/// falls behind, the search takes faster frames. It turns toward the heading the steering wants also standing. Every
+/// joint stays within the limits of its bone, though the recordings may turn it farther. Its height follows the ground
+/// under it, and where there is none it falls. Hits,
+/// falls, getting up and nbFigure_TrackAnimation work as for any standing figure. Not yet: its capsule against walls and
+/// other figures, its feet set on uneven ground, the clips of nbFigure_PlayClip, flinching. NULL goes back to the gait of
+/// the library. The motions must outlive the figure or the next call.
+/// @return false where the figure is no steered humanoid of the library
+NB_API bool nbFigure_SetMotionBase( nbFigureId figureId, const nbMotionBase* base );
+
+/// Which motion of its base a figure plays and how far into it in seconds, how often it searched and how often it went
+/// to another frame since it was given the base, see nbFigure_SetMotionBase. False for a figure without one.
+NB_API bool nbFigure_GetMotionMatch( nbFigureId figureId, int* motion, float* seconds, int* searches, int* changes );
+
 /** @} */

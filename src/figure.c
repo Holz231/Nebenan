@@ -11592,6 +11592,36 @@ static void nbAnimate( nbWorld* world, int index, nbFigure* f, float timeStep )
 // A standing figure: its ground, what presses on it, its pose and its bones. The ghost of a figure that tracks its
 // animation, see nbFigure_TrackAnimation, finds only its ground and its pose: the network moves the bones, and what hits
 // them, presses on them or pushes them it answers as it sees them.
+// A steered figure that moves by recorded motions, see nbFigure_SetMotionBase and figure_match.c: its pose, its root and
+// its frame from the motions, its height on the ground under it. False where it has no ground.
+static bool nbMoveMatched( nbWorld* world, int index, nbFigure* f, float timeStep, b3Vec3 up )
+{
+	b3Pos place = f->frame.p;
+	float heading = f->heading;
+	b3Vec3 velocity = b3Vec3_zero;
+	nbUpdateMatch( f->match, &f->steer, nbFigureScale( f ), timeStep, &place, &heading, f->pose, &f->root, &velocity );
+
+	// The recordings were made on other bodies: 100STYLE turns the hands up to 97 degrees and the feet up to 34 degrees
+	// past the limits of the humanoid. Every joint goes back within them, as the figure could turn it.
+	for ( int i = 1; i < f->boneCount; ++i )
+	{
+		f->pose[i] = nbLimitBoneRotation( f->bones + i, f->pose[i] );
+	}
+
+	nbFigureQuery ground = nbFindGround( world, index, place, up, NB_GROUND_ABOVE, NB_GROUND_BELOW );
+	if ( ground.hit == false )
+	{
+		return false;
+	}
+	float height = b3Dot( b3SubPos( ground.point, place ), up );
+	place = b3OffsetPos( place, b3MulSV( height, up ) );
+	f->frame = nbMakeFrame( world, place, heading );
+	f->heading = heading;
+	f->moveVelocity = velocity;
+	f->onGround = true;
+	return true;
+}
+
 static void nbUpdateAnimated( nbWorld* world, int index, nbFigure* f, float timeStep, b3Vec3 up, bool ghost )
 {
 	// Debris that hit it in the step
@@ -11651,6 +11681,31 @@ static void nbUpdateAnimated( nbWorld* world, int index, nbFigure* f, float time
 	// Near another figure it follows its clip with dynamic bones, and what pushes them moves them
 	if ( ghost == false && f->def.engageRadius > 0.0f && nbUpdateFollowing( world, f, timeStep ) == false )
 	{
+		return;
+	}
+
+	if ( f->steered && f->match != NULL )
+	{
+		// A figure that moves by recorded motions, see nbFigure_SetMotionBase
+		if ( nbMoveMatched( world, index, f, timeStep, up ) == false )
+		{
+			nbFall( world, f, false );
+			return;
+		}
+		nbComputePose( f, b3MulWorldTransforms( f->frame, f->root ), f->pose, f->targets );
+		if ( ghost )
+		{
+			return;
+		}
+		if ( f->following )
+		{
+			nbFollowClip( f, timeStep );
+			f->speed = b3Length( nbAverageVelocity( f ) );
+		}
+		else
+		{
+			nbDriveBodies( f, timeStep );
+		}
 		return;
 	}
 
@@ -12889,6 +12944,8 @@ static void nbDestroyFigureAt( nbWorld* world, int index )
 	nbFreeClip( &f->playClip );
 	nbFreeGaitClips( f );
 	nbFreeTrack( f );
+	nbDestroyMatch( f->match );
+	f->match = NULL;
 	size_t boneCount = (size_t)f->boneCount;
 	nbFree( f->bones, sizeof( nbBone ) * boneCount );
 	nbFree( f->pose, sizeof( b3Quat ) * boneCount );
@@ -13206,6 +13263,56 @@ void nbFigure_SetGaitClips( nbFigureId figureId, const nbGaitClipDef* clips, int
 		f->fadeFromClips = had && f->gaitClipCount == 0;
 		f->gaitBlend = f->fadeFromClips ? 0.0f : 1.0f;
 	}
+}
+
+bool nbFigure_SetMotionBase( nbFigureId figureId, const nbMotionBase* base )
+{
+	nbFigure* f = nbGetFigureFromId( figureId, NULL );
+	if ( f == NULL || f->steered == false || f->boneCount != nb_humanoidBoneCount )
+	{
+		return false;
+	}
+	if ( f->match != NULL && base != NULL && nbMatchBase( f->match ) == base )
+	{
+		return true;
+	}
+	nbDestroyMatch( f->match );
+	f->match = base != NULL ? nbCreateMatch( base ) : NULL;
+	if ( base == NULL )
+	{
+		// Back to the gait of the library, from where the figure stands
+		nbResetSteering( f );
+	}
+	return true;
+}
+
+bool nbFigure_GetMotionMatch( nbFigureId figureId, int* motion, float* seconds, int* searches, int* changes )
+{
+	nbFigure* f = nbGetFigureFromId( figureId, NULL );
+	if ( f == NULL || f->match == NULL )
+	{
+		return false;
+	}
+	int m = 0, s = 0, c = 0;
+	float t = 0.0f;
+	nbMatchInfo( f->match, &m, &t, &s, &c );
+	if ( motion != NULL )
+	{
+		*motion = m;
+	}
+	if ( seconds != NULL )
+	{
+		*seconds = t;
+	}
+	if ( searches != NULL )
+	{
+		*searches = s;
+	}
+	if ( changes != NULL )
+	{
+		*changes = c;
+	}
+	return true;
 }
 
 bool nbFigure_ApplyHit( nbFigureId figureId, const nbHitDef* hit )

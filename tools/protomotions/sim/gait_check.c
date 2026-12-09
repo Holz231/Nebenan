@@ -1,8 +1,10 @@
 // gait_check.c: the motion of a steered humanoid of the library recorded as files for nebenan_track_check and for the
 // training, F99 in the roadmap: whether a network trained by ProtoMotions follows the gait of the library, and motions
 // of that gait to train it on.
-//   nebenan_gait_check DIR [--track TRACKER] [walk [run]]
-//   nebenan_gait_check DIR [--track TRACKER] --corpus COUNT SECONDS [SEED]
+//   nebenan_gait_check DIR [--match MOTIONS] [--track TRACKER] [walk [run]]
+//   nebenan_gait_check DIR [--match MOTIONS] [--track TRACKER] --corpus COUNT SECONDS [SEED]
+// With --match the figure moves by the recorded motions of the file export_motionbase.py writes instead of the gait of
+// the library, see nbFigure_SetMotionBase.
 // The first: a steered figure on flat ground stands, walks, runs, stops, walks backward, to the side and round a bend,
 // as a program steers it, at the speeds given in meters per second, by default those of the neutral style of 100STYLE
 // that the network learned on first: 0.8 m/s walking and 1.4 running, backward three quarters and to the side 0.65 of
@@ -60,6 +62,9 @@ static Part parts[] = {
 
 // The network the figure tracks its animation with, see --track
 static nbTracker* tracker = NULL;
+
+// The recorded motions the figure moves by instead of the gait of the library, see --match and nbFigure_SetMotionBase
+static nbMotionBase* motionBase = NULL;
 
 // How far the bones were from where the decisions sent them over the steps the figure tracked: at worst, all together,
 // in how many steps; how often it fell and the first second of the run it fell, negative while it did not. And over
@@ -197,6 +202,10 @@ static int CreateScene( Scene* s )
 	figureDef.steered = true;
 	s->figure = nbCreateFigure( s->world, &figureDef );
 	if ( nbFigure_IsValid( s->figure ) == false )
+	{
+		return 0;
+	}
+	if ( motionBase != NULL && nbFigure_SetMotionBase( s->figure, motionBase ) == false )
 	{
 		return 0;
 	}
@@ -339,6 +348,13 @@ static int Program( const char* dir, float walk, float run )
 		else
 		{
 			Watch_Print( &watch );
+		}
+		int motion = 0, searches = 0, changes = 0;
+		float into = 0.0f;
+		if ( nbFigure_GetMotionMatch( s.figure, &motion, &into, &searches, &changes ) )
+		{
+			printf( ", playing %s at %.2f s, %d changes in %d searches so far", nbMotionBase_GetMotionName( motionBase, motion ),
+					(double)into, changes, searches );
 		}
 		Watch_PrintPose( &watch );
 		printf( "\n" );
@@ -594,6 +610,20 @@ int main( int argc, char** argv )
 	const char* dir = argv[1];
 	char** args = argv + 2;
 	int count = argc - 2;
+	if ( count > 1 && strcmp( args[0], "--match" ) == 0 )
+	{
+		size_t size = 0;
+		unsigned char* data = ReadFile( args[1], &size );
+		motionBase = data != NULL ? nbCreateMotionBase( data, size ) : NULL;
+		free( data );
+		if ( motionBase == NULL )
+		{
+			printf( "%s is no file of motions for the humanoid of the library\n", args[1] );
+			return 1;
+		}
+		args += 2;
+		count -= 2;
+	}
 	if ( count > 1 && strcmp( args[0], "--track" ) == 0 )
 	{
 		size_t size = 0;
@@ -621,5 +651,6 @@ int main( int argc, char** argv )
 	{
 		nbDestroyTracker( tracker );
 	}
+	nbDestroyMotionBase( motionBase );
 	return result;
 }

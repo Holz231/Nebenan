@@ -8,6 +8,7 @@ set(NEBENAN_SOURCE_FILES
 	figure_clips.c
 	figure_gait.c
 	figure_steer.c
+	figure_match.c
 	figure_track.c
 	fracture.c
 	fracture.h
