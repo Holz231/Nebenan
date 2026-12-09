@@ -645,9 +645,40 @@ Schritten des Reglers pro Sekunde für 64 Figuren. Das Training belegt etwa 5,5 
 etwa 8 s. In den ersten Epochen übersprang ProtoMotions dreimal die Updates des Netzes (`clip_frac` über 0,6), wie
 nach einem Warmstart zu erwarten, danach nicht mehr.
 
-**Noch nicht da:** Ein Ergebnis. Dann derselbe Vortest wie für das zweite Netz, `nebenan_gait_check --track`: Hält das
-Netz jetzt Anhalten, seitwärts und rückwärts? Danach eine Steuerschicht, die passende Clips nimmt und sie an Tempo,
-Richtung und Boden anpasst, statt den Gang selbst zu berechnen.
+Die Auswertung von ProtoMotions alle 200 Epochen: in der ersten 151 der 240 Bewegungen verloren, bei 200 noch 53, bei
+1000 noch 28, bei 2000 noch 11, ab 3000 nur noch 0 bis 6, jedes Mal andere, bei 6400 und 6800 keine. Etwa 1000
+Epochen in der Stunde.
+
+**Geprüft**, am 9. Dezember 2026, mit dem Checkpoint der Epoche 6000 und zum Vergleich den letzten des zweiten und
+des dritten Trainings, alle drei über `export_tracker.py` in der Bibliothek von Runde 254. Die Bibliothek rechnet in
+jedem über 150 Entscheidungen, was ProtoMotions rechnet, die Ziele der Gelenke höchstens 1,7e-6, 3,6e-6 und
+5,6e-6 rad daneben.
+
+- **Aufnahmen, die kein Netz gesehen hat.** Vier Stile, die nicht unter den 30 sind, March, OnPhoneLeft, Zombie und
+  BentKnees, jeder mit allen acht Arten, 32 Bewegungen, wie oben exportiert und gepackt und mit
+  `export_tracker.py --motion-file … --motion i --check 0` als Dateien der Bibliothek. `nebenan_track_check` lässt das
+  Netz jeder 30 s lang folgen, auf dem Boden des Trainings:
+
+| Netz | ganz gehalten | |
+| --- | ---: | --- |
+| zweites Training | 3 von 32 | OnPhoneLeft und Zombie verloren nach 0,17 bis 1,38 s, BentKnees nach 1,47 bis 5,97 s, fünf von March nach 2,12 bis 18,27 s |
+| drittes Training | 15 von 32 | alle 16 von OnPhoneLeft und Zombie verloren nach 0,15 bis 0,45 s, March_BR nach 10,07 s |
+| **Training 4** | **32 von 32** | höchstens 0,158 bis 0,408 m daneben |
+
+- **Der Gang der Bibliothek**, `nebenan_gait_check --track`, mit Sturz, Aufstehen und wieder Folgen:
+
+| | zweites Training | drittes Training | Training 4 |
+| --- | --- | --- | --- |
+| festes Programm, 0,8 und 1,4 m/s | 5 Stürze | keiner | 5 Stürze, beim Gehen, Rennen und in der Kurve; Anhalten, rückwärts und seitwärts ohne |
+| festes Programm, 0,6 und 1,1 m/s | 3 Stürze | keiner | 1 Sturz, beim Anhalten |
+| 12 zufällige Bewegungen je 30 s, Saat 2 | 50 Stürze | 32 | 48, davon 16 beim Gehen und 23 beim Rennen |
+
+Das dritte Netz hat auf genau diesem Gang gelernt. Training 4 folgt echter Bewegung, auch fremder, aber dem berechneten
+Gang kaum besser als das zweite: Die Schwäche liegt jetzt im Gang, den die Bibliothek ausrechnet, nicht im Netz.
+
+**Noch nicht da:** Die ungesehenen Bewegungen ganz, nicht nur 30 s, und auf anderem Boden als flachem. Wechsel von
+einem Clip in den nächsten. Danach eine Steuerschicht, die passende Clips nimmt und sie an Tempo, Richtung und Boden
+anpasst, statt den Gang selbst zu berechnen.
 
 ## Offen
 
