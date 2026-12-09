@@ -34,6 +34,8 @@ ist hier nicht gelaufen.
 | `export_gait.py` | macht aus diesen Dateien Bewegungen wie die von `export_motion.py`, 30 Bilder je Sekunde, für `to_proto.py`, und prüft sie gegen das Modell |
 | `merge_motions.py` | legt gepackte Bewegungsdateien von ProtoMotions zu einer zusammen, etwa den Gang der Bibliothek und 100STYLE |
 | `survey_motions.py` | sagt je Bewegung dieser Dateien, wie schnell und wohin sie geht, wie oft sie anhält, wie stark sie sich dreht und wie weit sie Scharniere über ihren Bereich führt, mit `--coverage` wie viele Sekunden es von jeder Richtung und jedem Tempo gibt, für eine Steuerung über Aufnahmen (F101) |
+| `export_bank.py` | schreibt je Stil von 100STYLE eine Bank der Bewegungen für die Bibliothek (`nbCreateMotionBank`), geschnitten und auf die Knochen gebracht wie die Bewegungen des Trainings, mit der Wurzel im Raum der Aufnahme und den Kontakten der Füße (F101) |
+| `sim/bank_check.c` | `nebenan_bank_check`: lädt Bänke, prüft jedes Bild gegen die Datei und ein zweites Laden und gibt Speicher, Ladezeit, Gelenkgrenzen und die Füße je Bewegung aus |
 
 ## Wie die Figur übersetzt ist
 
@@ -688,6 +690,31 @@ Gang kaum besser als das zweite: Die Schwäche liegt jetzt im Gang, den die Bibl
 **Noch nicht da:** Die ungesehenen Bewegungen ganz, nicht nur 30 s, und auf anderem Boden als flachem. Wechsel von
 einem Clip in den nächsten. Danach eine Steuerschicht, die passende Clips nimmt, statt den Gang selbst zu berechnen,
 und eine IK hinter dem Netz, die seine Vorgaben an den Boden anpasst (F101 in der Roadmap).
+
+## Die Bank der Bewegungen (F101, Runde 256)
+
+Für die Steuerung über Aufnahmen (F101 in der Roadmap) hält eine Bank die Aufnahmen eines Stils, so wie das Netz von
+Training 4 sie gelernt hat. Ein Spiel lädt sie einmal mit `nbCreateMotionBank`, und viele Figuren teilen sie. Die
+Bänke schreibt `export_bank.py` aus dem entpackten 100STYLE, eine Datei je Stil, mit `numpy`:
+
+```
+python3 -I tools/protomotions/export_bank.py --jobs=4 --styles=Neutral,Angry ~/100STYLE/100STYLE banks
+```
+
+Ein Stil braucht auf einem Kern um die anderthalb Minuten, ohne `--styles` schreibt das Werkzeug alle 100. Was die
+Bibliothek daraus macht, prüft `nebenan_bank_check`, gebaut wie `nebenan_track_check`:
+
+```
+cmake --build build-sim --target nebenan_bank_check
+build-sim/bin/nebenan_bank_check banks/*.nbbank
+```
+
+Er vergleicht jedes Bild mit der Datei und mit einem zweiten Laden und gibt Speicher, Ladezeit, die Gelenke über ihren
+Grenzen und die Füße je Bewegung aus. Auf 28 Stilen, die beim Bau nicht angefasst waren, kommt jedes Bild bitgleich
+zurück, und ein zweites Laden rechnet jedes Merkmal bitgleich aus. Eine Bank braucht 433 Bytes je Bild, ein Stil mit
+20 000 Bildern 8,7 MB, und lädt in rund 45 ms. Im Gehen steht ein Fuß rund zwei Drittel der Zeit, im Rennen rund die
+Hälfte. 38,5 Prozent der Bilder führen ein Gelenk mehr als 5 Grad über die Grenzen der Figur, meist die Füße. Die
+Zahlen je Stil stehen in der Roadmap bei F101 unter „R2, die Bank der Bewegungen“.
 
 ## Offen
 

@@ -17758,7 +17758,7 @@ die Kosten des Netzes je Figur im Spiel.
 | F98 | **Eigenes Netz für die Zielbewegung**: Auf Frage des Nutzers am 7. Dezember 2026. Zwei Wege, beide auf dem Tracker von F95: ein Netz, das aus Richtung, Tempo und Stil für jedes Bild eine Zielpose erzeugt, ohne Physik, trainiert mit 100STYLE (Gehen und Rennen in hundert Stilen, vorwärts, rückwärts, seitwärts; nichts für Treppen, Aufstehen, Kämpfen); oder MaskedMimic in ProtoMotions, ein Netz, das aus groben Zielen die Bewegung gleich physikalisch erzeugt und aus dem fertigen Tracker gelernt wird. Vorher zeigt der Tracker mit der Zielbewegung von heute, wo sie schwach ist | Zielbewegungen aus Aufnahmen statt aus Regeln, in vielen Stilen | F95 mit einem trainierten Tracker | 🔜 offen, nach F99 |
 | F99 | **Der gelernte Regler als Modus der Figur**: Schritt 5 von F95 als eigener Schritt der Bibliothek. Eine Figur, die geht und steht, indem ein Netz ihre Gelenke führt, mit dynamischen Knochen statt kinematisch an der Animation entlang. Dazu in der Bibliothek: der Modus mit seinen Übergängen zu den Zuständen von heute, die Zielbewegung aus Gang und Clips als Eingabe des Netzes, und der Rechenschritt des Netzes in C, bitgleich auf jedem Rechner und mit jeder Zahl von Threads, ohne ONNX Runtime und ohne die libm. Gebaut nach dem Protokoll der Runden, mit Regel und frischen Sätzen, gemessen gegen den Regler von heute mit den vorhandenen Messgruppen | Was F95 verspricht, im Spiel und nicht nur im Training | F95 Schritt 4, F96 | ✅ Schritt 1 auf `active-ragdoll-249`: `nbCreateTracker` lädt ein Netz, das `tools/protomotions/export_tracker.py` aus einem Checkpoint schreibt, und mit `nbFigure_TrackMotion` folgt eine Figur einer Bewegung im neuen Zustand `nb_figureTracked`, mit dynamischen Knochen und den Federn des Trainings, bis zu einem Knockdown. Das Netz rechnet die Bibliothek in C mit eigener Reihe für tanh, ohne ONNX Runtime und ohne die libm. Gegen ProtoMotions über 449 Entscheidungen die Ziele der Gelenke bis 1,4e-6 rad genau. Mit dem ersten Training des Nutzers folgt eine Figur der Bibliothek der Bewegung 0 alle 10 s innerhalb von 0,5 m, höchstens 0,273 m daneben, auf einem Dreiecksnetz als Boden wie im Training (auf einem Kasten 8,70 s), bitgleich bei einem zweiten Lauf und mit vier Threads. Eine Entscheidung kostet auf einem Kern 0,4 bis 1,6 ms. `nebenan_track_check`, ein Unit-Test mit einem ausgedachten Netz und die Szene „Gelerntes Netz“ der Demo, siehe [`tools/protomotions/README.md`](../tools/protomotions/README.md). Auf `active-ragdoll-250`: Über alle 8 Bewegungen verlor die Bibliothek sechs, weil der Simulator die Knochen einer Figur durcheinander ließ und die Bibliothek nicht; ohne Selbstkollision folgte sie allen. Seitdem stößt die Figur auch im Simulator an sich selbst, und nach einem Warmstart von 680 Epochen folgt die Bibliothek mit Selbstkollision allen 8 Bewegungen ganz, höchstens 0,38 m daneben. ✅ Schritt 2 auf `active-ragdoll-251`: Mit `nbFigure_TrackAnimation` folgt eine Figur ihrer eigenen Animation, Steuerung, Gang und Clips, die als Geist eine Entscheidung vorausläuft und Entscheidung für Entscheidung das Ziel gibt. Verliert das Netz den Körper um mehr als 0,5 m, fällt die Figur als Ragdoll und steht auf. Das dritte Training lernt auch auf dem zufällig gesteuerten Gang der Bibliothek (`nebenan_gait_check`); mit Epoche 660 folgt die Figur dem festen Programm 45 s ohne Sturz, dem zufälligen Gang nur einige Sekunden. Die Szene „Spielfigur“ der Demo mit „Netz führt“. 🔜 offen: ein Netz, das dem ganzen Gang folgt, Treppen und unebener Boden, der Weg aus einem Sturz zurück ohne Aufstehen, die Messung gegen den Regler von heute |
 | F100 | **Forschung zu Stil, Bewegungserzeugung und Material, als Notiz**: Auf Wunsch des Nutzers am 8. Dezember 2026. Arbeiten aus zwei Übersichten, die der Nutzer eingefügt hat, eingeteilt nach der Schicht der Figur, die sie betreffen. *Was die Figur tut*: MotionBricks, ARDY und COMET erzeugen oder wählen Bewegungen aus Befehlen. *Wie sie es tut*: STyMo und Motion Style Slider legen einen Stil über eine Bewegung. *Erzeugung samt Ausführung*: „Walk Like This“ (laut Übersicht CoRL 2026) und StyleWarp (laut Übersicht 3. Dezember 2026) hängen ein Erzeugungsnetz vor einen physikalischen Tracker; Metatron soll seit dem 28. Oktober 2026 in ProtoMotions stecken. *Material*: NeDO (Neural Deformable Optimizer), an der Quelle gelesen: Jingyu Zhou, Chenyang Zhou, Junjie Cao (Dalian University of Technology), Miles Macklin, Anka He Chen (NVIDIA), 6. Dezember 2026, ohne Konferenz. Ein kleines Netz von rund 110 000 Parametern löst iterativ den impliziten Euler-Schritt von Stoff, auch weichen Körpern mit Reißen und Zerspringen, gelernt ohne Lösungen als Vorlage, nur über die Energie des Schritts, in 98 min auf einer Grafikkarte. Code und vortrainierte Gewichte unter Apache 2.0, Linux mit NVIDIA-Grafikkarte und CUDA 12. Menschen kommen nur als Hindernis für die Kleidung vor (56 Bewegungen auf dem SMPL-Körper, der eine eigene Lizenz hat); keine Gelenke, keine Figuren, nichts zur Bitgleichheit. Gelenke und starre Körper sollen erst über `SolverNeDO` in Newton kommen, nach dem README „experimental“, im Repository `newton-physics/newton-neural` (dort nicht gelesen). Für Nebenan: ProtoMotions bleibt der Tracker, keine dieser Arbeiten ersetzt ihn. Stil käme nur offline in Frage, als erzeugte Clips, die der Tracker lernt wie 100STYLE, weil ein Netz pro Figur und Bild weder bitgleich ohne die libm noch billig genug wäre. NeDO höchstens später für Stoff als Schmuck neben dem bitgleichen Kern, gerechnet auf der Grafikkarte und ohne Rückwirkung auf das Spiel, nie für Figuren, Trümmer oder Kollisionen. Außer bei NeDO sind alle Angaben an der Quelle nicht geprüft. Vor jeder Nutzung die Lizenz von Code und Trainingsdaten an der Quelle prüfen; nach den Regeln nur Ideen, keine Zahlen, kein Code, keine Formate. Mehr zu NeDO unter der Tabelle | Wir wissen, wo diese Arbeiten hinpassen, wenn Stil oder Stoff dran sind | F101, Training 4 und die neue IK | 🔜 niedrig, Notiz, nicht jetzt |
-| F101 | **Erst das Netz, dann die IK**: Entscheidung des Nutzers vom 8. Dezember 2026, die Reihenfolge im Spiel festgelegt am 9. Dezember 2026: Clip, dann das Netz aus ProtoMotions, dann die IK. Die Steuerung wählt einen Clip aus den Aufnahmen, das Netz folgt ihm so, wie er aufgenommen ist, und erst danach passt die IK an, was das Netz den Gelenken vorgibt: ein Fuß auf Treppe, Hang und Schutt, ein stehender Fuß bleibt stehen, jedes Gelenk in seinen Grenzen. Die IK von heute, die den Gang vor dem Netz ausrechnet, fällt in diesem Modus weg. Darum lernt das Netz zuerst nur auf Aufnahmen und nicht auf dem Gang der Bibliothek, der Arme und Beine noch über die Grenzen der Gelenke führt. Schritt 1: Training 4 auf 30 Stilen von 100STYLE, 240 Bewegungen und 5,4 Stunden, als Warmstart vom zweiten Training, nicht vom dritten, das den fehlerhaften Gang gelernt hat. Schritt 2: derselbe Vortest wie nach dem zweiten Training, ob das Netz jetzt Anhalten, Seitwärts und Rückwärts schafft, dann `tracker.bin` für Bibliothek und Demo. Schritt 3: die Steuerung über Clips (Motion Matching) und die IK hinter dem Netz, die auch im Training mitläuft; der Plan dafür steht unter der Tabelle. Schritt 4: die Messung gegen den Regler von heute. Runde 255 ist dafür geparkt, ihr Stand liegt nicht im Repository | Das Netz lernt menschliche Bewegung statt der Fehler des Gangs, in vielen Stilen | F99 Schritt 2, F95 | ✅ Schritt 1 auf `protomotions-training-4`, Befehle und Messungen in [`tools/protomotions/README.md`](../tools/protomotions/README.md) unter „Training 4“: gestartet am 8. Dezember 2026 auf der RTX 4070 SUPER des Nutzers, etwa 1000 Epochen in der Stunde; von den 240 Bewegungen verlor das Netz in der ersten Auswertung 151, bei Epoche 2000 noch 11, bei 6400 und 6800 keine. Mit Epoche 6000 in der Bibliothek folgt es allen 32 Bewegungen von vier Stilen, die es nie gesehen hat, je 30 s, höchstens 0,16 bis 0,41 m daneben; das zweite Netz hielt 3, das dritte 15. Dem berechneten Gang der Bibliothek folgt es kaum besser als das zweite: im festen Programm 5 Stürze, keiner beim Anhalten, rückwärts oder seitwärts, in 12 zufälligen Bewegungen 48 Stürze. Die Schwäche liegt jetzt im Gang, nicht im Netz. ✅ Schritt 3, R1 am 9. Dezember 2026: alle 30 Stile vermessen, siehe unter der Tabelle. 🔜 offen: Schritt 2 in der Demo (am 9. Dezember 2026 sah der Nutzer mit „Netz führt“ keine Figur, noch nicht geklärt; mit einem Testnetz erscheint sie), Schritt 3 ab R2, Schritt 4 |
+| F101 | **Erst das Netz, dann die IK**: Entscheidung des Nutzers vom 8. Dezember 2026, die Reihenfolge im Spiel festgelegt am 9. Dezember 2026: Clip, dann das Netz aus ProtoMotions, dann die IK. Die Steuerung wählt einen Clip aus den Aufnahmen, das Netz folgt ihm so, wie er aufgenommen ist, und erst danach passt die IK an, was das Netz den Gelenken vorgibt: ein Fuß auf Treppe, Hang und Schutt, ein stehender Fuß bleibt stehen, jedes Gelenk in seinen Grenzen. Die IK von heute, die den Gang vor dem Netz ausrechnet, fällt in diesem Modus weg. Darum lernt das Netz zuerst nur auf Aufnahmen und nicht auf dem Gang der Bibliothek, der Arme und Beine noch über die Grenzen der Gelenke führt. Schritt 1: Training 4 auf 30 Stilen von 100STYLE, 240 Bewegungen und 5,4 Stunden, als Warmstart vom zweiten Training, nicht vom dritten, das den fehlerhaften Gang gelernt hat. Schritt 2: derselbe Vortest wie nach dem zweiten Training, ob das Netz jetzt Anhalten, Seitwärts und Rückwärts schafft, dann `tracker.bin` für Bibliothek und Demo. Schritt 3: die Steuerung über Clips (Motion Matching) und die IK hinter dem Netz, die auch im Training mitläuft; der Plan dafür steht unter der Tabelle. Schritt 4: die Messung gegen den Regler von heute. Runde 255 ist dafür geparkt, ihr Stand liegt nicht im Repository | Das Netz lernt menschliche Bewegung statt der Fehler des Gangs, in vielen Stilen | F99 Schritt 2, F95 | ✅ Schritt 1 auf `protomotions-training-4`, Befehle und Messungen in [`tools/protomotions/README.md`](../tools/protomotions/README.md) unter „Training 4“: gestartet am 8. Dezember 2026 auf der RTX 4070 SUPER des Nutzers, etwa 1000 Epochen in der Stunde; von den 240 Bewegungen verlor das Netz in der ersten Auswertung 151, bei Epoche 2000 noch 11, bei 6400 und 6800 keine. Mit Epoche 6000 in der Bibliothek folgt es allen 32 Bewegungen von vier Stilen, die es nie gesehen hat, je 30 s, höchstens 0,16 bis 0,41 m daneben; das zweite Netz hielt 3, das dritte 15. Dem berechneten Gang der Bibliothek folgt es kaum besser als das zweite: im festen Programm 5 Stürze, keiner beim Anhalten, rückwärts oder seitwärts, in 12 zufälligen Bewegungen 48 Stürze. Die Schwäche liegt jetzt im Gang, nicht im Netz. ✅ Schritt 3, R1 am 9. Dezember 2026: alle 30 Stile vermessen, siehe unter der Tabelle. ✅ R2, Runde 256 auf `active-ragdoll-256`: die Bank der Bewegungen, `nbCreateMotionBank` und `export_bank.py`, jede Zeile der Regel auf 28 frischen Stilen gehalten. 🔜 offen: Schritt 2 in der Demo (am 9. Dezember 2026 sah der Nutzer mit „Netz führt“ keine Figur, noch nicht geklärt; mit einem Testnetz erscheint sie), Schritt 3 ab R3, Schritt 4 |
 
 ### Zu F100: NeDO neben ProtoMotions
 
@@ -17976,6 +17976,73 @@ done | tee ~/r1/baseline.txt
   entweder einen leichten Bogen, oder die Steuerung lenkt die Wurzel des Clips langsam auf die gewünschte Richtung. Das
   ist keine IK, ändert aber, was das Netz bekommt. Wie viel davon nötig ist und ob das Netz es trägt, misst R3 und R4.
 - **Gelenkgrenzen.** R2 prüft jede Pose der Bank mit `nbCheckJoint`, bevor sie in die Bank kommt.
+
+### Zu F101: R2, die Bank der Bewegungen
+
+Runde 256, am 9. Dezember 2026, auf `active-ragdoll-256`. Die Regel steht in `docs/Regeln/RULE256.txt`, festgeschrieben
+vor jedem Lauf auf den frischen Stilen (7c32f4c).
+
+**Was gebaut ist.** Eine Bank hält die Aufnahmen eines Stils für die neue Steuerung. Viele Figuren teilen sie, und
+niemand schreibt hinein.
+
+- `tools/protomotions/export_bank.py` schreibt je Stil von 100STYLE eine Datei `<Stil>.nbbank`. Jede Bewegung ist
+  geschnitten wie für das Training (`Frame_Cuts.csv`) und auf die Knochen der Bibliothek gebracht wie mit
+  `make_clip.py`. Es ist also dieselbe Bewegung, die das Netz von Training 4 gelernt hat. Je Bild stehen darin die
+  Wurzel im Raum der Aufnahme, die Drehung jedes Knochens gegen seine Ruhepose und ob jeder Fuß steht.
+- **Wann ein Fuß steht.** Eine Ecke seiner Sohle geht langsamer über den Boden als das halbe Tempo des Beckens, und
+  die tiefste Ecke liegt weniger als 4 cm über dem Boden. Mit der Höhe allein ging es nicht, siehe R1.
+- `nbCreateMotionBank` lädt die Datei und prüft sie. Je Bild rechnet sie 27 Merkmale für die Suche aus
+  (`NB_BANK_FEATURES`), bitgleich auf jedem Rechner:
+  - wo die Wurzel in 1/3, 2/3 und 1 s steht und wohin sie dann schaut;
+  - wo die Füße sind und wie schnell sie gehen;
+  - wie schnell die Wurzel geht.
+
+  Dazu merkt sie sich, von welchen Bildern aus eine Steuerung weitergehen kann: von denen, vor denen noch eine Sekunde
+  der Bewegung liegt. Und sie zählt mit `nbCheckJoint` die Bilder, die ein Gelenk mehr als 5 Grad über seine Grenzen
+  führen.
+- **Abfragen:** `nbMotionBank_GetInfo`, `_GetMotionName`, `_GetMotionStart`, `_GetMotionFrames`, `_GetFrame` und
+  `_GetFeatures`.
+- **Prüfung:** `nebenan_bank_check` (`tools/protomotions/sim/bank_check.c`) lädt Bänke, vergleicht jedes Bild mit der
+  Datei und mit einem zweiten Laden, und gibt Speicher, Ladezeit, Gelenke und Füße aus.
+- **Tests:** zwei neue Unit-Tests mit einer ausgedachten Bank, zusammen 273.
+
+Am Gang, an der Steuerung und an jeder Figur ändert sich nichts.
+
+**Gemessen auf 28 frischen Stilen**, 24 des Trainings und vier, die das Netz nie gesehen hat (March, OnPhoneLeft,
+Zombie, BentKnees): 224 Bewegungen, 16 970 s, 509 117 Bilder.
+
+| Zeile | Regel | gemessen | |
+| --- | --- | --- | --- |
+| B1 | jedes Bild bitgleich wie in der Datei | in allen 28 Bänken | ✅ |
+| B2 | zweites Laden bitgleich, alle Merkmale reelle Zahlen | in allen 28 Bänken | ✅ |
+| B3 | höchstens 450 Bytes und 4 µs je Bild | 433 Bytes, 2,16 bis 3,11 µs | ✅ |
+| B4 | Füße wie beim Menschen, höchstens 6 Bewegungen daneben | 1 daneben: in Drunk_ID stehen beide Füße nur in 87 statt 90 Prozent der Bilder | ✅ |
+| B5 | Gelenke, nur gemessen | 38,5 Prozent der Bilder führen ein Gelenk mehr als 5 Grad über seine Grenzen | – |
+| B6 | Tests, Prüfsummen, Sanitizer | 273 Tests grün mit unveränderten Prüfsummen; `sanitize.sh` findet nichts in 29 Szenen, der Gleichgewichtstabelle und den Tests | ✅ |
+
+- **Speicher und Laden.** Eine Bank braucht 4,6 bis 10,6 MB, alle 28 zusammen 220 MB. Ein Stil mit 20 000 Bildern
+  lädt in rund 45 ms.
+- **Füße.** Ohne ID steht ein Fuß in 42 bis 71 Prozent der Bilder und setzt 0,58 bis 1,69 Mal je Sekunde auf. Im
+  Gehen (FW, BW, SW) sind beide Füße höchstens in 4 Prozent der Bilder zugleich in der Luft. Im Rennen sind es im
+  Median 2 bis 15 Prozent, seitwärts rennend bis 28.
+- **Gelenke (B5).** Fast überall sind es die Füße, je Stil in 6 bis 43 Prozent der Bilder. Bei manchen Stilen kommen
+  die Hände oder Arme dazu:
+
+  | Stil | Gelenk über der Grenze | Anteil der Bilder |
+  | --- | --- | --- |
+  | Akimbo, Hände in den Hüften | Handgelenke | 97 und 84 Prozent |
+  | ArmsBehindBack | linker Oberarm | 81 Prozent |
+  | ShieldedLeft | linke Hand | 55 Prozent |
+  | Followed | Kopf | 14 Prozent |
+
+  Einzelne Bilder führen Oberarme, Hände oder Füße um 90 bis 159 Grad über die Grenze; das sind vermutlich Fehler bei
+  der Übertragung auf unsere Knochen.
+
+**Was daraus für R3 folgt.** Die Aufnahmen sind echte Menschen, und doch liegen Füße und Handgelenke oft über den
+Grenzen der Figur. Entweder sind diese Grenzen enger, als Menschen sie nutzen, oder die Übertragung verbiegt die
+Gelenke. Ließe die Suche alle Bilder über einer Grenze aus, verlöre sie über ein Drittel der Bank. R3 sucht darum über
+alle Bilder und misst, was das Netz und die IK hinter ihm daraus machen. Die Bilder mit 90 Grad und mehr sollten nicht
+in die Bank; das klärt R3 mit dem Werkzeug.
 
 ## Kleinere Punkte
 
