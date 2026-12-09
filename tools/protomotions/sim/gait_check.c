@@ -184,6 +184,11 @@ typedef struct Scene
 	// see nbFigure_GetMotionMatch; motion is negative while none is known
 	int motion, changes, fromMotion;
 	float into, fromInto, changedAt;
+
+	// With --falls: how far the farthest bone was from its place in every step of the last second tracked, see
+	// nbFigure_GetTrackError, the newest at errors[( errorCount - 1 ) % RATE]
+	float errors[RATE];
+	int errorCount;
 } Scene;
 
 // A steered humanoid of 1.8 m and 74 kg, as the training has it, standing at the origin on flat ground facing +z
@@ -209,6 +214,7 @@ static int CreateScene( Scene* s )
 	s->into = 0.0f;
 	s->fromInto = 0.0f;
 	s->changedAt = 0.0f;
+	s->errorCount = 0;
 	s->rig = nbDefaultRigDef();
 	s->rig.bones = s->bones;
 	s->rig.boneCount = BONES;
@@ -300,6 +306,8 @@ static int Step( Scene* s, b3Vec3 velocity, float heading, bool faceVelocity, fl
 		float error = nbFigure_GetTrackError( s->figure );
 		Watch_Add( part, error );
 		Watch_Add( all, error );
+		s->errors[s->errorCount % RATE] = error;
+		s->errorCount += 1;
 		int motion = 0, searches = 0, changes = 0;
 		float into = 0.0f;
 		if ( reportFalls && nbFigure_GetMotionMatch( s->figure, &motion, &into, &searches, &changes ) )
@@ -322,16 +330,26 @@ static int Step( Scene* s, b3Vec3 velocity, float heading, bool faceVelocity, fl
 		if ( reportFalls && s->motion >= 0 )
 		{
 			printf( "fall at %.2f s, %.2f s after the change from %s at %.2f s to %s, there at %.2f s; steered at %.2f m/s, "
-					"heading %.2f, %s\n",
+					"heading %.2f, %s; farthest bone",
 					(double)seconds, (double)( seconds - s->changedAt ),
 					s->fromMotion >= 0 ? nbMotionBase_GetMotionName( motionBase, s->fromMotion ) : "-", (double)s->fromInto,
 					nbMotionBase_GetMotionName( motionBase, s->motion ), (double)s->into, (double)b3Length( velocity ),
 					(double)heading, faceVelocity ? "facing where it goes" : "heading held" );
+			static const int back[] = { RATE, RATE / 2, RATE / 4, RATE / 10, 1 };
+			for ( int k = 0; k < (int)( sizeof( back ) / sizeof( back[0] ) ); ++k )
+			{
+				if ( s->errorCount >= back[k] )
+				{
+					printf( " %.2f s before %.2f m", (double)back[k] / RATE, (double)s->errors[( s->errorCount - back[k] ) % RATE] );
+				}
+			}
+			printf( "\n" );
 		}
 		// getting up starts the motions anew
 		s->motion = -1;
 		s->changes = -1;
 		s->fromMotion = -1;
+		s->errorCount = 0;
 	}
 	return 1;
 }
