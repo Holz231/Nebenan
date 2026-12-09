@@ -58,3 +58,21 @@ Gebaut wird, wenn jede Zeile hält. Verfehlt eine, entscheidet der Nutzer.
 
 Die Läufe: python3 -I tools/measure/eval257.py build-sim/bin/nebenan_match_check mit den Bänken der 12 Stile, und
 nebenan_match_check cost 32 10 1 ohne Bank und mit jeder der 12 Bänke.
+
+Erste frische Läufe, am 9. Dezember 2026 auf 9eb8006: M1 bis M4, M7 und die Tests hielten, M5 nicht. Der stärkste Ruck
+lag bei 78,6 m/s², erlaubt waren 70; der Mittel hielt mit 39,8. Er kam in Rushed beim Anhalten aus dem Lauf: Das
+Becken fiel mit 0,78 m/s, und im Update danach stieg es mit 0,54. Ursache war der Übergang: Wo der Unterschied zum
+neuen Bild noch wuchs, setzte er dessen Tempo auf null, und dieser Sprung im Tempo war der Ruck. Die Sanitizer liefen
+nicht zu Ende; der Lauf wurde nach der Entscheidung abgebrochen.
+
+Entscheidung des Nutzers am 9. Dezember 2026: die Korrektur übernehmen und mit neuen frischen Stilen messen.
+
+Die Korrektur: Ein Unterschied, der noch wächst, behält sein Tempo und kehrt innerhalb von 0,25 s um. Sonst ist alles
+wie oben. Über alle 18 Stile, die R3 jetzt kennt, die sechs der Entwicklung und die zwölf der ersten frischen Läufe:
+M1 alle bitgleich; M2 81 von 82 Teilen; M3 0,085 m/s; M4 +0,009 m/s, kein Stil darüber; M5 höchstens 50,7 m/s², im
+Mittel 30,5. Einzeln: Rushed 49,1 statt 78,6, March 50,7 statt 71,6, ArmsFolded 39,5 statt 62,6.
+
+Neue frische Stile, von R3 nie angefasst: acht des Trainings, Elated, Heavyset, Followed, CrowdAvoidance, BigSteps,
+HandsInPockets, Akimbo und Stiff, und vier, die weder das Netz noch eine Runde je gesehen hat, OnPhoneRight, LeanLeft,
+WideLegs und PigeonToed. Die Bänke der acht sind die von Runde 256, die der vier schreibt export_bank.py. Es gelten
+dieselben Zeilen M1 bis M8 wie oben, auf diesen 12 Stilen. Gebaut wird, wenn jede Zeile hält.

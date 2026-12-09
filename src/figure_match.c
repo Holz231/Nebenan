@@ -128,13 +128,15 @@ static b3Quat nbMatchExp( b3Vec3 r )
 }
 
 // An offset that fades from x0 going at v0 to zero at span, there at rest and without acceleration: the polynomial of
-// inertialization as games use it, taken as an idea. An offset that grows at first starts at rest, and one that would
-// overshoot fades sooner.
+// inertialization as games use it, taken as an idea. One that heads for zero so fast that it would overshoot fades
+// sooner. One that still grows keeps how fast it goes and turns back within the span: set at rest, the pelvis of a
+// figure that stopped out of a run while it came down went from falling at 0.78 m/s to rising at 0.54 in one update,
+// 79 m/s squared, round 257.
 static void nbMatchFadeStart( float x0, float* v0, float* span )
 {
 	if ( x0 * *v0 > 0.0f )
 	{
-		*v0 = 0.0f;
+		return;
 	}
 	if ( *v0 != 0.0f )
 	{
