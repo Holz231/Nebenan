@@ -30,9 +30,11 @@ ist hier nicht gelaufen.
 | `sim/test_sim.py`, `sim/rate_sim.py` | stellen die gemeinsame Bibliothek neben die Kinematik von ProtoMotions und messen ihr Tempo |
 | `export_tracker.py` | schreibt das trainierte Netz aus einem Checkpoint als Datei für die Bibliothek (`nbCreateTracker`) und eine Bewegung dazu, und stellt die Rechnung der Bibliothek neben die von ProtoMotions; läuft in dessen Umgebung über `sim/run.py` |
 | `sim/track_check.c` | `nebenan_track_check`: Eine Figur der Bibliothek folgt mit diesen beiden Dateien der Bewegung, ohne ProtoMotions und ohne Python, und muss beim zweiten Lauf und mit vier Threads bitgleich enden; `--box` legt einen Kasten als Boden, `--no-self-collision` lässt die Knochen durcheinander hindurch |
-| `sim/gait_check.c` | `nebenan_gait_check`: der Gang der Bibliothek als Bewegungen im Format von `motion.bin`, ein festes Programm aus Stehen, Gehen, Rennen, Anhalten, Rückwärts, Seitwärts und Kurve oder zufällig gesteuert (`--corpus`); mit `--track` folgt die Figur dabei mit einem Netz ihrer eigenen Animation (`nbFigure_TrackAnimation`) |
+| `sim/gait_check.c` | `nebenan_gait_check`: der Gang der Bibliothek als Bewegungen im Format von `motion.bin`, ein festes Programm aus Stehen, Gehen, Rennen, Anhalten, Rückwärts, Seitwärts und Kurve oder zufällig gesteuert (`--corpus`); mit `--track` folgt die Figur dabei mit einem Netz ihrer eigenen Animation (`nbFigure_TrackAnimation`), mit `--match` und `--falls` dazu jeder Sturz mit der Aufnahme, die spielte, und dem Wechsel davor |
 | `export_gait.py` | macht aus diesen Dateien Bewegungen wie die von `export_motion.py`, 30 Bilder je Sekunde, für `to_proto.py`, und prüft sie gegen das Modell |
 | `merge_motions.py` | legt gepackte Bewegungsdateien von ProtoMotions zu einer zusammen, etwa den Gang der Bibliothek und 100STYLE |
+| `export_motionbase.py` | schreibt Bewegungen von `export_100style.py` als Sammlung für die Schicht aus Clips der Bibliothek (`nbCreateMotionBase`), mit `--mirror` jede dazu gespiegelt; `nebenan_gait_check --match` steuert die Figur dann über diese Sammlung statt über den berechneten Gang |
+| `mimic_match.py` | das Rezept `examples/experiments/mimic/mlp.py` von ProtoMotions unverändert, aber mit einer Auswertung so streng wie die Bibliothek: verloren, wo ein Körper mehr als 0,5 m daneben liegt, über bis zu 60 s; für `--experiment-path` |
 
 ## Wie die Figur übersetzt ist
 
@@ -680,9 +682,188 @@ Gang kaum besser als das zweite: Die Schwäche liegt jetzt im Gang, den die Bibl
 einem Clip in den nächsten. Danach eine Steuerschicht, die passende Clips nimmt und sie an Tempo, Richtung und Boden
 anpasst, statt den Gang selbst zu berechnen.
 
+## Die Schicht aus Clips: Motion Matching (Branch `motion-matching-1`)
+
+Auf Wunsch des Nutzers am 9. Dezember 2026 („ok, bau jetzt die Steuerschicht aus Clips“): Eine gesteuerte Figur nimmt
+ihre Bewegung auf Wunsch aus Aufnahmen statt aus dem berechneten Gang. `nbCreateMotionBase` liest die Sammlung, die
+`export_motionbase.py` schreibt, `nbFigure_SetMotionBase` gibt sie einer gesteuerten Figur, NULL führt zurück zum
+berechneten Gang. Der Code ist `src/figure_match.c`; die Idee ist die allgemein beschriebene des Motion Matching, kein
+Code einer Engine.
+
+- **Was jedes Bild trägt.** Wo beide Füße liegen und wie schnell sie gehen, wie schnell die Hüfte geht, alles im
+  Rahmen des Körpers am Boden (das Becken über dem Boden, sein Weg über 7 Bilder geglättet, seine Blickrichtung über
+  17); dazu, wo dieser Rahmen in 1/3, 2/3 und 1 s steht und wohin er dann blickt. Jede Gruppe ist auf ihre Streuung
+  normiert und gewichtet: Füße 0,75, ihr Tempo 1, die Hüfte 1, die Orte 1, die Blickrichtungen 1,5. Gesucht wird nur
+  in Bildern, auf die noch eine Sekunde folgt.
+- **Die Suche** läuft alle 0,1 s, und sofort, wenn sich das gesteuerte Tempo um mehr als 0,5 m/s ändert oder die
+  Bewegung endet: über alle Bilder der Reihe nach, das laufende zuerst, Gleichstand zum ersten, also deterministisch.
+  Bilder derselben Bewegung bis 0,2 s um das laufende herum zählen nicht, dort ist Weiterspielen besser. Die Zukunft,
+  die die Steuerung will, ist eine kritisch gedämpfte Feder vom Tempo zum gesteuerten, Halbwertszeit 0,27 s, die
+  Blickrichtung 0,2 s.
+- **Der Wechsel.** Wo ein anderes Bild gewinnt, spielt die Figur dort weiter, und der Unterschied der beiden Posen samt
+  Drehgeschwindigkeiten klingt als gedämpfte Feder mit Halbwertszeit 0,1 s ab (Inertialisierung); ebenso aus der Pose,
+  die die Figur beim Start hat, etwa nach dem Aufstehen. Seit dem Nachtraining (siehe unten) auch der Unterschied, wie
+  schnell die beiden Bilder über den Boden gehen und drehen, mit Halbwertszeit 0,2 s, und beim Start der Unterschied zum
+  Tempo, das die Figur hatte: Vorher nahm sie mit dem neuen Bild sofort dessen Tempo an, aus dem Stand etwa 1,8 m/s in
+  einem Update. Ein Unterschied von 1,8 m/s klingt jetzt mit höchstens 4,6 m/s² ab.
+- **Nicht schneller als die Aufnahmen.** Will die Steuerung schneller, als irgendeine Aufnahme eine Sekunde lang geht,
+  geht die Figur so schnell wie die schnellste, beim neutralen Stil 1,95 m/s; die Sammlung rechnet das beim Laden aus.
+  Vorher suchte sie bei 3,5 m/s die schnellsten Bilder, die es gibt, und das sind die härtesten Antritte nach einer
+  Wende.
+- **Kein Rutschen.** Die Figur geht so über den Boden, wie die Aufnahme ihr Becken bewegt. Nicht die Figur wird zum Weg
+  der Steuerung gezogen, sondern der Weg bleibt höchstens 0,5 m vor der Figur; bleibt sie zurück, nimmt die Suche
+  schnellere Bilder. Nur ihre Blickrichtung dreht mit Halbwertszeit 0,3 s zur gesteuerten, auch im Stehen.
+- **Die Grenzen der Gelenke.** Die Aufnahmen gehen weit über die Bereiche der Figur: im neutralen Stil die rechte Hand
+  bis 97,4° (`SR`), die Füße bis 33,9°. Jedes Gelenk geht darum in seine Grenzen zurück (`nbLimitBoneRotation`, wie in
+  der Fallpose). Über 64 zufällige Bewegungen von 60 s liegt danach in 2 von 230 400 Updates ein Gelenk mehr als ein
+  Grad daneben, ein Unterarm beim Rennen bis 10,2° neben seiner Scharnierachse, die die Begrenzung nicht anfasst;
+  vorher in 46 218.
+
+Die Sammlung, der neutrale Stil mit allen acht Arten, 19 739 Bilder, 658 s, 6,6 MB; die Drehungen geben die Matrizen
+der Dateien bis 8,9e-16 zurück:
+
+```
+~/ProtoMotions/.venv/bin/python -I tools/protomotions/export_motionbase.py ~/mm/neutral.bin ~/corpus4/npz/Neutral_*.npz
+```
+
+Der Rahmen von 1,8 m ist der von `nbMakeHumanoidBones`; eine Figur anderer Größe geht die Wege maßstäblich. Ohne Netz
+geht die Figur im festen Programm 8 s lang 6,1 m, rückwärts, seitwärts und in der Kurve, wie gesteuert. Rennen geht
+höchstens so schnell, wie die Aufnahmen rennen: `Neutral_FR` im Mittel 1,38 m/s, höchstens 2,02 m/s, das zufällige
+Programm will bis 3,5 m/s.
+
+**Gemessen mit Training 4** (Epoche 6000), `nebenan_gait_check --match neutral.bin --track`: das feste Programm mit 0,8
+und 1,4, 0,8 und 1,8 sowie 0,6 und 1,1 m/s, und 36 zufällige Bewegungen von 30 s, 12 je Saat 2, 3 und 4, mit Sturz,
+Aufstehen und wieder Folgen:
+
+| | Stürze, festes Programm, 3 Läufe | Stürze, 36 zufällige | davon ohne Sturz |
+| --- | ---: | ---: | ---: |
+| berechneter Gang, drittes Training | | 96 | |
+| berechneter Gang, Training 4 | | 141 | |
+| Schicht, zur Steuerung gezogen (bis halb so weit wie die Aufnahme geht, höchstens 15 cm daneben) | 3 | 91 | 2 |
+| Schicht, nicht gezogen | 1 | 64 | 3 |
+| Schicht, nicht gezogen, der Weg höchstens 0,5 m vor der Figur | 1 | 56 | 5 |
+| dazu die Gelenke in ihren Grenzen, so gebaut | 1 | 58 | 5 |
+
+Die Schicht halbiert also die Stürze des Netzes. Ohne Gewinn blieben, auf Saat 2 allein mit 29 Stürzen der ersten
+Fassung verglichen: die Überblendung mit 0,05 oder 0,2 s (31, 35), die Suche alle 0,2 s (31), das Tempo der Steuerung
+mit 0,4 s (29), ein Mindestgewinn vor jedem Wechsel (21 bis 33), das Tempo der Wurzel nach einem Wechsel weich
+übergeblendet (25); über alle drei Sätze die Hüfte oder das Tempo der Füße doppelt oder vierfach gewichtet (64 bis
+82), jede Aufnahme zusätzlich gespiegelt (68; die Figur ist spiegelgleich, `--mirror` prüft das an jedem siebten Bild
+auf 1e-5 m) und die Epoche 8000 statt 6000 (74 statt 64). Die Stürze fallen fast alle auf Übergänge: Spielt die
+Schicht die Rennaufnahme ohne Suche durch, folgt das Netz ihr 39 s lang ohne Sturz; Wechsel zwischen Aufnahmen hat es
+nie gelernt.
+
+### Nachtraining auf der Schicht (`nebenan_mimic_match`)
+
+Also lernt das Netz die Wechsel: auf dem, was die Schicht ohne Netz ausgibt, wie es die Figur dann führen soll, dazu
+weiter auf den 30 Stilen, damit es sie nicht vergisst. Training 4 lief bis Epoche 8860 und kam seit etwa 3000 nicht
+mehr weiter; es wurde angehalten, das Nachtraining beginnt von seinem letzten Checkpoint.
+
+Die Bewegungen der Schicht, zufällig gesteuert wie im Vortest, aber mit anderen Saaten: 64 von 60 s mit Saat 21 und 96
+von 60 s mit Saat 22, zusammen 160 Bewegungen, 2 h 40 min. Gehen, Rennen, seitwärts und Drehen im Stand wechseln, jede
+Bewegung hat also viele Wechsel zwischen Aufnahmen: zusammen 22 min Stehen und Drehen, 48 min Gehen, 34 min Rennen und
+41 min seitwärts. Die Gelenke sind schon in ihren Grenzen; in 6 von 576 000 Updates liegt eines mehr als ein Grad
+daneben, alle beim Rennen, ein Unterarm bis 10,2° neben seiner Scharnierachse.
+
+```
+nebenan_gait_check ~/corpus5/bin2 --match ~/mm/neutral.bin --corpus 64 60 21
+nebenan_gait_check ~/corpus5/bin3 --match ~/mm/neutral.bin --corpus 96 60 22
+cd ~/ProtoMotions && source .venv/bin/activate
+X=protomotions/data/assets/mjcf/nebenan_humanoid.xml
+python -I ~/Nebenan/tools/protomotions/export_gait.py $X ~/corpus5/bin2 ~/corpus5/npz        # ebenso bin3 nach npz3
+python ~/Nebenan/tools/protomotions/to_proto.py $X ~/corpus5/npz ~/corpus5/motions
+python protomotions/components/motion_lib.py --motion-path ~/corpus5/motions --output-file ~/corpus5/library_match.pt --device cpu
+python ~/Nebenan/tools/protomotions/merge_motions.py ~/nebenan_100style_match.pt ~/nebenan_100style_30.pt \
+    ~/corpus5/library_match.pt ~/corpus5/library_match3.pt
+NEBENAN_SIM_LIBRARY=~/nebenan_train_self/libnebenan_sim.so python ~/Nebenan/tools/protomotions/sim/run.py \
+    protomotions/train_agent.py --robot-name nebenan --simulator nebenan \
+    --experiment-path examples/experiments/mimic/mlp.py --experiment-name nebenan_mimic_match \
+    --checkpoint results/nebenan_mimic_style/last.ckpt --motion-file ~/nebenan_100style_match.pt \
+    --num-envs 1024 --batch-size 4096 --headless true
+```
+
+Die 400 Bewegungen, 240 der Stile und 160 der Schicht, sind 1,2 GB groß. Gestartet am 9. Dezember 2026 um 7:36,
+etwa 1000 Epochen in 70 min. Die Auswertung von ProtoMotions, verlorene Bewegungen der Schicht und der Stile:
+
+| Epoche | 1 | 200 | 400 | 600 | 800 | 1000 | 1200 | 1400 | 1600 | 1800 | 2000 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Schicht, von 160 | 120 | 70 | 75 | 79 | 44 | 42 | 43 | 40 | 18 | 22 | 23 |
+| Stile, von 240 | 4 | 1 | 0 | 1 | 2 | 2 | 2 | 3 | 1 | 3 | 1 |
+
+**Der Vortest** wie oben, mit der Schicht `neutral.bin`, Stürze je Art Drehen, Gehen, Rennen und seitwärts in den
+Sätzen 2, 3 und 4; dazu die vier ungesehenen Stile wie bei Training 4, je 30 s:
+
+| Netz | Stürze, festes Programm | Stürze, 36 zufällige | davon ohne Sturz | je Art | ungesehen ganz gehalten | im Mittel daneben |
+| --- | ---: | ---: | ---: | --- | ---: | ---: |
+| Training 4 | 1 | 58 | 5 | | 32 von 32 | 0,304 m |
+| Nachtraining, Epoche 1000 | 0 | 38 | 14 | 1/4/3/0, 1/6/4/5, 2/6/4/2 | 32 von 32 | 0,291 m |
+| Nachtraining, Epoche 2000 | 0 | 37 | 10 | 1/5/4/0, 1/7/4/2, 2/5/4/2 | 32 von 32 | 0,301 m |
+
+Von 1000 auf 2000 Epochen kaum ein Gewinn, obwohl ProtoMotions bei 2000 nur noch 23 der 160 Bewegungen der Schicht
+verloren meldete. **Die Auswertung von ProtoMotions ist milder als die Bibliothek:** Sie spielt jede Bewegung nur 600
+Schritte, 20 s, und zählt sie erst als verloren, wo die Körper im Mittel mehr als 0,5 m neben der Bewegung liegen
+(`mimic_tracking_benchmark`); das Training dagegen bricht ab, wo ein einziger Körper so weit daneben liegt, und so fällt
+die Figur der Bibliothek. Von den ersten 12 Bewegungen der Saat 21, auf denen das Netz gelernt hat, zählte ProtoMotions
+eine als verloren, in der Bibliothek fiel die Figur in allen zwölf, 31-mal in 12 min. Auswendig gelernt hatte das Netz
+sie also nicht, es hielt sie nur nie. Und weil ProtoMotions nach dieser Auswertung gewichtet, welche Bewegungen das
+Training nimmt, übte es fast nur die 20, die es für verloren hielt.
+
+**Wo die Figur fiel**, gemeldet an jedem Sturz der 36 zufälligen Bewegungen mit Epoche 2000: alle 37 höchstens 0,47 s
+nach einem Wechsel, 11 davon in `Neutral_FR` zwischen 1,7 und 2,7 s, weitere in `Neutral_FR` um 51 bis 54 s und in
+`Neutral_BR` um 16 bis 19 s. Dort wendet die Läuferin am Rand der Aufnahmefläche fast im Stand, mit bis zu 200°/s, und
+läuft mit 5 bis 6 m/s² auf 2,18 m/s an, die schnellsten Bilder der Sammlung. Und die Schicht ließ die Figur mit dem
+neuen Bild sofort dessen Tempo annehmen: Über 12 Bewegungen ohne Netz beschleunigte das Becken in einem Hundertstel der
+Updates mit mehr als 20,3 m/s², höchstens mit 70. Mit dem weichen Tempo und der Grenze bei der schnellsten Aufnahme (siehe
+oben) sind es 11,9 und 23, und im festen Programm geht die Figur 8 s lang wie vorher 6,15 m. Das Netz der Epoche 2000,
+auf den Sprüngen gelernt, fällt auf der neuen Schicht nicht seltener (41 Stürze, 9 ohne Sturz); es muss sie neu lernen.
+
+### Zweites Nachtraining (`nebenan_mimic_match2`)
+
+Die 160 Bewegungen noch einmal, mit denselben Saaten, auf der neuen Schicht; kein Update liegt mehr als ein Grad über
+einer Grenze. Und eine Auswertung so streng wie die Bibliothek, `mimic_match.py`: das Rezept `mimic/mlp.py` von
+ProtoMotions unverändert, aber verloren ist eine Bewegung, wo ein Körper mehr als 0,5 m daneben liegt, und gespielt wird
+sie bis 60 s. Damit übt das Training die Bewegungen, an denen die Figur in der Bibliothek fällt. Warmstart vom
+Checkpoint der Epoche 2600 des ersten Nachtrainings:
+
+```
+nebenan_gait_check ~/corpus6/bin2 --match ~/mm/neutral.bin --corpus 64 60 21      # ebenso bin3: 96 60 22
+# export_gait.py, to_proto.py, motion_lib.py und merge_motions.py wie oben, nach ~/nebenan_100style_match2.pt
+NEBENAN_SIM_LIBRARY=~/nebenan_train_self/libnebenan_sim.so python ~/Nebenan/tools/protomotions/sim/run.py \
+    protomotions/train_agent.py --robot-name nebenan --simulator nebenan \
+    --experiment-path ~/Nebenan/tools/protomotions/mimic_match.py --experiment-name nebenan_mimic_match2 \
+    --checkpoint results/nebenan_mimic_match/last.ckpt --motion-file ~/nebenan_100style_match2.pt \
+    --num-envs 1024 --batch-size 4096 --headless true
+```
+
+Gestartet am 9. Dezember 2026 um 10:50, etwa 1000 Epochen in 75 min. Die strenge Auswertung, verlorene Bewegungen der
+Schicht und der Stile (Epoche 1 noch mit dem Netz der Epoche 2600 des ersten Nachtrainings):
+
+| Epoche | 1 | 200 | 400 | 600 | 800 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Schicht, von 160 | 126 | 99 | 101 | 79 | 77 |
+| Stile, von 240 | 12 | 7 | 11 | 11 | 7 |
+
+Der Vortest auf der neuen Schicht, wie oben:
+
+| Netz | Stürze, festes Programm | Stürze, 36 zufällige | davon ohne Sturz | je Art | ungesehen ganz gehalten | im Mittel daneben |
+| --- | ---: | ---: | ---: | --- | ---: | ---: |
+| Nachtraining, Epoche 2000 | 0 | 41 | 9 | | 32 von 32 | 0,301 m |
+| Zweites Nachtraining, Epoche 1000 | 0 | 23 | 16 | 1/3/2/2, 0/4/2/1, 1/5/1/1 | 31 von 32 | 0,317 m |
+
+Die Stürze fast halbiert, die ungesehenen Stile etwas schlechter: `Zombie_BW` verliert das Netz nach 12,3 s. Wo die
+Figur noch fällt, sagt `nebenan_gait_check … --track NETZ --falls`, an jedem Sturz mit der Aufnahme davor und danach:
+Alle 23 Stürze kommen höchstens 0,53 s nach einem Wechsel, 5 davon in `Neutral_FR` zwischen 1,7 und 2,7 s, dem Antritt
+nach der Wende, weitere je ein bis zwei am Anfang anderer Aufnahmen und in `Neutral_FW` um 110 s.
+
 ## Offen
 
 - **Das Training** und was dabei an Steifigkeit, Zusatzträgheit und Belohnung nachzustellen ist.
+- **Knie, die unter dem Netz seitlich nachgeben.** Geführt liegt in fast jedem Update ein Knie mehr als ein Grad neben
+  seiner Scharnierachse, wo `nbFigure_CheckPose` ab einem halben Grad zählt: Über vier Bewegungen von Training 4 auf
+  dem berechneten Gang im Median 1,7°, in einem Zehntel der Bilder über 7°, in einem Hundertstel über 14°, höchstens
+  28,5°; animiert dieselben Bewegungen 0,0°. Das Scharnier von Box3D gibt unter den Federn und dem Gewicht nach, im
+  Training wie in der Bibliothek, mit jedem Netz und jeder Zielbewegung. Ein Mensch dreht das gebeugte Knie ein paar
+  Grad, aber nicht so. Steifere Gelenke ändern die Physik, unter der das Netz gelernt hat.
 - **Die Grenzen der Gelenke in den Aufnahmen.** `export_motion.py` meldet, wo eine Aufnahme über die Bereiche der Figur
   geht, im Gehen des neutralen Stils das rechte Fußgelenk um 6,3 Grad. ProtoMotions führt solche Bilder trotzdem als
   Ziel.

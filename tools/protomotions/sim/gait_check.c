@@ -1,10 +1,11 @@
 // gait_check.c: the motion of a steered humanoid of the library recorded as files for nebenan_track_check and for the
 // training, F99 in the roadmap: whether a network trained by ProtoMotions follows the gait of the library, and motions
 // of that gait to train it on.
-//   nebenan_gait_check DIR [--match MOTIONS] [--track TRACKER] [walk [run]]
-//   nebenan_gait_check DIR [--match MOTIONS] [--track TRACKER] --corpus COUNT SECONDS [SEED]
+//   nebenan_gait_check DIR [--match MOTIONS] [--track TRACKER [--falls]] [walk [run]]
+//   nebenan_gait_check DIR [--match MOTIONS] [--track TRACKER [--falls]] --corpus COUNT SECONDS [SEED]
 // With --match the figure moves by the recorded motions of the file export_motionbase.py writes instead of the gait of
-// the library, see nbFigure_SetMotionBase.
+// the library, see nbFigure_SetMotionBase. With --falls as well it tells for every fall of the tracked figure the
+// motion it played and how far into it, the change to it before and how it was steered.
 // The first: a steered figure on flat ground stands, walks, runs, stops, walks backward, to the side and round a bend,
 // as a program steers it, at the speeds given in meters per second, by default those of the neutral style of 100STYLE
 // that the network learned on first: 0.8 m/s walking and 1.4 running, backward three quarters and to the side 0.65 of
@@ -65,6 +66,10 @@ static nbTracker* tracker = NULL;
 
 // The recorded motions the figure moves by instead of the gait of the library, see --match and nbFigure_SetMotionBase
 static nbMotionBase* motionBase = NULL;
+
+// Whether every fall of a tracked figure moving by recorded motions is told with the motion it played and the change
+// to it before, see --falls
+static bool reportFalls = false;
 
 // How far the bones were from where the decisions sent them over the steps the figure tracked: at worst, all together,
 // in how many steps; how often it fell and the first second of the run it fell, negative while it did not. And over
@@ -174,6 +179,11 @@ typedef struct Scene
 	nbFigureId figure;
 	nbBoneDef bones[BONES];
 	nbRigDef rig;
+
+	// With --match and --falls: the recorded motion that plays and how far into it, and the change to it last seen,
+	// see nbFigure_GetMotionMatch; motion is negative while none is known
+	int motion, changes, fromMotion;
+	float into, fromInto, changedAt;
 } Scene;
 
 // A steered humanoid of 1.8 m and 74 kg, as the training has it, standing at the origin on flat ground facing +z
@@ -193,6 +203,12 @@ static int CreateScene( Scene* s )
 	s->world = nbCreateWorld( &def );
 
 	float stand = nbMakeHumanoidBones( 1.8f, 74.0f, s->bones, BONES );
+	s->motion = -1;
+	s->changes = -1;
+	s->fromMotion = -1;
+	s->into = 0.0f;
+	s->fromInto = 0.0f;
+	s->changedAt = 0.0f;
 	s->rig = nbDefaultRigDef();
 	s->rig.bones = s->bones;
 	s->rig.boneCount = BONES;
@@ -284,11 +300,38 @@ static int Step( Scene* s, b3Vec3 velocity, float heading, bool faceVelocity, fl
 		float error = nbFigure_GetTrackError( s->figure );
 		Watch_Add( part, error );
 		Watch_Add( all, error );
+		int motion = 0, searches = 0, changes = 0;
+		float into = 0.0f;
+		if ( reportFalls && nbFigure_GetMotionMatch( s->figure, &motion, &into, &searches, &changes ) )
+		{
+			if ( changes != s->changes )
+			{
+				s->fromMotion = s->motion;
+				s->fromInto = s->into;
+				s->changes = changes;
+				s->changedAt = seconds;
+			}
+			s->motion = motion;
+			s->into = into;
+		}
 	}
 	else if ( tracked )
 	{
 		Watch_Fall( part, seconds );
 		Watch_Fall( all, seconds );
+		if ( reportFalls && s->motion >= 0 )
+		{
+			printf( "fall at %.2f s, %.2f s after the change from %s at %.2f s to %s, there at %.2f s; steered at %.2f m/s, "
+					"heading %.2f, %s\n",
+					(double)seconds, (double)( seconds - s->changedAt ),
+					s->fromMotion >= 0 ? nbMotionBase_GetMotionName( motionBase, s->fromMotion ) : "-", (double)s->fromInto,
+					nbMotionBase_GetMotionName( motionBase, s->motion ), (double)s->into, (double)b3Length( velocity ),
+					(double)heading, faceVelocity ? "facing where it goes" : "heading held" );
+		}
+		// getting up starts the motions anew
+		s->motion = -1;
+		s->changes = -1;
+		s->fromMotion = -1;
 	}
 	return 1;
 }
@@ -602,9 +645,9 @@ int main( int argc, char** argv )
 {
 	if ( argc < 2 )
 	{
-		printf( "nebenan_gait_check DIR [--track TRACKER] [walk [run]] | DIR [--track TRACKER] --corpus COUNT SECONDS "
-				"[SEED]: the gait of the library as motions for nebenan_track_check and the training, or followed by the "
-				"network of TRACKER\n" );
+		printf( "nebenan_gait_check DIR [--match MOTIONS] [--track TRACKER [--falls]] [walk [run]] | DIR [--match MOTIONS] "
+				"[--track TRACKER [--falls]] --corpus COUNT SECONDS [SEED]: the gait of the library as motions for "
+				"nebenan_track_check and the training, or followed by the network of TRACKER\n" );
 		return 1;
 	}
 	const char* dir = argv[1];
@@ -637,6 +680,12 @@ int main( int argc, char** argv )
 		}
 		args += 2;
 		count -= 2;
+	}
+	if ( count > 0 && strcmp( args[0], "--falls" ) == 0 )
+	{
+		reportFalls = true;
+		args += 1;
+		count -= 1;
 	}
 	int result;
 	if ( count > 2 && strcmp( args[0], "--corpus" ) == 0 )
