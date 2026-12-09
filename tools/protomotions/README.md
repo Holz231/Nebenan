@@ -587,44 +587,38 @@ Gangs ist 60 s lang, und ganz heißt kein einziges Mal 0,5 m daneben.
 weiter. Treppen, Rampen und unebener Boden, denn das Netz lernt auf flachem Boden. Der Übergang aus einem Sturz zurück
 in das Netz ohne Aufstehen. Gemessen gegen den Regler von heute ist nichts.
 
-## Training 4: Aufnahmen aus 100STYLE
+## Training 4: nur Aufnahmen, 30 Stile von 100STYLE
 
-Auf Entscheidung des Nutzers am 8. Dezember 2026: Erst lernt das Netz, Aufnahmen zu folgen, danach wird die IK um die
-Clips neu gebaut. Das dritte Training hatte auf dem Gang der Bibliothek gelernt, der damals Arme und Beine noch über die
-Grenzen der Gelenke führte. Training 4 lernt darum nur auf Aufnahmen, und zwar auf viel mehr als bisher.
+Der berechnete Gang des dritten Trainings hatte Fehler in Wirbelsäule und Armen, und das Netz lernte sie mit. Seitwärts,
+rückwärts, Anhalten und Drehen auf der Stelle, woran das zweite Netz scheiterte, gibt es in 100STYLE als echte
+Aufnahmen, in jedem Stil alle acht Arten: `FW`, `FR`, `BW`, `BR`, `SW`, `SR`, `ID` und `TR1`. Training 4 lernt darum nur
+Aufnahmen, 30 Stile, die zu Spielfiguren passen, 240 Bewegungen, 19 503 s, also 5,4 Stunden und etwa 30-mal so viel
+wie der neutrale Stil allein. Ganz 100STYLE wären 100 Stile und 18,8 Stunden. Der Datensatz ist von Ian Mason,
+Sebastian Starke und Taku Komura (<https://zenodo.org/records/8127870>, CC BY 4.0).
 
-Die Aufnahmen kommen aus 100STYLE von Ian Mason, Sebastian Starke und Taku Komura (<https://zenodo.org/records/8127870>,
-CC BY 4.0). Für den Anfang 30 Stile, die zu Spielfiguren passen: 240 Bewegungen, 5,4 Stunden, rund 585 000 Bilder,
-etwa 30-mal so viel wie der neutrale Stil allein. Ganz 100STYLE sind 810 Bewegungen und 18,8 Stunden.
+Aus Ubuntu (WSL2), mit `~/Nebenan` als diesem Repo und `~/ProtoMotions` mit seiner Umgebung `.venv`:
 
-**Geprüft**, am 8. Dezember 2026, unter Linux ohne Grafikkarte: Vier Stile mit allen acht Arten der Bewegung, darunter
-seitwärts, rückwärts und Drehen, gehen ohne Fehler durch `export_100style.py`, 32 Bewegungen in 5,6 Minuten mit vier
-Jobs. Die Aufnahmen gehen auf der Figur teils weit über einzelne Scharniere hinaus, vor allem bei der Drehung von
-Oberarm und Hand. Beim neutralen Stil, mit dem das zweite Training gelang, ist das genauso. Es liegt wohl daran, dass
-die Figur Kugelgelenke als Scharniere zerlegt, und ProtoMotions nimmt solche Ziele hin. Das Training selbst ist noch
-nicht gelaufen.
-
-Unter WSL2, Schritt für Schritt:
-
-1. **100STYLE holen und entpacken**, einmal, 1,5 GB, entpackt 3,4 GB:
+1. 100STYLE holen und entpacken, einmal, 1,5 GB, entpackt 3,2 GB. Ubuntu hat oft kein `unzip`, Python entpackt
+   genauso. Die Stile liegen danach eine Ebene tiefer, in `~/100STYLE/100STYLE`:
 
 ```
 cd ~ && wget https://zenodo.org/records/8127870/files/100STYLE.zip
-unzip -q 100STYLE.zip -d ~/100STYLE
+mkdir -p ~/100STYLE && python3 -I -c "import zipfile,sys; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" \
+  ~/100STYLE.zip ~/100STYLE
 ```
 
-2. **Exportieren**, aus dem Ordner von Nebenan, mit acht Jobs etwa 15 bis 20 Minuten. Ohne `--styles=…` nimmt es ganz
-   100STYLE, dann eher eine Stunde:
+2. Exportieren. Der `python3` von Ubuntu hat kein `numpy`, der von ProtoMotions schon. Mit 12 Jobs auf 16 Kernen
+   6,5 Minuten, 905 MB:
 
 ```
 cd ~/Nebenan
-python3 -I tools/protomotions/export_100style.py --jobs=8 --styles=Neutral,Angry,Proud,Strutting,Depressed,Elated,\
-Old,Rushed,Heavyset,Followed,CrowdAvoidance,BigSteps,ArmsBySide,HandsInPockets,ArmsBehindBack,ArmsFolded,Akimbo,\
-BentForward,Crouched,Stiff,Tiptoe,StartStop,LeanBack,Drunk,LimpLeft,LimpRight,Swat,ShieldedLeft,ShieldedRight,Punch \
-  ~/100STYLE tools/protomotions/nebenan_humanoid.xml ~/corpus4/npz
+~/ProtoMotions/.venv/bin/python -I tools/protomotions/export_100style.py --jobs=12 --styles=Neutral,Angry,Proud,\
+Strutting,Depressed,Elated,Old,Rushed,Heavyset,Followed,CrowdAvoidance,BigSteps,ArmsBySide,HandsInPockets,\
+ArmsBehindBack,ArmsFolded,Akimbo,BentForward,Crouched,Stiff,Tiptoe,StartStop,LeanBack,Drunk,LimpLeft,LimpRight,Swat,\
+ShieldedLeft,ShieldedRight,Punch ~/100STYLE/100STYLE tools/protomotions/nebenan_humanoid.xml ~/corpus4/npz
 ```
 
-3. **Für ProtoMotions packen**, in dessen Umgebung:
+3. Für ProtoMotions packen, 805 MB:
 
 ```
 cd ~/ProtoMotions && source .venv/bin/activate
@@ -634,31 +628,65 @@ python protomotions/components/motion_lib.py --motion-path ~/corpus4/motions --o
   --device cpu
 ```
 
-4. **Der Probelauf**, etwa eine Minute. Am Ende muss `all finite: True` stehen:
+4. Probelauf, etwa eine Minute; am Ende muss `all finite: True` stehen:
 
 ```
 python ~/Nebenan/tools/protomotions/sim/run.py ~/Nebenan/tools/protomotions/smoke_env.py \
   ~/nebenan_100style_30.pt 60 nebenan examples/experiments/mimic/mlp.py 64
 ```
 
-5. **Das Training**, als Warmstart vom zweiten Training, nicht vom dritten, denn das dritte hat den fehlerhaften Gang
-   gelernt. Mit eigener Kopie des Simulators wie beim zweiten:
+5. Das Training, ein Warmstart vom zweiten, nicht vom dritten, das den fehlerhaften Gang gelernt hat:
 
 ```
 NEBENAN_SIM_LIBRARY=~/nebenan_train_self/libnebenan_sim.so \
 python ~/Nebenan/tools/protomotions/sim/run.py protomotions/train_agent.py --robot-name nebenan --simulator nebenan \
   --experiment-path examples/experiments/mimic/mlp.py --experiment-name nebenan_mimic_style \
   --checkpoint results/nebenan_mimic_self/last.ckpt \
-  --motion-file ~/nebenan_100style_30.pt --num-envs 1024 --batch-size 4096 --headless true
+  --motion-file ~/nebenan_100style_30.pt --num-envs 1024 --batch-size 4096 --headless true > ~/train4.log 2>&1
 ```
 
-Es dauert deutlich länger als die 43 Minuten des zweiten Trainings, eher viele Stunden, wie viele, ist nicht gemessen.
-Alle 200 Epochen meldet ProtoMotions, welche Bewegungen es noch verliert; den Verlauf zeigt TensorBoard mit
-`--logdir results/nebenan_mimic_style`. Mit allen 100 Stilen muss die Grafikkarte mehr Bewegungen im Speicher halten,
-grob geschätzt und nicht gemessen etwa 3 GB statt knapp 1 GB.
+Ganz 100STYLE: in Schritt 2 `--styles=…` weglassen. Der Export macht da weiter, wo er aufgehört hat, die 30 Stile
+bleiben also.
 
-**Danach** prüft derselbe Vortest wie oben, ob das Netz jetzt Anhalten, Seitwärts und Rückwärts schafft, an denen das
-Netz des zweiten Trainings scheiterte. Dann schreibt `export_tracker.py` daraus `tracker.bin` für Bibliothek und Demo.
+**Gestartet** am 8. Dezember 2026 auf einer RTX 4070 SUPER mit 12 GB: Der Probelauf ergab `all finite: True` mit 5385
+Schritten des Reglers pro Sekunde für 64 Figuren. Das Training belegt etwa 5,5 GB der Grafikkarte, eine Epoche dauert
+etwa 8 s. In den ersten Epochen übersprang ProtoMotions dreimal die Updates des Netzes (`clip_frac` über 0,6), wie
+nach einem Warmstart zu erwarten, danach nicht mehr.
+
+Die Auswertung von ProtoMotions alle 200 Epochen: in der ersten 151 der 240 Bewegungen verloren, bei 200 noch 53, bei
+1000 noch 28, bei 2000 noch 11, ab 3000 nur noch 0 bis 6, jedes Mal andere, bei 6400 und 6800 keine. Etwa 1000
+Epochen in der Stunde.
+
+**Geprüft**, am 9. Dezember 2026, mit dem Checkpoint der Epoche 6000 und zum Vergleich den letzten des zweiten und
+des dritten Trainings, alle drei über `export_tracker.py` in der Bibliothek von Runde 254. Die Bibliothek rechnet in
+jedem über 150 Entscheidungen, was ProtoMotions rechnet, die Ziele der Gelenke höchstens 1,7e-6, 3,6e-6 und
+5,6e-6 rad daneben.
+
+- **Aufnahmen, die kein Netz gesehen hat.** Vier Stile, die nicht unter den 30 sind, March, OnPhoneLeft, Zombie und
+  BentKnees, jeder mit allen acht Arten, 32 Bewegungen, wie oben exportiert und gepackt und mit
+  `export_tracker.py --motion-file … --motion i --check 0` als Dateien der Bibliothek. `nebenan_track_check` lässt das
+  Netz jeder 30 s lang folgen, auf dem Boden des Trainings:
+
+| Netz | ganz gehalten | |
+| --- | ---: | --- |
+| zweites Training | 3 von 32 | OnPhoneLeft und Zombie verloren nach 0,17 bis 1,38 s, BentKnees nach 1,47 bis 5,97 s, fünf von March nach 2,12 bis 18,27 s |
+| drittes Training | 15 von 32 | alle 16 von OnPhoneLeft und Zombie verloren nach 0,15 bis 0,45 s, March_BR nach 10,07 s |
+| **Training 4** | **32 von 32** | höchstens 0,158 bis 0,408 m daneben |
+
+- **Der Gang der Bibliothek**, `nebenan_gait_check --track`, mit Sturz, Aufstehen und wieder Folgen:
+
+| | zweites Training | drittes Training | Training 4 |
+| --- | --- | --- | --- |
+| festes Programm, 0,8 und 1,4 m/s | 5 Stürze | keiner | 5 Stürze, beim Gehen, Rennen und in der Kurve; Anhalten, rückwärts und seitwärts ohne |
+| festes Programm, 0,6 und 1,1 m/s | 3 Stürze | keiner | 1 Sturz, beim Anhalten |
+| 12 zufällige Bewegungen je 30 s, Saat 2 | 50 Stürze | 32 | 48, davon 16 beim Gehen und 23 beim Rennen |
+
+Das dritte Netz hat auf genau diesem Gang gelernt. Training 4 folgt echter Bewegung, auch fremder, aber dem berechneten
+Gang kaum besser als das zweite: Die Schwäche liegt jetzt im Gang, den die Bibliothek ausrechnet, nicht im Netz.
+
+**Noch nicht da:** Die ungesehenen Bewegungen ganz, nicht nur 30 s, und auf anderem Boden als flachem. Wechsel von
+einem Clip in den nächsten. Danach eine Steuerschicht, die passende Clips nimmt und sie an Tempo, Richtung und Boden
+anpasst, statt den Gang selbst zu berechnen.
 
 ## Offen
 
