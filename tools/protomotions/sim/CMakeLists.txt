@@ -27,7 +27,13 @@ add_executable(nebenan_gait_check gait_check.c)
 target_link_libraries(nebenan_gait_check PRIVATE nebenan::nebenan)
 set_target_properties(nebenan_gait_check PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS YES)
 
-foreach(target nebenan_sim nebenan_sim_check nebenan_track_check nebenan_gait_check)
+# Banks of recorded motions as the library loads them, F101: with the files of export_bank.py
+#   nebenan_bank_check file.nbbank ...
+add_executable(nebenan_bank_check bank_check.c)
+target_link_libraries(nebenan_bank_check PRIVATE nebenan::nebenan)
+set_target_properties(nebenan_bank_check PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS YES)
+
+foreach(target nebenan_sim nebenan_sim_check nebenan_track_check nebenan_gait_check nebenan_bank_check)
 	if(MSVC)
 		target_compile_options(${target} PRIVATE /W4 /wd4201)
 	else()
@@ -38,4 +44,5 @@ if(UNIX AND NOT APPLE)
 	target_link_libraries(nebenan_sim_check PRIVATE m)
 	target_link_libraries(nebenan_track_check PRIVATE m)
 	target_link_libraries(nebenan_gait_check PRIVATE m)
+	target_link_libraries(nebenan_bank_check PRIVATE m)
 endif()

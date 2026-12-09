@@ -618,6 +618,35 @@ NB_API nbTracker* nbCreateTracker( const void* data, size_t size );
 /// Free a network. No figure may track with it any more.
 NB_API void nbDestroyTracker( nbTracker* tracker );
 
+/// A bank of recorded motions out of the bytes of the file tools/protomotions/export_bank.py writes, see nbMotionBank.
+/// The library copies what it needs and works out the numbers it finds frames by, see nbMotionBank_GetFeatures, the
+/// same to the bit on every machine. About 2.3 microseconds a frame on one core, 45 ms for a style of 100STYLE.
+/// @return the bank, NULL if the bytes are no such file or not for the humanoid of the library
+NB_API nbMotionBank* nbCreateMotionBank( const void* data, size_t size );
+
+/// Free a bank. No figure may play from it any more.
+NB_API void nbDestroyMotionBank( nbMotionBank* bank );
+
+/// What a bank holds
+NB_API nbMotionBankInfo nbMotionBank_GetInfo( const nbMotionBank* bank );
+
+/// The name of a motion, as the file gives it, its first frame among all frames of the bank and how many frames it has.
+/// Null and zero for a motion the bank does not have.
+NB_API const char* nbMotionBank_GetMotionName( const nbMotionBank* bank, int motion );
+NB_API int nbMotionBank_GetMotionStart( const nbMotionBank* bank, int motion );
+NB_API int nbMotionBank_GetMotionFrames( const nbMotionBank* bank, int motion );
+
+/// A frame of the bank, counted over all its motions: the rotation of every bone against its rest pose up to capacity,
+/// as a keyframe has it, the root's identity; the root in the world of the recording, y up; and whether the left and
+/// the right foot stand on the ground. Each where it is not NULL. False for a frame the bank does not have.
+NB_API bool nbMotionBank_GetFrame( const nbMotionBank* bank, int frame, b3Quat* rotations, int capacity, b3Transform* root,
+								   bool* feet );
+
+/// The numbers the bank finds a frame by, see NB_BANK_FEATURES, for the humanoid of nbMakeHumanoidBones at 1.8 m, up to
+/// capacity; and whether a steering can go on from the frame, see nbMotionBankInfo::searchCount. False for a frame the
+/// bank does not have.
+NB_API bool nbMotionBank_GetFeatures( const nbMotionBank* bank, int frame, float* features, int capacity, bool* search );
+
 /// How many coordinates of joints the network drives and how many numbers it sees, see nbTracker_Act
 NB_API int nbTracker_GetDofCount( const nbTracker* tracker );
 NB_API int nbTracker_GetInputCount( const nbTracker* tracker );

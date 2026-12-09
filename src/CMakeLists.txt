@@ -9,6 +9,7 @@ set(NEBENAN_SOURCE_FILES
 	figure_gait.c
 	figure_steer.c
 	figure_track.c
+	motion_bank.c
 	fracture.c
 	fracture.h
 	hull_builder.c

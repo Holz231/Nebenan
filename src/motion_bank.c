@@ -1,0 +1,395 @@
+// SPDX-License-Identifier: MIT
+
+// A bank of recorded motions, F101 in the roadmap: the frames of the recordings of one style of 100STYLE on the bones
+// of the library, as tools/protomotions/export_bank.py writes them, for a steering that plays recordings instead of
+// computing a gait. The steering looks for the frame to go on from by numbers the bank works out once as it loads:
+// where the root goes in the next second, where the feet are and how fast they and the root go. Round R2.
+//
+// Deterministic as the rest of the library: every sum in a fixed order, no fused multiply-add (the library is built
+// with -ffp-contract=off), and no function of the libm but the square root, which IEEE rounds the same everywhere.
+
+#include "core.h"
+
+#include "nebenan/nebenan.h"
+
+#include <float.h>
+#include <math.h>
+#include <stdint.h>
+#include <string.h>
+
+// The bytes of the name of a motion in the file
+#define NB_BANK_NAME 32
+
+// Of every frame in the file: the root, its place and rotation, the rotation of every other bone, whether each foot
+// stands
+#define NB_BANK_WIDTH( bones ) ( 3 + 4 + 4 * ( ( bones ) - 1 ) + 2 )
+
+// How far the joint of a bone may lie past its limits before the frame counts as past them, in radians: 5 degrees
+#define NB_BANK_PAST 0.0872665f
+
+// The frames the features look ahead to at 30 frames a second: a third, two thirds and a whole second
+#define NB_BANK_AHEAD_COUNT 3
+
+// The humanoid the bank works out its features for, see nbMakeHumanoidBones
+#define NB_BANK_HEIGHT 1.8f
+#define NB_BANK_MASS 74.0f
+
+// The feet of the humanoid of the library, left then right
+static const int nbBankFeet[2] = { 15, 18 };
+
+struct nbMotionBank
+{
+	int bones;
+	int motionCount;
+	int frameCount;
+	float frameRate;
+
+	// Of every motion its first frame, and the frames of all of them after it
+	int* starts;
+	char* names;
+
+	// Of every frame the numbers of the file, its features and whether a steering can go on from it
+	float* frames;
+	float* features;
+	uint8_t* search;
+
+	int searchCount;
+	int pastCount;
+	float mostPast;
+	size_t bytes;
+};
+
+static b3Quat nbBankQuat( const float* p )
+{
+	return (b3Quat){ { p[0], p[1], p[2] }, p[3] };
+}
+
+// The rotation of a bone in a frame of the file, the root's identity
+static b3Quat nbBankRotation( const float* frame, int bone )
+{
+	return bone == 0 ? b3Quat_identity : nbBankQuat( frame + 7 + 4 * ( bone - 1 ) );
+}
+
+// The root on the ground and the way it faces in a frame: its place with y at zero, and its z axis laid flat, the way
+// the figure looks. A root that looks straight up or down faces where its y axis lies flat instead.
+static void nbBankGroundFrame( const float* frame, b3Vec3* origin, b3Vec3* ahead )
+{
+	b3Quat q = nbBankQuat( frame + 3 );
+	b3Vec3 z = b3RotateVector( q, (b3Vec3){ 0.0f, 0.0f, 1.0f } );
+	b3Vec3 flat = { z.x, 0.0f, z.z };
+	if ( b3Dot( flat, flat ) < 1.0e-6f )
+	{
+		b3Vec3 y = b3RotateVector( q, (b3Vec3){ 0.0f, 1.0f, 0.0f } );
+		flat = (b3Vec3){ y.x, 0.0f, y.z };
+	}
+	*origin = (b3Vec3){ frame[0], 0.0f, frame[2] };
+	*ahead = b3Normalize( flat );
+}
+
+// A vector of the world in the frame of a root on the ground that faces ahead: x to its left, y up, z ahead
+static b3Vec3 nbBankLocal( b3Vec3 ahead, b3Vec3 v )
+{
+	b3Vec3 left = { ahead.z, 0.0f, -ahead.x };
+	return (b3Vec3){ b3Dot( left, v ), v.y, b3Dot( ahead, v ) };
+}
+
+// The centers of the boxes of both feet in the world, for the bones of the humanoid
+static void nbBankFeetOf( const nbMotionBank* bank, const nbBoneDef* bones, const float* frame, b3Vec3* feet )
+{
+	b3Vec3 p[nb_humanoidBoneCount];
+	b3Quat q[nb_humanoidBoneCount];
+	for ( int i = 0; i < bank->bones; ++i )
+	{
+		int up = bones[i].parent;
+		if ( up < 0 )
+		{
+			p[i] = (b3Vec3){ frame[0], frame[1], frame[2] };
+			q[i] = nbBankQuat( frame + 3 );
+			continue;
+		}
+		q[i] = b3NormalizeQuat( b3MulQuat( q[up], b3MulQuat( bones[i].restTransform.q, nbBankRotation( frame, i ) ) ) );
+		p[i] = b3Add( p[up], b3RotateVector( q[up], bones[i].restTransform.p ) );
+	}
+	for ( int k = 0; k < 2; ++k )
+	{
+		int foot = nbBankFeet[k];
+		feet[k] = b3Add( p[foot], b3RotateVector( q[foot], bones[foot].center ) );
+	}
+}
+
+// The features of every frame, see NB_BANK_FEATURES, and whether a steering can go on from it: a frame with a second of
+// its motion ahead of it. A frame nearer the end looks ahead to the last frame of its motion.
+static void nbBankFeatures( nbMotionBank* bank, const nbBoneDef* bones )
+{
+	int width = NB_BANK_WIDTH( bank->bones );
+	int aheadFrames[NB_BANK_AHEAD_COUNT];
+	for ( int a = 0; a < NB_BANK_AHEAD_COUNT; ++a )
+	{
+		aheadFrames[a] = (int)( bank->frameRate * (float)( a + 1 ) / (float)NB_BANK_AHEAD_COUNT + 0.5f );
+	}
+	b3Vec3* feet = nbAlloc( sizeof( b3Vec3 ) * 2 * (size_t)bank->frameCount );
+	for ( int i = 0; i < bank->frameCount; ++i )
+	{
+		nbBankFeetOf( bank, bones, bank->frames + (size_t)i * (size_t)width, feet + 2 * i );
+	}
+
+	bank->searchCount = 0;
+	for ( int m = 0; m < bank->motionCount; ++m )
+	{
+		int first = bank->starts[m], last = bank->starts[m + 1] - 1;
+		for ( int i = first; i <= last; ++i )
+		{
+			const float* frame = bank->frames + (size_t)i * (size_t)width;
+			float* out = bank->features + (size_t)i * NB_BANK_FEATURES;
+			b3Vec3 origin, ahead;
+			nbBankGroundFrame( frame, &origin, &ahead );
+			for ( int a = 0; a < NB_BANK_AHEAD_COUNT; ++a )
+			{
+				int j = b3MinInt( i + aheadFrames[a], last );
+				b3Vec3 o, f;
+				nbBankGroundFrame( bank->frames + (size_t)j * (size_t)width, &o, &f );
+				b3Vec3 place = nbBankLocal( ahead, b3Sub( o, origin ) );
+				b3Vec3 face = nbBankLocal( ahead, f );
+				out[4 * a + 0] = place.x;
+				out[4 * a + 1] = place.z;
+				out[4 * a + 2] = face.x;
+				out[4 * a + 3] = face.z;
+			}
+
+			// Velocities from the frame before to the one after, at the ends of a motion from the frame itself
+			int before = b3MaxInt( i - 1, first ), after = b3MinInt( i + 1, last );
+			float rate = after > before ? bank->frameRate / (float)( after - before ) : 0.0f;
+			for ( int k = 0; k < 2; ++k )
+			{
+				b3Vec3 place = nbBankLocal( ahead, b3Sub( feet[2 * i + k], origin ) );
+				b3Vec3 moved = b3MulSV( rate, b3Sub( feet[2 * after + k], feet[2 * before + k] ) );
+				b3Vec3 speed = nbBankLocal( ahead, moved );
+				out[12 + 3 * k + 0] = place.x;
+				out[12 + 3 * k + 1] = place.y;
+				out[12 + 3 * k + 2] = place.z;
+				out[18 + 3 * k + 0] = speed.x;
+				out[18 + 3 * k + 1] = speed.y;
+				out[18 + 3 * k + 2] = speed.z;
+			}
+			const float* a0 = bank->frames + (size_t)before * (size_t)width;
+			const float* a1 = bank->frames + (size_t)after * (size_t)width;
+			b3Vec3 moved = { rate * ( a1[0] - a0[0] ), rate * ( a1[1] - a0[1] ), rate * ( a1[2] - a0[2] ) };
+			b3Vec3 speed = nbBankLocal( ahead, moved );
+			out[24] = speed.x;
+			out[25] = speed.y;
+			out[26] = speed.z;
+
+			bool search = i + aheadFrames[NB_BANK_AHEAD_COUNT - 1] <= last;
+			bank->search[i] = search ? 1 : 0;
+			bank->searchCount += search ? 1 : 0;
+		}
+	}
+	nbFree( feet, sizeof( b3Vec3 ) * 2 * (size_t)bank->frameCount );
+}
+
+// How many frames take a joint more than NB_BANK_PAST past its limits, and how far the farthest goes
+static void nbBankCheck( nbMotionBank* bank, const nbBoneDef* bones )
+{
+	int width = NB_BANK_WIDTH( bank->bones );
+	bank->pastCount = 0;
+	bank->mostPast = 0.0f;
+	for ( int i = 0; i < bank->frameCount; ++i )
+	{
+		const float* frame = bank->frames + (size_t)i * (size_t)width;
+		float most = 0.0f;
+		for ( int b = 1; b < bank->bones; ++b )
+		{
+			nbJointCheck check = nbCheckJoint( bones + b, nbBankRotation( frame, b ) );
+			most = b3MaxFloat( most, b3MaxFloat( check.twist, check.swing ) );
+		}
+		bank->pastCount += most > NB_BANK_PAST ? 1 : 0;
+		bank->mostPast = b3MaxFloat( bank->mostPast, most );
+	}
+}
+
+static void nbBankFree( nbMotionBank* bank )
+{
+	int width = NB_BANK_WIDTH( bank->bones );
+	nbFree( bank->starts, sizeof( int ) * (size_t)( bank->motionCount + 1 ) );
+	nbFree( bank->names, (size_t)bank->motionCount * ( NB_BANK_NAME + 1 ) );
+	nbFree( bank->frames, sizeof( float ) * (size_t)width * (size_t)bank->frameCount );
+	nbFree( bank->features, sizeof( float ) * NB_BANK_FEATURES * (size_t)bank->frameCount );
+	nbFree( bank->search, (size_t)bank->frameCount );
+	nbFree( bank, sizeof( nbMotionBank ) );
+}
+
+nbMotionBank* nbCreateMotionBank( const void* data, size_t size )
+{
+	const unsigned char* bytes = data;
+	if ( bytes == NULL || size < 28 || memcmp( bytes, "NBBANK01", 8 ) != 0 )
+	{
+		return NULL;
+	}
+
+	int head[4];
+	float rate;
+	memcpy( head, bytes + 8, sizeof( head ) );
+	memcpy( &rate, bytes + 24, sizeof( float ) );
+	int version = head[0], bones = head[1], motions = head[2];
+	if ( version != 1 || bones != nb_humanoidBoneCount || motions < 1 || motions > 100000 || !( rate >= 1.0f && rate <= 1000.0f ) )
+	{
+		return NULL;
+	}
+
+	size_t at = 28, table = (size_t)motions * ( sizeof( int ) + NB_BANK_NAME );
+	if ( size < at + table )
+	{
+		return NULL;
+	}
+	size_t total = 0;
+	for ( int m = 0; m < motions; ++m )
+	{
+		int frames;
+		memcpy( &frames, bytes + at + (size_t)m * ( sizeof( int ) + NB_BANK_NAME ), sizeof( int ) );
+		if ( frames < 1 || frames > 10000000 )
+		{
+			return NULL;
+		}
+		total += (size_t)frames;
+	}
+	int width = NB_BANK_WIDTH( bones );
+	if ( total > 100000000 || size != at + table + sizeof( float ) * (size_t)width * total )
+	{
+		return NULL;
+	}
+
+	nbMotionBank* bank = nbAlloc( sizeof( nbMotionBank ) );
+	memset( bank, 0, sizeof( nbMotionBank ) );
+	bank->bones = bones;
+	bank->motionCount = motions;
+	bank->frameCount = (int)total;
+	bank->frameRate = rate;
+	bank->starts = nbAlloc( sizeof( int ) * (size_t)( motions + 1 ) );
+	bank->names = nbAlloc( (size_t)motions * ( NB_BANK_NAME + 1 ) );
+	bank->frames = nbAlloc( sizeof( float ) * (size_t)width * total );
+	bank->features = nbAlloc( sizeof( float ) * NB_BANK_FEATURES * total );
+	bank->search = nbAlloc( total );
+
+	int start = 0;
+	for ( int m = 0; m < motions; ++m )
+	{
+		const unsigned char* entry = bytes + at + (size_t)m * ( sizeof( int ) + NB_BANK_NAME );
+		int frames;
+		memcpy( &frames, entry, sizeof( int ) );
+		bank->starts[m] = start;
+		start += frames;
+		char* name = bank->names + (size_t)m * ( NB_BANK_NAME + 1 );
+		memcpy( name, entry + sizeof( int ), NB_BANK_NAME );
+		name[NB_BANK_NAME] = '\0';
+	}
+	bank->starts[motions] = start;
+	memcpy( bank->frames, bytes + at + table, sizeof( float ) * (size_t)width * total );
+
+	// Every number a real number, every rotation a rotation: a file that is not is no bank
+	for ( size_t i = 0; i < (size_t)width * total; ++i )
+	{
+		if ( !( bank->frames[i] > -1.0e6f && bank->frames[i] < 1.0e6f ) )
+		{
+			nbBankFree( bank );
+			return NULL;
+		}
+	}
+
+	nbBoneDef rig[nb_humanoidBoneCount];
+	nbMakeHumanoidBones( NB_BANK_HEIGHT, NB_BANK_MASS, rig, nb_humanoidBoneCount );
+	nbBankFeatures( bank, rig );
+	nbBankCheck( bank, rig );
+	bank->bytes = sizeof( nbMotionBank ) + sizeof( int ) * (size_t)( motions + 1 ) + (size_t)motions * ( NB_BANK_NAME + 1 ) +
+				  sizeof( float ) * ( (size_t)width + NB_BANK_FEATURES ) * total + total;
+	return bank;
+}
+
+void nbDestroyMotionBank( nbMotionBank* bank )
+{
+	if ( bank != NULL )
+	{
+		nbBankFree( bank );
+	}
+}
+
+nbMotionBankInfo nbMotionBank_GetInfo( const nbMotionBank* bank )
+{
+	nbMotionBankInfo info = { 0 };
+	if ( bank != NULL )
+	{
+		info.motionCount = bank->motionCount;
+		info.frameCount = bank->frameCount;
+		info.frameRate = bank->frameRate;
+		info.searchCount = bank->searchCount;
+		info.pastCount = bank->pastCount;
+		info.mostPast = bank->mostPast;
+		info.bytes = bank->bytes;
+	}
+	return info;
+}
+
+const char* nbMotionBank_GetMotionName( const nbMotionBank* bank, int motion )
+{
+	if ( bank == NULL || motion < 0 || motion >= bank->motionCount )
+	{
+		return NULL;
+	}
+	return bank->names + (size_t)motion * ( NB_BANK_NAME + 1 );
+}
+
+int nbMotionBank_GetMotionStart( const nbMotionBank* bank, int motion )
+{
+	return bank == NULL || motion < 0 || motion >= bank->motionCount ? 0 : bank->starts[motion];
+}
+
+int nbMotionBank_GetMotionFrames( const nbMotionBank* bank, int motion )
+{
+	return bank == NULL || motion < 0 || motion >= bank->motionCount ? 0 : bank->starts[motion + 1] - bank->starts[motion];
+}
+
+bool nbMotionBank_GetFrame( const nbMotionBank* bank, int frame, b3Quat* rotations, int capacity, b3Transform* root, bool* feet )
+{
+	if ( bank == NULL || frame < 0 || frame >= bank->frameCount )
+	{
+		return false;
+	}
+	int width = NB_BANK_WIDTH( bank->bones );
+	const float* f = bank->frames + (size_t)frame * (size_t)width;
+	if ( rotations != NULL )
+	{
+		int count = b3MinInt( capacity, bank->bones );
+		for ( int b = 0; b < count; ++b )
+		{
+			rotations[b] = nbBankRotation( f, b );
+		}
+	}
+	if ( root != NULL )
+	{
+		root->p = (b3Vec3){ f[0], f[1], f[2] };
+		root->q = nbBankQuat( f + 3 );
+	}
+	if ( feet != NULL )
+	{
+		feet[0] = f[width - 2] > 0.5f;
+		feet[1] = f[width - 1] > 0.5f;
+	}
+	return true;
+}
+
+bool nbMotionBank_GetFeatures( const nbMotionBank* bank, int frame, float* features, int capacity, bool* search )
+{
+	if ( bank == NULL || frame < 0 || frame >= bank->frameCount )
+	{
+		return false;
+	}
+	if ( features != NULL )
+	{
+		int count = b3MinInt( capacity, NB_BANK_FEATURES );
+		memcpy( features, bank->features + (size_t)frame * NB_BANK_FEATURES, sizeof( float ) * (size_t)b3MaxInt( count, 0 ) );
+	}
+	if ( search != NULL )
+	{
+		*search = bank->search[frame] != 0;
+	}
+	return true;
+}

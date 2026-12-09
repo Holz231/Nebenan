@@ -1,0 +1,57 @@
+Regel für Runde 256, F101 R2, vor jedem Lauf mit den frischen Stilen festgeschrieben. Grundlage ist active-ragdoll-255
+7e08a47 (R1). Die Runde 255 ist geparkt; ihr Stand ist nicht darin.
+
+Worum es geht. F101 der Roadmap, Schritt 3, R2 des Plans: die Bank der Bewegungen. Die Steuerung über Aufnahmen (R3)
+sucht ihre Bilder in einer Bank, die die Bibliothek einmal lädt und die viele Figuren teilen. R2 baut die Bank, das
+Werkzeug, das sie schreibt, und was die Bibliothek beim Laden ausrechnet. Am Gang, an der Steuerung und an jeder Figur
+ändert sich nichts.
+
+Was gebaut ist:
+- tools/protomotions/export_bank.py schreibt je Stil von 100STYLE eine Datei <Stil>.nbbank: jede Bewegung des Stils,
+  geschnitten wie export_100style.py (Frame_Cuts.csv) und auf die Knochen der Bibliothek gebracht wie make_clip.py, also
+  dieselbe Bewegung, die das Netz von Training 4 gelernt hat. Je Bild die Wurzel im Raum der Aufnahme, die Drehung jedes
+  anderen Knochens gegen seine Ruhepose und ob jeder Fuß steht. Ein Fuß steht, wo eine Ecke seiner Sohle langsamer über
+  den Boden geht als die Hälfte des Tempos des Beckens, mindestens 0,2 m/s, und die tiefste Ecke weniger als 4 cm über
+  dem Boden liegt. Der Boden ist die Höhe der tieferen Sohle im untersten Viertel der Bilder einer Sekunde davor und
+  danach, weil die Sohlen der Aufnahmen hier und da bis 3 cm in den Boden tauchen.
+- src/motion_bank.c, nbCreateMotionBank und die Abfragen von nbMotionBank: lädt die Datei, prüft sie, rechnet je Bild 27
+  Merkmale (NB_BANK_FEATURES) für den Menschen der Bibliothek mit 1,8 m aus, ob eine Steuerung von dem Bild aus
+  weitergehen kann (eine Sekunde der Bewegung liegt noch vor ihm), und mit nbCheckJoint, wie viele Bilder ein Gelenk
+  mehr als 5 Grad über seine Grenzen führen.
+- tools/protomotions/sim/bank_check.c, nebenan_bank_check: lädt Bänke, prüft jedes Bild gegen die Datei und ein zweites
+  Laden, und gibt Speicher, Ladezeit, Gelenkgrenzen je Knochen und die Füße je Bewegung aus.
+- test/test_bank.c: zwei Tests mit einer ausgedachten Bank.
+
+Bekannt, beim Entwickeln benutzt: Neutral und Old, dazu Angry, Depressed, Strutting und StartStop, die R1 vermessen hat.
+Gemessen dort:
+- Speicher 431 Bytes je Bild bei beiden, Laden 2,2 Mikrosekunden je Bild auf dem Rechner dieser Sitzung.
+- Füße, jede Bewegung außer ID: ein Fuß steht in 49 bis 78 Prozent der Bilder, setzt 0,56 bis 1,45 Mal je Sekunde auf;
+  in FW, BW und SW stehen nie beide Füße zugleich in der Luft. In ID stehen beide immer.
+- Gelenke: Neutral führt in 23,8 Prozent der Bilder ein Gelenk mehr als 5 Grad über seine Grenzen, am weitesten 97,6
+  Grad, Old in 7,2 Prozent, 28,0 Grad. Am häufigsten Kopf und Füße.
+
+Frische Stile, vorher nicht angefasst: die übrigen 24 Stile des Trainings, Proud, Elated, Rushed, Heavyset, Followed,
+CrowdAvoidance, BigSteps, ArmsBySide, HandsInPockets, ArmsBehindBack, ArmsFolded, Akimbo, BentForward, Crouched, Stiff,
+Tiptoe, LeanBack, Drunk, LimpLeft, LimpRight, Swat, ShieldedLeft, ShieldedRight und Punch, und vier Stile, die das Netz
+nie gesehen hat: March, OnPhoneLeft, Zombie und BentKnees. Zusammen 28 Stile mit je acht Bewegungen.
+
+Die Zeilen, auf allen 28 frischen Stilen:
+- B1, Rundweg: Jedes Bild jeder Bank kommt bitgleich so zurück, wie die Datei es hat, jede Drehung, die Wurzel und die
+  Füße.
+- B2, bitgleich geladen: Ein zweites Laden rechnet jedes Merkmal jedes Bildes bitgleich aus, und jedes ist eine reelle
+  Zahl.
+- B3, Speicher und Ladezeit: höchstens 450 Bytes je Bild, und höchstens 4 Mikrosekunden je Bild zum Laden, das schnellste
+  von drei Malen, auf dem Rechner dieser Sitzung.
+- B4, Füße. In jeder Bewegung außer ID steht jeder Fuß in 25 bis 90 Prozent der Bilder und setzt 0,3 bis 2,0 Mal je
+  Sekunde auf; in FW, BW und SW stehen beide Füße zugleich in höchstens 5 Prozent der Bilder in der Luft. In ID stehen
+  beide Füße in mindestens 90 Prozent der Bilder. Erlaubt ist, dass höchstens 6 der 224 frischen Bewegungen eine dieser
+  Bedingungen verfehlen, 3 Prozent: Stile wie Drunk, LimpLeft oder Zombie gehen anders als Menschen sonst.
+- B5, Gelenke: gemessen und berichtet, ohne Ziel. Je Stil der Anteil der Bilder, die ein Gelenk mehr als 5 Grad über
+  seine Grenzen führen, und je Knochen. Was die Steuerung mit diesen Bildern tut, entscheidet R3.
+- B6, Bibliothek: Alle Tests laufen durch, die Prüfsummen der vorhandenen Tests bleiben, wie sie sind, und
+  tools/measure/sanitize.sh findet nichts. Das Update einer Figur ändert sich nicht, die Bank wird nur geladen.
+
+Gebaut wird, wenn jede Zeile hält. Verfehlt eine, entscheidet der Nutzer.
+
+Die Läufe: export_bank.py --jobs=4 für die 28 frischen Stile aus dem entpackten 100STYLE, dann nebenan_bank_check über
+alle Bänke, ausgewertet mit tools/measure/eval256.py.

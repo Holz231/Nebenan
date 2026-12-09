@@ -1669,6 +1669,37 @@ typedef struct nbTrackMotion
 	float groundHeight;
 } nbTrackMotion;
 
+/// Recorded motions of the humanoid of the library, made by nbCreateMotionBank from the file
+/// tools/protomotions/export_bank.py writes, one style of 100STYLE in each: for a steering that plays recordings
+/// instead of computing a gait, F101 in the roadmap. Many figures share one bank; nothing writes into it.
+typedef struct nbMotionBank nbMotionBank;
+
+/// The numbers a bank keeps of every frame to find it again, see nbMotionBank_GetFeatures, in the frame of the root on
+/// the ground, x to its left, y up and z ahead, in meters and meters a second: where the root is and which way it faces
+/// a third, two thirds and a whole second later, x and z of each; where the box of each foot is and how fast it goes,
+/// left foot first; and how fast the root goes
+#define NB_BANK_FEATURES 27
+
+/// What a bank of motions holds, see nbMotionBank_GetInfo
+typedef struct nbMotionBankInfo
+{
+	/// The motions, all their frames together and the frames a second
+	int motionCount;
+	int frameCount;
+	float frameRate;
+
+	/// The frames with a second of their motion still ahead of them: those a steering can go on from
+	int searchCount;
+
+	/// The frames in which the joint of a bone lies more than 5 degrees past its limits, see nbCheckJoint, and how far
+	/// the farthest lies, in radians
+	int pastCount;
+	float mostPast;
+
+	/// The memory the bank takes, in bytes
+	size_t bytes;
+} nbMotionBankInfo;
+
 /// Why a lying figure does not get up yet, see nbFigureInfo::wait
 typedef enum nbFigureWait
 {
