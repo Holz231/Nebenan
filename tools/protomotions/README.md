@@ -33,6 +33,7 @@ ist hier nicht gelaufen.
 | `sim/gait_check.c` | `nebenan_gait_check`: der Gang der Bibliothek als Bewegungen im Format von `motion.bin`, ein festes Programm aus Stehen, Gehen, Rennen, Anhalten, Rückwärts, Seitwärts und Kurve oder zufällig gesteuert (`--corpus`); mit `--track` folgt die Figur dabei mit einem Netz ihrer eigenen Animation (`nbFigure_TrackAnimation`) |
 | `export_gait.py` | macht aus diesen Dateien Bewegungen wie die von `export_motion.py`, 30 Bilder je Sekunde, für `to_proto.py`, und prüft sie gegen das Modell |
 | `merge_motions.py` | legt gepackte Bewegungsdateien von ProtoMotions zu einer zusammen, etwa den Gang der Bibliothek und 100STYLE |
+| `survey_motions.py` | sagt je Bewegung dieser Dateien, wie schnell und wohin sie geht, wie oft sie anhält und wie stark sie sich dreht, für den Plan einer Steuerung über Aufnahmen (F101) |
 
 ## Wie die Figur übersetzt ist
 
