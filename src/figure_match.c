@@ -6,7 +6,8 @@
 // matching in games, taken as an idea only. It goes over the ground as the root goes in the recording, its capsule
 // meeting walls, ground and other figures as that of a steered figure does, see nbMoveSteered, and its heading turns
 // toward the one it wants by at most NB_MATCH_STEER on top of how the recording turns. Going over to another frame its
-// pose keeps how far it was from the new one and lets that fade over NB_MATCH_FADE, so it does not jump.
+// pose, root and velocity keep how far they were from the new frame and how fast they went, and that fades over
+// NB_MATCH_FADE as a polynomial that ends at rest, so nothing jumps.
 //
 // Deterministic as the rest of the library: the search in a fixed order, no threads within it, no function of the libm.
 
@@ -31,15 +32,16 @@
 
 // The way ahead the query lays out: the velocity gets to the one the game wants with this time constant, and the
 // heading at this turn rate, in seconds and radians a second
-#define NB_MATCH_EASE 0.2f
+#define NB_MATCH_EASE 0.1f
 #define NB_MATCH_TURN 4.0f
 
 // Going over to another frame only where it costs this share of going on or less, and lies more than this many frames
 // away from where the figure plays in the same motion
-#define NB_MATCH_BETTER 0.6f
+#define NB_MATCH_BETTER 0.4f
 #define NB_MATCH_NEAR 6
 
-// The weights of the groups of features, see NB_BANK_GROUPS: way ahead, facing, feet, speed of the feet, speed of the root
+// The weights of the groups of features, see NB_BANK_GROUPS: way ahead, facing, feet, speed of the feet, speed of the
+// root
 static const float nbMatchWeights[NB_BANK_GROUPS] = { 3.0f, 1.5f, 0.5f, 0.5f, 0.5f };
 
 // How many times as large the figure is as the humanoid of 1.8 m the bank is made for
@@ -48,7 +50,8 @@ static float nbMatchScale( const nbFigure* f )
 	return f->def.standHeight / NB_HUMANOID_STAND;
 }
 
-// The heading the game wants and the velocity, in the frame of the figure, x to its left and z ahead, in meters a second
+// The heading the game wants and the velocity, in the frame of the figure, x to its left and z ahead, in meters a
+// second
 // of the humanoid of 1.8 m the bank is made for
 static void nbMatchWish( const nbFigure* f, float scale, float* turn, float* vx, float* vz )
 {
@@ -97,21 +100,113 @@ static void nbMatchQuery( const nbFigure* f, const float* now, float scale, floa
 	memcpy( query + 12, now + 12, sizeof( float ) * ( NB_BANK_FEATURES - 12 ) );
 }
 
-// Go over to a frame: the offset of the pose from the bank as it is now, which fades from here
-static void nbMatchJump( nbFigure* f, const nbMotionBank* bank, float time, bool keep )
+// The rotation vector of a quaternion, its axis times its angle, the short way round
+static b3Vec3 nbMatchLog( b3Quat q )
 {
-	b3Quat pose[nb_humanoidBoneCount];
-	b3Transform root;
-	b3Vec3 ground;
-	float heading;
+	if ( q.s < 0.0f )
+	{
+		q = (b3Quat){ { -q.v.x, -q.v.y, -q.v.z }, -q.s };
+	}
+	float length = b3Length( q.v );
+	if ( length < 1.0e-7f )
+	{
+		return b3MulSV( 2.0f, q.v );
+	}
+	return b3MulSV( 2.0f * b3Atan2( length, q.s ) / length, q.v );
+}
+
+// The quaternion of a rotation vector
+static b3Quat nbMatchExp( b3Vec3 r )
+{
+	float angle = b3Length( r );
+	if ( angle < 1.0e-7f )
+	{
+		return b3NormalizeQuat( (b3Quat){ b3MulSV( 0.5f, r ), 1.0f } );
+	}
+	b3CosSin cs = b3ComputeCosSin( 0.5f * angle );
+	return (b3Quat){ b3MulSV( cs.sine / angle, r ), cs.cosine };
+}
+
+// An offset that fades from x0 going at v0 to zero at span, there at rest and without acceleration: the polynomial of
+// inertialization as games use it, taken as an idea. An offset that grows at first starts at rest, and one that would
+// overshoot fades sooner.
+static void nbMatchFadeStart( float x0, float* v0, float* span )
+{
+	if ( x0 * *v0 > 0.0f )
+	{
+		*v0 = 0.0f;
+	}
+	if ( *v0 != 0.0f )
+	{
+		float soon = -5.0f * x0 / *v0;
+		if ( soon > 0.0f && soon < *span )
+		{
+			*span = soon;
+		}
+	}
+}
+
+static float nbMatchFade( float x0, float v0, float span, float t )
+{
+	if ( t >= span || span <= 0.0f )
+	{
+		return 0.0f;
+	}
+	float t2 = span * span;
+	float a0 = ( -8.0f * v0 * span - 20.0f * x0 ) / t2;
+	float a = -( a0 * t2 + 6.0f * v0 * span + 12.0f * x0 ) / ( 2.0f * t2 * t2 * span );
+	float b = ( 3.0f * a0 * t2 + 16.0f * v0 * span + 30.0f * x0 ) / ( 2.0f * t2 * t2 );
+	float c = -( 3.0f * a0 * t2 + 12.0f * v0 * span + 20.0f * x0 ) / ( 2.0f * t2 * span );
+	return ( ( ( ( a * t + b ) * t + c ) * t + 0.5f * a0 ) * t + v0 ) * t + x0;
+}
+
+// One rotation that fades: how far the pose it had lies from the new one, and how fast that changed from the update
+// before the last, which it had where it was not fresh
+static void nbMatchFadeRotation( nbFigure* f, int slot, b3Quat had, b3Quat before, b3Quat now, b3Quat nowBefore, bool fresh,
+								 float timeStep )
+{
+	b3Vec3 offset = nbMatchLog( b3NormalizeQuat( b3MulQuat( had, b3Conjugate( now ) ) ) );
+	b3Vec3 earlier = fresh ? offset : nbMatchLog( b3NormalizeQuat( b3MulQuat( before, b3Conjugate( nowBefore ) ) ) );
+	float x0 = b3Length( offset );
+	b3Vec3 axis = x0 > 1.0e-7f ? b3MulSV( 1.0f / x0, offset ) : b3Vec3_zero;
+	float v0 = timeStep > 0.0f ? b3Dot( b3Sub( offset, earlier ), axis ) / timeStep : 0.0f;
+	float span = NB_MATCH_FADE;
+	nbMatchFadeStart( x0, &v0, &span );
+	f->matchAxis[slot] = axis;
+	f->matchFrom[slot] = x0;
+	f->matchRate[slot] = v0;
+	f->matchSpan[slot] = span;
+}
+
+// Go over to a frame: the offsets of the pose, root and height from the bank as they are now and how fast they went,
+// which fade from here, see nbMatchFade; that of the velocity of the capsule follows in the next update
+static void nbMatchJump( nbFigure* f, const nbMotionBank* bank, float time, bool fresh, float timeStep )
+{
+	float rate = nbMotionBank_GetInfo( bank ).frameRate;
+	b3Quat pose[nb_humanoidBoneCount], poseBefore[nb_humanoidBoneCount];
+	b3Transform root, rootBefore;
+	b3Vec3 ground, groundBefore;
+	float heading, headingBefore;
 	nbBankSample( bank, time, pose, &root, &ground, &heading );
+	int first = nbMotionBank_GetMotionStart( bank, nbBankMotionOf( bank, (int)time ) );
+	nbBankSample( bank, b3MaxFloat( time - rate * timeStep, (float)first ), poseBefore, &rootBefore, &groundBefore,
+				  &headingBefore );
+	float scale = nbMatchScale( f );
 	for ( int i = 1; i < nb_humanoidBoneCount; ++i )
 	{
-		f->matchOffset[i] = keep ? b3NormalizeQuat( b3MulQuat( f->pose[i], b3Conjugate( pose[i] ) ) ) : b3Quat_identity;
+		nbMatchFadeRotation( f, i, f->pose[i], f->matchBefore[i], pose[i], poseBefore[i], fresh, timeStep );
 	}
-	f->matchOffset[0] = b3Quat_identity;
-	f->matchRootOffset = keep ? b3NormalizeQuat( b3MulQuat( f->root.q, b3Conjugate( root.q ) ) ) : b3Quat_identity;
-	f->matchHeightOffset = keep ? f->root.p.y - root.p.y * nbMatchScale( f ) : 0.0f;
+	nbMatchFadeRotation( f, 0, f->root.q, f->matchBefore[0], root.q, rootBefore.q, fresh, timeStep );
+	float x0 = f->root.p.y - root.p.y * scale;
+	float earlier = fresh ? x0 : f->matchHeightBefore - rootBefore.p.y * scale;
+	float v0 = timeStep > 0.0f ? ( x0 - earlier ) / timeStep : 0.0f;
+	float span = NB_MATCH_FADE;
+	nbMatchFadeStart( x0, &v0, &span );
+	f->matchHeightFrom = x0;
+	f->matchHeightRate = v0;
+	f->matchHeightSpan = span;
+	f->matchVelocityDue = fresh == false;
+	f->matchVelocityFrom = b3Vec3_zero;
 	f->matchTime = time;
 	f->matchGround = ground;
 	f->matchGroundHeading = heading;
@@ -126,6 +221,7 @@ void nbMatchAdvance( const nbWorld* world, nbFigure* f, float timeStep )
 	float rate = info.frameRate;
 	bool fresh = f->matchUpdate != world->figureUpdates - 1;
 	f->matchUpdate = world->figureUpdates;
+	b3Vec3 velocityBefore = f->matchVelocity;
 
 	// Started, or back after it did not walk after the bank: from the frame that fits best, the pose it has fading
 	// into it
@@ -147,11 +243,16 @@ void nbMatchAdvance( const nbWorld* world, nbFigure* f, float timeStep )
 		}
 		if ( best >= 0 && stay == false )
 		{
-			nbMatchJump( f, bank, (float)best, true );
+			nbMatchJump( f, bank, (float)best, fresh, timeStep );
 			f->matchSwitches += fresh ? 0 : 1;
 		}
 		f->matchClock = NB_MATCH_PERIOD;
 	}
+
+	// The pose of this update becomes the one before the last
+	memcpy( f->matchBefore, f->pose, sizeof( f->matchBefore ) );
+	f->matchBefore[0] = f->root.q;
+	f->matchHeightBefore = f->root.p.y;
 
 	// On through the recording
 	f->matchTime = b3MinFloat( f->matchTime + rate * timeStep, (float)nbBankLastFrame( bank, (int)f->matchTime ) );
@@ -178,21 +279,28 @@ void nbMatchAdvance( const nbWorld* world, nbFigure* f, float timeStep )
 	float inverse = timeStep > 0.0f ? scale / timeStep : 0.0f;
 	f->matchVelocity = (b3Vec3){ ( now.cosine * left + now.sine * ahead ) * inverse, 0.0f,
 								 ( -now.sine * left + now.cosine * ahead ) * inverse };
+	// The velocity of the capsule fades from the one it had into that of the new frame, eased out over NB_MATCH_FADE
+	if ( f->matchVelocityDue )
+	{
+		f->matchVelocityFrom = b3Sub( velocityBefore, f->matchVelocity );
+		f->matchVelocityDue = false;
+	}
+	float t = b3ClampFloat( f->matchSince / NB_MATCH_FADE, 0.0f, 1.0f );
+	f->matchVelocity = b3MulAdd( f->matchVelocity, 1.0f - t * t * ( 3.0f - 2.0f * t ), f->matchVelocityFrom );
 	float wish, wishX, wishZ;
 	nbMatchWish( f, scale, &wish, &wishX, &wishZ );
 	float steer = b3ClampFloat( nbWrapAngle( wish - turned ), -NB_MATCH_STEER * timeStep, NB_MATCH_STEER * timeStep );
 	f->matchHeading = nbWrapAngle( f->heading + turned + steer );
 
-	// The pose of the bank with the offset that fades, eased out
-	float t = b3ClampFloat( f->matchSince / NB_MATCH_FADE, 0.0f, 1.0f );
-	float keep = 1.0f - t * t * ( 3.0f - 2.0f * t );
+	// The pose of the bank with the offsets that fade
 	f->pose[0] = b3Quat_identity;
 	for ( int i = 1; i < nb_humanoidBoneCount; ++i )
 	{
-		b3Quat offset = keep > 0.0f ? b3NLerp( b3Quat_identity, f->matchOffset[i], keep ) : b3Quat_identity;
-		f->pose[i] = b3NormalizeQuat( b3MulQuat( offset, pose[i] ) );
+		float x = nbMatchFade( f->matchFrom[i], f->matchRate[i], f->matchSpan[i], f->matchSince );
+		f->pose[i] = b3NormalizeQuat( b3MulQuat( nbMatchExp( b3MulSV( x, f->matchAxis[i] ) ), pose[i] ) );
 	}
-	b3Quat rootOffset = keep > 0.0f ? b3NLerp( b3Quat_identity, f->matchRootOffset, keep ) : b3Quat_identity;
-	f->root.q = b3NormalizeQuat( b3MulQuat( rootOffset, root.q ) );
-	f->root.p = (b3Vec3){ 0.0f, root.p.y * scale + keep * f->matchHeightOffset, 0.0f };
+	float x = nbMatchFade( f->matchFrom[0], f->matchRate[0], f->matchSpan[0], f->matchSince );
+	f->root.q = b3NormalizeQuat( b3MulQuat( nbMatchExp( b3MulSV( x, f->matchAxis[0] ) ), root.q ) );
+	float height = nbMatchFade( f->matchHeightFrom, f->matchHeightRate, f->matchHeightSpan, f->matchSince );
+	f->root.p = (b3Vec3){ 0.0f, root.p.y * scale + height, 0.0f };
 }

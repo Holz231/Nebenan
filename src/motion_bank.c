@@ -31,6 +31,9 @@
 // The frames the features look ahead to at 30 frames a second: a third, two thirds and a whole second
 #define NB_BANK_AHEAD_COUNT 3
 
+// The frames of a block of the search, see nbMotionBank::blockLow
+#define NB_BANK_BLOCK 16
+
 // The humanoid the bank works out its features for, see nbMakeHumanoidBones
 #define NB_BANK_HEIGHT 1.8f
 #define NB_BANK_MASS 74.0f
@@ -56,6 +59,12 @@ struct nbMotionBank
 
 	// The spread of every group of features over the frames to go on from, see nbBankSearch
 	float spread[NB_BANK_GROUPS];
+
+	// Of every block of NB_BANK_BLOCK frames the least and the most of every feature over its frames to go on from, so a
+	// search can pass over a block that cannot hold a better frame, see nbBankSearch
+	int blockCount;
+	float* blockLow;
+	float* blockHigh;
 
 	int searchCount;
 	int pastCount;
@@ -121,8 +130,8 @@ static void nbBankFeetOf( const nbMotionBank* bank, const nbBoneDef* bones, cons
 	}
 }
 
-// The group of a feature, see NB_BANK_GROUPS: the way ahead and where the figure faces then, four numbers for each third
-// of a second, then the feet, how fast they go and how fast the root goes
+// The group of a feature, see NB_BANK_GROUPS: the way ahead and where the figure faces then, four numbers for each
+// third of a second, then the feet, how fast they go and how fast the root goes
 static int nbBankGroupOf( int feature )
 {
 	if ( feature < 12 )
@@ -234,6 +243,34 @@ static void nbBankFeatures( nbMotionBank* bank, const nbBoneDef* bones )
 		double variance = group[g] / members[g];
 		bank->spread[g] = variance > 1.0e-8 ? (float)sqrt( variance ) : 1.0f;
 	}
+
+	bank->blockCount = ( bank->frameCount + NB_BANK_BLOCK - 1 ) / NB_BANK_BLOCK;
+	bank->blockLow = nbAlloc( sizeof( float ) * NB_BANK_FEATURES * (size_t)bank->blockCount );
+	bank->blockHigh = nbAlloc( sizeof( float ) * NB_BANK_FEATURES * (size_t)bank->blockCount );
+	for ( int b = 0; b < bank->blockCount; ++b )
+	{
+		float* low = bank->blockLow + (size_t)b * NB_BANK_FEATURES;
+		float* high = bank->blockHigh + (size_t)b * NB_BANK_FEATURES;
+		for ( int k = 0; k < NB_BANK_FEATURES; ++k )
+		{
+			low[k] = FLT_MAX;
+			high[k] = -FLT_MAX;
+		}
+		int end = b3MinInt( ( b + 1 ) * NB_BANK_BLOCK, bank->frameCount );
+		for ( int i = b * NB_BANK_BLOCK; i < end; ++i )
+		{
+			if ( bank->search[i] == 0 )
+			{
+				continue;
+			}
+			const float* out = bank->features + (size_t)i * NB_BANK_FEATURES;
+			for ( int k = 0; k < NB_BANK_FEATURES; ++k )
+			{
+				low[k] = b3MinFloat( low[k], out[k] );
+				high[k] = b3MaxFloat( high[k], out[k] );
+			}
+		}
+	}
 }
 
 // How many frames take a joint more than NB_BANK_PAST past its limits, and how far the farthest goes
@@ -264,6 +301,8 @@ static void nbBankFree( nbMotionBank* bank )
 	nbFree( bank->frames, sizeof( float ) * (size_t)width * (size_t)bank->frameCount );
 	nbFree( bank->features, sizeof( float ) * NB_BANK_FEATURES * (size_t)bank->frameCount );
 	nbFree( bank->search, (size_t)bank->frameCount );
+	nbFree( bank->blockLow, sizeof( float ) * NB_BANK_FEATURES * (size_t)bank->blockCount );
+	nbFree( bank->blockHigh, sizeof( float ) * NB_BANK_FEATURES * (size_t)bank->blockCount );
 	nbFree( bank, sizeof( nbMotionBank ) );
 }
 
@@ -349,7 +388,8 @@ nbMotionBank* nbCreateMotionBank( const void* data, size_t size )
 	nbBankFeatures( bank, rig );
 	nbBankCheck( bank, rig );
 	bank->bytes = sizeof( nbMotionBank ) + sizeof( int ) * (size_t)( motions + 1 ) + (size_t)motions * ( NB_BANK_NAME + 1 ) +
-				  sizeof( float ) * ( (size_t)width + NB_BANK_FEATURES ) * total + total;
+				  sizeof( float ) * ( (size_t)width + NB_BANK_FEATURES ) * total + total +
+				  2 * sizeof( float ) * NB_BANK_FEATURES * (size_t)bank->blockCount;
 	return bank;
 }
 
@@ -494,23 +534,46 @@ int nbBankSearch( const nbMotionBank* bank, const float* query, const float* wei
 	}
 	int best = -1;
 	float bestCost = FLT_MAX;
-	for ( int i = 0; i < bank->frameCount; ++i )
+	for ( int b = 0; b < bank->blockCount; ++b )
 	{
-		if ( bank->search[i] == 0 )
+		// The least a frame of the block can cost: how far the query lies outside the span of every feature over it. A
+		// block without frames to go on from has its least above its most and costs FLT_MAX.
+		const float* low = bank->blockLow + (size_t)b * NB_BANK_FEATURES;
+		const float* high = bank->blockHigh + (size_t)b * NB_BANK_FEATURES;
+		float least = 0.0f;
+		for ( int k = 0; k < NB_BANK_FEATURES && least < bestCost; ++k )
+		{
+			if ( low[k] > high[k] )
+			{
+				least = FLT_MAX;
+				break;
+			}
+			float d = query[k] < low[k] ? low[k] - query[k] : query[k] > high[k] ? query[k] - high[k] : 0.0f;
+			least += scale[k] * d * d;
+		}
+		if ( least >= bestCost )
 		{
 			continue;
 		}
-		const float* f = bank->features + (size_t)i * NB_BANK_FEATURES;
-		float sum = 0.0f;
-		for ( int k = 0; k < NB_BANK_FEATURES && sum < bestCost; ++k )
+		int end = b3MinInt( ( b + 1 ) * NB_BANK_BLOCK, bank->frameCount );
+		for ( int i = b * NB_BANK_BLOCK; i < end; ++i )
 		{
-			float d = f[k] - query[k];
-			sum += scale[k] * d * d;
-		}
-		if ( sum < bestCost )
-		{
-			bestCost = sum;
-			best = i;
+			if ( bank->search[i] == 0 )
+			{
+				continue;
+			}
+			const float* f = bank->features + (size_t)i * NB_BANK_FEATURES;
+			float sum = 0.0f;
+			for ( int k = 0; k < NB_BANK_FEATURES && sum < bestCost; ++k )
+			{
+				float d = f[k] - query[k];
+				sum += scale[k] * d * d;
+			}
+			if ( sum < bestCost )
+			{
+				bestCost = sum;
+				best = i;
+			}
 		}
 	}
 	*cost = bestCost;

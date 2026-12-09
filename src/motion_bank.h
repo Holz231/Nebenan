@@ -7,8 +7,8 @@
 
 #include "nebenan/types.h"
 
-// The groups of the features a search weighs, see NB_BANK_FEATURES: the way ahead, where the figure faces ahead, the feet,
-// how fast the feet go, how fast the root goes
+// The groups of the features a search weighs, see NB_BANK_FEATURES: the way ahead, where the figure faces ahead, the
+// feet, how fast the feet go, how fast the root goes
 #define NB_BANK_GROUPS 5
 
 // The motion a frame belongs to, and its last frame

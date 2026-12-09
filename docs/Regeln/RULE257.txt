@@ -1,0 +1,60 @@
+Regel für Runde 257, F101 R3, vor jedem Lauf mit den frischen Stilen festgeschrieben. Grundlage ist active-ragdoll-256
+981f824 (R2, die Bank der Bewegungen). Gemessen wird gegen den berechneten Gang der Bibliothek auf demselben Stand.
+
+Worum es geht. F101 der Roadmap, Schritt 3, R3 des Plans: Eine gesteuerte Figur geht nach einer Bank der Bewegungen
+statt nach dem berechneten Gang, ohne IK und ohne Netz, auf Entscheidung des Nutzers vom 9. Dezember 2026 (erst das
+Netz, dann die IK; die IK kommt in R5). Der berechnete Gang bleibt bis R8, damit die Figuren gehen und es einen
+Vergleich gibt. Ohne Bank ändert sich an keiner Figur etwas.
+
+Was gebaut ist:
+- nbFigure_SetMotionBank: Eine gesteuerte Figur sucht alle 0,15 s in der Bank das Bild, dessen nächste Sekunde am
+  besten dazu passt, wohin das Spiel sie steuert, und dessen Pose zu ihrer passt (nbBankSearch über die 27 Merkmale,
+  jede Gruppe in ihrer Streuung über die Bank gemessen, gewichtet 3; 1,5; 0,5; 0,5; 0,5 für Weg, Blickrichtung, Füße,
+  Tempo der Füße, Tempo der Wurzel). Sie wechselt nur, wo das neue Bild höchstens 0,4 des Weitergehens kostet und mehr
+  als 6 Bilder entfernt liegt. Den Weg sagt sie aus dem Tempo des Bildes voraus, das sich in 0,1 s dem gewünschten
+  nähert, und die Blickrichtung mit 4 rad/s.
+- Die Figur geht über den Boden, wie die Wurzel der Aufnahme geht, durch die Kapsel von nbMoveSteered mit Wänden, Boden
+  und anderen Figuren, und dreht sich um höchstens 0,5 rad/s auf die gewünschte Richtung zu, zusätzlich zur Drehung der
+  Aufnahme. Dieses Lenken hat der Nutzer am 9. Dezember 2026 erlaubt.
+- Beim Wechsel behalten Pose, Wurzel, Höhe und das Tempo der Kapsel ihren Unterschied zum neuen Bild und wie schnell
+  er sich änderte, und das klingt über 0,25 s als Polynom aus, das in Ruhe endet (die Idee der Inertialisierung).
+- Die Suche überspringt Blöcke von 16 Bildern, die nach Schranken kein besseres Bild enthalten können; sie findet
+  dasselbe Bild wie ohne die Blöcke, bitgleich.
+- nbFigure_GetFeetDown sagt, welche Füße stehen, aus der Bank oder aus dem Gang; nbFigureInfo::matchSwitches zählt die
+  Wechsel.
+- tools/protomotions/sim/match_check.c, nebenan_match_check: das Programm von nebenan_gait_check, zufällige Bewegungen,
+  die Kosten vieler Figuren, und mit raw das Rutschen der stehenden Füße in den rohen Aufnahmen.
+
+Bekannt, beim Entwickeln benutzt: Neutral, Old, Angry, Depressed, Strutting und StartStop, mit dem Programm und mit
+zufälligen Bewegungen der Saaten 1 und 7. Gemessen dort (eval257.py):
+- M1 alle bitgleich; M2 22 von 22 Teilen; M3 0,083 m/s; M4 +0,009 m/s über den Aufnahmen, kein Stil mehr als 0,05;
+  M5 höchstens 62,5 m/s², im Mittel 35,3; Gelenke in 18,8 Prozent der Updates über den Grenzen; keine Figur fiel.
+- Der berechnete Gang im selben Programm: 80 Prozent des Tempos nach 0,22 bis 0,55 s, Tempo 0,00 bis 0,03 m/s daneben,
+  Ruck höchstens 13,9 m/s², in den zufälligen Bewegungen 33,8.
+- Kosten, 32 Figuren zufällig gesteuert, ein Schritt der Welt auf einem Thread: mit dem Gang 0,592 ms, mit der Bank
+  Neutral 0,581 ms, mit der größten Bank, StartStop mit 40 679 Bildern, 0,799 ms.
+
+Frische Stile, für das Verhalten vorher nicht angefasst: acht des Trainings, Proud, Rushed, Drunk, LimpLeft, Crouched,
+Tiptoe, Swat und ArmsFolded, und vier, die das Netz nie gesehen hat, March, Zombie, OnPhoneLeft und BentKnees. Die
+Bänke sind die von Runde 256. Je Stil: raw, das Programm im Tempo des Stils (Gehen und Rennen im Median seiner FW und
+FR, rückwärts 0,75 und seitwärts 0,65 des Gehens) und sechs zufällige Bewegungen von 30 s mit der Saat 7.
+
+Die Zeilen, auf den 12 frischen Stilen:
+- M1, bitgleich: Jeder Lauf endet bei einem zweiten Lauf und mit vier Threads mit denselben Knochen, bitgleich.
+- M2, Ansprechen: Von den Teilen des Programms, die 0,3 m/s oder schneller gehen sollen (gehen, rennen, rückwärts,
+  seitwärts, Bogen), erreichen mindestens 90 Prozent 80 Prozent ihres Tempos innerhalb von 1,2 s.
+- M3, Tempo: In der zweiten Hälfte jedes Teils liegt das Tempo im Mittel über die Programme höchstens 0,15 m/s daneben.
+- M4, Rutschen: Ein stehender Fuß rutscht im Median über Programm und zufällige Bewegungen höchstens 0,05 m/s mehr als
+  in den rohen Aufnahmen seines Stils; erlaubt ist ein Stil darüber.
+- M5, Rucke: Der stärkste Ruck des Beckens in einem Lauf höchstens 70 m/s², im Mittel über die Läufe höchstens 45.
+- M6, Gelenke: gemessen und berichtet, ohne Ziel. Wie in R2 kommen sie aus den Aufnahmen; die Grenzen hält erst die IK
+  hinter dem Netz, R5.
+- M7, Kosten: 32 Figuren mit der Bank eines frischen Stils brauchen je Schritt der Welt höchstens das 1,5-Fache von 32
+  Figuren mit dem Gang, für jeden der 12 Stile.
+- M8, Bibliothek: Alle Tests laufen durch, die Prüfsummen der vorhandenen Tests bleiben, wie sie sind, und
+  tools/measure/sanitize.sh findet nichts.
+
+Gebaut wird, wenn jede Zeile hält. Verfehlt eine, entscheidet der Nutzer.
+
+Die Läufe: python3 -I tools/measure/eval257.py build-sim/bin/nebenan_match_check mit den Bänken der 12 Stile, und
+nebenan_match_check cost 32 10 1 ohne Bank und mit jeder der 12 Bänke.

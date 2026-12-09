@@ -3,11 +3,12 @@
 //   nebenan_match_check [--bank FILE] program [walk [run]]
 //   nebenan_match_check [--bank FILE] random COUNT SECONDS [SEED]
 //   nebenan_match_check [--bank FILE] cost FIGURES SECONDS [SEED]
+//   nebenan_match_check --bank FILE raw
 // The first steers the figure through the program of nebenan_gait_check, stand, walk, run, stop, walk backward, rest,
 // to the side, pause, a bend and an end, at the speeds given, by default 0.8 m/s walking and 1.4 running. The second
-// steers it COUNT times SECONDS long at random, the same for the same SEED: it stands, turns on the spot, walks and runs
-// where it faces, and goes to the side, backward and at a slant with its heading held, from 0.3 up to 2.5 m/s, for 1.5
-// to 5 s each. Without --bank the figure walks with the gait of the library.
+// steers it COUNT times SECONDS long at random, the same for the same SEED: it stands, turns on the spot, walks and
+// runs where it faces, and goes to the side, backward and at a slant with its heading held, from 0.3 up to 2.5 m/s,
+// for 1.5 to 5 s each. Without --bank the figure walks with the gait of the library.
 // For every part, and for all of it: how long the figure took to go 80 percent as fast as it was steered and to face
 // within 15 degrees of where it was steered, how far its speed was off and its way across where it was steered over
 // the second half of the part, how fast a foot that stands slid over the ground (see nbFigure_GetFeetDown, median and
@@ -15,7 +16,8 @@
 // the hardest jolt of the pelvis (how fast its velocity changed between updates, m/s squared) and how often the figure
 // went over to another frame. It runs the program again and with four threads: every bone has to end where it ended,
 // to the bit.
-// The third steers FIGURES figures at random for SECONDS and tells how long a step of the world takes.
+// The third steers FIGURES figures at random for SECONDS and tells how long a step of the world takes. The fourth tells
+// how fast a foot that stands slides in the recordings of the bank themselves, the measure for the figure.
 #define _CRT_SECURE_NO_WARNINGS
 #include "nebenan/nebenan.h"
 
@@ -390,6 +392,61 @@ static int Run( const Part* parts, int count, int threads, uint32_t* hash, bool 
 	return 1;
 }
 
+// How fast a foot that stands slides in the recordings of the bank themselves, played frame by frame on the bones of
+// the humanoid of 1.8 m: the measure the figure that walks after the bank is held to
+static int Raw( void )
+{
+	nbBoneDef bones[BONES];
+	nbMakeHumanoidBones( 1.8f, 74.0f, bones, BONES );
+	nbMotionBankInfo info = nbMotionBank_GetInfo( bank );
+	float* slides = malloc( sizeof( float ) * 2 * (size_t)info.frameCount );
+	int count = 0;
+	for ( int m = 0; m < info.motionCount; ++m )
+	{
+		int start = nbMotionBank_GetMotionStart( bank, m ), frames = nbMotionBank_GetMotionFrames( bank, m );
+		b3Vec3 before[2] = { b3Vec3_zero, b3Vec3_zero };
+		bool downBefore[2] = { false, false };
+		for ( int i = 0; i < frames; ++i )
+		{
+			b3Quat pose[BONES];
+			b3Transform root;
+			bool down[2];
+			nbMotionBank_GetFrame( bank, start + i, pose, BONES, &root, down );
+			b3Vec3 p[BONES];
+			b3Quat q[BONES];
+			for ( int b = 0; b < BONES; ++b )
+			{
+				int up = bones[b].parent;
+				if ( up < 0 )
+				{
+					p[b] = root.p;
+					q[b] = root.q;
+					continue;
+				}
+				q[b] = b3NormalizeQuat( b3MulQuat( q[up], b3MulQuat( bones[b].restTransform.q, pose[b] ) ) );
+				p[b] = b3Add( p[up], b3RotateVector( q[up], bones[b].restTransform.p ) );
+			}
+			for ( int k = 0; k < 2; ++k )
+			{
+				int foot = k == 0 ? nb_humanoidFootLeft : nb_humanoidFootRight;
+				b3Vec3 c = b3Add( p[foot], b3RotateVector( q[foot], bones[foot].center ) );
+				if ( down[k] && downBefore[k] )
+				{
+					b3Vec3 d = b3Sub( c, before[k] );
+					slides[count++] = sqrtf( d.x * d.x + d.z * d.z ) * info.frameRate;
+				}
+				before[k] = c;
+				downBefore[k] = down[k];
+			}
+		}
+	}
+	float slide50 = Percentile( slides, count, 0.5f );
+	float slide95 = Percentile( slides, count, 0.95f );
+	printf( "raw      slides %.3f / %.3f m/s over %d frames of standing feet\n", (double)slide50, (double)slide95, count );
+	free( slides );
+	return 0;
+}
+
 int main( int argc, char** argv )
 {
 	int a = 1;
@@ -425,6 +482,12 @@ int main( int argc, char** argv )
 
 	Part parts[4096];
 	int count = 0;
+	if ( strcmp( argv[a], "raw" ) == 0 && bank != NULL )
+	{
+		int result = Raw();
+		nbDestroyMotionBank( bank );
+		return result;
+	}
 	if ( strcmp( argv[a], "program" ) == 0 )
 	{
 		float walk = a + 1 < argc ? (float)atof( argv[a + 1] ) : 0.8f;
@@ -486,7 +549,8 @@ int main( int argc, char** argv )
 			timespec_get( &t1, TIME_UTC );
 			total += (double)( t1.tv_sec - t0.tv_sec ) + 1.0e-9 * (double)( t1.tv_nsec - t0.tv_nsec );
 		}
-		printf( "%d figures %s, %.3f ms a step of the world on one thread\n", figures, bank != NULL ? "after the bank" : "with the gait",
+		printf( "%d figures %s, %.3f ms a step of the world on one thread\n", figures,
+				bank != NULL ? "after the bank" : "with the gait",
 				1000.0 * total / steps );
 		DestroyScene( &s );
 		nbDestroyMotionBank( bank );

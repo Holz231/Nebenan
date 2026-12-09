@@ -568,9 +568,21 @@ typedef struct nbFigure
 	float matchTime;
 	float matchClock;
 	float matchSince;
-	b3Quat matchOffset[nb_humanoidBoneCount];
-	b3Quat matchRootOffset;
-	float matchHeightOffset;
+	// The offsets that fade after it went over to another frame, see nbMatchJump: for the root in its frame, slot 0, and
+	// every other bone the axis of the offset, how far it was turned and how fast it turned back then, and over how
+	// long it fades; the same for the height of the root and the velocity of the capsule; and the pose, root and height
+	// of the update before the last, from which it knows how fast the pose went then
+	b3Vec3 matchAxis[nb_humanoidBoneCount];
+	float matchFrom[nb_humanoidBoneCount];
+	float matchRate[nb_humanoidBoneCount];
+	float matchSpan[nb_humanoidBoneCount];
+	float matchHeightFrom;
+	float matchHeightRate;
+	float matchHeightSpan;
+	b3Vec3 matchVelocityFrom;
+	bool matchVelocityDue;
+	b3Quat matchBefore[nb_humanoidBoneCount];
+	float matchHeightBefore;
 	b3Vec3 matchGround;
 	float matchGroundHeading;
 	b3Vec3 matchVelocity;
