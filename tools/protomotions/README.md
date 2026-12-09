@@ -30,7 +30,7 @@ ist hier nicht gelaufen.
 | `sim/test_sim.py`, `sim/rate_sim.py` | stellen die gemeinsame Bibliothek neben die Kinematik von ProtoMotions und messen ihr Tempo |
 | `export_tracker.py` | schreibt das trainierte Netz aus einem Checkpoint als Datei für die Bibliothek (`nbCreateTracker`) und eine Bewegung dazu, und stellt die Rechnung der Bibliothek neben die von ProtoMotions; läuft in dessen Umgebung über `sim/run.py` |
 | `sim/track_check.c` | `nebenan_track_check`: Eine Figur der Bibliothek folgt mit diesen beiden Dateien der Bewegung, ohne ProtoMotions und ohne Python, und muss beim zweiten Lauf und mit vier Threads bitgleich enden; `--box` legt einen Kasten als Boden, `--no-self-collision` lässt die Knochen durcheinander hindurch |
-| `sim/gait_check.c` | `nebenan_gait_check`: der Gang der Bibliothek als Bewegungen im Format von `motion.bin`, ein festes Programm aus Stehen, Gehen, Rennen, Anhalten, Rückwärts, Seitwärts und Kurve oder zufällig gesteuert (`--corpus`); mit `--track` folgt die Figur dabei mit einem Netz ihrer eigenen Animation (`nbFigure_TrackAnimation`), mit `--match` und `--falls` dazu jeder Sturz mit der Aufnahme, die spielte, dem Wechsel davor und wie weit der fernste Knochen 1, 1/2, 1/4 und 1/10 s und einen Schritt vorher daneben lag |
+| `sim/gait_check.c` | `nebenan_gait_check`: der Gang der Bibliothek als Bewegungen im Format von `motion.bin`, ein festes Programm aus Stehen, Gehen, Rennen, Anhalten, Rückwärts, Seitwärts und Kurve oder zufällig gesteuert (`--corpus`); mit `--track` folgt die Figur dabei mit einem Netz ihrer eigenen Animation (`nbFigure_TrackAnimation`), mit `--match` und `--falls` dazu jeder Sturz mit der Aufnahme, die spielte, dem Wechsel davor und wie weit der fernste Knochen 1, 1/2, 1/4 und 1/10 s und einen Schritt vorher daneben lag; mit `--turns` wie schnell die Figur auf der Stelle um 45 bis 170° dreht |
 | `export_gait.py` | macht aus diesen Dateien Bewegungen wie die von `export_motion.py`, 30 Bilder je Sekunde, für `to_proto.py`, und prüft sie gegen das Modell |
 | `merge_motions.py` | legt gepackte Bewegungsdateien von ProtoMotions zu einer zusammen, etwa den Gang der Bibliothek und 100STYLE |
 | `export_motionbase.py` | schreibt Bewegungen von `export_100style.py` als Sammlung für die Schicht aus Clips der Bibliothek (`nbCreateMotionBase`), mit `--mirror` jede dazu gespiegelt; `nebenan_gait_check --match` steuert die Figur dann über diese Sammlung statt über den berechneten Gang |
@@ -712,7 +712,8 @@ Code einer Engine.
   Wende.
 - **Kein Rutschen.** Die Figur geht so über den Boden, wie die Aufnahme ihr Becken bewegt. Nicht die Figur wird zum Weg
   der Steuerung gezogen, sondern der Weg bleibt höchstens 0,5 m vor der Figur; bleibt sie zurück, nimmt die Suche
-  schnellere Bilder. Nur ihre Blickrichtung dreht mit Halbwertszeit 0,3 s zur gesteuerten, auch im Stehen.
+  schnellere Bilder. Nur ihre Blickrichtung dreht mit Halbwertszeit 0,3 s zur gesteuerten, auch im Stehen, seit dem
+  dritten Nachtraining aber nie schneller als 1 rad/s zusätzlich zur Aufnahme (`NB_MATCH_TURN_SPEED`, siehe dort).
 - **Die Grenzen der Gelenke.** Die Aufnahmen gehen weit über die Bereiche der Figur: im neutralen Stil die rechte Hand
   bis 97,4° (`SR`), die Füße bis 33,9°. Jedes Gelenk geht darum in seine Grenzen zurück (`nbLimitBoneRotation`, wie in
   der Fallpose). Über 64 zufällige Bewegungen von 60 s liegt danach in 2 von 230 400 Updates ein Gelenk mehr als ein
@@ -946,9 +947,37 @@ gibt sie für Epoche 1000 dieselben Zahlen bitgleich wieder; mit Epoche 5000:
 | Drittes Nachtraining, Epoche 1000 | 17 | 58 | 1/2/1/0, 0/1/0/0, 0/0/0/0, 4/2/0/0, 3/1/0/0, 2/0/0/0 | 0,054 m/s | 0,897 m/s |
 | Drittes Nachtraining, Epoche 5000 | 12 | 60 | 1/1/1/1, 0/0/0/0, 1/0/0/0, 2/0/1/1, 3/0/0/0, 0/0/0/0 | 0,052 m/s | 1,028 m/s |
 
-Ein Sturz in 3 min statt alle 19 s wie mit Training 4 auf der Schicht (58 Stürze in 36 Bewegungen). Die Stürze, die bleiben, kommen meist
-beim Drehen im Stand, 7 der 12. Die ungesehenen Stile spielt `nebenan_track_check` als Bewegung, ohne Geist; für sie
-ändert der Zug nichts.
+Ein Sturz in 3 min statt alle 19 s wie mit Training 4 auf der Schicht (58 Stürze in 36 Bewegungen). Die Stürze, die
+bleiben, kommen meist beim Drehen im Stand, 7 der 12. Die ungesehenen Stile spielt `nebenan_track_check` als Bewegung,
+ohne Geist; für sie ändert der Zug nichts.
+
+**Nicht schneller drehen, als die Aufnahme dreht.** `--falls` mit Epoche 5000 und dem Zug: 8 der 12 Stürze kamen im
+Stehen nach einem großen Wechsel der Blickrichtung, und fast immer spielte dabei `Neutral_FR` um 53 bis 59 s, die
+Wende der Läuferin am Rand der Aufnahmefläche, oder der Weg aus ihr in `Neutral_BR` und `Neutral_FW`. Dazu drehte die
+Schicht die Figur auf die gesteuerte Blickrichtung zu, mit Halbwertszeit 0,3 s und ohne Grenze. Gemessen ohne Netz
+(`nebenan_gait_check … --match … --turns`), eine Drehung im Stand um 170°: auf 10° heran nach 0,62 s, mit bis zu
+400°/s, die Füße am Boden. So dreht sich kein Mensch auf der Stelle. Seitdem dreht die Schicht die Figur
+höchstens mit 1 rad/s zusätzlich zur Aufnahme (`NB_MATCH_TURN_SPEED`), den Rest der Drehung holt die Suche aus Bildern,
+die drehen:
+
+| Grenze der Zusatzdrehung | 170° im Stand, auf 10° heran | schnellste Drehung | Stürze, 72 zufällige, Epoche 5000 mit Zug | davon ohne Sturz |
+| --- | ---: | ---: | ---: | ---: |
+| keine | 0,62 bis 0,65 s | 400°/s | 12 | 60 |
+| 3 rad/s | | | 7 | 65 |
+| 2 rad/s | 0,68 bis 0,78 s | 302°/s | 6 | 66 |
+| 1 rad/s | 0,83 bis 0,98 s | 239°/s | 6 | 66 |
+| 0,5 rad/s | 0,90 bis 1,13 s | 234°/s | | |
+
+Mit 1 rad/s kommt mehr der Drehung aus der Aufnahme, bei ebenso wenigen Stürzen. Ein Unit-Test dreht eine Figur auf
+den ausgedachten Bewegungen, die selbst nicht drehen, um 170° und prüft die Grenze. Gebaut, mit Zug und Grenze:
+
+| Netz, mit Zug und Grenze | Stürze, 72 zufällige | davon ohne Sturz | je Saat Drehen/Gehen/Rennen/seitwärts | Füße unten, Median | 99 % | ungesehen ganz gehalten |
+| --- | ---: | ---: | --- | ---: | ---: | ---: |
+| Drittes Nachtraining, Epoche 1000 | 3 | 70 | 0/0/1/0, 0/0/0/0, 0/0/0/0, 0/1/1/0, 0/0/0/0, 0/0/0/0 | 0,053 m/s | 0,886 m/s | 32 von 32 |
+| Drittes Nachtraining, Epoche 5000 | 6 | 66 | 0/1/0/1, 0/0/0/0, 0/0/2/0, 0/0/0/0, 1/1/0/0, 0/0/0/0 | 0,055 m/s | 1,027 m/s | 31 von 32 |
+
+Mit dem Netz der Epoche 1000 fällt die Figur auf der Schicht einmal in 12 min, von 58 Stürzen in 18 min mit Training
+4 auf 3 in 36 min. Bei so wenigen Stürzen ist der Unterschied zwischen den Epochen Zufall.
 
 Weiter seit dem 9. Dezember 2026 um 20:56 als `nebenan_mimic_match3b`, Warmstart vom letzten Checkpoint, sonst wie
 oben.
