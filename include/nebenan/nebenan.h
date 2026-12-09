@@ -554,8 +554,9 @@ NB_API void nbFigure_SetMotionBank( nbFigureId figureId, const nbMotionBank* ban
 
 /// Whether the left and the right foot of a standing steered humanoid stand on the ground now: walking after a bank of
 /// motions as the frame it plays has them, see nbFigure_SetMotionBank, else as its gait sets them down and lifts them.
-/// For the sound of a step, or to measure how far a foot that stands slides. False for both where the figure is no
-/// steered humanoid or does not stand animated.
+/// For the sound of a step, or to measure how far a foot that stands slides. A figure that tracks its animation, see
+/// nbFigure_TrackAnimation, tells those of its animation. False for both where the figure is no steered humanoid or
+/// neither stands animated nor tracks.
 NB_API void nbFigure_GetFeetDown( nbFigureId figureId, bool* feet );
 
 /// Apply a hit: an impulse at a point of a bone, once per hit id, see nbHitDef. The bones of a standing figure hit with at

@@ -1,7 +1,7 @@
 // match_check.c: a steered humanoid that walks after a bank of motions against one that walks with the gait of the
 // library, F101 in the roadmap, round 257, without a network and without IK:
-//   nebenan_match_check [--bank FILE] program [walk [run]]
-//   nebenan_match_check [--bank FILE] random COUNT SECONDS [SEED]
+//   nebenan_match_check [--track TRACKER] [--bank FILE] program [walk [run]]
+//   nebenan_match_check [--track TRACKER] [--bank FILE] random COUNT SECONDS [SEED]
 //   nebenan_match_check [--bank FILE] cost FIGURES SECONDS [SEED]
 //   nebenan_match_check --bank FILE raw
 // The first steers the figure through the program of nebenan_gait_check, stand, walk, run, stop, walk backward, rest,
@@ -18,6 +18,9 @@
 // to the bit.
 // The third steers FIGURES figures at random for SECONDS and tells how long a step of the world takes. The fourth tells
 // how fast a foot that stands slides in the recordings of the bank themselves, the measure for the figure.
+// With --track the network of the file export_tracker.py writes drives the bones of the figure toward its animation,
+// see nbFigure_TrackAnimation, F101 R4: it tells how often the network lost the bones and the figure fell, and how far
+// the bones were from where the decision before sent them; a fallen figure gets up and is tracked again.
 #define _CRT_SECURE_NO_WARNINGS
 #include "nebenan/nebenan.h"
 
@@ -53,6 +56,9 @@ static Part program[] = {
 #define PROGRAM_COUNT ( (int)( sizeof( program ) / sizeof( program[0] ) ) )
 
 static nbMotionBank* bank = NULL;
+
+// With --track the network that drives the bones toward the animation, see nbFigure_TrackAnimation
+static nbTracker* tracker = NULL;
 
 typedef struct Scene
 {
@@ -113,6 +119,10 @@ static int CreateScene( Scene* s, int count, int threads )
 		{
 			nbFigure_SetMotionBank( s->figures[i], bank );
 		}
+		if ( tracker != NULL && nbFigure_TrackAnimation( s->figures[i], tracker ) == false )
+		{
+			return 0;
+		}
 	}
 	return 1;
 }
@@ -140,6 +150,13 @@ typedef struct Watch
 	float* slides;
 	int slideCount;
 	int fell;
+
+	// With --track: how often the network lost the bones and the figure fell, how far the bones were from where the
+	// decision before sent them, in the mean and at most, over the updates it tracked
+	int falls;
+	float error;
+	float worst;
+	int tracked;
 } Watch;
 
 static int CompareFloats( const void* a, const void* b )
@@ -205,12 +222,30 @@ static void RunPart( Scene* s, const Part* part, Watch* w, float start )
 		nbSteer steer = { velocity, part->heading, part->faceVelocity, false };
 		for ( int i = 0; i < s->count; ++i )
 		{
+			// Standing animated again after a fall, the network drives it again
+			if ( tracker != NULL && nbFigure_GetState( s->figures[i] ) == nb_figureAnimated )
+			{
+				nbFigure_TrackAnimation( s->figures[i], tracker );
+			}
 			nbFigure_Steer( s->figures[i], &steer );
 		}
+		nbFigureId f = s->figures[0];
+		bool wasTracked = nbFigure_GetState( f ) == nb_figureTracked;
 		nbWorld_Step( s->world, 1.0f / RATE, 4 );
 
-		nbFigureId f = s->figures[0];
-		if ( nbFigure_GetState( f ) != nb_figureAnimated )
+		int state = nbFigure_GetState( f );
+		if ( wasTracked && state != nb_figureTracked )
+		{
+			w->falls += 1;
+		}
+		if ( state == nb_figureTracked )
+		{
+			float error = nbFigure_GetTrackError( f );
+			w->error += error;
+			w->worst = fmaxf( w->worst, error );
+			w->tracked += 1;
+		}
+		if ( state != nb_figureAnimated && state != nb_figureTracked )
 		{
 			w->fell += 1;
 			continue;
@@ -278,10 +313,15 @@ static void Report( const char* name, Watch* w, int switches )
 	float slide50 = Percentile( w->slides, w->slideCount, 0.5f );
 	float slide95 = Percentile( w->slides, w->slideCount, 0.95f );
 	printf( "%-8s reached %5.2f s, faced %5.2f s, speed off %.2f m/s, way off %4.1f deg, slides %.3f / %.3f m/s, past %4.1f %%, "
-			"jolt %5.1f m/s2, switches %d, fell %d\n",
+			"jolt %5.1f m/s2, switches %d, fell %d",
 			name, (double)w->reached, (double)w->faced, w->steady ? (double)( w->speedOff / w->steady ) : 0.0,
 			w->steady ? (double)( w->acrossOff / w->steady ) : 0.0, (double)slide50, (double)slide95,
 			w->updates ? 100.0 * w->past / w->updates : 0.0, (double)w->jolt, switches, w->fell );
+	if ( tracker != NULL )
+	{
+		printf( ", falls %d, error %.3f / %.3f m", w->falls, w->tracked ? (double)( w->error / w->tracked ) : 0.0, (double)w->worst );
+	}
+	printf( "\n" );
 }
 
 static uint32_t Hash( Scene* s )
@@ -374,6 +414,10 @@ static int Run( const Part* parts, int count, int threads, uint32_t* hash, bool 
 		all.acrossOff += w.acrossOff;
 		all.steady += w.steady;
 		all.fell += w.fell;
+		all.falls += w.falls;
+		all.error += w.error;
+		all.worst = fmaxf( all.worst, w.worst );
+		all.tracked += w.tracked;
 		for ( int k = 0; k < w.slideCount && all.slideCount < MOST_UPDATES; ++k )
 		{
 			all.slides[all.slideCount++] = w.slides[k];
@@ -450,6 +494,29 @@ static int Raw( void )
 int main( int argc, char** argv )
 {
 	int a = 1;
+	while ( a + 1 < argc && strcmp( argv[a], "--track" ) == 0 )
+	{
+		FILE* file = fopen( argv[a + 1], "rb" );
+		if ( file == NULL )
+		{
+			printf( "no file %s\n", argv[a + 1] );
+			return 1;
+		}
+		fseek( file, 0, SEEK_END );
+		long size = ftell( file );
+		fseek( file, 0, SEEK_SET );
+		unsigned char* bytes = malloc( (size_t)size );
+		size_t got = fread( bytes, 1, (size_t)size, file );
+		fclose( file );
+		tracker = got == (size_t)size ? nbCreateTracker( bytes, (size_t)size ) : NULL;
+		free( bytes );
+		if ( tracker == NULL )
+		{
+			printf( "the library does not take %s\n", argv[a + 1] );
+			return 1;
+		}
+		a += 2;
+	}
 	if ( a + 1 < argc && strcmp( argv[a], "--bank" ) == 0 )
 	{
 		FILE* file = fopen( argv[a + 1], "rb" );
@@ -475,8 +542,8 @@ int main( int argc, char** argv )
 	}
 	if ( a >= argc )
 	{
-		printf( "nebenan_match_check [--bank FILE] program [walk [run]] | random COUNT SECONDS [SEED] | cost FIGURES SECONDS "
-				"[SEED]\n" );
+		printf( "nebenan_match_check [--track TRACKER] [--bank FILE] program [walk [run]] | random COUNT SECONDS [SEED] | "
+				"cost FIGURES SECONDS [SEED] | raw\n" );
 		return 1;
 	}
 

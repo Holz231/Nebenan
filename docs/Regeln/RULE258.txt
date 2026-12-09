@@ -1,0 +1,38 @@
+Regel für Runde 258, F101 R4, vor jedem Lauf mit dem Netz festgeschrieben. Grundlage ist active-ragdoll-257 7ca54bf (R3,
+die Steuerung über die Bank). Gemessen wird gegen den berechneten Gang der Bibliothek, vom selben Netz geführt.
+
+Worum es geht. F101 der Roadmap, R4 des Plans: Das Netz von Training 4 führt die Knochen einer Figur, die nach einer
+Bank geht, auf flachem Boden, ohne IK. Im berechneten Gang fiel die Figur mit diesem Netz oft (in nebenan_gait_check
+48 Mal in 12 zufälligen Bewegungen von 30 s), während das Netz jeder Aufnahme folgte, auch fremden. Die Steuerung über
+die Bank gibt dem Netz Aufnahmen statt des berechneten Gangs; hier zeigt sich, ob es dann weniger fällt.
+
+Was dazu gebaut ist: nebenan_match_check --track TRACKER lässt das Netz der Datei von export_tracker.py die Knochen der
+Figur zu ihrer Animation führen, nbFigure_TrackAnimation, mit oder ohne Bank. Es zählt, wie oft das Netz die Knochen
+verlor und die Figur fiel, und wie weit die Knochen neben dem Ziel der Entscheidung davor lagen; eine gefallene Figur
+steht auf und wird wieder geführt. nbFigure_GetFeetDown sagt die Füße auch einer geführten Figur, aus ihrer Animation.
+Mit einem ausgedachten Netz geprüft: Die Figur fällt, steht auf und wird wieder geführt, bitgleich bei einem zweiten
+Lauf und mit vier Threads, mit Bank und mit dem Gang. Am Update einer Figur ohne Bank und ohne Netz ändert sich nichts.
+
+Bekannt ist nichts: Das echte Netz liegt auf dem Rechner des Nutzers, und dort laufen die Messungen. Die Zeilen
+setzen darum am Ziel des Plans an, weniger Stürze als im berechneten Gang.
+
+Das Netz: Training 4, der letzte Checkpoint (results/nebenan_mimic_style/last.ckpt), über export_tracker.py.
+Die Stile, zwölf: sechs, die das Netz gelernt hat, Neutral, Angry, Old, Proud, Drunk und Crouched, und sechs, die es
+nie gesehen hat, March, Zombie, OnPhoneLeft, BentKnees, LeanLeft und WideLegs, je als Bank von export_bank.py. Je Stil
+das Programm von nebenan_gait_check im Tempo des Stils, wie in R3, und sechs zufällige Bewegungen von 30 s mit der Saat
+11; dasselbe mit dem berechneten Gang, die zufälligen Bewegungen einmal, weil sie vom Stil nicht abhängen.
+
+Die Zeilen:
+- T1, bitgleich: Jeder Lauf endet bei einem zweiten Lauf und mit vier Threads mit denselben Knochen.
+- T2, Stürze in den zufälligen Bewegungen: Nach den Bänken fällt die Figur über die 12 Stile zusammen seltener als 12
+  Mal so oft wie mit dem Gang.
+- T3, Stürze im Programm: Nach den Bänken höchstens so oft wie mit dem Gang, über die 12 Stile zusammen, und beim
+  Anhalten, rückwärts und seitwärts gar nicht, woran das zweite Netz im berechneten Gang scheiterte.
+- T4, gemessen und berichtet: wie weit die Knochen im Mittel und höchstens neben dem Ziel liegen, nach den Bänken und
+  mit dem Gang, und je Stil die Stürze, der Abstand und das Rutschen der stehenden Füße.
+
+Hält jede Zeile, gilt R4 als gezeigt, und R5 baut die IK hinter dem Netz. Verfehlt eine, entscheidet der Nutzer, etwa
+für Training 5 mit Bewegungen aus der neuen Steuerung, R6.
+
+Die Läufe, auf dem Rechner des Nutzers: python3 -I tools/measure/eval258.py build-sim/bin/nebenan_match_check
+tracker.bin und die zwölf Bänke.

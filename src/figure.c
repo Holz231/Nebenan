@@ -13225,7 +13225,8 @@ void nbFigure_GetFeetDown( nbFigureId figureId, bool* feet )
 	feet[0] = false;
 	feet[1] = false;
 	nbFigure* f = nbGetFigureFromId( figureId, NULL );
-	if ( f == NULL || f->steered == false || f->boneCount != nb_humanoidBoneCount || f->state != nb_figureAnimated )
+	if ( f == NULL || f->steered == false || f->boneCount != nb_humanoidBoneCount ||
+		 ( f->state != nb_figureAnimated && f->state != nb_figureTracked ) )
 	{
 		return;
 	}
