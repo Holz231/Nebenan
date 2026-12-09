@@ -838,10 +838,10 @@ NEBENAN_SIM_LIBRARY=~/nebenan_train_self/libnebenan_sim.so python ~/Nebenan/tool
 Gestartet am 9. Dezember 2026 um 10:50, etwa 1000 Epochen in 75 min. Die strenge Auswertung, verlorene Bewegungen der
 Schicht und der Stile (Epoche 1 noch mit dem Netz der Epoche 2600 des ersten Nachtrainings):
 
-| Epoche | 1 | 200 | 400 | 600 | 800 |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Schicht, von 160 | 126 | 99 | 101 | 79 | 77 |
-| Stile, von 240 | 12 | 7 | 11 | 11 | 7 |
+| Epoche | 1 | 200 | 400 | 600 | 800 | 1000 | 1200 | 1400 | 1600 | 1800 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Schicht, von 160 | 126 | 99 | 101 | 79 | 77 | 70 | 70 | 78 | 69 | 56 |
+| Stile, von 240 | 12 | 7 | 11 | 11 | 7 | 15 | 11 | 5 | 9 | 8 |
 
 Der Vortest auf der neuen Schicht, wie oben:
 
@@ -849,11 +849,45 @@ Der Vortest auf der neuen Schicht, wie oben:
 | --- | ---: | ---: | ---: | --- | ---: | ---: |
 | Nachtraining, Epoche 2000 | 0 | 41 | 9 | | 32 von 32 | 0,301 m |
 | Zweites Nachtraining, Epoche 1000 | 0 | 23 | 16 | 1/3/2/2, 0/4/2/1, 1/5/1/1 | 31 von 32 | 0,317 m |
+| Zweites Nachtraining, Epoche 2000 | 0 | 27 | 16 | 2/4/1/1, 1/7/0/2, 1/3/4/1 | 31 von 32 | 0,314 m |
 
-Die Stürze fast halbiert, die ungesehenen Stile etwas schlechter: `Zombie_BW` verliert das Netz nach 12,3 s. Wo die
-Figur noch fällt, sagt `nebenan_gait_check … --track NETZ --falls`, an jedem Sturz mit der Aufnahme davor und danach:
-Alle 23 Stürze kommen höchstens 0,53 s nach einem Wechsel, 5 davon in `Neutral_FR` zwischen 1,7 und 2,7 s, dem Antritt
-nach der Wende, weitere je ein bis zwei am Anfang anderer Aufnahmen und in `Neutral_FW` um 110 s.
+Die Stürze fast halbiert, die ungesehenen Stile etwas schlechter: Bei Epoche 1000 verliert das Netz `Zombie_BW` nach
+12,3 s, bei 2000 `OnPhoneLeft_SR` nach 3,2 s. Wo die Figur noch fällt, sagt `nebenan_gait_check … --track NETZ
+--falls`, an jedem Sturz mit der Aufnahme davor und danach: Alle 23 Stürze der Epoche 1000 kommen höchstens 0,53 s nach
+einem Wechsel, 5 davon in `Neutral_FR` zwischen 1,7 und 2,7 s, dem Antritt nach der Wende, weitere je ein bis zwei am
+Anfang anderer Aufnahmen und in `Neutral_FW` um 110 s; bei Epoche 2000 ebenso.
+
+**Auswendig statt allgemein.** Von Epoche 1000 auf 2000 verliert das Netz in der strengen Auswertung 56 statt 70 seiner
+160 Bewegungen, im Vortest aber nicht weniger. Mit den Saaten 5, 6 und 7 dazu, 72 Bewegungen von 30 s:
+
+| Netz | Stürze, 72 zufällige | davon ohne Sturz |
+| --- | ---: | ---: |
+| Nachtraining, Epoche 2000 | 87 | 13 |
+| Zweites Nachtraining, Epoche 1000 | 49 | 32 |
+| Zweites Nachtraining, Epoche 2000 | 58 | 27 |
+
+Das Netz lernt also seine 160 Bewegungen, aber neue Steuerungen nicht besser.
+
+### Drittes Nachtraining (`nebenan_mimic_match3`)
+
+Darum 160 Bewegungen der Schicht mehr, mit den Saaten 23 (96 von 60 s) und 24 (64 von 60 s), aufgenommen wie die
+ersten 160: Die erste Bewegung der Saat 21 nimmt das Werkzeug von heute bitgleich auf. Zusammen 560 Bewegungen, 240 der
+Stile und 320 der Schicht, 10 h 45 min, 1,6 GB. Warmstart vom letzten Checkpoint des zweiten Nachtrainings, etwa Epoche
+2300:
+
+```
+nebenan_gait_check ~/corpus7/bin4 --match ~/mm/neutral.bin --corpus 96 60 23      # ebenso bin5: 64 60 24
+# export_gait.py, to_proto.py und motion_lib.py wie oben, dann:
+python ~/Nebenan/tools/protomotions/merge_motions.py ~/nebenan_100style_match3.pt ~/nebenan_100style_30.pt \
+    ~/corpus6/library_match2.pt ~/corpus6/library_match3.pt ~/corpus7/library_match4.pt ~/corpus7/library_match5.pt
+NEBENAN_SIM_LIBRARY=~/nebenan_train_self/libnebenan_sim.so python ~/Nebenan/tools/protomotions/sim/run.py \
+    protomotions/train_agent.py --robot-name nebenan --simulator nebenan \
+    --experiment-path ~/Nebenan/tools/protomotions/mimic_match.py --experiment-name nebenan_mimic_match3 \
+    --checkpoint results/nebenan_mimic_match2/last.ckpt --motion-file ~/nebenan_100style_match3.pt \
+    --num-envs 1024 --batch-size 4096 --headless true
+```
+
+Gestartet am 9. Dezember 2026 um 13:45.
 
 ## Offen
 
