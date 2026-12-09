@@ -939,7 +939,8 @@ bool nbTracksAnimation( const nbFigure* f );
 
 // Motion matching, figure_match.c: the state of a figure that moves by recorded motions, made for a base and freed with
 // the figure; start over where it stands; one update: from the steering and where the figure stands and faces, where it
-// stands and faces now, its pose, its root in its frame and its velocity over the ground; what it plays
+// stands and faces now, its pose, its root in its frame and its velocity over the ground, which goes in as the velocity
+// it had, taken where it starts; what it plays
 struct nbMatch* nbCreateMatch( const nbMotionBase* base );
 void nbDestroyMatch( struct nbMatch* m );
 const nbMotionBase* nbMatchBase( const struct nbMatch* m );

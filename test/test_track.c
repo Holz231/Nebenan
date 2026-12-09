@@ -705,7 +705,7 @@ static uint32_t RunMatchScenario( int threadCount )
 
 // A steered figure walks and stops on two made-up motions, in the same bits with one thread and with four, on every
 // platform. Branch motion-matching-1.
-#define NB_EXPECTED_MATCH_HASH 0x9281f68cu
+#define NB_EXPECTED_MATCH_HASH 0x908ec495u
 
 static int MatchTest( void )
 {

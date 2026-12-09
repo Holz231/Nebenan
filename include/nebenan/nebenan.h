@@ -677,11 +677,13 @@ NB_API const char* nbMotionBase_GetMotionName( const nbMotionBase* base, int mot
 /// A steered humanoid moves by recorded motions instead of the gait of the library: every tenth of a second the frame
 /// of the motions is searched for whose feet and hip lie and go nearest to those of the frame that plays and whose next
 /// second goes where the steering wants the figure, see nbFigure_Steer. Changing frames, the difference of the poses
-/// dies away over about a tenth of a second, also from the pose the figure had when it starts. The figure goes over the
-/// ground as the recording goes and is not pulled toward where the steering wants it, so it does not slide; where it
-/// falls behind, the search takes faster frames. It turns toward the heading the steering wants also standing. Every
-/// joint stays within the limits of its bone, though the recordings may turn it farther. Its height follows the ground
-/// under it, and where there is none it falls. Hits,
+/// dies away over about a tenth of a second, also from the pose the figure had when it starts, and the difference of
+/// how fast the two frames go and turn over the ground over about a fifth, also from the velocity the figure had: it
+/// never changes its pace at once. The figure goes over the ground as the recording goes and is not pulled toward where
+/// the steering wants it, so it does not slide; where it falls behind, the search takes faster frames, and asked to go
+/// faster than any recording goes, it goes as fast as the fastest. It turns toward the heading the steering wants also
+/// standing. Every joint stays within the limits of its bone, though the recordings may turn it farther. Its height
+/// follows the ground under it, and where there is none it falls. Hits,
 /// falls, getting up and nbFigure_TrackAnimation work as for any standing figure. Not yet: its capsule against walls and
 /// other figures, its feet set on uneven ground, the clips of nbFigure_PlayClip, flinching. NULL goes back to the gait of
 /// the library. The motions must outlive the figure or the next call.

@@ -11,9 +11,11 @@
 // the one it is steered to, and every tenth of a second the frame whose numbers lie nearest to those of the frame that
 // plays now, with the way the steering wants, is searched for over all frames. Where it is another frame than the one
 // that plays, the figure goes on from there, and the difference between the two poses dies away over a tenth of a second
-// as a damped spring (inertialization), so the pose never jumps. The figure moves over the ground as the recording moves
+// as a damped spring (inertialization), so the pose never jumps; so does the difference of the ways the two frames go
+// over the ground, so the figure never changes its pace at once. The figure moves over the ground as the recording moves
 // its body; where the steering wants it stays near the figure, never the other way round, so the figure does not slide
-// over the ground. Only its heading turns toward that of the steering.
+// over the ground. Only its heading turns toward that of the steering. Asked to go faster than any recording goes, it
+// goes as fast as they go.
 //
 // Deterministic as the rest of the library: every search in the order of the frames, ties to the first, no function of
 // the libm but sqrt and sqrtf, which round exactly, and the decay of the springs from nbDecay.
@@ -60,6 +62,11 @@ static const float nbMatchGroupWeight[nb_matchGroupCount] = { 0.75f, 1.0f, 1.0f,
 
 // The difference between two poses at a change of frame dies away with this half-life in seconds
 #define NB_MATCH_BLEND_HALFLIFE 0.1f
+
+// The difference between the ways two frames go over the ground, their velocity and turn, dies away with this one: a
+// body changes its pace by what its feet can push, a change of 1.8 m/s with this half-life at most 4.6 m/s^2, where the
+// frame that comes in would have it at once
+#define NB_MATCH_GROUND_HALFLIFE 0.2f
 
 // The velocity the steering wants comes in with this half-life in seconds, the heading with this one
 #define NB_MATCH_VELOCITY_HALFLIFE 0.27f
@@ -108,6 +115,9 @@ struct nbMotionBase
 	// What the numbers are normalized with: their mean, and one over the spread of their group times its weight
 	float mean[NB_MATCH_FEATURES];
 	float scale[NB_MATCH_FEATURES];
+
+	// The fastest the frame of the body goes over a second of any motion, in meters per second for a figure of 1.8 m
+	float topSpeed;
 };
 
 typedef struct nbMatch
@@ -141,6 +151,13 @@ typedef struct nbMatch
 	b3Vec3 rootOffsetRate;
 	b3Vec3 rootTurn;
 	b3Vec3 rootTurnRate;
+
+	// What dies away of the way the figure went over the ground before the last change of frame: the velocity in the frame
+	// of the body and how it turned, with their rates
+	b3Vec3 groundOffset;
+	b3Vec3 groundOffsetRate;
+	b3Vec3 turnOffset;
+	b3Vec3 turnOffsetRate;
 
 	// The pose of the last update, as it went out
 	b3Quat* pose;
@@ -439,6 +456,12 @@ nbMotionBase* nbCreateMotionBase( const void* data, size_t size )
 				x[21 + 2 * k] = ahead.x;
 				x[21 + 2 * k + 1] = ahead.z;
 			}
+			if ( b->candidate[i] )
+			{
+				float far = x[15 + 2 * ( NB_MATCH_FUTURES - 1 )], aside = x[15 + 2 * ( NB_MATCH_FUTURES - 1 ) + 1];
+				b->topSpeed =
+					b3MaxFloat( b->topSpeed, sqrtf( far * far + aside * aside ) / nbMatchFuture[NB_MATCH_FUTURES - 1] );
+			}
 		}
 	}
 
@@ -706,6 +729,10 @@ static void nbMatchStart( nbMatch* m, b3Pos place, float heading, const float* q
 	m->rootOffsetRate = b3Vec3_zero;
 	m->rootTurn = b3Vec3_zero;
 	m->rootTurnRate = b3Vec3_zero;
+	m->groundOffset = b3Vec3_zero;
+	m->groundOffsetRate = b3Vec3_zero;
+	m->turnOffset = b3Vec3_zero;
+	m->turnOffsetRate = b3Vec3_zero;
 	m->started = true;
 }
 
@@ -741,9 +768,10 @@ static void nbMatchQuery( const nbMatch* m, b3Pos place, float heading, float sc
 	}
 }
 
-// The local angular velocity of every bone of the base at a time, and the velocity of the root in the frame on the ground
+// The local angular velocity of every bone of the base at a time, the velocity of the root in the frame on the ground,
+// and how fast that frame goes over the ground, in its own axes, and turns
 static void nbMatchRates( const nbMotionBase* b, float time, float scale, b3Vec3* spins, b3Vec3* rootVelocity,
-						  b3Vec3* rootSpin )
+						  b3Vec3* rootSpin, b3Vec3* groundVelocity, float* groundTurn )
 {
 	b3Quat qa[nb_humanoidBoneCount], qb[nb_humanoidBoneCount];
 	b3Vec3 pa, pb, ga, gb;
@@ -761,6 +789,9 @@ static void nbMatchRates( const nbMotionBase* b, float time, float scale, b3Vec3
 	b3Transform c = nbMatchRoot( pb, rb, gb, hb, scale );
 	*rootVelocity = b3MulSV( rate, b3Sub( c.p, a.p ) );
 	*rootSpin = b3MulSV( rate, nbQuatLog( b3InvMulQuat( a.q, c.q ) ) );
+	*groundVelocity = b3MulSV( rate * scale, nbIntoHeading( ha, b3Sub( gb, ga ) ) );
+	groundVelocity->y = 0.0f;
+	*groundTurn = rate * nbWrapAngle( hb - ha );
 }
 
 // Go on to another frame: what the figure had dies away from there
@@ -769,9 +800,10 @@ static void nbMatchChange( nbMatch* m, int frame, float scale )
 	const nbMotionBase* b = m->base;
 	int bones = b->boneCount;
 	b3Vec3 spinFrom[nb_humanoidBoneCount], spinTo[nb_humanoidBoneCount];
-	b3Vec3 rootVelocityFrom, rootVelocityTo, rootSpinFrom, rootSpinTo;
-	nbMatchRates( b, m->time, scale, spinFrom, &rootVelocityFrom, &rootSpinFrom );
-	nbMatchRates( b, (float)frame, scale, spinTo, &rootVelocityTo, &rootSpinTo );
+	b3Vec3 rootVelocityFrom, rootVelocityTo, rootSpinFrom, rootSpinTo, groundFrom, groundTo;
+	float turnFrom, turnTo;
+	nbMatchRates( b, m->time, scale, spinFrom, &rootVelocityFrom, &rootSpinFrom, &groundFrom, &turnFrom );
+	nbMatchRates( b, (float)frame, scale, spinTo, &rootVelocityTo, &rootSpinTo, &groundTo, &turnTo );
 
 	b3Quat to[nb_humanoidBoneCount];
 	b3Vec3 rootPlace;
@@ -790,6 +822,8 @@ static void nbMatchChange( nbMatch* m, int frame, float scale )
 	m->rootOffsetRate = b3Add( m->rootOffsetRate, b3Sub( rootVelocityFrom, rootVelocityTo ) );
 	m->rootTurn = nbQuatLog( b3InvMulQuat( root.q, m->root.q ) );
 	m->rootTurnRate = b3Add( m->rootTurnRate, b3Sub( rootSpinFrom, rootSpinTo ) );
+	m->groundOffset = b3Add( m->groundOffset, b3Sub( groundFrom, groundTo ) );
+	m->turnOffset.y += turnFrom - turnTo;
 
 	m->time = (float)frame;
 	m->groundWas = ground;
@@ -807,6 +841,13 @@ void nbUpdateMatch( nbMatch* m, const nbSteer* steer, float scale, float timeSte
 	// What the steering wants
 	b3Vec3 asked = steer->velocity;
 	asked.y = 0.0f;
+	// No faster than the recordings go: beyond, the search took the fastest frames there are, the hardest starts of a run
+	float top = b->topSpeed * scale;
+	float askedSpeed = b3Length( asked );
+	if ( askedSpeed > top && askedSpeed > 0.0f )
+	{
+		asked = b3MulSV( top / askedSpeed, asked );
+	}
 	if ( steer->faceVelocity )
 	{
 		if ( b3Length( asked ) > 0.1f )
@@ -841,6 +882,15 @@ void nbUpdateMatch( nbMatch* m, const nbSteer* steer, float scale, float timeSte
 		{
 			m->offset[k] = nbQuatLog( b3InvMulQuat( m->pose[k], pose[k] ) );
 		}
+
+		// The way of the first frame over the ground comes in from the velocity the figure had, without a turn
+		b3Vec3 spins[nb_humanoidBoneCount], rootVelocity, rootSpin, groundVelocity;
+		float groundTurn;
+		nbMatchRates( b, m->time, scale, spins, &rootVelocity, &rootSpin, &groundVelocity, &groundTurn );
+		b3Vec3 had = nbIntoHeading( *heading, *velocity );
+		had.y = 0.0f;
+		m->groundOffset = b3Sub( had, groundVelocity );
+		m->turnOffset.y = -groundTurn;
 	}
 
 	// The spring of the steering
@@ -887,6 +937,13 @@ void nbUpdateMatch( nbMatch* m, const nbSteer* steer, float scale, float timeSte
 	b3Vec3 move = b3MulSV( scale, nbIntoHeading( m->headingWas, b3Sub( ground, m->groundWas ) ) );
 	move.y = 0.0f;
 	float turn = nbWrapAngle( groundHeading - m->headingWas );
+
+	// With what dies away of the way before the last change: the figure does not change its pace from one update to the
+	// next
+	nbDecaySpring( &m->groundOffset, &m->groundOffsetRate, NB_MATCH_GROUND_HALFLIFE, timeStep );
+	nbDecaySpring( &m->turnOffset, &m->turnOffsetRate, NB_MATCH_GROUND_HALFLIFE, timeStep );
+	move = b3MulAdd( move, timeStep, m->groundOffset );
+	turn += timeStep * m->turnOffset.y;
 	m->groundWas = ground;
 	m->headingWas = groundHeading;
 	b3Vec3 moved = nbOutOfHeading( *heading, move );

@@ -11598,7 +11598,7 @@ static bool nbMoveMatched( nbWorld* world, int index, nbFigure* f, float timeSte
 {
 	b3Pos place = f->frame.p;
 	float heading = f->heading;
-	b3Vec3 velocity = b3Vec3_zero;
+	b3Vec3 velocity = f->moveVelocity;
 	nbUpdateMatch( f->match, &f->steer, nbFigureScale( f ), timeStep, &place, &heading, f->pose, &f->root, &velocity );
 
 	// The recordings were made on other bodies: 100STYLE turns the hands up to 97 degrees and the feet up to 34 degrees
