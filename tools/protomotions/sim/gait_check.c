@@ -3,6 +3,7 @@
 // of that gait to train it on.
 //   nebenan_gait_check DIR [--match MOTIONS] [--track TRACKER [--falls]] [walk [run]]
 //   nebenan_gait_check DIR [--match MOTIONS] [--track TRACKER [--falls]] --corpus COUNT SECONDS [SEED]
+//   nebenan_gait_check DIR [--match MOTIONS] [--track TRACKER] --turns
 // With --match the figure moves by the recorded motions of the file export_motionbase.py writes instead of the gait of
 // the library, see nbFigure_SetMotionBase. With --falls as well it tells for every fall of the tracked figure the
 // motion it played and how far into it, the change to it before and how it was steered.
@@ -643,6 +644,58 @@ static int Corpus( const char* dir, int count, float seconds, uint64_t seed )
 	return written == count ? 0 : 1;
 }
 
+// The third: the figure stands a second and is steered to turn on the spot by 45, 90, 135 and 170 degrees each way, a
+// new figure each time; how long until it faces within 10 degrees of the new heading and how fast its frame turned at
+// most, over 4 s. Nothing is written.
+static int Turns( void )
+{
+	static const float degrees[] = { 45.0f, 90.0f, 135.0f, 170.0f, -45.0f, -90.0f, -135.0f, -170.0f };
+	float* frame = malloc( sizeof( float ) * BONES * BODY );
+	int fallen = 0;
+	for ( int d = 0; d < (int)( sizeof( degrees ) / sizeof( degrees[0] ) ); ++d )
+	{
+		Scene s;
+		if ( CreateScene( &s ) == 0 )
+		{
+			printf( "no figure\n" );
+			free( frame );
+			return 1;
+		}
+		Watch watch, all;
+		Watch_Reset( &watch );
+		Watch_Reset( &all );
+		bool animated = true;
+		for ( int k = 0; k < RATE && animated; ++k )
+		{
+			animated = Step( &s, b3Vec3_zero, 0.0f, false, frame, &watch, &all, (float)k / RATE );
+		}
+		float want = degrees[d] * PI / 180.0f;
+		float before = Heading( s.figure ), fastest = 0.0f, reached = -1.0f;
+		for ( int k = 0; k < 4 * RATE && animated; ++k )
+		{
+			animated = Step( &s, b3Vec3_zero, want, false, frame, &watch, &all, 1.0f + (float)k / RATE );
+			float now = Heading( s.figure );
+			fastest = fmaxf( fastest, fabsf( atan2f( sinf( now - before ), cosf( now - before ) ) ) * RATE );
+			before = now;
+			if ( reached < 0.0f && fabsf( atan2f( sinf( want - now ), cosf( want - now ) ) ) < 10.0f * PI / 180.0f )
+			{
+				reached = (float)( k + 1 ) / RATE;
+			}
+		}
+		printf( "%4.0f degrees: within 10 after %.2f s, at most %.0f degrees a second", (double)degrees[d], (double)reached,
+				(double)( fastest * 180.0f / PI ) );
+		if ( tracker != NULL )
+		{
+			Watch_Print( &watch );
+		}
+		printf( "%s\n", animated ? "" : ", left its animation" );
+		fallen += watch.falls;
+		DestroyScene( &s );
+	}
+	free( frame );
+	return fallen == 0 ? 0 : 1;
+}
+
 static unsigned char* ReadFile( const char* path, size_t* size )
 {
 	FILE* file = fopen( path, "rb" );
@@ -664,8 +717,9 @@ int main( int argc, char** argv )
 	if ( argc < 2 )
 	{
 		printf( "nebenan_gait_check DIR [--match MOTIONS] [--track TRACKER [--falls]] [walk [run]] | DIR [--match MOTIONS] "
-				"[--track TRACKER [--falls]] --corpus COUNT SECONDS [SEED]: the gait of the library as motions for "
-				"nebenan_track_check and the training, or followed by the network of TRACKER\n" );
+				"[--track TRACKER [--falls]] --corpus COUNT SECONDS [SEED] | DIR [--match MOTIONS] [--track TRACKER] "
+				"--turns: the gait of the library as motions for nebenan_track_check and the training, or followed by the "
+				"network of TRACKER; or how fast the figure turns on the spot\n" );
 		return 1;
 	}
 	const char* dir = argv[1];
@@ -709,6 +763,10 @@ int main( int argc, char** argv )
 	if ( count > 2 && strcmp( args[0], "--corpus" ) == 0 )
 	{
 		result = Corpus( dir, atoi( args[1] ), (float)atof( args[2] ), count > 3 ? (uint64_t)atoll( args[3] ) : 1u );
+	}
+	else if ( count > 0 && strcmp( args[0], "--turns" ) == 0 )
+	{
+		result = Turns();
 	}
 	else
 	{
