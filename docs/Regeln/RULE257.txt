@@ -76,3 +76,15 @@ Neue frische Stile, von R3 nie angefasst: acht des Trainings, Elated, Heavyset, 
 HandsInPockets, Akimbo und Stiff, und vier, die weder das Netz noch eine Runde je gesehen hat, OnPhoneRight, LeanLeft,
 WideLegs und PigeonToed. Die Bänke der acht sind die von Runde 256, die der vier schreibt export_bank.py. Es gelten
 dieselben Zeilen M1 bis M8 wie oben, auf diesen 12 Stilen. Gebaut wird, wenn jede Zeile hält.
+
+Zweite frische Läufe, am 9. Dezember 2026 auf af8c99e mit den neuen frischen Stilen: M1 alle 12 bitgleich; M2 56 von
+58 Teilen, daneben Akimbo rennend (2,92 s) und WideLegs seitwärts (nie); M3 0,087 m/s; M4 +0,002 m/s, kein Stil
+darüber; M5 höchstens 52,5 m/s², im Mittel 32,6; M6 Gelenke in 38,7 Prozent der Updates über den Grenzen, Akimbo in
+99,8; keine Figur fiel. M8: 273 Tests grün mit ihren Prüfsummen, sanitize.sh findet nichts in 29 Szenen, der
+Gleichgewichtstabelle und den Tests.
+M7, in der einen Messung je Stil: elf Stile beim 1,07- bis 1,39-Fachen des Gangs (0,515 ms), OnPhoneRight beim 1,505-
+Fachen, nach dem Wortlaut verfehlt. Fünfmal abwechselnd wiederholt lag OnPhoneRight beim 0,85- bis 1,27-Fachen, im
+Median beim 1,01-Fachen, der Gang allein zwischen 0,503 und 0,631 ms.
+Entscheidung des Nutzers am 9. Dezember 2026: M7 ist Rauschen, gebaut wird, wenn M8 hält. M8 hielt; gebaut. Dazu kam
+nach den Läufen ein Unit-Test, MatchFigureTest: Die Figur geht mit der ausgedachten Bank zwei Sekunden lang 1,98 m
+geradeaus, bitgleich in einem zweiten Lauf und mit vier Threads.

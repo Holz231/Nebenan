@@ -11,6 +11,7 @@
 
 #include <math.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -188,11 +189,107 @@ static int BankFeatureTest( void )
 	return 0;
 }
 
+// A steered figure that walks after the made-up bank, see nbFigure_SetMotionBank: steered ahead at 1 m/s for two
+// seconds it goes ahead as the walk of the bank goes, stands animated throughout, and its bones end alike to the bit
+// in a second run and with four threads
+#define NB_EXPECTED_MATCH_HASH 0x72cd1d14u
+
+static uint32_t RunMatchScenario( int threadCount, float* ahead, int* animated )
+{
+	BankFile file;
+	MakeBankFile( &file );
+	nbMotionBank* bank = nbCreateMotionBank( file.data, file.size );
+	free( file.data );
+
+	b3WorldDef worldDef = b3DefaultWorldDef();
+	nbTaskSystem* pool = NULL;
+	if ( threadCount > 1 )
+	{
+		pool = nbCreateTaskSystem( threadCount - 1 );
+		worldDef.workerCount = (uint32_t)threadCount;
+		worldDef.enqueueTask = nbEnqueueTask;
+		worldDef.finishTask = nbFinishTask;
+		worldDef.userTaskContext = pool;
+	}
+	b3WorldId physics = b3CreateWorld( &worldDef );
+	b3BodyDef bodyDef = b3DefaultBodyDef();
+	bodyDef.position = ( b3Vec3 ){ 0.0f, -1.0f, 0.0f };
+	b3BoxHull box = b3MakeBoxHull( 50.0f, 1.0f, 50.0f );
+	b3ShapeDef shapeDef = b3DefaultShapeDef();
+	b3CreateHullShape( b3CreateBody( physics, &bodyDef ), &shapeDef, &box.base );
+	nbWorldDef def = nbDefaultWorldDef();
+	def.physicsWorld = physics;
+	def.workerCount = threadCount;
+	def.taskSystem = pool;
+	nbWorldId world = nbCreateWorld( &def );
+
+	nbBoneDef bones[BANK_BONES];
+	float stand = nbMakeHumanoidBones( 1.8f, 74.0f, bones, BANK_BONES );
+	nbRigDef rig = nbDefaultRigDef();
+	rig.bones = bones;
+	rig.boneCount = BANK_BONES;
+	nbFigureDef figureDef = nbDefaultFigureDef();
+	figureDef.rig = &rig;
+	figureDef.standHeight = stand;
+	figureDef.steered = true;
+	nbFigureId figure = nbCreateFigure( world, &figureDef );
+	nbFigure_SetMotionBank( figure, bank );
+
+	b3Pos start = b3Body_GetPosition( nbFigure_GetBody( figure, 0 ) );
+	nbSteer steer = { { 0.0f, 0.0f, 1.0f }, 0.0f, true, false };
+	*animated = 1;
+	for ( int step = 0; step < 120; ++step )
+	{
+		nbFigure_Steer( figure, &steer );
+		nbWorld_Step( world, 1.0f / 60.0f, 4 );
+		*animated = *animated && nbFigure_GetState( figure ) == nb_figureAnimated;
+	}
+	b3Pos end = b3Body_GetPosition( nbFigure_GetBody( figure, 0 ) );
+	*ahead = (float)( end.z - start.z );
+
+	uint32_t hash = 2166136261u;
+	for ( int i = 0; i < BANK_BONES; ++i )
+	{
+		b3WorldTransform t = b3Body_GetTransform( nbFigure_GetBody( figure, i ) );
+		const unsigned char* bytes = (const unsigned char*)&t;
+		for ( size_t k = 0; k < sizeof( t ); ++k )
+		{
+			hash = ( hash ^ bytes[k] ) * 16777619u;
+		}
+	}
+	nbDestroyWorld( world );
+	b3DestroyWorld( physics );
+	if ( pool != NULL )
+	{
+		nbDestroyTaskSystem( pool );
+	}
+	nbDestroyMotionBank( bank );
+	return hash;
+}
+
+static int MatchFigureTest( void )
+{
+	float ahead, again, four;
+	int animated, animatedAgain, animatedFour;
+	uint32_t one = RunMatchScenario( 1, &ahead, &animated );
+	uint32_t second = RunMatchScenario( 1, &again, &animatedAgain );
+	uint32_t threads = RunMatchScenario( 4, &four, &animatedFour );
+	printf( "  match hash: 0x%08x, %.3f m ahead\n", one, (double)ahead );
+	ENSURE( animated && animatedAgain && animatedFour );
+	// The walk of the bank goes 1 m/s: in two seconds about two meters ahead
+	ENSURE( ahead > 1.0f && ahead < 2.2f );
+	ENSURE( one == second );
+	ENSURE( one == threads );
+	ENSURE( one == NB_EXPECTED_MATCH_HASH );
+	return 0;
+}
+
 int BankTest( void );
 
 int BankTest( void )
 {
 	RUN_TEST( BankFileTest );
 	RUN_TEST( BankFeatureTest );
+	RUN_TEST( MatchFigureTest );
 	return 0;
 }

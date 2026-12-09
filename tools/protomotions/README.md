@@ -36,6 +36,7 @@ ist hier nicht gelaufen.
 | `survey_motions.py` | sagt je Bewegung dieser Dateien, wie schnell und wohin sie geht, wie oft sie anhält, wie stark sie sich dreht und wie weit sie Scharniere über ihren Bereich führt, mit `--coverage` wie viele Sekunden es von jeder Richtung und jedem Tempo gibt, für eine Steuerung über Aufnahmen (F101) |
 | `export_bank.py` | schreibt je Stil von 100STYLE eine Bank der Bewegungen für die Bibliothek (`nbCreateMotionBank`), geschnitten und auf die Knochen gebracht wie die Bewegungen des Trainings, mit der Wurzel im Raum der Aufnahme und den Kontakten der Füße (F101) |
 | `sim/bank_check.c` | `nebenan_bank_check`: lädt Bänke, prüft jedes Bild gegen die Datei und ein zweites Laden und gibt Speicher, Ladezeit, Gelenkgrenzen und die Füße je Bewegung aus |
+| `sim/match_check.c` | `nebenan_match_check`: eine gesteuerte Figur nach einer Bank gegen eine mit dem Gang der Bibliothek, im Programm von `nebenan_gait_check`, zufällig gesteuert oder viele für die Kosten, und mit `raw` das Rutschen der stehenden Füße in den Aufnahmen (F101, R3) |
 
 ## Wie die Figur übersetzt ist
 
@@ -715,6 +716,28 @@ zurück, und ein zweites Laden rechnet jedes Merkmal bitgleich aus. Eine Bank br
 20 000 Bildern 8,7 MB, und lädt in rund 45 ms. Im Gehen steht ein Fuß rund zwei Drittel der Zeit, im Rennen rund die
 Hälfte. 38,5 Prozent der Bilder führen ein Gelenk mehr als 5 Grad über die Grenzen der Figur, meist die Füße. Die
 Zahlen je Stil stehen in der Roadmap bei F101 unter „R2, die Bank der Bewegungen“.
+
+## Die Steuerung über die Bank (F101, Runde 257)
+
+Mit `nbFigure_SetMotionBank` geht eine gesteuerte Figur nach einer Bank statt nach dem berechneten Gang der Bibliothek:
+Alle 0,15 s sucht sie das Bild, dessen nächste Sekunde am besten dazu passt, wohin das Spiel sie mit `nbFigure_Steer`
+steuert, geht über den Boden, wie die Wurzel der Aufnahme geht, und blendet beim Wechsel weich über. Noch ohne IK und
+ohne Netz. Was sie tut, misst `nebenan_match_check`:
+
+```
+cmake --build build-sim --target nebenan_match_check
+build-sim/bin/nebenan_match_check --bank banks/Neutral.nbbank program 0.77 1.40
+build-sim/bin/nebenan_match_check --bank banks/Neutral.nbbank random 6 30 7
+build-sim/bin/nebenan_match_check --bank banks/Neutral.nbbank raw
+build-sim/bin/nebenan_match_check --bank banks/Neutral.nbbank cost 32 10 1
+```
+
+Ohne `--bank` geht die Figur mit dem Gang, zum Vergleich. `program` nimmt Tempo für Gehen und Rennen, hier den Median
+von FW und FR des Stils. `tools/measure/eval257.py` misst damit die Zeilen von Runde 257 über viele Bänke. Auf 12
+Stilen, die beim Bau nicht angefasst waren, erreicht die Figur 56 von 58 Teilen des Programms in 1,2 s, liegt 0,087 m/s
+neben dem Tempo, ihre stehenden Füße rutschen im Median 0,002 m/s mehr als in den Aufnahmen, und 32 Figuren kosten je
+Schritt etwa so viel wie mit dem Gang. Die Zahlen stehen in der Roadmap bei F101 unter „R3, die Steuerung über die
+Bank“.
 
 ## Offen
 
