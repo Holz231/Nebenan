@@ -1,0 +1,512 @@
+// match_check.c: a steered humanoid that walks after a bank of motions against one that walks with the gait of the
+// library, F101 in the roadmap, round 257, without a network and without IK:
+//   nebenan_match_check [--bank FILE] program [walk [run]]
+//   nebenan_match_check [--bank FILE] random COUNT SECONDS [SEED]
+//   nebenan_match_check [--bank FILE] cost FIGURES SECONDS [SEED]
+// The first steers the figure through the program of nebenan_gait_check, stand, walk, run, stop, walk backward, rest,
+// to the side, pause, a bend and an end, at the speeds given, by default 0.8 m/s walking and 1.4 running. The second
+// steers it COUNT times SECONDS long at random, the same for the same SEED: it stands, turns on the spot, walks and runs
+// where it faces, and goes to the side, backward and at a slant with its heading held, from 0.3 up to 2.5 m/s, for 1.5
+// to 5 s each. Without --bank the figure walks with the gait of the library.
+// For every part, and for all of it: how long the figure took to go 80 percent as fast as it was steered and to face
+// within 15 degrees of where it was steered, how far its speed was off and its way across where it was steered over
+// the second half of the part, how fast a foot that stands slid over the ground (see nbFigure_GetFeetDown, median and
+// 95th percentile), the share of updates in which a joint lay more than 5 degrees past its limits (nbFigure_CheckPose),
+// the hardest jolt of the pelvis (how fast its velocity changed between updates, m/s squared) and how often the figure
+// went over to another frame. It runs the program again and with four threads: every bone has to end where it ended,
+// to the bit.
+// The third steers FIGURES figures at random for SECONDS and tells how long a step of the world takes.
+#define _CRT_SECURE_NO_WARNINGS
+#include "nebenan/nebenan.h"
+
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#define BONES nb_humanoidBoneCount
+#define RATE 60
+#define PI 3.14159265f
+#define MOST_UPDATES 200000
+
+typedef struct Part
+{
+	const char* name;
+	float seconds;
+	b3Vec3 velocity;
+	float heading;
+	bool faceVelocity;
+	float turn;
+} Part;
+
+static Part program[] = {
+	{ "stand", 3.0f, { 0.0f, 0.0f, 0.0f }, 0.0f, true, 0.0f },		{ "walk", 8.0f, { 0.0f, 0.0f, 1.0f }, 0.0f, true, 0.0f },
+	{ "run", 6.0f, { 0.0f, 0.0f, 1.0f }, 0.0f, true, 0.0f },		{ "stop", 3.0f, { 0.0f, 0.0f, 0.0f }, 0.0f, true, 0.0f },
+	{ "back", 6.0f, { 0.0f, 0.0f, -0.75f }, 0.0f, false, 0.0f },	{ "rest", 2.0f, { 0.0f, 0.0f, 0.0f }, 0.0f, false, 0.0f },
+	{ "side", 6.0f, { 0.65f, 0.0f, 0.0f }, 0.0f, false, 0.0f },		{ "pause", 2.0f, { 0.0f, 0.0f, 0.0f }, 0.0f, false, 0.0f },
+	{ "bend", 6.0f, { 0.0f, 0.0f, 1.0f }, 0.0f, true, 1.5707963f }, { "end", 3.0f, { 0.0f, 0.0f, 0.0f }, 0.0f, true, 0.0f },
+};
+#define PROGRAM_COUNT ( (int)( sizeof( program ) / sizeof( program[0] ) ) )
+
+static nbMotionBank* bank = NULL;
+
+typedef struct Scene
+{
+	b3WorldId physics;
+	nbWorldId world;
+	nbFigureId figures[64];
+	int count;
+	nbBoneDef bones[BONES];
+	nbRigDef rig;
+	nbTaskSystem* pool;
+} Scene;
+
+static int CreateScene( Scene* s, int count, int threads )
+{
+	b3WorldDef worldDef = b3DefaultWorldDef();
+	worldDef.enableSleep = false;
+	s->pool = NULL;
+	if ( threads > 1 )
+	{
+		s->pool = nbCreateTaskSystem( threads - 1 );
+		worldDef.workerCount = (uint32_t)threads;
+		worldDef.enqueueTask = nbEnqueueTask;
+		worldDef.finishTask = nbFinishTask;
+		worldDef.userTaskContext = s->pool;
+	}
+	s->physics = b3CreateWorld( &worldDef );
+	b3BodyDef bodyDef = b3DefaultBodyDef();
+	bodyDef.position = b3ToPos( ( b3Vec3 ){ 0.0f, -1.0f, 0.0f } );
+	b3ShapeDef shapeDef = b3DefaultShapeDef();
+	shapeDef.baseMaterial.friction = 1.0f;
+	b3BoxHull box = b3MakeBoxHull( 4000.0f, 1.0f, 4000.0f );
+	b3CreateHullShape( b3CreateBody( s->physics, &bodyDef ), &shapeDef, &box.base );
+	nbWorldDef def = nbDefaultWorldDef();
+	def.physicsWorld = s->physics;
+	def.workerCount = threads;
+	def.taskSystem = s->pool;
+	def.asyncStep = false;
+	s->world = nbCreateWorld( &def );
+
+	float stand = nbMakeHumanoidBones( 1.8f, 74.0f, s->bones, BONES );
+	s->rig = nbDefaultRigDef();
+	s->rig.bones = s->bones;
+	s->rig.boneCount = BONES;
+	s->count = count;
+	for ( int i = 0; i < count; ++i )
+	{
+		nbFigureDef figureDef = nbDefaultFigureDef();
+		figureDef.rig = &s->rig;
+		figureDef.standHeight = stand;
+		figureDef.steered = true;
+		figureDef.position = b3ToPos( ( b3Vec3 ){ 6.0f * (float)( i % 8 ), 0.0f, 6.0f * (float)( i / 8 ) } );
+		s->figures[i] = nbCreateFigure( s->world, &figureDef );
+		if ( nbFigure_IsValid( s->figures[i] ) == false )
+		{
+			return 0;
+		}
+		if ( bank != NULL )
+		{
+			nbFigure_SetMotionBank( s->figures[i], bank );
+		}
+	}
+	return 1;
+}
+
+static void DestroyScene( Scene* s )
+{
+	nbDestroyWorld( s->world );
+	b3DestroyWorld( s->physics );
+	if ( s->pool != NULL )
+	{
+		nbDestroyTaskSystem( s->pool );
+	}
+}
+
+typedef struct Watch
+{
+	int updates;
+	int past;
+	float jolt;
+	float reached;
+	float faced;
+	float speedOff;
+	float acrossOff;
+	int steady;
+	float* slides;
+	int slideCount;
+	int fell;
+} Watch;
+
+static int CompareFloats( const void* a, const void* b )
+{
+	float x = *(const float*)a, y = *(const float*)b;
+	return x < y ? -1 : x > y;
+}
+
+static float Percentile( float* values, int count, float share )
+{
+	if ( count == 0 )
+	{
+		return 0.0f;
+	}
+	qsort( values, (size_t)count, sizeof( float ), CompareFloats );
+	return values[b3MinInt( (int)( share * (float)count ), count - 1 )];
+}
+
+static float Heading( nbFigureId figure )
+{
+	b3Quat q = b3Body_GetRotation( nbFigure_GetBody( figure, 0 ) );
+	b3Vec3 z = b3RotateVector( q, (b3Vec3){ 0.0f, 0.0f, 1.0f } );
+	return atan2f( z.x, z.z );
+}
+
+static b3Vec3 FootCenter( Scene* s, nbFigureId figure, int foot )
+{
+	b3WorldTransform t = b3Body_GetTransform( nbFigure_GetBody( figure, foot ) );
+	b3Pos p = b3TransformWorldPoint( t, s->bones[foot].center );
+	return (b3Vec3){ (float)p.x, (float)p.y, (float)p.z };
+}
+
+static float Wrap( float a )
+{
+	while ( a > PI )
+	{
+		a -= 2.0f * PI;
+	}
+	while ( a < -PI )
+	{
+		a += 2.0f * PI;
+	}
+	return a;
+}
+
+// One part on the first figure of the scene, watched; the others steered alike
+static void RunPart( Scene* s, const Part* part, Watch* w, float start )
+{
+	int steps = (int)( part->seconds * RATE + 0.5f );
+	float speed = b3Length( part->velocity );
+	b3Vec3 before = b3Vec3_zero, pelvisBefore = b3Vec3_zero, feetBefore[2] = { b3Vec3_zero, b3Vec3_zero };
+	bool downBefore[2] = { false, false };
+	b3Pos last = b3Body_GetPosition( nbFigure_GetBody( s->figures[0], 0 ) );
+	float reached = -1.0f, faced = -1.0f;
+	int filled = 0;
+	for ( int step = 0; step < steps; ++step )
+	{
+		float t = (float)step / RATE;
+		float turn = part->turn * t / part->seconds;
+		b3CosSin cs = b3ComputeCosSin( turn );
+		b3Vec3 velocity = { cs.cosine * part->velocity.x + cs.sine * part->velocity.z, 0.0f,
+							-cs.sine * part->velocity.x + cs.cosine * part->velocity.z };
+		nbSteer steer = { velocity, part->heading, part->faceVelocity, false };
+		for ( int i = 0; i < s->count; ++i )
+		{
+			nbFigure_Steer( s->figures[i], &steer );
+		}
+		nbWorld_Step( s->world, 1.0f / RATE, 4 );
+
+		nbFigureId f = s->figures[0];
+		if ( nbFigure_GetState( f ) != nb_figureAnimated )
+		{
+			w->fell += 1;
+			continue;
+		}
+		w->updates += 1;
+		nbPoseCheck check = nbFigure_CheckPose( f, NULL, 0 );
+		w->past += check.past > 0.0872665f ? 1 : 0;
+
+		// The way of the pelvis over the ground, smoothed over half a second
+		b3Pos now = b3Body_GetPosition( nbFigure_GetBody( f, 0 ) );
+		b3Vec3 moved = b3SubPos( now, last );
+		last = now;
+		b3Vec3 v = { moved.x * RATE, 0.0f, moved.z * RATE };
+		b3Vec3 pelvis = { moved.x * RATE, moved.y * RATE, moved.z * RATE };
+		if ( step > 1 )
+		{
+			w->jolt = fmaxf( w->jolt, b3Length( b3Sub( pelvis, pelvisBefore ) ) * RATE );
+		}
+		pelvisBefore = pelvis;
+		before = filled == 0 ? v : b3Lerp( before, v, 1.0f / 15.0f );
+		filled += 1;
+		float flat = b3Length( before );
+		if ( speed > 0.0f && reached < 0.0f && flat >= 0.8f * speed )
+		{
+			reached = t;
+		}
+		float want = part->faceVelocity ? ( speed > 0.0f ? atan2f( velocity.x, velocity.z ) : Heading( f ) ) : part->heading;
+		if ( faced < 0.0f && fabsf( Wrap( Heading( f ) - want ) ) < 15.0f * PI / 180.0f )
+		{
+			faced = t;
+		}
+		if ( t >= 0.5f * part->seconds )
+		{
+			w->speedOff += fabsf( flat - speed );
+			if ( speed > 0.0f && flat > 0.1f )
+			{
+				float across = Wrap( atan2f( before.x, before.z ) - atan2f( velocity.x, velocity.z ) );
+				w->acrossOff += fabsf( across ) * 180.0f / PI;
+			}
+			w->steady += 1;
+		}
+
+		// A foot that stands, and stood the update before: how fast it slid over the ground
+		bool down[2];
+		nbFigure_GetFeetDown( f, down );
+		for ( int k = 0; k < 2; ++k )
+		{
+			b3Vec3 c = FootCenter( s, f, k == 0 ? nb_humanoidFootLeft : nb_humanoidFootRight );
+			if ( down[k] && downBefore[k] && w->slideCount < MOST_UPDATES )
+			{
+				b3Vec3 d = b3Sub( c, feetBefore[k] );
+				w->slides[w->slideCount++] = sqrtf( d.x * d.x + d.z * d.z ) * RATE;
+			}
+			feetBefore[k] = c;
+			downBefore[k] = down[k];
+		}
+	}
+	(void)start;
+	w->reached = reached;
+	w->faced = faced;
+}
+
+static void Report( const char* name, Watch* w, int switches )
+{
+	float slide50 = Percentile( w->slides, w->slideCount, 0.5f );
+	float slide95 = Percentile( w->slides, w->slideCount, 0.95f );
+	printf( "%-8s reached %5.2f s, faced %5.2f s, speed off %.2f m/s, way off %4.1f deg, slides %.3f / %.3f m/s, past %4.1f %%, "
+			"jolt %5.1f m/s2, switches %d, fell %d\n",
+			name, (double)w->reached, (double)w->faced, w->steady ? (double)( w->speedOff / w->steady ) : 0.0,
+			w->steady ? (double)( w->acrossOff / w->steady ) : 0.0, (double)slide50, (double)slide95,
+			w->updates ? 100.0 * w->past / w->updates : 0.0, (double)w->jolt, switches, w->fell );
+}
+
+static uint32_t Hash( Scene* s )
+{
+	uint32_t h = 2166136261u;
+	for ( int i = 0; i < s->count; ++i )
+	{
+		for ( int b = 0; b < BONES; ++b )
+		{
+			b3WorldTransform t = b3Body_GetTransform( nbFigure_GetBody( s->figures[i], b ) );
+			const unsigned char* p = (const unsigned char*)&t;
+			for ( size_t k = 0; k < sizeof( t ); ++k )
+			{
+				h = ( h ^ p[k] ) * 16777619u;
+			}
+		}
+	}
+	return h;
+}
+
+static uint32_t Random( uint32_t* state )
+{
+	*state = *state * 1664525u + 1013904223u;
+	return *state >> 8;
+}
+
+static float Uniform( uint32_t* state, float low, float high )
+{
+	return low + ( high - low ) * (float)Random( state ) / 16777216.0f;
+}
+
+// A random part, as the second form of the program has them
+static Part RandomPart( uint32_t* state )
+{
+	Part p = { "random", Uniform( state, 1.5f, 5.0f ), b3Vec3_zero, 0.0f, true, 0.0f };
+	int kind = (int)( Random( state ) % 4 );
+	float angle = Uniform( state, -PI, PI );
+	b3CosSin cs = b3ComputeCosSin( angle );
+	if ( kind == 0 )
+	{
+		p.name = "stand";
+		p.heading = angle;
+		p.faceVelocity = false;
+	}
+	else if ( kind == 1 || kind == 2 )
+	{
+		float speed = kind == 1 ? Uniform( state, 0.3f, 1.4f ) : Uniform( state, 1.4f, 2.5f );
+		p.name = kind == 1 ? "walk" : "run";
+		p.velocity = (b3Vec3){ speed * cs.sine, 0.0f, speed * cs.cosine };
+	}
+	else
+	{
+		float speed = Uniform( state, 0.3f, 1.2f );
+		float away = Uniform( state, 0.6f, 2.8f ) * ( Random( state ) % 2 ? 1.0f : -1.0f );
+		b3CosSin go = b3ComputeCosSin( angle + away );
+		p.name = "held";
+		p.heading = angle;
+		p.faceVelocity = false;
+		p.velocity = (b3Vec3){ speed * go.sine, 0.0f, speed * go.cosine };
+	}
+	return p;
+}
+
+static int Run( const Part* parts, int count, int threads, uint32_t* hash, bool report )
+{
+	Scene s;
+	if ( CreateScene( &s, 1, threads ) == 0 )
+	{
+		return 0;
+	}
+	Watch all = { 0 };
+	all.slides = malloc( sizeof( float ) * MOST_UPDATES );
+	int switchesBefore = 0;
+	for ( int p = 0; p < count; ++p )
+	{
+		Watch w = { 0 };
+		w.slides = malloc( sizeof( float ) * MOST_UPDATES );
+		RunPart( &s, parts + p, &w, 0.0f );
+		nbFigureInfo info = nbFigure_GetInfo( s.figures[0] );
+		int switches = info.matchSwitches - switchesBefore;
+		switchesBefore = info.matchSwitches;
+		if ( report )
+		{
+			Report( parts[p].name, &w, switches );
+		}
+		all.updates += w.updates;
+		all.past += w.past;
+		all.jolt = fmaxf( all.jolt, w.jolt );
+		all.speedOff += w.speedOff;
+		all.acrossOff += w.acrossOff;
+		all.steady += w.steady;
+		all.fell += w.fell;
+		for ( int k = 0; k < w.slideCount && all.slideCount < MOST_UPDATES; ++k )
+		{
+			all.slides[all.slideCount++] = w.slides[k];
+		}
+		free( w.slides );
+	}
+	if ( report )
+	{
+		all.reached = -1.0f;
+		all.faced = -1.0f;
+		Report( "all", &all, switchesBefore );
+	}
+	free( all.slides );
+	*hash = Hash( &s );
+	DestroyScene( &s );
+	return 1;
+}
+
+int main( int argc, char** argv )
+{
+	int a = 1;
+	if ( a + 1 < argc && strcmp( argv[a], "--bank" ) == 0 )
+	{
+		FILE* file = fopen( argv[a + 1], "rb" );
+		if ( file == NULL )
+		{
+			printf( "no file %s\n", argv[a + 1] );
+			return 1;
+		}
+		fseek( file, 0, SEEK_END );
+		long size = ftell( file );
+		fseek( file, 0, SEEK_SET );
+		unsigned char* bytes = malloc( (size_t)size );
+		size_t got = fread( bytes, 1, (size_t)size, file );
+		fclose( file );
+		bank = got == (size_t)size ? nbCreateMotionBank( bytes, (size_t)size ) : NULL;
+		free( bytes );
+		if ( bank == NULL )
+		{
+			printf( "the library does not take %s\n", argv[a + 1] );
+			return 1;
+		}
+		a += 2;
+	}
+	if ( a >= argc )
+	{
+		printf( "nebenan_match_check [--bank FILE] program [walk [run]] | random COUNT SECONDS [SEED] | cost FIGURES SECONDS "
+				"[SEED]\n" );
+		return 1;
+	}
+
+	Part parts[4096];
+	int count = 0;
+	if ( strcmp( argv[a], "program" ) == 0 )
+	{
+		float walk = a + 1 < argc ? (float)atof( argv[a + 1] ) : 0.8f;
+		float run = a + 2 < argc ? (float)atof( argv[a + 2] ) : 1.4f;
+		for ( int p = 0; p < PROGRAM_COUNT; ++p )
+		{
+			parts[count] = program[p];
+			float share = strcmp( program[p].name, "run" ) == 0 ? run : walk;
+			parts[count].velocity = b3MulSV( share, program[p].velocity );
+			count += 1;
+		}
+	}
+	else if ( strcmp( argv[a], "random" ) == 0 && a + 2 < argc )
+	{
+		int motions = atoi( argv[a + 1] );
+		float seconds = (float)atof( argv[a + 2] );
+		uint32_t seed = a + 3 < argc ? (uint32_t)atoi( argv[a + 3] ) : 1u;
+		for ( int m = 0; m < motions; ++m )
+		{
+			float t = 0.0f;
+			while ( t < seconds && count < 4096 )
+			{
+				parts[count] = RandomPart( &seed );
+				t += parts[count].seconds;
+				count += 1;
+			}
+		}
+	}
+	else if ( strcmp( argv[a], "cost" ) == 0 && a + 2 < argc )
+	{
+		int figures = b3ClampInt( atoi( argv[a + 1] ), 1, 64 );
+		float seconds = (float)atof( argv[a + 2] );
+		uint32_t seed = a + 3 < argc ? (uint32_t)atoi( argv[a + 3] ) : 1u;
+		Scene s;
+		if ( CreateScene( &s, figures, 1 ) == 0 )
+		{
+			return 1;
+		}
+		int steps = (int)( seconds * RATE );
+		Part current[64];
+		float left[64] = { 0 };
+		struct timespec t0, t1;
+		double total = 0.0;
+		for ( int step = 0; step < steps; ++step )
+		{
+			for ( int i = 0; i < figures; ++i )
+			{
+				if ( left[i] <= 0.0f )
+				{
+					current[i] = RandomPart( &seed );
+					left[i] = current[i].seconds;
+				}
+				left[i] -= 1.0f / RATE;
+				nbSteer steer = { current[i].velocity, current[i].heading, current[i].faceVelocity, false };
+				nbFigure_Steer( s.figures[i], &steer );
+			}
+			timespec_get( &t0, TIME_UTC );
+			nbWorld_Step( s.world, 1.0f / RATE, 4 );
+			timespec_get( &t1, TIME_UTC );
+			total += (double)( t1.tv_sec - t0.tv_sec ) + 1.0e-9 * (double)( t1.tv_nsec - t0.tv_nsec );
+		}
+		printf( "%d figures %s, %.3f ms a step of the world on one thread\n", figures, bank != NULL ? "after the bank" : "with the gait",
+				1000.0 * total / steps );
+		DestroyScene( &s );
+		nbDestroyMotionBank( bank );
+		return 0;
+	}
+	else
+	{
+		printf( "unknown form\n" );
+		return 1;
+	}
+
+	uint32_t one, again, four;
+	if ( Run( parts, count, 1, &one, true ) == 0 || Run( parts, count, 1, &again, false ) == 0 ||
+		 Run( parts, count, 4, &four, false ) == 0 )
+	{
+		printf( "the figure could not be made\n" );
+		return 1;
+	}
+	printf( "bones at the end 0x%08x, again 0x%08x, with four threads 0x%08x: %s\n", one, again, four,
+			one == again && one == four ? "the same" : "NOT the same" );
+	nbDestroyMotionBank( bank );
+	return one == again && one == four ? 0 : 1;
+}

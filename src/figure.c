@@ -15,6 +15,7 @@
 // same bits everywhere.
 
 #include "figure.h"
+#include "motion_bank.h"
 
 #include "world.h"
 
@@ -11654,6 +11655,24 @@ static void nbUpdateAnimated( nbWorld* world, int index, nbFigure* f, float time
 		return;
 	}
 
+	// A steered humanoid that walks after a bank of motions takes its pose and its way from the recordings instead of its
+	// gait, see figure_match.c. A clip the game plays it plays as without the bank.
+	if ( f->steered && f->bank != NULL && f->playing == false )
+	{
+		nbMatchAdvance( world, f, timeStep );
+		if ( nbMoveSteered( world, index, f, timeStep, up ) == false )
+		{
+			nbFall( world, f, false );
+			return;
+		}
+		nbComputePose( f, b3MulWorldTransforms( f->frame, f->root ), f->pose, f->targets );
+		if ( ghost == false )
+		{
+			nbDriveBodies( f, timeStep );
+		}
+		return;
+	}
+
 	if ( f->steered )
 	{
 		// A steered figure moves as its capsule, on its own feet, see figure_steer.c
@@ -13027,6 +13046,7 @@ nbFigureInfo nbFigure_GetInfo( nbFigureId figureId )
 	info.catchCount = f->catchCount;
 	info.pushCount = f->pushCount;
 	info.letGoCount = f->letGoCount;
+	info.matchSwitches = f->matchSwitches;
 	return info;
 }
 
@@ -13183,6 +13203,39 @@ void nbFigure_Strike( nbFigureId figureId, const nbStrikeDef* strike )
 	{
 		f->strike = *strike;
 	}
+}
+
+void nbFigure_SetMotionBank( nbFigureId figureId, const nbMotionBank* bank )
+{
+	nbFigure* f = nbGetFigureFromId( figureId, NULL );
+	if ( f == NULL || f->steered == false || f->boneCount != nb_humanoidBoneCount )
+	{
+		return;
+	}
+	f->bank = bank;
+	// It looks for a frame in its next update, starting from the pose it has, see nbMatchAdvance
+	f->matchUpdate = -2;
+	f->matchClock = 0.0f;
+	f->matchTime = 0.0f;
+	f->matchSwitches = 0;
+}
+
+void nbFigure_GetFeetDown( nbFigureId figureId, bool* feet )
+{
+	feet[0] = false;
+	feet[1] = false;
+	nbFigure* f = nbGetFigureFromId( figureId, NULL );
+	if ( f == NULL || f->steered == false || f->boneCount != nb_humanoidBoneCount || f->state != nb_figureAnimated )
+	{
+		return;
+	}
+	if ( f->bank != NULL && f->playing == false )
+	{
+		nbBankFeet( f->bank, f->matchTime, feet );
+		return;
+	}
+	feet[0] = f->footSwings[0] == false;
+	feet[1] = f->footSwings[1] == false;
 }
 
 void nbFigure_SetGaitClips( nbFigureId figureId, const nbGaitClipDef* clips, int count )

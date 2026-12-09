@@ -933,6 +933,11 @@ bool nbMoveSteered( nbWorld* world, int index, nbFigure* f, float timeStep, b3Ve
 	float most = rate * timeStep;
 	float length = b3Length( change );
 	flat = length <= most ? wish : b3MulAdd( flat, most / length, change );
+	// Walking after a bank of motions it goes as the root of the recording goes, see figure_match.c
+	if ( f->bank != NULL )
+	{
+		flat = b3MulSub( f->matchVelocity, b3Dot( f->matchVelocity, up ), up );
+	}
 
 	// Two steered figures that stand animated meet as their capsules: neither goes through the other, neither pushes the
 	// other, and their bones are no walls and no ground for each other. Near the capsule of another, this one closes in
@@ -1311,6 +1316,10 @@ bool nbMoveSteered( nbWorld* world, int index, nbFigure* f, float timeStep, b3Ve
 				f->faceWaits = true;
 			}
 		}
+	}
+	if ( f->bank != NULL )
+	{
+		heading = f->matchHeading;
 	}
 	f->heading = heading;
 	f->frame = nbMakeFrame( world, position, heading );

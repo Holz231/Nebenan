@@ -542,6 +542,22 @@ NB_API void nbFigure_Strike( nbFigureId figureId, const nbStrikeDef* strike );
 /// the library. Its body blends over from what it did as a new clip blends in, see nbFigure_PlayClip.
 NB_API void nbFigure_SetGaitClips( nbFigureId figureId, const nbGaitClipDef* clips, int count );
 
+/// Let a steered humanoid walk after a bank of recorded motions instead of its gait, see nbMotionBank, F101 in the
+/// roadmap: every 0.15 s it looks in the bank for the frame whose next second fits best where it is steered, see
+/// nbFigure_Steer, and whose pose fits the one it has, and plays on from there. It goes over the ground as the root
+/// goes in the recording, its capsule meeting walls, ground and other figures as before, and its heading turns toward
+/// the one it is steered to by at most 0.5 radians a second on top of how the recording turns. Going over to another
+/// frame its pose fades into the new one over a quarter of a second. A clip the game plays it plays as without the bank.
+/// The bank must outlive the figure or be taken away first. Null goes back to the gait of the library. Nothing for a
+/// figure that is not a steered humanoid. Round 257, with no IK and no network yet.
+NB_API void nbFigure_SetMotionBank( nbFigureId figureId, const nbMotionBank* bank );
+
+/// Whether the left and the right foot of a standing steered humanoid stand on the ground now: walking after a bank of
+/// motions as the frame it plays has them, see nbFigure_SetMotionBank, else as its gait sets them down and lifts them.
+/// For the sound of a step, or to measure how far a foot that stands slides. False for both where the figure is no
+/// steered humanoid or does not stand animated.
+NB_API void nbFigure_GetFeetDown( nbFigureId figureId, bool* feet );
+
 /// Apply a hit: an impulse at a point of a bone, once per hit id, see nbHitDef. The bones of a standing figure hit with at
 /// least nbFigureDef::knockdownImpulse become dynamic with the velocities they had, and the impulse spreads over them as
 /// Overgrowth spreads a hit, but along the skeleton: every bone takes a part as large as its mass over the square of its

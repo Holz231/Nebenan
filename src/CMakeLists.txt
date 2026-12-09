@@ -7,9 +7,11 @@ set(NEBENAN_SOURCE_FILES
 	figure.h
 	figure_clips.c
 	figure_gait.c
+	figure_match.c
 	figure_steer.c
 	figure_track.c
 	motion_bank.c
+	motion_bank.h
 	fracture.c
 	fracture.h
 	hull_builder.c

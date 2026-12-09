@@ -559,6 +559,24 @@ typedef struct nbFigure
 	// root went down in all in the last update, how fast that changed and how far of it the gait lowered it.
 	bool steered;
 	nbSteer steer;
+	// The bank of recorded motions a steered humanoid walks after instead of its gait, see nbFigure_SetMotionBank and
+	// figure_match.c, F101: where it plays in the bank, in frames over the whole bank, how long until it looks for a
+	// frame to go on from again, how long ago it went over to another one, the offset of its pose and root from the bank
+	// then, which fades, the frame of the recording on the ground where it plays, the velocity and heading its capsule
+	// goes with in this update, the update it last walked after the bank in, and how often it went over
+	const nbMotionBank* bank;
+	float matchTime;
+	float matchClock;
+	float matchSince;
+	b3Quat matchOffset[nb_humanoidBoneCount];
+	b3Quat matchRootOffset;
+	float matchHeightOffset;
+	b3Vec3 matchGround;
+	float matchGroundHeading;
+	b3Vec3 matchVelocity;
+	float matchHeading;
+	int matchUpdate;
+	int matchSwitches;
 	float moverRadius;
 	float moverLow;
 	float moverHigh;
@@ -970,6 +988,11 @@ static inline b3Vec3 nbFeetOffset( const nbFigure* f )
 
 // An angle from minus pi to pi
 float nbWrapAngle( float angle );
+
+// A steered humanoid that walks after a bank of motions, see figure_match.c: the pose, root, velocity and heading of
+// this update, from the frame it plays and the one it looks for every NB_MATCH_PERIOD. It starts over from its pose
+// where it did not walk after the bank in the update before.
+void nbMatchAdvance( const nbWorld* world, nbFigure* f, float timeStep );
 
 // An angle turned toward the one it wants at the turn rate of a steered figure, which it gets to and slows down from at
 // its turn acceleration: as fast as it can still stop there, slowing down by as much in every update, see

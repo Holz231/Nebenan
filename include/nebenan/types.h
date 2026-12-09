@@ -1786,6 +1786,9 @@ typedef struct nbFigureInfo
 	int catchCount;
 	int pushCount;
 	int letGoCount;
+
+	/// How often a figure that walks after a bank of motions went over to another frame, see nbFigure_SetMotionBank
+	int matchSwitches;
 } nbFigureInfo;
 
 /// What a program wants of a steered figure, see nbFigure_Steer

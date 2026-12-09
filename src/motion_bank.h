@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: MIT
+
+// What the steering over recordings needs of a bank of motions inside the library, see motion_bank.c and
+// figure_match.c, F101 in the roadmap
+
+#pragma once
+
+#include "nebenan/types.h"
+
+// The groups of the features a search weighs, see NB_BANK_FEATURES: the way ahead, where the figure faces ahead, the feet,
+// how fast the feet go, how fast the root goes
+#define NB_BANK_GROUPS 5
+
+// The motion a frame belongs to, and its last frame
+int nbBankMotionOf( const nbMotionBank* bank, int frame );
+int nbBankLastFrame( const nbMotionBank* bank, int frame );
+
+// The frame of the bank that a steering can go on from whose features lie nearest to the query, every group weighed and
+// measured in the spread of its features over the bank; its cost goes to cost. -1 for a bank without such frames.
+int nbBankSearch( const nbMotionBank* bank, const float* query, const float* weights, float* cost );
+
+// The cost of one frame against the query, as nbBankSearch weighs it
+float nbBankCost( const nbMotionBank* bank, int frame, const float* query, const float* weights );
+
+// The features of the frame at or below a time in frames, counted over the whole bank
+const float* nbBankFeaturesAt( const nbMotionBank* bank, float time );
+
+// A time of the bank in frames, between two frames of one motion: the rotation of every bone against its rest pose, the
+// root's identity; the root in the frame of the figure on the ground under it, which faces where the root faces, its
+// place over that point and its rotation; and that frame on the ground of the recording, where it is and where it
+// faces, as a heading about up.
+void nbBankSample( const nbMotionBank* bank, float time, b3Quat* pose, b3Transform* root, b3Vec3* ground, float* heading );
+
+// Whether the left and the right foot stand at a time of the bank in frames, as the frame at or below it has them
+void nbBankFeet( const nbMotionBank* bank, float time, bool* feet );

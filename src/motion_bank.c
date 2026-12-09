@@ -9,6 +9,7 @@
 // with -ffp-contract=off), and no function of the libm but the square root, which IEEE rounds the same everywhere.
 
 #include "core.h"
+#include "motion_bank.h"
 
 #include "nebenan/nebenan.h"
 
@@ -35,7 +36,7 @@
 #define NB_BANK_MASS 74.0f
 
 // The feet of the humanoid of the library, left then right
-static const int nbBankFeet[2] = { 15, 18 };
+static const int nbBankFootBones[2] = { 15, 18 };
 
 struct nbMotionBank
 {
@@ -52,6 +53,9 @@ struct nbMotionBank
 	float* frames;
 	float* features;
 	uint8_t* search;
+
+	// The spread of every group of features over the frames to go on from, see nbBankSearch
+	float spread[NB_BANK_GROUPS];
 
 	int searchCount;
 	int pastCount;
@@ -112,9 +116,20 @@ static void nbBankFeetOf( const nbMotionBank* bank, const nbBoneDef* bones, cons
 	}
 	for ( int k = 0; k < 2; ++k )
 	{
-		int foot = nbBankFeet[k];
+		int foot = nbBankFootBones[k];
 		feet[k] = b3Add( p[foot], b3RotateVector( q[foot], bones[foot].center ) );
 	}
+}
+
+// The group of a feature, see NB_BANK_GROUPS: the way ahead and where the figure faces then, four numbers for each third
+// of a second, then the feet, how fast they go and how fast the root goes
+static int nbBankGroupOf( int feature )
+{
+	if ( feature < 12 )
+	{
+		return ( feature % 4 ) < 2 ? 0 : 1;
+	}
+	return feature < 18 ? 2 : feature < 24 ? 3 : 4;
 }
 
 // The features of every frame, see NB_BANK_FEATURES, and whether a steering can go on from it: a frame with a second of
@@ -185,6 +200,40 @@ static void nbBankFeatures( nbMotionBank* bank, const nbBoneDef* bones )
 		}
 	}
 	nbFree( feet, sizeof( b3Vec3 ) * 2 * (size_t)bank->frameCount );
+
+	// The spread of every group: the root of the mean square of its features about their means, over the frames to go
+	// on from, the same for every feature of the group so that a group weighs its directions alike
+	double mean[NB_BANK_FEATURES] = { 0 };
+	double square[NB_BANK_FEATURES] = { 0 };
+	for ( int i = 0; i < bank->frameCount; ++i )
+	{
+		if ( bank->search[i] == 0 )
+		{
+			continue;
+		}
+		const float* out = bank->features + (size_t)i * NB_BANK_FEATURES;
+		for ( int k = 0; k < NB_BANK_FEATURES; ++k )
+		{
+			mean[k] += out[k];
+			square[k] += (double)out[k] * out[k];
+		}
+	}
+	double count = b3MaxInt( bank->searchCount, 1 );
+	double group[NB_BANK_GROUPS] = { 0 };
+	int members[NB_BANK_GROUPS] = { 0 };
+	for ( int k = 0; k < NB_BANK_FEATURES; ++k )
+	{
+		double m = mean[k] / count;
+		double variance = square[k] / count - m * m;
+		int g = nbBankGroupOf( k );
+		group[g] += variance > 0.0 ? variance : 0.0;
+		members[g] += 1;
+	}
+	for ( int g = 0; g < NB_BANK_GROUPS; ++g )
+	{
+		double variance = group[g] / members[g];
+		bank->spread[g] = variance > 1.0e-8 ? (float)sqrt( variance ) : 1.0f;
+	}
 }
 
 // How many frames take a joint more than NB_BANK_PAST past its limits, and how far the farthest goes
@@ -392,4 +441,123 @@ bool nbMotionBank_GetFeatures( const nbMotionBank* bank, int frame, float* featu
 		*search = bank->search[frame] != 0;
 	}
 	return true;
+}
+
+int nbBankMotionOf( const nbMotionBank* bank, int frame )
+{
+	int low = 0, high = bank->motionCount - 1;
+	while ( low < high )
+	{
+		int middle = ( low + high + 1 ) / 2;
+		if ( bank->starts[middle] <= frame )
+		{
+			low = middle;
+		}
+		else
+		{
+			high = middle - 1;
+		}
+	}
+	return low;
+}
+
+int nbBankLastFrame( const nbMotionBank* bank, int frame )
+{
+	return bank->starts[nbBankMotionOf( bank, frame ) + 1] - 1;
+}
+
+float nbBankCost( const nbMotionBank* bank, int frame, const float* query, const float* weights )
+{
+	float scale[NB_BANK_GROUPS];
+	for ( int g = 0; g < NB_BANK_GROUPS; ++g )
+	{
+		scale[g] = weights[g] / ( bank->spread[g] * bank->spread[g] );
+	}
+	const float* f = bank->features + (size_t)frame * NB_BANK_FEATURES;
+	float cost = 0.0f;
+	for ( int k = 0; k < NB_BANK_FEATURES; ++k )
+	{
+		float d = f[k] - query[k];
+		cost += scale[nbBankGroupOf( k )] * d * d;
+	}
+	return cost;
+}
+
+int nbBankSearch( const nbMotionBank* bank, const float* query, const float* weights, float* cost )
+{
+	// The scale of every feature, its group's weight over the square of the group's spread
+	float scale[NB_BANK_FEATURES];
+	for ( int k = 0; k < NB_BANK_FEATURES; ++k )
+	{
+		int g = nbBankGroupOf( k );
+		scale[k] = weights[g] / ( bank->spread[g] * bank->spread[g] );
+	}
+	int best = -1;
+	float bestCost = FLT_MAX;
+	for ( int i = 0; i < bank->frameCount; ++i )
+	{
+		if ( bank->search[i] == 0 )
+		{
+			continue;
+		}
+		const float* f = bank->features + (size_t)i * NB_BANK_FEATURES;
+		float sum = 0.0f;
+		for ( int k = 0; k < NB_BANK_FEATURES && sum < bestCost; ++k )
+		{
+			float d = f[k] - query[k];
+			sum += scale[k] * d * d;
+		}
+		if ( sum < bestCost )
+		{
+			bestCost = sum;
+			best = i;
+		}
+	}
+	*cost = bestCost;
+	return best;
+}
+
+const float* nbBankFeaturesAt( const nbMotionBank* bank, float time )
+{
+	int frame = b3ClampInt( (int)time, 0, bank->frameCount - 1 );
+	return bank->features + (size_t)frame * NB_BANK_FEATURES;
+}
+
+void nbBankSample( const nbMotionBank* bank, float time, b3Quat* pose, b3Transform* root, b3Vec3* ground, float* heading )
+{
+	int width = NB_BANK_WIDTH( bank->bones );
+	int a = b3ClampInt( (int)time, 0, bank->frameCount - 1 );
+	int b = b3MinInt( a + 1, nbBankLastFrame( bank, a ) );
+	float alpha = b3ClampFloat( time - (float)a, 0.0f, 1.0f );
+	const float* fa = bank->frames + (size_t)a * (size_t)width;
+	const float* fb = bank->frames + (size_t)b * (size_t)width;
+	pose[0] = b3Quat_identity;
+	for ( int i = 1; i < bank->bones; ++i )
+	{
+		pose[i] = b3NLerp( nbBankRotation( fa, i ), nbBankRotation( fb, i ), alpha );
+	}
+
+	b3Vec3 pa = { fa[0], fa[1], fa[2] };
+	b3Vec3 pb = { fb[0], fb[1], fb[2] };
+	b3Vec3 place = b3Lerp( pa, pb, alpha );
+	b3Quat q = b3NLerp( nbBankQuat( fa + 3 ), nbBankQuat( fb + 3 ), alpha );
+	float frame[7] = { place.x, place.y, place.z, q.v.x, q.v.y, q.v.z, q.s };
+	b3Vec3 origin, ahead;
+	nbBankGroundFrame( frame, &origin, &ahead );
+	*ground = origin;
+	*heading = b3Atan2( ahead.x, ahead.z );
+
+	// The root in the frame on the ground: up at its height over the point, turned back by the heading
+	b3Quat face = b3MakeQuatFromAxisAngle( b3Vec3_axisY, *heading );
+	root->p = (b3Vec3){ 0.0f, place.y, 0.0f };
+	root->q = b3NormalizeQuat( b3InvMulQuat( face, q ) );
+}
+
+void nbBankFeet( const nbMotionBank* bank, float time, bool* feet )
+{
+	int width = NB_BANK_WIDTH( bank->bones );
+	int frame = b3ClampInt( (int)time, 0, bank->frameCount - 1 );
+	const float* f = bank->frames + (size_t)frame * (size_t)width;
+	feet[0] = f[width - 2] > 0.5f;
+	feet[1] = f[width - 1] > 0.5f;
 }
