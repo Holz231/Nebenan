@@ -587,6 +587,79 @@ Gangs ist 60 s lang, und ganz heißt kein einziges Mal 0,5 m daneben.
 weiter. Treppen, Rampen und unebener Boden, denn das Netz lernt auf flachem Boden. Der Übergang aus einem Sturz zurück
 in das Netz ohne Aufstehen. Gemessen gegen den Regler von heute ist nichts.
 
+## Training 4: Aufnahmen aus 100STYLE
+
+Auf Entscheidung des Nutzers am 8. Dezember 2026: Erst lernt das Netz, Aufnahmen zu folgen, danach wird die IK um die
+Clips neu gebaut. Das dritte Training hatte auf dem Gang der Bibliothek gelernt, der damals Arme und Beine noch über die
+Grenzen der Gelenke führte. Training 4 lernt darum nur auf Aufnahmen, und zwar auf viel mehr als bisher.
+
+Die Aufnahmen kommen aus 100STYLE von Ian Mason, Sebastian Starke und Taku Komura (<https://zenodo.org/records/8127870>,
+CC BY 4.0). Für den Anfang 30 Stile, die zu Spielfiguren passen: 240 Bewegungen, 5,4 Stunden, rund 585 000 Bilder,
+etwa 30-mal so viel wie der neutrale Stil allein. Ganz 100STYLE sind 810 Bewegungen und 18,8 Stunden.
+
+**Geprüft**, am 8. Dezember 2026, unter Linux ohne Grafikkarte: Vier Stile mit allen acht Arten der Bewegung, darunter
+seitwärts, rückwärts und Drehen, gehen ohne Fehler durch `export_100style.py`, 32 Bewegungen in 5,6 Minuten mit vier
+Jobs. Die Aufnahmen gehen auf der Figur teils weit über einzelne Scharniere hinaus, vor allem bei der Drehung von
+Oberarm und Hand. Beim neutralen Stil, mit dem das zweite Training gelang, ist das genauso. Es liegt wohl daran, dass
+die Figur Kugelgelenke als Scharniere zerlegt, und ProtoMotions nimmt solche Ziele hin. Das Training selbst ist noch
+nicht gelaufen.
+
+Unter WSL2, Schritt für Schritt:
+
+1. **100STYLE holen und entpacken**, einmal, 1,5 GB, entpackt 3,4 GB:
+
+```
+cd ~ && wget https://zenodo.org/records/8127870/files/100STYLE.zip
+unzip -q 100STYLE.zip -d ~/100STYLE
+```
+
+2. **Exportieren**, aus dem Ordner von Nebenan, mit acht Jobs etwa 15 bis 20 Minuten. Ohne `--styles=…` nimmt es ganz
+   100STYLE, dann eher eine Stunde:
+
+```
+cd ~/Nebenan
+python3 -I tools/protomotions/export_100style.py --jobs=8 --styles=Neutral,Angry,Proud,Strutting,Depressed,Elated,\
+Old,Rushed,Heavyset,Followed,CrowdAvoidance,BigSteps,ArmsBySide,HandsInPockets,ArmsBehindBack,ArmsFolded,Akimbo,\
+BentForward,Crouched,Stiff,Tiptoe,StartStop,LeanBack,Drunk,LimpLeft,LimpRight,Swat,ShieldedLeft,ShieldedRight,Punch \
+  ~/100STYLE tools/protomotions/nebenan_humanoid.xml ~/corpus4/npz
+```
+
+3. **Für ProtoMotions packen**, in dessen Umgebung:
+
+```
+cd ~/ProtoMotions && source .venv/bin/activate
+python ~/Nebenan/tools/protomotions/to_proto.py protomotions/data/assets/mjcf/nebenan_humanoid.xml ~/corpus4/npz \
+  ~/corpus4/motions
+python protomotions/components/motion_lib.py --motion-path ~/corpus4/motions --output-file ~/nebenan_100style_30.pt \
+  --device cpu
+```
+
+4. **Der Probelauf**, etwa eine Minute. Am Ende muss `all finite: True` stehen:
+
+```
+python ~/Nebenan/tools/protomotions/sim/run.py ~/Nebenan/tools/protomotions/smoke_env.py \
+  ~/nebenan_100style_30.pt 60 nebenan examples/experiments/mimic/mlp.py 64
+```
+
+5. **Das Training**, als Warmstart vom zweiten Training, nicht vom dritten, denn das dritte hat den fehlerhaften Gang
+   gelernt. Mit eigener Kopie des Simulators wie beim zweiten:
+
+```
+NEBENAN_SIM_LIBRARY=~/nebenan_train_self/libnebenan_sim.so \
+python ~/Nebenan/tools/protomotions/sim/run.py protomotions/train_agent.py --robot-name nebenan --simulator nebenan \
+  --experiment-path examples/experiments/mimic/mlp.py --experiment-name nebenan_mimic_style \
+  --checkpoint results/nebenan_mimic_self/last.ckpt \
+  --motion-file ~/nebenan_100style_30.pt --num-envs 1024 --batch-size 4096 --headless true
+```
+
+Es dauert deutlich länger als die 43 Minuten des zweiten Trainings, eher viele Stunden, wie viele, ist nicht gemessen.
+Alle 200 Epochen meldet ProtoMotions, welche Bewegungen es noch verliert; den Verlauf zeigt TensorBoard mit
+`--logdir results/nebenan_mimic_style`. Mit allen 100 Stilen muss die Grafikkarte mehr Bewegungen im Speicher halten,
+grob geschätzt und nicht gemessen etwa 3 GB statt knapp 1 GB.
+
+**Danach** prüft derselbe Vortest wie oben, ob das Netz jetzt Anhalten, Seitwärts und Rückwärts schafft, an denen das
+Netz des zweiten Trainings scheiterte. Dann schreibt `export_tracker.py` daraus `tracker.bin` für Bibliothek und Demo.
+
 ## Offen
 
 - **Das Training** und was dabei an Steifigkeit, Zusatzträgheit und Belohnung nachzustellen ist.
