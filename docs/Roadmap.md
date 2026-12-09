@@ -17860,8 +17860,9 @@ langen Aufnahmen, und genau die nutzt die Suche.
    Das Netz hat diese Änderungen im Training nie gesehen und könnte gegen sie arbeiten. Darum läuft die IK auch im
    Training mit. Das geht, weil der Simulator `nebenan` die Bibliothek selbst ist: Die IK rechnet im Training genau wie
    im Spiel, und das Netz lernt mit ihr (R6).
-6. **Was bleibt**: Stürze, Fangen, Aufstehen und Tritte mit `nbFigure_PlayClip`. Der berechnete Gang bleibt als
-   eigener Modus erhalten, zum Vergleich und für Figuren ohne Bank.
+6. **Was bleibt und was geht**: Stürze, Fangen, Aufstehen und Tritte mit `nbFigure_PlayClip` bleiben. Der berechnete
+   Gang geht, auf Entscheidung des Nutzers vom 9. Dezember 2026 (R8). Bis die neue Steuerung trägt, bleibt er, damit
+   die Figuren gehen können und R3 bis R5 einen Vergleich haben.
 
 **Schritte**, jeder eine Runde nach dem Protokoll, mit Regel vor den frischen Läufen:
 
@@ -17878,7 +17879,11 @@ langen Aufnahmen, und genau die nutzt die Suche.
   Grenzen. Gemessen auf unebenem Boden, mit dem Netz von Training 4, das die IK noch nicht kennt.
 - **R6, Training 5**: mit der IK im Simulator, auf unebenem Boden (F97) und mit Bewegungen, die die neue Steuerung
   zufällig gesteuert erzeugt, wie heute `nebenan_gait_check --corpus`. Warmstart von Training 4.
-- **R7, Demo und README**: Die Spielfigur geht mit der neuen Steuerung, der alte Gang bleibt wählbar.
+- **R7, Demo und README**: Die Spielfigur geht mit der neuen Steuerung.
+- **R8, der berechnete Gang geht**: Erst wenn die neue Steuerung alles trägt, was eine Figur heute geht. Vorher klärt
+  die Runde, was außer dem Gehen an ihm hängt, etwa die Schritte, mit denen eine Figur einen Treffer abfängt, das
+  Gehen im Kampfstand und die Tests mit ihren Prüfsummen, und was davon bleibt, neu kommt oder mit ihm geht. Auf
+  einer eigenen Branch.
 
 **Kosten und Speicher**, geschätzt und nicht gemessen. Ein Stil sind rund 650 s Aufnahme, 19 500 Bilder bei 30 pro
 Sekunde. Die Posen dazu, 19 Knochen als Quaternion, brauchen rund 6 MB je Stil, die Merkmale mit rund 27 Zahlen je
@@ -17893,13 +17898,14 @@ Die IK hinter dem Netz rechnet einmal je Entscheidung, nicht in jedem Update.
 - **Anhalten aus vollem Lauf:** fast nie dabei. Die Steuerung bremst dann über das Gehen, oder das Netz muss den Rest
   tragen.
 - **Treppen und Hänge:** nicht in den Aufnahmen. Sie nimmt die IK hinter dem Netz, und Training 5 lernt sie mit.
-- **Gehen im Kampfstand:** nicht dabei. Es bleibt beim berechneten Gang, bis es eigene Clips dafür gibt.
+- **Gehen im Kampfstand:** nicht dabei. Bis R8 bleibt es beim berechneten Gang; danach braucht es eigene Clips, oder
+  es geht mit ihm.
 
-**Zu entscheiden, bevor R2 beginnt:**
-- **Stile je Figur:** ein Stil je Figur oder gemischt? Vorschlag: ein Stil je Figur, den das Spiel beim Laden wählt.
-  Mehrere Stile kosten nur Speicher.
-- **Der berechnete Gang:** bleibt er als Modus? Vorschlag: ja.
-- **Kosten:** wie viel ein Update je Figur kosten darf.
+**Entschieden vom Nutzer am 9. Dezember 2026**, vor R2:
+- **Stile je Figur:** ein Stil je Figur, den das Spiel beim Laden wählt.
+- **Der berechnete Gang:** geht raus, sobald die neue Steuerung trägt (R8).
+- **Kosten:** so viel, wie vernünftig ist.
+- **Geradeaus:** Die Steuerung darf die Wurzel des Clips leicht lenken, siehe R1.
 
 ### Zu F101: R1, Bestandsaufnahme
 
