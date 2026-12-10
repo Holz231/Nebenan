@@ -11598,6 +11598,14 @@ static void nbAnimate( nbWorld* world, int index, nbFigure* f, float timeStep )
 // does, Bergamin et al., 2019.
 #define NB_TRACK_PULL 0.25f
 
+// No joint of a figure on recorded motions turns faster than this many radians per second against its parent, see
+// nbMoveMatched. In 12 of the 30 styles of 100STYLE, where a recording turns a hand far past its range, the hand came
+// out of the limits jumping by up to 90 degrees in one update of 1/60 s, at up to 5400 degrees per second, the upper
+// arms at up to 2900, and more than a degree past the limits in up to 475 of 28800 updates. In the neutral style the
+// fastest joint turned at 965 degrees per second, a hand, so this bound leaves it to the bit as it was, and the legs
+// turned in no style faster than about 700.
+#define NB_MATCH_JOINT_SPEED 20.0f
+
 // A standing figure: its ground, what presses on it, its pose and its bones. The ghost of a figure that tracks its
 // animation, see nbFigure_TrackAnimation, finds only its ground and its pose: the network moves the bones, and what hits
 // them, presses on them or pushes them it answers as it sees them.
@@ -11616,13 +11624,27 @@ static bool nbMoveMatched( nbWorld* world, int index, nbFigure* f, float timeSte
 	}
 	float heading = f->heading;
 	b3Vec3 velocity = f->moveVelocity;
+	b3Quat before[nb_humanoidBoneCount];
+	NB_ASSERT( f->boneCount <= nb_humanoidBoneCount );
+	memcpy( before, f->pose, sizeof( b3Quat ) * (size_t)f->boneCount );
 	nbUpdateMatch( f->match, &f->steer, nbFigureScale( f ), timeStep, &place, &heading, f->pose, &f->root, &velocity );
 
 	// The recordings were made on other bodies: 100STYLE turns the hands up to 97 degrees and the feet up to 34 degrees
-	// past the limits of the humanoid. Every joint goes back within them, as the figure could turn it.
+	// past the limits of the humanoid. Every joint goes back within them, as the figure could turn it, and from where it
+	// was no faster than NB_MATCH_JOINT_SPEED. A joint that turns slower keeps the pose of the layer as it is.
+	float most = NB_MATCH_JOINT_SPEED * timeStep;
+	float halfMostCosine = b3ComputeCosSin( 0.5f * most ).cosine;
 	for ( int i = 1; i < f->boneCount; ++i )
 	{
-		f->pose[i] = nbLimitBoneRotation( f->bones + i, f->pose[i] );
+		b3Quat pose = nbLimitBoneRotation( f->bones + i, f->pose[i] );
+		b3Quat turn = b3MulQuat( b3Conjugate( before[i] ), pose );
+		turn = turn.s < 0.0f ? b3NegateQuat( turn ) : turn;
+		if ( turn.s < halfMostCosine )
+		{
+			pose = b3NormalizeQuat( b3MulQuat( before[i], nbLimitRotation( turn, most ) ) );
+			pose = nbLimitBoneRotation( f->bones + i, pose );
+		}
+		f->pose[i] = pose;
 	}
 
 	nbFigureQuery ground = nbFindGround( world, index, place, up, NB_GROUND_ABOVE, NB_GROUND_BELOW );

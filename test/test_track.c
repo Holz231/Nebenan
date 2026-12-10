@@ -546,7 +546,8 @@ static int TrackAnimationTest( void )
 }
 
 // A motion base as tools/protomotions/export_motionbase.py writes one, of two made-up motions of four seconds at 30
-// frames per second: standing still, and walking straight ahead at 1.2 m/s with the legs swinging once a second
+// frames per second: standing still, and walking straight ahead at 1.2 m/s with the legs swinging once a second. With a
+// kick the standing lifts the left thigh forward by as many radians in every other frame.
 #define MATCH_FRAMES 120
 #define MATCH_ROW ( 7 + 4 * TRACK_BONES )
 
@@ -556,7 +557,7 @@ static void MatchPut( unsigned char** at, const void* data, size_t size )
 	*at += size;
 }
 
-static unsigned char* MakeMotionBase( size_t* size )
+static unsigned char* MakeKickBase( size_t* size, float kick )
 {
 	*size = 24 + 2 * ( 32 + sizeof( int ) + MATCH_FRAMES * MATCH_ROW * sizeof( float ) );
 	unsigned char* data = calloc( *size, 1 );
@@ -585,6 +586,12 @@ static unsigned char* MakeMotionBase( size_t* size )
 			{
 				row[7 + 4 * k + 3] = 1.0f;
 			}
+			if ( m == 0 && kick > 0.0f && i % 2 == 1 )
+			{
+				float* thigh = row + 7 + 4 * nb_humanoidThighLeft;
+				thigh[0] = sinf( 0.5f * kick );
+				thigh[3] = cosf( 0.5f * kick );
+			}
 			if ( m == 1 )
 			{
 				// the thighs swing against each other about their x axis, the shins bend as their thigh comes forward
@@ -606,6 +613,11 @@ static unsigned char* MakeMotionBase( size_t* size )
 		}
 	}
 	return data;
+}
+
+static unsigned char* MakeMotionBase( size_t* size )
+{
+	return MakeKickBase( size, 0.0f );
 }
 
 // The file of a motion base: its motions, frames and names, and what is wrong is refused
@@ -770,6 +782,43 @@ static int MatchTurnTest( void )
 	return 0;
 }
 
+// A steered figure stands on the made-up standing that kicks the left thigh a radian forward in every other frame, 30
+// times a second, 60 radians a second at the frames. The layer turns no joint faster than 20 radians a second
+// (NB_MATCH_JOINT_SPEED in figure.c): the thigh at most a third of a radian in an update of 1/60 s, and still kicks.
+static int MatchJointSpeedTest( void )
+{
+	size_t size;
+	unsigned char* data = MakeKickBase( &size, 1.0f );
+	nbMotionBase* base = nbCreateMotionBase( data, size );
+	TrackScene scene;
+	CreateTrackScene( &scene, 1, true );
+	ENSURE( base != NULL && nbFigure_SetMotionBase( scene.figure, base ) );
+	nbSteer stand = { b3Vec3_zero, 0.4f, true, false };
+	nbFigure_Steer( scene.figure, &stand );
+	b3Quat before = b3Quat_identity;
+	float fastest = 0.0f;
+	for ( int step = 0; step < 120; ++step )
+	{
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		b3WorldTransform now[TRACK_BONES];
+		nbFigure_GetBoneTransforms( scene.figure, now, TRACK_BONES );
+		b3Quat thigh = b3MulQuat( b3Conjugate( now[nb_humanoidPelvis].q ), now[nb_humanoidThighLeft].q );
+		if ( step >= 60 )
+		{
+			float cosine = fabsf( thigh.s * before.s + b3Dot( thigh.v, before.v ) );
+			fastest = b3MaxFloat( fastest, 2.0f * acosf( b3MinFloat( cosine, 1.0f ) ) );
+		}
+		before = thigh;
+	}
+	printf( "  thigh turned at most %.3f radians in an update\n", (double)fastest );
+	ENSURE( nbFigure_GetState( scene.figure ) == nb_figureAnimated );
+	ENSURE( fastest > 0.25f && fastest < 20.0f / 60.0f + 0.005f );
+	DestroyTrackScene( &scene );
+	nbDestroyMotionBase( base );
+	free( data );
+	return 0;
+}
+
 // A steered figure tracks its own animation on the made-up motions with the made-up network, see nbFigure_TrackAnimation
 // and nbFigure_SetMotionBase, steered to stand. The network holds the made-up standing badly, and the bones drift; the
 // animation, which plays the standing in place, goes after them over the ground, see NB_TRACK_PULL in figure.c. Returns a
@@ -851,6 +900,7 @@ int TrackTest( void )
 	RUN_TEST( MotionBaseFileTest );
 	RUN_TEST( MatchTest );
 	RUN_TEST( MatchTurnTest );
+	RUN_TEST( MatchJointSpeedTest );
 	RUN_TEST( TrackMatchTest );
 	return 0;
 }
