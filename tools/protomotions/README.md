@@ -979,8 +979,32 @@ den ausgedachten Bewegungen, die selbst nicht drehen, um 170° und prüft die Gr
 Mit dem Netz der Epoche 1000 fällt die Figur auf der Schicht einmal in 12 min, von 58 Stürzen in 18 min mit Training
 4 auf 3 in 36 min. Bei so wenigen Stürzen ist der Unterschied zwischen den Epochen Zufall.
 
-Weiter seit dem 9. Dezember 2026 um 20:56 als `nebenan_mimic_match3b`, Warmstart vom letzten Checkpoint, sonst wie
-oben.
+**Auf neuen Saaten.** Zug und Grenze sind auf den Saaten 2 bis 7 ausgesucht. Auf den Saaten 8 bis 19, 144 Bewegungen
+von 30 s, fällt die Figur mit Epoche 1000 7-mal, 137 ohne Sturz, mit Epoche 5000 einmal, 143 ohne Sturz. Über alle 216
+Bewegungen, 108 min: Epoche 1000 10 Stürze, Epoche 5000 7. Die drei Stürze der Epoche 1000 auf den Saaten 2 bis 7 sind
+alle der Antritt aus `Neutral_FR` in den ersten 4,5 s, gesteuert auf 2,8 bis 3 m/s, also an der Grenze der Schicht.
+
+**Andere Stile auf der Schicht.** Mit einer Sammlung je Stil (`export_motionbase.py` über die Teile eines Stils),
+Epoche 1000 mit Zug und Grenze, 36 Bewegungen der Saaten 2 bis 4; der neutrale Stil zum Vergleich mit einem Sturz:
+
+| Stil | gelernt als Aufnahme | Stürze, 36 zufällige | davon ohne Sturz | je Saat Drehen/Gehen/Rennen/seitwärts |
+| --- | --- | ---: | ---: | --- |
+| `Old` | ja | 2 | 34 | 0/0/1/0, 0/0/0/1, 0/0/0/0 |
+| `Crouched` | ja | 3 | 33 | 0/1/0/1, 0/0/0/0, 0/1/0/0 |
+| `Strutting` | ja | 9 | 27 | 0/0/1/0, 1/1/0/1, 0/2/1/1 |
+| `Angry` | ja | 37 | 12 | 0/2/11/1, 1/1/8/1, 1/3/7/1 |
+| `BentKnees` | nein | 6 | 30 | 0/1/2/0, 0/1/1/0, 0/0/1/0 |
+| `March` | nein | 26 | 16 | 0/4/4/2, 1/2/4/0, 0/4/3/1 |
+| `OnPhoneLeft` | nein | 28 (dazu 2 im festen Programm) | 15 | 1/2/2/1, 3/1/0/3, 2/2/5/3 |
+| `Zombie` | nein | 56 | 5 | 1/3/8/2, 3/9/7/1, 4/5/8/3 |
+
+Die Schicht hat das Netz nur im neutralen Stil gelernt; die anderen Stile kennt es nur so, wie sie aufgenommen sind,
+nicht mit den Wechseln der Schicht. Ruhige Stile hält es trotzdem, wilde wie das Rennen von `Angry` oder `Zombie` nicht.
+
+Weiter ab dem 9. Dezember 2026 um 20:56 als `nebenan_mimic_match3b`, Warmstart vom letzten Checkpoint, sonst wie oben.
+Bis Epoche 2769, zusammen etwa 8450, verlor das Netz in der strengen Auswertung 35 bis 63 der 320 Bewegungen der
+Schicht, nicht weniger als zuletzt vor dem Abbruch. Um 0:30 hielt es ohne Meldung an: WSL2 fährt seine VM herunter, wenn
+kein `wsl.exe` mehr verbunden ist, auch unter `setsid nohup`.
 
 ## Offen
 
