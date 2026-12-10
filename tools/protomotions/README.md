@@ -36,7 +36,9 @@ ist hier nicht gelaufen.
 | `survey_motions.py` | sagt je Bewegung dieser Dateien, wie schnell und wohin sie geht, wie oft sie anhält, wie stark sie sich dreht und wie weit sie Scharniere über ihren Bereich führt, mit `--coverage` wie viele Sekunden es von jeder Richtung und jedem Tempo gibt, für eine Steuerung über Aufnahmen (F101) |
 | `export_bank.py` | schreibt je Stil von 100STYLE eine Bank der Bewegungen für die Bibliothek (`nbCreateMotionBank`), geschnitten und auf die Knochen gebracht wie die Bewegungen des Trainings, mit der Wurzel im Raum der Aufnahme und den Kontakten der Füße (F101) |
 | `sim/bank_check.c` | `nebenan_bank_check`: lädt Bänke, prüft jedes Bild gegen die Datei und ein zweites Laden und gibt Speicher, Ladezeit, Gelenkgrenzen und die Füße je Bewegung aus |
-| `sim/match_check.c` | `nebenan_match_check`: eine gesteuerte Figur nach einer Bank gegen eine mit dem Gang der Bibliothek, im Programm von `nebenan_gait_check`, zufällig gesteuert oder viele für die Kosten, und mit `raw` das Rutschen der stehenden Füße in den Aufnahmen (F101, R3) |
+| `sim/match_check.c` | `nebenan_match_check`: eine gesteuerte Figur nach einer Bank gegen eine mit dem Gang der Bibliothek, im Programm von `nebenan_gait_check`, zufällig gesteuert oder viele für die Kosten, und mit `raw` das Rutschen der stehenden Füße in den Aufnahmen (F101, R3); mit `corpus` nimmt es die zufällig gesteuerte Figur als Bewegungen im Format von `nebenan_gait_check --corpus` auf, für Training 5 |
+| `training5.sh` | schreibt die Bewegungen von Training 5: die 30 Stile als Aufnahmen und je Stil 8 Bewegungen von 60 s nach seiner Bank, in einer Datei |
+| `mimic_match.py` | das Experiment `mimic` von ProtoMotions mit einer Auswertung so streng wie die Bibliothek: verloren, wo ein einziger Körper mehr als 0,5 m daneben liegt, bis 60 s je Bewegung; von `motion-matching-1` übernommen |
 
 ## Wie die Figur übersetzt ist
 
@@ -738,6 +740,52 @@ Stilen, die beim Bau nicht angefasst waren, erreicht die Figur 56 von 58 Teilen 
 neben dem Tempo, ihre stehenden Füße rutschen im Median 0,002 m/s mehr als in den Aufnahmen, und 32 Figuren kosten je
 Schritt etwa so viel wie mit dem Gang. Die Zahlen stehen in der Roadmap bei F101 unter „R3, die Steuerung über die
 Bank“.
+
+## Training 5: Aufnahmen und Bewegungen nach den Bänken (F101, verkürzt)
+
+R4 (Runde 258) verfehlte eine Zeile: Mit dem Netz von Training 4 fiel die Figur nach den Bänken beim Anhalten,
+rückwärts und seitwärts 9-mal, mit dem Gang 19-mal. Das Netz folgt Aufnahmen, kennt aber die Wechsel der Steuerung
+nicht. Training 5 lernt darum auch auf ihnen, verkürzt gegenüber R6: flacher Boden, ohne IK, von Grund auf ohne
+Warmstart.
+
+**Die Arme springen nicht mehr.** Bis hierher drehte `tools/mannequin/make_clip.py` Oberarm und Hand bei fast
+gestrecktem oder leicht überstrecktem Ellbogen um bis zu 180° in einem Bild, weil die Ebene des Scharniers dort nicht
+bestimmt ist (`LeanBack_FR`: 163 Bilder, `Angry_TR1`: 523). Die BVH-Dateien drehen kein Gelenk um mehr als 16 bis 37°
+in 1/30 s. Training 4 und die Bänke lernten auf diesen Armen. Seitdem nimmt `limb_aheads` je Glied die Ebene, in der
+es gebeugt ist, und lässt einen gestreckten Arm darin. Über die 30 Stile sinken die Bilder mit Sprüngen über 90° von
+1591 auf 6, die Bank-Bewegungen von 804 auf 2; die übrigen stehen so in den BVH-Dateien (`LimpLeft_BR`, `Akimbo_SW`).
+
+**Die Bewegungen** schreibt `training5.sh`, etwa eine halbe Stunde: die 30 Stile von Training 4 als Aufnahmen und je
+Stil 8 Bewegungen von 60 s, zufällig nach seiner Bank gesteuert (`nebenan_match_check corpus`, Saaten 101 bis 130,
+nicht die der Messungen), 480 Bewegungen, 33 904 s. Die sechs ungesehenen Stile von R4 bleiben draußen. Dann:
+
+```
+cd ~/ProtoMotions && source .venv/bin/activate
+NEBENAN_SIM_LIBRARY=~/nebenan_train_self/libnebenan_sim.so python ~/Nebenan/tools/protomotions/sim/run.py \
+  protomotions/train_agent.py --robot-name nebenan --simulator nebenan \
+  --experiment-path ~/Nebenan/tools/protomotions/mimic_match.py --experiment-name nebenan_mimic_t5s \
+  --motion-file ~/nebenan_100style_bank_v2.pt --num-envs 1024 --batch-size 4096 --headless true
+```
+
+Unter WSL2 muss dabei ein `wsl.exe` verbunden bleiben, sonst fährt die VM herunter und das Training endet ohne
+Meldung, auch unter `setsid nohup`.
+
+**Der Geist geht den Knochen nach.** Wie auf `motion-matching-1` für die Schicht aus Clips geht der Geist einer Figur,
+die nach einer Bank mit einem Netz ihrer Animation folgt, ihren Knochen über den Boden nach, mit einer Halbwertszeit
+von 0,25 s (`NB_TRACK_PULL` in `figure_steer.c`, wie bei DReCon). R4 mit dem Netz von Training 4 auf den Bänken mit
+den neuen Armen:
+
+| | zufällig, nach den Bänken | zufällig, Gang | Programm, Bänke | Gang | Anhalten, rückwärts, seitwärts |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| alte Arme (Runde 258) | 267 | 336 | 18 | 45 | 9 |
+| neue Arme | 272 | 336 | 12 | 45 | 8 |
+| neue Arme, Geist folgt | 196 | 336 | 12 | 45 | 5 |
+
+Bitgleich bleibt alles, auch mit vier Threads. Die Arme waren also nicht der Grund der Stürze, der Abstand zwischen
+Geist und Körper zum Teil schon.
+
+**Stand:** Bis Epoche 1774 auf der milden Auswertung von ProtoMotions (zuletzt 264 der 480 Bewegungen verloren, 81 der
+Aufnahmen und 183 nach den Bänken), seit dem 10. Dezember 2026 weiter vom eigenen Checkpoint mit `mimic_match.py`.
 
 ## Offen
 
