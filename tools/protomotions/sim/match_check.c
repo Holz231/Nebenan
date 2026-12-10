@@ -4,6 +4,7 @@
 //   nebenan_match_check [--track TRACKER] [--bank FILE] random COUNT SECONDS [SEED]
 //   nebenan_match_check [--bank FILE] cost FIGURES SECONDS [SEED]
 //   nebenan_match_check --bank FILE raw
+//   nebenan_match_check --bank FILE corpus DIR COUNT SECONDS [SEED]
 // The first steers the figure through the program of nebenan_gait_check, stand, walk, run, stop, walk backward, rest,
 // to the side, pause, a bend and an end, at the speeds given, by default 0.8 m/s walking and 1.4 running. The second
 // steers it COUNT times SECONDS long at random, the same for the same SEED: it stands, turns on the spot, walks and
@@ -17,7 +18,10 @@
 // went over to another frame. It runs the program again and with four threads: every bone has to end where it ended,
 // to the bit.
 // The third steers FIGURES figures at random for SECONDS and tells how long a step of the world takes. The fourth tells
-// how fast a foot that stands slides in the recordings of the bank themselves, the measure for the figure.
+// how fast a foot that stands slides in the recordings of the bank themselves, the measure for the figure. The fifth,
+// for training 5 (F101 R6): COUNT motions of SECONDS each, steered at random as in the second, the same for the same
+// SEED, recorded as DIR/library_bank_000.bin and on in the format of nebenan_gait_check --corpus (NBMOTION): every bone
+// at every step of 1/60 s, its place, rotation, the velocity of its origin and its angular velocity.
 // With --track the network of the file export_tracker.py writes drives the bones of the figure toward its animation,
 // see nbFigure_TrackAnimation, F101 R4: it tells how often the network lost the bones and the figure fell, and how far
 // the bones were from where the decision before sent them; a fallen figure gets up and is tracked again.
@@ -32,6 +36,7 @@
 #include <time.h>
 
 #define BONES nb_humanoidBoneCount
+#define BODY 13
 #define RATE 60
 #define PI 3.14159265f
 #define MOST_UPDATES 200000
@@ -436,6 +441,99 @@ static int Run( const Part* parts, int count, int threads, uint32_t* hash, bool 
 	return 1;
 }
 
+// Thirteen numbers of every bone of the figure as it is now, the velocity that of the origin of the bone, where Box3D
+// has that of its center of mass, as nebenan_gait_check records them
+static void Record( nbFigureId figure, float* out )
+{
+	for ( int i = 0; i < BONES; ++i )
+	{
+		b3BodyId body = nbFigure_GetBody( figure, i );
+		b3WorldTransform t = b3Body_GetTransform( body );
+		b3Vec3 spin = b3Body_GetAngularVelocity( body );
+		b3Vec3 arm = b3SubPos( b3Body_GetWorldCenter( body ), t.p );
+		b3Vec3 velocity = b3Sub( b3Body_GetLinearVelocity( body ), b3Cross( spin, arm ) );
+		float row[BODY] = { (float)t.p.x, (float)t.p.y, (float)t.p.z, t.q.v.x, t.q.v.y, t.q.v.z, t.q.s,
+							velocity.x,	  velocity.y,	velocity.z,	  spin.x,  spin.y,	spin.z };
+		memcpy( out + BODY * i, row, sizeof( row ) );
+	}
+}
+
+static int Write( const char* path, const float* frames, int count )
+{
+	FILE* file = fopen( path, "wb" );
+	if ( file == NULL )
+	{
+		return 0;
+	}
+	int head[3] = { 1, BONES, count };
+	float rate = (float)RATE, ground = 0.0f;
+	fwrite( "NBMOTION", 1, 8, file );
+	fwrite( head, sizeof( int ), 3, file );
+	fwrite( &rate, sizeof( float ), 1, file );
+	fwrite( &ground, sizeof( float ), 1, file );
+	fwrite( frames, sizeof( float ), (size_t)count * BONES * BODY, file );
+	fclose( file );
+	return 1;
+}
+
+// The fifth form: motions of the figure steered after the bank at random, for training 5 to learn on
+static int Corpus( const char* dir, int count, float seconds, uint32_t seed )
+{
+	int steps = (int)( seconds * RATE + 0.5f );
+	float* frames = malloc( sizeof( float ) * (size_t)( steps + 1 ) * BONES * BODY );
+	int written = 0;
+	for ( int m = 0; m < count; ++m )
+	{
+		Scene s;
+		if ( CreateScene( &s, 1, 1 ) == 0 )
+		{
+			printf( "the figure could not be made\n" );
+			free( frames );
+			return 1;
+		}
+		nbFigureId f = s.figures[0];
+		Record( f, frames );
+		int frame = 1;
+		bool animated = true;
+		float stood = 0.0f, walked = 0.0f, ran = 0.0f, held = 0.0f;
+		while ( frame <= steps && animated )
+		{
+			Part part = RandomPart( &seed );
+			float* share = strcmp( part.name, "stand" ) == 0 ? &stood
+						   : strcmp( part.name, "walk" ) == 0 ? &walked
+						   : strcmp( part.name, "run" ) == 0  ? &ran
+															  : &held;
+			int partSteps = (int)( part.seconds * RATE + 0.5f );
+			for ( int k = 0; k < partSteps && frame <= steps && animated; ++k )
+			{
+				nbSteer steer = { part.velocity, part.heading, part.faceVelocity, false };
+				nbFigure_Steer( f, &steer );
+				nbWorld_Step( s.world, 1.0f / RATE, 4 );
+				animated = nbFigure_GetState( f ) == nb_figureAnimated;
+				if ( animated )
+				{
+					Record( f, frames + (size_t)frame * BONES * BODY );
+					frame += 1;
+					*share += 1.0f / RATE;
+				}
+			}
+		}
+		char path[1024];
+		snprintf( path, sizeof( path ), "%s/library_bank_%03d.bin", dir, m );
+		if ( frame > RATE && Write( path, frames, frame ) )
+		{
+			written += 1;
+		}
+		printf( "%s: %d frames, standing and turning %.0f s, walking %.0f s, running %.0f s, heading held %.0f s%s\n", path,
+				frame, (double)stood, (double)walked, (double)ran, (double)held, animated ? "" : ", left its animation" );
+		DestroyScene( &s );
+	}
+	free( frames );
+	printf( "%d of %d motions written\n", written, count );
+	nbDestroyMotionBank( bank );
+	return written == count ? 0 : 1;
+}
+
 // How fast a foot that stands slides in the recordings of the bank themselves, played frame by frame on the bones of
 // the humanoid of 1.8 m: the measure the figure that walks after the bank is held to
 static int Raw( void )
@@ -543,7 +641,7 @@ int main( int argc, char** argv )
 	if ( a >= argc )
 	{
 		printf( "nebenan_match_check [--track TRACKER] [--bank FILE] program [walk [run]] | random COUNT SECONDS [SEED] | "
-				"cost FIGURES SECONDS [SEED] | raw\n" );
+				"cost FIGURES SECONDS [SEED] | raw | corpus DIR COUNT SECONDS [SEED]\n" );
 		return 1;
 	}
 
@@ -554,6 +652,11 @@ int main( int argc, char** argv )
 		int result = Raw();
 		nbDestroyMotionBank( bank );
 		return result;
+	}
+	if ( strcmp( argv[a], "corpus" ) == 0 && a + 3 < argc && bank != NULL && tracker == NULL )
+	{
+		return Corpus( argv[a + 1], atoi( argv[a + 2] ), (float)atof( argv[a + 3] ),
+					   a + 4 < argc ? (uint32_t)atoi( argv[a + 4] ) : 1u );
 	}
 	if ( strcmp( argv[a], "program" ) == 0 )
 	{
