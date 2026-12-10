@@ -89,8 +89,8 @@ typedef struct nbTrack
 	float wait;
 
 	// Following the animation of the figure instead of a motion, see nbFigure_TrackAnimation: its pose of the update
-	// before, the velocities of the bones from that pose to the one now, where the last decision sent every bone, and how
-	// far the bone farthest from there was at the decision after
+	// before, the velocities of the bones from that pose to the one now, where the last decision sent every bone, how far
+	// the bone farthest from there was at the decision after, and where the anchor bone was from there, see nbTrackDrift
 	bool animation;
 	b3WorldTransform* before;
 	b3Vec3* aimVelocities;
@@ -98,6 +98,7 @@ typedef struct nbTrack
 	b3WorldTransform* aimed;
 	bool hasAimed;
 	float error;
+	b3Vec3 drift;
 
 	// Of every joint where its coordinates begin, and the frames of the joint in its two bodies as Box3D keeps them
 	int* dofStart;
@@ -736,6 +737,10 @@ static void nbTrackDecide( nbFigure* f, nbTrack* track )
 			if ( track->hasAimed )
 			{
 				farthest = b3MaxFloat( farthest, b3Length( b3SubPos( now.p, track->aimed[i].p ) ) );
+				if ( i == t->anchor )
+				{
+					track->drift = b3SubPos( now.p, track->aimed[i].p );
+				}
 			}
 			transform = f->targets[i];
 			velocity = track->aimVelocities[i];
@@ -1039,6 +1044,12 @@ float nbTrackTime( const nbFigure* f )
 		return 0.0f;
 	}
 	return (float)( track->decisions - 1 ) / track->tracker->controlHz + track->wait;
+}
+
+b3Vec3 nbTrackDrift( const nbFigure* f )
+{
+	const nbTrack* track = f->track;
+	return track == NULL || track->animation == false || track->hasAimed == false ? b3Vec3_zero : track->drift;
 }
 
 float nbTrackError( const nbFigure* f )

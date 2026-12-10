@@ -23,6 +23,14 @@
 // capsule, so it does not catch the walls the capsule slides along
 #define NB_STEER_PROBE 0.5f
 
+// The half-life in seconds by which the ghost of a figure that tracks its animation after a bank of motions goes after
+// its bones over the ground, see nbMoveSteered. Freely the ghost goes where its recordings take it, the bones where the
+// network gets them, and the two part until a bone lies NB_TRACK_LOST from where it was sent and the figure falls,
+// though it stands. Taken from motion-matching-1, where 20 of 22 falls on its clip layer were of this kind and this
+// half-life brought 52 falls in 72 motions of 30 s down to 17, the feet down sliding no faster. A target that follows
+// the body as DReCon does, Bergamin et al., 2019.
+#define NB_TRACK_PULL 0.25f
+
 // Where the probe touches something too steep, rays look for the ground down the middle and this share of the radius of
 // the capsule around it
 #define NB_STEER_AROUND 0.6f
@@ -933,10 +941,19 @@ bool nbMoveSteered( nbWorld* world, int index, nbFigure* f, float timeStep, b3Ve
 	float most = rate * timeStep;
 	float length = b3Length( change );
 	flat = length <= most ? wish : b3MulAdd( flat, most / length, change );
-	// Walking after a bank of motions it goes as the root of the recording goes, see figure_match.c
+	// Walking after a bank of motions it goes as the root of the recording goes, see figure_match.c, and as the ghost of a
+	// figure that tracks its animation also a share of the way to where its anchor bone was at the last decision, over
+	// the ground, see NB_TRACK_PULL
 	if ( f->bank != NULL )
 	{
 		flat = b3MulSub( f->matchVelocity, b3Dot( f->matchVelocity, up ), up );
+		if ( nbTracksAnimation( f ) && timeStep > 0.0f )
+		{
+			b3Vec3 drift = nbTrackDrift( f );
+			drift = b3MulSub( drift, b3Dot( drift, up ), up );
+			float share = 1.0f - nbDecay( 0.69314718f * timeStep / NB_TRACK_PULL );
+			flat = b3MulAdd( flat, share / timeStep, drift );
+		}
 	}
 
 	// Two steered figures that stand animated meet as their capsules: neither goes through the other, neither pushes the

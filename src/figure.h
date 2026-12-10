@@ -956,12 +956,13 @@ void nbFreeTrack( nbFigure* f );
 // where they stand, its animation as the motion, false where the figure and the network do not fit; after every update
 // of the animation, which no longer moves the bones, take its pose of that update as the motion one decision ahead and
 // its velocities from the pose before; the first decision; how long a decision lasts; whether a tracking figure follows
-// its animation
+// its animation; where its anchor bone was at the last decision from where the decision before sent it, zero before
 bool nbStartTrackingAnimation( nbFigure* f, const nbTracker* tracker );
 void nbTrackAnimationMoved( nbFigure* f, float timeStep );
 void nbTrackDecideNow( nbFigure* f );
 float nbTrackPeriod( const nbFigure* f );
 bool nbTracksAnimation( const nbFigure* f );
+b3Vec3 nbTrackDrift( const nbFigure* f );
 
 // e to the minus x for x from 0 to a few, the same bits everywhere, see figure.c
 float nbDecay( float x );
