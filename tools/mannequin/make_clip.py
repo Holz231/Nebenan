@@ -50,8 +50,13 @@ FACING = 5.0
 # With --cycle a foot that stands or is in the air for no more keyframes than this in a row does not count, see steady
 BLINK = 2
 # A limb counts as bent from this sine of the angle between its two bones, and by its bend alone from the second; nearer
-# to straight the plane it bends in is that of the rotation of the file
+# to straight the plane it bends in is that of the hinge of the file, see limb_aheads
 STRAIGHT = (0.09, 0.26)
+# Bent by this sine or more, 30 degrees, a limb bends forward and shows where the hinge of the file lies, see limb_aheads
+BENT = 0.5
+# A bend nearer to straight than BENT goes into the plane fully where it lies within 25 degrees of the hinge of the file,
+# the cosine of the second, and not at all from 50, the first, see limb_aheads
+ACROSS = (0.64, 0.9)
 # Bone of the library, joint of the file, the joint its direction is measured to, and how the rest poses meet: 'keep'
 # the bind pose of the file is the rest pose of the library, 'half' halfway between the bones before and after, 'aim'
 # the bone points as the joint does, 'parent' as the bone before it, 'yaw' as the joint does on the ground
@@ -344,6 +349,64 @@ def lowest_sole(bones, p, q):
     return low
 
 
+def limb_aheads(poses, joint, name, limb):
+    """Where the lower bone of a limb bends to in every frame, across the upper bone, from the places of the joints of
+    the file and the bones as they turn with the file before the limbs.
+
+    The hinge of the file: where a limb of 100STYLE is bent by BENT or more, it bends to one side of the upper bone as
+    that turns with the file, the same in every frame within 5 to 25 degrees and never the other way, in walks, runs
+    and the gestures of Angry. That side, the mean over those frames, is the hinge; without such a frame the upper bone
+    as it turns with the file. A limb bent by BENT or more bends in the plane of its bend, unless that lies across the
+    hinge by more than 60 degrees. Nearer to straight it bends in that plane as far as it is bent (STRAIGHT) and lies
+    along the hinge (ACROSS), elsewhere in that of the hinge. One that bends the other way is overstretched and bends
+    back, as an elbow of a suit often does by 15 to 30 degrees, in the plane of its bend nearer to straight and in that
+    of the hinge from BENT on. Every share changes smoothly, also where a bend goes from one side of the hinge to the
+    other, so the plane turns no faster than the file moves: in ten motions of 100STYLE a forearm turns at most 49
+    degrees within 1/30 s where the bend of the file changes fast, and points at the wrist of the file within 23.
+
+    Before, the plane of every limb bent by STRAIGHT[1] or more was that of its bend, turned forward: an overstretched
+    elbow turned upper arm and hand half round in one frame and back, in 163 frames of LeanBack_FR up to 179.8
+    degrees, while no joint of the file turns more than 16 degrees in that time."""
+    upper, lower, to, sign = limb
+    count = len(poses)
+    alongs, sides, bends, wases, twists = [], [], [], [], np.zeros(count)
+    for k, (p, world) in enumerate(poses):
+        along = unit(p[joint[lower]] - p[joint[upper]])
+        below = unit(p[name[to]] - p[joint[lower]])
+        side = sign * (below - np.dot(below, along) * along)
+        was = qrot(world[upper], np.array([0.0, 0.0, 1.0]))
+        was = unit(was - np.dot(was, along) * along)
+        twists[k] = np.arctan2(np.dot(np.cross(was, side), along), np.dot(was, side))
+        alongs.append(along)
+        sides.append(side)
+        bends.append(float(np.linalg.norm(side)))
+        wases.append(was)
+    bent = np.array(bends) >= BENT
+    hinge = float(np.angle(np.mean(np.exp(1j * twists[bent])))) if bent.any() else 0.0
+    def smooth(x):
+        x = min(1.0, max(0.0, x))
+        return x * x * (3.0 - 2.0 * x)
+
+    aheads = []
+    for k in range(count):
+        along, was, bend = alongs[k], wases[k], bends[k]
+        plane = np.cos(hinge) * was + np.sin(hinge) * np.cross(along, was)
+        if bend <= 1e-9:
+            aheads.append(plane)
+            continue
+        own = sides[k] / bend
+        lies = float(np.dot(own, plane))
+        bent_now = smooth((bend - STRAIGHT[0]) / (STRAIGHT[1] - STRAIGHT[0]))
+        strong = smooth((bend - STRAIGHT[1]) / (BENT - STRAIGHT[1]))
+        if lies >= 0.0:
+            share = bent_now * max(smooth((lies - ACROSS[0]) / (ACROSS[1] - ACROSS[0])), strong * smooth(lies / ACROSS[0]))
+        else:
+            own, lies = -own, -lies
+            share = bent_now * smooth((lies - ACROSS[0]) / (ACROSS[1] - ACROSS[0])) * (1.0 - strong)
+        aheads.append(unit(share * own + (1.0 - share) * plane))
+    return aheads
+
+
 def retarget(scene, bones):
     """The motion of the scene on the bones of the library, one frame every 1 / FPS seconds, see the top of the file.
     A bind pose that stands facing another way than +z, by more than FACING degrees, is turned about up to face it:
@@ -395,7 +458,7 @@ def retarget(scene, bones):
     leg_file = np.linalg.norm(bind_p[joint[14]] - bind_p[joint[13]]) + np.linalg.norm(bind_p[joint[15]] - bind_p[joint[14]])
     scale = leg / leg_file
 
-    frames = []
+    poses = []
     for k in range(int(round(scene.duration * FPS)) + 1):
         p, q = scene.world(min(k / FPS, scene.duration))
         turned = [qmul(q[joint[i]], qconj(bind_q[joint[i]])) for i in range(count)]
@@ -404,17 +467,15 @@ def retarget(scene, bones):
             turned = [qmul(qmul(fix, t), qconj(fix)) for t in turned]
         world = [unit(qmul(qmul(turned[i], meet[i]), rest_world[i])) for i in range(count)]
         world[3] = unit(slerp(world[2], world[4], 0.5))
-        for upper, lower, to, sign in limbs:
+        poses.append((p, world))
+    aheads = [limb_aheads(poses, joint, scene.name, limb) for limb in limbs]
+
+    frames = []
+    for k, (p, world) in enumerate(poses):
+        for (upper, lower, to, sign), ahead in zip(limbs, aheads):
             along = unit(p[joint[lower]] - p[joint[upper]])
             below = unit(p[scene.name[to]] - p[joint[lower]])
-            side = sign * (below - np.dot(below, along) * along)
-            bend = np.linalg.norm(side)
-            was = qrot(world[upper], np.array([0.0, 0.0, 1.0]))
-            was = unit(was - np.dot(was, along) * along)
-            share = min(1.0, max(0.0, (bend - STRAIGHT[0]) / (STRAIGHT[1] - STRAIGHT[0])))
-            share = share * share * (3.0 - 2.0 * share)
-            ahead = unit(share * side / max(bend, 1e-9) + (1.0 - share) * was)
-            hinge = unit(np.cross(along, ahead))
+            hinge = unit(np.cross(along, ahead[k]))
             world[upper] = from_axes(hinge, along, np.cross(hinge, along))
             # The lower bone turns about the hinge alone. Where the limb is nearly straight and the hinge is that of the
             # rotation of the file, the joint below lies a little out of the plane the hinge bends in: the forearms of a
