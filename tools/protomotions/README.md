@@ -34,6 +34,7 @@ ist hier nicht gelaufen.
 | `export_gait.py` | macht aus diesen Dateien Bewegungen wie die von `export_motion.py`, 30 Bilder je Sekunde, für `to_proto.py`, und prüft sie gegen das Modell |
 | `merge_motions.py` | legt gepackte Bewegungsdateien von ProtoMotions zu einer zusammen, etwa den Gang der Bibliothek und 100STYLE |
 | `export_motionbase.py` | schreibt Bewegungen von `export_100style.py` als Sammlung für die Schicht aus Clips der Bibliothek (`nbCreateMotionBase`), mit `--mirror` jede dazu gespiegelt; `nebenan_gait_check --match` steuert die Figur dann über diese Sammlung statt über den berechneten Gang |
+| `vortest/` | die Skripte des Vortests auf der Schicht: `try2.sh` (Stürze im festen Programm und in 12 zufälligen Bewegungen je Saat), `eval8.sh` (ein Checkpoint ganz: exportieren, neutral auf den Saaten 2 bis 7 und 8 bis 19, acht Stile, die ungesehenen Stile), `corpus8.sh` (die Aufnahmen für das vierte Nachtraining), `skate_bin.py` (Fußrutschen), `hand_jumps.py` (Sprünge der Hände von Bild zu Bild); Pfade über Umgebungsvariablen, siehe Kopf der Skripte |
 | `mimic_match.py` | das Rezept `examples/experiments/mimic/mlp.py` von ProtoMotions unverändert, aber mit einer Auswertung so streng wie die Bibliothek: verloren, wo ein Körper mehr als 0,5 m daneben liegt, über bis zu 60 s; für `--experiment-path` |
 
 ## Wie die Figur übersetzt ist
@@ -1005,6 +1006,50 @@ Weiter ab dem 9. Dezember 2026 um 20:56 als `nebenan_mimic_match3b`, Warmstart v
 Bis Epoche 2769, zusammen etwa 8450, verlor das Netz in der strengen Auswertung 35 bis 63 der 320 Bewegungen der
 Schicht, nicht weniger als zuletzt vor dem Abbruch. Um 0:30 hielt es ohne Meldung an: WSL2 fährt seine VM herunter, wenn
 kein `wsl.exe` mehr verbunden ist, auch unter `setsid nohup`.
+
+### Viertes Nachtraining: vorbereitet, angehalten (`nebenan_mimic_match4`)
+
+Gedacht als Training der Schicht in allen Stilen statt nur im neutralen: `vortest/corpus8.sh` nimmt die Schicht mit Zug
+und Drehgrenze in allen 30 gelernten Stilen auf, je 8 Bewegungen von 60 s auf einer Sammlung des eigenen Stils (Saat
+100 und weiter, `~/corpus8/seeds.txt`), dazu 192 neue neutrale (Saaten 25, 26, 27, je 64), und legt sie hinter die 240
+Aufnahmen der Stile: `~/nebenan_100style_match4.pt`, 672 Bewegungen, 45 424 s, 1,87 GB. Gestartet am 10. Dezember
+2026 um 4:33 als Warmstart von Epoche 5000 des dritten Nachtrainings (das beste auf den neuen Saaten, 1 Sturz in 144),
+nach wenigen Minuten in der ersten Epoche angehalten; der Ordner liegt als `nebenan_mimic_match4_handflips`, das Log als
+`~/train8_handflips.log`.
+
+**Warum angehalten: Die Hände sprangen.** Die Aufnahmen meldeten in 12 der 30 Stile Gelenke mehr als ein Grad über
+ihren Grenzen, obwohl die Schicht jedes Gelenk in seine Grenzen zurückdreht (`LeanBack` 475 der 28 800 Updates, `Angry`
+151, `Stiff` 108, `Elated` 36, `CrowdAvoidance` 28, `Depressed` 24, `Rushed` 19, `Followed` 10, `BigSteps` 7,
+`Strutting` 6, `Punch` 3, `Tiptoe` 1, alle anderen und der neutrale Stil keines), fast immer eine Hand, bis 96° über
+der Grenze. `vortest/hand_jumps.py` über dieselben Aufnahmen: Die Hand springt gegen den Unterarm in einem Update von
+1/60 s um bis zu 90°, in `LeanBack` 90-mal über 60°, und von Update zu Update hin und her (der Winkel der Hand gegen
+den Unterarm in einer Aufnahme in sieben Updates nacheinander 38°, 13°, 80°, 169°, 83°, 170°, 125°). Am schnellsten drehten, in Grad je Sekunde: die Hände bis 5400, die
+Oberarme bis 2900 (`Angry`, `LeanBack`, `Rushed`, `Punch`); im neutralen Stil höchstens 965, eine Hand, die Beine in
+keinem Stil schneller als etwa 700. 100STYLE dreht die Hände mancher Stile weit über den Bereich der Figur; was die
+Begrenzung dann ausgibt, springt. Warum genau, ist nicht geklärt.
+
+**Seitdem dreht kein Gelenk auf der Schicht schneller als 20 rad/s** (`NB_MATCH_JOINT_SPEED` in `figure.c`, etwa
+1150°/s), gegen sein Elternteil, von der Pose des letzten Updates aus. Ein Gelenk, das langsamer dreht, behält die Pose
+der Schicht bitgleich: Die neutralen Aufnahmen und alle Hashes der Tests bleiben, wie sie waren. In `LeanBack` und
+`Angry` danach kein Update mehr über den Grenzen und keine Hand mehr als 20° je Update. Ein Unit-Test
+(`MatchJointSpeedTest`) lässt die ausgedachte Standbewegung den linken Oberschenkel in jedem zweiten Bild um einen
+Radiant heben: höchstens 0,336 rad je Update, ohne die Grenze 0,5.
+
+Mit dem Netz der Epoche 1000 des dritten Nachtrainings hilft die Grenze nicht gegen Stürze; das Netz kennt diese Stile
+auf der Schicht nicht. 36 Bewegungen der Saaten 2 bis 4, jeweils auf der Sammlung des Stils:
+
+| Stil | ohne Grenze: Stürze | ohne Sturz | mit Grenze: Stürze | ohne Sturz |
+| --- | ---: | ---: | ---: | ---: |
+| `Angry` | 37 | 12 | 43 | 7 |
+| `LeanBack` | 70 | 0 | 76 | 0 |
+| neutral, Saaten 2 bis 7 | 3 | 70 | 3 | 70, dieselben Stürze |
+
+**Wie es weitergehen kann.** `vortest/corpus8.sh` neu laufen lassen (die Aufnahmen mit der Grenze; die alten liegen
+noch in `~/corpus8` und sind nicht zu verwenden), dann wie oben mit `--experiment-name nebenan_mimic_match4` und
+`--checkpoint results/nebenan_mimic_match3/epoch_5000.ckpt` trainieren und jede 1000. Epoche mit `vortest/eval8.sh N`
+prüfen. Unter WSL einen `wsl.exe` verbunden halten, solange das Training läuft. Nicht geklärt: warum die Begrenzung bei
+so weit gedrehten Händen springt, und ob die wilden Stile (`Angry` beim Rennen, `Zombie`) auf der Schicht mit mehr
+Training gehen.
 
 ## Offen
 
