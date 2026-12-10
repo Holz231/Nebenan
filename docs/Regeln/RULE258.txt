@@ -36,3 +36,20 @@ für Training 5 mit Bewegungen aus der neuen Steuerung, R6.
 
 Die Läufe, auf dem Rechner des Nutzers: python3 -I tools/measure/eval258.py build-sim/bin/nebenan_match_check
 tracker.bin und die zwölf Bänke.
+
+Die Läufe, am 9. und 10. Dezember 2026 auf dem Rechner des Nutzers, mit dem Netz von Training 4 auf 460abde, gezählt
+über die zwölf Stile (die Zahlen stehen in tools/protomotions/README.md unter „Training 5“):
+- T1: bitgleich, auch mit vier Threads. Gehalten.
+- T2: in den zufälligen Bewegungen nach den Bänken 267 Stürze, mit dem Gang 336 (12 Mal 28). Gehalten.
+- T3: im Programm nach den Bänken 18 Stürze, mit dem Gang 45, das hält; beim Anhalten, rückwärts und seitwärts aber 9
+  statt 0, mit dem Gang 19. Verfehlt.
+- T4: Die Abstände der Knochen zum Ziel stehen nicht im Repository.
+R4 gilt damit nicht als gezeigt, R5 beginnt nicht.
+
+Danach, auf der Branch training-5, nicht nach dieser Regel gemessen: make_clip.py drehte Oberarm und Hand bei fast
+gestrecktem Ellbogen um bis zu 180 Grad in einem Bild, auch in Training 4 und in den Bänken; mit neuen Armen 272
+zufällige Stürze, 12 im Programm, 8 beim Anhalten, rückwärts und seitwärts. Geht der Geist dazu den Knochen nach
+(NB_TRACK_PULL, 0,25 s), 196, 12 und 5. Weiter ging es auf dem Rechner des Nutzers mit Training 5, einer verkürzten
+R6: die 30 Stile als Aufnahmen und 240 Bewegungen nach ihren Bänken, flacher Boden, ohne IK. Am 10. Dezember 2026 in
+active-ragdoll-258 übernommen, auf Wunsch des Nutzers. Das Netz von Training 5 wird in einer neuen Runde mit eigener
+Regel und neuen frischen Stilen gemessen.
