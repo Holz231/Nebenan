@@ -7,6 +7,7 @@
 
 #include "test_macros.h"
 
+#include "figure.h"
 #include "nebenan/nebenan.h"
 
 #include <math.h>
@@ -284,6 +285,32 @@ static int MatchFigureTest( void )
 	return 0;
 }
 
+// The way ahead of a search changes its velocity no faster than 5 m/s2, NB_MATCH_ACCEL in figure_match.c: running
+// ahead at 2.5 m/s and turned around, it gets to 2.5 m/s backward in about a second and never by more than 5 m/s2 in a
+// step of 1/30 s; a small change still eases with the time constant of 0.1 s, a third of the way in such a step
+static int MatchEaseTest( void )
+{
+	const float dt = 1.0f / 30.0f;
+	float vx = 0.0f, vz = 2.5f;
+	int steps = 0;
+	while ( vz > -2.45f && steps < 100 )
+	{
+		float before = vz;
+		nbMatchEaseVelocity( &vx, &vz, 0.0f, -2.5f, dt );
+		ENSURE( before - vz <= 5.0f * dt * 1.0001f );
+		ENSURE( vx == 0.0f );
+		steps += 1;
+	}
+	printf( "  turned around in %d steps of 1/30 s\n", steps );
+	// 4.5 m/s at 5 m/s2 in 27 steps, then the time constant takes the last 0.5 m/s to 0.05 in 6 more
+	ENSURE( steps >= 30 && steps <= 36 );
+
+	float sx = 0.0f, sz = 1.0f;
+	nbMatchEaseVelocity( &sx, &sz, 0.0f, 1.1f, dt );
+	ENSURE( fabsf( sz - ( 1.0f + 0.1f / 3.0f ) ) < 1.0e-6f );
+	return 0;
+}
+
 int BankTest( void );
 
 int BankTest( void )
@@ -291,5 +318,6 @@ int BankTest( void )
 	RUN_TEST( BankFileTest );
 	RUN_TEST( BankFeatureTest );
 	RUN_TEST( MatchFigureTest );
+	RUN_TEST( MatchEaseTest );
 	return 0;
 }

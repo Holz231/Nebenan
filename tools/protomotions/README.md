@@ -822,6 +822,35 @@ ab 1 m (beides gleich), fällt die Figur mit Epoche 2000 zufällig 148- statt 15
 mit Epoche 8000 aber 77- statt 70-mal und im Programm 2- statt 0-mal; mit Training 4 203- statt 196-mal. Mit dem Gang
 fällt die Figur mit Training 5 dann öfter (300 statt 240, 252 statt 204). Die Bibliothek bleibt darum, wie sie ist.
 
+**Wo die Figur mit Epoche 8000 noch fällt.** Auf der frischen Saat 31, 12 zufällige Bewegungen von 30 s je Stil, 144
+zusammen: 102 Stürze, 68 % beim Rennen, 72 % in den ersten 0,6 s nach einem Wechsel der Steuerung, in 70 % ein Fuß am
+weitesten daneben, das Becken in 81 % weniger als 0,3 m. Rennen und um mehr als 135° gewendet fiel die Figur nach 14
+von 24 solchen Wechseln, ohne Wechsel der Richtung fast nie. Dieselben Teile ohne Netz zeigen, was die Animation
+verlangte: Nach dem Wechsel beschleunigte ihr Becken bis 17 m/s², ihre stehenden Füße rutschten bis 7 m/s, und die
+Stürze stiegen mit der Beschleunigung, unter 4 m/s² nach 0,2 % der Wechsel, über 13 m/s² nach 57 %. In 100STYLE
+bleibt ein rennendes Becken in 99 von 100 Bildern unter 7,7 m/s². Der Grund: Die Vorausschau, nach der die Bank sucht,
+sollte die neue Geschwindigkeit mit einer Zeitkonstante von 0,1 s erreichen, gewendet aus 2,5 m/s am Anfang mit etwa
+50 m/s², und die Suche ging in eine Aufnahme, die schon andersherum lief.
+
+**Die Vorausschau bremst wie ein Läufer.** Seitdem ändert sich ihre Geschwindigkeit höchstens um 5 m/s²
+(`NB_MATCH_ACCEL` in `src/figure_match.c`, `MatchEaseTest`); kleine Änderungen folgen weiter der Zeitkonstante, eine
+volle Wende im Rennen dauert etwa eine Sekunde. Ausgesucht auf der Saat 31, bestätigt auf der Saat 41, Training 5,
+Epoche 8000:
+
+| | Saat 31 | Saat 41 | R3 |
+| --- | ---: | ---: | --- |
+| bis dahin | 102 | 96 | hält, 55 von 56 Teilen in 1,2 s |
+| höchstens 8 m/s² | 77 | | hält, 54 von 56 |
+| **höchstens 5 m/s²** | **56** | **46** | hält, 54 von 56 |
+| höchstens 3 m/s² | 46 | | hält, 54 von 56, ein Stil mit dem Rutschen an der Grenze |
+| Zeitkonstante 0,25 s statt 0,1 | 78 | | verfehlt, 50 von 56 |
+
+R4 mit der Grenze: bitgleich, auch mit vier Threads; zufällig 33 Stürze nach den Bänken gegen 204 mit dem Gang (vorher
+70); im Programm 2 gegen 5 (vorher 0), beim Anhalten, rückwärts und seitwärts keiner. Die Bewegungen von Training 5
+sind noch mit der Vorausschau von vorher aufgenommen. Eine Korrektur in `nbMatchFadeRotation`, die die Geschwindigkeit
+des Versatzes nahe einer halben Drehung nicht mehr aus der Differenz zweier Rotationsvektoren nimmt (dort drehte ein
+Arm bis 370 rad/s), änderte auf der Saat 31 nichts Messbares, 99 statt 102 Stürze, und ist nicht eingebaut.
+
 ## Offen
 
 - **Das Training** und was dabei an Steifigkeit, Zusatzträgheit und Belohnung nachzustellen ist.
