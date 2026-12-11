@@ -69,3 +69,8 @@ M6 48,2 Prozent. Die Grenze tauscht auf diesen Stilen eine knappe Zeile gegen ei
 schneller auf Tempo, seine Füße rutschen aber 0,053 m/s mehr als in seiner Aufnahme statt weniger als 0,05. CrossOver
 kreuzt die Beine, DuckFoot setzt die Füße nach außen gedreht; beide rutschen schon in der Aufnahme mehr als die
 meisten Stile. Die Läufe mit dem Netz, T1 bis T4, stehen aus.
+
+Entscheidung des Nutzers am 11. Dezember 2026: erst verbessern. Das Rutschen der stehenden Füße bei CrossOver und
+DuckFoot wird untersucht und behoben; die zwölf Stile dieser Runde sind damit Entwicklungssätze. Gemessen wird danach
+in einer neuen Runde mit eigener Regel und neuen frischen Stilen, und erst dann mit dem Netz auf dem Rechner des
+Nutzers.

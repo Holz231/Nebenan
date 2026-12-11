@@ -1,0 +1,50 @@
+Regel für Runde 260, F101 R4 noch einmal, nach der Entscheidung des Nutzers zu Runde 259 („erst verbessern“), vor jedem
+Lauf auf den frischen Sätzen festgeschrieben. Grundlage ist active-ragdoll-258 mit dem Stand dieser Regel: Runde 259
+und dazu nbMatchPivot in src/figure_match.c.
+
+Worum es geht. In Runde 259 verfehlten die Zeilen der Steuerung ohne Netz M4: CrossOver und DuckFoot rutschten 0,053
+und 0,073 m/s mehr als in ihren Aufnahmen. Auf den zwölf Stilen von Runde 259, jetzt Entwicklungssätze, mit der Saat 59
+gemessen, abwechselnd je ein Teil der Steuerung abgeschaltet: ohne das Nachlenken der Blickrichtung (NB_MATCH_STEER 0)
+rutschten die beiden nur 0,007 und 0,015 m/s mehr; ohne das Überblenden des Tempos oder der Pose kaum anders (0,054
+und 0,073, 0,050 und 0,075); mit selteneren Wechseln CrossOver 0,003, DuckFoot 0,075; ohne die Grenze von 5 m/s² 0,037
+und 0,074. Die Ursache: Die Steuerung drehte die Figur um ihre Wurzel, ein stehender Fuß 0,2 m daneben wanderte bei
+0,5 rad/s mit 0,1 m/s mit, und sie lenkt fast immer, weil die Aufnahmen im Bogen gehen.
+
+Was gebaut ist. nbMatchPivot: Die Blickrichtung dreht weiter so, wie die Steuerung lenkt, aber um den stehenden Fuß,
+wo beide stehen um den, der sich weniger bewegt, in der Luft um die Wurzel; die Wurzel geht dafür so weit, dass der
+stehende Fuß bleibt, wo er stand. Auf den zwölf Stilen von Runde 259 mit der Saat 59: M1 bis M5 halten, die Füße im
+Median 0,019 statt 0,036 m/s mehr als in den Aufnahmen, kein Stil mehr als 0,05 darüber (CrossOver 0,041, DuckFoot
+0,026); M2 54 von 60, M3 0,086 m/s, M5 45,5 und 29,0 m/s², wie vorher. Um die Mitte beider Füße statt um den ruhigeren:
+0,023 im Median, CrossOver 0,035, DuckFoot 0,040. Auf achtzehn weiteren bekannten Stilen (die sechs der Entwicklung von
+R3 und die zwölf seiner zweiten frischen Läufe), Saat 59: die Füße 0,011 statt 0,030 m/s mehr, kein Stil darüber statt
+zwei (BigSteps und WideLegs, die auch der Stand vorher dort verfehlte), die übrigen Zeilen unverändert. Die 275
+Unit-Tests laufen mit ihren Prüfsummen; MatchFigureTest geht geradeaus und lenkt nicht, seine Prüfsumme bleibt.
+
+Bekannt ist auf den frischen Sätzen nichts.
+
+Die Stile, zwölf, je als Bank von export_bank.py mit dem Stand dieser Regel, keiner je von einer Runde zum Messen,
+Einstellen oder Untersuchen benutzt:
+- zwei, die Training 5 gelernt hat, die letzten unbenutzten seiner 30: ShieldedLeft und ShieldedRight;
+- zehn, die weder ein Netz noch eine Runde je gesehen hat: LeanRight, LegsApart, PendulumHands, SwingShoulders,
+  WiggleHips, TogetherStep, OnToesCrouched, Penguin, FairySteps und WalkingStickRight.
+Die Saat 71, von keiner Runde und keinem Training benutzt. Je Stil das Programm von nebenan_gait_check im Tempo des
+Stils und sechs zufällige Bewegungen von 30 s mit der Saat 71; mit dem Netz dasselbe mit dem berechneten Gang, die
+zufälligen Bewegungen einmal.
+
+Die Zeilen der Steuerung ohne Netz, S: M1 bis M5 von Runde 257 mit ihren Schwellen (bitgleich auch mit vier Threads;
+90 Prozent der Teile ab 0,3 m/s in 1,2 s auf 80 Prozent des Tempos; das Tempo im Mittel höchstens 0,15 m/s daneben; die
+stehenden Füße im Median höchstens 0,05 m/s mehr als in der Aufnahme und höchstens ein Stil mehr darüber; der Ruck
+höchstens 70 m/s², im Mittel 45), M6 nur berichtet; dazu die Unit-Tests mit ihren Prüfsummen.
+
+Die Zeilen mit dem Netz, wie in Runde 259: das Netz von Training 5, der neueste Checkpoint zu dem Zeitpunkt, an dem der
+Nutzer vor dem ersten Lauf auf diesen Sätzen exportiert, seine Epoche im Ergebnis, kein zweiter Checkpoint auf diesen
+Sätzen; T1 bitgleich; T2 zufällig nach den Bänken seltener als 12 Mal so oft wie mit dem Gang; T3 im Programm nach den
+Bänken höchstens so oft wie mit dem Gang und beim Anhalten, rückwärts und seitwärts gar nicht; T4 berichtet, getrennt
+nach den gelernten und den ungesehenen Stilen.
+
+Hält S, bleibt nbMatchPivot, und der Nutzer misst T. Halten T1 bis T3, gilt R4 als gezeigt, und R5 baut die IK hinter
+dem Netz. Verfehlt eine Zeile, entscheidet der Nutzer.
+
+Die Läufe: python3 -I tools/measure/eval260.py --steer build-sim/bin/nebenan_match_check und die zwölf Bänke, in der
+Cloud; python3 -I tools/measure/eval260.py build-sim/bin/nebenan_match_check tracker.bin und die zwölf Bänke, auf dem
+Rechner des Nutzers.

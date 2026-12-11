@@ -4,11 +4,11 @@
 // no IK and no learned network yet. Every NB_MATCH_PERIOD it looks in the bank for the frame whose next second fits
 // best where the game steers it and whose pose fits the one it has, and plays on from there: the idea of motion
 // matching in games, taken as an idea only. The way ahead it looks for turns toward the steering no faster than a
-// runner can, NB_MATCH_ACCEL. It goes over the ground as the root goes in the recording, its capsule
-// meeting walls, ground and other figures as that of a steered figure does, see nbMoveSteered, and its heading turns
-// toward the one it wants by at most NB_MATCH_STEER on top of how the recording turns. Going over to another frame its
-// pose, root and velocity keep how far they were from the new frame and how fast they went, and that fades over
-// NB_MATCH_FADE as a polynomial that ends at rest, so nothing jumps.
+// runner can, NB_MATCH_ACCEL. It goes over the ground as the root goes in the recording, its capsule meeting walls,
+// ground and other figures as that of a steered figure does, see nbMoveSteered, and its heading turns toward the one it
+// wants by at most NB_MATCH_STEER on top of how the recording turns, about its standing foot, see nbMatchPivot. Going
+// over to another frame its pose, root and velocity keep how far they were from the new frame and how fast they went,
+// and that fades over NB_MATCH_FADE as a polynomial that ends at rest, so nothing jumps.
 //
 // Deterministic as the rest of the library: the search in a fixed order, no threads within it, no function of the libm.
 
@@ -239,6 +239,37 @@ static void nbMatchJump( nbFigure* f, const nbMotionBank* bank, float time, bool
 	f->matchSince = 0.0f;
 }
 
+// How far the root goes so that a foot on the ground stays where it stood while the heading turns by steer on top of
+// the recording: the figure turns about its standing foot, where both stand about the one that moves less, and about
+// its root in the air. Turned about the root, a foot 0.2 m from it slides at 0.1 m/s while the steering turns at its
+// most, and the steering turns most of the time, the recordings going in curves. Round 260: on twelve styles the
+// standing feet slid 0.036 m/s more than in the recordings in the median, CrossOver 0.053 and DuckFoot 0.073 more,
+// without the steering 0.007 and 0.015; turned about the standing foot 0.019 in the median and no style 0.05 more, on
+// eighteen other styles 0.011 instead of 0.030. About the middle of both feet where both stand gave 0.023.
+static b3Vec3 nbMatchPivot( const nbMotionBank* bank, float time, float heading, float steer, float scale )
+{
+	bool feet[2];
+	nbBankFeet( bank, time, feet );
+	const float* features = nbBankFeaturesAt( bank, time );
+	if ( ( feet[0] == false && feet[1] == false ) || steer == 0.0f )
+	{
+		return b3Vec3_zero;
+	}
+	int k = feet[0] ? 0 : 1;
+	if ( feet[0] && feet[1] )
+	{
+		float s0 = features[18] * features[18] + features[20] * features[20];
+		float s1 = features[21] * features[21] + features[23] * features[23];
+		k = s1 < s0 ? 1 : 0;
+	}
+	float x = features[12 + 3 * k] * scale, z = features[12 + 3 * k + 2] * scale;
+	// In the world a point of the figure at x to its left and z ahead lies at x (cos h, 0, -sin h) + z (sin h, 0, cos h)
+	b3CosSin was = b3ComputeCosSin( heading );
+	b3CosSin will = b3ComputeCosSin( heading + steer );
+	return (b3Vec3){ ( was.cosine - will.cosine ) * x + ( was.sine - will.sine ) * z, 0.0f,
+					 ( will.sine - was.sine ) * x + ( was.cosine - will.cosine ) * z };
+}
+
 void nbMatchAdvance( const nbWorld* world, nbFigure* f, float timeStep )
 {
 	const nbMotionBank* bank = f->bank;
@@ -317,6 +348,11 @@ void nbMatchAdvance( const nbWorld* world, nbFigure* f, float timeStep )
 	nbMatchWish( f, scale, &wish, &wishX, &wishZ );
 	float steer = b3ClampFloat( nbWrapAngle( wish - turned ), -NB_MATCH_STEER * timeStep, NB_MATCH_STEER * timeStep );
 	f->matchHeading = nbWrapAngle( f->heading + turned + steer );
+	if ( timeStep > 0.0f )
+	{
+		b3Vec3 pivot = nbMatchPivot( bank, f->matchTime, nbWrapAngle( f->heading + turned ), steer, scale );
+		f->matchVelocity = b3MulAdd( f->matchVelocity, 1.0f / timeStep, pivot );
+	}
 
 	// The pose of the bank with the offsets that fade
 	f->pose[0] = b3Quat_identity;
