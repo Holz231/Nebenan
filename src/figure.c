@@ -11832,11 +11832,6 @@ static void nbUpdateAnimated( nbWorld* world, int index, nbFigure* f, float time
 	}
 }
 
-// How far a bone of a figure that tracks its animation may be from where the network sent it before the figure falls, in
-// meters: as far as ProtoMotions lets the body go before it ends an episode of the training. Beyond it the network never
-// learned to act, and a body on the ground it does not raise. Round 251.
-#define NB_TRACK_LOST 0.5f
-
 // The animation of a standing figure, or the ghost of one that tracks it. Under a clip the game plays a steered figure
 // stands, whatever it is steered to, see nbFigure_PlayClip.
 static void nbRunAnimation( nbWorld* world, int index, nbFigure* f, float timeStep, b3Vec3 up, bool ghost )
@@ -12452,9 +12447,10 @@ void nbUpdateFigures( nbWorld* world, float timeStep )
 					nbTrackAnimationMoved( f, timeStep );
 				}
 				nbUpdateTracked( f, timeStep );
-				if ( nbTracksAnimation( f ) && nbTrackError( f ) > NB_TRACK_LOST )
+				if ( nbTracksAnimation( f ) && nbTrackLost( f, timeStep ) )
 				{
-					// The network lost the body: it falls, gets up as any figure and stands animated again
+					// The network lost the body, see NB_TRACK_LOST: it falls, gets up as any figure and stands animated
+					// again. A body on the ground it does not raise.
 					nbFall( world, f, false );
 				}
 				break;

@@ -39,6 +39,7 @@ ist hier nicht gelaufen.
 | `sim/match_check.c` | `nebenan_match_check`: eine gesteuerte Figur nach einer Bank gegen eine mit dem Gang der Bibliothek, im Programm von `nebenan_gait_check`, zufällig gesteuert oder viele für die Kosten, und mit `raw` das Rutschen der stehenden Füße in den Aufnahmen (F101, R3); mit `corpus` nimmt es die zufällig gesteuerte Figur als Bewegungen im Format von `nebenan_gait_check --corpus` auf, für Training 5 |
 | `training5.sh` | schreibt die Bewegungen von Training 5: die 30 Stile als Aufnahmen und je Stil 8 Bewegungen von 60 s nach seiner Bank, in einer Datei |
 | `mimic_match.py` | das Experiment `mimic` von ProtoMotions mit einer Auswertung so streng wie die Bibliothek: verloren, wo ein einziger Körper mehr als 0,5 m daneben liegt, bis 60 s je Bewegung; von `motion-matching-1` übernommen |
+| `average_trackers.py` | das Mittel der Netze mehrerer Checkpoints eines Trainings als eine Datei für die Bibliothek, nach `tracking-v4-astra`; braucht nur Python 3 |
 
 ## Wie die Figur übersetzt ist
 
@@ -882,6 +883,51 @@ STYLES=$STYLES,DragLeftLeg,DragRightLeg,Cat,Lunge
 
 `build-sim` ist ein eigener Ordner; die Bibliothek, die ein laufendes Training geladen hat, wird nicht angefasst.
 Gebraucht werden `~/r261/result.txt` und `~/r261/checkpoint.txt`.
+
+## Hände, Füße und Haltezeit hinter dem Netz
+
+Nach `tracking-v4-astra`, einem lokalen Branch des Nutzers vom 11. Dezember 2026 (Commit 42eca38 auf 6de383e). Dort
+half Astra dem Netz von `nebenan_mimic_match3`, Aufnahmen zu folgen, mit vier Mitteln: das Netz ein zweites Mal
+seitenverkehrt gerechnet und beide Entscheidungen gemittelt, eine Rückkopplung auf die Ziele der Gelenke, Hand und Fuß
+über ihre Glieder und das Mittel mehrerer Checkpoints. Nach den Bänken gemessen, mit dem Netz von Training 5
+(`nebenan_mimic_t5c`) auf den 12 Bänken von R4, je Saat und Stil 12 zufällig gesteuerte Bewegungen von 30 s;
+ausgesucht auf den Saaten 31 und 67, bestätigt auf 73, 79 und 89. Übernommen sind zwei:
+
+- **Hand und Fuß.** Folgt eine Figur ihrer Animation, drehen Schulter und Ellbogen ihre Ziele ein wenig so, dass die
+  Hand näher an ihre Stelle in der Animation kommt, Hüfte und Knie ebenso für den Fuß (`nbTrackReachTurn` in
+  `src/figure_track.c`, `NB_TRACK_REACH_HAND` 0,8 und `NB_TRACK_REACH_FOOT` 0,45 wie bei Astra). Höchstens 0,26 rad je
+  Gelenk und Entscheidung; Federn und Drehmomente bleiben. Eine Figur, die einer Aufnahme folgt
+  (`nbFigure_TrackMotion`), bleibt ohne; Astra maß es dort mit `nebenan_mimic_match3`: im Mittel 5,23 statt 5,84 cm.
+- **Die Haltezeit.** Die Figur fällt erst, wo ein Knochen 0,2 s lang mehr als 0,5 m von dort liegt, wohin das Netz
+  ihn schickte, sofort, wo das Becken mehr als 0,5 m oder ein Knochen mehr als 0,75 m danebenliegt (`nbTrackLost`,
+  `NB_TRACK_HOLD`, `NB_TRACK_FAR`). Diese ist nicht von Astra.
+
+Dazu `average_trackers.py`, das Mittel der Netze mehrerer Checkpoints als eine Datei für die Bibliothek, hier aus den
+Epochen 5000, 6000, 7000 und 7433:
+
+```
+python3 tools/protomotions/average_trackers.py ~/tracker_avg.bin e5000.bin e6000.bin e7000.bin last.bin
+```
+
+| Saaten 79 und 89, 144 min | Stürze | Tempo daneben | Richtung daneben | Rutschen | Abstand im Mittel | weitester Knochen |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| bis dahin, Epoche 7433 | 123 | 0,31 m/s | 8,6° | 0,075 m/s | 0,172 m | 0,50 m |
+| Mittel der vier Netze, Hand und Fuß | 69 | 0,27 m/s | 8,1° | 0,072 m/s | 0,160 m | 0,50 m |
+| **dazu die Haltezeit** | **35** | **0,25 m/s** | **7,9°** | 0,073 m/s | 0,162 m | 0,74 m |
+
+Auf den Saaten 67 und 73: bis dahin 118 Stürze, das Mittel allein 103, Hand und Fuß allein 110, beides 86. Bitgleich
+blieb alles, auch mit vier Threads; die Bibliothek gibt auf den Saaten 79 und 89 Bit für Bit dieselben Ausgaben wie der
+Versuchsbau, in dem die Mittel ausgesucht wurden. Im festen Programm von R4 fällt die Figur mit dem Mittel der Netze
+nach den Bänken nicht, mit dem Gang einmal beim Anhalten. Die Haltezeit ändert, was als Sturz zählt: Für höchstens
+0,2 s kann eine Hand oder ein Fuß bis 0,75 m danebenliegen, ob man das sieht, ist nicht geprüft.
+
+Nicht übernommen: das seitenverkehrte Netz (es rechnet das Netz zweimal, 0,5 bis 0,9 ms mehr je Entscheidung und
+Figur, und hatte auf den Saaten 67 und 73 mit beidem 91 statt 86 Stürze), die Rückkopplung (auf der Saat 31 88 Stürze
+wie bis dahin, mit den anderen Mitteln mehr), andere Stärken für Hand und Fuß (0,4 und 1,6, 0,25 und 0,9: nicht
+besser) und ein Geist, der den Knochen mit 0,15 statt 0,25 s nachgeht (`NB_TRACK_PULL`): mit der Haltezeit 17 statt 35
+Stürze auf den Saaten 79 und 89, aber die Richtung 8,5 statt 7,9° daneben und die Füße 0,077 statt 0,073 m/s; das ist
+mit dem nächsten Training noch einmal zu messen. Unit-Tests: `TrackLostTest` und `TrackReachTest`, die Prüfsumme von
+`TrackAnimationTest` ist neu.
 
 ## Offen
 

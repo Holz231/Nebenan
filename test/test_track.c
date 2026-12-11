@@ -8,6 +8,7 @@
 
 #include "test_macros.h"
 
+#include "figure.h"
 #include "nebenan/nebenan.h"
 
 #include <math.h>
@@ -529,8 +530,67 @@ static uint32_t RunTrackAnimationScenario( int threadCount )
 
 // The made-up network of MakeTrackNet drives a steered figure toward its animation as it is steered to walk until it
 // falls, and it gets up, in the same bits with one thread and with four, on every platform. Round 251. Round 252: the
-// trunk of the animation turns by what each joint has room for, see nbTurnTrunk.
-#define NB_EXPECTED_TRACK_ANIMATION_HASH 0xca28ad60u
+// trunk of the animation turns by what each joint has room for, see nbTurnTrunk. December 2026: hands and feet turn
+// toward the animation behind the network, and the figure falls only after a bone stays past half a meter.
+#define NB_EXPECTED_TRACK_ANIMATION_HASH 0x4e26d4ecu
+
+// A figure that follows its animation falls where a bone stays past half a meter for a fifth of a second, at once where
+// a bone goes past 0.75 m or its anchor bone past half a meter, and the time starts again where the bone comes back
+static int TrackLostTest( void )
+{
+	float step = 1.0f / 60.0f, held = 0.0f;
+	for ( int i = 0; i < 600; ++i )
+	{
+		ENSURE( nbTrackLostRule( 0.49f, 0.4f, &held, step ) == false );
+	}
+	ENSURE( held == 0.0f );
+	int steps = 0;
+	while ( nbTrackLostRule( 0.6f, 0.1f, &held, step ) == false && steps < 100 )
+	{
+		steps += 1;
+	}
+	// eleven steps of 1/60 s it holds, the twelfth makes a fifth of a second and it falls
+	ENSURE( steps == 11 );
+	held = 0.0f;
+	for ( int i = 0; i < 10; ++i )
+	{
+		ENSURE( nbTrackLostRule( 0.6f, 0.1f, &held, step ) == false );
+	}
+	ENSURE( nbTrackLostRule( 0.3f, 0.1f, &held, step ) == false && held == 0.0f );
+	for ( int i = 0; i < 10; ++i )
+	{
+		ENSURE( nbTrackLostRule( 0.6f, 0.1f, &held, step ) == false );
+	}
+	held = 0.0f;
+	ENSURE( nbTrackLostRule( 0.76f, 0.1f, &held, step ) );
+	held = 0.0f;
+	ENSURE( nbTrackLostRule( 0.3f, 0.51f, &held, step ) );
+	return 0;
+}
+
+// The turn that brings a hand or a foot closer: none without an error, across the lever and the error, padded where the
+// limb is short, without what the joint itself is off, and never past 0.26 radians
+static int TrackReachTest( void )
+{
+	b3Vec3 lever = { 0.0f, -0.5f, 0.0f };
+	b3Vec3 none = nbTrackReachTurn( lever, b3Vec3_zero, b3Vec3_zero, 0.8f );
+	ENSURE( b3Length( none ) == 0.0f );
+
+	b3Vec3 error = { 0.01f, 0.0f, 0.0f };
+	b3Vec3 turn = nbTrackReachTurn( lever, error, b3Vec3_zero, 0.8f );
+	ENSURE( fabsf( b3Dot( turn, lever ) ) < 1.0e-9f && fabsf( b3Dot( turn, error ) ) < 1.0e-9f );
+	ENSURE( fabsf( b3Length( turn ) - 0.8f * 0.5f * 0.01f / ( 0.25f + 0.04f ) ) < 1.0e-7f );
+	// the turn moves the end toward its place: a turn about z by a positive angle moves -y toward +x
+	ENSURE( turn.z > 0.0f );
+
+	// where the joint is off by as much as the end, a quarter of it is left
+	b3Vec3 shared = nbTrackReachTurn( lever, error, error, 0.8f );
+	ENSURE( fabsf( b3Length( shared ) - 0.25f * b3Length( turn ) ) < 1.0e-7f );
+
+	b3Vec3 far = nbTrackReachTurn( lever, ( b3Vec3 ){ 2.0f, 0.0f, 0.0f }, b3Vec3_zero, 0.8f );
+	ENSURE( fabsf( b3Length( far ) - 0.26f ) < 1.0e-6f );
+	return 0;
+}
 
 static int TrackAnimationTest( void )
 {
@@ -553,5 +613,7 @@ int TrackTest( void )
 	RUN_TEST( TrackerActTest );
 	RUN_TEST( TrackFigureTest );
 	RUN_TEST( TrackAnimationTest );
+	RUN_TEST( TrackLostTest );
+	RUN_TEST( TrackReachTest );
 	return 0;
 }

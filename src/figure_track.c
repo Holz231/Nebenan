@@ -36,6 +36,22 @@
 // Thirteen numbers a body: place, rotation as x y z w, velocity, angular velocity
 #define NB_TRACK_BODY 13
 
+// Following its animation, behind the network the targets of shoulder and elbow turn a little toward where the hand of
+// the animation is, and those of hip and knee toward its foot, by these shares of the error at the end of the limb, see
+// nbTrackReachTurn. Taken from tracking-v4-astra, where it helped a network follow recordings, and measured after the
+// banks with training 5 in December 2026: on fresh seeds, with the mean of four checkpoints, a third fewer falls.
+#define NB_TRACK_REACH_HAND 0.8f
+#define NB_TRACK_REACH_FOOT 0.45f
+
+// How far a bone of a figure that follows its animation may be from where the network sent it, in meters: as far as
+// ProtoMotions lets the body go before it ends an episode of the training, round 251. Since December 2026 the figure
+// falls only where a bone stays past it for NB_TRACK_HOLD seconds, or at once where its anchor bone goes past it or any
+// bone past NB_TRACK_FAR: in that fifth of a second the network catches most bodies again, and half the falls after
+// the banks were such. Beyond NB_TRACK_FAR the network never learned to act.
+#define NB_TRACK_LOST 0.5f
+#define NB_TRACK_HOLD 0.2f
+#define NB_TRACK_FAR 0.75f
+
 struct nbTracker
 {
 	int bones;
@@ -99,6 +115,9 @@ typedef struct nbTrack
 	bool hasAimed;
 	float error;
 	b3Vec3 drift;
+
+	// How long a bone has been past NB_TRACK_LOST, in seconds, see nbTrackLost
+	float lostTime;
 
 	// Of every joint where its coordinates begin, and the frames of the joint in its two bodies as Box3D keeps them
 	int* dofStart;
@@ -632,6 +651,75 @@ static b3Quat nbTrackFromVector( b3Vec3 v )
 	return ( b3Quat ){ b3MulSV( cs.sine / angle, v ), cs.cosine };
 }
 
+// A rotation of a body as the network sees it, in the axes of the library
+static b3Quat nbTrackBodyRotation( const float* bodies, int bone )
+{
+	const float* q = bodies + NB_TRACK_BODY * bone + 3;
+	return ( b3Quat ){ { q[1], q[2], q[0] }, q[3] };
+}
+
+// A place of a body as the network sees it, from the anchor bone, in the axes of the library
+static b3Vec3 nbTrackPlace( const float* bodies, int bone )
+{
+	const float* v = bodies + NB_TRACK_BODY * bone;
+	return ( b3Vec3 ){ v[1], v[2], v[0] };
+}
+
+b3Vec3 nbTrackReachTurn( b3Vec3 lever, b3Vec3 endError, b3Vec3 jointError, float gain )
+{
+	b3Vec3 error = b3MulAdd( endError, -0.75f, jointError );
+	b3Vec3 turn = b3MulSV( gain / ( b3Dot( lever, lever ) + 0.04f ), b3Cross( lever, error ) );
+	float angle = b3Length( turn );
+	return angle > 0.26f ? b3MulSV( 0.26f / angle, turn ) : turn;
+}
+
+// The target of a joint of an arm or a leg turned so that the end of the limb comes closer to where it is in the
+// animation, see nbTrackReachTurn. The spring and its torque stay as they are.
+static b3Quat nbTrackReachTarget( const nbFigure* f, const nbTrack* track, int bone, b3Quat target )
+{
+	int end;
+	switch ( bone )
+	{
+		case nb_humanoidUpperArmLeft:
+		case nb_humanoidForearmLeft:
+			end = nb_humanoidHandLeft;
+			break;
+		case nb_humanoidUpperArmRight:
+		case nb_humanoidForearmRight:
+			end = nb_humanoidHandRight;
+			break;
+		case nb_humanoidThighLeft:
+		case nb_humanoidShinLeft:
+			end = nb_humanoidFootLeft;
+			break;
+		case nb_humanoidThighRight:
+		case nb_humanoidShinRight:
+			end = nb_humanoidFootRight;
+			break;
+		default:
+			return target;
+	}
+	if ( f->bones[end].parent != end - 1 || f->bones[end - 1].parent != end - 2 )
+	{
+		return target;
+	}
+	float gain = end == nb_humanoidHandLeft || end == nb_humanoidHandRight ? NB_TRACK_REACH_HAND : NB_TRACK_REACH_FOOT;
+	b3Vec3 now = nbTrackPlace( track->bodies, end );
+	b3Vec3 joint = nbTrackPlace( track->bodies, bone );
+	b3Vec3 turn = nbTrackReachTurn( b3Sub( now, joint ), b3Sub( nbTrackPlace( track->motion, end ), now ),
+									b3Sub( nbTrackPlace( track->motion, bone ), joint ), gain );
+
+	// The turn in the first frame of the joint, against it where the bone is the first body of the joint
+	int bodyA = track->boneIsB[bone] ? f->bones[bone].parent : bone;
+	b3Quat frame = b3MulQuat( nbTrackBodyRotation( track->bodies, bodyA ), track->frameA[bone] );
+	b3Vec3 local = b3InvRotateVector( frame, turn );
+	if ( track->boneIsB[bone] == false )
+	{
+		local = b3Neg( local );
+	}
+	return b3NormalizeQuat( b3MulQuat( nbTrackFromVector( local ), target ) );
+}
+
 // The springs pull every joint toward its target: the coordinates of the joint in the frame of its bone at rest, a hinge
 // its angle about the z axis of its joint frame, a ball joint a rotation vector, turned into what Box3D pulls the
 // second frame of the joint toward against its first, as nebenan_sim.c does for the training
@@ -652,6 +740,10 @@ static void nbTrackApply( nbFigure* f, const nbTrack* track, const float* target
 		b3Quat across = track->boneIsB[i] ? turned : b3Conjugate( turned );
 		b3Quat target =
 			b3NormalizeQuat( b3MulQuat( b3MulQuat( b3Conjugate( track->frameA[i] ), across ), track->frameB[i] ) );
+		if ( track->animation )
+		{
+			target = nbTrackReachTarget( f, track, i, target );
+		}
 		if ( dofs == 1 )
 		{
 			b3RevoluteJoint_SetTargetAngle( bone->jointId, 2.0f * nbTrackAtan2( target.v.z, target.s ) );
@@ -1050,6 +1142,22 @@ b3Vec3 nbTrackDrift( const nbFigure* f )
 {
 	const nbTrack* track = f->track;
 	return track == NULL || track->animation == false || track->hasAimed == false ? b3Vec3_zero : track->drift;
+}
+
+bool nbTrackLostRule( float error, float anchorError, float* held, float timeStep )
+{
+	*held = error > NB_TRACK_LOST ? *held + timeStep : 0.0f;
+	return *held >= NB_TRACK_HOLD || anchorError > NB_TRACK_LOST || error > NB_TRACK_FAR;
+}
+
+bool nbTrackLost( nbFigure* f, float timeStep )
+{
+	nbTrack* track = f->track;
+	if ( track == NULL || track->animation == false )
+	{
+		return false;
+	}
+	return nbTrackLostRule( track->error, b3Length( track->drift ), &track->lostTime, timeStep );
 }
 
 float nbTrackError( const nbFigure* f )

@@ -949,6 +949,18 @@ void nbUpdateFigures( nbWorld* world, float timeStep );
 bool nbStartTracking( nbFigure* f, const nbTracker* tracker, const nbTrackMotion* motion );
 void nbUpdateTracked( nbFigure* f, float timeStep );
 float nbTrackError( const nbFigure* f );
+
+// Whether a figure that follows its animation lost its body, once an update: a bone past NB_TRACK_LOST from where the
+// network sent it for NB_TRACK_HOLD seconds, its anchor bone past NB_TRACK_LOST or any bone past NB_TRACK_FAR. The rule
+// by itself, with the seconds a bone has been past it, which it keeps.
+bool nbTrackLost( nbFigure* f, float timeStep );
+bool nbTrackLostRule( float error, float anchorError, float* held, float timeStep );
+
+// The turn in world axes that brings the end of a limb closer to its place, by a share of the error: a small turn about
+// the joint moves the end across the lever from the joint to the end. Three quarters of how far the joint itself is off
+// belong to the rest of the body and are left out, the lever is padded by 0.2 m so that a folded limb does not turn
+// far, and no turn goes past 0.26 radians, about 15 degrees.
+b3Vec3 nbTrackReachTurn( b3Vec3 lever, b3Vec3 endError, b3Vec3 jointError, float gain );
 float nbTrackTime( const nbFigure* f );
 void nbFreeTrack( nbFigure* f );
 
