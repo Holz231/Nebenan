@@ -52,6 +52,21 @@
 #define NB_MATCH_BETTER 0.4f
 #define NB_MATCH_NEAR 6
 
+// Nor back in the motion it plays by this many frames or fewer: one frame of a recording that fits the start of a walk
+// better than the frames after it held TogetherStep there, going back to it every third of a second, the first slow
+// step again and again, and the figure never got to speed backward or to the side. Round 261.
+#define NB_MATCH_REWIND 15
+
+// Getting under way: where the game steers a figure to move and the frame it plays goes at less than this share of that
+// speed, it goes over to a frame that costs NB_MATCH_START of going on or less, where that frame costs less than
+// NB_MATCH_START_COST. With NB_MATCH_BETTER alone LegsApart stood: the frame that went backward cost 0.46 of standing
+// on, to the side the search found a standing frame, its way worse but its speed nearer the standing one. The bound on
+// the cost keeps it from frames that fit badly: without it WideLegs went from standing into running sideways at a cost
+// of 47, a jolt of 66 m/s2 instead of 36. Round 261.
+#define NB_MATCH_START_SHARE 0.3f
+#define NB_MATCH_START 0.6f
+#define NB_MATCH_START_COST 8.0f
+
 // The weights of the groups of features, see NB_BANK_GROUPS: way ahead, facing, feet, speed of the feet, speed of the
 // root
 static const float nbMatchWeights[NB_BANK_GROUPS] = { 3.0f, 1.5f, 0.5f, 0.5f, 0.5f };
@@ -295,8 +310,15 @@ void nbMatchAdvance( const nbWorld* world, nbFigure* f, float timeStep )
 		bool stay = false;
 		if ( fresh == false && end == false )
 		{
-			bool same = nbBankMotionOf( bank, best ) == nbBankMotionOf( bank, here ) && abs( best - here ) <= NB_MATCH_NEAR;
-			stay = same || cost >= NB_MATCH_BETTER * nbBankCost( bank, here, query, nbMatchWeights );
+			bool inMotion = nbBankMotionOf( bank, best ) == nbBankMotionOf( bank, here );
+			bool same = inMotion && ( abs( best - here ) <= NB_MATCH_NEAR || ( best < here && here - best <= NB_MATCH_REWIND ) );
+			const float* now = nbBankFeaturesAt( bank, f->matchTime );
+			float wish, wantX, wantZ;
+			nbMatchWish( f, scale, &wish, &wantX, &wantZ );
+			float want = wantX * wantX + wantZ * wantZ, have = now[24] * now[24] + now[26] * now[26];
+			bool start = want > 0.04f && have < NB_MATCH_START_SHARE * NB_MATCH_START_SHARE * want && cost < NB_MATCH_START_COST;
+			float better = start ? NB_MATCH_START : NB_MATCH_BETTER;
+			stay = same || cost >= better * nbBankCost( bank, here, query, nbMatchWeights );
 		}
 		if ( best >= 0 && stay == false )
 		{

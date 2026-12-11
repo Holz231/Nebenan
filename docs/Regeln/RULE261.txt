@@ -1,0 +1,56 @@
+Regel für Runde 261, F101 R4 noch einmal, nach der Entscheidung des Nutzers zu Runde 260 („erst verbessern“), vor jedem
+Lauf auf den frischen Sätzen festgeschrieben. Grundlage ist active-ragdoll-258 mit dem Stand dieser Regel: Runde 260
+mit nbMatchPivot, und dazu zwei Regeln der Suche in src/figure_match.c, NB_MATCH_REWIND und NB_MATCH_START.
+
+Worum es geht. In Runde 260 verfehlten die Zeilen der Steuerung ohne Netz M2 um einen Teil: LegsApart und TogetherStep
+kamen rückwärts und seitwärts nie auf Tempo, WiggleHips spät, und der Stand vor nbMatchPivot genauso. Auf den zwölf
+Stilen von Runde 260, jetzt Entwicklungssätze, mit der Saat 71 verfolgt:
+- LegsApart rückwärts: Die Suche fand die Aufnahme, die rückwärts geht, zu 0,46 der Kosten des Stehens; gewechselt
+  wird erst bei 0,4 (NB_MATCH_BETTER), also stand die Figur. Seitwärts fand sie gar keine Aufnahme, die seitwärts geht:
+  Das Tempo der Wurzel wird mit dem jetzigen verglichen, null im Stand, und das kostete jede bewegte Aufnahme 1,9, mehr
+  als ihr besserer Weg brachte.
+- TogetherStep rückwärts und seitwärts: Die Suche ging alle Drittelsekunde an den Anfang derselben Aufnahme zurück, in
+  den ersten, langsamen Schritt aus dem Stand, und die Figur kam nie auf Tempo.
+
+Was gebaut ist. NB_MATCH_REWIND: Innerhalb der Aufnahme, die spielt, geht die Suche nicht um 15 Bilder oder weniger
+zurück. NB_MATCH_START: Lenkt das Spiel eine Figur zu gehen und geht das Bild, das spielt, mit weniger als 0,3 dieses
+Tempos, wechselt sie schon zu einem Bild, das 0,6 der Kosten des Weitergehens kostet, wenn es selbst weniger als 8
+kostet.
+
+Auf den zwölf Stilen von Runde 260, Saat 71: M2 50 von 52 Teilen statt 46 (daneben noch LegsApart seitwärts und
+TogetherStep rückwärts), M3 0,079 m/s, M4 die Füße im Median 0,001 m/s weniger als in den Aufnahmen, ein Stil darüber
+(SwingShoulders 0,120 gegen 0,069), M5 43,1 und 27,1 m/s². Auf dreißig bekannten Stilen (die sechs der Entwicklung von
+R3, die zwölf seiner zweiten frischen Läufe und die zwölf von Runde 259), Saat 71: M2 136 von 140 statt 133, M4 0,011
+m/s weniger, kein Stil darüber, M5 60,0 statt 58,0 m/s², im Mittel 30,6 statt 30,4.
+
+Verworfen, auf den Entwicklungssätzen gemessen: das Tempo der Wurzel in der Abfrage auf das bis zur nächsten Suche
+gewollte setzen (allein kein Gewinn bei M2); auch wechseln, wo ein Bild um einen festen Betrag besser ist (die Suche
+wechselte bei TogetherStep ständig, es kam auch vorwärts nie auf Tempo); wechseln, wo der Weg des Bildes, das spielt,
+um einen festen Betrag schlechter ist (ebenso); die Lockerung auch für Bilder, die mehr als 60 Grad in eine andere
+Richtung gehen (M2 49 von 52, aber in den zufälligen Bewegungen mit der Saat 71 WideLegs mit einem Ruck von 66,5 m/s²
+statt 36,3, ArmsBehindBack 56,5 statt 33,4); die Lockerung ohne Grenze der Kosten (derselbe Ruck: aus dem Stehen in
+seitliches Rennen zu Kosten von 47); 0,8 statt 0,6 (gleich, ein Stil mehr über M4); 15 Bilder nur ohne Lockerung (M2 46
+von 52).
+
+Die Unit-Tests: 275 grün. MatchFigureTest, mit der ausgedachten Bank zwei Sekunden geradeaus, kommt so weit wie vorher,
+1,983 m, aber auf anderem Weg durch die Bank: seine Prüfsumme ist 0x3f1f5fef statt 0x72cd1d14.
+
+Bekannt ist auf den frischen Sätzen nichts.
+
+Die Stile, zwölf, je als Bank von export_bank.py mit dem Stand dieser Regel, keiner je von einer Runde zum Messen,
+Einstellen oder Untersuchen benutzt, und keiner, den ein Netz gesehen hat; unbenutzte Stile des Trainings gibt es nicht
+mehr: WalkingStickLeft, OnToesBentForward, HighKnees, Robot, Roadrunner, Quail, Morris, SlideFeet, DragLeftLeg,
+DragRightLeg, Cat und Lunge. Die Saat 83, von keiner Runde und keinem Training benutzt. Je Stil das Programm von
+nebenan_gait_check im Tempo des Stils und sechs zufällige Bewegungen von 30 s mit der Saat 83; mit dem Netz dasselbe mit
+dem berechneten Gang, die zufälligen Bewegungen einmal.
+
+Die Zeilen der Steuerung ohne Netz, S: M1 bis M5 von Runde 257 mit ihren Schwellen, M6 berichtet, dazu die Unit-Tests.
+Die Zeilen mit dem Netz, T1 bis T3 mit T4 berichtet, wie in Runde 260, mit dem neuesten Checkpoint von Training 5 zu
+dem Zeitpunkt, an dem der Nutzer vor dem ersten Lauf auf diesen Sätzen exportiert.
+
+Hält S, bleiben NB_MATCH_REWIND und NB_MATCH_START, und der Nutzer misst T. Halten T1 bis T3, gilt R4 als gezeigt, und
+R5 baut die IK hinter dem Netz. Verfehlt eine Zeile, entscheidet der Nutzer.
+
+Die Läufe: python3 -I tools/measure/eval261.py --steer build-sim/bin/nebenan_match_check und die zwölf Bänke, in der
+Cloud; python3 -I tools/measure/eval261.py build-sim/bin/nebenan_match_check tracker.bin und die zwölf Bänke, auf dem
+Rechner des Nutzers.

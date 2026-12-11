@@ -68,3 +68,8 @@ im Median, SwingShoulders 0,135 gegen 0,069 in der Aufnahme. nbMatchPivot verurs
 sie liegt an der Suche bei diesen Stilen. Die Aufnahmen hätten das Tempo: LegsApart geht rückwärts im Median 0,53 m/s
 und seitwärts 0,39, verlangt sind 0,44 und 0,38; TogetherStep 0,35 und 0,35 gegen 0,36 und 0,31. Die Läufe mit dem
 Netz, T1 bis T4, stehen aus. Unbenutzte Stile des Trainings gibt es nach dieser Runde keine mehr.
+
+Entscheidung des Nutzers am 11. Dezember 2026: erst verbessern. Untersucht und behoben wird, warum die Suche bei
+LegsApart und TogetherStep nie rückwärts und seitwärts geht und WiggleHips spät auf Tempo kommt; die zwölf Stile dieser
+Runde sind damit Entwicklungssätze. nbMatchPivot bleibt im Stand. Gemessen wird danach in einer neuen Runde mit eigener
+Regel und neuen frischen Sätzen, erst dann mit dem Netz auf dem Rechner des Nutzers.

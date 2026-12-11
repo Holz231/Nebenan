@@ -192,8 +192,9 @@ static int BankFeatureTest( void )
 
 // A steered figure that walks after the made-up bank, see nbFigure_SetMotionBank: steered ahead at 1 m/s for two
 // seconds it goes ahead as the walk of the bank goes, stands animated throughout, and its bones end alike to the bit
-// in a second run and with four threads
-#define NB_EXPECTED_MATCH_HASH 0x72cd1d14u
+// in a second run and with four threads. The search of round 261, NB_MATCH_REWIND and NB_MATCH_START, changed the hash
+// from 0x72cd1d14, the way the same.
+#define NB_EXPECTED_MATCH_HASH 0x3f1f5fefu
 
 static uint32_t RunMatchScenario( int threadCount, float* ahead, int* animated )
 {
