@@ -3,7 +3,8 @@
 // A steered humanoid that walks after a bank of recorded motions instead of its gait, F101 in the roadmap, round 257:
 // no IK and no learned network yet. Every NB_MATCH_PERIOD it looks in the bank for the frame whose next second fits
 // best where the game steers it and whose pose fits the one it has, and plays on from there: the idea of motion
-// matching in games, taken as an idea only. It goes over the ground as the root goes in the recording, its capsule
+// matching in games, taken as an idea only. The way ahead it looks for turns toward the steering no faster than a
+// runner can, NB_MATCH_ACCEL. It goes over the ground as the root goes in the recording, its capsule
 // meeting walls, ground and other figures as that of a steered figure does, see nbMoveSteered, and its heading turns
 // toward the one it wants by at most NB_MATCH_STEER on top of how the recording turns. Going over to another frame its
 // pose, root and velocity keep how far they were from the new frame and how fast they went, and that fades over
@@ -34,6 +35,17 @@
 // heading at this turn rate, in seconds and radians a second
 #define NB_MATCH_EASE 0.1f
 #define NB_MATCH_TURN 4.0f
+
+// No faster than this does the velocity of the way ahead change, in meters a second squared of the humanoid of 1.8 m,
+// see nbMatchEaseVelocity. With the time constant alone a figure running at 2.5 m/s that the game turned around asked
+// the bank for about 50 m/s2: the search went over to a recording already running the other way, the pelvis of the
+// animation got up to 17 m/s2 and its standing feet slid at up to 7 m/s, where in 100STYLE running pelvises stay below
+// 7.7 m/s2 in 99 of 100 frames. A network following that animation fell within 0.6 s of 14 of 24 such turns. On 144
+// random motions of 30 s after 12 banks the network of training 5 fell 56 times with this bound instead of 102, with
+// 8 m/s2 77 times, with 3 m/s2 46 times with standing feet at the bound of R3; a time constant of 0.25 s instead fell
+// 78 times and reached its speed too slowly for R3. Turned around at a run the way ahead now takes about a second, as
+// a runner does; small changes still ease at the time constant.
+#define NB_MATCH_ACCEL 5.0f
 
 // Going over to another frame only where it costs this share of going on or less, and lies more than this many frames
 // away from where the figure plays in the same motion
@@ -69,6 +81,20 @@ static void nbMatchWish( const nbFigure* f, float scale, float* turn, float* vx,
 	*turn = nbWrapAngle( want - f->heading );
 }
 
+void nbMatchEaseVelocity( float* vx, float* vz, float wantX, float wantZ, float dt )
+{
+	float ease = dt / NB_MATCH_EASE;
+	float dx = ( wantX - *vx ) * ease, dz = ( wantZ - *vz ) * ease;
+	float change = b3Length( ( b3Vec3 ){ dx, 0.0f, dz } ), most = NB_MATCH_ACCEL * dt;
+	if ( change > most )
+	{
+		dx *= most / change;
+		dz *= most / change;
+	}
+	*vx += dx;
+	*vz += dz;
+}
+
 // The query of a search: the way ahead as the figure would go it toward what the game wants, from the velocity of the
 // frame it plays, and its pose as that frame has it
 static void nbMatchQuery( const nbFigure* f, const float* now, float scale, float* query )
@@ -78,12 +104,10 @@ static void nbMatchQuery( const nbFigure* f, const float* now, float scale, floa
 	float vx = now[24], vz = now[26];
 	float x = 0.0f, z = 0.0f, h = 0.0f;
 	const float dt = 1.0f / 30.0f;
-	float ease = dt / NB_MATCH_EASE;
 	for ( int step = 1; step <= 30; ++step )
 	{
 		// The velocity the game wants stays where it is in the frame of the heading the figure has now
-		vx += ( wantX - vx ) * ease;
-		vz += ( wantZ - vz ) * ease;
+		nbMatchEaseVelocity( &vx, &vz, wantX, wantZ, dt );
 		x += vx * dt;
 		z += vz * dt;
 		h += b3ClampFloat( turn - h, -NB_MATCH_TURN * dt, NB_MATCH_TURN * dt );

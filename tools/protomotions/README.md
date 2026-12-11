@@ -785,7 +785,71 @@ Bitgleich bleibt alles, auch mit vier Threads. Die Arme waren also nicht der Gru
 Geist und Körper zum Teil schon.
 
 **Stand:** Bis Epoche 1774 auf der milden Auswertung von ProtoMotions (zuletzt 264 der 480 Bewegungen verloren, 81 der
-Aufnahmen und 183 nach den Bänken), seit dem 10. Dezember 2026 weiter vom eigenen Checkpoint mit `mimic_match.py`.
+Aufnahmen und 183 nach den Bänken), seit dem 10. Dezember 2026 um 5:04 weiter vom eigenen Checkpoint mit
+`mimic_match.py` als `nebenan_mimic_t5s`, die Epochen von dort an neu gezählt. In der strengen Auswertung verlor das
+Netz bei Epoche 1 noch 346 der 480 Bewegungen (114 Aufnahmen, 232 nach den Bänken), bei Epoche 2000 279 (54, 225), bei
+Epoche 8000 165 (21, 144).
+
+**Zwischenmessungen mit R4.** Mit dem Netz eines Checkpoints, wie oben auf den Bänken mit den neuen Armen und mit dem
+Geist, der den Knochen folgt, die 12 Stile und Saaten von R4 (`tools/measure/eval258.py`):
+
+| | Training 4 | Epoche 1000 | Epoche 2000 | Epoche 8000 |
+| --- | ---: | ---: | ---: | ---: |
+| Stürze zufällig, nach den Bänken | 196 | 167 | 159 | **70** |
+| Stürze zufällig, mit dem Gang | 336 | 288 | 240 | 204 |
+| Stürze im Programm, nach den Bänken | 12 | 11 | 9 | **0** |
+| Stürze im Programm, mit dem Gang | 45 | 14 | 11 | 5 |
+| davon Anhalten, rückwärts, seitwärts | 5 | 4 | 4 | **0** |
+| `OnPhoneLeft`, zufällig | 14 | 34 | 33 | 12 |
+
+Mit Epoche 8000 halten alle Zeilen von R4: bitgleich, auch mit vier Threads; zufällig 70 Stürze nach den Bänken gegen
+204 mit dem Gang; im Programm keiner nach den Bänken gegen 5, beim Anhalten, rückwärts und seitwärts keiner; die
+Knochen im Mittel 0,193 m neben dem Ziel, mit dem Gang 0,179 m. Die Saaten und Stile von R4 sind damit dreimal
+benutzt, nicht ausgesucht, jedes Mal der neueste Checkpoint; eine Bestätigung auf frischen Sätzen steht aus.
+
+**`OnPhoneLeft`, ungesehen.** Mit Epoche 2000 fiel die Figur hier 33-mal statt 14-mal mit Training 4. In 29 der 33
+Fälle stand sie, das Becken im Median 0,10 m neben dem Ziel, und nur die linke Hand blieb etwa 0,4 m unter dem Ohr;
+die Bibliothek lässt die Figur fallen, wo ein einziger Knochen mehr als 0,5 m daneben liegt. Der linke Oberarm ist in
+dem Stil fast immer um etwa 1,1 rad gehoben und der Ellbogen um 2,37 bis 2,55 rad gebeugt (Grenze 2,53). Im Training
+ist der Ellbogen in 0,1 % der Bilder mehr als 2,34 rad gebeugt, und 69 % der Bilder von `OnPhoneLeft` liegen mehr als
+0,3 rad von jeder Haltung des linken Arms im Training entfernt, bei den fünf anderen ungesehenen Stilen höchstens 1 %.
+Keiner von 14 Stilen von 100STYLE mit erhobenen oder gebeugten Armen (`BeatChest`, `GracefulArms`, `Waving`,
+`ArmsAboveHead`, `OnPhoneRight` und andere) deckt die Haltung ab. Mit Epoche 8000 fällt die Figur dort trotzdem nur
+noch 12-mal.
+
+**Arme aus dem Sturz herausgenommen, nicht eingebaut.** Zählen die Knochen der Arme beim Verlust nicht mit oder erst
+ab 1 m (beides gleich), fällt die Figur mit Epoche 2000 zufällig 148- statt 159-mal und im Programm 4- statt 9-mal,
+mit Epoche 8000 aber 77- statt 70-mal und im Programm 2- statt 0-mal; mit Training 4 203- statt 196-mal. Mit dem Gang
+fällt die Figur mit Training 5 dann öfter (300 statt 240, 252 statt 204). Die Bibliothek bleibt darum, wie sie ist.
+
+**Wo die Figur mit Epoche 8000 noch fällt.** Auf der frischen Saat 31, 12 zufällige Bewegungen von 30 s je Stil, 144
+zusammen: 102 Stürze, 68 % beim Rennen, 72 % in den ersten 0,6 s nach einem Wechsel der Steuerung, in 70 % ein Fuß am
+weitesten daneben, das Becken in 81 % weniger als 0,3 m. Rennen und um mehr als 135° gewendet fiel die Figur nach 14
+von 24 solchen Wechseln, ohne Wechsel der Richtung fast nie. Dieselben Teile ohne Netz zeigen, was die Animation
+verlangte: Nach dem Wechsel beschleunigte ihr Becken bis 17 m/s², ihre stehenden Füße rutschten bis 7 m/s, und die
+Stürze stiegen mit der Beschleunigung, unter 4 m/s² nach 0,2 % der Wechsel, über 13 m/s² nach 57 %. In 100STYLE
+bleibt ein rennendes Becken in 99 von 100 Bildern unter 7,7 m/s². Der Grund: Die Vorausschau, nach der die Bank sucht,
+sollte die neue Geschwindigkeit mit einer Zeitkonstante von 0,1 s erreichen, gewendet aus 2,5 m/s am Anfang mit etwa
+50 m/s², und die Suche ging in eine Aufnahme, die schon andersherum lief.
+
+**Die Vorausschau bremst wie ein Läufer.** Seitdem ändert sich ihre Geschwindigkeit höchstens um 5 m/s²
+(`NB_MATCH_ACCEL` in `src/figure_match.c`, `MatchEaseTest`); kleine Änderungen folgen weiter der Zeitkonstante, eine
+volle Wende im Rennen dauert etwa eine Sekunde. Ausgesucht auf der Saat 31, bestätigt auf der Saat 41, Training 5,
+Epoche 8000:
+
+| | Saat 31 | Saat 41 | R3 |
+| --- | ---: | ---: | --- |
+| bis dahin | 102 | 96 | hält, 55 von 56 Teilen in 1,2 s |
+| höchstens 8 m/s² | 77 | | hält, 54 von 56 |
+| **höchstens 5 m/s²** | **56** | **46** | hält, 54 von 56 |
+| höchstens 3 m/s² | 46 | | hält, 54 von 56, ein Stil mit dem Rutschen an der Grenze |
+| Zeitkonstante 0,25 s statt 0,1 | 78 | | verfehlt, 50 von 56 |
+
+R4 mit der Grenze: bitgleich, auch mit vier Threads; zufällig 33 Stürze nach den Bänken gegen 204 mit dem Gang (vorher
+70); im Programm 2 gegen 5 (vorher 0), beim Anhalten, rückwärts und seitwärts keiner. Die Bewegungen von Training 5
+sind noch mit der Vorausschau von vorher aufgenommen. Eine Korrektur in `nbMatchFadeRotation`, die die Geschwindigkeit
+des Versatzes nahe einer halben Drehung nicht mehr aus der Differenz zweier Rotationsvektoren nimmt (dort drehte ein
+Arm bis 370 rad/s), änderte auf der Saat 31 nichts Messbares, 99 statt 102 Stürze, und ist nicht eingebaut.
 
 ## Offen
 

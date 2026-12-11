@@ -1007,6 +1007,10 @@ float nbWrapAngle( float angle );
 // where it did not walk after the bank in the update before.
 void nbMatchAdvance( const nbWorld* world, nbFigure* f, float timeStep );
 
+// The velocity of the way ahead of a search one step of dt further toward the one the game wants, see figure_match.c:
+// with the time constant NB_MATCH_EASE, and changing no faster than NB_MATCH_ACCEL
+void nbMatchEaseVelocity( float* vx, float* vz, float wantX, float wantZ, float dt );
+
 // An angle turned toward the one it wants at the turn rate of a steered figure, which it gets to and slows down from at
 // its turn acceleration: as fast as it can still stop there, slowing down by as much in every update, see
 // figure_steer.c. It writes how fast it turns to rate.
