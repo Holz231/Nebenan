@@ -4,7 +4,7 @@
 //   nebenan_match_check [--track TRACKER] [--bank FILE] random COUNT SECONDS [SEED]
 //   nebenan_match_check [--bank FILE] cost FIGURES SECONDS [SEED]
 //   nebenan_match_check --bank FILE raw
-//   nebenan_match_check --bank FILE corpus DIR COUNT SECONDS [SEED]
+//   nebenan_match_check --bank FILE corpus DIR COUNT SECONDS [SEED [hard]]
 // The first steers the figure through the program of nebenan_gait_check, stand, walk, run, stop, walk backward, rest,
 // to the side, pause, a bend and an end, at the speeds given, by default 0.8 m/s walking and 1.4 running. The second
 // steers it COUNT times SECONDS long at random, the same for the same SEED: it stands, turns on the spot, walks and
@@ -21,7 +21,10 @@
 // how fast a foot that stands slides in the recordings of the bank themselves, the measure for the figure. The fifth,
 // for training 5 (F101 R6): COUNT motions of SECONDS each, steered at random as in the second, the same for the same
 // SEED, recorded as DIR/library_bank_000.bin and on in the format of nebenan_gait_check --corpus (NBMOTION): every bone
-// at every step of 1/60 s, its place, rotation, the velocity of its origin and its angular velocity.
+// at every step of 1/60 s, its place, rotation, the velocity of its origin and its angular velocity. With hard, for
+// training 6, the parts last 0.6 to 2.5 s and come where the figure fell after the banks: a turn of 120 to 180 degrees
+// while running in three of ten, one of 60 to 120 in one of ten, a short stand to start from in two, a walk or run in any
+// direction in two and the side or back with the heading held in two.
 // With --track the network of the file export_tracker.py writes drives the bones of the figure toward its animation,
 // see nbFigure_TrackAnimation, F101 R4: it tells how often the network lost the bones and the figure fell, and how far
 // the bones were from where the decision before sent them; a fallen figure gets up and is tracked again.
@@ -477,7 +480,55 @@ static int Write( const char* path, const float* frames, int count )
 }
 
 // The fifth form: motions of the figure steered after the bank at random, for training 5 to learn on
-static int Corpus( const char* dir, int count, float seconds, uint32_t seed )
+// A part of the hard corpus: facing is where the figure faces after the part before and becomes where it faces after
+// this one
+static Part HardPart( uint32_t* state, float* facing )
+{
+	Part p = { "run", Uniform( state, 1.0f, 2.5f ), b3Vec3_zero, 0.0f, true, 0.0f };
+	int kind = (int)( Random( state ) % 10 );
+	float side = Random( state ) % 2 ? 1.0f : -1.0f;
+	float angle;
+	if ( kind < 3 )
+	{
+		angle = *facing + side * Uniform( state, 2.1f, PI );
+	}
+	else if ( kind == 3 )
+	{
+		angle = *facing + side * Uniform( state, 1.05f, 2.1f );
+	}
+	else if ( kind < 6 )
+	{
+		p.name = "stand";
+		p.seconds = Uniform( state, 0.6f, 1.5f );
+		p.heading = *facing + Uniform( state, -1.0f, 1.0f );
+		p.faceVelocity = false;
+		*facing = p.heading;
+		return p;
+	}
+	else if ( kind < 8 )
+	{
+		angle = Uniform( state, -PI, PI );
+	}
+	else
+	{
+		float speed = Uniform( state, 0.3f, 1.2f );
+		b3CosSin go = b3ComputeCosSin( *facing + side * Uniform( state, 0.6f, 2.8f ) );
+		p.name = "held";
+		p.seconds = Uniform( state, 1.0f, 2.5f );
+		p.heading = *facing;
+		p.faceVelocity = false;
+		p.velocity = (b3Vec3){ speed * go.sine, 0.0f, speed * go.cosine };
+		return p;
+	}
+	float speed = kind < 6 ? Uniform( state, 1.6f, 2.5f ) : Uniform( state, 0.3f, 2.5f );
+	b3CosSin cs = b3ComputeCosSin( angle );
+	p.name = speed < 1.4f ? "walk" : "run";
+	p.velocity = (b3Vec3){ speed * cs.sine, 0.0f, speed * cs.cosine };
+	*facing = angle;
+	return p;
+}
+
+static int Corpus( const char* dir, int count, float seconds, uint32_t seed, bool hard )
 {
 	int steps = (int)( seconds * RATE + 0.5f );
 	float* frames = malloc( sizeof( float ) * (size_t)( steps + 1 ) * BONES * BODY );
@@ -495,10 +546,10 @@ static int Corpus( const char* dir, int count, float seconds, uint32_t seed )
 		Record( f, frames );
 		int frame = 1;
 		bool animated = true;
-		float stood = 0.0f, walked = 0.0f, ran = 0.0f, held = 0.0f;
+		float stood = 0.0f, walked = 0.0f, ran = 0.0f, held = 0.0f, facing = 0.0f;
 		while ( frame <= steps && animated )
 		{
-			Part part = RandomPart( &seed );
+			Part part = hard ? HardPart( &seed, &facing ) : RandomPart( &seed );
 			float* share = strcmp( part.name, "stand" ) == 0 ? &stood
 						   : strcmp( part.name, "walk" ) == 0 ? &walked
 						   : strcmp( part.name, "run" ) == 0  ? &ran
@@ -641,7 +692,7 @@ int main( int argc, char** argv )
 	if ( a >= argc )
 	{
 		printf( "nebenan_match_check [--track TRACKER] [--bank FILE] program [walk [run]] | random COUNT SECONDS [SEED] | "
-				"cost FIGURES SECONDS [SEED] | raw | corpus DIR COUNT SECONDS [SEED]\n" );
+				"cost FIGURES SECONDS [SEED] | raw | corpus DIR COUNT SECONDS [SEED [hard]]\n" );
 		return 1;
 	}
 
@@ -656,7 +707,7 @@ int main( int argc, char** argv )
 	if ( strcmp( argv[a], "corpus" ) == 0 && a + 3 < argc && bank != NULL && tracker == NULL )
 	{
 		return Corpus( argv[a + 1], atoi( argv[a + 2] ), (float)atof( argv[a + 3] ),
-					   a + 4 < argc ? (uint32_t)atoi( argv[a + 4] ) : 1u );
+					   a + 4 < argc ? (uint32_t)atoi( argv[a + 4] ) : 1u, a + 5 < argc && strcmp( argv[a + 5], "hard" ) == 0 );
 	}
 	if ( strcmp( argv[a], "program" ) == 0 )
 	{

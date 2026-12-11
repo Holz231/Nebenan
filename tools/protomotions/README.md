@@ -40,6 +40,10 @@ ist hier nicht gelaufen.
 | `training5.sh` | schreibt die Bewegungen von Training 5: die 30 Stile als Aufnahmen und je Stil 8 Bewegungen von 60 s nach seiner Bank, in einer Datei |
 | `mimic_match.py` | das Experiment `mimic` von ProtoMotions mit einer Auswertung so streng wie die Bibliothek: verloren, wo ein einziger Körper mehr als 0,5 m daneben liegt, bis 60 s je Bewegung; von `motion-matching-1` übernommen |
 | `average_trackers.py` | das Mittel der Netze mehrerer Checkpoints eines Trainings als eine Datei für die Bibliothek, nach `tracking-v4-astra`; braucht nur Python 3 |
+| `training6.sh` | schreibt die Bewegungen von Training 6: die Aufnahmen von Training 5 und je Stil 8 Bewegungen nach seiner Bank wie dort und 4 mit schweren Wechseln, alle in Stücken von 10 s, in einer Datei |
+| `cut_motions.py` | schneidet die Bewegungen eines Ordners in Stücke von 10 s, die sich um 1 s überlappen; braucht nur numpy |
+| `mimic_match6.py` | das Experiment von Training 6: `mimic_match.py` mit einem Kritiker, der bis 1 s voraussieht, leichten Stößen und Erkundung je Bewegung |
+| `widen_critic.py` | macht einen Checkpoint von `mimic_match.py` für einen Warmstart von `mimic_match6.py` bereit: der Kritiker bekommt Eingaben dazu |
 
 ## Wie die Figur übersetzt ist
 
@@ -928,6 +932,51 @@ besser) und ein Geist, der den Knochen mit 0,15 statt 0,25 s nachgeht (`NB_TRACK
 Stürze auf den Saaten 79 und 89, aber die Richtung 8,5 statt 7,9° daneben und die Füße 0,077 statt 0,073 m/s; das ist
 mit dem nächsten Training noch einmal zu messen. Unit-Tests: `TrackLostTest` und `TrackReachTest`, die Prüfsumme von
 `TrackAnimationTest` ist neu.
+
+## Training 6: schwere Wechsel, kurze Stücke, ein Kritiker mit Vorausschau, Stöße (F103)
+
+Nach den Messungen mit Training 5 fiel die Figur vor allem kurz nach einem Wechsel der Steuerung, meist beim Rennen und
+bei Wenden um mehr als 135°. Training 6 setzt dort an, als Warmstart von Training 5 (`nebenan_mimic_t5c`, Epoche
+7433), mit vier Punkten aus F103:
+
+- **B7, schwere Wechsel.** `nebenan_match_check corpus DIR COUNT SECONDS SEED hard` steuert in Teilen von 0,6 bis 2,5 s
+  dorthin, wo die Figur fiel: in drei von zehn eine Wende von 120 bis 180° im Rennen, in einer eine von 60 bis 120°, in
+  zwei ein kurzes Stehen zum Antreten, in zwei Gehen oder Rennen in beliebiger Richtung, in zwei seitlich oder
+  rückwärts mit gehaltener Blickrichtung.
+- **B3, kurze Stücke.** `cut_motions.py` schneidet jede Bewegung in Stücke von 10 s, die sich um 1 s überlappen.
+  ProtoMotions gewichtet ganze Bewegungen danach, ob seine Auswertung sie hielt; in Stücken trifft das die schweren
+  Stellen statt einer ganzen Minute.
+- **B6, der Kritiker sieht voraus.** `mimic_match6.py` lässt die Vorlage 1/3, 2/3 und 1 s voraus veröffentlichen; der
+  Kritiker liest sie ohne Geschwindigkeiten (`critic_future_poses`, 1026 Zahlen), das Netz wie bisher nur die nächste
+  Entscheidung. `widen_critic.py` macht einen Checkpoint von `mimic_match.py` dafür bereit: Die erste Schicht des
+  Kritikers bekommt Spalten aus Nullen, er urteilt am Anfang wie vorher.
+- **B2, leichte Stöße** alle 2 bis 5 s, bis 0,3 m/s quer, 0,1 m/s nach oben und 0,3 rad/s um jede Achse; dazu
+  **B4, Erkundung je Bewegung** (`StdMode.PER_MOTION`). Für die Bibliothek ändert beides nichts: `export_tracker.py`
+  nimmt nur das Netz des Mittelwerts mit denselben Eingaben wie bisher.
+
+**Die Bewegungen** schreibt `training6.sh`, etwa eine Stunde: die Aufnahmen und Bänke von Training 5 (`make_clip.py` und
+`export_bank.py` sind seitdem gleich), je Stil 8 Bewegungen von 60 s wie in Training 5 (Saaten 101 bis 130), jetzt mit
+der Steuerung von heute (Drehung um den stehenden Fuß, leichteres Antreten), und 4 von 60 s mit schweren Wechseln
+(Saaten 201 bis 230); keine verließ ihre Animation. Zusammen 4784 Stücke, 2264 aus den Aufnahmen und 2520 nach den
+Bänken, 47 674 s mit den Überlappungen. Dann:
+
+```
+cd ~/ProtoMotions && source .venv/bin/activate
+python -I ~/Nebenan/tools/protomotions/widen_critic.py results/nebenan_mimic_t5c/last.ckpt ~/t6/t5c_last_wide.ckpt 1026
+NEBENAN_SIM_LIBRARY=~/nebenan_train_self/libnebenan_sim.so python ~/Nebenan/tools/protomotions/sim/run.py \
+  protomotions/train_agent.py --robot-name nebenan --simulator nebenan \
+  --experiment-path ~/Nebenan/tools/protomotions/mimic_match6.py --experiment-name nebenan_mimic_t6 \
+  --checkpoint ~/t6/t5c_last_wide.ckpt \
+  --motion-file ~/nebenan_t6.pt --num-envs 1024 --batch-size 4096 --headless true
+```
+
+`mimic_match6.py` schreibt die strenge Auswertung von `mimic_match.py` selbst aus, weil ProtoMotions eine Kopie der
+Experimentdatei aus seinem Ordner der Ergebnisse lädt, in dem `mimic_match.py` fehlt.
+
+**Stand:** gestartet am 11. Dezember 2026 um 20:29, rund 800 Epochen in der Stunde auf der RTX 4070 SUPER, die
+Grafikkarte mit 11,9 von 12 GB belegt (Training 5: 6,3 GB). In der ersten strengen Auswertung, gleich nach dem Laden,
+verlor das Netz 336 der 4784 Stücke, 19 aus den Aufnahmen und 317 nach den Bänken. Die Zahlen sind mit denen von
+Training 5 nicht vergleichbar, weil jedes Stück höchstens 10 s lang ist statt bis 60 s.
 
 ## Offen
 
