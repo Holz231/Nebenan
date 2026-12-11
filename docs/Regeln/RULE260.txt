@@ -48,3 +48,23 @@ dem Netz. Verfehlt eine Zeile, entscheidet der Nutzer.
 Die Läufe: python3 -I tools/measure/eval260.py --steer build-sim/bin/nebenan_match_check und die zwölf Bänke, in der
 Cloud; python3 -I tools/measure/eval260.py build-sim/bin/nebenan_match_check tracker.bin und die zwölf Bänke, auf dem
 Rechner des Nutzers.
+
+Die Läufe ohne Netz, S, am 11. Dezember 2026 in der Cloud auf 2505cff, die zwölf Bänke von export_bank.py mit diesem
+Stand (8 Bewegungen je Stil, 539 bis 1133 s):
+- M1 bitgleich, auch mit vier Threads: alle 12 Stile. Gehalten.
+- M2: 46 von 52 Teilen in 1,2 s auf 80 Prozent des Tempos, gebraucht 47. Verfehlt. Daneben LegsApart rückwärts und
+  seitwärts (nie), TogetherStep rückwärts und seitwärts (nie), WiggleHips gehend (3,27 s) und im Bogen (3,12 s).
+- M3: das Tempo 0,084 m/s daneben, erlaubt 0,15. Gehalten.
+- M4: die stehenden Füße im Median 0,003 m/s mehr als in der Aufnahme, kein Stil mehr als 0,05 darüber. Gehalten.
+- M5: der stärkste Ruck 43,1 m/s², im Mittel 26,7. Gehalten.
+- M6, berichtet: ein Gelenk mehr als 5° über den Grenzen in 41,1 Prozent der Updates, Penguin in 85,8, ShieldedLeft in
+  77,6, OnToesCrouched in 6,9. Keine Figur fiel.
+- Die Unit-Tests: 275 grün mit ihren Prüfsummen.
+S ist damit verfehlt, an M2, um einen Teil.
+
+Zur Einordnung, nicht nach der Regel: derselbe Lauf mit dem Stand vor nbMatchPivot (1b2c0ab) auf denselben Bänken
+verfehlt M2 genauso, mit denselben sechs Teilen und denselben Zeiten bis auf 0,02 s, und hält M4 nur knapp: 0,020 m/s
+im Median, SwingShoulders 0,135 gegen 0,069 in der Aufnahme. nbMatchPivot verursacht die verfehlte Zeile also nicht;
+sie liegt an der Suche bei diesen Stilen. Die Aufnahmen hätten das Tempo: LegsApart geht rückwärts im Median 0,53 m/s
+und seitwärts 0,39, verlangt sind 0,44 und 0,38; TogetherStep 0,35 und 0,35 gegen 0,36 und 0,31. Die Läufe mit dem
+Netz, T1 bis T4, stehen aus. Unbenutzte Stile des Trainings gibt es nach dieser Runde keine mehr.
