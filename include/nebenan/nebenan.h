@@ -544,12 +544,15 @@ NB_API void nbFigure_SetGaitClips( nbFigureId figureId, const nbGaitClipDef* cli
 
 /// Let a steered humanoid walk after a bank of recorded motions instead of its gait, see nbMotionBank, F101 in the
 /// roadmap: every 0.15 s it looks in the bank for the frame whose next second fits best where it is steered, see
-/// nbFigure_Steer, and whose pose fits the one it has, and plays on from there. It goes over the ground as the root
-/// goes in the recording, its capsule meeting walls, ground and other figures as before, and its heading turns toward
-/// the one it is steered to by at most 0.5 radians a second on top of how the recording turns. Going over to another
-/// frame its pose fades into the new one over a quarter of a second. A clip the game plays it plays as without the bank.
-/// The bank must outlive the figure or be taken away first. Null goes back to the gait of the library. Nothing for a
-/// figure that is not a steered humanoid. Round 257, with no IK and no network yet.
+/// nbFigure_Steer, and whose pose fits the one it has, and plays on from there. The way ahead it looks for turns toward
+/// the steering no faster than a runner can, 5 m/s squared; it does not go back within the recording it plays by half a
+/// second or less, and steered to move from standing it goes over to a frame that fits well sooner. It goes over the
+/// ground as the root goes in the recording, its capsule meeting walls, ground and other figures as before, and its
+/// heading turns toward the one it is steered to by at most 0.5 radians a second on top of how the recording turns,
+/// about its standing foot, so that the foot stays where it stood. Going over to another frame its pose fades into the
+/// new one over a quarter of a second. A clip the game plays it plays as without the bank. The bank must outlive the
+/// figure or be taken away first. Null goes back to the gait of the library. Nothing for a figure that is not a steered
+/// humanoid. Rounds 257 to 261, with no IK yet.
 NB_API void nbFigure_SetMotionBank( nbFigureId figureId, const nbMotionBank* bank );
 
 /// Whether the left and the right foot of a standing steered humanoid stand on the ground now: walking after a bank of
