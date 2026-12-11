@@ -18097,6 +18097,33 @@ Bibliothek geprüft, ob er dort ansetzen kann; gemessen ist noch keiner, außer 
   auf der CPU laufen. Es ginge aber nur mit eigenem Trainingscode statt ProtoMotions, wie es ist. Nur, wenn der Nutzer
   diese Regel ändert.
 
+#### Paket F: Feinschliff der Steuerung über die Bank
+
+Nachschau vom 11. Dezember 2026, nach Runde 261, auf Wunsch des Nutzers. Der Code bleibt, bis der Nutzer die Zeilen
+mit dem Netz von Runde 261 gemessen hat; alles hier ist für danach, jedes als eigene Runde.
+
+Wo die Steuerung noch nicht hinkommt, über alle Sätze der Runden 259 bis 261 mit dem Stand von Runde 261: Fast alle
+Teile, die ihr Tempo nicht in 1,2 s erreichen, sind Anläufe zur Seite (LegsApart, CrossOver, OnHeels, DragLeftLeg),
+dazu TogetherStep rückwärts und zwei Stile, die ein Bein nachziehen oder hinken, beim Rennen (LimpRight, DragRightLeg).
+Beim Rutschen liegt SwingShoulders in jeder Messung vorn (0,12 bis 0,15 m/s gegen 0,069 in der Aufnahme).
+
+- **F1, der Anlauf zur Seite.** Aus dem Stand vergleicht die Suche das Tempo der Wurzel mit dem jetzigen, null, und
+  das kostet jede Aufnahme zur Seite mehr, als ihr besserer Weg bringt. Das Tempo in der Abfrage auf das bis zur
+  nächsten Suche gewollte zu setzen, fand bei LegsApart seitwärts die richtige Aufnahme (in 1,50 s auf Tempo), ließ
+  aber OnToesCrouched seitwärts nie ankommen. Zu verfolgen: warum, und ob es nur für Anläufe gelten soll, zusammen mit
+  `NB_MATCH_START`.
+- **F2, gespiegelte Bänke** (B1 für die Steuerung): Aufnahmen zur Seite gibt es dann gleich oft nach links wie nach
+  rechts, und Stile mit wenigen Bildern zur Seite bekommen doppelt so viele.
+- **F3, sofort suchen, wenn sich die Steuerung ändert.** Heute sucht die Figur alle 0,15 s; ändert der Spieler die
+  Richtung kurz nach einer Suche, wartet sie bis zu 0,15 s. Eine Suche, sobald sich das gewollte Tempo oder die
+  Richtung deutlich ändert, nimmt diese Wartezeit weg.
+- **F4, das Drehen um den Fuß aus der Überblendung heraushalten.** `nbMatchPivot` gibt dem Tempo der Kapsel einen
+  kleinen Anteil; bei einem Wechsel blendet die Kapsel von diesem Tempo aus über, eine Viertelsekunde lang. Das ist
+  höchstens so schnell wie das Drehen selbst (etwa 0,1 m/s) und könnte einen Teil des übrigen Rutschens nach Wechseln
+  erklären.
+- **F5, SwingShoulders.** Warum gerade dieser Stil rutscht, ist nicht untersucht: Er schwingt die Schultern, und
+  vielleicht wählt das Drehen um den Fuß bei beiden Füßen am Boden den falschen.
+
 **Geprüft und zurückgestellt.**
 
 - **Aktion als Abweichung von der Vorlage** (das Ziel eines Gelenks = sein Winkel in der Vorlage plus die Ausgabe des
@@ -18105,6 +18132,10 @@ Bibliothek geprüft, ob er dort ansetzen kann; gemessen ist noch keiner, außer 
   auf die Vorlage. Ginge nur mit einer Änderung an ProtoMotions.
 - **Strafe für Berührungen des eigenen Körpers:** Der Simulator nebenan meldet nur den Boden als Partner.
 - **Symmetrie als Verlust in PPO:** braucht eine Änderung an ProtoMotions; B1 spiegelt stattdessen die Daten.
+- **Schneller nachlenken** (0,75 oder 1,0 statt 0,5 rad/s), weil das Drehen um den Fuß das Rutschen beim Lenken
+  wegnimmt: gemessen am 11. Dezember 2026 auf 24 Entwicklungsstilen. M2 unverändert (107 von 112), der Weg nicht
+  genauer (im Mittel 7,6 statt 7,3° daneben), der Ruck stärker (bei 1,0 rad/s höchstens 65,1 statt 55,1 m/s², im
+  Mittel 39,2 statt 29,0). Die Abweichung des Wegs kommt aus der Suche, nicht vom Lenken. Bleibt bei 0,5.
 - **Eine Grenze der Beschleunigung je nach Kontakt der Füße** statt fester 5 m/s²: geprüft auf 34 Bänken. Ohne Fuß
   am Boden sind nur 2 Prozent der Bilder, und das Becken beschleunigt in allen Phasen ähnlich (99 Prozent unter 5,2
   bis 6,3 m/s²). Die feste Grenze trifft es schon.
