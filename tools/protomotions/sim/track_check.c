@@ -16,7 +16,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 
 #define BONES nb_humanoidBoneCount
 #define BODY 13
@@ -95,13 +94,6 @@ static int ReadMotion( const unsigned char* data, size_t size, Motion* m )
 		m->spins[k] = ( b3Vec3 ){ b[10], b[11], b[12] };
 	}
 	return 1;
-}
-
-static double Now( void )
-{
-	struct timespec t;
-	timespec_get( &t, TIME_UTC );
-	return (double)t.tv_sec + 1.0e-9 * (double)t.tv_nsec;
 }
 
 static void WritePose( FILE* file, nbFigureId figure )
@@ -292,19 +284,19 @@ int main( int argc, char** argv )
 	float* previous = calloc( (size_t)dofs, sizeof( float ) );
 	float* targets = malloc( (size_t)dofs * sizeof( float ) );
 	int repeats = 60;
-	double start = Now();
+	uint64_t start = b3GetTicks();
 	for ( int k = 0; k < repeats; ++k )
 	{
 		nbTracker_Act( tracker, m.raw, m.raw + ( m.frames > 1 ? BONES * BODY : 0 ), m.groundHeight, previous, NULL, NULL, targets );
 	}
-	double decision = ( Now() - start ) / (double)repeats;
+	double decisionMs = (double)b3GetMilliseconds( start ) / (double)repeats;
 	(void)inputs;
 
 	Result a, b, c;
 	FILE* poses = count > 3 ? fopen( args[3], "wb" ) : NULL;
-	start = Now();
+	start = b3GetTicks();
 	int fine = Run( tracker, &m, seconds, 1, poses, &a );
-	double run = Now() - start;
+	double run = 0.001 * (double)b3GetMilliseconds( start );
 	if ( poses != NULL )
 	{
 		fclose( poses );
@@ -330,7 +322,7 @@ int main( int argc, char** argv )
 	}
 	printf( "one decision of the network %.2f ms, %.1f s of the world in %.2f s; at the end %.2f m from the motion; a second "
 			"run the same to the bit: %s, with four threads: %s\n",
-			1000.0 * decision, (double)seconds, run, (double)a.end, again ? "yes" : "no", threads ? "yes" : "no" );
+			decisionMs, (double)seconds, run, (double)a.end, again ? "yes" : "no", threads ? "yes" : "no" );
 
 	nbDestroyTracker( tracker );
 	free( previous );

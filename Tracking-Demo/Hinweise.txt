@@ -1,0 +1,77 @@
+﻿Tracking-Demo
+
+„Tracking ansehen.cmd“ startet die 30 Sekunden lange Aufnahme March_SR. Goldene Linien zeigen die Referenzpose über der simulierten Figur. Mit „Referenzpose einblenden“ kannst du die Linien ausblenden. R startet die Aufnahme erneut. Das Menü zeigt den Abstand des aktuell fernsten Knochens und den höchsten Wert seit dem Start der Szene.
+
+„Bisherigen Regler ansehen.cmd“ startet dieselbe Aufnahme mit dem Regler aus Vorher/tracker.bin (V3). Aufnahme/tracker.bin enthält V4. Vergleich.gif zeigt die schnelle Drehung aus OnPhoneLeft_TR1 von Sekunde 78 bis 83. Türkis steht für die simulierte Figur, Gold für die Referenz. Beide Anzeigen beziehen sich auf das jeweilige Bild.
+
+Tracking-Ergebnisse
+
+Gemessen mit dem Windows-Build auf 32 vollständigen Originalen (42 min 27 s) sowie den 32 Spiegelungen derselben Bewegungen. Alle 19 Knochen zählen gleich. Pro Aufnahme wird der räumliche Abstand zur Referenz bei 30 Hz gemittelt, anschließend zählt jede Aufnahme gleich zum Gesamtmittel. Für Spitzen und die 50-cm-Grenze zählt der größte Abstand eines einzelnen Knochens über alle Physikschritte bei 60 Hz. Zwischen Referenzbildern wird die Zielposition linear interpoliert.
+
+                                                         V3         V4
+Originale, mittlerer Knochenabstand                 5,84 cm    5,23 cm
+Originale, mittlerer Handabstand                    9,06 cm    7,06 cm
+Originale, mittlerer Fußabstand                     7,66 cm    6,91 cm
+Originale, mittlere Winkeldifferenz                  11,74°     10,62°
+Originale, höchster Einzelabstand                  46,41 cm   38,68 cm
+Originale, durchgehend innerhalb von 50 cm            32/32      32/32
+Gespiegelt, mittlerer Knochenabstand                5,83 cm    5,20 cm
+Gespiegelt, mittlerer Handabstand                   9,03 cm    7,04 cm
+Gespiegelt, mittlerer Fußabstand                    7,71 cm    6,94 cm
+Gespiegelt, mittlere Winkeldifferenz                 11,73°     10,61°
+Gespiegelt, höchster Einzelabstand                 48,19 cm   46,06 cm
+Gespiegelt, durchgehend innerhalb von 50 cm           32/32      32/32
+
+Originale: Der Mittelwert sank bei 30 von 32 Aufnahmen, die jeweilige Spitze bei 29 von 32.
+Spiegelungen: Der Mittelwert sank bei 32 von 32 Aufnahmen, die jeweilige Spitze bei 27 von 32.
+
+Zusatzprüfung mit frischem Start nach 37 % jeder Aufnahme und höchstens zwölf Sekunden Laufzeit, Originale und Spiegelungen zusammen. Mittlerer Abstand 5,69 cm → 5,18 cm, größter Einzelabstand 41,01 cm → 35,43 cm. Durchgehend innerhalb von 50 cm blieben 64/64 → 64/64 Ausschnitte.
+
+Einzelwerte der Originale in Zentimetern
+
+Aufnahme             Dauer (s)   Mittel V3   Mittel V4   Spitze V3   Spitze V4
+March_ID                  10,1        3,48        3,30        6,29        6,15
+BentKnees_ID              15,2        5,11        5,26        7,94        9,94
+OnPhoneLeft_ID            15,8        6,05        5,09       28,62       22,28
+BentKnees_FW             125,9        4,81        4,56       22,11       19,93
+March_FW                 104,4        5,08        4,58       22,05       18,51
+March_SW                  79,5        5,18        4,74       25,98       22,03
+Zombie_BR                 69,4        5,98        5,28       31,42       26,65
+March_BR                  61,4        7,76        7,70       38,81       36,03
+OnPhoneLeft_SR            37,0        8,19        6,76       39,93       32,03
+OnPhoneLeft_FW           109,1        8,45        7,14       38,99       27,52
+Zombie_TR1               118,0        6,89        6,34       35,21       33,76
+OnPhoneLeft_SW            88,9        6,28        5,10       39,80       28,13
+March_TR1                135,7        5,82        5,34       34,19       30,73
+OnPhoneLeft_TR1           92,9        7,21        5,87       46,41       38,30
+BentKnees_SR              35,3        4,46        4,47       19,18       18,78
+BentKnees_BW             121,7        2,67        2,53       14,19       15,27
+March_SR                  37,1        7,09        6,45       31,56       28,54
+BentKnees_FR              70,8        4,01        3,85       16,33       15,15
+Zombie_FR                 71,0        7,70        6,96       38,86       30,20
+BentKnees_TR1            119,7        3,28        3,15       15,47       15,37
+Zombie_FW                160,6        6,92        6,39       36,10       38,68
+OnPhoneLeft_FR            56,4        7,02        6,78       32,75       24,47
+Zombie_SW                 93,9        5,05        4,31       27,05       17,14
+BentKnees_SW              84,1        3,29        3,14       12,55       11,83
+Zombie_ID                 17,5        8,39        7,15       32,65       22,30
+BentKnees_BR              78,4        2,97        2,85       15,23       13,71
+OnPhoneLeft_BW           120,5        5,89        4,34       44,67       26,07
+OnPhoneLeft_BR            61,5        7,85        5,74       45,32       31,97
+Zombie_BW                125,4        5,77        4,96       38,20       25,15
+March_BW                 117,1        4,59        4,24       23,60       19,66
+March_FR                  70,5        6,84        6,55       33,79       30,72
+Zombie_SR                 42,6        6,78        6,32       22,56       20,77
+
+Engine und Daten
+
+Basis ist Holz231/Nebenan, Actions-Lauf 774, Commit 6de383e539b0b57c6bda208d898beadf8235dd29. Das Netz ist das gleich gewichtete Mittel der C-Exporte aus nebenan_mimic_match3, Epochen 1000, 3000 und 5000.
+
+Beide Regler werten das Netz auch mit gespiegelter Figur und Referenz aus. V4 nutzt zusätzlich den räumlichen Fehler an Hand und Fuß. Schulter und Ellbogen beziehungsweise Hüfte und Knie drehen ihre Federziele leicht in die Richtung, die den jeweiligen Endpunkt näher an die Aufnahme bringt. Die zusätzliche Drehung ist je Gelenk auf etwa 15 Grad begrenzt. Box3D simuliert die Bewegung mit den bisherigen Drehmomentgrenzen und Bodenkontakten.
+
+Die Demo wurde mit MinGW-w64/GCC gebaut. Die Linux-Testsuite und die Windows-Trackingtests bestanden. Der Windows-Test MatchTest meldete wie im Ausgangsstand einen abweichenden Bewegungsauswahl-Hash (0xfbc3ccf6).
+
+motion.bin enthält die ersten 30 Sekunden von March_SR. Der Bildvergleich zeigt OnPhoneLeft_TR1. Beide Clips stammen aus The 100STYLE Dataset.
+Ian Mason, Sebastian Starke und Taku Komura. Quelle https://zenodo.org/records/8127870
+Lizenz Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
+Bearbeitung für die Vorschau umfasst die Übertragung auf die Nebenan-Figur, den Export bei 30 Hz und die Kürzung.

@@ -576,6 +576,7 @@ struct App
 	float figureHitImpulse = 60.0f;
 	bool showFigureStates = true;
 	bool showFigureTargets = false;
+	bool showTrackReference = true;
 	bool figureMuscles = false;
 	bool figureLegHold = false;
 
@@ -588,6 +589,7 @@ struct App
 	std::string trackMessage;
 	b3Vec3 trackPelvis = b3Vec3_zero;
 	bool trackFollow = false;
+	float trackError = 0.0f, trackPeakError = 0.0f;
 
 	// Whether the figure of the player walks and runs after clips of its gait, see nbFigure_SetGaitClips, and the clips:
 	// the gait of the library recorded at the speeds of the keys, see nbMakeHumanoidGaitClip, as they are and with the
@@ -2674,6 +2676,8 @@ static void BuildTrackScene( App& app )
 	app.camera.yaw = 0.0f;
 	app.camera.pitch = -0.12f;
 	app.trackFollow = false;
+	app.trackError = 0.0f;
+	app.trackPeakError = 0.0f;
 
 	// A ground of 200 m of triangles of 5 m, counter-clockwise from above, with the friction of the training
 	const int grid = 40;
@@ -3410,6 +3414,11 @@ static void ApplyPhysics( App& app )
 	app.simulationTime += app.scene == SceneCity ? nbStream_GetStats( app.city.stream ).updateTime : 0.0f;
 }
 
+static bool ShowTargetPose( const App& app )
+{
+	return app.scene == SceneTrack ? app.showTrackReference : app.showFigureTargets;
+}
+
 // What the menu shows of the worlds, copied while no job runs
 static void TakeWorldView( App& app )
 {
@@ -3417,6 +3426,11 @@ static void TakeWorldView( App& app )
 	view.stats = nbWorld_GetStats( app.destruction );
 	view.counters = b3World_GetCounters( app.physics );
 	view.awakeBodies = b3World_GetAwakeBodyCount( app.physics );
+	if ( app.scene == SceneTrack && app.figures.empty() == false )
+	{
+		app.trackError = nbFigure_GetTrackError( app.figures.front().id );
+		app.trackPeakError = b3MaxFloat( app.trackPeakError, app.trackError );
+	}
 
 	if ( HasFigures( app.scene ) )
 	{
@@ -3424,7 +3438,7 @@ static void TakeWorldView( App& app )
 		for ( FigureVisual& visual : app.figures )
 		{
 			visual.info = nbFigure_GetInfo( visual.id );
-			if ( app.showFigureTargets )
+			if ( ShowTargetPose( app ) )
 			{
 				nbFigure_GetTargetTransforms( visual.id, visual.targets.data(), (int)visual.targets.size() );
 			}
@@ -3899,6 +3913,12 @@ static void DrawUi( App& app )
 	if ( app.scene == SceneTrack || ( app.scene == ScenePlayer && app.playerNetwork ) )
 	{
 		ImGui::TextUnformatted( app.trackMessage.c_str() );
+		if ( app.scene == SceneTrack && app.figures.empty() == false )
+		{
+			ImGui::Checkbox( "Referenzpose einblenden", &app.showTrackReference );
+			ImGui::Text( "Abstand des fernsten Knochens %.1f cm", 100.0 * app.trackError );
+			ImGui::Text( "Bisher maximal %.1f cm", 100.0 * app.trackPeakError );
+		}
 	}
 	if ( app.scene == SceneCity )
 	{
@@ -4052,12 +4072,15 @@ static void DrawUi( App& app )
 		}
 		ImGui::SameLine();
 		ImGui::Checkbox( "Zustand", &app.showFigureStates );
-		ImGui::SameLine();
-		ImGui::Checkbox( "Zielhaltung", &app.showFigureTargets );
-		if ( ImGui::IsItemHovered() )
+		if ( app.scene != SceneTrack )
 		{
-			ImGui::SetTooltip( "Zeigt als Linien, wohin jede Figur ihre Knochen bringen will: stehend und beim\nAufstehen die nächste "
-							   "Haltung ihres Clips, als Ragdoll die Haltung, zu der\nihre Gelenke ziehen, auf ihrem Becken." );
+			ImGui::SameLine();
+			ImGui::Checkbox( "Zielhaltung", &app.showFigureTargets );
+			if ( ImGui::IsItemHovered() )
+			{
+				ImGui::SetTooltip( "Zeigt als Linien, wohin jede Figur ihre Knochen bringen will: stehend und beim\nAufstehen die nächste "
+								   "Haltung ihres Clips, als Ragdoll die Haltung, zu der\nihre Gelenke ziehen, auf ihrem Becken." );
+			}
 		}
 		ImGui::SameLine();
 		if ( ImGui::Checkbox( "Muskeln", &app.figureMuscles ) )
@@ -4817,7 +4840,7 @@ static const char* FigureStateName( const nbFigureInfo& info )
 // Over every figure what it does, and as lines the pose it goes for, as the last steps left them, see TakeWorldView
 static void DrawFigureOverlay( App& app )
 {
-	if ( HasFigures( app.scene ) == false || ( app.showFigureStates == false && app.showFigureTargets == false ) )
+	if ( HasFigures( app.scene ) == false || ( app.showFigureStates == false && ShowTargetPose( app ) == false ) )
 	{
 		return;
 	}
@@ -4847,7 +4870,7 @@ static void DrawFigureOverlay( App& app )
 				break;
 		}
 
-		if ( app.showFigureTargets )
+		if ( ShowTargetPose( app ) )
 		{
 			for ( size_t i = 0; i < visual.targets.size(); ++i )
 			{
@@ -4868,7 +4891,7 @@ static void DrawFigureOverlay( App& app )
 				if ( ProjectToScreen( app, b3ToVec3( b3TransformWorldPoint( target, a ) ), &pa ) &&
 					 ProjectToScreen( app, b3ToVec3( b3TransformWorldPoint( target, b ) ), &pb ) )
 				{
-					draw->AddLine( pa, pb, color, 2.0f );
+					draw->AddLine( pa, pb, app.scene == SceneTrack ? IM_COL32( 243, 191, 107, 255 ) : color, 2.0f );
 				}
 			}
 		}
@@ -6038,6 +6061,11 @@ static void PrintAutomationReport( App& app )
 			stats.dynamicBodyCount, stats.rubbleCount );
 	printf( "  physics %s, world hash %016llx\n", app.parallelPhysics ? "parallel" : "serial",
 			(unsigned long long)HashWorld( app ) );
+	if ( app.scene == SceneTrack && app.figures.empty() == false )
+	{
+		printf( "  tracking %.2f s, farthest bone %.4f m now, %.4f m peak across frames\n",
+				(double)nbFigure_GetTrackTime( app.figures.front().id ), (double)app.trackError, (double)app.trackPeakError );
+	}
 	if ( app.automation.demolition )
 	{
 		printf( "  demolition: %d grenades, %d of %d houses down, the last at frame %d, %d storeys collapsed, at most %d debris moving\n",

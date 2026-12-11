@@ -923,6 +923,7 @@ void nbUpdateFigures( nbWorld* world, float timeStep );
 bool nbStartTracking( nbFigure* f, const nbTracker* tracker, const nbTrackMotion* motion );
 void nbUpdateTracked( nbFigure* f, float timeStep );
 float nbTrackError( const nbFigure* f );
+void nbTrackReferencePose( const nbFigure* f, b3WorldTransform* transforms, int count );
 float nbTrackTime( const nbFigure* f );
 void nbFreeTrack( nbFigure* f );
 

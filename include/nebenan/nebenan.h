@@ -601,6 +601,7 @@ NB_API int nbPoseSkin( const nbSkin* skin, const b3WorldTransform* bones, int bo
 /// The pose the figure goes for: for a standing figure and one that gets up, where its bones move in the next step, for a
 /// ragdoll the pose its joints pull toward within their limits, placed on its root as the physics has it. Drawn over the
 /// bones it shows how far a ragdoll is from its pose.
+/// For a figure tracking a recording, writes the interpolated reference at the current physics time.
 /// @return the number of transforms written
 NB_API int nbFigure_GetTargetTransforms( nbFigureId figureId, b3WorldTransform* transforms, int capacity );
 
@@ -612,6 +613,8 @@ NB_API nbFigureStats nbWorld_GetFigureStats( nbWorldId worldId );
 
 /// A learned network out of the bytes of the file tools/protomotions/export_tracker.py writes: its layers, what it
 /// expects of the body and how it drives the joints, see F99 in the roadmap. The library copies what it needs.
+/// Version 2 adds feedback for recorded motions. Version 3 can also evaluate the policy on the reflected humanoid.
+/// Version 4 can also correct the hand and foot positions through the limb joints. See tools/protomotions/prepare_tracking_profile.py.
 /// @return the network, NULL if the bytes are no such file or not for the humanoid of the library
 NB_API nbTracker* nbCreateTracker( const void* data, size_t size );
 
@@ -627,6 +630,7 @@ NB_API int nbTracker_GetInputCount( const nbTracker* tracker );
 /// decision ahead, in the axes of the trainer, x ahead, y left and z up, with the height of the ground under the body,
 /// and what the network gave out in the decision before, zeros at first. Writes what it sees, what it gives out and the
 /// targets of the joints that follow, in the coordinates of the joints of the trainer, each where it is not NULL.
+/// These are the nominal policy outputs. A figure applies recorded-motion feedback while stepping the physics world.
 NB_API void nbTracker_Act( const nbTracker* tracker, const float* bodies, const float* motion, float groundHeight,
 						   const float* previous, float* observation, float* action, float* targets );
 

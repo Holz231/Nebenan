@@ -982,6 +982,42 @@ Mit dem Netz der Epoche 1000 fällt die Figur auf der Schicht einmal in 12 min, 
 Weiter seit dem 9. Dezember 2026 um 20:56 als `nebenan_mimic_match3b`, Warmstart vom letzten Checkpoint, sonst wie
 oben.
 
+### Aufnahmen mit Rückkopplung und Links-rechts-Spiegelung verfolgen
+
+Das Profil für das Netz aus den Epochen 1000, 3000 und 5000 von `nebenan_mimic_match3` verwendet zwei
+Auswertungen pro Entscheidung. Das Netz sieht die aktuelle Figur, die Referenz und die vorherige Aktion
+auch links-rechts gespiegelt. Die Steuerung spiegelt die zweite Ausgabe zurück und mittelt beide Aktionen.
+Eine begrenzte Korrektur der Gelenkziele hilft bei kleinen Abweichungen. Sie wird schwächer, wenn die
+aktuelle oder über drei Entscheidungen vorausgeschätzte Abweichung wächst.
+
+Vom Projektverzeichnis aus erzeugt dieser Aufruf das Demo-Profil aus dem bisherigen Export.
+
+```sh
+python tools/protomotions/prepare_tracking_profile.py Tracking-Demo/protomotions/tracker.bin Tracking-Demo/Aufnahme/tracker.bin
+```
+
+Das Profil wird über `nbCreateTracker` geladen und über `nbFigure_TrackMotion` angewandt.
+`nbFigure_GetTargetTransforms` liefert bei einer Aufnahme deren interpolierte Weltpose zur aktuellen
+Physikzeit. Szene 8 zeichnet sie als goldene Linien über die Figur. Für die freie Steuerung läuft die
+ursprüngliche Netzentscheidung.
+
+Das Dateiformat `NBTRACK1` enthält bei Version 2 nach den Gewichten vier float32-Werte für zusätzliche
+Positions- und Geschwindigkeitsverstärkung sowie die beiden Abstandsgrenzen in Metern. Darauf folgt
+ein Winkelkorrekturfaktor je Knochen in Rig-Reihenfolge. Version 3 ergänzt das Mischgewicht für die
+gespiegelte Entscheidung. Das Demo-Profil verwendet 0,5. Die Bibliothek prüft für die Spiegelung die
+Gelenkzuordnung, Scharnierachsen und Aktionsbereiche des Humanoiden.
+
+Version 4 ergänzt zwei float32-Werte für die Positionskorrektur an Händen und Füßen. Die Faktoren
+betragen im Demo-Profil 0,8 und 0,45. Für jede Hand und jeden Fuß ermittelt der Regler die Abweichung
+von der Aufnahme. Er zieht drei Viertel der gemeinsamen Verschiebung am jeweiligen Gelenk ab.
+Aus dem Hebelarm zwischen Gelenk und Endpunkt und dem verbleibenden Fehler berechnet er eine
+Drehung für das Federziel im Gelenkkoordinatensystem. Ein Zusatz von 0,04 m² im Nenner begrenzt
+die Verstärkung bei kurzem Hebelarm. Die zusätzliche Drehung beträgt höchstens 0,26 rad pro Gelenk.
+Schulter und Ellbogen führen so die Hand, Hüfte und Knie den Fuß. Die Drehmomentgrenzen gelten weiterhin.
+
+Die Messergebnisse für alle 32 Originale und den Vergleich mit gespiegelten Bewegungen stehen in
+[den Hinweisen zur Tracking-Demo](../../Tracking-Demo/Hinweise.txt).
+
 ## Offen
 
 - **Das Training** und was dabei an Steifigkeit, Zusatzträgheit und Belohnung nachzustellen ist.

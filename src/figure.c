@@ -13542,12 +13542,17 @@ int nbFigure_PoseSkin( nbFigureId figureId, const nbSkin* skin, float fraction, 
 int nbFigure_GetTargetTransforms( nbFigureId figureId, b3WorldTransform* transforms, int capacity )
 {
 	nbFigure* f = nbGetFigureFromId( figureId, NULL );
-	if ( f == NULL || transforms == NULL )
+	if ( f == NULL || transforms == NULL || capacity <= 0 )
 	{
 		return 0;
 	}
 
 	int count = b3MinInt( capacity, f->boneCount );
+	if ( f->state == nb_figureTracked && nbTracksAnimation( f ) == false )
+	{
+		nbTrackReferencePose( f, transforms, count );
+		return count;
+	}
 	if ( f->state == nb_figureRagdoll || f->state == nb_figureBalancing )
 	{
 		// The pose the joints pull toward, on the root as it is

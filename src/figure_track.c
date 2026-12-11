@@ -63,6 +63,13 @@ struct nbTracker
 	const float* torque;
 	const float* armature;
 
+	// Optional version 2 feedback for a recorded motion. The immutable gains belong to the network.
+	const float* jointFeedback;
+	float positionFeedback, velocityFeedback;
+	float feedbackFullDistance, feedbackOffDistance;
+	float mirrorWeight;
+	float handReach, footReach;
+
 	// The weights of a layer for every input in turn, all its outputs next to each other, then its biases
 	const float* weights[NB_TRACK_MAX_LAYERS];
 	const float* biases[NB_TRACK_MAX_LAYERS];
@@ -83,6 +90,8 @@ typedef struct nbTrack
 	int frameCount;
 	float frameRate;
 	float groundHeight;
+	float feedbackWeight;
+	bool mirrorPolicy;
 
 	// The decisions taken since the figure began to track, and the seconds since the last
 	int decisions;
@@ -317,7 +326,7 @@ static float* nbTrackPutDifference( const float* heading, const float* a, const 
 // root and from each body, the rotations seen from the root and from each body, and the velocities and angular
 // velocities against those of the bodies; then what the network gave out the decision before
 static void nbTrackObserve( const nbTracker* t, const float* bodies, const float* motion, float rootHeight, const float* previous,
-							float* out )
+							float* out, float feedbackWeight )
 {
 	int n = t->bones;
 	const float* root = bodies + NB_TRACK_BODY * t->anchor;
@@ -352,6 +361,7 @@ static void nbTrackObserve( const nbTracker* t, const float* bodies, const float
 	{
 		o = nbTrackPutDifference( heading, motion + NB_TRACK_BODY * i, root, o );
 	}
+	float* positionError = o;
 	for ( int i = 0; i < n; ++i )
 	{
 		o = nbTrackPutDifference( heading, motion + NB_TRACK_BODY * i, bodies + NB_TRACK_BODY * i, o );
@@ -370,6 +380,7 @@ static void nbTrackObserve( const nbTracker* t, const float* bodies, const float
 		nbTrackMultiply( back, motion + NB_TRACK_BODY * i + 3, q );
 		o = nbTrackTanNorm( q, o );
 	}
+	float* velocityError = o;
 	for ( int i = 0; i < n; ++i )
 	{
 		o = nbTrackPutDifference( heading, motion + NB_TRACK_BODY * i + 7, bodies + NB_TRACK_BODY * i + 7, o );
@@ -379,6 +390,18 @@ static void nbTrackObserve( const nbTracker* t, const float* bodies, const float
 		o = nbTrackPutDifference( heading, motion + NB_TRACK_BODY * i + 10, bodies + NB_TRACK_BODY * i + 10, o );
 	}
 
+	// Only the relative error channels receive extra gain. The reference transforms and the measured tracking error
+	// stay in world units throughout the simulation.
+	if ( feedbackWeight > 0.0f )
+	{
+		float positionGain = 1.0f + t->positionFeedback * feedbackWeight;
+		float velocityGain = 1.0f + t->velocityFeedback * feedbackWeight;
+		for ( int i = 0; i < 3 * n; ++i )
+		{
+			positionError[i] *= positionGain;
+			velocityError[i] *= velocityGain;
+		}
+	}
 	memcpy( o, previous, sizeof( float ) * (size_t)t->dofs );
 }
 
@@ -451,7 +474,7 @@ nbTracker* nbCreateTracker( const void* data, size_t size )
 	int head[6];
 	memcpy( head, bytes + 8, sizeof( head ) );
 	int version = head[0], bones = head[1], dofs = head[2], inputs = head[3], anchor = head[4], layerCount = head[5];
-	if ( version != 1 || bones != nb_humanoidBoneCount || dofs < 1 || anchor < 0 || anchor >= bones || layerCount < 1 ||
+	if ( ( version < 1 || version > 4 ) || bones != nb_humanoidBoneCount || dofs < 1 || anchor < 0 || anchor >= bones || layerCount < 1 ||
 		 layerCount > NB_TRACK_MAX_LAYERS || inputs != 1 + 15 * bones - 3 + 24 * bones + dofs )
 	{
 		return NULL;
@@ -471,6 +494,10 @@ nbTracker* nbCreateTracker( const void* data, size_t size )
 	}
 
 	size_t floats = 3 + 2 * (size_t)inputs + 2 * (size_t)dofs + 4 * (size_t)bones;
+	if ( version >= 2 )
+	{
+		floats += 4 + (size_t)bones + ( version >= 3 ? 1u : 0u ) + ( version >= 4 ? 2u : 0u );
+	}
 	int widest = inputs;
 	for ( int l = 0; l < layerCount; ++l )
 	{
@@ -529,6 +556,34 @@ nbTracker* nbCreateTracker( const void* data, size_t size )
 	}
 
 	bool valid = t->controlHz > 0.0f && t->clamp > 0.0f && t->lift >= 0.0f && t->lift < 1.0f;
+	if ( version >= 2 )
+	{
+		t->positionFeedback = p[0];
+		t->velocityFeedback = p[1];
+		t->feedbackFullDistance = p[2];
+		t->feedbackOffDistance = p[3];
+		t->jointFeedback = p + 4;
+		valid = valid && isfinite( p[0] ) && p[0] >= 0.0f && isfinite( p[1] ) && p[1] >= 0.0f &&
+				p[2] >= 0.0f && p[2] < p[3] && isfinite( p[3] );
+		for ( int i = 0; i < bones; ++i )
+		{
+			float gain = t->jointFeedback[i];
+			valid = valid && gain >= 0.0f && gain <= 1.0f;
+		}
+	}
+	if ( version >= 3 )
+	{
+		t->mirrorWeight = t->jointFeedback[bones];
+		valid = valid && t->mirrorWeight >= 0.0f && t->mirrorWeight <= 1.0f;
+	}
+	if ( version >= 4 )
+	{
+		const float* reach = t->jointFeedback + bones + 1;
+		t->handReach = reach[0];
+		t->footReach = reach[1];
+		valid = valid && isfinite( reach[0] ) && reach[0] >= 0.0f && reach[0] <= 4.0f &&
+				isfinite( reach[1] ) && reach[1] >= 0.0f && reach[1] <= 4.0f;
+	}
 	for ( int i = 0; i < inputs; ++i )
 	{
 		valid = valid && t->spread[i] > 0.0f;
@@ -575,7 +630,7 @@ void nbTracker_Act( const nbTracker* tracker, const float* bodies, const float* 
 	float* layers = input + t->inputs;
 	float* out = layers + 2 * t->widest;
 	float* joints = out + t->dofs;
-	nbTrackObserve( t, bodies, motion, bodies[NB_TRACK_BODY * t->anchor + 2] - groundHeight, previous, input );
+	nbTrackObserve( t, bodies, motion, bodies[NB_TRACK_BODY * t->anchor + 2] - groundHeight, previous, input, 0.0f );
 	nbTrackForward( t, input, layers, out );
 	nbTrackTargets( t, out, joints );
 	if ( observation != NULL )
@@ -632,6 +687,104 @@ static b3Quat nbTrackFromVector( b3Vec3 v )
 	return ( b3Quat ){ b3MulSV( cs.sine / angle, v ), cs.cosine };
 }
 
+// The bodies and the reference are stored in the trainer's axes. Compare the child to its parent in the axes and
+// body order of the actual Box3D joint, the same frame used by the spring target below.
+static b3Quat nbTrackBodyRotation( const float* bodies, int bone )
+{
+	const float* q = bodies + NB_TRACK_BODY * bone + 3;
+	return (b3Quat){ { q[1], q[2], q[0] }, q[3] };
+}
+
+static b3Quat nbTrackJointRotation( const nbTrack* track, const float* bodies, int parent, int bone )
+{
+	b3Quat relative = b3InvMulQuat( nbTrackBodyRotation( bodies, parent ), nbTrackBodyRotation( bodies, bone ) );
+	b3Quat across = track->boneIsB[bone] ? relative : b3Conjugate( relative );
+	return b3NormalizeQuat( b3MulQuat( b3InvMulQuat( track->frameA[bone], across ), track->frameB[bone] ) );
+}
+
+// Correct the learned motor target by a fraction of the orientation error along its shorter arc.
+// Limit the share of a large error to about 0.25 radians. The joint keeps its original spring and torque limit.
+static b3Quat nbTrackCorrectTarget( const nbTrack* track, int parent, int bone, b3Quat target, float gain )
+{
+	b3Quat current = nbTrackJointRotation( track, track->bodies, parent, bone );
+	b3Quat reference = nbTrackJointRotation( track, track->motion, parent, bone );
+	b3Quat gap = b3NormalizeQuat( b3MulQuat( reference, b3Conjugate( current ) ) );
+	if ( gap.s < 0.0f )
+	{
+		gap = b3NegateQuat( gap );
+	}
+	float halfAngle = nbTrackAtan2( b3Length( gap.v ), gap.s );
+	float share = halfAngle > 0.0f ? b3MinFloat( gain, 0.125f / halfAngle ) : gain;
+	b3Quat correction = b3NLerp( b3Quat_identity, gap, share );
+	return b3NormalizeQuat( b3MulQuat( correction, target ) );
+}
+
+// Read a position from the observation in Box3D axes.
+static b3Vec3 nbTrackWorldPosition( const float* observation, int bone )
+{
+	const float* v = observation + NB_TRACK_BODY * bone;
+	return ( b3Vec3 ){ v[1], v[2], v[0] };
+}
+
+// Pull a hand or foot closer with the two joints of its limb. A small rotation moves the endpoint perpendicular
+// to the lever from this joint. The cross product gives the rotation in world axes, then we turn it into the
+// actual spring's frame. All motion still comes from the existing torque-limited springs.
+static b3Quat nbTrackReachTarget( const nbFigure* f, const nbTrack* track, int bone, b3Quat target )
+{
+	int end;
+	switch ( bone )
+	{
+		case nb_humanoidUpperArmLeft:
+		case nb_humanoidForearmLeft:
+			end = nb_humanoidHandLeft;
+			break;
+		case nb_humanoidUpperArmRight:
+		case nb_humanoidForearmRight:
+			end = nb_humanoidHandRight;
+			break;
+		case nb_humanoidThighLeft:
+		case nb_humanoidShinLeft:
+			end = nb_humanoidFootLeft;
+			break;
+		case nb_humanoidThighRight:
+		case nb_humanoidShinRight:
+			end = nb_humanoidFootRight;
+			break;
+		default:
+			return target;
+	}
+	float gain = end == nb_humanoidHandLeft || end == nb_humanoidHandRight ? track->tracker->handReach : track->tracker->footReach;
+	// In the humanoid each three-bone chain is ordered from proximal to distal.
+	if ( gain == 0.0f || f->bones[end].parent != end - 1 || f->bones[end - 1].parent != end - 2 )
+	{
+		return target;
+	}
+
+	b3Vec3 currentEnd = nbTrackWorldPosition( track->bodies, end );
+	b3Vec3 currentJoint = nbTrackWorldPosition( track->bodies, bone );
+	b3Vec3 lever = b3Sub( currentEnd, currentJoint );
+	b3Vec3 error = b3Sub( nbTrackWorldPosition( track->motion, end ), currentEnd );
+	b3Vec3 jointError = b3Sub( nbTrackWorldPosition( track->motion, bone ), currentJoint );
+	// Most translation shared by joint and endpoint belongs to the rest of the body.
+	error = b3MulAdd( error, -0.75f, jointError );
+
+	// Regularize the squared lever by (0.20 m)^2 when the limb folds and cap the added turn at 0.26 rad.
+	b3Vec3 turn = b3MulSV( gain / ( b3Dot( lever, lever ) + 0.04f ), b3Cross( lever, error ) );
+	float angle = b3Length( turn );
+	if ( angle > 0.26f )
+	{
+		turn = b3MulSV( 0.26f / angle, turn );
+	}
+	int bodyA = track->boneIsB[bone] ? f->bones[bone].parent : bone;
+	b3Quat frame = b3MulQuat( nbTrackBodyRotation( track->bodies, bodyA ), track->frameA[bone] );
+	b3Vec3 localTurn = b3InvRotateVector( frame, turn );
+	if ( track->boneIsB[bone] == false )
+	{
+		localTurn = b3Neg( localTurn );
+	}
+	return b3NormalizeQuat( b3MulQuat( nbTrackFromVector( localTurn ), target ) );
+}
+
 // The springs pull every joint toward its target: the coordinates of the joint in the frame of its bone at rest, a hinge
 // its angle about the z axis of its joint frame, a ball joint a rotation vector, turned into what Box3D pulls the
 // second frame of the joint toward against its first, as nebenan_sim.c does for the training
@@ -652,6 +805,15 @@ static void nbTrackApply( nbFigure* f, const nbTrack* track, const float* target
 		b3Quat across = track->boneIsB[i] ? turned : b3Conjugate( turned );
 		b3Quat target =
 			b3NormalizeQuat( b3MulQuat( b3MulQuat( b3Conjugate( track->frameA[i] ), across ), track->frameB[i] ) );
+		if ( track->feedbackWeight > 0.0f && track->tracker->jointFeedback[i] > 0.0f )
+		{
+			target = nbTrackCorrectTarget( track, bone->parent, i, target,
+										  track->feedbackWeight * track->tracker->jointFeedback[i] );
+		}
+		if ( track->animation == false && ( track->tracker->handReach > 0.0f || track->tracker->footReach > 0.0f ) )
+		{
+			target = nbTrackReachTarget( f, track, i, target );
+		}
 		if ( dofs == 1 )
 		{
 			b3RevoluteJoint_SetTargetAngle( bone->jointId, 2.0f * nbTrackAtan2( target.v.z, target.s ) );
@@ -714,6 +876,129 @@ static b3Vec3 nbTrackOriginVelocity( b3BodyId body )
 	return b3Sub( b3Body_GetLinearVelocity( body ), b3Cross( spin, arm ) );
 }
 
+// The observation looks one decision ahead. Bring its positions back one decision to estimate the present error,
+// then project the relative velocity three decisions ahead. Ease off as either error grows. Reintroduce feedback
+// over half a second so a single good frame after a disturbance cannot switch the full correction back on.
+static float nbTrackFeedbackWeight( const nbTrack* track )
+{
+	const nbTracker* t = track->tracker;
+	float period = 1.0f / t->controlHz;
+	float worstSquared = 0.0f;
+	for ( int i = 0; i < track->boneCount; ++i )
+	{
+		const float* reference = track->motion + NB_TRACK_BODY * i;
+		const float* current = track->bodies + NB_TRACK_BODY * i;
+		float presentSquared = 0.0f, predictedSquared = 0.0f;
+		for ( int axis = 0; axis < 3; ++axis )
+		{
+			float error = ( reference[axis] - current[axis] ) - period * reference[7 + axis];
+			float predicted = error + 3.0f * period * ( reference[7 + axis] - current[7 + axis] );
+			presentSquared += error * error;
+			predictedSquared += predicted * predicted;
+		}
+		worstSquared = b3MaxFloat( worstSquared, b3MaxFloat( presentSquared, predictedSquared ) );
+	}
+	float weight = b3ClampFloat( ( t->feedbackOffDistance - sqrtf( worstSquared ) ) /
+									( t->feedbackOffDistance - t->feedbackFullDistance ), 0.0f, 1.0f );
+	return b3MinFloat( weight * weight * ( 3.0f - 2.0f * weight ), track->feedbackWeight + 2.0f * period );
+}
+
+// Reflection in the sagittal plane swaps the limbs. In the trainer's axes y points left. A position or a
+// linear velocity changes the sign of y. A rotation axis or an angular velocity changes the signs of x and z.
+static const int nbTrackMirrorBone[nb_humanoidBoneCount] = {
+	nb_humanoidPelvis, nb_humanoidBelly, nb_humanoidRibs, nb_humanoidLowerChest, nb_humanoidChest, nb_humanoidNeck,
+	nb_humanoidHead, nb_humanoidUpperArmRight, nb_humanoidForearmRight, nb_humanoidHandRight, nb_humanoidUpperArmLeft,
+	nb_humanoidForearmLeft, nb_humanoidHandLeft, nb_humanoidThighRight, nb_humanoidShinRight, nb_humanoidFootRight,
+	nb_humanoidThighLeft, nb_humanoidShinLeft, nb_humanoidFootLeft
+};
+
+static void nbTrackMirrorBodies( const float* source, float* mirrored )
+{
+	const float sign[NB_TRACK_BODY] = { 1, -1, 1, -1, 1, -1, 1, 1, -1, 1, -1, 1, -1 };
+	for ( int i = 0; i < nb_humanoidBoneCount; ++i )
+	{
+		const float* body = source + NB_TRACK_BODY * nbTrackMirrorBone[i];
+		for ( int k = 0; k < NB_TRACK_BODY; ++k )
+		{
+			*mirrored++ = body[k] * sign[k];
+		}
+	}
+}
+
+// Positive elbow and knee angles have the same meaning on both sides. A ball joint uses a rotation vector.
+static float nbTrackMirrorSign( int dofs, int axis )
+{
+	return dofs == 1 || axis == 1 ? 1.0f : -1.0f;
+}
+
+static bool nbTrackCanMirror( const nbFigure* f, const nbTrack* track )
+{
+	const nbTracker* t = track->tracker;
+	if ( t->mirrorWeight == 0.0f || nbTrackMirrorBone[t->anchor] != t->anchor )
+	{
+		return false;
+	}
+	for ( int i = 1; i < f->boneCount; ++i )
+	{
+		int peer = nbTrackMirrorBone[i], parent = f->bones[i].parent;
+		int dofs = nbTrackDofs( f->bones + i );
+		if ( parent < 0 || f->bones[peer].parent != nbTrackMirrorBone[parent] || dofs != nbTrackDofs( f->bones + peer ) )
+		{
+			return false;
+		}
+		if ( dofs == 1 )
+		{
+			b3Vec3 axis = b3RotateVector( f->bones[i].jointFrame, b3Vec3_axisZ );
+			b3Vec3 other = b3RotateVector( f->bones[peer].jointFrame, b3Vec3_axisZ );
+			if ( b3Dot( (b3Vec3){ axis.x, -axis.y, -axis.z }, other ) < 0.9999f )
+			{
+				return false;
+			}
+		}
+		for ( int k = 0; k < dofs; ++k )
+		{
+			int a = track->dofStart[i] + k, b = track->dofStart[peer] + k;
+			if ( t->scale[a] != t->scale[b] || t->offset[a] != nbTrackMirrorSign( dofs, k ) * t->offset[b] )
+			{
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
+static void nbTrackMirrorAction( const nbFigure* f, const nbTrack* track, const float* source, float* mirrored )
+{
+	for ( int i = 1; i < f->boneCount; ++i )
+	{
+		int dofs = nbTrackDofs( f->bones + i );
+		const float* peer = source + track->dofStart[nbTrackMirrorBone[i]];
+		for ( int k = 0; k < dofs; ++k )
+		{
+			mirrored[track->dofStart[i] + k] = nbTrackMirrorSign( dofs, k ) * peer[k];
+		}
+	}
+}
+
+// Evaluate the same policy on the reflected observation and previous action. Blend in that decision after
+// reflecting it back into the real joints. Only the real figure advances and collides with the ground.
+static void nbTrackBlendMirroredAction( const nbFigure* f, nbTrack* track, float rootHeight )
+{
+	const nbTracker* t = track->tracker;
+	float bodies[nb_humanoidBoneCount * NB_TRACK_BODY], motion[nb_humanoidBoneCount * NB_TRACK_BODY];
+	float reflected[3 * nb_humanoidBoneCount], action[3 * nb_humanoidBoneCount];
+	nbTrackMirrorBodies( track->bodies, bodies );
+	nbTrackMirrorBodies( track->motion, motion );
+	nbTrackMirrorAction( f, track, track->previous, reflected );
+	nbTrackObserve( t, bodies, motion, rootHeight, reflected, track->input, track->feedbackWeight );
+	nbTrackForward( t, track->input, track->layers, action );
+	nbTrackMirrorAction( f, track, action, reflected );
+	for ( int k = 0; k < t->dofs; ++k )
+	{
+		track->action[k] += t->mirrorWeight * ( reflected[k] - track->action[k] );
+	}
+}
+
 // The network decides: what it sees of the bodies now and of the motion one decision ahead, what it gives out, where the
 // joints go. Following the animation, the motion one decision ahead is the pose of the animation now, which runs that
 // far ahead of the bodies, see nbFigure_TrackAnimation, over the ground the animation stands on, and how far the bones
@@ -760,8 +1045,16 @@ static void nbTrackDecide( nbFigure* f, nbTrack* track )
 		track->groundHeight = (float)f->frame.p.y;
 	}
 	float rootHeight = (float)( origin.y - (double)track->groundHeight );
-	nbTrackObserve( t, track->bodies, track->motion, rootHeight, track->previous, track->input );
+	if ( track->animation == false && t->jointFeedback != NULL )
+	{
+		track->feedbackWeight = nbTrackFeedbackWeight( track );
+	}
+	nbTrackObserve( t, track->bodies, track->motion, rootHeight, track->previous, track->input, track->feedbackWeight );
 	nbTrackForward( t, track->input, track->layers, track->action );
+	if ( track->mirrorPolicy )
+	{
+		nbTrackBlendMirroredAction( f, track, rootHeight );
+	}
 	nbTrackTargets( t, track->action, track->targets );
 	memcpy( track->previous, track->action, sizeof( float ) * (size_t)t->dofs );
 	nbTrackApply( f, track, track->targets );
@@ -899,6 +1192,7 @@ bool nbStartTracking( nbFigure* f, const nbTracker* tracker, const nbTrackMotion
 	}
 
 	nbTrack* track = nbCreateTrack( f, t );
+	track->mirrorPolicy = nbTrackCanMirror( f, track );
 	int n = f->boneCount;
 	track->frameCount = motion->frameCount;
 	track->frameRate = motion->frameRate;
@@ -1050,6 +1344,17 @@ b3Vec3 nbTrackDrift( const nbFigure* f )
 {
 	const nbTrack* track = f->track;
 	return track == NULL || track->animation == false || track->hasAimed == false ? b3Vec3_zero : track->drift;
+}
+
+// The recorded pose at the current physics time, using the same interpolation as the tracking error.
+void nbTrackReferencePose( const nbFigure* f, b3WorldTransform* transforms, int count )
+{
+	double seconds = (double)nbTrackTime( f );
+	for ( int i = 0; i < count; ++i )
+	{
+		b3Vec3 velocity, spin;
+		nbTrackSample( f->track, seconds, i, transforms + i, &velocity, &spin );
+	}
 }
 
 float nbTrackError( const nbFigure* f )

@@ -1,0 +1,31 @@
+actionforge_mannequin_rest_pose.glb
+
+Rig and model by Quaternius, https://quaternius.com, exported by ActionForge, https://actionforge.app.
+The file states its own terms in its asset block: dedicated to the public domain under CC0 1.0, no attribution
+required, license "CC0-1.0".
+
+CC0 1.0 Universal: https://creativecommons.org/publicdomain/zero/1.0/legalcode
+
+src/humanoid_skin.c is made from this file by make_skin.py: the same shapes, fitted to the joints of the humanoid
+of Nebenan and bound to its bones.
+
+idle_loop.glb (not stored here), an animation of the same rig
+
+Animation by Quaternius, https://quaternius.com, exported by ActionForge, https://actionforge.app.
+The file states its own terms in its asset block: dedicated to the public domain under CC0 1.0, no attribution
+required, license "CC0-1.0".
+
+demo/fight_idle.h is made from this file by make_clip.py: the same movement on the 19 bones of the humanoid of
+Nebenan, 76 keyframes at 30 per second.
+
+Neutral_FW.bvh and Neutral_FR.bvh (not stored here), two motions of the 100STYLE dataset
+
+The 100STYLE Dataset by Ian Mason, Sebastian Starke and Taku Komura, https://zenodo.org/records/8127870, presented in
+"Real-Time Style Modelling of Human Locomotion via Feature-Wise Transformations and Local Motion Phases",
+https://doi.org/10.1145/3522618. Licensed under Creative Commons Attribution 4.0 International (CC BY 4.0),
+https://creativecommons.org/licenses/by/4.0/legalcode.
+
+demo/style_walk.h and demo/style_run.h are made from these files by make_clip.py, changed: one cycle of the walk and
+one of the run of the neutral style, moved onto the 19 bones of the humanoid of Nebenan at 30 keyframes per second,
+turned to go straight ahead, their way over the ground taken out, their soles put on the ground and their loops
+closed. The head of each of the two files says the same.

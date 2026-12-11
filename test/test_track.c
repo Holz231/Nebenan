@@ -54,14 +54,18 @@ static int TrackDofs( void )
 }
 
 // The file of a network of two layers with made-up weights: the inputs as they are, the output as it is over the joints
-static void MakeTrackNet( TrackNet* net )
+static void MakeTrackNet( TrackNet* net, const float* feedback )
 {
 	int dofs = TrackDofs();
 	int inputs = 1 + 15 * TRACK_BONES - 3 + 24 * TRACK_BONES + dofs;
-	int head[6] = { 1, TRACK_BONES, dofs, inputs, 0, 2 };
+	int head[6] = { feedback == NULL ? 1 : 4, TRACK_BONES, dofs, inputs, 0, 2 };
 	int sizes[3] = { inputs, TRACK_HIDDEN, dofs };
 	size_t floats = 3 + 2 * (size_t)inputs + 2 * (size_t)dofs + 4 * TRACK_BONES + (size_t)inputs * TRACK_HIDDEN + TRACK_HIDDEN +
 					TRACK_HIDDEN * (size_t)dofs + (size_t)dofs;
+	if ( feedback != NULL )
+	{
+		floats += 7 + TRACK_BONES;
+	}
 	net->size = 8 + sizeof( head ) + sizeof( sizes ) + floats * sizeof( float );
 	net->data = malloc( net->size );
 	net->dofs = dofs;
@@ -84,7 +88,8 @@ static void MakeTrackNet( TrackNet* net )
 	}
 	for ( int k = 0; k < dofs; ++k )
 	{
-		*p++ = TrackNumber( &seed, 0.2f );
+		float offset = TrackNumber( &seed, 0.2f );
+		*p++ = feedback == NULL ? offset : 0.0f;
 	}
 	for ( int k = 0; k < dofs; ++k )
 	{
@@ -119,13 +124,17 @@ static void MakeTrackNet( TrackNet* net )
 			*p++ = TrackNumber( &seed, 0.05f );
 		}
 	}
+	if ( feedback != NULL )
+	{
+		memcpy( p, feedback, sizeof( float ) * ( 7 + TRACK_BONES ) );
+	}
 }
 
 // The file is taken whole and only as it is meant
 static int TrackerFileTest( void )
 {
 	TrackNet net;
-	MakeTrackNet( &net );
+	MakeTrackNet( &net, NULL );
 	nbTracker* tracker = nbCreateTracker( net.data, net.size );
 	ENSURE( tracker != NULL );
 	ENSURE( nbTracker_GetDofCount( tracker ) == net.dofs );
@@ -217,7 +226,7 @@ static void TrackBodies( uint32_t* seed, float* bodies )
 static int TrackerActTest( void )
 {
 	TrackNet net;
-	MakeTrackNet( &net );
+	MakeTrackNet( &net, NULL );
 	nbTracker* tracker = nbCreateTracker( net.data, net.size );
 	ENSURE( tracker != NULL );
 	int dofs = net.dofs, inputs = net.inputs;
@@ -380,10 +389,10 @@ static uint32_t TrackHash( uint32_t hash, const void* data, size_t size )
 
 // A figure tracks the pose it stands in for two seconds with the made-up network; returns a hash of where its bones are
 // at every decision, 0 if something is off
-static uint32_t RunTrackScenario( int threadCount )
+static uint32_t RunTrackScenario( int threadCount, const float* feedback )
 {
 	TrackNet net;
-	MakeTrackNet( &net );
+	MakeTrackNet( &net, feedback );
 	nbTracker* tracker = nbCreateTracker( net.data, net.size );
 	TrackScene scene;
 	CreateTrackScene( &scene, threadCount, false );
@@ -444,9 +453,9 @@ static uint32_t RunTrackScenario( int threadCount )
 
 static int TrackFigureTest( void )
 {
-	uint32_t one = RunTrackScenario( 1 );
-	uint32_t again = RunTrackScenario( 1 );
-	uint32_t four = RunTrackScenario( 4 );
+	uint32_t one = RunTrackScenario( 1, NULL );
+	uint32_t again = RunTrackScenario( 1, NULL );
+	uint32_t four = RunTrackScenario( 4, NULL );
 	printf( "  track hash: 0x%08x\n", one );
 	ENSURE( one != 0u );
 	ENSURE( one == again );
@@ -458,10 +467,10 @@ static int TrackFigureTest( void )
 // A steered figure tracks its own animation with the made-up network as it is steered to walk ahead, see
 // nbFigure_TrackAnimation, until the network lost the body and the figure fell; it gets up animated, and follows its
 // animation again. Returns a hash of where its bones are at every decision, 0 if something is off.
-static uint32_t RunTrackAnimationScenario( int threadCount )
+static uint32_t RunTrackAnimationScenario( int threadCount, const float* feedback )
 {
 	TrackNet net;
-	MakeTrackNet( &net );
+	MakeTrackNet( &net, feedback );
 	nbTracker* tracker = nbCreateTracker( net.data, net.size );
 	TrackScene scene;
 	CreateTrackScene( &scene, threadCount, true );
@@ -534,9 +543,9 @@ static uint32_t RunTrackAnimationScenario( int threadCount )
 
 static int TrackAnimationTest( void )
 {
-	uint32_t one = RunTrackAnimationScenario( 1 );
-	uint32_t again = RunTrackAnimationScenario( 1 );
-	uint32_t four = RunTrackAnimationScenario( 4 );
+	uint32_t one = RunTrackAnimationScenario( 1, NULL );
+	uint32_t again = RunTrackAnimationScenario( 1, NULL );
+	uint32_t four = RunTrackAnimationScenario( 4, NULL );
 	printf( "  track animation hash: 0x%08x\n", one );
 	ENSURE( one != 0u );
 	ENSURE( one == again );
@@ -777,7 +786,7 @@ static int MatchTurnTest( void )
 static uint32_t RunTrackMatchScenario( int threadCount )
 {
 	TrackNet net;
-	MakeTrackNet( &net );
+	MakeTrackNet( &net, NULL );
 	nbTracker* tracker = nbCreateTracker( net.data, net.size );
 	size_t size;
 	unsigned char* data = MakeMotionBase( &size );
@@ -840,6 +849,101 @@ static int TrackMatchTest( void )
 	return 0;
 }
 
+// At an intermediate physics step the overlay must draw the recording at that time, including world translation.
+static int TrackReferenceTest( void )
+{
+	TrackNet net;
+	MakeTrackNet( &net, NULL );
+	nbTracker* tracker = nbCreateTracker( net.data, net.size );
+	TrackScene scene;
+	CreateTrackScene( &scene, 1, false );
+	b3WorldTransform poses[2 * TRACK_BONES];
+	b3Vec3 velocities[2 * TRACK_BONES] = { 0 };
+	ENSURE( nbFigure_GetBoneTransforms( scene.figure, poses, TRACK_BONES ) == TRACK_BONES );
+	for ( int i = 0; i < TRACK_BONES; ++i )
+	{
+		poses[i + TRACK_BONES] = poses[i];
+		poses[i + TRACK_BONES].p.x += 0.06f;
+	}
+	nbTrackMotion motion = { poses, velocities, velocities, 2, 30.0f, 0.0f };
+	ENSURE( nbFigure_TrackMotion( scene.figure, tracker, &motion ) );
+	b3WorldTransform root;
+	ENSURE( nbFigure_GetTargetTransforms( scene.figure, &root, 0 ) == 0 );
+	nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+	ENSURE( nbFigure_GetTargetTransforms( scene.figure, &root, 1 ) == 1 );
+	ENSURE( fabs( root.p.x - ( poses[0].p.x + 0.03 ) ) < 1.0e-5 );
+	nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+	nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+	ENSURE( nbFigure_GetTargetTransforms( scene.figure, &root, 1 ) == 1 );
+	ENSURE( fabs( root.p.x - poses[TRACK_BONES].p.x ) < 1.0e-5 );
+	DestroyTrackScene( &scene );
+	nbDestroyTracker( tracker );
+	free( net.data );
+	return 0;
+}
+
+// A profile adds feedback only while a figure tracks recorded motion. The legacy animation path
+// and its determinism remain covered by the same fixture.
+static int TrackFeedbackTest( void )
+{
+	float profile[7 + TRACK_BONES] = { 0.5f, 0.15f, 0.12f, 0.36f };
+	profile[4 + nb_humanoidUpperArmLeft] = 0.6f;
+	profile[4 + nb_humanoidThighRight] = 0.2f;
+	TrackNet net;
+	MakeTrackNet( &net, profile );
+	nbTracker* tracker = nbCreateTracker( net.data, net.size );
+	ENSURE( tracker != NULL );
+	nbDestroyTracker( tracker );
+	ENSURE( nbCreateTracker( net.data, net.size - sizeof( float ) ) == NULL );
+
+	for ( int version = 2; version <= 3; ++version )
+	{
+		memcpy( net.data + 8, &version, sizeof( version ) );
+		size_t oldSize = net.size - ( version == 2 ? 3u : 2u ) * sizeof( float );
+		tracker = nbCreateTracker( net.data, oldSize );
+		ENSURE( tracker != NULL );
+		nbDestroyTracker( tracker );
+	}
+	int version = 4;
+	memcpy( net.data + 8, &version, sizeof( version ) );
+
+	float* trailer = (float*)( net.data + net.size - sizeof( profile ) );
+	trailer[3] = trailer[2];
+	ENSURE( nbCreateTracker( net.data, net.size ) == NULL );
+	trailer[3] = profile[3];
+	trailer[4 + nb_humanoidThighRight] = 1.01f;
+	ENSURE( nbCreateTracker( net.data, net.size ) == NULL );
+	trailer[4 + nb_humanoidThighRight] = profile[4 + nb_humanoidThighRight];
+	trailer[4 + TRACK_BONES] = -0.01f;
+	ENSURE( nbCreateTracker( net.data, net.size ) == NULL );
+	trailer[4 + TRACK_BONES] = 0.0f;
+	trailer[5 + TRACK_BONES] = -1.0f;
+	ENSURE( nbCreateTracker( net.data, net.size ) == NULL );
+	trailer[5 + TRACK_BONES] = 0.0f;
+	trailer[6 + TRACK_BONES] = NAN;
+	ENSURE( nbCreateTracker( net.data, net.size ) == NULL );
+	trailer[6 + TRACK_BONES] = 0.0f;
+	trailer[1] = NAN;
+	ENSURE( nbCreateTracker( net.data, net.size ) == NULL );
+	free( net.data );
+
+	float neutral[7 + TRACK_BONES] = { 0.0f, 0.0f, 0.12f, 0.36f };
+	uint32_t assisted = RunTrackScenario( 1, profile );
+	ENSURE( assisted != 0u && assisted != RunTrackScenario( 1, neutral ) );
+	ENSURE( assisted == RunTrackScenario( 4, profile ) );
+	profile[4 + TRACK_BONES] = 0.5f;
+	uint32_t symmetric = RunTrackScenario( 1, profile );
+	ENSURE( symmetric != 0u && symmetric != assisted );
+	ENSURE( symmetric == RunTrackScenario( 4, profile ) );
+	profile[5 + TRACK_BONES] = 0.8f;
+	profile[6 + TRACK_BONES] = 0.45f;
+	uint32_t reach = RunTrackScenario( 1, profile );
+	ENSURE( reach != 0u && reach != symmetric && reach == RunTrackScenario( 4, profile ) );
+	uint32_t live = RunTrackAnimationScenario( 1, profile );
+	ENSURE( live != 0u && live == RunTrackAnimationScenario( 1, neutral ) );
+	return 0;
+}
+
 int TrackTest( void );
 
 int TrackTest( void )
@@ -848,6 +952,8 @@ int TrackTest( void )
 	RUN_TEST( TrackerActTest );
 	RUN_TEST( TrackFigureTest );
 	RUN_TEST( TrackAnimationTest );
+	RUN_TEST( TrackFeedbackTest );
+	RUN_TEST( TrackReferenceTest );
 	RUN_TEST( MotionBaseFileTest );
 	RUN_TEST( MatchTest );
 	RUN_TEST( MatchTurnTest );
