@@ -851,6 +851,29 @@ sind noch mit der Vorausschau von vorher aufgenommen. Eine Korrektur in `nbMatch
 des Versatzes nahe einer halben Drehung nicht mehr aus der Differenz zweier Rotationsvektoren nimmt (dort drehte ein
 Arm bis 370 rad/s), änderte auf der Saat 31 nichts Messbares, 99 statt 102 Stürze, und ist nicht eingebaut.
 
+**Neu aufgenommen und weiter trainiert.** Die 240 Bewegungen nach den Bänken sind seit dem 10. Dezember 2026 mit der
+Grenze aufgenommen, mit denselben Saaten; keine verließ ihre Animation (`~/nebenan_100style_bank_v3.pt`). Training 5
+lief darauf vom Checkpoint der Epoche 9964 weiter, als `nebenan_mimic_t5b` und nach einem Abbruch vom letzten
+Checkpoint als `nebenan_mimic_t5c`, zusammen etwa 9100 Epochen, und wurde am 11. Dezember 2026 bei Epoche 7433 von
+`nebenan_mimic_t5c` angehalten. In der strengen Auswertung verlor das Netz von den neuen Bewegungen nach den Bänken am
+Anfang 79 der 240 (von den alten zuletzt 137), ab etwa Epoche 3800 von `nebenan_mimic_t5c` nur noch 45 bis 65, ohne
+weiter zu fallen; von den Aufnahmen 4 bis 14. Beide Netze mit der Grenze, die 12 Stile von R4, je 12 zufällige
+Bewegungen von 30 s auf den Saaten 51 und 41:
+
+| Stürze zufällig, nach den Bänken | Epoche 8000, Bewegungen von vorher | Epoche 7000 von `nebenan_mimic_t5c` |
+| --- | ---: | ---: |
+| R4, Saat 11 | 33 | **24** |
+| Saat 51, frisch | 47 | **41** |
+| Saat 41 | 46 | 46 |
+
+R4 mit Epoche 7000: bitgleich, auch mit vier Threads; zufällig 24 Stürze nach den Bänken gegen 168 mit dem Gang; im
+Programm aber 3 nach den Bänken gegen 2 mit dem Gang, einer davon beim Anhalten. Damit verfehlt R4 diese Zeile. Alle
+drei kommen von `Angry`, je einer im Stehen, im Gehen und beim Anhalten; die übrigen elf Stile fallen im Programm
+nicht. Die Knochen liegen im Mittel 0,174 m neben dem Ziel, mit dem Gang 0,163 m. Das Netz folgt auch dem Gang besser,
+im Programm fällt die Figur damit 2- statt 5-mal. Weiteres Training auf denselben Bewegungen brachte zufällig etwa 12 %
+weniger Stürze. Die meisten übrigen kommen von `Zombie` (15 bis 16 je Saat; auf der Saat 31 verlor die Figur dort
+meist den rechten Arm), `Drunk` (8 bis 12) und `Angry` (5 bis 8).
+
 ## Offen
 
 - **Das Training** und was dabei an Steifigkeit, Zusatzträgheit und Belohnung nachzustellen ist.
