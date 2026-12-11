@@ -18000,6 +18000,18 @@ Warmstarts zerlegen. Training 5 läuft vorher zu Ende.
   selbst dürfen in kein öffentliches Repository, auch nicht umgewandelt (das ist im Text nicht eindeutig, also
   nicht). Pflicht ist die Nennung „Motion Data by Bones Studio“. Für Nebenan hieße das: nur auf dem PC des Nutzers,
   nie in diesem Repository, wie bei GASP, und nur, wenn der Nutzer die Bedingungen erfüllt. Seine Entscheidung.
+  **Wer Bones Studio ist**, nach der eigenen Website, am 11. Dezember 2026 gelesen (<https://bones.studio/>,
+  <https://bones.studio/datasets>): eine Firma, die Bewegungsdaten verkauft, aufgenommen mit optischem Motion Capture
+  (Vicon, 120 Bilder in der Sekunde) und im eigenen Haus beschriftet, für Robotik, Spiele und KI. Laut Lizenz die
+  polnische AIDVISORY SP. Z O.O.; auf der Website stehen weder Firmenname noch Ort noch Personen, das Copyright reicht
+  von 2016 bis 2026. Außer BONES-SEED verkauft sie BONES RP01, über 700 Stunden Animation von über 170 Darstellern,
+  darunter Stuntleute, Soldaten und Tänzer, als BVH und FBX, BONES RP02 mit Körper, Händen, Gesicht, Video und Ton
+  zugleich, und Daten auf Bestellung, auch für Spiele; Preise nennt die Seite nicht. Nach eigener Angabe nutzen
+  NVIDIA, Samsung, Unity, Google und Meta die Daten, und NVIDIA-Arbeiten wie SONIC, ARDY und MotionBricks bauen auf
+  ihnen auf; das Metatron-Paper trainiert mit BONES-SEED. Für Nebenan wäre RP01 die interessantere Quelle: Stuntleute
+  und Soldaten könnten Kampf, Stürze und Aufstehen abdecken, was 100STYLE fehlt. Was RP01 genau enthält und was es
+  kostet, müsste der Nutzer bei der Firma erfragen (contact@bones.studio). Gekaufte Daten kämen nur auf seinen PC,
+  nie in dieses Repository.
 
 #### Paket D: was das Netz im Spiel kostet
 
