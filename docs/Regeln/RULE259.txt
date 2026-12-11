@@ -47,3 +47,25 @@ Die Läufe. Mit dem Netz, auf dem Rechner des Nutzers:
   python3 -I tools/measure/eval259.py build-sim/bin/nebenan_match_check tracker.bin und die zwölf Bänke.
 Ohne Netz, in der Cloud oder auf dem Rechner des Nutzers:
   python3 -I tools/measure/eval259.py --steer build-sim/bin/nebenan_match_check und die zwölf Bänke.
+
+Die Läufe ohne Netz, S, am 11. Dezember 2026 in der Cloud auf 1d4bf6e, die zwölf Bänke von export_bank.py mit diesem
+Stand (8 Bewegungen je Stil, 576 bis 895 s):
+- M1 bitgleich, auch mit vier Threads: alle 12 Stile. Gehalten.
+- M2: 54 von 60 Teilen in 1,2 s auf 80 Prozent des Tempos, gebraucht 54. Gehalten, genau an der Schwelle. Daneben
+  CrossOver gehend (7,43 s) und seitwärts (nie), LeanBack rückwärts (2,13 s), LimpRight rennend (nie) und rückwärts
+  (3,83 s), OnHeels seitwärts (nie).
+- M3: das Tempo 0,084 m/s daneben, erlaubt 0,15. Gehalten.
+- M4: die stehenden Füße im Median 0,036 m/s mehr als in der Aufnahme, erlaubt 0,05; aber 2 Stile mehr als 0,05
+  darüber, erlaubt einer: CrossOver 0,119 gegen 0,066 in der Aufnahme, DuckFoot 0,110 gegen 0,037. Verfehlt.
+- M5: der stärkste Ruck 45,5 m/s², im Mittel 27,8, erlaubt 70 und 45. Gehalten.
+- M6, berichtet: ein Gelenk mehr als 5° über den Grenzen in 49,3 Prozent der Updates, DuckFoot in 98,9, Monk in 83,6,
+  BentForward in 10,0. Keine Figur fiel.
+- Die Unit-Tests: 275 grün mit ihren Prüfsummen, auf 45f3c6c.
+S ist damit verfehlt, an einer Zeile und einem Stil.
+
+Zur Einordnung, nicht nach der Regel: derselbe Lauf mit dem Stand vor der Grenze von 5 m/s² (fdc9806) auf denselben
+Bänken. Dort hält M4 (nur DuckFoot darüber, 0,111) und M2 nicht (53 von 60); M3 0,083 m/s, M5 45,4 und 29,1 m/s²,
+M6 48,2 Prozent. Die Grenze tauscht auf diesen Stilen eine knappe Zeile gegen eine andere: CrossOver kommt mit ihr
+schneller auf Tempo, seine Füße rutschen aber 0,053 m/s mehr als in seiner Aufnahme statt weniger als 0,05. CrossOver
+kreuzt die Beine, DuckFoot setzt die Füße nach außen gedreht; beide rutschen schon in der Aufnahme mehr als die
+meisten Stile. Die Läufe mit dem Netz, T1 bis T4, stehen aus.

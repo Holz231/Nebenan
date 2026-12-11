@@ -1,5 +1,5 @@
-"""eval259.py: the lines of docs/Regeln/RULE259.txt, the network of training 5 on a figure walking after a bank, on fresh
-styles and the fresh seed 59.
+"""eval259.py: the lines of docs/Regeln/RULE259.txt, the network of training 5 on a figure walking after a bank, on
+fresh styles and the fresh seed 59.
 
     python3 -I tools/measure/eval259.py check tracker.bin bank.nbbank ...   T1 to T4 as eval258.py, with the network
     python3 -I tools/measure/eval259.py --steer check bank.nbbank ...       S, the lines M1 to M6 of eval257.py, without
