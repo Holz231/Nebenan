@@ -17760,6 +17760,7 @@ die Kosten des Netzes je Figur im Spiel.
 | F100 | **Forschung zu Stil, Bewegungserzeugung und Material, als Notiz**: Auf Wunsch des Nutzers am 8. Dezember 2026. Arbeiten aus zwei Übersichten, die der Nutzer eingefügt hat, eingeteilt nach der Schicht der Figur, die sie betreffen. *Was die Figur tut*: MotionBricks, ARDY und COMET erzeugen oder wählen Bewegungen aus Befehlen. *Wie sie es tut*: STyMo und Motion Style Slider legen einen Stil über eine Bewegung. *Erzeugung samt Ausführung*: „Walk Like This“ (laut Übersicht CoRL 2026) und StyleWarp (laut Übersicht 3. Dezember 2026) hängen ein Erzeugungsnetz vor einen physikalischen Tracker; Metatron, an der Quelle gelesen (Paper und ProtoMotions 3.1.0): steckt seit dem 28. Oktober 2026 in ProtoMotions, Rezept und Gewichte für den G1-Roboter. *Material*: NeDO (Neural Deformable Optimizer), an der Quelle gelesen: Jingyu Zhou, Chenyang Zhou, Junjie Cao (Dalian University of Technology), Miles Macklin, Anka He Chen (NVIDIA), 6. Dezember 2026, ohne Konferenz. Ein kleines Netz von rund 110 000 Parametern löst iterativ den impliziten Euler-Schritt von Stoff, auch weichen Körpern mit Reißen und Zerspringen, gelernt ohne Lösungen als Vorlage, nur über die Energie des Schritts, in 98 min auf einer Grafikkarte. Code und vortrainierte Gewichte unter Apache 2.0, Linux mit NVIDIA-Grafikkarte und CUDA 12. Menschen kommen nur als Hindernis für die Kleidung vor (56 Bewegungen auf dem SMPL-Körper, der eine eigene Lizenz hat); keine Gelenke, keine Figuren, nichts zur Bitgleichheit. Gelenke und starre Körper sollen erst über `SolverNeDO` in Newton kommen, nach dem README „experimental“, im Repository `newton-physics/newton-neural` (dort nicht gelesen). Für Nebenan: ProtoMotions bleibt der Tracker, keine dieser Arbeiten ersetzt ihn. Stil käme nur offline in Frage, als erzeugte Clips, die der Tracker lernt wie 100STYLE, weil ein Netz pro Figur und Bild weder bitgleich ohne die libm noch billig genug wäre. NeDO höchstens später für Stoff als Schmuck neben dem bitgleichen Kern, gerechnet auf der Grafikkarte und ohne Rückwirkung auf das Spiel, nie für Figuren, Trümmer oder Kollisionen. Außer bei NeDO und Metatron sind alle Angaben an der Quelle nicht geprüft. Vor jeder Nutzung die Lizenz von Code und Trainingsdaten an der Quelle prüfen; nach den Regeln nur Ideen, keine Zahlen, kein Code, keine Formate. Mehr zu NeDO und Metatron unter der Tabelle | Wir wissen, wo diese Arbeiten hinpassen, wenn Stil oder Stoff dran sind | F101, Training 4 und die neue IK | 🔜 niedrig, Notiz, nicht jetzt |
 | F101 | **Erst das Netz, dann die IK**: Entscheidung des Nutzers vom 8. Dezember 2026, die Reihenfolge im Spiel festgelegt am 9. Dezember 2026: Clip, dann das Netz aus ProtoMotions, dann die IK. Die Steuerung wählt einen Clip aus den Aufnahmen, das Netz folgt ihm so, wie er aufgenommen ist, und erst danach passt die IK an, was das Netz den Gelenken vorgibt: ein Fuß auf Treppe, Hang und Schutt, ein stehender Fuß bleibt stehen, jedes Gelenk in seinen Grenzen. Die IK von heute, die den Gang vor dem Netz ausrechnet, fällt in diesem Modus weg. Darum lernt das Netz zuerst nur auf Aufnahmen und nicht auf dem Gang der Bibliothek, der Arme und Beine noch über die Grenzen der Gelenke führt. Schritt 1: Training 4 auf 30 Stilen von 100STYLE, 240 Bewegungen und 5,4 Stunden, als Warmstart vom zweiten Training, nicht vom dritten, das den fehlerhaften Gang gelernt hat. Schritt 2: derselbe Vortest wie nach dem zweiten Training, ob das Netz jetzt Anhalten, Seitwärts und Rückwärts schafft, dann `tracker.bin` für Bibliothek und Demo. Schritt 3: die Steuerung über Clips (Motion Matching) und die IK hinter dem Netz, die auch im Training mitläuft; der Plan dafür steht unter der Tabelle. Schritt 4: die Messung gegen den Regler von heute. Runde 255 ist dafür geparkt, ihr Stand liegt nicht im Repository | Das Netz lernt menschliche Bewegung statt der Fehler des Gangs, in vielen Stilen | F99 Schritt 2, F95 | ✅ Schritt 1 auf `protomotions-training-4`, Befehle und Messungen in [`tools/protomotions/README.md`](../tools/protomotions/README.md) unter „Training 4“: gestartet am 8. Dezember 2026 auf der RTX 4070 SUPER des Nutzers, etwa 1000 Epochen in der Stunde; von den 240 Bewegungen verlor das Netz in der ersten Auswertung 151, bei Epoche 2000 noch 11, bei 6400 und 6800 keine. Mit Epoche 6000 in der Bibliothek folgt es allen 32 Bewegungen von vier Stilen, die es nie gesehen hat, je 30 s, höchstens 0,16 bis 0,41 m daneben; das zweite Netz hielt 3, das dritte 15. Dem berechneten Gang der Bibliothek folgt es kaum besser als das zweite: im festen Programm 5 Stürze, keiner beim Anhalten, rückwärts oder seitwärts, in 12 zufälligen Bewegungen 48 Stürze. Die Schwäche liegt jetzt im Gang, nicht im Netz. ✅ Schritt 3, R1 am 9. Dezember 2026: alle 30 Stile vermessen, siehe unter der Tabelle. ✅ R2, Runde 256 auf `active-ragdoll-256`: die Bank der Bewegungen, `nbCreateMotionBank` und `export_bank.py`, jede Zeile der Regel auf 28 frischen Stilen gehalten. ✅ R3, Runde 257 auf `active-ragdoll-257`: Eine gesteuerte Figur geht mit `nbFigure_SetMotionBank` nach der Bank statt nach dem berechneten Gang, ohne IK und ohne Netz, auf 12 frischen Stilen bitgleich, so schnell wie gewünscht, mit kaum mehr Rutschen als in den Aufnahmen; siehe unter der Tabelle. ❌ R4, Runde 258: Das Netz von Training 4 auf der Steuerung über die Bank fällt seltener als im Gang, beim Anhalten, rückwärts und seitwärts aber noch 9-mal statt nie; nicht gezeigt. Danach auf `training-5`: Arme ohne Sprünge, der Geist geht den Knochen nach, und Training 5 lernt auch auf Bewegungen nach den Bänken, als verkürzte R6. Die eigene Schicht aus Clips auf `motion-matching-1` ist geparkt. Beides unter der Tabelle. 🔜 offen: Schritt 2 in der Demo (am 9. Dezember 2026 sah der Nutzer mit „Netz führt“ keine Figur, noch nicht geklärt; mit einem Testnetz erscheint sie), Training 5 zu Ende und sein Netz in einer neuen Runde, dann R5, Schritt 4 |
 | F102 | **Domain Randomization im Training**: Auf Wunsch des Nutzers am 11. Dezember 2026. Die Trainings 1 bis 5 liefen ganz ohne Domain Randomization: Das Experiment `mimic` von ProtoMotions schaltet keine ein, und `mimic_match.py` übernimmt es so. Die Figur hat im Training nie einen Stoß erlebt, keinen anderen Boden und keine andere Masse. ProtoMotions 3.1.0 bringt die Arten als Konfiguration mit, mit denselben Voreinstellungen wie das Metatron-Paper. Schritt 1: Stöße im nächsten Training. Sie werden in `mimic_match.py` im Hook `configure_robot_and_simulator` eingeschaltet, denn über `--overrides` geht das nicht, solange `simulator.domain_randomization` `None` ist. Der Simulator nebenan setzt Stöße schon um (`_apply_root_velocity_impulse`), ProtoMotions bleibt unverändert. `nebenan_match_check` bekommt einen Modus mit Stößen, damit die Bibliothek misst, ob die Figur sie abfängt und dabei nicht schlechter folgt. Schritt 2, als eigene Runde: Reibung, Masse und Schwerpunkt im Simulator (`nebenan_sim.c`, `simulator.py`); heute bricht er dafür mit einer Meldung ab. Box3D kann alle drei während der Simulation ändern. Die Reibung muss zur Kombination passen: Box3D nimmt die Wurzel aus dem Produkt, ProtoMotions voreingestellt die größere. Die voreingestellten Massen (0,001 bis 1 kg) gelten den Händen des G1 und brauchen für unsere Figur eigene Bereiche. Nicht nötig: Sensorrauschen mit „clean“ und „noisy“, weil das Netz im Spiel die Knochen exakt aus der Bibliothek liest, und die Verzögerung der Befehle, weil die Bibliothek das Netz ohne Verzögerung rechnet | Die Figur fängt Treffer, Schubsen und Trümmer ab und hält sich auf Eis, nassem Boden und Schutt | Training 5 zu Ende (F101); mitten in einem Training ändert sich nichts | 🔜 offen, Schritt 1 im nächsten Training |
+| F103 | **Ideen für den Tracker, für die Sitzung auf dem PC**: Auf Wunsch des Nutzers am 11. Dezember 2026, als Liste zum späteren Einbauen. Geordnet nach dem Verhältnis von Aufnahme, Nachahmung und physikalischem Körper: die Aufnahmen an den Körper anpassen (Spiegeln, physikalisch säubern, Gelenke und Füße im Export), die Nachahmung im Training verbessern (mehr Vorausschau, der Geist folgt auch im Training, eine Hilfskraft, die abnimmt, schwierige Stellen öfter, Erkundung je Bewegung, Belohnungen für Gelenkgrenzen und Füße, eine Toleranz, die strenger wird) und den Körper im Spiel einbeziehen (Suche nach dem Körper, die Animation wartet, ein kleines Netz vom großen). Jede Idee mit Ort, Aufwand und ob sie ein neues Training braucht unter der Tabelle | Weniger Stürze nach Wechseln der Steuerung, mehr Stile, die das Netz hält, Füße, die nicht rutschen | die neue Runde mit dem Netz von Training 5 auf frischen Sätzen (F101) | 🔜 offen, Notiz; zuerst Spiegeln und Stöße (F102) im nächsten Training |
 
 ### Zu F100: NeDO neben ProtoMotions
 
@@ -17841,6 +17842,87 @@ CPU die Bibliothek das Netz für jede Figur rechnet.
 **Daten.** AMASS und LAFAN sind für Nebenan ausgeschlossen. SAMP liegt auf dem SMPL-Körper mit eigener Lizenz.
 BONES-SEED von Bones Studio enthält Alltagsbewegungen, seine Lizenz ist an der Quelle nicht geprüft. Nach den Regeln
 nur Ideen, keine Zahlen, kein Code, keine Formate.
+
+### Zu F103: Ideen für den Tracker
+
+Gesammelt am 11. Dezember 2026. Geprüft sind ProtoMotions 3.1.0 (der Code hier) und das Metatron-Paper; die anderen
+Arbeiten nur über Suchergebnisse, nicht an der Quelle gelesen. Nach den Regeln nur Ideen, keine Zahlen, kein Code.
+„Astra“ war als Verfahren nicht zu finden; „Spiegeln“ und „Nachziehen“ sind hier so gelesen, wie unten beschrieben.
+
+Ausgangslage mit Training 5, Epoche 8000: In der Bibliothek halten die Zeilen von R4 auf ihren Saaten. Die meisten
+übrigen Stürze kamen in den ersten 0,6 s nach einem Wechsel der Steuerung, vor allem beim Wenden im Rennen; die
+strenge Auswertung von ProtoMotions verlor noch 165 der 480 Bewegungen. `OnPhoneLeft` fällt, weil keine Aufnahme des
+Trainings diese Haltung des linken Arms hat.
+
+**1. Die Aufnahmen an den Körper anpassen**
+
+- **Spiegeln.** Jede Bewegung zusätzlich links und rechts vertauscht: die Knochen der linken und rechten Seite getauscht
+  und der Weg an der Ebene der Blickrichtung gespiegelt, in `export_100style.py` und `export_bank.py`. Doppelt so viele
+  Daten, Kurven und Wenden in beide Richtungen gleich oft (in 100STYLE gehen die meisten Vorwärtsbewegungen im Bogen),
+  und die Bänke bekommen sie mit. Voraussetzung: Die Figur ist links und rechts gleich gebaut. 100STYLE erlaubt unter
+  CC BY 4.0 Bearbeitungen mit Nennung. Aufwand klein, nur Werkzeuge; ein neues Training. In PPO selbst, als Verlust für
+  Symmetrie, ginge es nur mit einer Änderung an ProtoMotions und bleibt darum draußen. (HuMiT und PhoneBot spiegeln so.)
+- **Physikalisch säubern.** Das Netz von Training 5 folgt in der Bibliothek jeder Bewegung des Trainings, und
+  aufgenommen wird, was der physikalische Körper wirklich tat, nicht die Animation. Diese Bewegungen sind für unseren
+  Körper machbar und werden die Vorlage des nächsten Trainings, oder sie zeigen, welche Stellen herausfallen. Dazu
+  braucht `nebenan_match_check` eine Aufnahme der Knochen statt der Animation. Aufwand mittel; ein neues Training.
+  (ASAP, OmniTrack und PHUMA säubern Daten so.)
+- **Gelenke und Füße im Export.** 38,5 Prozent der Bilder führen ein Gelenk mehr als 5° über die Grenzen der Figur
+  (R2), und stehende Füße gleiten schon in den Aufnahmen 0,04 bis 0,2 m/s (R1). Der Export könnte die Pose in die
+  Grenzen holen und einen Fuß, der laut Kontakt steht, festhalten. Aufwand klein bis mittel; ein neues Training.
+
+**2. Die Nachahmung im Training**
+
+- **Mehr Vorausschau.** Das Netz sieht heute nur eine Entscheidung voraus (`future_steps=1`, die Voreinstellung von
+  `MimicControlConfig`), also eine Wende erst, wenn sie beginnt. Metatron und SONIC sehen bis 0,9 s voraus. Das passt
+  zu den Stürzen kurz nach Wechseln und ist vermutlich der größte Hebel. Einzustellen in `mimic_match.py`; dazu muss
+  `figure_track.c` dieselben Eingaben bauen, und der Geist muss so weit vorauslaufen: Nach einer Bank heißt das, die
+  Animation unter der aktuellen Steuerung vorauszurechnen. Aufwand groß, ein Training von Grund auf, weil das Netz mehr
+  Eingaben hat.
+- **Der Geist folgt auch im Training.** Im Spiel geht der Geist den Knochen nach (`NB_TRACK_PULL`, 0,25 s), im
+  Training bleibt die Vorlage fest in der Welt. Das Netz lernt also anders, als es spielt. Eine eigene Komponente in
+  unserer Experimentdatei könnte die Vorlage im Training genauso nachziehen, ProtoMotions bliebe unverändert.
+  Aufwand mittel; ein neues Training.
+- **Eine Hilfskraft, die abnimmt.** Am Anfang des Trainings zieht eine schwache Kraft das Becken zur Vorlage, und sie
+  wird über die Epochen bis auf null kleiner. Das Netz lernt schwere Stellen wie Wenden im Rennen, ohne dauernd zu
+  fallen. Der Simulator nebenan müsste die Kraft setzen, die Experimentdatei sie abbauen. Aufwand mittel. (Residual
+  Force Control und Skeleton2Humanoid mit einem Lehrplan für die Kraft.)
+- **Schwierige Stellen öfter.** ProtoMotions zieht Bewegungen, die verloren gehen, schon öfter. Unsere Bewegungen nach
+  den Bänken sind aber 60 s lang, und verloren gehen sie an einzelnen Wechseln. In kürzere Stücke von etwa 10 s
+  geschnitten, trifft dieselbe Gewichtung die schweren Stellen. Aufwand klein, nur Werkzeuge. (BeyondMimic wählt dafür
+  die Startpunkte nach den Fehlern.)
+- **Erkundung je Bewegung.** `StdMode.PER_MOTION` in ProtoMotions gibt jeder Bewegung ihr eigenes Rauschen beim
+  Erkunden, wie beim Lehrer von Metatron. Nur Konfiguration; im Spiel ändert es nichts, dort rechnet die Bibliothek
+  ohne Rauschen.
+- **Belohnungen für Gelenke und Füße.** ProtoMotions hat dafür fertige Kerne: `compute_soft_pos_limit_rew` für
+  Gelenke nahe an ihren Grenzen, `compute_contact_match_rew` für Füße, die stehen, wo die Vorlage steht,
+  `compute_self_contacts`. Das passt zur Regel, dass jede Bewegung menschenmöglich ist, und gegen rutschende Füße.
+  Nur Experimentdatei; ein neues Training.
+- **Eine Toleranz, die strenger wird.** Erst großzügig belohnen und abbrechen, dann über Warmstarts strenger, bis zu
+  den 0,5 m je Knochen der Bibliothek. Mit Stufen in der Experimentdatei. (KungfuBot passt die Toleranz laufend an.)
+- **Stöße, Reibung und Masse:** F102.
+
+**3. Der Körper im Spiel**
+
+- **Suche nach dem Körper.** Die Steuerung über die Bank sucht heute nach der Lage der Animation. Sucht sie nach dem
+  physikalischen Körper, also seinen Füßen und dem Tempo seines Beckens, wählt sie Bilder, denen der Körper gerade
+  folgen kann. Nur Bibliothek, mit dem Netz von Training 5 ohne neues Training zu messen.
+- **Die Animation wartet.** Liegt der Körper weit hinter dem Ziel, läuft die Animation langsamer, bis er aufholt. Nur
+  Bibliothek, ohne neues Training zu messen.
+- **Ein kleines Netz vom großen.** Ein kleineres Netz lernt vom fertigen, während es selbst steuert (DAgger), für
+  viele Figuren. Siehe Metatron und UniTracker. Später, wenn der Tracker fertig ist.
+
+**Reihenfolge.** Zuerst die neue Runde mit Training 5 auf frischen Sätzen. Dann im nächsten Training Spiegeln und
+Stöße, dazu die kürzeren Stücke, die Erkundung je Bewegung und die Belohnungen, weil sie wenig kosten. Suche nach dem
+Körper und die wartende Animation lassen sich parallel in der Bibliothek mit dem Netz von Training 5 messen. Mehr
+Vorausschau, das Säubern, die Hilfskraft und das kleine Netz danach, jedes als eigene Runde mit Regel.
+
+Quellen, an der Quelle nicht gelesen: BeyondMimic (<https://arxiv.org/abs/2508.08241>), KungfuBot
+(<https://arxiv.org/abs/2506.12851>), Residual Force Control (<https://arxiv.org/abs/2006.07364>), Skeleton2Humanoid
+(<https://arxiv.org/abs/2210.04294>), HuMiT (<https://arxiv.org/abs/2610.29903>), PhoneBot
+(<https://arxiv.org/abs/2610.08737>), ASAP (<https://arxiv.org/abs/2502.01143>), OmniTrack
+(<https://arxiv.org/abs/2602.23832>), PHUMA (<https://arxiv.org/abs/2510.26236>), UniTracker
+(<https://arxiv.org/abs/2507.07356>).
 
 ### Zu F101: Plan für Schritt 3, erst das Netz, dann die IK
 
