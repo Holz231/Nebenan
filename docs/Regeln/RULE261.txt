@@ -54,3 +54,17 @@ R5 baut die IK hinter dem Netz. Verfehlt eine Zeile, entscheidet der Nutzer.
 Die Läufe: python3 -I tools/measure/eval261.py --steer build-sim/bin/nebenan_match_check und die zwölf Bänke, in der
 Cloud; python3 -I tools/measure/eval261.py build-sim/bin/nebenan_match_check tracker.bin und die zwölf Bänke, auf dem
 Rechner des Nutzers.
+
+Die Läufe ohne Netz, S, am 11. Dezember 2026 in der Cloud auf 3ecff7a, die zwölf Bänke von export_bank.py mit diesem
+Stand (8 Bewegungen je Stil, 484 bis 889 s):
+- M1 bitgleich, auch mit vier Threads: alle 12 Stile. Gehalten.
+- M2: 52 von 55 Teilen in 1,2 s auf 80 Prozent des Tempos, gebraucht 50. Gehalten. Daneben DragLeftLeg rückwärts
+  (5,38 s) und seitwärts (nie), DragRightLeg rennend (2,28 s): Beide ziehen ein Bein nach.
+- M3: das Tempo 0,081 m/s daneben, erlaubt 0,15. Gehalten.
+- M4: die stehenden Füße im Median 0,017 m/s mehr als in der Aufnahme, kein Stil mehr als 0,05 darüber. Gehalten.
+- M5: der stärkste Ruck 56,8 m/s², im Mittel 33,6, erlaubt 70 und 45. Gehalten.
+- M6, berichtet: ein Gelenk mehr als 5° über den Grenzen in 24,5 Prozent der Updates, Cat in 60,3, DragLeftLeg in
+  56,5, Robot in 7,0. Keine Figur fiel.
+- Die Unit-Tests: 275 grün mit ihren Prüfsummen.
+S hält. NB_MATCH_REWIND und NB_MATCH_START bleiben, zusammen mit nbMatchPivot aus Runde 260. Die Läufe mit dem Netz,
+T1 bis T4, stehen aus und laufen auf dem Rechner des Nutzers.
