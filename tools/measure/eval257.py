@@ -62,14 +62,14 @@ def parse(text):
     return parts, same
 
 
-def main():
+def main(seed='7'):
     check, banks = sys.argv[1], sys.argv[2:]
     jobs = []
     for bank in banks:
         walk, sprint = style_speeds(bank)
         jobs.append([check, '--bank', bank, 'raw'])
         jobs.append([check, '--bank', bank, 'program', '%.3f' % walk, '%.3f' % sprint])
-        jobs.append([check, '--bank', bank, 'random', '6', '30', '7'])
+        jobs.append([check, '--bank', bank, 'random', '6', '30', seed])
     with ThreadPoolExecutor(max_workers=4) as pool:
         outs = list(pool.map(run, jobs))
     styles = []

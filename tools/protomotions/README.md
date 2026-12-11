@@ -851,6 +851,34 @@ sind noch mit der Vorausschau von vorher aufgenommen. Eine Korrektur in `nbMatch
 des Versatzes nahe einer halben Drehung nicht mehr aus der Differenz zweier Rotationsvektoren nimmt (dort drehte ein
 Arm bis 370 rad/s), änderte auf der Saat 31 nichts Messbares, 99 statt 102 Stürze, und ist nicht eingebaut.
 
+## Runde 259: Training 5 auf frischen Sätzen
+
+Die Regel steht in `docs/Regeln/RULE259.txt`: dieselben Zeilen wie R4, mit dem Netz von Training 5, auf zwölf Stilen,
+die keine Runde zum Messen benutzt hat (sechs gelernte, sechs, die nie ein Netz sah), und der Saat 59. Dazu die Zeilen
+der Steuerung von R3 mit der Grenze von 5 m/s², ohne Netz. Auf dem PC, in Ubuntu (WSL2), mit einem Checkpoint, der vor
+dem ersten Lauf feststeht; danach wird auf diesen Sätzen kein anderer gemessen:
+
+```
+cd ~/Nebenan && git fetch origin && git checkout active-ragdoll-258 && git pull
+cmake -S . -B build-sim -DCMAKE_BUILD_TYPE=Release -DNEBENAN_PROTOMOTIONS_SIM=ON -DNEBENAN_TESTS=OFF \
+  -DNEBENAN_BENCHMARK=OFF -DNEBENAN_DEMO=OFF
+cmake --build build-sim --target nebenan_match_check
+mkdir -p ~/r259 && ls -la ~/ProtoMotions/results/nebenan_mimic_t5s/ | tee ~/r259/checkpoint.txt
+cd ~/ProtoMotions && source .venv/bin/activate
+python ~/Nebenan/tools/protomotions/sim/run.py ~/Nebenan/tools/protomotions/export_tracker.py \
+  --checkpoint results/nebenan_mimic_t5s/last.ckpt --out ~/r259/tracker.bin --check 0
+cd ~/Nebenan
+STYLES=ArmsBySide,ArmsBehindBack,BentForward,LeanBack,LimpRight,Punch,LookUp,DuckFoot,OnHeels,CrossOver,InTheDark,Monk
+~/ProtoMotions/.venv/bin/python -I tools/protomotions/export_bank.py --jobs=12 --styles=$STYLES ~/100STYLE/100STYLE \
+  ~/r259/banks
+~/ProtoMotions/.venv/bin/python -I tools/measure/eval259.py build-sim/bin/nebenan_match_check ~/r259/tracker.bin \
+  ~/r259/banks/*.nbbank | tee ~/r259/result.txt
+```
+
+`build-sim` ist ein eigener Ordner; die Bibliothek, die ein laufendes Training geladen hat, wird nicht angefasst.
+Gebraucht werden `~/r259/result.txt` und `~/r259/checkpoint.txt`. Die Zeilen der Steuerung ohne Netz
+(`eval259.py --steer`) laufen in der Cloud.
+
 ## Offen
 
 - **Das Training** und was dabei an Steifigkeit, Zusatzträgheit und Belohnung nachzustellen ist.

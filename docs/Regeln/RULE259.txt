@@ -1,0 +1,49 @@
+Regel für Runde 259, F101 R4 noch einmal, mit dem Netz von Training 5, vor jedem Lauf auf den frischen Sätzen
+festgeschrieben. Grundlage ist active-ragdoll-258 mit der übernommenen Branch training-5 (45f3c6c): die Arme ohne
+Sprünge aus make_clip.py, der Geist, der den Knochen nachgeht (NB_TRACK_PULL), und die Grenze von 5 m/s² für die
+Vorausschau der Suche (NB_MATCH_ACCEL). Gemessen wird gegen den berechneten Gang der Bibliothek, vom selben Netz
+geführt.
+
+Worum es geht. R4 (Runde 258) verfehlte mit Training 4 die Zeile T3: Nach den Bänken fiel die Figur beim Anhalten,
+rückwärts und seitwärts 9-mal. Training 5 lernte auch auf Bewegungen nach den Bänken. Auf training-5 hielten mit
+Epoche 8000 alle Zeilen von R4, aber auf den Saaten und Stilen von R4, die dabei dreimal benutzt wurden, und die Grenze
+von 5 m/s² ist auf den Saaten 31 und 41 mit denselben zwölf Stilen ausgesucht. Hier zeigt sich auf Sätzen, die keine
+Runde je zum Messen oder Einstellen der Steuerung oder des Netzes benutzt hat, ob das hält.
+
+Bekannt ist auf diesen Sätzen nichts.
+
+Das Netz: Training 5 (results/nebenan_mimic_t5s), der neueste Checkpoint zu dem Zeitpunkt, an dem der Nutzer vor dem
+ersten Lauf auf diesen Sätzen exportiert, über export_tracker.py; seine Epoche steht im Ergebnis. Auf diesen Sätzen
+wird kein zweiter Checkpoint gemessen und keiner nachträglich ausgewählt.
+
+Die Stile, zwölf, je als Bank von export_bank.py mit dem Stand dieser Regel geschrieben:
+- sechs, die Training 5 gelernt hat und die keine Runde zum Messen benutzt hat (nicht in R3, nicht in R4): ArmsBySide,
+  ArmsBehindBack, BentForward, LeanBack, LimpRight und Punch;
+- sechs, die weder ein Netz noch eine Runde je gesehen hat: LookUp, DuckFoot, OnHeels, CrossOver, InTheDark und Monk.
+Die Saat 59, von keiner Runde und keinem Training benutzt (R3 7, R4 11, Einstellen 31 und 41, Training 101 bis 130).
+Je Stil das Programm von nebenan_gait_check im Tempo des Stils und sechs zufällige Bewegungen von 30 s mit der Saat 59;
+dasselbe mit dem berechneten Gang, die zufälligen Bewegungen einmal, weil sie vom Stil nicht abhängen.
+
+Die Zeilen mit dem Netz, wie in Runde 258:
+- T1, bitgleich: Jeder Lauf endet bei einem zweiten Lauf und mit vier Threads mit denselben Knochen.
+- T2, Stürze in den zufälligen Bewegungen: Nach den Bänken fällt die Figur über die 12 Stile zusammen seltener als 12
+  Mal so oft wie mit dem Gang.
+- T3, Stürze im Programm: Nach den Bänken höchstens so oft wie mit dem Gang, über die 12 Stile zusammen, und beim
+  Anhalten, rückwärts und seitwärts gar nicht.
+- T4, gemessen und berichtet: wie weit die Knochen im Mittel und höchstens neben dem Ziel liegen, nach den Bänken und
+  mit dem Gang, und je Stil die Stürze, der Abstand und das Rutschen der stehenden Füße; getrennt nach den sechs
+  gelernten und den sechs ungesehenen Stilen.
+
+Die Zeilen der Steuerung ohne Netz, weil die Grenze von 5 m/s² die Steuerung von R3 ändert und nur auf benutzten Sätzen
+gemessen ist: S, die Zeilen M1 bis M5 von Runde 257 mit ihren Schwellen auf denselben zwölf Bänken mit der Saat 59
+(bitgleich auch mit vier Threads; 90 Prozent der Teile ab 0,3 m/s in 1,2 s auf 80 Prozent des Tempos; das Tempo im
+Mittel höchstens 0,15 m/s daneben; die stehenden Füße höchstens 0,05 m/s mehr als in der Aufnahme; der Ruck höchstens
+70 m/s², im Mittel 45), M6 nur berichtet. Dazu laufen die Unit-Tests mit ihren Prüfsummen.
+
+Halten T1 bis T3 und S, gilt R4 als gezeigt, die Grenze von 5 m/s² bleibt, und R5 baut die IK hinter dem Netz.
+Verfehlt eine Zeile, entscheidet der Nutzer.
+
+Die Läufe. Mit dem Netz, auf dem Rechner des Nutzers:
+  python3 -I tools/measure/eval259.py build-sim/bin/nebenan_match_check tracker.bin und die zwölf Bänke.
+Ohne Netz, in der Cloud oder auf dem Rechner des Nutzers:
+  python3 -I tools/measure/eval259.py --steer build-sim/bin/nebenan_match_check und die zwölf Bänke.

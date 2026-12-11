@@ -33,16 +33,16 @@ def parse(text):
     return parts, 'the same' in text and 'NOT' not in text
 
 
-def main():
+def main(seed='11'):
     check, tracker, banks = sys.argv[1], sys.argv[2], sys.argv[3:]
     jobs = []
     for bank in banks:
         walk, sprint = style_speeds(bank)
         speeds = ['%.3f' % walk, '%.3f' % sprint]
         jobs.append([check, '--track', tracker, '--bank', bank, 'program'] + speeds)
-        jobs.append([check, '--track', tracker, '--bank', bank, 'random', '6', '30', '11'])
+        jobs.append([check, '--track', tracker, '--bank', bank, 'random', '6', '30', seed])
         jobs.append([check, '--track', tracker, 'program'] + speeds)
-    jobs.append([check, '--track', tracker, 'random', '6', '30', '11'])
+    jobs.append([check, '--track', tracker, 'random', '6', '30', seed])
     with ThreadPoolExecutor(max_workers=4) as pool:
         outs = list(pool.map(run, jobs))
     gaitRandom, gaitSame = parse(outs[-1])
