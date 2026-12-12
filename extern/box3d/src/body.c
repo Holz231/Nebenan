@@ -1632,6 +1632,34 @@ b3Vec3 b3Body_GetWorldVector( b3BodyId bodyId, b3Vec3 localVector )
 	return b3RotateVector( transform.q, localVector );
 }
 
+// Added for Nebenan. A small teleport can stay inside the old proxy bounds. In that case SetTransform
+// alone would not submit the shapes for a new pair search after their contacts are removed.
+void b3Body_ResetContacts( b3BodyId bodyId )
+{
+	b3World* world = b3GetUnlockedWorld( bodyId.world0 );
+	if ( world == NULL )
+	{
+		return;
+	}
+
+	b3Body* body = b3GetBodyFullId( world, bodyId );
+	if ( body->headContactKey == B3_NULL_INDEX )
+	{
+		return;
+	}
+	world->locked = true;
+	b3DestroyBodyContacts( world, body, false, false );
+	for ( int i = body->headShapeId; i != B3_NULL_INDEX; i = world->shapes.data[i].nextShapeId )
+	{
+		int key = world->shapes.data[i].proxyKey;
+		if ( key != B3_NULL_INDEX )
+		{
+			b3BroadPhase_MarkProxyMovedSerial( &world->broadPhase, key );
+		}
+	}
+	world->locked = false;
+}
+
 void b3Body_SetTransform( b3BodyId bodyId, b3Pos position, b3Quat rotation )
 {
 	B3_ASSERT( b3IsValidPosition( position ) );

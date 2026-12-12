@@ -1327,6 +1327,114 @@ eigenen Saat, für jeden Lauf dieselben; jede Zahl wird in einer eigenen Anweisu
 einer Initialisierung offen lässt. Ohne `--push` gibt es Byte für Byte aus, was es vorher ausgab; mit Stößen enden zwei
 Läufe und vier Threads bitgleich.
 
+## Training gegen Bibliothek: was ein Gegenlesen fand
+
+Am 12. Dezember 2026 haben vier unabhängige Prüfer den Weg vom Training in die Bibliothek gelesen: den Korrektur-Weg von
+Training 8, was das Netz sieht und die Physik, den Weg der Daten von der BVH-Datei bis zur Bewegungsdatei, und Linux
+gegen Windows. Was sich nachmessen ließ, ist nachgemessen; die Sturzzahlen wie in „Wiedereinstieg, Wendegrenze, Geist
+und Haltezeit“ mit dem Mittel der Epochen 6000 bis 8000 von Training 6 auf den Saaten 149 bis 181, 288 Minuten je
+Steuerung.
+
+**Behoben:**
+
+- **Das Vorzeichen der Drehungen** bei Netzen der Version 2, siehe „Training 8“.
+- **Der Zug des Geists in der Geschwindigkeit.** Der Geist geht den Knochen nach (`NB_TRACK_PULL`), und die
+  Geschwindigkeit der Animation, die das Netz sieht, enthielt diesen Zug: 0,5 m/s bei 0,3 m Abstand, 3 m/s bei 0,45 m,
+  mehr als die 1,7 m/s, die seine Eingaben fassen. Keine Bewegung eines Trainings geht der Figur nach. `nbTrackPulled`
+  nimmt ihn heraus: der fernste Knochen 15,6 statt 17,3 cm von der Animation mit Gamepad-Steuerung und 14,2 statt 15,0
+  cm zufällig gesteuert, das Tempo 0,36 statt 0,39 m/s daneben, 7 und 7 Stürze statt 6 und 7.
+- **Fußkontakt in den Bewegungen des Trainings.** `to_proto.py` nahm die Schwellen von ProtoMotions für ein Skelett mit
+  Zehen: Ursprung des Körpers langsamer als 0,15 m/s und tiefer als 0,1 m. Der Ursprung dieses Fußes ist sein Knöchel, 6
+  cm über der Sohle, und bewegt sich beim Abrollen. Im Gehen des neutralen Stils galten 40 % der Bilder als Kontakt, im
+  Rennen 16 %, wo die Bank 65 und 53 % stehen sieht; `contact_match_rew` bestrafte einen Fuß, der dort stand. Jetzt wie
+  `export_bank.py`, an den Ecken der Sohle: 65 und 50 %. Gilt für Bewegungen, die neu geschrieben werden;
+  `~/nebenan_t7.pt` hat die alten Marken.
+- **Eine kaputte Aufnahme.** `LimpLeft_BR.bvh`, Bilder 2640 bis 3057 der Datei: Kopf, linker Arm und linker Fuß springen
+  32-mal um mehr als 40 Grad von Bild zu Bild, der Kopf um 160 Grad in 1/30 s. `Frame_Cuts.csv` lässt die Stelle drin,
+  sie war in der Bank LimpLeft und in den Bewegungen der Trainings 5 bis 7. `skip_frames.py` nennt sie, `export_bank.py`
+  und `export_100style.py` schneiden darum herum (`LimpLeft_BR` und `LimpLeft_BRb`). Keine andere Datei der 30 Stile hat
+  einen Sprung an Rumpf, Hals oder Kopf. Bank und Bewegungen sind noch nicht neu geschrieben.
+- **Windows.** Siehe „Training 8“; dazu ziehen in `match_check.c` zwei Zufallszahlen nicht mehr in einem Ausdruck (ihre
+  Reihenfolge wählt der Compiler), die Prüfprogramme bauen mit `-ffp-contract=off` wie die Bibliothek, und
+  `.gitattributes` hält die Zeilenenden der Skripte. Vier Läufe von `nebenan_match_check` (`random 2 20 7`, `pad 2 20
+  7`, mit Bank, mit Bank und Netz) geben vorher und nachher, unter Linux und unter Windows dieselben Prüfsummen.
+- **Fußkontakt im Simulator des Trainings** (gefunden von Astra in `new_motion 1`). `nbsim_step` zählte jede Berührung
+  eines Knochens als Kraft des Bodens, auch die zweier Knochen der Figur, etwa der Füße, die aneinander vorbeigehen.
+  Jetzt zählt nur die Form des Bodens. `sim/test_contacts.py`: Figuren ohne Schwerkraft in 5 m Höhe mit überlappenden
+  Füßen melden 0 statt vorher 24 von 128 Fußkontakten, stehende Füße weiter um 1020 N auf der Box und 905 bis 937 N auf
+  dem Netz.
+- **Reste der letzten Episode nach dem Zurücksetzen** (gefunden von Astra). `nbsim_reset` versetzte die Knochen, ließ
+  aber ihre Kontakte, die gespeicherten Impulse der Gelenke und die Drehzahl ihrer Zusatzträgheit stehen. Zwei gleich
+  zurückgesetzte Figuren mit verschiedener Vorgeschichte lagen nach einem Schritt von 1/60 s bis 8,3 mm auseinander,
+  nach einer Sekunde bis 47,8 mm; jede Episode eines Trainings beginnt so. Zwei Funktionen in der mitgelieferten Box3D,
+  `b3Body_ResetContacts` und `b3Joint_ResetDriveState`, verwerfen das für die versetzte Figur allein.
+  `sim/test_reset.py`: in vier Szenarien (1,00 und 0,98 m über dem Boden, schwebend, mit Tempo) alle Paare bitgleich,
+  andere Figuren derselben Welt unberührt. Die Bibliothek ruft die neuen Funktionen nicht: 281 Unit-Tests und die
+  Prüfsummen von `nebenan_match_check` wie vorher. `~/nebenan_train8/libnebenan_sim.so` ist damit neu zu bauen.
+
+**Gemessen, ohne Gewinn:**
+
+- **Der Boden.** Das Training steht auf einem Netz aus Dreiecken, `nebenan_match_check` auf einer Box, 5 mm tiefer
+  (`B3_MESH_REST_OFFSET`). Auf einem flachen Netz fiel die Figur 9- und 11-mal statt 6- und 7-mal, bei gleichem Abstand
+  der Knochen: im Rauschen, die Box bleibt.
+- **Die Reibung des Bodens.** Die Demo hat 0,8, Training und Messung 1,0. Mit 0,8: 6 und 11 Stürze, Abstand gleich.
+
+**Die Geschwindigkeit der Animation,** der Hauptbefund zweier Prüfer:
+
+Die Bewegungen des Trainings haben zu jeder Haltung die Geschwindigkeit, mit der es von ihr weitergeht: `to_proto.py`
+nimmt die Differenz zu den nächsten 1, 2 und 3 Bildern bei 30 Hz und davon je Körper die kleinste
+(`velocity_max_horizon=3`). Die Bibliothek kennt die Zukunft ihrer Animation nicht und nahm, was der Geist in der
+letzten 1/60 s tat (`nbTrackAnimationMoved`). Auf den Aufnahmen des Geists weichen die beiden an Füßen und Händen um 0,4
+bis 0,9 m/s ab, im Mittel aller Körper um 0,36 m/s, etwa eine Streuung der Eingabe.
+
+Gemessen mit `nbFigure_TrackMotion`: Das Netz folgt 90 Aufnahmen des Geists von je einer Minute (`~/v7/bin`, je Stil
+eine zufällig, eine mit schweren Wechseln, eine mit Gamepad-Steuerung), dieselben Haltungen, nur die Geschwindigkeiten
+anders gerechnet. Ohne den Zug des Geists und die Tricks dahinter verliert es dort mehr als im Spiel; der Vergleich
+zählt.
+
+| Geschwindigkeit der Haltung aus | verloren von 90 | gefolgt, s von 60 | größter Abstand |
+|---|---:|---:|---:|
+| den nächsten 1 bis 3 Bildern, die kleinste (Training) | 3 | 58,6 | 0,369 m |
+| der letzten 1/60 s (Bibliothek bisher) | 22 | 49,4 | 0,425 m |
+| dem letzten 1/30 s | 23 | 49,9 | 0,425 m |
+| den letzten 1 bis 3 Bildern, die kleinste | 25 | 49,8 | 0,431 m |
+| der nächsten 1/60 s | 15 | 54,5 | 0,405 m |
+| dem nächsten 1/30 s | 10 | 56,6 | 0,393 m |
+| den nächsten 1 und 2 Bildern, die kleinste | 4 | 59,2 | 0,372 m |
+
+Es zählt, ob die Geschwindigkeit voraus oder zurück schaut, nicht das Filter.
+
+
+
+**Offen aus dem Gegenlesen:**
+
+- **Haltungen jenseits der Gelenkgrenzen.** In 35 % der Bilder der Aufnahmen liegt eine Koordinate mehr als 5 Grad über
+  ihrem Bereich, fast immer die Drehung des Fußes um den Unterschenkel (Bereich 15 Grad nach außen, 10 nach innen). Zwei
+  Ursachen, gemessen an Neutral und Angry: In den Aufnahmen dreht sich der Unterschenkel gegen den Oberschenkel um seine
+  Länge, 5 bis 95 % der Bilder −9 bis +11 Grad, bei Angry bis −15; das Knie der Figur ist ein Scharnier, `make_clip.py`
+  legt Ober- und Unterschenkel in die Ebene des Beins, und die Drehung bleibt am Fuß (Zusammenhang 0,5 bis 0,76 im Gehen
+  und Rennen). Und der Fuß der Aufnahme dreht selbst weiter, der rechte des neutralen Gehens −19 bis +4 Grad, an der
+  Figur −22 bis +5. Die Bibliothek nimmt das bei ihrem eigenen Gang auf (`NB_KNEE_ANKLE_TWIST`), bei Aufnahmen nicht.
+  Bei Netzen der Version 2 zieht die Feder in solchen Bildern gegen den Anschlag. Möglich: die Grenze des Fußgelenks
+  weiten, etwa ±25 Grad, was die Figur der Bibliothek ändert; oder bei gestrecktem Bein das Knie mit dem Fuß drehen, was
+  alle Bänke ändert.
+- **Das Ende einer Episode** von Training 8, siehe „Training 7“.
+- **Kein Schutz vor anderem Takt, anderer Figur, anderer Schwerkraft.** Die Datei des Netzes trägt nur seine
+  Entscheidungen je Sekunde. Das Training rechnet 2 Schritte von 1/60 s mit 4 Teilschritten je Entscheidung, bei
+  Schwerkraft 10 nach −y, mit einer Figur von 1,8 m und 74 kg; `nbTrackFits` prüft nur die Zahl der Knochen und
+  Koordinaten.
+- **Unebener Boden.** Die Höhe über dem Boden ist im Training die unter dem Ankerknochen, in der Bibliothek die unter
+  der Kapsel des Geists, geglättet. Auf flachem Boden dasselbe; das Training kannte nur flachen.
+- **`average_trackers.py`** mittelt auch die Normalisierung der Eingaben; zwischen den Epochen 8000 und 10000 von
+  Training 6 unterscheiden sich deren Mittel um bis zu 0,63 Streuungen. Die gemittelten Netze sind als Ganzes gemessen,
+  `--check` prüft nur einzelne.
+- **Die Demo** steht auf Reibung 0,8, mit Treppen, Rampen und anderen Figuren, und ihr Stick geht stufenlos bis 3 m/s;
+  `pad` misst 0,8 bis 1,4 und 2,0 bis 2,5 m/s. Liegt ihr Ordner unter einem Namen mit Umlaut, bricht sie unter Windows
+  beim Start ab (`std::filesystem` liest den Pfad als UTF-8).
+- **Kleines in den Daten:** die Sohle taucht an der Zehenspitze bis 4,4 cm unter den Boden (die Figur hat kein
+  Zehengelenk); Bank und Bewegung derselben Aufnahme sind bei ungerader Länge ein Bild verschieden lang; `dof_pos` einer
+  Hand springt in Akimbo bei 180 Grad um (nur beim Zurücksetzen gelesen).
+
 ## Versucht und nicht übernommen
 
 Was zwischen dem 11. und 12. Dezember 2026 zur Laufzeit hinter dem Netz versucht wurde und nicht in die Bibliothek kam,

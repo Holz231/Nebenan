@@ -39,6 +39,7 @@ static struct
 {
 	int envCount, worldCount, dofCount;
 	b3WorldId* physics;
+	b3ShapeId* ground; // one ground shape per world, hull or mesh
 	nbWorldId* worlds;
 	Env* envs;
 	// the ground as a mesh, shared by the worlds, NULL for flat ground
@@ -153,6 +154,7 @@ NBSIM_API void nbsim_destroy( void )
 		b3DestroyMesh( s.terrain );
 	}
 	free( s.physics );
+	free( s.ground );
 	free( s.worlds );
 	free( s.envs );
 	memset( &s, 0, sizeof( s ) );
@@ -199,6 +201,7 @@ NBSIM_API int nbsim_create( int envCount, int worldCount, int gravity, float fri
 	s.envCount = envCount;
 	s.worldCount = worldCount;
 	s.physics = calloc( (size_t)worldCount, sizeof( b3WorldId ) );
+	s.ground = calloc( (size_t)worldCount, sizeof( b3ShapeId ) );
 	s.worlds = calloc( (size_t)worldCount, sizeof( nbWorldId ) );
 	s.envs = calloc( (size_t)envCount, sizeof( Env ) );
 	float stand = nbMakeHumanoidBones( 1.8f, 74.0f, s.bones, N );
@@ -227,13 +230,14 @@ NBSIM_API int nbsim_create( int envCount, int worldCount, int gravity, float fri
 		}
 		if ( s.terrain != NULL )
 		{
-			b3CreateMeshShape( b3CreateBody( s.physics[w], &bd ), &sd, s.terrain, ( b3Vec3 ){ 1.0f, 1.0f, 1.0f } );
+			s.ground[w] =
+				b3CreateMeshShape( b3CreateBody( s.physics[w], &bd ), &sd, s.terrain, ( b3Vec3 ){ 1.0f, 1.0f, 1.0f } );
 		}
 		else
 		{
 			bd.position = b3ToPos( ( b3Vec3 ){ 0.0f, -1.0f, 0.0f } );
 			b3BoxHull box = b3MakeBoxHull( 4000.0f, 1.0f, 4000.0f );
-			b3CreateHullShape( b3CreateBody( s.physics[w], &bd ), &sd, &box.base );
+			s.ground[w] = b3CreateHullShape( b3CreateBody( s.physics[w], &bd ), &sd, &box.base );
 		}
 		nbWorldDef def = nbDefaultWorldDef();
 		def.physicsWorld = s.physics[w];
@@ -284,8 +288,11 @@ NBSIM_API int nbsim_create( int envCount, int worldCount, int gravity, float fri
 		s.frameA[i] = b3Joint_GetLocalFrameA( joint ).q;
 		s.frameB[i] = b3Joint_GetLocalFrameB( joint ).q;
 		s.boneIsB[i] = B3_ID_EQUALS( b3Joint_GetBodyB( joint ), s.envs[0].body[i] );
-		float none = 0.0f, some = 0.25f;
-		s.hingeSign[i] = HingeAngle( JointTarget( i, &some ) ) < HingeAngle( JointTarget( i, &none ) ) ? -1.0f : 1.0f;
+		if ( s.dofs[i] == 1 )
+		{
+			float none = 0.0f, some = 0.25f;
+			s.hingeSign[i] = HingeAngle( JointTarget( i, &some ) ) < HingeAngle( JointTarget( i, &none ) ) ? -1.0f : 1.0f;
+		}
 	}
 	return s.dofCount;
 }
@@ -452,6 +459,12 @@ NBSIM_API void nbsim_reset( int count, const int* envs, const float* rootPos, co
 			b3Vec3 arm = b3SubPos( b3Body_GetWorldCenter( env->body[i] ), b3ToPos( p[i] ) );
 			b3Body_SetLinearVelocity( env->body[i], b3Add( v[i], b3Cross( spin[i], arm ) ) );
 			b3Body_SetAngularVelocity( env->body[i], spin[i] );
+			// Drop the previous episode's solver state without disturbing other figures in the same world.
+			b3Body_ResetContacts( env->body[i] );
+			if ( i > 0 )
+			{
+				b3Joint_ResetDriveState( env->joint[i] );
+			}
 		}
 	}
 }
@@ -507,8 +520,13 @@ NBSIM_API void nbsim_read_world( int world, float seconds, float* bodyPos, float
 				int count = b3Body_GetContactData( env->body[i], contacts, 8 );
 				for ( int c = 0; c < count; ++c )
 				{
-					// the normal of a manifold points from its first shape to its second
-					bool first = B3_ID_EQUALS( b3Shape_GetBody( contacts[c].shapeIdA ), env->body[i] );
+					// Only report the ground pushing on this body. Bones of the same figure can touch too.
+					// The normal points from A to B, so the impulse on the body is positive when A is the ground.
+					bool groundIsA = B3_ID_EQUALS( contacts[c].shapeIdA, s.ground[world] );
+					if ( groundIsA == false && B3_ID_EQUALS( contacts[c].shapeIdB, s.ground[world] ) == false )
+					{
+						continue;
+					}
 					for ( int m = 0; m < contacts[c].manifoldCount; ++m )
 					{
 						const b3Manifold* manifold = contacts[c].manifolds + m;
@@ -517,7 +535,7 @@ NBSIM_API void nbsim_read_world( int world, float seconds, float* bodyPos, float
 						{
 							impulse += manifold->points[k].totalNormalImpulse;
 						}
-						force = b3Add( force, b3MulSV( ( first ? -impulse : impulse ) / seconds, manifold->normal ) );
+						force = b3Add( force, b3MulSV( ( groundIsA ? impulse : -impulse ) / seconds, manifold->normal ) );
 					}
 				}
 				Put( bodyForce + 3 * row, force );
