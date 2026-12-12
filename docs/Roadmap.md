@@ -18140,8 +18140,25 @@ Bibliothek geprüft, ob er dort ansetzen kann; gemessen ist noch keiner, außer 
   ist ungenauer als Mocap, vor allem an den Füßen, E12 würde es durch die Physik säubern. Die Lizenzen widersprechen
   sich: der Code auf GitHub (NVlabs/GENMO) steht unter der NVIDIA OneWay Noncommercial License, nur für Forschung und
   Auswertung, die Modellkarte von GEM-X auf Hugging Face nennt Apache 2.0 für den Code und die NVIDIA Open Model
-  License; vor einer Nutzung für ein Spiel zu klären. Für die Laufzeit taugt es so wenig wie Kimodo. Notiert am 12.
-  Dezember 2026 auf Wunsch des Nutzers.
+  License; vor einer Nutzung für ein Spiel zu klären. Für die Laufzeit taugt es so wenig wie Kimodo. Für andere Wesen
+  als Menschen, Tiere oder Monster ohne Aufnahmen, erzeugt AnyTop (Universität Tel Aviv, SIGGRAPH 2025, Code und Modelle
+  MIT, die Trainingsdaten Truebones Zoo mit offener Lizenzfrage) Bewegung für ein beliebiges Skelett aus dessen Aufbau
+  allein. Notiert am 12. Dezember 2026 auf Wunsch des Nutzers.
+- **E14, Klettern, Springen und Interaktionen neben der Bank.** Vorlage: godot-motion-matching (mrqasuka, Code MIT),
+  eine Portierung von Epics Game Animation Sample aus der Unreal Engine nach Godot 4.7, mit Motion Matching, Übersetzen,
+  Hochziehen und Klettern an Hindernissen, Schubsen, Umrennen und Niederringen, Fußplatzierung und einem aktiven Ragdoll
+  mit Aufstehen (Motoren ziehen zur Animation, kein gelerntes Netz). Die Bank deckt heute nur Stehen, Gehen, Rennen und
+  Wenden auf dem Boden ab. Zu klären: wie die Bibliothek ein Hindernis erkennt und den passenden Clip an seine Maße
+  anpasst (Epic wählt über Tabellen und verzieht den Clip auf die Kante), woher die Clips kommen (100STYLE hat keine;
+  die 1 879 von Epic sind nicht im Repository und nach dessen Hinweis nur nach Prüfung von Epics Lizenz außerhalb der
+  Unreal Engine zu nutzen), und ob das Netz einem Clip an einer Kante folgt oder die Figur dort animiert bleibt (E4).
+  Notiert am 13. Dezember 2026 auf Wunsch des Nutzers.
+- **E15, die Suche überspringt Blöcke nach ihrem Hüllkasten.** Geprüft am 13. Dezember 2026, weil godot-motion-matching
+  so sucht (jedes Bild, aber ohne die Blöcke, deren Hüllkasten nicht gewinnen kann): Das ist schon gebaut.
+  `nbBankSearch` hält von jedem Block von `NB_BANK_BLOCK` Bildern das Kleinste und das Größte jedes Merkmals
+  (`blockLow`, `blockHigh` in `motion_bank.c`) und übergeht einen Block, der kein besseres Bild haben kann; das Ergebnis
+  ist dasselbe wie ohne. Offen bliebe erst etwas, wenn die Suche bei vielen Figuren oder viel größeren Bänken messbar
+  Zeit kostet: dann ein Baum über die Blöcke oder E8.
 
 #### Paket F: Feinschliff der Steuerung über die Bank
 
