@@ -1147,9 +1147,54 @@ sie öfter um: 40 N s 2 %, 60 N s 28 %, 80 N s 94 %; Training 5 war dort nicht s
 Episode schon bei 0,5 m, die Bibliothek lässt bis 0,75 m und 0,3 s zu; das Netz hat also nie geübt, von dort
 zurückzukommen, und nur leichte Stöße gekannt.
 
+## Versucht und nicht übernommen
+
+Was zwischen dem 11. und 12. Dezember 2026 zur Laufzeit hinter dem Netz versucht wurde und nicht in die Bibliothek kam,
+mit den Zahlen, damit es niemand ein zweites Mal versucht, ohne es zu wissen. Wenn nicht anders gesagt mit dem Mittel
+der Netze von Training 5 und der Bibliothek von `tracker-reach-hold`, ausgesucht auf den Saaten 31 und 67 (28 Stürze
+zufällig gesteuert bis dahin).
+
+- **Eine Hilfskraft am Becken**, die es zum Geist zieht, höchstens 5, 10 oder 25 % des Gewichts: auf den Saaten 31 und
+  67 13, 15 und 23 Stürze, auf 79 und 89 aber nur 31 und 29 statt 35, also kaum weniger. Die Figur trifft Tempo und
+  Richtung etwas besser (0,22 statt 0,25 m/s, 7,3 statt 7,9°), die Knochen liegen 1 cm näher. Eine unsichtbare Kraft von
+  außen; nicht übernommen.
+- **Steifere oder stärkere Federn** der Gelenke: 39 und 28 Stürze, beides zusammen 44.
+- **Geglättete Entscheidungen** des Netzes: 74.
+- **Die Animation wartet**, wenn der Körper zurückfällt: 26.
+- **Mehr Netze gemittelt:** aus drei Checkpoints 27, aus sechs 31.
+- **Die Beschleunigung des Beckens in der Animation begrenzt** (7 m/s², mit Training 6): allein auf vier Saaten 11 und
+  11 Stürze statt 36 und 19, zusammen mit Wiedereinstieg und Wendegrenze 16 zufällig statt 5; die Wendegrenze allein tut
+  dasselbe besser.
+- **Den Geist mit geglättetem Tempo der Suche ziehen** oder nur nach der Richtung, in die der Körper abdriftet: kein
+  Gewinn über die Halbwertszeit mit Sicherheitsnetz.
+- **Astras vorausschauende Regelung** (`new_motion 1`, nicht committet): jeder Knochen wird von außen dorthin gezogen,
+  wo er in der Aufnahme 0,05 s später ist, bis 80 bis 220 m/s², und die Gelenkziele kommen zu 80 % aus der Aufnahme. Im
+  Mittel 0,9 cm daneben, aber die Figur wird dann von unsichtbaren Kräften getragen, ein Stoß richtet kaum etwas aus,
+  und sie braucht eine Aufnahme, die vorher feststeht. Für die gesteuerte Figur nicht brauchbar; für feste Aufnahmen wie
+  Zwischensequenzen denkbar.
+
+**Arme im Körper.** Geprüft, ob die Bänke Posen verlangen, in denen sich Körperteile der Figur überschneiden (Formen der
+Figur von `nbMakeHumanoidBones`, ohne die Rundungen des Rumpfs): mehr als 2 cm in `OnPhoneLeft` in allen Bildern (Hand
+und Unterarm in Brust und Kopf, bis 8 cm), in `Old` in 54 % (Unterarme im Becken, bis 9 cm), in `March` 19 %, `Proud`
+12 %, `Neutral` 7 %, `Angry` 4 %, `Drunk` 2,5 %, in `Zombie` und `WideLegs` nie. Das erklärt, warum die Arme in
+`OnPhoneLeft` und `Old` ständig danebenliegen, nicht aber die Stürze von `Drunk`, `Angry` und `Zombie`. Hände und
+Unterarme beim Schreiben der Bänke aus dem Körper zu schieben, ist nicht versucht.
+
+**Warum `Drunk` fällt.** Die zufällige Steuerung und das Gamepad verlangen Rennen mit 2 bis 2,5 m/s, aber nur die Bank
+von `Angry` hält so ein Tempo; die anderen Stile rennen mit 1 bis 1,5 m/s. Die Suche landet dann immer wieder bei den
+wenigen schnellsten Bildern, und das sind in `Drunk` Stolperschritte (`Drunk_TR1`). Das Tempo je Richtung auf das zu
+begrenzen, was die Bank eines Stils enthält, lässt die Figur genauer folgen (der fernste Knochen in `Drunk` 0,16 statt
+0,20 m), aber langsamer laufen, als sie gesteuert wird (0,54 statt 0,40 m/s daneben); das wäre eine Wahl des Spiels,
+nicht der Bibliothek.
+
 ## Offen
 
 - **Das Training** und was dabei an Steifigkeit, Zusatzträgheit und Belohnung nachzustellen ist.
+- **Training 7**, als Warmstart von Training 6: Bank-Bewegungen mit der Steuerung von `tracker-fresh-ghost` neu
+  aufnehmen (Wiedereinstieg, Wendegrenze 3), die Episode erst bei 0,8 bis 1 m statt 0,5 m beenden, wie es die Bibliothek
+  mit 0,75 m und 0,3 s Haltezeit zulässt (`termination_components`, `max_body_pos_error`), kräftigere Stöße wie bei
+  MetaTron (0,5 m/s alle 1 bis 3 s), Rauschen auf dem Tempo beim Start und Stücke um die Wechsel der Steuerung und nach
+  dem Aufstehen.
 - **Die Grenzen der Gelenke in den Aufnahmen.** `export_motion.py` meldet, wo eine Aufnahme über die Bereiche der Figur
   geht, im Gehen des neutralen Stils das rechte Fußgelenk um 6,3 Grad. ProtoMotions führt solche Bilder trotzdem als
   Ziel.
