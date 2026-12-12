@@ -29,6 +29,8 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', 'mannequin'))
 import make_clip as mc  # noqa: E402
+sys.path.insert(0, HERE)
+from skip_frames import pieces  # noqa: E402
 
 # The frames a second of the BVH files of the dataset, as Frame_Cuts.csv counts them
 SOURCE_FPS = 60.0
@@ -138,7 +140,9 @@ def main():
             start, stop = row[kind + '_START'].strip(), row[kind + '_STOP'].strip()
             source = find(args[0], '%s_%s.bvh' % (style, kind))
             if start.isdigit() and stop.isdigit() and source is not None:
-                kinds.append((kind, source, int(start), int(stop)))
+                # without the frames where the recording is broken, see skip_frames.py: the pieces around them
+                for letters, first, last in pieces(style, kind, int(start), int(stop)):
+                    kinds.append((kind + letters, source, first, last))
         if kinds:
             jobs.append((style, kinds, out))
     print('%d banks to make' % len(jobs))

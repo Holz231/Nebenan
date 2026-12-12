@@ -993,6 +993,15 @@ float nbTrackPeriod( const nbFigure* f );
 bool nbTracksAnimation( const nbFigure* f );
 b3Vec3 nbTrackDrift( const nbFigure* f );
 
+// The ghost of a figure that follows its animation went this fast over its update to go after the bones, on top of its
+// animation, see NB_TRACK_PULL in figure_steer.c. The velocities of the animation the network is shown leave it out:
+// the motions of a training never go after the figure, and with it the network saw its target rush toward the bones
+// just when they were far from it, 0.5 m/s at 0.3 m and 3 m/s at 0.45 m, more than the 1.7 m/s its inputs can tell.
+// Measured with the network of training 6 on the seeds 149 to 181: the bone farthest from the animation 15.6 instead
+// of 17.3 cm steered as by a gamepad and 14.2 instead of 15.0 cm at random, the speed 0.36 instead of 0.39 m/s off;
+// 7 and 7 falls where there were 6 and 7.
+void nbTrackPulled( nbFigure* f, b3Vec3 velocity );
+
 // e to the minus x for x from 0 to a few, the same bits everywhere, see figure.c
 float nbDecay( float x );
 

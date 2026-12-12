@@ -385,7 +385,9 @@ static Part RandomPart( uint32_t* state )
 	else
 	{
 		float speed = Uniform( state, 0.3f, 1.2f );
-		float away = Uniform( state, 0.6f, 2.8f ) * ( Random( state ) % 2 ? 1.0f : -1.0f );
+		// two draws, one after the other: in one expression their order is the compiler's to choose
+		float away = Uniform( state, 0.6f, 2.8f );
+		away *= Random( state ) % 2 ? 1.0f : -1.0f;
 		b3CosSin go = b3ComputeCosSin( angle + away );
 		p.name = "held";
 		p.heading = angle;

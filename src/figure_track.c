@@ -142,6 +142,8 @@ typedef struct nbTrack
 	bool hasAimed;
 	float error;
 	b3Vec3 drift;
+	// The velocity the ghost had over its last update to go after the bones, see nbTrackPulled
+	b3Vec3 pulled;
 
 	// How long a bone has been past NB_TRACK_LOST, in seconds, see nbTrackLost
 	float lostTime;
@@ -1226,9 +1228,18 @@ void nbTrackAnimationMoved( nbFigure* f, float timeStep )
 	for ( int i = 0; i < f->boneCount; ++i )
 	{
 		b3WorldTransform now = f->targets[i];
-		track->aimVelocities[i] = b3MulSV( rate, b3SubPos( now.p, track->before[i].p ) );
+		track->aimVelocities[i] = b3Sub( b3MulSV( rate, b3SubPos( now.p, track->before[i].p ) ), track->pulled );
 		track->aimSpins[i] = nbTrackTurnRate( track->before[i].q, now.q, timeStep );
 		track->before[i] = now;
+	}
+	track->pulled = b3Vec3_zero;
+}
+
+void nbTrackPulled( nbFigure* f, b3Vec3 velocity )
+{
+	if ( f->track != NULL )
+	{
+		f->track->pulled = velocity;
 	}
 }
 

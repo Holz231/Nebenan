@@ -12,6 +12,9 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from skip_frames import pieces  # noqa: E402
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 # the frames of the dataset per second, as its BVH files have them
 FPS = 60.0
@@ -55,13 +58,15 @@ def main():
             if not start.isdigit() or not stop.isdigit():
                 continue
             source = find(args[0], '%s_%s.bvh' % (style, kind))
-            out = os.path.join(args[2], '%s_%s.npz' % (style, kind))
-            if source is None:
-                missing += 1
-            elif os.path.exists(out):
-                kept += 1
-            else:
-                jobs.append((source, args[1], out, int(start), int(stop)))
+            # without the frames where the recording is broken, see skip_frames.py: the pieces around them
+            for letters, first, last in pieces(style, kind, int(start), int(stop)):
+                out = os.path.join(args[2], '%s_%s%s.npz' % (style, kind, letters))
+                if source is None:
+                    missing += 1
+                elif os.path.exists(out):
+                    kept += 1
+                else:
+                    jobs.append((source, args[1], out, first, last))
     print('%d motions to make, %d there already, %d without their file' % (len(jobs), kept, missing))
     with ThreadPoolExecutor(max_workers=int(options.get('--jobs', 1))) as pool:
         for line in pool.map(one, jobs):
