@@ -1,5 +1,7 @@
 ﻿Tracking-Demo
 
+Unter30 enthält die vier neu kalibrierten Aufnahmen. Die Startdateien spielen March_BR, March_TR1, OnPhoneLeft_TR1 und Zombie_TR1 jeweils in Originalrichtung. Unter30/Drehung.gif vergleicht den bisherigen und den neuen Regler bei der Telefondrehung. Messwerte und Aufruf stehen im Abschnitt „Spitzen unter 30 cm anstreben“ in tools/protomotions/README.md.
+
 „Tracking ansehen.cmd“ startet die 30 Sekunden lange Aufnahme March_SR. Goldene Linien zeigen die Referenzpose über der simulierten Figur. Mit „Referenzpose einblenden“ kannst du die Linien ausblenden. R startet die Aufnahme erneut. Das Menü zeigt den Abstand des aktuell fernsten Knochens und den höchsten Wert seit dem Start der Szene.
 
 „Tracking ansehen.cmd“ und „Aufnahme ansehen.cmd“ verwenden das vorab gewählte Profil in Kalibriert. „Bisherigen Regler ansehen.cmd“ spielt dieselbe Aufnahme mit dem allgemeinen V4-Profil in Aufnahme ab. Kalibrierung.gif zeigt die Sekunden 2 bis 7 von March_SR synchron mit beiden Profilen. Türkis steht für die simulierte Figur, Gold für die Referenz.
@@ -159,7 +161,7 @@ Beide Regler werten das Netz auch mit gespiegelter Figur und Referenz aus. V4 nu
 
 Die Demo wurde mit MinGW-w64/GCC gebaut. Die Testbewegung für MatchTest verwendet die Winkelfunktionen von Box3D. Dadurch stimmen die erzeugten Bewegungsdaten unter Windows und Linux bitgenau überein.
 
-Aufnahme und Kalibriert enthalten die ersten 30 Sekunden von March_SR. Drehung enthält die gespiegelte Aufnahme OnPhoneLeft_TR1. Vergleich.gif und Drehung.gif zeigen OnPhoneLeft_TR1, Kalibrierung.gif zeigt March_SR. Rueckwaerts enthält March_BR und Zombie enthält Zombie_TR1. Alle vier Clips stammen aus The 100STYLE Dataset.
+Aufnahme und Kalibriert enthalten die ersten 30 Sekunden von March_SR. Drehung enthält die gespiegelte Aufnahme OnPhoneLeft_TR1. Vergleich.gif und Drehung.gif zeigen OnPhoneLeft_TR1, Kalibrierung.gif zeigt March_SR. Rueckwaerts enthält March_BR und Zombie enthält Zombie_TR1. Alle Clips stammen aus The 100STYLE Dataset.
 Ian Mason, Sebastian Starke und Taku Komura. Quelle https://zenodo.org/records/8127870
 Lizenz Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
 Bearbeitung für die Vorschau umfasst die Übertragung auf die Nebenan-Figur, den Export bei 30 Hz und die Kürzung.

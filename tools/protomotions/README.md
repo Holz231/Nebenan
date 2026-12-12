@@ -1102,6 +1102,46 @@ March_FW, March_SW, March_BW und BentKnees_BR. Epoche 6000 gewann bei BentKnees_
 Zombie_FW und Zombie_ID. Für die anderen 22 Clips gewann der bisherige Regler.
 Die Ergebnisse der zusätzlichen Startpunkte stehen in den [Demo-Hinweisen](../../Tracking-Demo/Hinweise.txt).
 
+### Spitzen unter 30 cm anstreben
+
+Mit `--peak-cm 30` prüft das Skript den Gewinner zusätzlich am Ursprung der Demo.
+Wie `BuildTrackScene` verschiebt es die gesamte Aufnahme um die horizontale Startposition
+des Beckens und die Bodenhöhe. Die Verschiebung kann über Rundung und Bodenkontakte den
+Verlauf der Simulation beeinflussen. Die Referenz und die simulierte Figur erhalten denselben
+Startpunkt. Der Prüfer misst den größten Abstand jedes einzelnen Knochens bei 60 Hz.
+
+```sh
+python tools/protomotions/calibrate_recording.py --checker Tracking-Demo/nebenan_track_check.exe --candidate Tracking-Demo/Drehung/tracker.bin --refine --refine-with Tracking-Demo/Zombie/tracker.bin --peak-cm 30 Tracking-Demo/Aufnahme/tracker.bin Tracking-Demo/Rueckwaerts/motion.bin calibrated/tracker.bin
+```
+
+Erreicht oder überschreitet eine Spitze die Vorgabe, prüft das Skript vier weitere Profile.
+Ein neues Profil muss in beiden Richtungen an beiden Orten strikt unter der Vorgabe bleiben.
+Am ursprünglichen Aufnahmeort darf keiner der beiden Mittelwerte steigen. Entscheidend ist
+die größte der vier Spitzen, bei Gleichstand die Summe der vier Mittelwerte. Einzelne kleinere
+Spitzen können dabei steigen. Falls kein Profil die Vorgabe erfüllt, meldet das Skript dies und
+speichert den bisherigen Gewinner. Für die Wiedergabe die zugehörige `motion.bin` neben die
+ausgegebene `tracker.bin` legen.
+
+Im Vergleich mit Commit `093006e` wechselten vier von 32 Aufnahmen das Profil. Jedes Profil
+gilt jeweils für die komplette Aufnahme und ihre Spiegelung.
+
+| Aufnahme | Profil | Spitze vorher | Spitze danach | Spitze in der Szenenmitte danach |
+| --- | --- | ---: | ---: | ---: |
+| March_BR | `braking` | 31,54 cm | 28,63 cm | 28,63 cm |
+| March_TR1 | `pivot` | 30,92 cm | 28,26 cm | 28,26 cm |
+| OnPhoneLeft_TR1 | `soft-ankles` | 31,94 cm | 28,48 cm | 29,41 cm |
+| Zombie_TR1 | `arm-swing` | 29,55 cm | 28,70 cm | 28,59 cm |
+
+Die Tabelle zeigt jeweils das Maximum aus Original und Spiegelung. Bei Zombie_TR1 war die
+Spitze der zentrierten Wiedergabe von 31,54 cm ausschlaggebend. Bei OnPhoneLeft_TR1 sank die
+Spitze im Original von 31,94 auf 26,47 cm und stieg gespiegelt von 28,20 auf 28,48 cm.
+
+Über alle 64 vollständigen Läufe am Aufnahmeort sank der gleich gewichtete Mittelwert von
+4,739 auf 4,733 cm. Die größte Spitze betrug dort 28,70 cm und bei den 64 zentrierten Läufen
+29,41 cm. Bei zusätzlichen Neustarts am Aufnahmeort nach 15 %, 37 % und 65 % jedes Clips mit
+bis zu zwölf Sekunden Laufzeit lagen die Spitzen bei 29,36, 27,54 und 29,63 cm. Diese Messungen
+gelten für die geprüften Aufnahmen und Startpunkte.
+
 ### Freie Steuerung mit der Korrektur aus Training 6
 
 Bei `nbFigure_TrackAnimation` korrigieren Schulter und Ellbogen die Hände mit Faktor 0,8,

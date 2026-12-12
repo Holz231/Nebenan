@@ -80,7 +80,7 @@ def adjust_gains(base, options):
         yield name, base[:-104] + struct.pack("<26f", *candidate)
 
 
-def velocity_damping(base):
+def velocity_damping(base, gain=1.3):
     """Scale only the relative linear velocities in nbTrackObserve before clamping."""
     _, bones, dofs, inputs, _, layers = struct.unpack_from("<6i", base, 8)
     # The final channels are linear and angular velocity errors, then previous actions.
@@ -93,7 +93,7 @@ def velocity_damping(base):
         for index in range(offset, offset + 3 * bones):
             at = start + 4 * index
             value, = struct.unpack_from("<f", base, at)
-            struct.pack_into("<f", result, at, value / 1.3)
+            struct.pack_into("<f", result, at, value / gain)
     return bytes(result)
 
 
@@ -107,6 +107,70 @@ def refinements(source, refine_profiles, trackers):
         })
     for path in trackers:
         yield str(path), path.read_bytes()
+
+
+def center_motion(source, destination):
+    """Match the translation used by BuildTrackScene, after mirror_motion validated the clip."""
+    data = bytearray(source.read_bytes())
+    ground, x, _, z = struct.unpack_from("<4f", data, 24)
+    struct.pack_into("<f", data, 24, 0.0)
+    for offset in range(28, len(data), 13 * 4):
+        px, py, pz = struct.unpack_from("<3f", data, offset)
+        struct.pack_into("<3f", data, offset, px - x, py - ground, pz - z)
+    destination.write_bytes(data)
+
+
+def peak_profiles(source, previous):
+    # The locomotion variants start from the input network. The joint variants
+    # retain the network and feedback of the best complete tracker so far.
+    base = baseline_profile(source)
+    yield from adjust_gains(velocity_damping(base, 1.7), {
+        "braking": {0: 1.6, 1: 0.26, 25: 0.65},
+    })
+    yield from adjust_gains(velocity_damping(base, 1.4), {
+        "pivot": {0: 1.8, 1: 0.23, 2: 0.19, 3: 0.47, 25: 0.65},
+    })
+    current = baseline_profile(previous)
+    yield from adjust_gains(current, {"soft-ankles": {19: 0.12, 22: 0.12}})
+    yield from adjust_gains(velocity_damping(current, 1.1), {
+        "arm-swing": {19: 0.16, 22: 0.16, 24: 1.8},
+    })
+
+
+def reduce_peaks(checker, clips, source, selected, previous, target):
+    """Check the same model at both origins, keeping the recorded means as upper bounds."""
+    work = selected.parent
+    centered = work / "centered.bin"
+    reflected = work / "centered-mirror.bin"
+    center_motion(clips[0], centered)
+    mirror_motion(centered, reflected)
+    locations = (*clips, centered, reflected)
+    reference = previous + [measure(checker, selected, clip) for clip in locations[2:]]
+    best = rank(reference)
+    print(f"Peak across recording and demo origins: {best[0]*100:.3f} cm")
+    if best[0] < target:
+        return None
+
+    trial = work / "candidate.bin"
+    winner = None
+    for name, model in peak_profiles(source, selected.read_bytes()):
+        trial.write_bytes(model)
+        scores = []
+        for index, clip in enumerate(locations):
+            mean, peak = measure(checker, trial, clip)
+            if peak >= target or (index < len(previous) and mean > previous[index][0]):
+                break
+            scores.append((mean, peak))
+        else:
+            if rank(scores) < best:
+                best = rank(scores)
+                winner = name
+                os.replace(trial, selected)
+    if winner is None:
+        print(f"No profile met the target of less than {target*100:g} cm. Keeping the previous tracker.")
+    else:
+        print(f"{winner} peak across recording and demo origins: {best[0]*100:.3f} cm")
+    return winner
 
 
 def measure(checker, tracker, motion):
@@ -154,7 +218,9 @@ def rank(scores):
     return max(peak for _, peak in scores), sum(mean for mean, _ in scores)
 
 
-def calibrate(checker, tracker, motion, output, candidates=(), *, refine=False, refine_with=()):
+def calibrate(checker, tracker, motion, output, candidates=(), *, refine=False, refine_with=(), peak_cm=None):
+    if peak_cm is not None and (not math.isfinite(peak_cm) or peak_cm <= 0):
+        raise ValueError("peak target must be a positive finite distance in cm")
     if output.resolve() in (motion.resolve(), checker.resolve()):
         raise ValueError("output must be a tracker file")
     if any(output.resolve() == path.resolve() for path in (*candidates, *refine_with)):
@@ -175,6 +241,8 @@ def calibrate(checker, tracker, motion, output, candidates=(), *, refine=False, 
             alternative, scores = select_tracker(checker, clips, models, selected, scores)
             if alternative is not None:
                 winner = alternative
+        if peak_cm is not None:
+            winner = reduce_peaks(checker, clips, source, selected, scores, peak_cm / 100) or winner
         os.replace(selected, output)
     return winner
 
@@ -188,6 +256,8 @@ def main():
                         help="try velocity, stride and trunk profiles against the calibrated winner")
     parser.add_argument("--refine-with", action="append", type=Path, default=[],
                         help="compare another full tracker in the refinement pass (repeatable)")
+    parser.add_argument("--peak-cm", type=float,
+                        help="try to stay below this peak at both the recording and demo origins")
     parser.add_argument("tracker", type=Path)
     parser.add_argument("motion", type=Path)
     parser.add_argument("output", type=Path)
@@ -195,7 +265,7 @@ def main():
     try:
         print("Profile       Original mean / peak     Mirrored mean / peak")
         winner = calibrate(args.checker.resolve(), args.tracker, args.motion, args.output, args.candidate,
-                           refine=args.refine, refine_with=args.refine_with)
+                           refine=args.refine, refine_with=args.refine_with, peak_cm=args.peak_cm)
         print(f"Selected {winner} for {args.motion.name}")
     except (OSError, ValueError, KeyError) as error:
         parser.exit(1, f"{error}\n")
