@@ -1025,6 +1025,37 @@ Grafikkarte mit 11,9 von 12 GB belegt (Training 5: 6,3 GB). In der ersten streng
 verlor das Netz 336 der 4784 Stücke, 19 aus den Aufnahmen und 317 nach den Bänken. Die Zahlen sind mit denen von
 Training 5 nicht vergleichbar, weil jedes Stück höchstens 10 s lang ist statt bis 60 s.
 
+**Verlauf:** Am 12. Dezember um 04:29 beendete ein Neustart von Windows Update den Lauf bei Epoche 6259. Fortgesetzt
+ist er seit 06:42 unter seinem eigenen Namen vom Stand von 04:29 (Epoche 6260), mit Optimierern, Normierung der
+Belohnung und den Gewichten der Stücke. Wer einen Lauf fortsetzt, startet ihn mit demselben `--experiment-name` noch
+einmal: Ein neuer Name mit `--checkpoint` lädt nur die Gewichte, und das Netz wurde so in 1100 Epochen schlechter (41
+bis 45 verlorene Stücke nach den Bänken davor, 82 bis 169 danach; der Versuch `nebenan_mimic_t6b` ist verworfen). Die
+strenge Auswertung: 317 verlorene Stücke nach den Bänken in Epoche 1, 245 in 1200, 143 in 3000, 41 bis 45 um 6000, 29
+bis 38 von 6800 bis 8000; aus den Aufnahmen 4 bis 9.
+
+**Gemessen** mit der Bibliothek von `tracker-reach-hold` wie oben, 12 zufällig gesteuerte Bewegungen von 30 s je Stil
+und Saat, Stürze:
+
+| | Training 5, Mittel aus 4 | Training 6, Epoche 3000 | Epoche 8000 | Mittel aus 6000, 7000, 8000 |
+| --- | ---: | ---: | ---: | ---: |
+| Stile von R4, Saaten 79 und 89 | 35 | 37 | 13 | **10** |
+| ungesehene Stile von Runde 261, Saat 97 | 15 | 16 (Mittel aus 2000, 3000) | | **7** |
+
+Bitgleich 12 von 12, im festen Programm von R4 kein Sturz nach den Bänken, der fernste Knochen im Mittel 0,159 statt
+0,162 m. Mit der Bibliothek dieses Stands (Rumpf und Arme, siehe oben) auf den acht Saaten 79 bis 139, 576 min je
+Steuerung, das Mittel aus 6000, 7000 und 8000 gegen das Mittel von Training 5:
+
+| | Stürze zufällig | Stürze Gamepad | Abstand im Mittel | Tempo daneben, Gamepad |
+| --- | ---: | ---: | ---: | ---: |
+| Training 5 | 96 | 150 | 0,150 / 0,164 m | 0,39 m/s |
+| **Training 6** | **33** | **53** | 0,150 / 0,172 m | 0,43 m/s |
+
+Zwei Drittel weniger Stürze in beiden Steuerungen und auf jeder Saat. Unter dem Gamepad liegt der fernste Knochen 7 mm
+weiter und das Tempo 0,04 m/s weiter daneben, die Richtung 5,0 statt 5,5° näher; ob das daher kommt, dass die Figur
+dort jetzt weiterrennt, wo sie vorher fiel, ist nicht geprüft. Von den 53 Stürzen unter dem Gamepad sind 21 in
+`Drunk`, 11 in `Angry`, 9 in `OnPhoneLeft`, 8 in `Zombie`, je 2 in `March` und `WideLegs`, keiner in den anderen sechs
+Stilen.
+
 ## Offen
 
 - **Das Training** und was dabei an Steifigkeit, Zusatzträgheit und Belohnung nachzustellen ist.
