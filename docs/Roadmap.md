@@ -18104,6 +18104,16 @@ Bibliothek geprüft, ob er dort ansetzen kann; gemessen ist noch keiner, außer 
   uns hieße das ein eigenes Training mit Starts aus gestürzten und strauchelnden Lagen und den Aufsteh-Clips der
   Bibliothek als Ziel, und in der Bibliothek ein Weg, eine liegende Figur wieder dem Netz zu übergeben. Notiert am 12.
   Dezember 2026 auf Wunsch des Nutzers; für ein späteres Training, nicht vor Training 8.
+- **E12, Bewegungen durch die Physik verbessern (nach PARC).** PARC (Xu, Shi, Yin, Peng, SIGGRAPH 2025, Code unter BSD-3
+  und MIT, auf Isaac Gym) erweitert einen kleinen Satz Bewegungen in Runden: Ein Generator erzeugt neue Bewegungen, etwa
+  für Gelände, das in den Aufnahmen fehlt; ein mit RL trainierter Tracker folgt ihnen in der Physik und korrigiert dabei
+  falsche Kontakte und Sprünge; die korrigierten Bewegungen kommen in den Satz, und die nächste Runde lernt daraus. Bei
+  uns ginge die Runde ohne neuen Generator: Unser Netz folgt den Bänken in Box3D, und was der Körper dabei wirklich tat,
+  ist eine physikalisch mögliche Bewegung. Davon die Läufe ohne Sturz als neue Clips in die Bank (eine Bank aus dem, was
+  das Netz kann, statt aus dem, was die Aufnahme verlangt; verwandt mit E1) und als Bewegungen für das nächste Training.
+  So ließen sich auch Bewegungen für Treppen und Hänge (R6) gewinnen: die flache Bank auf unebenem Boden folgen lassen,
+  die gelungenen Läufe aufnehmen, neu trainieren. Zu prüfen: ob die korrigierten Clips sichtbar an Stil verlieren, und
+  ob der Kreis das Netz nur seine eigenen Fehler lernen lässt. Notiert am 12. Dezember 2026 auf Wunsch des Nutzers.
 
 #### Paket F: Feinschliff der Steuerung über die Bank
 
