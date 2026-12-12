@@ -10366,9 +10366,18 @@ static void nbTakeHit( nbWorld* world, nbFigure* f, int bone, b3Vec3 impulse, b3
 	float magnitude = b3Length( impulse );
 
 	// Debris that hits dynamic bones pushed them in the step already
-	bool dynamic = f->state == nb_figureRagdoll || f->state == nb_figureBalancing;
+	bool dynamic = f->state == nb_figureRagdoll || f->state == nb_figureBalancing || f->state == nb_figureTracked;
 	if ( dynamic && fromDebris )
 	{
+		return;
+	}
+
+	// The bones of a figure a network drives are dynamic: the hit spreads over them as over a ragdoll, and the network
+	// catches it, or the figure falls where a bone stays lost, see nbTrackLost. Before, a hit below the knockdown impulse
+	// did nothing to it and a harder one made it fall at once, the network never tried.
+	if ( f->state == nb_figureTracked )
+	{
+		nbSpreadHit( f, bone, impulse, point );
 		return;
 	}
 
@@ -10458,7 +10467,9 @@ void nbBlastFigures( nbWorld* world, const nbImpactDef* def )
 	for ( int index = 0; index < world->figures.count; ++index )
 	{
 		nbFigure* f = world->figures.data + index;
-		if ( f->isFree || f->state == nb_figureRagdoll || f->state == nb_figureBalancing )
+		// The bones of ragdolls, of figures that catch themselves and of figures a network drives are dynamic, the blast
+		// of b3World_Explode throws them
+		if ( f->isFree || f->state == nb_figureRagdoll || f->state == nb_figureBalancing || f->state == nb_figureTracked )
 		{
 			continue;
 		}

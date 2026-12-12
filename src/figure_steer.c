@@ -26,10 +26,18 @@
 // The half-life in seconds by which the ghost of a figure that tracks its animation after a bank of motions goes after
 // its bones over the ground, see nbMoveSteered. Freely the ghost goes where its recordings take it, the bones where the
 // network gets them, and the two part until a bone lies NB_TRACK_LOST from where it was sent and the figure falls,
-// though it stands. Taken from motion-matching-1, where 20 of 22 falls on its clip layer were of this kind and this
-// half-life brought 52 falls in 72 motions of 30 s down to 17, the feet down sliding no faster. A target that follows
-// the body as DReCon does, Bergamin et al., 2019.
-#define NB_TRACK_PULL 0.25f
+// though it stands. Taken from motion-matching-1, where 20 of 22 falls on its clip layer were of this kind and a
+// half-life of 0.25 s brought 52 falls in 72 motions of 30 s down to 17, the feet down sliding no faster. The pull
+// costs speed: the ghost leads the bones by what they lack in speed times the half-life over ln 2, and only that lead
+// brings them up to speed. Since training 6 the half-life is 0.4 s while the bones are near and goes over to
+// NB_TRACK_PULL_SHORT as the bone farthest from where it was sent gets far, see nbTrackPullWeight, the rates mixed. On
+// eight seeds of 144 motions of 30 s after 12 banks, steered as by a gamepad and at random, the figure then missed its
+// speed by 0.39 and 0.21 m/s instead of 0.43 and 0.23 and its way by 4.4 and 7.7 degrees instead of 4.8 and 8.0, and
+// fell 13 and 7 times instead of 16 and 22; with 0.4 s alone it fell 18 and 25 times, and without the fresh start of
+// nbMatchOwnFeatures more often than with 0.25 s. The bones are as far off as before. The paper of DReCon, Bergamin et
+// al., 2019, has no such pull: there both figures are seen from their own centers of mass.
+#define NB_TRACK_PULL 0.4f
+#define NB_TRACK_PULL_SHORT 0.1f
 
 // Where the probe touches something too steep, rays look for the ground down the middle and this share of the radius of
 // the capsule around it
@@ -951,7 +959,9 @@ bool nbMoveSteered( nbWorld* world, int index, nbFigure* f, float timeStep, b3Ve
 		{
 			b3Vec3 drift = nbTrackDrift( f );
 			drift = b3MulSub( drift, b3Dot( drift, up ), up );
-			float share = 1.0f - nbDecay( 0.69314718f * timeStep / NB_TRACK_PULL );
+			float weight = nbTrackPull( f );
+			float pullRate = ( 1.0f - weight ) / NB_TRACK_PULL + weight / NB_TRACK_PULL_SHORT;
+			float share = 1.0f - nbDecay( 0.69314718f * timeStep * pullRate );
 			flat = b3MulAdd( flat, share / timeStep, drift );
 		}
 	}

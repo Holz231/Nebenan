@@ -528,14 +528,55 @@ static uint32_t RunTrackAnimationScenario( int threadCount )
 	return fine ? hash : 0u;
 }
 
+// A figure the network drives takes a hit on its bones: one below the knockdown impulse pushes its chest, and one above
+// it does not make it fall at once, the network has its chance to catch it
+static int TrackHitTest( void )
+{
+	TrackNet net;
+	MakeTrackNet( &net );
+	nbTracker* tracker = nbCreateTracker( net.data, net.size );
+	TrackScene scene;
+	CreateTrackScene( &scene, 1, true );
+	nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+	nbSteer stand = { b3Vec3_zero, 0.4f, true, false };
+	nbFigure_Steer( scene.figure, &stand );
+	bool fine = tracker != NULL && nbFigure_TrackAnimation( scene.figure, tracker );
+	for ( int step = 0; fine && step < 6; ++step )
+	{
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+	}
+	fine = fine && nbFigure_GetState( scene.figure ) == nb_figureTracked;
+
+	b3BodyId chest = nbFigure_GetBody( scene.figure, nb_humanoidChest );
+	float before = b3Body_GetLinearVelocity( chest ).x;
+	nbHitDef soft = { 1, nb_humanoidChest, { 20.0f, 0.0f, 0.0f }, b3Body_GetWorldCenter( chest ) };
+	fine = fine && nbFigure_ApplyHit( scene.figure, &soft );
+	float pushed = b3Body_GetLinearVelocity( chest ).x - before;
+	fine = fine && nbFigure_GetState( scene.figure ) == nb_figureTracked;
+
+	nbHitDef hard = { 2, nb_humanoidChest, { 60.0f, 0.0f, 0.0f }, b3Body_GetWorldCenter( chest ) };
+	fine = fine && nbFigure_ApplyHit( scene.figure, &hard );
+	bool stayed = nbFigure_GetState( scene.figure ) == nb_figureTracked;
+	printf( "  a hit of 20 N s pushed the chest by %.2f m/s, after one of 60 N s it still tracks: %d\n", (double)pushed,
+			stayed ? 1 : 0 );
+
+	DestroyTrackScene( &scene );
+	nbDestroyTracker( tracker );
+	free( net.data );
+	ENSURE( fine && stayed );
+	ENSURE( pushed > 0.2f );
+	return 0;
+}
+
 // The made-up network of MakeTrackNet drives a steered figure toward its animation as it is steered to walk until it
 // falls, and it gets up, in the same bits with one thread and with four, on every platform. Round 251. Round 252: the
 // trunk of the animation turns by what each joint has room for, see nbTurnTrunk. December 2026: hands and feet turn
-// toward the animation behind the network, and the figure falls only after a bone stays past half a meter.
-#define NB_EXPECTED_TRACK_ANIMATION_HASH 0x1b0d3c92u
+// toward the animation behind the network, and the figure falls only after a bone stays past half a meter. Since
+// training 6 for 0.3 s instead of 0.2, which changed the hash from 0x1b0d3c92.
+#define NB_EXPECTED_TRACK_ANIMATION_HASH 0x83a50934u
 
-// A figure that follows its animation falls where a bone stays past half a meter for a fifth of a second, at once where
-// a bone goes past 0.75 m or its anchor bone past half a meter, and the time starts again where the bone comes back
+// A figure that follows its animation falls where a bone stays past half a meter for 0.3 s, at once where a bone goes
+// past 0.75 m or its anchor bone past half a meter, and the time starts again where the bone comes back
 static int TrackLostTest( void )
 {
 	float step = 1.0f / 60.0f, held = 0.0f;
@@ -549,15 +590,16 @@ static int TrackLostTest( void )
 	{
 		steps += 1;
 	}
-	// eleven steps of 1/60 s it holds, the twelfth makes a fifth of a second and it falls
-	ENSURE( steps == 11 );
+	// seventeen steps of 1/60 s it holds, the eighteenth makes 0.3 s and it falls
+	printf( "  held for %d steps of 1/60 s\n", steps );
+	ENSURE( steps == 17 );
 	held = 0.0f;
-	for ( int i = 0; i < 10; ++i )
+	for ( int i = 0; i < 16; ++i )
 	{
 		ENSURE( nbTrackLostRule( 0.6f, 0.1f, &held, step ) == false );
 	}
 	ENSURE( nbTrackLostRule( 0.3f, 0.1f, &held, step ) == false && held == 0.0f );
-	for ( int i = 0; i < 10; ++i )
+	for ( int i = 0; i < 16; ++i )
 	{
 		ENSURE( nbTrackLostRule( 0.6f, 0.1f, &held, step ) == false );
 	}
@@ -633,6 +675,25 @@ static int TrackFollowTest( void )
 	return 0;
 }
 
+// The ghost goes after the bones with its short half-life as the farthest bone gets from 0.3 to 0.45 m from where the
+// network sent it: not at all nearer, wholly farther, half of it halfway, and never less as the bone gets farther
+static int TrackPullTest( void )
+{
+	ENSURE( nbTrackPullWeight( 0.0f ) == 0.0f );
+	ENSURE( nbTrackPullWeight( 0.3f ) == 0.0f );
+	ENSURE( nbTrackPullWeight( 0.45f ) == 1.0f );
+	ENSURE( nbTrackPullWeight( 0.9f ) == 1.0f );
+	ENSURE( fabsf( nbTrackPullWeight( 0.375f ) - 0.5f ) < 1.0e-5f );
+	float before = 0.0f;
+	for ( int i = 0; i <= 60; ++i )
+	{
+		float weight = nbTrackPullWeight( 0.01f * (float)i );
+		ENSURE( weight >= before && weight <= 1.0f );
+		before = weight;
+	}
+	return 0;
+}
+
 static int TrackAnimationTest( void )
 {
 	uint32_t one = RunTrackAnimationScenario( 1 );
@@ -655,7 +716,9 @@ int TrackTest( void )
 	RUN_TEST( TrackFigureTest );
 	RUN_TEST( TrackAnimationTest );
 	RUN_TEST( TrackLostTest );
+	RUN_TEST( TrackHitTest );
 	RUN_TEST( TrackReachTest );
 	RUN_TEST( TrackFollowTest );
+	RUN_TEST( TrackPullTest );
 	return 0;
 }

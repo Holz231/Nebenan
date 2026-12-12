@@ -61,11 +61,18 @@
 // How far a bone of a figure that follows its animation may be from where the network sent it, in meters: as far as
 // ProtoMotions lets the body go before it ends an episode of the training, round 251. Since December 2026 the figure
 // falls only where a bone stays past it for NB_TRACK_HOLD seconds, or at once where its anchor bone goes past it or any
-// bone past NB_TRACK_FAR: in that fifth of a second the network catches most bodies again, and half the falls after
-// the banks were such. Beyond NB_TRACK_FAR the network never learned to act.
+// bone past NB_TRACK_FAR: in a fifth of a second the network caught most bodies again, and half the falls after the
+// banks were such. With the network of training 6 it holds 0.3 s: on eight seeds of 144 motions of 30 s after 12 banks
+// the figure then fell 5 times steered as by a gamepad and 5 times steered at random instead of 13 and 7 times, the
+// bones on average and at worst as far off as before. Beyond NB_TRACK_FAR the network never learned to act.
 #define NB_TRACK_LOST 0.5f
-#define NB_TRACK_HOLD 0.2f
+#define NB_TRACK_HOLD 0.3f
 #define NB_TRACK_FAR 0.75f
+
+// The ghost goes after the bones with its short half-life as the bone farthest from where it was sent gets from the
+// first of these to the second, in meters, see nbTrackPullWeight and NB_TRACK_PULL in figure_steer.c
+#define NB_TRACK_PULL_NEAR 0.3f
+#define NB_TRACK_PULL_FAR 0.45f
 
 struct nbTracker
 {
@@ -136,6 +143,9 @@ typedef struct nbTrack
 
 	// How much of the turn toward the angles of the animation the joints of trunk and arms take, see nbTrackFollowWeight
 	float follow;
+
+	// How much of its short half-life the ghost goes after the bones with, see nbTrackPullWeight
+	float pull;
 
 	// Of every joint where its coordinates begin, and the frames of the joint in its two bodies as Box3D keeps them
 	int* dofStart;
@@ -953,6 +963,7 @@ static void nbTrackDecide( nbFigure* f, nbTrack* track )
 		track->groundHeight = (float)f->frame.p.y;
 		float period = 1.0f / t->controlHz;
 		track->follow = nbTrackFollowWeight( nbTrackFollowFarthest( track, period ), track->follow, period );
+		track->pull = nbTrackPullWeight( farthest );
 	}
 	float rootHeight = (float)( origin.y - (double)track->groundHeight );
 	nbTrackObserve( t, track->bodies, track->motion, rootHeight, track->previous, track->input );
@@ -1251,6 +1262,25 @@ bool nbTrackLostRule( float error, float anchorError, float* held, float timeSte
 {
 	*held = error > NB_TRACK_LOST ? *held + timeStep : 0.0f;
 	return *held >= NB_TRACK_HOLD || anchorError > NB_TRACK_LOST || error > NB_TRACK_FAR;
+}
+
+float nbTrackPullWeight( float farthest )
+{
+	float weight =
+		b3ClampFloat( ( farthest - NB_TRACK_PULL_NEAR ) / ( NB_TRACK_PULL_FAR - NB_TRACK_PULL_NEAR ), 0.0f, 1.0f );
+	return weight * weight * ( 3.0f - 2.0f * weight );
+}
+
+float nbTrackStartLift( const nbFigure* f )
+{
+	const nbTrack* track = f->track;
+	return track == NULL || track->animation == false || track->decisions > 0 ? 0.0f : track->tracker->lift;
+}
+
+float nbTrackPull( const nbFigure* f )
+{
+	const nbTrack* track = f->track;
+	return track == NULL || track->animation == false ? 0.0f : track->pull;
 }
 
 bool nbTrackLost( nbFigure* f, float timeStep )

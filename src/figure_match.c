@@ -8,7 +8,8 @@
 // ground and other figures as that of a steered figure does, see nbMoveSteered, and its heading turns toward the one it
 // wants by at most NB_MATCH_STEER on top of how the recording turns, about its standing foot, see nbMatchPivot. Going
 // over to another frame its pose, root and velocity keep how far they were from the new frame and how fast they went,
-// and that fades over NB_MATCH_FADE as a polynomial that ends at rest, so nothing jumps.
+// and that fades over NB_MATCH_FADE as a polynomial that ends at rest, so nothing jumps. Where it starts, or is back
+// after it did not walk after the bank, it looks from the feet and the velocity its body has, see nbMatchOwnFeatures.
 //
 // Deterministic as the rest of the library: the search in a fixed order, no threads within it, no function of the libm.
 
@@ -43,9 +44,16 @@
 // 7.7 m/s2 in 99 of 100 frames. A network following that animation fell within 0.6 s of 14 of 24 such turns. On 144
 // random motions of 30 s after 12 banks the network of training 5 fell 56 times with this bound instead of 102, with
 // 8 m/s2 77 times, with 3 m/s2 46 times with standing feet at the bound of R3; a time constant of 0.25 s instead fell
-// 78 times and reached its speed too slowly for R3. Turned around at a run the way ahead now takes about a second, as
-// a runner does; small changes still ease at the time constant.
-#define NB_MATCH_ACCEL 5.0f
+// 78 times and reached its speed too slowly for R3. Since training 6 the bound is 3 m/s2: the falls left came half a
+// second to a second and a half after the steering changed, mostly at a run. On eight seeds of 144 motions of 30 s
+// after 12 banks, with the fresh start of nbMatchOwnFeatures, the network of training 6 fell 16 times steered as by a
+// gamepad and 22 times steered at random, where it fell 53 and 33 times with 5 and the start it had; 3.5 fell as
+// often, 17 and 22 times, but with the ghost of nbTrackPullWeight and the hold of NB_TRACK_HOLD 6 and 12 times where 3
+// fell 5 and 5 times, and 4 fell twice as often as 3.5 on four other seeds. Speed, way and how far the bones are off
+// stayed. The animation alone starts, speeds up and corrects as fast as before; it takes about 0.15 s longer to turn
+// around at a run and 0.07 to 0.1 s longer to stop, and turned around at a run the way ahead now takes about a second
+// and a half. Small changes still ease at the time constant. The standing feet stay within R3.
+#define NB_MATCH_ACCEL 3.0f
 
 // Going over to another frame only where it costs this share of going on or less, and lies more than this many frames
 // away from where the figure plays in the same motion
@@ -285,25 +293,63 @@ static b3Vec3 nbMatchPivot( const nbMotionBank* bank, float time, float heading,
 					 ( will.sine - was.sine ) * x + ( was.cosine - will.cosine ) * z };
 }
 
+// The features of a frame as the figure is now, for a search that starts fresh: its feet where its bones have them,
+// seen from its root over the ground in the heading it has, at rest, and its root going as its capsule goes. The way
+// ahead stays empty, nbMatchQuery lays it out. Before, a fresh search asked from the frame the figure had last played:
+// back on its feet after a fall that was a frame at a run, the animation ran off at 1.2 m/s on average while the body
+// only just stood, and a network following it lost the body again within 0.4 s, 14 of 53 falls steered as by a gamepad.
+// With this start one of 16 is left. The feet are taken at rest also where the figure walks with its gait. A figure
+// that begins to track its animation has its bones lifted as the training lifted its figures, see nbTrackStartLift; its
+// feet count as where they were before.
+void nbMatchOwnFeatures( const nbFigure* f, float scale, float* out )
+{
+	memset( out, 0, sizeof( float ) * NB_BANK_FEATURES );
+	b3CosSin cs = b3ComputeCosSin( f->heading );
+	b3WorldTransform rootNow = b3Body_GetTransform( f->bones[0].bodyId );
+	float lift = nbTrackStartLift( f );
+	for ( int k = 0; k < 2; ++k )
+	{
+		int foot = k == 0 ? nb_humanoidFootLeft : nb_humanoidFootRight;
+		b3WorldTransform t = b3Body_GetTransform( f->bones[foot].bodyId );
+		b3Vec3 v = b3Add( b3SubPos( t.p, rootNow.p ), b3RotateVector( t.q, f->bones[foot].center ) );
+		float height = (float)( t.p.y - f->frame.p.y ) + b3RotateVector( t.q, f->bones[foot].center ).y - lift;
+		out[12 + 3 * k + 0] = ( cs.cosine * v.x - cs.sine * v.z ) / scale;
+		out[12 + 3 * k + 1] = height / scale;
+		out[12 + 3 * k + 2] = ( cs.sine * v.x + cs.cosine * v.z ) / scale;
+	}
+	b3Vec3 v = f->moveVelocity;
+	out[24] = ( cs.cosine * v.x - cs.sine * v.z ) / scale;
+	out[26] = ( cs.sine * v.x + cs.cosine * v.z ) / scale;
+}
+
 void nbMatchAdvance( const nbWorld* world, nbFigure* f, float timeStep )
 {
 	const nbMotionBank* bank = f->bank;
 	float scale = nbMatchScale( f );
 	nbMotionBankInfo info = nbMotionBank_GetInfo( bank );
 	float rate = info.frameRate;
-	bool fresh = f->matchUpdate != world->figureUpdates - 1;
+	// Fresh where it walked after the bank neither in the update before nor already in this one: a figure that walks
+	// after its bank and is given to a network runs its animation a second time in that update, see
+	// nbFigure_TrackAnimation, and goes on from where it plays
+	bool fresh = f->matchUpdate != world->figureUpdates - 1 && f->matchUpdate != world->figureUpdates;
 	f->matchUpdate = world->figureUpdates;
 	b3Vec3 velocityBefore = f->matchVelocity;
 
-	// Started, or back after it did not walk after the bank: from the frame that fits best, the pose it has fading
-	// into it
+	// Started, or back after it did not walk after the bank: from the frame that fits its body best, the pose it has
+	// fading into it
 	f->matchClock -= timeStep;
 	int last = nbBankLastFrame( bank, (int)f->matchTime );
 	bool end = f->matchTime + rate * timeStep >= (float)last;
 	if ( fresh || f->matchClock <= 0.0f || end )
 	{
-		float query[NB_BANK_FEATURES];
-		nbMatchQuery( f, nbBankFeaturesAt( bank, f->matchTime ), scale, query );
+		float query[NB_BANK_FEATURES], own[NB_BANK_FEATURES];
+		const float* from = nbBankFeaturesAt( bank, f->matchTime );
+		if ( fresh )
+		{
+			nbMatchOwnFeatures( f, scale, own );
+			from = own;
+		}
+		nbMatchQuery( f, from, scale, query );
 		float cost;
 		int best = nbBankSearch( bank, query, nbMatchWeights, &cost );
 		int here = (int)f->matchTime;

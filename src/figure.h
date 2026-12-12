@@ -956,6 +956,16 @@ float nbTrackError( const nbFigure* f );
 bool nbTrackLost( nbFigure* f, float timeStep );
 bool nbTrackLostRule( float error, float anchorError, float* held, float timeStep );
 
+// How much of its short half-life the ghost of a figure that follows its animation goes after its bones with, see
+// NB_TRACK_PULL in figure_steer.c: none where the bone farthest from where the network sent it is within 0.3 m, all of
+// it from 0.45 m, smooth between. The weight of the last decision of a figure, none where it follows no animation.
+float nbTrackPullWeight( float farthest );
+float nbTrackPull( const nbFigure* f );
+
+// How high the bones of a figure that begins to track its animation are lifted above where the animation has them, as
+// the training lifted its figures, until its first decision; zero after it and for a figure that does not track
+float nbTrackStartLift( const nbFigure* f );
+
 // The turn in world axes that brings the end of a limb closer to its place, by a share of the error: a small turn about
 // the joint moves the end across the lever from the joint to the end. Three quarters of how far the joint itself is off
 // belong to the rest of the body and are left out, the lever is padded by 0.2 m so that a folded limb does not turn
@@ -1023,8 +1033,11 @@ float nbWrapAngle( float angle );
 
 // A steered humanoid that walks after a bank of motions, see figure_match.c: the pose, root, velocity and heading of
 // this update, from the frame it plays and the one it looks for every NB_MATCH_PERIOD. It starts over from its pose
-// where it did not walk after the bank in the update before.
+// where it walked after the bank neither in the update before nor already in this one, and then looks from the
+// features its body has: its feet as the bones have them, at rest, its root going as its capsule goes, the way ahead
+// left empty, NB_BANK_FEATURES numbers for a figure of the given scale.
 void nbMatchAdvance( const nbWorld* world, nbFigure* f, float timeStep );
+void nbMatchOwnFeatures( const nbFigure* f, float scale, float* out );
 
 // The velocity of the way ahead of a search one step of dt further toward the one the game wants, see figure_match.c:
 // with the time constant NB_MATCH_EASE, and changing no faster than NB_MATCH_ACCEL

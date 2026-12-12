@@ -545,8 +545,10 @@ NB_API void nbFigure_SetGaitClips( nbFigureId figureId, const nbGaitClipDef* cli
 /// Let a steered humanoid walk after a bank of recorded motions instead of its gait, see nbMotionBank, F101 in the
 /// roadmap: every 0.15 s it looks in the bank for the frame whose next second fits best where it is steered, see
 /// nbFigure_Steer, and whose pose fits the one it has, and plays on from there. The way ahead it looks for turns toward
-/// the steering no faster than a runner can, 5 m/s squared; it does not go back within the recording it plays by half a
-/// second or less, and steered to move from standing it goes over to a frame that fits well sooner. It goes over the
+/// the steering no faster than a runner can, 3 m/s squared; it does not go back within the recording it plays by half a
+/// second or less, and steered to move from standing it goes over to a frame that fits well sooner. Where it starts
+/// after the bank, or again after it got up or played a clip, it looks for its first frame from where its feet are and
+/// how fast it goes, not from the frame it played last. It goes over the
 /// ground as the root goes in the recording, its capsule meeting walls, ground and other figures as before, and its
 /// heading turns toward the one it is steered to by at most 0.5 radians a second on top of how the recording turns,
 /// about its standing foot, so that the foot stays where it stood. Going over to another frame its pose fades into the
@@ -567,12 +569,13 @@ NB_API void nbFigure_GetFeetDown( nbFigureId figureId, bool* feet );
 /// Overgrowth spreads a hit, but along the skeleton: every bone takes a part as large as its mass over the square of its
 /// way from the point through the joints, so a hit on a limb moves the limb most.
 /// The humanoid of the library then catches itself with steps, with the full strength of its joints and its pelvis held
-/// upright, and stands animated again, or falls as a ragdoll where no step catches it, see nb_figureBalancing. Other rigs
-/// fall at once. A weaker hit makes the figure flinch, its trunk and the bones with a spring of their own by where it
-/// lands, the head and the arms of the humanoid, see nbBoneDef::flinch, and a humanoid steps to catch it where it cannot
-/// over its feet, see nbFigureDef::stepReach. A figure that catches itself takes any hit the same way, a figure that gets
-/// up falls from a quarter of the knockdown impulse, and a ragdoll takes the impulse the same way, slack for
-/// nbFigureMotors::stunTime.
+/// upright, and stands animated again, or falls as a ragdoll where no step catches it, see nb_figureBalancing. Other
+/// rigs fall at once. A weaker hit makes the figure flinch, its trunk and the bones with a spring of their own by where
+/// it lands, the head and the arms of the humanoid, see nbBoneDef::flinch, and a humanoid steps to catch it where it
+/// cannot over its feet, see nbFigureDef::stepReach. A figure that catches itself takes any hit the same way, a figure
+/// that gets up falls from a quarter of the knockdown impulse, and a ragdoll takes the impulse the same way, slack for
+/// nbFigureMotors::stunTime. A figure a network drives, see nbFigure_TrackAnimation, takes any hit spread over its
+/// bones the same way, and the network catches it or the figure falls as it falls from tracking.
 /// @return true if the hit landed, false if a hit with this id landed before or the bone does not exist
 NB_API bool nbFigure_ApplyHit( nbFigureId figureId, const nbHitDef* hit );
 
@@ -690,15 +693,16 @@ NB_API bool nbFigure_TrackMotion( nbFigureId figureId, const nbTracker* tracker,
 
 /// The standing figure follows its own animation, its bones dynamic and driven by the network, see nb_figureTracked:
 /// steering, gait and clips go on as before, see nbFigure_Steer, nbFigure_PlayClip and nbFigure_SetGaitClips, but as a
-/// ghost one decision ahead of the bones, whose pose the network goes for in every decision; behind the network shoulder
-/// and elbow, hip and knee turn their targets a little toward where hand and foot are in the animation, and close to
-/// the animation the joints of trunk, neck, head and arms a little toward the angles they have in it. The bones stay
-/// where they are with their velocities, as high above it as the training started its figures. Where a bone stays more
-/// than half a meter from where the network sent it for a fifth of a second (the training ends an episode past half a
-/// meter), goes more than 0.75 m from it, or the anchor bone goes more than half a meter, or where the ghost loses its
-/// ground, the figure falls as a ragdoll and gets up as any figure, animated again. The bones of the figure must be those of
-/// nbMakeHumanoidBones and the up axis of the world y. A figure tracks until it falls, a knockdown, see
-/// nbFigure_Knockdown, or until it tracks a motion.
+/// ghost one decision ahead of the bones, whose pose the network goes for in every decision and, after a bank of
+/// motions, whose capsule follows the bones over the ground, faster where a bone falls far behind; behind the network
+/// shoulder and elbow, hip and knee turn their targets a little toward where hand and foot are in the animation, and
+/// close to the animation the joints of trunk, neck, head and arms a little toward the angles they have in it. The
+/// bones stay where they are with their velocities, as high above it as the training started its figures. Where a bone
+/// stays more than half a meter from where the network sent it for three tenths of a second (the training ends an
+/// episode past half a meter), goes more than 0.75 m from it, or the anchor bone goes more than half a meter, or where
+/// the ghost loses its ground, the figure falls as a ragdoll and gets up as any figure, animated again. The bones of
+/// the figure must be those of nbMakeHumanoidBones and the up axis of the world y. A figure tracks until it falls, a
+/// knockdown, see nbFigure_Knockdown, or until it tracks a motion.
 /// @return false where the figure does not stand animated, the network does not fit it or it fell
 NB_API bool nbFigure_TrackAnimation( nbFigureId figureId, const nbTracker* tracker );
 

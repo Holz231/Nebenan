@@ -26,12 +26,12 @@ typedef struct BankFile
 	int frames[2];
 } BankFile;
 
-// Two motions at 30 frames a second: the first walks ahead along +z at 1 m/s for 40 frames, upright, in the rest pose,
-// the feet standing in turns; the second stands for 5 frames, turned a quarter to the left
-static void MakeBankFile( BankFile* file )
+// Two motions at 30 frames a second: the first goes ahead along +z at the given speed, upright, in the rest pose, the
+// feet standing in turns; the second stands, turned a quarter to the left or as the first faces
+static void MakeBankFileOf( BankFile* file, int walkFrames, int standFrames, float speed, bool turned )
 {
-	file->frames[0] = 40;
-	file->frames[1] = 5;
+	file->frames[0] = walkFrames;
+	file->frames[1] = standFrames;
 	int total = file->frames[0] + file->frames[1];
 	int head[4] = { 1, BANK_BONES, 2, 0 };
 	float rate = 30.0f;
@@ -54,12 +54,12 @@ static void MakeBankFile( BankFile* file )
 		bool walk = i < file->frames[0];
 		row[0] = 0.0f;
 		row[1] = 0.98f;
-		row[2] = walk ? (float)i / 30.0f : 0.0f;
+		row[2] = walk ? speed * (float)i / 30.0f : 0.0f;
 		// A quarter turn about up, x y z w
 		row[3] = 0.0f;
-		row[4] = walk ? 0.0f : 0.70710678f;
+		row[4] = walk || turned == false ? 0.0f : 0.70710678f;
 		row[5] = 0.0f;
-		row[6] = walk ? 1.0f : 0.70710678f;
+		row[6] = walk || turned == false ? 1.0f : 0.70710678f;
 		for ( int b = 1; b < BANK_BONES; ++b )
 		{
 			row[7 + 4 * ( b - 1 ) + 3] = 1.0f;
@@ -67,6 +67,12 @@ static void MakeBankFile( BankFile* file )
 		row[BANK_WIDTH - 2] = walk ? (float)( ( i / 10 ) % 2 ) : 1.0f;
 		row[BANK_WIDTH - 1] = walk ? (float)( 1 - ( i / 10 ) % 2 ) : 1.0f;
 	}
+}
+
+// The bank of most tests: it walks at 1 m/s for 40 frames and stands for 5, turned a quarter to the left
+static void MakeBankFile( BankFile* file )
+{
+	MakeBankFileOf( file, 40, 5, 1.0f, true );
 }
 
 // The file is taken whole and only as it is meant, and every frame comes back as the file has it
@@ -193,8 +199,9 @@ static int BankFeatureTest( void )
 // A steered figure that walks after the made-up bank, see nbFigure_SetMotionBank: steered ahead at 1 m/s for two
 // seconds it goes ahead as the walk of the bank goes, stands animated throughout, and its bones end alike to the bit
 // in a second run and with four threads. The search of round 261, NB_MATCH_REWIND and NB_MATCH_START, changed the hash
-// from 0x72cd1d14, the way the same.
-#define NB_EXPECTED_MATCH_HASH 0x3f1f5fefu
+// from 0x72cd1d14, the way the same. Since training 6 it looks for its first frame from the body it has and its way
+// ahead changes no faster than 3 m/s2, which changed it from 0x3f1f5fef.
+#define NB_EXPECTED_MATCH_HASH 0x1b6367beu
 
 static uint32_t RunMatchScenario( int threadCount, float* ahead, int* animated )
 {
@@ -286,9 +293,65 @@ static int MatchFigureTest( void )
 	return 0;
 }
 
-// The way ahead of a search changes its velocity no faster than 5 m/s2, NB_MATCH_ACCEL in figure_match.c: running
-// ahead at 2.5 m/s and turned around, it gets to 2.5 m/s backward in about a second and never by more than 5 m/s2 in a
-// step of 1/30 s; a small change still eases with the time constant of 0.1 s, a third of the way in such a step
+// A figure that stands and is given a bank looks for its first frame from the body it has, see nbMatchOwnFeatures:
+// steered nowhere after a bank that runs at 3 m/s and stands, it stays where it is. Looking from the first frame of the
+// bank, which runs, it went 1.45 m ahead in that half second.
+static float RunMatchFreshScenario( float steerAhead, int steps )
+{
+	BankFile file;
+	MakeBankFileOf( &file, 60, 60, 3.0f, false );
+	nbMotionBank* bank = nbCreateMotionBank( file.data, file.size );
+	free( file.data );
+
+	b3WorldDef worldDef = b3DefaultWorldDef();
+	b3WorldId physics = b3CreateWorld( &worldDef );
+	b3BodyDef bodyDef = b3DefaultBodyDef();
+	bodyDef.position = ( b3Vec3 ){ 0.0f, -1.0f, 0.0f };
+	b3BoxHull box = b3MakeBoxHull( 50.0f, 1.0f, 50.0f );
+	b3ShapeDef shapeDef = b3DefaultShapeDef();
+	b3CreateHullShape( b3CreateBody( physics, &bodyDef ), &shapeDef, &box.base );
+	nbWorldDef def = nbDefaultWorldDef();
+	def.physicsWorld = physics;
+	nbWorldId world = nbCreateWorld( &def );
+
+	nbBoneDef bones[BANK_BONES];
+	float stand = nbMakeHumanoidBones( 1.8f, 74.0f, bones, BANK_BONES );
+	nbRigDef rig = nbDefaultRigDef();
+	rig.bones = bones;
+	rig.boneCount = BANK_BONES;
+	nbFigureDef figureDef = nbDefaultFigureDef();
+	figureDef.rig = &rig;
+	figureDef.standHeight = stand;
+	figureDef.steered = true;
+	nbFigureId figure = nbCreateFigure( world, &figureDef );
+
+	nbFigure_SetMotionBank( figure, bank );
+	nbSteer steer = { { 0.0f, 0.0f, steerAhead }, 0.0f, true, false };
+	b3Pos start = b3Body_GetPosition( nbFigure_GetBody( figure, 0 ) );
+	for ( int step = 0; step < steps; ++step )
+	{
+		nbFigure_Steer( figure, &steer );
+		nbWorld_Step( world, 1.0f / 60.0f, 4 );
+	}
+	b3Pos end = b3Body_GetPosition( nbFigure_GetBody( figure, 0 ) );
+	nbDestroyWorld( world );
+	b3DestroyWorld( physics );
+	nbDestroyMotionBank( bank );
+	return (float)( end.z - start.z );
+}
+
+static int MatchFreshTest( void )
+{
+	float stood = RunMatchFreshScenario( 0.0f, 30 );
+	printf( "  given a bank it stood %.3f m ahead after half a second\n", (double)stood );
+	ENSURE( fabsf( stood ) < 0.02f );
+	return 0;
+}
+
+// The way ahead of a search changes its velocity no faster than 3 m/s2, NB_MATCH_ACCEL in figure_match.c: running
+// ahead at 2.5 m/s and turned around, it gets to 2.5 m/s backward in about a second and a half and never by more than
+// 3 m/s2 in a step of 1/30 s; a small change still eases with the time constant of 0.1 s, a third of the way in such a
+// step
 static int MatchEaseTest( void )
 {
 	const float dt = 1.0f / 30.0f;
@@ -298,13 +361,13 @@ static int MatchEaseTest( void )
 	{
 		float before = vz;
 		nbMatchEaseVelocity( &vx, &vz, 0.0f, -2.5f, dt );
-		ENSURE( before - vz <= 5.0f * dt * 1.0001f );
+		ENSURE( before - vz <= 3.0f * dt * 1.0001f );
 		ENSURE( vx == 0.0f );
 		steps += 1;
 	}
 	printf( "  turned around in %d steps of 1/30 s\n", steps );
-	// 4.5 m/s at 5 m/s2 in 27 steps, then the time constant takes the last 0.5 m/s to 0.05 in 6 more
-	ENSURE( steps >= 30 && steps <= 36 );
+	// 4.7 m/s at 3 m/s2 in 47 steps, then the time constant takes the last 0.3 m/s to 0.05 in 5 more
+	ENSURE( steps >= 49 && steps <= 55 );
 
 	float sx = 0.0f, sz = 1.0f;
 	nbMatchEaseVelocity( &sx, &sz, 0.0f, 1.1f, dt );
@@ -319,6 +382,7 @@ int BankTest( void )
 	RUN_TEST( BankFileTest );
 	RUN_TEST( BankFeatureTest );
 	RUN_TEST( MatchFigureTest );
+	RUN_TEST( MatchFreshTest );
 	RUN_TEST( MatchEaseTest );
 	return 0;
 }

@@ -777,8 +777,9 @@ Meldung, auch unter `setsid nohup`.
 
 **Der Geist geht den Knochen nach.** Wie auf `motion-matching-1` für die Schicht aus Clips geht der Geist einer Figur,
 die nach einer Bank mit einem Netz ihrer Animation folgt, ihren Knochen über den Boden nach, mit einer Halbwertszeit
-von 0,25 s (`NB_TRACK_PULL` in `figure_steer.c`, wie bei DReCon). R4 mit dem Netz von Training 4 auf den Bänken mit
-den neuen Armen:
+von 0,25 s (`NB_TRACK_PULL` in `figure_steer.c`, wie bei DReCon; seit Training 6 0,4 s mit einem Sicherheitsnetz,
+siehe „Wiedereinstieg, Wendegrenze, Geist und Haltezeit“). R4 mit dem Netz von Training 4 auf den Bänken mit den neuen
+Armen:
 
 | | zufällig, nach den Bänken | zufällig, Gang | Programm, Bänke | Gang | Anhalten, rückwärts, seitwärts |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -837,10 +838,10 @@ bleibt ein rennendes Becken in 99 von 100 Bildern unter 7,7 m/s². Der Grund: Di
 sollte die neue Geschwindigkeit mit einer Zeitkonstante von 0,1 s erreichen, gewendet aus 2,5 m/s am Anfang mit etwa
 50 m/s², und die Suche ging in eine Aufnahme, die schon andersherum lief.
 
-**Die Vorausschau bremst wie ein Läufer.** Seitdem ändert sich ihre Geschwindigkeit höchstens um 5 m/s²
-(`NB_MATCH_ACCEL` in `src/figure_match.c`, `MatchEaseTest`); kleine Änderungen folgen weiter der Zeitkonstante, eine
-volle Wende im Rennen dauert etwa eine Sekunde. Ausgesucht auf der Saat 31, bestätigt auf der Saat 41, Training 5,
-Epoche 8000:
+**Die Vorausschau bremst wie ein Läufer.** Seitdem ändert sich ihre Geschwindigkeit höchstens um 5 m/s², seit
+Training 6 um 3 m/s² (`NB_MATCH_ACCEL` in `src/figure_match.c`, `MatchEaseTest`, siehe unten); kleine Änderungen folgen
+weiter der Zeitkonstante, eine volle Wende im Rennen dauerte damit etwa eine Sekunde, mit 3 m/s² anderthalb.
+Ausgesucht auf der Saat 31, bestätigt auf der Saat 41, Training 5, Epoche 8000:
 
 | | Saat 31 | Saat 41 | R3 |
 | --- | ---: | ---: | --- |
@@ -902,9 +903,9 @@ ausgesucht auf den Saaten 31 und 67, bestätigt auf 73, 79 und 89. Übernommen s
   `src/figure_track.c`, `NB_TRACK_REACH_HAND` 0,8 und `NB_TRACK_REACH_FOOT` 0,45 wie bei Astra). Höchstens 0,26 rad je
   Gelenk und Entscheidung; Federn und Drehmomente bleiben. Eine Figur, die einer Aufnahme folgt
   (`nbFigure_TrackMotion`), bleibt ohne; Astra maß es dort mit `nebenan_mimic_match3`: im Mittel 5,23 statt 5,84 cm.
-- **Die Haltezeit.** Die Figur fällt erst, wo ein Knochen 0,2 s lang mehr als 0,5 m von dort liegt, wohin das Netz
-  ihn schickte, sofort, wo das Becken mehr als 0,5 m oder ein Knochen mehr als 0,75 m danebenliegt (`nbTrackLost`,
-  `NB_TRACK_HOLD`, `NB_TRACK_FAR`). Diese ist nicht von Astra.
+- **Die Haltezeit.** Die Figur fällt erst, wo ein Knochen 0,2 s (seit Training 6 0,3 s) lang mehr als 0,5 m von dort
+  liegt, wohin das Netz ihn schickte, sofort, wo das Becken mehr als 0,5 m oder ein Knochen mehr als 0,75 m
+  danebenliegt (`nbTrackLost`, `NB_TRACK_HOLD`, `NB_TRACK_FAR`). Diese ist nicht von Astra.
 
 Dazu `average_trackers.py`, das Mittel der Netze mehrerer Checkpoints als eine Datei für die Bibliothek, hier aus den
 Epochen 5000, 6000, 7000 und 7433:
@@ -1055,6 +1056,96 @@ weiter und das Tempo 0,04 m/s weiter daneben, die Richtung 5,0 statt 5,5° nähe
 dort jetzt weiterrennt, wo sie vorher fiel, ist nicht geprüft. Von den 53 Stürzen unter dem Gamepad sind 21 in
 `Drunk`, 11 in `Angry`, 9 in `OnPhoneLeft`, 8 in `Zombie`, je 2 in `March` und `WideLegs`, keiner in den anderen sechs
 Stilen.
+
+## Wiedereinstieg, Wendegrenze, Geist und Haltezeit
+
+Mit dem Netz von Training 6 fiel die Figur fast nur noch an zwei Stellen: gleich wieder nach dem Aufstehen, und eine
+halbe bis anderthalb Sekunden nach einem Wechsel der Steuerung, meist im Rennen. Fünf Agenten suchten je eine Richtung,
+mit eigenen Schaltern im Test-Build, ausgesucht auf den Saaten 31, 67, 41 und 53; ein zweiter Agent prüfte jeweils Code
+und Zahlen nach. Eingebaut auf `tracker-fresh-ghost`:
+
+- **Wiedereinstieg vom Körper aus.** Wo eine Figur nach der Bank anfängt, oder wieder, nachdem sie aufstand oder einen
+  Clip spielte, sucht die Bank ihr erstes Bild nach den Füßen und dem Tempo, die die Figur hat (`nbMatchOwnFeatures` in
+  `src/figure_match.c`, `MatchFreshTest`), nicht mehr nach dem Bild, das sie zuletzt spielte. Das war nach einem Sturz
+  meist eines im Rennen, und die Animation lief im Mittel mit 1,2 m/s los, während der Körper gerade stand. Beim Start
+  des Folgens zählen die Füße dort, wo sie vor dem Anheben um 5 cm standen (`nbTrackStartLift`). Ohne diese Suche läuft
+  die Figur in `MatchFreshTest` in einer halben Sekunde 1,45 m los, mit ihr steht sie.
+- **Wendegrenze 3 statt 5 m/s²** (`NB_MATCH_ACCEL`). Die Animation allein läuft an und korrigiert so schnell wie
+  vorher; eine Wende im Rennen dauert etwa 0,15 s länger, Anhalten 0,07 bis 0,1 s, Anlaufen rückwärts und seitwärts
+  0,13 bis 0,2 s. Formen der Grenze nur fürs Bremsen, nach dem Tempo oder auf dem Ruck waren nicht besser.
+- **Der Geist geht den Knochen mit 0,4 statt 0,25 s nach,** mit 0,1 s, solange der fernste Knochen mehr als 0,3 m
+  danebenliegt, voll ab 0,45 m (`NB_TRACK_PULL`, `NB_TRACK_PULL_SHORT` in `src/figure_steer.c`, `nbTrackPullWeight` in
+  `src/figure_track.c`, `TrackPullTest`). Allein, ohne das Sicherheitsnetz, fiel die Figur öfter.
+- **Haltezeit 0,3 statt 0,2 s** (`NB_TRACK_HOLD`, `TrackLostTest`). Das ändert, was als Sturz zählt: Für höchstens 0,3 s
+  kann eine Hand oder ein Fuß bis 0,75 m danebenliegen.
+- **Ein Fehler:** Eine Figur, die schon nach der Bank ging und dann einem Netz übergeben wurde, suchte in diesem Update
+  ein zweites Mal frisch; jetzt nicht mehr. Die Messungen ändert das nicht.
+
+Auf den acht Saaten 79 bis 139, mit dem Netz von Training 6 (Mittel der Epochen 6000, 7000 und 8000), 576 min je
+Steuerung, zwölf Stile von R4:
+
+| | Stürze Gamepad | Stürze zufällig | gleich nach dem Aufstehen | Tempo daneben (Gamepad / zufällig) |
+| --- | ---: | ---: | ---: | ---: |
+| bis dahin | 53 | 33 | 14 | 0,43 / 0,23 m/s |
+| Wiedereinstieg, Grenze 3 | 16 | 22 | 1 | 0,43 / 0,23 m/s |
+| Wiedereinstieg, Grenze 3,5 | 17 | 22 | | 0,43 / 0,23 m/s |
+| dazu Geist 0,4 s | 18 | 25 | | 0,39 / 0,21 m/s |
+| dazu Geist 0,4 s mit Sicherheitsnetz | 13 | 7 | | 0,39 / 0,21 m/s |
+| Wiedereinstieg, Grenze 3, Haltezeit 0,3 s | 5 | 14 | | 0,43 / 0,23 m/s |
+| **alles, Grenze 3** | **5** | **5** | 0 | 0,39 / 0,21 m/s |
+| alles, Grenze 3,5 | 6 | 12 | 0 | 0,39 / 0,21 m/s |
+
+Der fernste Knochen liegt in allen Zeilen im Mittel 0,17 / 0,15 m daneben, die Richtung bei Gamepad 4,4 statt 5,0°. Das
+Sicherheitsnetz senkt die Zahl der Stürze zum Teil von selbst, weil der Geist zum Körper rückt; dass Tempo und Richtung
+dabei genauer werden, spricht für einen echten Gewinn. Ein Test eines der Agenten wirft die Figur alle 2,5 s um: Bis
+dahin fiel sie nach 43 von 348 Aufstehern innerhalb einer Sekunde wieder, mit Wiedereinstieg und Grenze 3 nach 4 von
+337.
+
+Die eingebaute Bibliothek lieferte dieselben Läufe wie der Test-Build mit denselben Werten, bitgleich, auch mit vier
+Threads. Danach fand ein Gegenleser, dass der Wiedereinstieg beim Start des Folgens die Füße 5 cm zu hoch maß: Die
+Bibliothek hebt die Knochen dann an, wie das Training seine Figuren, und die Suche lief schon mit angehobenen Knochen.
+Behoben mit `nbTrackStartLift`, gemessen auf den acht Saaten und auf acht weiteren, 149 bis 181:
+
+| 16 Saaten, 1152 min je Steuerung | Stürze Gamepad | Stürze zufällig |
+| --- | ---: | ---: |
+| bis dahin | 91 | 56 |
+| alles, Füße 5 cm zu hoch | 13 | 17 |
+| **alles, so eingebaut** | **10** | **18** |
+
+Tempo, Richtung und Abstand der Knochen gleich in beiden Zeilen. Im festen Programm von R4 fällt die Figur nach keiner
+der zwölf Bänke, bitgleich auch mit vier Threads. R3 (`eval257.py`, die Bank ohne Netz auf den zwölf frischen Stilen)
+hält in jeder Zeile: 59 von 60 Teilen sprechen in 1,2 s an, das Tempo liegt 0,086 m/s daneben, die Füße rutschen nicht
+mehr als in den Aufnahmen, der stärkste Ruck 50,6 m/s², im Mittel 32,8. 281 Unit-Tests; neue Prüfsummen in
+`MatchFigureTest` und `TrackAnimationTest`.
+
+Nicht eingebaut: Die Bank sucht dauerhaft mit den Füßen des Körpers (62 gegen 68 und 63 Stürze auf den Saaten 79 bis
+113), das Tempo begrenzt auf das, was die Bank eines Stils enthält (der fernste Knochen in `Drunk` 0,16 statt 0,20 m,
+aber das Tempo 0,54 statt 0,40 m/s daneben), 0,3 s Stillstand nach dem Aufstehen (0,4 s später ansprechbar), teurere
+unruhige Aufnahmen in der Suche, längeres Überblenden und seltenere Sprünge (kein Beleg).
+
+**Training 6 bis Epoche 10000.** Angehalten am 12. Dezember um 13:21. Mit Wiedereinstieg und Grenze 3 auf denselben
+acht Saaten:
+
+| Netz | Stürze Gamepad | Stürze zufällig | fernster Knochen |
+| --- | ---: | ---: | ---: |
+| Mittel aus 6000, 7000, 8000 | 16 | 22 | 0,169 / 0,148 m |
+| Epoche 9000 | 16 | 24 | 0,165 / 0,144 m |
+| Mittel aus 7000, 8000, 9000 | 20 | 18 | 0,166 / 0,143 m |
+| Mittel aus 8000, 9000 | 20 | 15 | 0,166 / 0,143 m |
+
+Gleich viele Stürze, die Knochen 3 bis 5 mm näher. Epoche 10000 ist nicht gemessen.
+
+**Treffer.** In der Demo fiel eine Figur, die das Netz führte, von einem Treffer ab 50 N s sofort als Ragdoll, und einer
+darunter tat ihr nichts: `nbFigure_ApplyHit` behandelte sie wie eine Figur, die animiert steht, deren Knochen der
+Treffer nicht erreicht, und ließ sie ab dem Impuls für einen Niederschlag fallen. Seitdem verteilt sich jeder Treffer
+über ihre Knochen wie bei einer Ragdoll (`nbSpreadHit`), und das Netz fängt ihn ab, oder die Figur fällt nach der Regel
+von `nbTrackLost`; Trümmer und Explosionen stoßen ihre Knochen ohnehin schon in Box3D (`TrackHitTest`). Ein Treffer auf
+die Brust alle 3 s, solange die Figur seit mindestens 1 s folgt, Gamepad, Neutral, Old, Proud und Angry auf den Saaten
+31 und 67, Anteil der Treffer, nach denen sie innerhalb von 1,5 s fiel: 20 und 40 N s 1 von 1051, 50 N s 1 %, 60 N s 5
+%, 80 N s 33 %, 120 N s 98 %. Ein Stoß mit dem ganzen Impuls auf der Brust allein (`NB_DIAG_PUSH` im Test-Build) warf
+sie öfter um: 40 N s 2 %, 60 N s 28 %, 80 N s 94 %; Training 5 war dort nicht schlechter. Das Training beendet eine
+Episode schon bei 0,5 m, die Bibliothek lässt bis 0,75 m und 0,3 s zu; das Netz hat also nie geübt, von dort
+zurückzukommen, und nur leichte Stöße gekannt.
 
 ## Offen
 
