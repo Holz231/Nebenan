@@ -18096,6 +18096,14 @@ Bibliothek geprüft, ob er dort ansetzen kann; gemessen ist noch keiner, außer 
   SuperMimic (2026) skaliert das auf viele Bewegungen. Das bräuchte viel weniger Schritte des Simulators, die bei uns
   auf der CPU laufen. Es ginge aber nur mit eigenem Trainingscode statt ProtoMotions, wie es ist. Nur, wenn der Nutzer
   diese Regel ändert.
+- **E11, auffangen und aufstehen mit dem Netz.** Heute wird eine geführte Figur, die zu weit von ihrer Animation liegt,
+  zur Ragdoll (`nbTrackLost`) und steht mit der Aufsteh-Animation der Bibliothek wieder auf, ohne Netz. PHC (Perpetual
+  Humanoid Control, Luo und andere, ICCV 2023) lernt dagegen, aus solchen Lagen zurückzukommen: Statt die Übung beim
+  großen Abstand abzubrechen, bekommt die Figur ein Ziel, das sie aus ihrer Lage heraus erreichen kann, fängt ein
+  Stolpern mit Schritten ab oder richtet sich vom Boden physikalisch auf und findet dann in die Animation zurück. Bei
+  uns hieße das ein eigenes Training mit Starts aus gestürzten und strauchelnden Lagen und den Aufsteh-Clips der
+  Bibliothek als Ziel, und in der Bibliothek ein Weg, eine liegende Figur wieder dem Netz zu übergeben. Notiert am 12.
+  Dezember 2026 auf Wunsch des Nutzers; für ein späteres Training, nicht vor Training 8.
 
 #### Paket F: Feinschliff der Steuerung über die Bank
 
