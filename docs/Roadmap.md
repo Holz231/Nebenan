@@ -18132,8 +18132,16 @@ Bibliothek geprüft, ob er dort ansetzen kann; gemessen ist noch keiner, außer 
   ohne genannte Zahl für die Verzögerung; sein Text-Teil braucht Llama 3 mit eigener Lizenz, und es ist weder
   deterministisch über Rechner hinweg noch für den Prozessor gedacht. NVIDIA koppelt es mit einem Tracker (SONIC) an
   einen Roboter, so wie hier das Netz hinter der Bank steht. MotionBricks (NVIDIA, SIGGRAPH 2026) ist der andere; seine
-  Modelle sind laut Repository kommerziell nutzbar, seine Beispielbewegungen und BONES-SEED nicht ohne Weiteres. Notiert
-  am 12. Dezember 2026 auf Wunsch des Nutzers.
+  Modelle sind laut Repository kommerziell nutzbar, seine Beispielbewegungen und BONES-SEED nicht ohne Weiteres. Für
+  eigene Aufnahmen ohne Mocap-Anzug gibt es GEM (NVIDIA, ICCV 2025, früher GENMO): ein Modell, das aus einem Video oder
+  einer Webcam die Bewegung eines Menschen in 3D schätzt und aus Text, Ton oder Schlüsselposen Bewegung erzeugt, als
+  Diffusionsmodell mit 47 Millionen Parametern, ohne Physik, als SMPL oder SOMA mit 77 Gelenken. Damit ließe sich ein
+  Stil, der in 100STYLE fehlt, mit der Kamera aufnehmen, umrechnen und in Bank und Training geben; aus Video geschätzt
+  ist ungenauer als Mocap, vor allem an den Füßen, E12 würde es durch die Physik säubern. Die Lizenzen widersprechen
+  sich: der Code auf GitHub (NVlabs/GENMO) steht unter der NVIDIA OneWay Noncommercial License, nur für Forschung und
+  Auswertung, die Modellkarte von GEM-X auf Hugging Face nennt Apache 2.0 für den Code und die NVIDIA Open Model
+  License; vor einer Nutzung für ein Spiel zu klären. Für die Laufzeit taugt es so wenig wie Kimodo. Notiert am 12.
+  Dezember 2026 auf Wunsch des Nutzers.
 
 #### Paket F: Feinschliff der Steuerung über die Bank
 
