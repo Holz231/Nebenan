@@ -17898,7 +17898,10 @@ der CPU mit dem Simulator nebenan geprüft: Die Konfiguration baut sich, ein Tra
 Stöße kommen in Box3D an (179 Stöße bei einem Abstand von 0,1 bis 0,2 s, höchstens 0,4 m/s und 0,4 rad/s), das Netz
 behält seine 785 Eingaben, und ein Warmstart mit Rauschen je Bewegung von einem Checkpoint mit einem Rauschen für alle
 läuft. Dabei kamen drei Korrekturen an den Punkten unten heraus, sie stehen dort jeweils als „Korrektur“. Gelaufen ist
-Training 6 noch nicht; B1, B3, B7 und B9 sind offen.
+Training 6 noch nicht; B1, B3, B7 und B9 sind offen. Am selben Tag bekam `nebenan_match_check` den Modus mit Stößen
+(`--push ACROSS UP SPIN`, nur mit `--track`), der die Figur in der Bibliothek so stößt wie `nbsim_push` im Training
+und die Stürze in den 2 s nach einem Stoß zählt; bitgleich bei zwei Läufen und vier Threads, ohne `--push` Byte für
+Byte wie vorher.
 
 - **B1, Spiegeln.** Jede Bewegung kommt seitenverkehrt dazu, Aufnahmen wie Bewegungen nach den Bänken. Geprüft: Die
   Figur ist links und rechts gleich gebaut; die Knochen liegen gespiegelt, und die Bereiche der Gelenke um x und z sind

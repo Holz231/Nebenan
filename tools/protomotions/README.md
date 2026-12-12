@@ -36,7 +36,7 @@ ist hier nicht gelaufen.
 | `survey_motions.py` | sagt je Bewegung dieser Dateien, wie schnell und wohin sie geht, wie oft sie anhält, wie stark sie sich dreht und wie weit sie Scharniere über ihren Bereich führt, mit `--coverage` wie viele Sekunden es von jeder Richtung und jedem Tempo gibt, für eine Steuerung über Aufnahmen (F101) |
 | `export_bank.py` | schreibt je Stil von 100STYLE eine Bank der Bewegungen für die Bibliothek (`nbCreateMotionBank`), geschnitten und auf die Knochen gebracht wie die Bewegungen des Trainings, mit der Wurzel im Raum der Aufnahme und den Kontakten der Füße (F101) |
 | `sim/bank_check.c` | `nebenan_bank_check`: lädt Bänke, prüft jedes Bild gegen die Datei und ein zweites Laden und gibt Speicher, Ladezeit, Gelenkgrenzen und die Füße je Bewegung aus |
-| `sim/match_check.c` | `nebenan_match_check`: eine gesteuerte Figur nach einer Bank gegen eine mit dem Gang der Bibliothek, im Programm von `nebenan_gait_check`, zufällig gesteuert oder viele für die Kosten, und mit `raw` das Rutschen der stehenden Füße in den Aufnahmen (F101, R3); mit `corpus` nimmt es die zufällig gesteuerte Figur als Bewegungen im Format von `nebenan_gait_check --corpus` auf, für Training 5 |
+| `sim/match_check.c` | `nebenan_match_check`: eine gesteuerte Figur nach einer Bank gegen eine mit dem Gang der Bibliothek, im Programm von `nebenan_gait_check`, zufällig gesteuert oder viele für die Kosten, und mit `raw` das Rutschen der stehenden Füße in den Aufnahmen (F101, R3); mit `corpus` nimmt es die zufällig gesteuerte Figur als Bewegungen im Format von `nebenan_gait_check --corpus` auf, für Training 5; mit `--track` und `--push` stößt es die Figur wie Training 6 |
 | `training5.sh` | schreibt die Bewegungen von Training 5: die 30 Stile als Aufnahmen und je Stil 8 Bewegungen von 60 s nach seiner Bank, in einer Datei |
 | `mimic_match.py` | das Experiment `mimic` von ProtoMotions mit einer Auswertung so streng wie die Bibliothek: verloren, wo ein einziger Körper mehr als 0,5 m daneben liegt, bis 60 s je Bewegung; von `motion-matching-1` übernommen |
 | `mimic_t6.py` | das Experiment von Training 6: `mimic_match.py` mit Stößen, eigenem Rauschen je Bewegung, einer Strafe für Gelenke außerhalb ihres Bereichs und, abschaltbar, einem Kritiker, der bis 1 s vorausschaut (F103, Paket B) |
@@ -937,8 +937,15 @@ Kopf um x. Folgte das Netz ihnen genau, kostete das im Mittel 0,079 rad, also 0,
 0,12, gegen bis zu 1,3 für das Folgen. Die Strafe zieht das Netz dort also leicht von der Aufnahme weg in den Bereich,
 ohne das Folgen zu überstimmen. Ob das reicht oder zu viel ist, zeigt erst die Messung.
 
-**Gemessen wird danach wie R4**, mit eigener Regel und frischen Sätzen, dazu ein Modus mit Stößen in
-`nebenan_match_check` (noch zu bauen), damit die Runde zeigt, ob die Figur Stöße auch in der Bibliothek abfängt.
+**Gemessen wird danach wie R4**, mit eigener Regel und frischen Sätzen, dazu mit Stößen in der Bibliothek:
+`nebenan_match_check --track NETZ --bank BANK --push 0.4 0.1 0.4 program` (oder `random ANZAHL SEKUNDEN SAAT`) stößt
+die Figur alle 2 bis 5 s, solange das Netz sie führt, so wie `nbsim_push` im Training: die ganze Figur bekommt bis
+0,4 m/s je Achse über den Boden, bis 0,1 m/s auf oder ab und dreht sich um ihre Wurzel mit bis 0,4 rad/s je Achse. Es
+zählt die Stöße, die trafen, und die Stürze in den 2 s nach einem. Die Stöße sind für dieselbe Saat dieselben; das
+Werkzeug prüft wie immer, dass zwei Läufe und vier Threads bitgleich enden. Ohne `--push` gibt es Byte für Byte aus,
+was es vorher ausgab. Am besten misst man zuerst das Netz von Training 5 mit Stößen, als Grundlinie: Es hat nie einen
+Stoß erlebt, und Training 6 soll zeigen, dass es danach weniger fällt.
+
 Spiegeln (B1) und kürzere Stücke (B3) sind Arbeit an den Bewegungen, nicht am Experiment, und noch offen.
 
 ## Offen
