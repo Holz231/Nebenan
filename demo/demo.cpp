@@ -32,7 +32,10 @@
 #include "private/private_idle.h"
 #endif
 
+#include "gamepad.h"
+
 #include <algorithm>
+#include <filesystem>
 #include <float.h>
 #include <fstream>
 #include <initializer_list>
@@ -586,6 +589,20 @@ struct App
 	nbTracker* tracker = nullptr;
 	b3MeshData* trackGround = nullptr;
 	std::string trackMessage;
+
+	// The banks of recorded motions the player can walk after instead of its gait, see nbFigure_SetMotionBank: the
+	// folder of the files that tools/protomotions/export_bank.py writes, their names without the ending, the one the
+	// player walks after or -1 for its gait, the bank that is loaded and which one it is. And how often the figure the
+	// network drives fell since the scene started, whether it was driven the frame before, and whether a gamepad is
+	// plugged in.
+	std::string bankFolder = "banks/";
+	std::vector<std::string> bankNames;
+	int playerBank = -1;
+	nbMotionBank* bank = nullptr;
+	int bankLoaded = -1;
+	int playerFalls = 0;
+	bool playerTracked = false;
+	bool gamepad = false;
 	b3Vec3 trackPelvis = b3Vec3_zero;
 	bool trackFollow = false;
 
@@ -2550,6 +2567,7 @@ static void AddRamp( App& app, float x0, float x1, float z, float angle, float h
 // it the velocity it wants and the library moves it on its own feet, see UpdatePlayer.
 static void ApplyPlayerGaitClips( App& app );
 static std::vector<unsigned char> ReadWholeFile( const std::string& path );
+static void ApplyPlayerBank( App& app );
 
 // In a stance of its own it walks this fast in that stance, up to the speed it walks in it at most, since round 223
 static const float PlayerStanceSpeed = 1.0f;
@@ -2630,7 +2648,10 @@ static void BuildPlayerScene( App& app )
 		{
 			ApplyPlayerGaitClips( app );
 		}
+		ApplyPlayerBank( app );
 	}
+	app.playerFalls = 0;
+	app.playerTracked = false;
 	if ( app.playerNetwork && nbFigure_IsValid( app.player ) )
 	{
 		std::vector<unsigned char> network = ReadWholeFile( app.trackFolder + "tracker.bin" );
@@ -2660,6 +2681,50 @@ static std::vector<unsigned char> ReadWholeFile( const std::string& path )
 {
 	std::ifstream in( path, std::ios::binary );
 	return std::vector<unsigned char>( std::istreambuf_iterator<char>( in ), std::istreambuf_iterator<char>() );
+}
+
+// The names of the banks in the folder of the demo, in the order of the alphabet
+static void FindBanks( App& app )
+{
+	app.bankNames.clear();
+	std::error_code error;
+	for ( const auto& entry : std::filesystem::directory_iterator( app.bankFolder, error ) )
+	{
+		if ( entry.path().extension() == ".nbbank" )
+		{
+			app.bankNames.push_back( entry.path().stem().string() );
+		}
+	}
+	std::sort( app.bankNames.begin(), app.bankNames.end() );
+}
+
+// The player walks after the bank the menu chose, or after its gait: the library copies what it needs of the file,
+// and a bank goes only after the figure walks after another
+static void ApplyPlayerBank( App& app )
+{
+	if ( nbFigure_IsValid( app.player ) == false )
+	{
+		return;
+	}
+	if ( app.playerBank < 0 || app.playerBank >= (int)app.bankNames.size() )
+	{
+		nbFigure_SetMotionBank( app.player, nullptr );
+		return;
+	}
+	if ( app.bankLoaded != app.playerBank )
+	{
+		std::vector<unsigned char> file = ReadWholeFile( app.bankFolder + app.bankNames[app.playerBank] + ".nbbank" );
+		nbMotionBank* bank = file.empty() ? nullptr : nbCreateMotionBank( file.data(), file.size() );
+		nbFigure_SetMotionBank( app.player, bank );
+		if ( app.bank != nullptr )
+		{
+			nbDestroyMotionBank( app.bank );
+		}
+		app.bank = bank;
+		app.bankLoaded = bank != nullptr ? app.playerBank : -1;
+		return;
+	}
+	nbFigure_SetMotionBank( app.player, app.bank );
 }
 
 // The scene of the learned network, F99 in the roadmap: one figure follows a motion of its training as the network
@@ -3669,6 +3734,25 @@ static void UpdatePlayer( App& app, float dt )
 			speed = PlayerSlowSpeed;
 		}
 	}
+	// A gamepad: the left stick steers the figure, as far as it is pushed as fast, pushed through at a run; the right
+	// stick turns the camera about the figure and tilts it
+	DemoGamepad pad;
+	app.gamepad = DemoReadGamepad( &pad ) != 0;
+	float push = 0.0f;
+	if ( app.gamepad )
+	{
+		app.camera.yaw += PlayerCameraTurn * pad.rightX * dt;
+		app.camera.pitch = b3ClampFloat( app.camera.pitch + 1.2f * pad.rightY * dt, -1.2f, 0.4f );
+		push = sqrtf( pad.leftX * pad.leftX + pad.leftY * pad.leftY );
+		if ( push > 0.0f )
+		{
+			b3Vec3 forward = app.camera.Forward();
+			b3Vec3 flat = b3Normalize( b3Vec3{ forward.x, 0.0f, forward.z } );
+			move = b3Add( b3MulSV( pad.leftY, flat ), b3MulSV( pad.leftX, app.camera.Right() ) );
+			float most = app.tracker != nullptr || app.playerBank >= 0 ? PlayerNetworkRunSpeed : PlayerRunSpeed;
+			speed = b3MinFloat( push, 1.0f ) * most;
+		}
+	}
 	nbSteer steer = { b3Vec3_zero, 0.0f, true };
 	if ( b3LengthSquared( move ) > 0.0f )
 	{
@@ -3685,7 +3769,10 @@ static void UpdatePlayer( App& app, float dt )
 	}
 	nbFigure_Steer( app.player, &steer );
 
-	// Standing again after a fall, the network drives it again
+	// Standing again after a fall, the network drives it again; a fall is counted where it stops driving
+	bool tracked = nbFigure_GetState( app.player ) == nb_figureTracked;
+	app.playerFalls += app.playerTracked && tracked == false ? 1 : 0;
+	app.playerTracked = tracked;
 	if ( app.tracker != nullptr && nbFigure_GetState( app.player ) == nb_figureAnimated )
 	{
 		nbFigure_TrackAnimation( app.player, app.tracker );
@@ -3899,6 +3986,16 @@ static void DrawUi( App& app )
 	if ( app.scene == SceneTrack || ( app.scene == ScenePlayer && app.playerNetwork ) )
 	{
 		ImGui::TextUnformatted( app.trackMessage.c_str() );
+	}
+	if ( app.scene == ScenePlayer && nbFigure_IsValid( app.player ) )
+	{
+		if ( app.tracker != nullptr )
+		{
+			ImGui::Text( "Stürze: %d, fernster Knochen: %.0f cm", app.playerFalls,
+						 100.0 * (double)nbFigure_GetTrackError( app.player ) );
+		}
+		ImGui::TextUnformatted( app.gamepad ? "Gamepad: linker Stick steuert, rechter dreht die Kamera"
+										   : "Kein Gamepad gefunden (XInput). Tasten: WASD, Umschalt rennt, Q/E Kamera" );
 	}
 	if ( app.scene == SceneCity )
 	{
@@ -4192,6 +4289,30 @@ static void DrawUi( App& app )
 #else
 			const char* stances = "Bibliothek\0Kampfstand\0Aggro\0";
 #endif
+			{
+				// The bank the player walks after, or its gait
+				const char* now = app.playerBank >= 0 && app.playerBank < (int)app.bankNames.size()
+									  ? app.bankNames[app.playerBank].c_str()
+									  : "berechneter Gang";
+				if ( ImGui::BeginCombo( "Stil (Bank)", now ) )
+				{
+					for ( int i = -1; i < (int)app.bankNames.size(); ++i )
+					{
+						const char* name = i < 0 ? "berechneter Gang" : app.bankNames[i].c_str();
+						if ( ImGui::Selectable( name, i == app.playerBank ) )
+						{
+							app.playerBank = i;
+							ApplyPlayerBank( app );
+						}
+					}
+					ImGui::EndCombo();
+				}
+				if ( ImGui::IsItemHovered() )
+				{
+					ImGui::SetTooltip( "Die Spielfigur geht nach Aufnahmen dieses Stils statt nach dem berechneten Gang\n"
+									   "(nbFigure_SetMotionBank). Die Dateien liegen im Ordner banks neben der Demo." );
+				}
+			}
 			if ( ImGui::Checkbox( "Netz führt", &app.playerNetwork ) )
 			{
 				// The scene starts again, with the network or without
@@ -6460,6 +6581,8 @@ int main( int argc, char** argv )
 	std::string exe = argc > 0 ? argv[0] : "";
 	size_t slash = exe.find_last_of( "/\\" );
 	app.trackFolder = ( slash == std::string::npos ? std::string() : exe.substr( 0, slash + 1 ) ) + "protomotions/";
+	app.bankFolder = ( slash == std::string::npos ? std::string() : exe.substr( 0, slash + 1 ) ) + "banks/";
+	std::string bankAsked;
 
 	for ( int i = 1; i < argc; ++i )
 	{
@@ -6544,6 +6667,16 @@ int main( int argc, char** argv )
 			// The figure of the player walks and runs as the gait of the library moves it, without clips
 			app.playerGaitClips = false;
 		}
+		else if ( strcmp( argv[i], "--banks" ) == 0 && i + 1 < argc )
+		{
+			// The folder of the banks the player can walk after
+			app.bankFolder = std::string( argv[++i] ) + "/";
+		}
+		else if ( strcmp( argv[i], "--bank" ) == 0 && i + 1 < argc )
+		{
+			// The bank the player walks after from the start, by its name without the ending
+			bankAsked = argv[++i];
+		}
 		else if ( strcmp( argv[i], "--network" ) == 0 )
 		{
 			// The network of tracker.bin drives the figure of the player, as the menu does with "Netz führt"
@@ -6626,6 +6759,15 @@ int main( int argc, char** argv )
 			app.automation.demolition = true;
 			app.automation.scene = SceneTown;
 			app.maxDebrisBodies = DemolitionBudget;
+		}
+	}
+
+	FindBanks( app );
+	for ( int i = 0; i < (int)app.bankNames.size(); ++i )
+	{
+		if ( app.bankNames[i] == bankAsked )
+		{
+			app.playerBank = i;
 		}
 	}
 

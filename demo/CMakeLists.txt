@@ -31,6 +31,8 @@ set(NEBENAN_SOKOL_DIR "${PROJECT_SOURCE_DIR}/extern/box3d/extern/sokol")
 set(NEBENAN_DEMO_FILES
 	demo.cpp
 	fight_idle.h
+	gamepad.c
+	gamepad.h
 	kick.h
 	imgui_impl.cpp
 	math3d.h
