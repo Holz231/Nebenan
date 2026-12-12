@@ -17939,6 +17939,8 @@ Warmstarts zerlegen. Training 5 läuft vorher zu Ende.
   Stehen, Gehen, Rennen und seitlich Gehen mit fester Blickrichtung, in zufälliger Richtung. Gerade die Wechsel, an
   denen die Figur fällt, Wenden im Rennen um mehr als 135°, sind darin selten. Ein zweites Programm, das sie häufiger
   würfelt, gibt Training 6 mehr davon, ohne die anderen zu verdrängen.
+  Stand 12. Dezember 2026: gebaut auf `training-6` (`nebenan_match_check corpus ... hard`, in Training 6 und 7), für
+  Training 7 dazu Bewegungen wie mit einem Gamepad (`pad`); siehe README von ProtoMotions.
 - **B8, Warmstart statt von Grund auf.** Kein Punkt aus B ändert die Eingaben des Netzes; B4 verteilt das Rauschen beim
   Warmstart selbst auf die Bewegungen. Training 6 kann darum vom letzten Checkpoint von Training 5 starten und braucht
   Stunden statt einer Nacht.
@@ -17947,6 +17949,9 @@ Warmstarts zerlegen. Training 5 läuft vorher zu Ende.
   alle Zeilen von R4. Ein kleines Skript exportiert alle 1000 Epochen den Checkpoint in einen eigenen Ordner (nie über
   die Bibliothek, die das Training geladen hat) und lässt den Aufbau von R4 auf einer Saat laufen, die keine Runde
   benutzt. So zeigt sich, wann das Training nichts mehr bringt, und welcher Checkpoint ins Spiel kommt.
+  Stand 12. Dezember 2026: gebaut als `tools/protomotions/pick_checkpoint.py` auf `active-ragdoll-262` (auf
+  `training-8`), zufällig, wie mit einem Gamepad und auf Wunsch mit Stößen gesteuert (`nebenan_match_check --push`),
+  auf den Saaten 307 und 311, auch neben einem laufenden Training und mit dem Mittel der besten Checkpoints.
 
 #### Paket C: eigene Runden, mehr Aufwand
 

@@ -1,8 +1,8 @@
 // match_check.c: a steered humanoid that walks after a bank of motions against one that walks with the gait of the
 // library, F101 in the roadmap, round 257, without a network and without IK:
-//   nebenan_match_check [--track TRACKER] [--bank FILE] program [walk [run]]
-//   nebenan_match_check [--track TRACKER] [--bank FILE] random COUNT SECONDS [SEED]
-//   nebenan_match_check [--track TRACKER] [--bank FILE] pad COUNT SECONDS [SEED]
+//   nebenan_match_check [--track TRACKER] [--bank FILE] [--push ACROSS UP SPIN [SOONEST LATEST]] program [walk [run]]
+//   nebenan_match_check [--track TRACKER] [--bank FILE] [--push ...] random COUNT SECONDS [SEED]
+//   nebenan_match_check [--track TRACKER] [--bank FILE] [--push ...] pad COUNT SECONDS [SEED]
 //   nebenan_match_check [--bank FILE] cost FIGURES SECONDS [SEED]
 //   nebenan_match_check --bank FILE raw
 //   nebenan_match_check --bank FILE corpus DIR COUNT SECONDS [SEED [hard|pad]]
@@ -31,6 +31,12 @@
 // With --track the network of the file export_tracker.py writes drives the bones of the figure toward its animation,
 // see nbFigure_TrackAnimation, F101 R4: it tells how often the network lost the bones and the figure fell, and how far
 // the bones were from where the decision before sent them; a fallen figure gets up and is tracked again.
+// With --track and --push the figure gets a push every SOONEST to LATEST seconds, by default 2 to 5, while the network
+// drives it, as a training gives them (training 6, mimic_match6.py: 0.3 0.1 0.3; training 7, mimic_match7.py: 0.5 0.1
+// 0.5 1.5 4): the whole figure gets a velocity of up to ACROSS m/s along each axis over the ground and up to UP m/s up
+// or down, and turns about its root at up to SPIN rad/s about each axis, the same as nbsim_push gives it in training.
+// It tells how many pushes landed and how often the figure fell within 2 s of one. The pushes are the same for the
+// same SEED, and the same for every run of the program.
 #define _CRT_SECURE_NO_WARNINGS
 #include "nebenan/nebenan.h"
 
@@ -69,6 +75,13 @@ static nbMotionBank* bank = NULL;
 
 // With --track the network that drives the bones toward the animation, see nbFigure_TrackAnimation
 static nbTracker* tracker = NULL;
+
+// With --push: how hard, and the pushes of one run, drawn anew from the same seed for every run
+#define PUSH_FELL 2.0f
+static bool pushing = false;
+static float pushAcross = 0.0f, pushUp = 0.0f, pushSpin = 0.0f, pushSoonest = 2.0f, pushLatest = 5.0f;
+static uint32_t pushSeed = 1u, pushState;
+static float pushClock, pushNext, pushedAt;
 
 typedef struct Scene
 {
@@ -167,6 +180,10 @@ typedef struct Watch
 	float error;
 	float worst;
 	int tracked;
+
+	// With --push: the pushes that landed, and the falls within PUSH_FELL seconds of one
+	int pushes;
+	int pushFalls;
 } Watch;
 
 static int CompareFloats( const void* a, const void* b )
@@ -212,6 +229,31 @@ static float Wrap( float a )
 	return a;
 }
 
+static uint32_t Random( uint32_t* state );
+static float Uniform( uint32_t* state, float low, float high );
+
+// A push of the whole figure, as nbsim_push gives it in training: every bone gets the velocity, and the spin about the
+// root, with the velocity that spin gives its center of mass
+static void Push( nbFigureId figure )
+{
+	// One draw a statement: C leaves the order of the expressions of an initializer open
+	b3Vec3 v, w;
+	v.x = Uniform( &pushState, -pushAcross, pushAcross );
+	v.y = Uniform( &pushState, -pushUp, pushUp );
+	v.z = Uniform( &pushState, -pushAcross, pushAcross );
+	w.x = Uniform( &pushState, -pushSpin, pushSpin );
+	w.y = Uniform( &pushState, -pushSpin, pushSpin );
+	w.z = Uniform( &pushState, -pushSpin, pushSpin );
+	b3Pos root = b3Body_GetPosition( nbFigure_GetBody( figure, 0 ) );
+	for ( int i = 0; i < BONES; ++i )
+	{
+		b3BodyId body = nbFigure_GetBody( figure, i );
+		b3Vec3 more = b3Add( v, b3Cross( w, b3SubPos( b3Body_GetWorldCenter( body ), root ) ) );
+		b3Body_SetLinearVelocity( body, b3Add( b3Body_GetLinearVelocity( body ), more ) );
+		b3Body_SetAngularVelocity( body, b3Add( b3Body_GetAngularVelocity( body ), w ) );
+	}
+}
+
 // One part on the first figure of the scene, watched; the others steered alike
 static void RunPart( Scene* s, const Part* part, Watch* w, float start )
 {
@@ -241,12 +283,27 @@ static void RunPart( Scene* s, const Part* part, Watch* w, float start )
 		}
 		nbFigureId f = s->figures[0];
 		bool wasTracked = nbFigure_GetState( f ) == nb_figureTracked;
+		if ( pushing )
+		{
+			pushClock += 1.0f / RATE;
+			if ( pushClock >= pushNext )
+			{
+				pushNext = pushClock + Uniform( &pushState, pushSoonest, pushLatest );
+				if ( wasTracked )
+				{
+					Push( f );
+					pushedAt = pushClock;
+					w->pushes += 1;
+				}
+			}
+		}
 		nbWorld_Step( s->world, 1.0f / RATE, 4 );
 
 		int state = nbFigure_GetState( f );
 		if ( wasTracked && state != nb_figureTracked )
 		{
 			w->falls += 1;
+			w->pushFalls += pushing && pushedAt >= 0.0f && pushClock - pushedAt <= PUSH_FELL ? 1 : 0;
 		}
 		if ( state == nb_figureTracked )
 		{
@@ -330,6 +387,10 @@ static void Report( const char* name, Watch* w, int switches )
 	if ( tracker != NULL )
 	{
 		printf( ", falls %d, error %.3f / %.3f m", w->falls, w->tracked ? (double)( w->error / w->tracked ) : 0.0, (double)w->worst );
+	}
+	if ( pushing )
+	{
+		printf( ", pushes %d, falls after a push %d", w->pushes, w->pushFalls );
 	}
 	printf( "\n" );
 }
@@ -437,6 +498,10 @@ static int Run( const Part* parts, int count, int threads, uint32_t* hash, bool 
 	Watch all = { 0 };
 	all.slides = malloc( sizeof( float ) * MOST_UPDATES );
 	int switchesBefore = 0;
+	pushState = pushSeed;
+	pushClock = 0.0f;
+	pushNext = Uniform( &pushState, pushSoonest, pushLatest );
+	pushedAt = -1.0f;
 	for ( int p = 0; p < count; ++p )
 	{
 		Watch w = { 0 };
@@ -460,6 +525,8 @@ static int Run( const Part* parts, int count, int threads, uint32_t* hash, bool 
 		all.error += w.error;
 		all.worst = fmaxf( all.worst, w.worst );
 		all.tracked += w.tracked;
+		all.pushes += w.pushes;
+		all.pushFalls += w.pushFalls;
 		for ( int k = 0; k < w.slideCount && all.slideCount < MOST_UPDATES; ++k )
 		{
 			all.slides[all.slideCount++] = w.slides[k];
@@ -732,10 +799,36 @@ int main( int argc, char** argv )
 		}
 		a += 2;
 	}
+	if ( a + 3 < argc && strcmp( argv[a], "--push" ) == 0 )
+	{
+		pushAcross = (float)atof( argv[a + 1] );
+		pushUp = (float)atof( argv[a + 2] );
+		pushSpin = (float)atof( argv[a + 3] );
+		pushing = tracker != NULL;
+		if ( pushing == false )
+		{
+			printf( "--push needs --track: only a figure the network drives is pushed\n" );
+			return 1;
+		}
+		a += 4;
+		char* end = NULL;
+		if ( a + 1 < argc && ( strtod( argv[a], &end ), end != argv[a] && *end == 0 ) )
+		{
+			pushSoonest = (float)atof( argv[a] );
+			pushLatest = (float)atof( argv[a + 1] );
+			a += 2;
+		}
+		if ( pushSoonest <= 0.0f || pushLatest < pushSoonest )
+		{
+			printf( "--push: SOONEST above 0 and LATEST not below it\n" );
+			return 1;
+		}
+	}
 	if ( a >= argc )
 	{
-		printf( "nebenan_match_check [--track TRACKER] [--bank FILE] program [walk [run]] | random COUNT SECONDS [SEED] | pad COUNT SECONDS [SEED] | "
-				"cost FIGURES SECONDS [SEED] | raw | corpus DIR COUNT SECONDS [SEED [hard|pad]]\n" );
+		printf( "nebenan_match_check [--track TRACKER] [--bank FILE] [--push ACROSS UP SPIN [SOONEST LATEST]] "
+				"program [walk [run]] | random COUNT SECONDS [SEED] | pad COUNT SECONDS [SEED] | cost FIGURES SECONDS [SEED] | raw | "
+				"corpus DIR COUNT SECONDS [SEED [hard|pad]]\n" );
 		return 1;
 	}
 
@@ -770,6 +863,7 @@ int main( int argc, char** argv )
 		int motions = atoi( argv[a + 1] );
 		float seconds = (float)atof( argv[a + 2] );
 		uint32_t seed = a + 3 < argc ? (uint32_t)atoi( argv[a + 3] ) : 1u;
+		pushSeed = seed ^ 0x9e3779b9u;
 		for ( int m = 0; m < motions; ++m )
 		{
 			float t = 0.0f;
@@ -786,6 +880,7 @@ int main( int argc, char** argv )
 		int motions = atoi( argv[a + 1] );
 		float seconds = (float)atof( argv[a + 2] );
 		uint32_t seed = a + 3 < argc ? (uint32_t)atoi( argv[a + 3] ) : 1u;
+		pushSeed = seed ^ 0x9e3779b9u;
 		float angle = 0.0f;
 		bool moving = false;
 		for ( int m = 0; m < motions; ++m )

@@ -36,10 +36,11 @@ ist hier nicht gelaufen.
 | `survey_motions.py` | sagt je Bewegung dieser Dateien, wie schnell und wohin sie geht, wie oft sie anhält, wie stark sie sich dreht und wie weit sie Scharniere über ihren Bereich führt, mit `--coverage` wie viele Sekunden es von jeder Richtung und jedem Tempo gibt, für eine Steuerung über Aufnahmen (F101) |
 | `export_bank.py` | schreibt je Stil von 100STYLE eine Bank der Bewegungen für die Bibliothek (`nbCreateMotionBank`), geschnitten und auf die Knochen gebracht wie die Bewegungen des Trainings, mit der Wurzel im Raum der Aufnahme und den Kontakten der Füße (F101) |
 | `sim/bank_check.c` | `nebenan_bank_check`: lädt Bänke, prüft jedes Bild gegen die Datei und ein zweites Laden und gibt Speicher, Ladezeit, Gelenkgrenzen und die Füße je Bewegung aus |
-| `sim/match_check.c` | `nebenan_match_check`: eine gesteuerte Figur nach einer Bank gegen eine mit dem Gang der Bibliothek, im Programm von `nebenan_gait_check`, zufällig gesteuert oder viele für die Kosten, und mit `raw` das Rutschen der stehenden Füße in den Aufnahmen (F101, R3); mit `corpus` nimmt es die zufällig gesteuerte Figur als Bewegungen im Format von `nebenan_gait_check --corpus` auf, für Training 5 |
+| `sim/match_check.c` | `nebenan_match_check`: eine gesteuerte Figur nach einer Bank gegen eine mit dem Gang der Bibliothek, im Programm von `nebenan_gait_check`, zufällig gesteuert oder viele für die Kosten, und mit `raw` das Rutschen der stehenden Füße in den Aufnahmen (F101, R3); mit `corpus` nimmt es die zufällig gesteuerte Figur als Bewegungen im Format von `nebenan_gait_check --corpus` auf, für Training 5; mit `--track` und `--push` stößt es die Figur, wie ein Training sie stößt |
 | `training5.sh` | schreibt die Bewegungen von Training 5: die 30 Stile als Aufnahmen und je Stil 8 Bewegungen von 60 s nach seiner Bank, in einer Datei |
 | `mimic_match.py` | das Experiment `mimic` von ProtoMotions mit einer Auswertung so streng wie die Bibliothek: verloren, wo ein einziger Körper mehr als 0,5 m daneben liegt, bis 60 s je Bewegung; von `motion-matching-1` übernommen |
 | `average_trackers.py` | das Mittel der Netze mehrerer Checkpoints eines Trainings als eine Datei für die Bibliothek, nach `tracking-v4-astra`; braucht nur Python 3 |
+| `pick_checkpoint.py` | misst jeden Checkpoint eines Trainings in der Bibliothek, nach den Bänken zufällig, wie mit einem Gamepad und auf Wunsch mit Stößen gesteuert, und sagt, welcher ins Spiel kommt; auch neben einem laufenden Training (F103 B9) |
 | `training6.sh` | schreibt die Bewegungen von Training 6: die Aufnahmen von Training 5 und je Stil 8 Bewegungen nach seiner Bank wie dort und 4 mit schweren Wechseln, alle in Stücken von 10 s, in einer Datei |
 | `cut_motions.py` | schneidet die Bewegungen eines Ordners in Stücke von 10 s, die sich um 1 s überlappen; braucht nur numpy |
 | `mimic_match6.py` | das Experiment von Training 6: `mimic_match.py` mit einem Kritiker, der bis 1 s voraussieht, leichten Stößen und Erkundung je Bewegung |
@@ -1284,6 +1285,47 @@ NEBENAN_SIM_LIBRARY=~/nebenan_train8/libnebenan_sim.so python ~/Nebenan/tools/pr
 Tricks hinter dem Netz (Hand- und Fußkorrektur, Rumpf und Arme folgen) drehen das Ziel auch bei Version 2 weiter; ob sie
 dort noch helfen, ist neu zu messen. Gewicht und Koeffizient der Hand-und-Fuß-Belohnung sind gesetzt, nicht gesucht. Die
 Korrektur reicht bei einem Knie bis ±150°; ob eine kleinere Skala besser lernt, ist offen.
+
+## Den Checkpoint in der Bibliothek wählen (F103 B9)
+
+Die Auswertung von ProtoMotions und die Stürze in der Bibliothek gehen nicht im Gleichschritt. `pick_checkpoint.py`
+misst darum jeden Checkpoint `epoch_N.ckpt` eines Trainings in der Bibliothek: Es schreibt das Netz mit
+`export_tracker.py` in einen eigenen Ordner und lässt `nebenan_match_check` auf jeder Bank eine Figur zufällig und wie
+mit einem Gamepad steuern, je 12 Bewegungen von 30 s, auf den Saaten 307 und 311, die keine Runde und kein Training
+benutzt hat. Jede Messung läuft dreimal, die dritte mit vier Threads; wo die drei nicht bitgleich enden, steht `NO`.
+Die Ergebnisse stehen in `OUT/results.tsv`, nach Stürzen sortiert; schon gemessene Checkpoints misst es nicht noch
+einmal. Mit `--average K` misst es auch das Mittel der Netze der K besten Checkpoints (`average_trackers.py`), so wie
+die Netze von Training 5 und 6 in die Bibliothek kamen; mit `--push 0.3 0.1 0.3` (Training 6) oder
+`--push 0.5 0.1 0.5 1.5 4` (Training 7) auch mit Stößen als dritte Steuerung.
+
+Neben einem laufenden Training, in einem zweiten Ubuntu-Fenster, mit einer Kopie der Simulator-Bibliothek, nie mit der,
+die das Training geladen hat:
+
+```
+mkdir -p ~/pick && cp ~/nebenan_train_self/libnebenan_sim.so ~/pick/
+cd ~/ProtoMotions && source .venv/bin/activate
+python ~/Nebenan/tools/protomotions/pick_checkpoint.py --run results/nebenan_mimic_t8 --banks ~/r4/banks \
+  --checker ~/Nebenan/build-sim/bin/nebenan_match_check --sim-library ~/pick/libnebenan_sim.so \
+  --out ~/pick/t8 --average 3 --push 0.5 0.1 0.5 1.5 4 --watch 600
+```
+
+`--watch 600` sieht alle zehn Minuten nach neuen Checkpoints, bis es mit Strg+C gestoppt wird; ohne misst es einmal,
+was da ist. `--every` (voreingestellt 1000), `--from` und `--to` wählen die Epochen, `--jobs` die Zahl der Läufe
+nebeneinander. Hört die Zahl der Stürze über einige tausend Epochen auf zu fallen, bringt das Training nichts mehr.
+
+Eine Wahl auf diesen Saaten ist danach keine frische Messung mehr: Die Regel einer Runde nimmt andere Saaten.
+
+Hier geprüft mit zwei Bänken, einer Saat und zwei Checkpoints eines kurzen Trainings auf der CPU: Export, drei
+Steuerungen und Tabelle laufen; zwei Checkpoints mit demselben Netz geben dieselben Zahlen, ihr Mittel ist Byte für Byte
+dasselbe Netz und gibt sie auch; ein zweiter Aufruf misst nur, was neu ist.
+
+**Stöße in `nebenan_match_check`.** `--push ACROSS UP SPIN [SOONEST LATEST]` stößt die Figur, solange das Netz sie
+führt, alle SOONEST bis LATEST Sekunden (voreingestellt 2 bis 5), so wie `nbsim_push` im Training: die ganze Figur
+bekommt bis ACROSS m/s je Achse über den Boden, bis UP m/s auf oder ab und dreht sich um ihre Wurzel mit bis SPIN
+rad/s je Achse. Es zählt die Stöße, die trafen, und die Stürze in den 2 s nach einem. Die Stöße kommen aus einer
+eigenen Saat, für jeden Lauf dieselben; jede Zahl wird in einer eigenen Anweisung gezogen, weil C die Reihenfolge in
+einer Initialisierung offen lässt. Ohne `--push` gibt es Byte für Byte aus, was es vorher ausgab; mit Stößen enden zwei
+Läufe und vier Threads bitgleich.
 
 ## Versucht und nicht übernommen
 
