@@ -523,7 +523,8 @@ Bis Runde 250 kam die Zielbewegung aus einer Datei. Seit Runde 251 folgt eine Fi
 dem, was Steuerung, Gang und Clips der Bibliothek aus ihr machen: `nbFigure_TrackAnimation`. Die Animation läuft dabei
 weiter, bewegt aber keine Knochen mehr. Als Geist läuft sie eine Entscheidung (1/30 s) vor den Knochen her, und in
 jeder Entscheidung sieht das Netz ihre Pose als das Ziel einer Entscheidung voraus, so wie im Training das Bild der
-Bewegung eine Entscheidung voraus. Die Geschwindigkeiten des Ziels kommen aus dem Unterschied zur Pose ein Update davor.
+Bewegung eine Entscheidung voraus. Die Geschwindigkeiten des Ziels kamen aus dem Unterschied zur Pose ein Update davor;
+seit dem 13. Dezember 2026 läuft der Geist drei Entscheidungen voraus, siehe „Training gegen Bibliothek“.
 Wie weit die Figur daneben liegt, misst die Bibliothek in jeder Entscheidung gegen das Ziel der Entscheidung davor
 (`nbFigure_GetTrackError`). Liegt ein Knochen mehr als 0,5 m daneben, wo ProtoMotions eine Episode abbricht, fällt die
 Figur als Ragdoll, steht auf wie jede Figur und ist danach wieder animiert; ein Spiel ruft dann wieder
@@ -1404,7 +1405,36 @@ zählt.
 
 Es zählt, ob die Geschwindigkeit voraus oder zurück schaut, nicht das Filter.
 
+**Der Geist läuft zwei Entscheidungen weiter voraus** (`NB_TRACK_LEAD`, 13. Dezember 2026). Eine Animation, die
+gesteuert läuft, kennt ihre Zukunft nicht; also läuft der Geist ihr um zwei Entscheidungen (1/15 s) weiter voraus als
+bisher, drei statt einer vor den Knochen. In jeder Entscheidung geht das Netz auf die Haltung, die der Geist zwei
+Entscheidungen davor hatte, eine Entscheidung vor den Knochen wie im Training, und bekommt dazu gezeigt, wie die
+Animation von dort weiterging: zur Haltung eine und zwei Entscheidungen später, davon je Knochen das Kleinere, ohne den
+Zug des Geists. Der Preis: Die Figur folgt der Steuerung 1/15 s später als ihre Animation. Sturzregel, Zug des Geists
+und die Korrekturen hinter dem Netz messen gegen die Haltung, auf die das Netz geht; `nbFigure_GetTargetTransforms` gibt
+weiter den Geist.
 
+Erst als Schalter im Mess-Build gemessen, Netz und Saaten wie oben (149 bis 181, 288 Minuten je Steuerung):
+
+| Vorlauf über die eine Entscheidung hinaus | Stürze Gamepad | Stürze zufällig | fernster Knochen |
+|---|---:|---:|---|
+| keiner, Geschwindigkeit der letzten 1/60 s | 7 | 7 | 15,6 / 14,2 cm |
+| 1/60 s | 8 | 8 | 15,4 / 14,0 cm |
+| 1 Entscheidung (1/30 s) | 3 | 7 | 15,1 / 13,8 cm |
+| 2 Entscheidungen (1/15 s) | 0 | 4 | 15,0 / 13,7 cm |
+| 3 Entscheidungen (1/10 s) | 2 | 2 | 15,0 / 13,7 cm |
+
+Zwei und drei Entscheidungen bringen gleich viel, zwei kosten weniger Reaktion. So gebaut, fällt die Figur auf denselben
+Saaten 0- und 3-mal (andere Reihenfolge zweier Summen, nicht bitgleich mit dem Schalter). Auf acht frischen Saaten (191,
+193, 197, 199, 211, 223, 227, 229): 2 und 3 Stürze, wo sie ohne Vorlauf 9- und 14-mal fiel, der fernste Knochen 15,0 und
+13,7 cm statt 15,7 und 14,2 cm. `TrackAheadTest` prüft, dass die gezeigte Haltung die des Geists von vor zwei
+Entscheidungen ist und die gezeigte Geschwindigkeit die, mit der er von dort weiterging; im Antritt liegt sie bis 0,67
+m/s neben der, mit der er dorthin kam. Unit-Tests und zwei Läufe von `nebenan_match_check` mit Netz enden unter Windows
+mit denselben Prüfsummen wie unter Linux; die Prüfsumme von `TrackAnimationTest` ist neu.
+
+Nicht versucht: den Geist mit gehaltener Steuerung auf Probe vorausrechnen und zurücksetzen, was die Reaktion ließe, wie
+sie war, aber den ganzen Zustand der Animation kopieren müsste. Und der eigentliche Weg, ein Training, dessen Bewegungen
+die Geschwindigkeiten haben, die die Bibliothek ohne Vorlauf kennt.
 
 **Offen aus dem Gegenlesen:**
 

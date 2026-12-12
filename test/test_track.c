@@ -576,7 +576,7 @@ static int TrackHitTest( void )
 // How far a bone of a figure may be turned from its animation against the root in TrackResidualTest, in radians
 #define RESIDUAL_STANDS 0.02f
 
-#define NB_EXPECTED_TRACK_ANIMATION_HASH 0x83a50934u
+#define NB_EXPECTED_TRACK_ANIMATION_HASH 0xae3a5ee6u
 
 // A figure that follows its animation falls where a bone stays past half a meter for 0.3 s, at once where a bone goes
 // past 0.75 m or its anchor bone past half a meter, and the time starts again where the bone comes back
@@ -822,6 +822,78 @@ static int TrackResidualTest( void )
 	return 0;
 }
 
+// A figure that follows its animation as it sets out to walk: the pose its network is shown at a decision is the one
+// the animation had NB_TRACK_LEAD decisions before, and the velocity shown with it is how the animation went on from
+// there, the least of the ways to the poses since, not how it came there
+static int TrackAheadTest( void )
+{
+	enum
+	{
+		decisions = 7
+	};
+	TrackNet net;
+	MakeTrackNet( &net );
+	nbTracker* tracker = nbCreateTracker( net.data, net.size );
+	TrackScene scene;
+	CreateTrackScene( &scene, 1, true );
+	nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+	nbSteer walk = { { 0.0f, 0.0f, 2.0f }, 0.0f, true, false };
+	nbFigure_Steer( scene.figure, &walk );
+	b3WorldTransform unused;
+	b3Vec3 none;
+	ENSURE( nbTrackShownOf( scene.figure, 0, &unused, &none ) == false );
+	ENSURE( tracker != NULL && nbFigure_TrackAnimation( scene.figure, tracker ) );
+
+	int bones[] = { nb_humanoidPelvis, nb_humanoidFootLeft, nb_humanoidFootRight, nb_humanoidHandLeft };
+	b3WorldTransform ghost[decisions][TRACK_BONES];
+	float worst = 0.0f, apart = 0.0f;
+	for ( int k = 0; k < decisions; ++k )
+	{
+		if ( k > 0 )
+		{
+			nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+			nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		}
+		ENSURE( nbFigure_GetState( scene.figure ) == nb_figureTracked );
+		ENSURE( nbFigure_GetTargetTransforms( scene.figure, ghost[k], TRACK_BONES ) == TRACK_BONES );
+		if ( k < NB_TRACK_LEAD + 1 )
+		{
+			continue;
+		}
+		for ( int b = 0; b < 4; ++b )
+		{
+			int bone = bones[b];
+			b3WorldTransform shown;
+			b3Vec3 velocity;
+			ENSURE( nbTrackShownOf( scene.figure, bone, &shown, &velocity ) );
+			const b3WorldTransform* from = ghost[k - NB_TRACK_LEAD] + bone;
+			ENSURE( b3LengthSquared( b3SubPos( shown.p, from->p ) ) == 0.0f );
+			ENSURE( b3DotQuat( shown.q, from->q ) == b3DotQuat( from->q, from->q ) );
+			b3Vec3 goesOn = b3Vec3_zero;
+			for ( int h = 1; h <= NB_TRACK_LEAD; ++h )
+			{
+				b3Vec3 way = b3MulSV( 30.0f / (float)h, b3SubPos( ghost[k - NB_TRACK_LEAD + h][bone].p, from->p ) );
+				if ( h == 1 || b3Length( way ) < b3Length( goesOn ) )
+				{
+					goesOn = way;
+				}
+			}
+			b3Vec3 came = b3MulSV( 30.0f, b3SubPos( from->p, ghost[k - NB_TRACK_LEAD - 1][bone].p ) );
+			worst = b3MaxFloat( worst, b3Length( b3Sub( velocity, goesOn ) ) );
+			apart = b3MaxFloat( apart, b3Length( b3Sub( came, goesOn ) ) );
+		}
+	}
+	printf( "  shown velocity %.4f m/s from how the animation goes on, which is up to %.3f m/s from how it came\n", worst, apart );
+	// but for what the ghost went after the bones, little this early
+	ENSURE( worst < 0.05f );
+	ENSURE( apart > 0.3f );
+
+	DestroyTrackScene( &scene );
+	nbDestroyTracker( tracker );
+	free( net.data );
+	return 0;
+}
+
 static int TrackAnimationTest( void )
 {
 	uint32_t one = RunTrackAnimationScenario( 1 );
@@ -849,5 +921,6 @@ int TrackTest( void )
 	RUN_TEST( TrackFollowTest );
 	RUN_TEST( TrackPullTest );
 	RUN_TEST( TrackResidualTest );
+	RUN_TEST( TrackAheadTest );
 	return 0;
 }
