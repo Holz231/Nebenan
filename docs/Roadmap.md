@@ -17892,6 +17892,10 @@ Alles in unseren Werkzeugen und in `tools/protomotions/mimic_match.py`, ProtoMot
 mehrere Änderungen zusammen kommen, zeigt die Runde nur, ob das Paket hilft; einzeln lässt es sich danach mit kurzen
 Warmstarts zerlegen. Training 5 läuft vorher zu Ende.
 
+**Überholt, nicht zusammenführen:** Was dieser Zweig am 12. Dezember zu Paket B gebaut hat, hatte die Sitzung auf dem
+PC des Nutzers schon auf `training-6` bis `training-8` gebaut und trainiert. Wo was liegt, steht auf
+`active-ragdoll-262` in der Roadmap unter „Stand der Zweige am 12. Dezember 2026“.
+
 **Stand 12. Dezember 2026:** B2, B4, B5 und, abschaltbar, B6 stehen in `tools/protomotions/mimic_t6.py`, einer eigenen
 Experimentdatei neben `mimic_match.py`; Befehle und Schalter im README von ProtoMotions unter „Training 6“. Hier auf
 der CPU mit dem Simulator nebenan geprüft: Die Konfiguration baut sich, ein Training läuft mit allen Schaltern, die
