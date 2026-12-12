@@ -39,6 +39,8 @@ ist hier nicht gelaufen.
 | `sim/match_check.c` | `nebenan_match_check`: eine gesteuerte Figur nach einer Bank gegen eine mit dem Gang der Bibliothek, im Programm von `nebenan_gait_check`, zufällig gesteuert oder viele für die Kosten, und mit `raw` das Rutschen der stehenden Füße in den Aufnahmen (F101, R3); mit `corpus` nimmt es die zufällig gesteuerte Figur als Bewegungen im Format von `nebenan_gait_check --corpus` auf, für Training 5; mit `--track` und `--push` stößt es die Figur wie Training 6 |
 | `training5.sh` | schreibt die Bewegungen von Training 5: die 30 Stile als Aufnahmen und je Stil 8 Bewegungen von 60 s nach seiner Bank, in einer Datei |
 | `mimic_match.py` | das Experiment `mimic` von ProtoMotions mit einer Auswertung so streng wie die Bibliothek: verloren, wo ein einziger Körper mehr als 0,5 m daneben liegt, bis 60 s je Bewegung; von `motion-matching-1` übernommen |
+| `vary_npz.py` | spiegelt die Bewegungen der npz-Dateien links gegen rechts und schneidet sie in Stücke, die sich etwas überlappen, für Training 6 (F103 B1 und B3) |
+| `training6.sh` | schreibt die Bewegungen von Training 6 aus denen von Training 5: gespiegelt und in Stücken von 10 s, in einer Datei |
 | `mimic_t6.py` | das Experiment von Training 6: `mimic_match.py` mit Stößen, eigenem Rauschen je Bewegung, einer Strafe für Gelenke außerhalb ihres Bereichs und, abschaltbar, einem Kritiker, der bis 1 s vorausschaut (F103, Paket B) |
 
 ## Wie die Figur übersetzt ist
@@ -902,7 +904,34 @@ Argumente von `train_agent.py` fest sind: `NEBENAN_T6_PUSH=0`, `NEBENAN_T6_STD=f
 andere Zahl ist das Gewicht) und `NEBENAN_T6_LOOKAHEAD=1`. Beim Fortsetzen gelten die Werte, die beim Start galten;
 ProtoMotions liest sie dann aus `resolved_configs.json`.
 
-**Als Warmstart von Training 5**, mit denselben Bewegungen, auf dem PC in Ubuntu (WSL2), wenn Training 5 gestoppt ist:
+**Die Bewegungen: gespiegelt und in Stücken (B1, B3).** `training6.sh` nimmt die npz-Dateien, die `training5.sh` in
+seinem Arbeitsordner lässt (`~/v2/style_npz` und `~/v2/bank_npz`), schreibt jede auch seitenverkehrt dazu und schneidet
+alle in Stücke von 10 s, die sich um 1 s überlappen (`vary_npz.py`), packt sie und legt sie in eine Datei,
+`~/nebenan_t6.pt`. Es rechnet nichts mit der Bibliothek, nur mit Python, und braucht einige Minuten:
+
+```
+cd ~/Nebenan && git pull && bash tools/protomotions/training6.sh
+```
+
+Fehlt `~/v2`, läuft vorher `training5.sh`; es schreibt dieselben Dateien wieder. Gespiegelt wird an der Ebene y = 0
+der Modelldatei, in der die Figur links und rechts gleich gebaut ist: Orte wechseln y, eine Drehung R wird M R M mit
+M = diag(1, −1, 1), linke und rechte Knochen tauschen, Scharniere um x und z drehen andersherum, um y gleich.
+100STYLE erlaubt unter CC BY 4.0 solche Bearbeitungen mit Nennung der Autoren. Hier geprüft, mit drei Bewegungen durch
+die Vorwärtskinematik von ProtoMotions (`to_proto.py`): Jeder Körper der gespiegelten Bewegung liegt bitgenau am
+Spiegelbild seines Gegenstücks, ebenso die Geschwindigkeiten; die Winkel der Gelenke weichen höchstens um 5e-7 rad ab,
+die Kontakte der Füße sind genau getauscht; zweimal gespiegelt ist bitgenau das Original. Die Stücke decken die
+Bewegung von Anfang bis Ende, das letzte endet, wo sie endet.
+
+Warum Stücke: ProtoMotions gewichtet ganze Bewegungen danach, wie gut das Netz sie hält. Eine Bewegung von 60 s, die an
+einem einzigen Wechsel verloren geht, wird als Ganzes öfter gezogen; in Stücken von 10 s fällt das Gewicht auf das Stück
+mit dem Wechsel. Das Spiegeln gibt Kurven nach links und rechts gleich oft und jedem Stil seine andere Seite.
+
+**Speicher.** ProtoMotions hält die Bewegungen im Training auf der Grafikkarte. Gespiegelt und mit der Überlappung sind
+es etwa 2,2-mal so viele Bilder wie in Training 5, gut 3,5 Millionen; hier waren es etwa 1,4 kB je Bild, also grob 5 GB
+statt gut 2. Reicht der Speicher der Grafikkarte nicht, geht es mit `OVERLAP=0` oder `MIRROR=0` (siehe Kopf von
+`training6.sh`) oder mit weniger Umgebungen (`--num-envs 512`).
+
+**Als Warmstart von Training 5**, auf dem PC in Ubuntu (WSL2), wenn Training 5 gestoppt ist:
 
 ```
 cd ~/ProtoMotions && source .venv/bin/activate
@@ -910,13 +939,15 @@ NEBENAN_SIM_LIBRARY=~/nebenan_train_self/libnebenan_sim.so python ~/Nebenan/tool
   protomotions/train_agent.py --robot-name nebenan --simulator nebenan \
   --experiment-path ~/Nebenan/tools/protomotions/mimic_t6.py --experiment-name nebenan_mimic_t6 \
   --checkpoint results/nebenan_mimic_t5s/last.ckpt \
-  --motion-file ~/nebenan_100style_bank_v2.pt --num-envs 1024 --batch-size 4096 --headless true > ~/train6.log 2>&1
+  --motion-file ~/nebenan_t6.pt --num-envs 1024 --batch-size 4096 --headless true > ~/train6.log 2>&1
 ```
 
 Das Netz behält seine 785 Eingaben, `export_tracker.py` und die Bibliothek bleiben also, wie sie sind. Das eine
 Rauschen von Training 5 verteilt ProtoMotions beim Warmstart selbst auf jede Bewegung
-(`per_motion_exploration.prepare_checkpoint`). Mit `NEBENAN_T6_LOOKAHEAD=1` geht kein Warmstart: Der Kritiker hat dann
-3065 statt 785 Eingaben, und ProtoMotions lädt Gewichte streng; das ist ein Training von Grund auf, ohne `--checkpoint`.
+(`per_motion_exploration.prepare_checkpoint`), auch wenn die Datei andere und mehr Bewegungen hat: hier geprüft mit
+einem Warmstart auf die gespiegelte und geschnittene Datei, das Rauschen hatte danach eine Zeile für jedes ihrer 58
+Stücke. Mit `NEBENAN_T6_LOOKAHEAD=1` geht kein Warmstart: Der Kritiker hat dann 3065 statt 785 Eingaben, und
+ProtoMotions lädt Gewichte streng; das ist ein Training von Grund auf, ohne `--checkpoint`.
 
 **Hier geprüft**, am 12. Dezember 2026 mit ProtoMotions 3.1.0 auf der CPU, mit dem Simulator nebenan und drei
 Bewegungen (Neutral vorwärts und rückwärts, Angry seitwärts), je einige Epochen:
@@ -946,7 +977,8 @@ Werkzeug prüft wie immer, dass zwei Läufe und vier Threads bitgleich enden. Oh
 was es vorher ausgab. Am besten misst man zuerst das Netz von Training 5 mit Stößen, als Grundlinie: Es hat nie einen
 Stoß erlebt, und Training 6 soll zeigen, dass es danach weniger fällt.
 
-Spiegeln (B1) und kürzere Stücke (B3) sind Arbeit an den Bewegungen, nicht am Experiment, und noch offen.
+Die Bänke der Steuerung sind noch nicht gespiegelt: Das ändert, welche Bilder die Steuerung findet, und gehört in
+eine eigene Runde der Steuerung, nicht in Training 6.
 
 ## Offen
 
