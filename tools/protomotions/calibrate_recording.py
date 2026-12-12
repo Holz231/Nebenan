@@ -50,11 +50,14 @@ def mirror_motion(source, destination):
         mirrored.tofile(file)
 
 
-def profiles(source):
+def baseline_profile(source):
     default = prepare(source)
-    base = source if struct.unpack_from("<i", source, 8)[0] == 4 else default
+    return source if struct.unpack_from("<i", source, 8)[0] == 4 else default
+
+
+def profiles(source):
+    base = baseline_profile(source)
     yield "baseline", base
-    gains = list(struct.unpack_from("<26f", base, len(base) - 104))
     # Indices 0..3 set observation gains and fade distances. Indices 4..22
     # are the 19 joint gains in rig order (left arm 11..13, right 14..16).
     options = {
@@ -65,11 +68,45 @@ def profiles(source):
         "position": {0: 2.2, 1: 0.13},
         "ankle": {19: 0.6, 22: 0.6},
     }
+    yield from adjust_gains(base, options)
+
+
+def adjust_gains(base, options):
+    gains = struct.unpack_from("<26f", base, len(base) - 104)
     for name, changes in options.items():
-        candidate = gains.copy()
+        candidate = list(gains)
         for index, value in changes.items():
             candidate[index] = value
         yield name, base[:-104] + struct.pack("<26f", *candidate)
+
+
+def velocity_damping(base):
+    """Scale only the relative linear velocities in nbTrackObserve before clamping."""
+    _, bones, dofs, inputs, _, layers = struct.unpack_from("<6i", base, 8)
+    # The final channels are linear and angular velocity errors, then previous actions.
+    first = inputs - dofs - 6 * bones
+    start = 32 + 4 * (layers + 1) + 3 * 4  # layer widths, control rate, clamp, lift
+    result = bytearray(base)
+    # (x - mean / g) / (spread / g) = (g * x - mean) / spread. The velocity
+    # correction stays active even when the distance-based feedback fades out.
+    for offset in (first, inputs + first):
+        for index in range(offset, offset + 3 * bones):
+            at = start + 4 * index
+            value, = struct.unpack_from("<f", base, at)
+            struct.pack_into("<f", result, at, value / 1.3)
+    return bytes(result)
+
+
+def refinements(source, refine_profiles, trackers):
+    if refine_profiles:
+        base = baseline_profile(source)
+        yield "velocity", velocity_damping(base)
+        yield from adjust_gains(base, {
+            "stride": {0: 1.6, 1: 0.26, 25: 0.55},
+            "trunk": {5: 0.3, 6: 0.3, 7: 0.3},
+        })
+    for path in trackers:
+        yield str(path), path.read_bytes()
 
 
 def measure(checker, tracker, motion):
@@ -117,10 +154,10 @@ def rank(scores):
     return max(peak for _, peak in scores), sum(mean for mean, _ in scores)
 
 
-def calibrate(checker, tracker, motion, output, candidates=()):
+def calibrate(checker, tracker, motion, output, candidates=(), *, refine=False, refine_with=()):
     if output.resolve() in (motion.resolve(), checker.resolve()):
         raise ValueError("output must be a tracker file")
-    if any(output.resolve() == path.resolve() for path in candidates):
+    if any(output.resolve() == path.resolve() for path in (*candidates, *refine_with)):
         raise ValueError("choose a separate output for the selected tracker")
     source = tracker.read_bytes()
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -131,9 +168,11 @@ def calibrate(checker, tracker, motion, output, candidates=()):
         clips = (motion, reflected)
         selected = work / "selected.bin"
         winner, scores = select_tracker(checker, clips, profiles(source), selected)
-        if candidates:
-            models = ((str(path), path.read_bytes()) for path in candidates)
-            alternative, _ = select_tracker(checker, clips, models, selected, scores)
+        # Compare each pass with the previous winner. An extra model can improve
+        # on the initial profile and still lose ground to an earlier candidate.
+        for models in (refinements(source, False, candidates),
+                       refinements(source, refine, refine_with)):
+            alternative, scores = select_tracker(checker, clips, models, selected, scores)
             if alternative is not None:
                 winner = alternative
         os.replace(selected, output)
@@ -145,13 +184,18 @@ def main():
     parser.add_argument("--checker", required=True, type=Path, help="path to nebenan_track_check")
     parser.add_argument("--candidate", action="append", type=Path, default=[],
                         help="additional complete tracker to compare after calibration (repeatable)")
+    parser.add_argument("--refine", action="store_true",
+                        help="try velocity, stride and trunk profiles against the calibrated winner")
+    parser.add_argument("--refine-with", action="append", type=Path, default=[],
+                        help="compare another full tracker in the refinement pass (repeatable)")
     parser.add_argument("tracker", type=Path)
     parser.add_argument("motion", type=Path)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
     try:
         print("Profile       Original mean / peak     Mirrored mean / peak")
-        winner = calibrate(args.checker.resolve(), args.tracker, args.motion, args.output, args.candidate)
+        winner = calibrate(args.checker.resolve(), args.tracker, args.motion, args.output, args.candidate,
+                           refine=args.refine, refine_with=args.refine_with)
         print(f"Selected {winner} for {args.motion.name}")
     except (OSError, ValueError, KeyError) as error:
         parser.exit(1, f"{error}\n")

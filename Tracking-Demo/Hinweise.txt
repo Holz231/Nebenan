@@ -4,6 +4,22 @@
 
 „Tracking ansehen.cmd“ und „Aufnahme ansehen.cmd“ verwenden das vorab gewählte Profil in Kalibriert. „Bisherigen Regler ansehen.cmd“ spielt dieselbe Aufnahme mit dem allgemeinen V4-Profil in Aufnahme ab. Kalibrierung.gif zeigt die Sekunden 2 bis 7 von March_SR synchron mit beiden Profilen. Türkis steht für die simulierte Figur, Gold für die Referenz.
 
+„Rueckwaerts ansehen.cmd“ spielt die 61,43 Sekunden von March_BR. Rueckwaerts.gif vergleicht den bisherigen Regler links mit der neuen Geschwindigkeitskorrektur rechts. Die Spitze der Originalaufnahme sinkt von 36,03 auf 30,95 cm. Bei der Spiegelung sinkt sie von 36,07 auf 31,54 cm.
+
+„Zombie ansehen.cmd“ spielt die vollständige Drehung Zombie_TR1 mit Training 6, Epoche 6000. Die Demo verschiebt den Startpunkt in die Szenenmitte. Mit diesem Startpunkt sinkt die Spitze von 33,76 auf 31,54 cm. Der Prüfer simuliert am ursprünglichen Ort der Aufnahme und misst dort 33,76 und 29,55 cm.
+
+Zusätzliche Kalibrierung pro Aufnahme
+
+Die zweite Auswahl vergleicht drei Varianten des Ausgangsprofils und den Tracker aus Zombie mit dem zuvor gewählten Regler. Mittelwert und Spitze müssen im Original und in der Spiegelung jeweils mindestens so gut sein. Alle Werte in cm, jede Aufnahme gleich gewichtet.
+
+                     Mittel bisher   Neu    Spitze bisher    Neu
+Originale                  4,86      4,74        36,03      31,94
+Spiegelungen               4,85      4,74        36,07      31,54
+
+Zehn von 32 Bewegungen verbesserten sich. Alle 64 vollständigen Läufe blieben unter 50 cm. Der größte Abstand trat bei OnPhoneLeft_TR1 auf. Auch nach Verschieben in die Szenenmitte sanken bei allen zehn geänderten Aufnahmen Mittelwert und Spitze in beiden Richtungen. Die Wahl der Regler beruht auf den vollständigen Aufnahmen am ursprünglichen Ort.
+
+Bei einem Neustart nach 37 % jeder Aufnahme für bis zu zwölf Sekunden sank die größte Spitze über alle 64 Läufe von 35,43 auf 28,98 cm. Bei einzelnen Ausschnitten stieg der Spitzenwert um bis zu 1,09 cm. Bei zusätzlichen Starts nach 15 % und 65 % der zehn geänderten Aufnahmen lag die Spitze über alle 40 Läufe bei 32,20 cm.
+
 „Drehung ansehen.cmd“ spielt OnPhoneLeft_TR1 gespiegelt über die vollen 92,93 Sekunden ab. Drehung.gif zeigt die kritischen fünf Sekunden ab Sekunde 78. Links läuft der bisherige kalibrierte V4-Regler, rechts der Regler aus Training 6. Gold zeigt die Aufnahme, Türkis die simulierte Figur. Bei 80,37 s sinkt der Abstand des fernsten Knochens von 45,25 auf 17,5 cm. Über die gesamte gespiegelte Drehung sinkt die Spitze auf 28,20 cm, das Mittel von 5,86 auf 5,44 cm.
 
 Auswahl mit Training 6
@@ -143,7 +159,7 @@ Beide Regler werten das Netz auch mit gespiegelter Figur und Referenz aus. V4 nu
 
 Die Demo wurde mit MinGW-w64/GCC gebaut. Die Testbewegung für MatchTest verwendet die Winkelfunktionen von Box3D. Dadurch stimmen die erzeugten Bewegungsdaten unter Windows und Linux bitgenau überein.
 
-Aufnahme und Kalibriert enthalten die ersten 30 Sekunden von March_SR. Drehung enthält die gespiegelte Aufnahme OnPhoneLeft_TR1. Vergleich.gif und Drehung.gif zeigen OnPhoneLeft_TR1, Kalibrierung.gif zeigt March_SR. Beide Clips stammen aus The 100STYLE Dataset.
+Aufnahme und Kalibriert enthalten die ersten 30 Sekunden von March_SR. Drehung enthält die gespiegelte Aufnahme OnPhoneLeft_TR1. Vergleich.gif und Drehung.gif zeigen OnPhoneLeft_TR1, Kalibrierung.gif zeigt March_SR. Rueckwaerts enthält March_BR und Zombie enthält Zombie_TR1. Alle vier Clips stammen aus The 100STYLE Dataset.
 Ian Mason, Sebastian Starke und Taku Komura. Quelle https://zenodo.org/records/8127870
 Lizenz Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
 Bearbeitung für die Vorschau umfasst die Übertragung auf die Nebenan-Figur, den Export bei 30 Hz und die Kürzung.

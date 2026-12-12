@@ -1071,6 +1071,37 @@ Die Korrektur klingt zwischen 0,17 und 0,43 m ab. Die Gelenkfaktoren betragen 0 
 0,15 für Rumpf und Kopf, 0,78 für die Arme und 0,26 für die Beine. Das Spiegelgewicht ist 0,5,
 die Korrekturfaktoren für Hände und Füße sind 1,10 und 0,55.
 
+### Den bisherigen Gewinner weiter verbessern
+
+Die Optionen `--refine` und `--refine-with` starten einen zusätzlichen Vergleich nach der bisherigen
+Auswahl. Dieser Aufruf reproduziert die Rückwärts-Demo mit dem Windows-Prüfer.
+
+```sh
+python tools/protomotions/calibrate_recording.py --checker Tracking-Demo/nebenan_track_check.exe --candidate Tracking-Demo/Drehung/tracker.bin --refine --refine-with Tracking-Demo/Zombie/tracker.bin Tracking-Demo/Aufnahme/tracker.bin Tracking-Demo/Rueckwaerts/motion.bin calibrated/tracker.bin
+```
+
+Der Gewinner aus Profilwahl und `--candidate` legt für die letzte Runde vier Obergrenzen fest.
+Alle Varianten müssen Mittelwert und Spitze in beiden Richtungen erreichen oder unterbieten.
+Die Option `--refine` erzeugt drei Varianten aus dem ursprünglichen V4-Profil.
+
+- `velocity` verstärkt die relative lineare Geschwindigkeit aller Knochen um den Faktor 1,3.
+  Dafür teilt das Skript Mittelwert und Standardabweichung dieser Eingänge durch 1,3.
+  Die Korrektur wirkt auch dann, wenn die abstandsabhängige Rückkopplung nachlässt.
+  Bei March_BR hilft sie. Bei Zombie_TR1 verliert diese Variante die Bewegung.
+- `stride` setzt Positions- und Geschwindigkeitsverstärkung auf 1,6 und 0,26 und die Fußkorrektur auf 0,55.
+- `trunk` erhöht die Gelenkkorrektur für Bauch, Rippen und unteren Brustkorb auf 0,3.
+
+Mit `--refine-with` lassen sich in derselben Runde weitere vollständige Tracker prüfen.
+Der mitgelieferte Tracker in `Zombie` stammt aus `nebenan_mimic_t6/epoch_6000.ckpt`. Die Verstärkungen
+für Position und Geschwindigkeit betragen 2,65 und 0,25. Die Korrektur klingt zwischen 0,18 und
+0,48 m ab. Die Korrekturfaktoren für Hände und Füße betragen 1,6 und 0,65. Die Gelenkfaktoren und
+das Spiegelgewicht entsprechen dem Profil in `Drehung`. Zur Laufzeit lädt die Demo die gewählte Datei.
+
+Im Test über 32 Aufnahmen gewann `velocity` bei March_BR, `stride` bei March_TR1 und `trunk` bei
+March_FW, March_SW, March_BW und BentKnees_BR. Epoche 6000 gewann bei BentKnees_FW, Zombie_TR1,
+Zombie_FW und Zombie_ID. Für die anderen 22 Clips gewann der bisherige Regler.
+Die Ergebnisse der zusätzlichen Startpunkte stehen in den [Demo-Hinweisen](../../Tracking-Demo/Hinweise.txt).
+
 ### Freie Steuerung mit der Korrektur aus Training 6
 
 Bei `nbFigure_TrackAnimation` korrigieren Schulter und Ellbogen die Hände mit Faktor 0,8,
