@@ -2,9 +2,81 @@
 
 „Tracking ansehen.cmd“ startet die 30 Sekunden lange Aufnahme March_SR. Goldene Linien zeigen die Referenzpose über der simulierten Figur. Mit „Referenzpose einblenden“ kannst du die Linien ausblenden. R startet die Aufnahme erneut. Das Menü zeigt den Abstand des aktuell fernsten Knochens und den höchsten Wert seit dem Start der Szene.
 
-„Bisherigen Regler ansehen.cmd“ startet dieselbe Aufnahme mit dem Regler aus Vorher/tracker.bin (V3). Aufnahme/tracker.bin enthält V4. Vergleich.gif zeigt die schnelle Drehung aus OnPhoneLeft_TR1 von Sekunde 78 bis 83. Türkis steht für die simulierte Figur, Gold für die Referenz. Beide Anzeigen beziehen sich auf das jeweilige Bild.
+„Tracking ansehen.cmd“ und „Aufnahme ansehen.cmd“ verwenden das vorab gewählte Profil in Kalibriert. „Bisherigen Regler ansehen.cmd“ spielt dieselbe Aufnahme mit dem allgemeinen V4-Profil in Aufnahme ab. Kalibrierung.gif zeigt die Sekunden 2 bis 7 von March_SR synchron mit beiden Profilen. Türkis steht für die simulierte Figur, Gold für die Referenz.
 
-Tracking-Ergebnisse
+„Drehung ansehen.cmd“ spielt OnPhoneLeft_TR1 gespiegelt über die vollen 92,93 Sekunden ab. Drehung.gif zeigt die kritischen fünf Sekunden ab Sekunde 78. Links läuft der bisherige kalibrierte V4-Regler, rechts der Regler aus Training 6. Gold zeigt die Aufnahme, Türkis die simulierte Figur. Bei 80,37 s sinkt der Abstand des fernsten Knochens von 45,25 auf 17,5 cm. Über die gesamte gespiegelte Drehung sinkt die Spitze auf 28,20 cm, das Mittel von 5,86 auf 5,44 cm.
+
+Auswahl mit Training 6
+
+Nach der Kalibrierung der sieben Profile vergleicht der Prüfer den Gewinner mit dem vollständigen Tracker aus Drehung. Er übernimmt diesen nur, wenn Mittelwert und Spitze sowohl im Original als auch in der Spiegelung mindestens so gut ausfallen. Beim Abspielen läuft ein Regler für die ganze Aufnahme.
+
+32 vollständige Bewegungen in Zentimetern, jede Bewegung gleich gewichtet
+
+                 Mittel bisher   Mit T6   Spitze bisher   Mit T6
+Originale              5,11       4,86        37,07        36,03
+Spiegelungen           5,08       4,85        45,25        36,07
+
+Der Prüfer wählte Training 6 bei March_ID, BentKnees_ID, OnPhoneLeft_ID, BentKnees_FW, OnPhoneLeft_FW, OnPhoneLeft_SW, OnPhoneLeft_TR1 und March_FR. Die übrigen 24 Aufnahmen verwenden ihre bisherigen Profile. Der größte Abstand tritt jetzt bei March_BR auf. Alle 64 Läufe blieben durchgehend unter 50 cm. Diese Werte beschreiben die Aufnahmen, auf denen die Auswahl erfolgte.
+
+Bei einem zusätzlichen Start nach 37 % jedes Clips mit bis zu zwölf Sekunden Laufzeit sank das Mittel über die Originale von 5,09 auf 4,79 cm, über die Spiegelungen von 5,06 auf 4,83 cm. Alle 64 Ausschnitte blieben unter 50 cm. Die größte Spitze betrug in beiden Vergleichen 35,43 cm. Beim Neustart von OnPhoneLeft_TR1 stieg die Spitze im Original von 19,57 auf 20,31 cm und gespiegelt von 21,62 auf 23,73 cm.
+
+Kalibrierung pro Aufnahme
+
+Die Kalibrierung simuliert einen vollständigen Clip und seine Spiegelung mit sieben Profilen. Sie wählt ein gemeinsames Profil für beide Richtungen. Mittelwert und Spitze müssen jeweils mindestens so gut wie beim Ausgangsprofil sein. Unter den geeigneten Profilen entscheidet die kleinste Spitze über beide Richtungen. Das Netz und die Bewegungsdaten sind bei allen Profilen dieselben.
+
+Abstände in Zentimetern, mit der ausgelieferten Windows-Engine nachgemessen
+
+                 Mittel V4   Kalibriert   Spitze V4   Kalibriert
+Originale           5,23         5,11       38,68        37,07
+Spiegelungen        5,20         5,08       46,06        45,25
+
+Bei 23 der 32 Bewegungen verbesserte sich das Ergebnis. Für neun blieb das Ausgangsprofil die beste Wahl. Alle 64 vollständigen Läufe blieben durchgehend innerhalb von 50 cm. Diese Messungen gelten für die Aufnahmen, auf denen die Profile gewählt wurden. Zusätzlich bestanden alle 64 Profileinsätze den Test mit neuem Start nach 37 % der Aufnahme und bis zu zwölf Sekunden Laufzeit. Dort sank der mittlere Abstand der Originale von 5,18 auf 5,09 cm und der Spiegelungen von 5,17 auf 5,06 cm.
+
+Der mitgelieferte 30-Sekunden-Ausschnitt wurde separat kalibriert. Mit extended-fade sinkt der mittlere Knochenabstand im Original von 6,82 auf 6,04 cm und die Spitze von 28,54 auf 27,29 cm. In der Spiegelung sinkt die Spitze von 30,05 auf 26,43 cm. Das Profil hält die Korrektur bei größeren Abständen länger aktiv.
+
+Die Windows-Engine liest die Gewichte des Netzes gemeinsam für Figur und Spiegelung. Im Median von sieben abwechselnden Durchläufen je Build sank die CPU-Zeit für 30 Sekunden March_SR von 0,703 auf 0,625 Sekunden. Alle gespeicherten Posen waren bitgenau gleich. Der Vergleich verwendete dasselbe Ausgangsprofil in beiden Builds.
+
+Zum Kalibrieren einer eigenen Aufnahme liegt neben der Demo nebenan_track_check.exe. Der Aufruf von tools/protomotions/calibrate_recording.py ist in tools/protomotions/README.md beschrieben.
+
+Originalaufnahmen in Zentimetern
+
+Aufnahme             Gewähltes Profil   Mittel V4   Kalibriert   Spitze V4   Kalibriert
+March_ID             position             3,30         3,10        6,15         5,97
+BentKnees_ID         ankle                5,26         4,77        9,94         8,01
+OnPhoneLeft_ID       baseline             5,09         5,09       22,28        22,28
+BentKnees_FW         position             4,56         4,28       19,93        19,40
+March_FW             baseline             4,58         4,58       18,51        18,51
+March_SW             baseline             4,74         4,74       22,03        22,03
+Zombie_BR            extended-fade        5,28         5,26       26,65        24,55
+March_BR             baseline             7,70         7,70       36,03        36,03
+OnPhoneLeft_SR       extended-fade        6,76         6,31       32,03        27,11
+OnPhoneLeft_FW       baseline             7,14         7,14       27,52        27,52
+Zombie_TR1           baseline             6,34         6,34       33,76        33,76
+OnPhoneLeft_SW       extended-fade        5,10         5,05       28,13        24,97
+March_TR1            baseline             5,34         5,34       30,73        30,73
+OnPhoneLeft_TR1      wide-fade            5,87         5,82       38,30        37,07
+BentKnees_SR         position             4,47         4,25       18,78        17,35
+BentKnees_BW         ankle                2,53         2,44       15,27        14,03
+March_SR             extended-fade        6,45         5,82       28,54        27,29
+BentKnees_FR         position             3,85         3,52       15,15        14,82
+Zombie_FR            wide-fade            6,96         6,94       30,20        27,72
+BentKnees_TR1        position             3,15         3,02       15,37        14,66
+Zombie_FW            ankle                6,39         6,20       38,68        32,30
+OnPhoneLeft_FR       baseline             6,78         6,78       24,47        24,47
+Zombie_SW            extended-fade        4,31         4,31       17,14        17,06
+BentKnees_SW         ankle                3,14         2,96       11,83        10,86
+Zombie_ID            extended-fade        7,15         7,06       22,30        20,40
+BentKnees_BR         extended-fade        2,85         2,84       13,71        13,66
+OnPhoneLeft_BW       extended-fade        4,34         4,29       26,07        23,83
+OnPhoneLeft_BR       extended-fade        5,74         5,60       31,97        26,65
+Zombie_BW            extended-fade        4,96         4,96       25,15        24,81
+March_BW             baseline             4,24         4,24       19,66        19,66
+March_FR             extended-fade        6,55         6,35       30,72        27,06
+Zombie_SR            extended-fade        6,32         6,30       20,77        19,51
+
+Früherer Vergleich zwischen V3 und V4
+
+Vorher enthält den Regler V3. Vergleich.gif zeigt V3 und das allgemeine V4-Profil bei OnPhoneLeft_TR1 von Sekunde 78 bis 83. Die folgenden Werte dokumentieren diesen früheren Vergleich.
 
 Gemessen mit dem Windows-Build auf 32 vollständigen Originalen (42 min 27 s) sowie den 32 Spiegelungen derselben Bewegungen. Alle 19 Knochen zählen gleich. Pro Aufnahme wird der räumliche Abstand zur Referenz bei 30 Hz gemittelt, anschließend zählt jede Aufnahme gleich zum Gesamtmittel. Für Spitzen und die 50-cm-Grenze zählt der größte Abstand eines einzelnen Knochens über alle Physikschritte bei 60 Hz. Zwischen Referenzbildern wird die Zielposition linear interpoliert.
 
@@ -65,13 +137,13 @@ Zombie_SR                 42,6        6,78        6,32       22,56       20,77
 
 Engine und Daten
 
-Basis ist Holz231/Nebenan, Actions-Lauf 774, Commit 6de383e539b0b57c6bda208d898beadf8235dd29. Das Netz ist das gleich gewichtete Mittel der C-Exporte aus nebenan_mimic_match3, Epochen 1000, 3000 und 5000.
+Basis der V4-Profile ist Holz231/Nebenan, Actions-Lauf 774, Commit 6de383e539b0b57c6bda208d898beadf8235dd29. Das Netz ist das gleich gewichtete Mittel der C-Exporte aus nebenan_mimic_match3, Epochen 1000, 3000 und 5000.
 
 Beide Regler werten das Netz auch mit gespiegelter Figur und Referenz aus. V4 nutzt zusätzlich den räumlichen Fehler an Hand und Fuß. Schulter und Ellbogen beziehungsweise Hüfte und Knie drehen ihre Federziele leicht in die Richtung, die den jeweiligen Endpunkt näher an die Aufnahme bringt. Die zusätzliche Drehung ist je Gelenk auf etwa 15 Grad begrenzt. Box3D simuliert die Bewegung mit den bisherigen Drehmomentgrenzen und Bodenkontakten.
 
-Die Demo wurde mit MinGW-w64/GCC gebaut. Die Linux-Testsuite und die Windows-Trackingtests bestanden. Der Windows-Test MatchTest meldete wie im Ausgangsstand einen abweichenden Bewegungsauswahl-Hash (0xfbc3ccf6).
+Die Demo wurde mit MinGW-w64/GCC gebaut. Die Testbewegung für MatchTest verwendet die Winkelfunktionen von Box3D. Dadurch stimmen die erzeugten Bewegungsdaten unter Windows und Linux bitgenau überein.
 
-motion.bin enthält die ersten 30 Sekunden von March_SR. Der Bildvergleich zeigt OnPhoneLeft_TR1. Beide Clips stammen aus The 100STYLE Dataset.
+Aufnahme und Kalibriert enthalten die ersten 30 Sekunden von March_SR. Drehung enthält die gespiegelte Aufnahme OnPhoneLeft_TR1. Vergleich.gif und Drehung.gif zeigen OnPhoneLeft_TR1, Kalibrierung.gif zeigt March_SR. Beide Clips stammen aus The 100STYLE Dataset.
 Ian Mason, Sebastian Starke und Taku Komura. Quelle https://zenodo.org/records/8127870
 Lizenz Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
 Bearbeitung für die Vorschau umfasst die Übertragung auf die Nebenan-Figur, den Export bei 30 Hz und die Kürzung.

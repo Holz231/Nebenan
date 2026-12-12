@@ -509,8 +509,9 @@ weiter, bewegt aber keine Knochen mehr. Als Geist läuft sie eine Entscheidung (
 jeder Entscheidung sieht das Netz ihre Pose als das Ziel einer Entscheidung voraus, so wie im Training das Bild der
 Bewegung eine Entscheidung voraus. Die Geschwindigkeiten des Ziels kommen aus dem Unterschied zur Pose ein Update davor.
 Wie weit die Figur daneben liegt, misst die Bibliothek in jeder Entscheidung gegen das Ziel der Entscheidung davor
-(`nbFigure_GetTrackError`). Liegt ein Knochen mehr als 0,5 m daneben, wo ProtoMotions eine Episode abbricht, fällt die
-Figur als Ragdoll, steht auf wie jede Figur und ist danach wieder animiert; ein Spiel ruft dann wieder
+(`nbFigure_GetTrackError`). Bei einem anhaltenden Fehler über 0,5 m oder einem großen Einzelabstand
+fällt die Figur als Ragdoll. Die genauen Grenzen stehen unter „Freie Steuerung mit der Korrektur aus Training 6“.
+Die Figur steht wieder auf und wird danach animiert. Ein Spiel ruft dann wieder
 `nbFigure_TrackAnimation`. Ebenso fällt sie, wenn der Geist seinen Boden verliert. Steuern (`nbFigure_Steer`), Clips
 (`nbFigure_PlayClip`) und Gangclips (`nbFigure_SetGaitClips`) wirken auf den Geist wie sonst auf die Figur.
 
@@ -998,8 +999,8 @@ python tools/protomotions/prepare_tracking_profile.py Tracking-Demo/protomotions
 
 Das Profil wird über `nbCreateTracker` geladen und über `nbFigure_TrackMotion` angewandt.
 `nbFigure_GetTargetTransforms` liefert bei einer Aufnahme deren interpolierte Weltpose zur aktuellen
-Physikzeit. Szene 8 zeichnet sie als goldene Linien über die Figur. Für die freie Steuerung läuft die
-ursprüngliche Netzentscheidung.
+Physikzeit. Szene 8 zeichnet sie als goldene Linien über die Figur. Bei freier Steuerung ergänzt eine
+Hand- und Fußkorrektur die einzelne Netzentscheidung.
 
 Das Dateiformat `NBTRACK1` enthält bei Version 2 nach den Gewichten vier float32-Werte für zusätzliche
 Positions- und Geschwindigkeitsverstärkung sowie die beiden Abstandsgrenzen in Metern. Darauf folgt
@@ -1017,6 +1018,71 @@ Schulter und Ellbogen führen so die Hand, Hüfte und Knie den Fuß. Die Drehmom
 
 Die Messergebnisse für alle 32 Originale und den Vergleich mit gespiegelten Bewegungen stehen in
 [den Hinweisen zur Tracking-Demo](../../Tracking-Demo/Hinweise.txt).
+
+### Eine feste Aufnahme vor dem Abspielen kalibrieren
+
+Die gespiegelte und die ursprüngliche Netzauswertung teilen sich beim Lesen der Gewichte jeden
+Eingang einer Schicht. Beide Auswertungen behalten eigene Zwischenwerte und dieselbe
+Summationsreihenfolge wie bei zwei einzelnen Durchläufen.
+
+Für einen bereits bekannten Clip kann die Engine mehrere Rückkopplungsprofile vorab simulieren.
+Der folgende Aufruf legt die für diese Aufnahme gewählte Trackerdatei an. Er benötigt Python 3
+und das zum aktuellen Build gehörende Programm `nebenan_track_check`. Das Skript verwendet die
+Python-Standardbibliothek.
+
+```sh
+python tools/protomotions/calibrate_recording.py --checker build/bin/nebenan_track_check Tracking-Demo/Aufnahme/tracker.bin Tracking-Demo/Aufnahme/motion.bin calibrated/tracker.bin
+```
+
+Die Windows-Demo enthält den Prüfer unter `Tracking-Demo/nebenan_track_check.exe`.
+Das Skript misst die vollständige Aufnahme
+und ihre Links-rechts-Spiegelung. Ein Profil kommt in die Auswahl, wenn Mittelwert und Spitze
+in beiden Richtungen höchstens so groß sind wie beim Ausgangsprofil. Unter diesen Profilen gewinnt
+die kleinste Spitze über beide Richtungen. Bei Gleichstand entscheidet die Summe der Mittelwerte.
+Die Ausgabe listet alle Messwerte in Zentimetern. Das Schreiben der ausgewählten Datei erfolgt erst
+nach erfolgreichem Abschluss. Für die Wiedergabe gehören `tracker.bin` und die zugehörige
+`motion.bin` in dasselbe Aufnahmeverzeichnis.
+
+Mit `nebenan_track_check --score tracker.bin motion.bin` gibt ein einzelner Simulationslauf
+`mean` und `peak` als JSON in Metern aus. Der Mittelwert umfasst alle 19 Knochen, alle zwei
+Physikschritte einschließlich des Startbildes. Die Spitze umfasst jeden Physikschritt bei 60 Hz.
+
+### Mit weiteren Netzen vergleichen
+
+Mit `--candidate` lässt sich ein vollständiger Tracker einschließlich seiner eigenen Parameter
+prüfen. Das folgende Beispiel simuliert die Demo-Drehung und ihre Spiegelung.
+
+```sh
+python tools/protomotions/calibrate_recording.py --checker Tracking-Demo/nebenan_track_check.exe --candidate Tracking-Demo/Drehung/tracker.bin Tracking-Demo/Aufnahme/tracker.bin Tracking-Demo/Drehung/motion.bin calibrated/tracker.bin
+```
+
+Zuerst gewinnt eines der sieben Profile. Danach muss jeder zusätzliche Tracker dessen Mittelwert
+und Spitze im Original und in der Spiegelung erreichen oder unterbieten. Mehrere
+`--candidate`-Argumente verwenden alle denselben Vergleichswert. Die Auswahl folgt derselben
+Rangfolge wie bei der Profilwahl. Bei vollständigem Gleichstand gewinnt der frühere Eintrag.
+Die gewählte Datei enthält das gesamte Netz. Die Wiedergabe benötigt einen Tracker pro Aufnahme.
+
+Das Trainingsrezept stammt aus [training-6, Commit 207c33d](https://github.com/Holz231/Nebenan/commit/207c33d83de3c2732c87809b19f7a5998e0d97f0).
+Der Tracker in `Drehung` verwendet lokale Exporte aus `nebenan_mimic_t6`, Epochen 200 und 250.
+Gewichte, Bias und Eingabemittel sind jeweils das arithmetische Mittel. Für die Streuung je Eingang
+gilt `sqrt((s1² + s2²) / 2 + (m1 - m2)² / 4)` mit den exportierten Standardabweichungen s und
+Mittelwerten m. Das V4-Profil verwendet 2,45 und 0,23 für Position und Geschwindigkeit.
+Die Korrektur klingt zwischen 0,17 und 0,43 m ab. Die Gelenkfaktoren betragen 0 am Becken,
+0,15 für Rumpf und Kopf, 0,78 für die Arme und 0,26 für die Beine. Das Spiegelgewicht ist 0,5,
+die Korrekturfaktoren für Hände und Füße sind 1,10 und 0,55.
+
+### Freie Steuerung mit der Korrektur aus Training 6
+
+Bei `nbFigure_TrackAnimation` korrigieren Schulter und Ellbogen die Hände mit Faktor 0,8,
+Hüfte und Knie die Füße mit 0,45. Ein Abstand über 0,5 m löst nach 0,2 s einen Sturz aus.
+Über 0,75 m an einem beliebigen Knochen oder über 0,5 m am Ankerknochen fällt die Figur sofort.
+Bei der Aufnahmeprüfung zählt jeder einzelne Physikschritt für den größten Abstand.
+
+Im Live-Test mit der neutralen Bewegungsdatenbank und dem gemittelten T5c-Netz liefen je zwölf
+30-Sekunden-Folgen für die Seeds 41, 79, 89 und 101. Mit der neuen Korrektur und Sturzregel
+liefen 48 von 48 Folgen ohne Sturz, zuvor 46. Der größte gemeldete Abstand stieg von 49,4 auf
+50,3 cm. Die frühere Regel beendete das Tracking schon bei der ersten Überschreitung von 50 cm.
+Die Sturzzahlen sind deshalb nur zusammen mit den jeweiligen Grenzen aussagekräftig.
 
 ## Offen
 

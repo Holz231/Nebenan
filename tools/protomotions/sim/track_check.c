@@ -1,6 +1,7 @@
 // track_check.c: a figure of the library tracks a motion with a network that ProtoMotions trained, F99 in the roadmap,
 // without ProtoMotions and without Python: nbFigure_TrackMotion with the two files export_tracker.py writes.
-//   nebenan_track_check tracker.bin motion.bin [seconds [poses]] [--box] [--no-self-collision]
+//   nebenan_track_check tracker.bin motion.bin [seconds [poses]] [--box] [--no-self-collision] [--score]
+// With --score it runs once and writes JSON distances in metres for calibrating a recording.
 // With poses it writes there the place and rotation of every bone at every decision of the first run, seven numbers
 // float32 a bone, as export_tracker.py --dump writes those of ProtoMotions, to lay the two side by side.
 // The world steps at 60 Hz with 4 substeps as in the training, on flat ground with the friction of the terrain of
@@ -40,6 +41,13 @@ typedef struct Motion
 	int frames;
 	float frameRate, groundHeight;
 } Motion;
+
+typedef struct Score
+{
+	double sum;
+	int samples;
+	float peak;
+} Score;
 
 typedef struct Result
 {
@@ -106,8 +114,34 @@ static void WritePose( FILE* file, nbFigureId figure )
 	}
 }
 
+// Sample the mean on the 30 Hz control ticks and the peak on all 60 Hz physics ticks.
+static int MeasurePose( nbFigureId figure, Score* score, bool sampleMean )
+{
+	b3WorldTransform targets[BONES];
+	if ( nbFigure_GetTargetTransforms( figure, targets, BONES ) != BONES )
+	{
+		return 0;
+	}
+	for ( int i = 0; i < BONES; ++i )
+	{
+		b3Pos p = b3Body_GetPosition( nbFigure_GetBody( figure, i ) );
+		float distance = b3Length( b3SubPos( p, targets[i].p ) );
+		if ( !isfinite( distance ) )
+		{
+			return 0;
+		}
+		score->peak = fmaxf( score->peak, distance );
+		if ( sampleMean )
+		{
+			score->sum += distance;
+		}
+	}
+	score->samples += sampleMean ? 1 : 0;
+	return 1;
+}
+
 // One figure tracks the motion for the seconds given, in a world with threads threads
-static int Run( const nbTracker* tracker, const Motion* m, float seconds, int threads, FILE* poses, Result* r )
+static int Run( const nbTracker* tracker, const Motion* m, float seconds, int threads, FILE* poses, Result* r, Score* score )
 {
 	b3WorldDef worldDef = b3DefaultWorldDef();
 	worldDef.enableSleep = false;
@@ -200,6 +234,7 @@ static int Run( const nbTracker* tracker, const Motion* m, float seconds, int th
 	if ( fine )
 	{
 		WritePose( poses, figure );
+		fine = score == NULL || MeasurePose( figure, score, true );
 	}
 	for ( int step = 0; fine && step < steps; ++step )
 	{
@@ -208,6 +243,11 @@ static int Run( const nbTracker* tracker, const Motion* m, float seconds, int th
 		{
 			// a decision every second step, taken from the bones as they are now
 			WritePose( poses, figure );
+		}
+		if ( score != NULL )
+		{
+			fine = MeasurePose( figure, score, step % 2 == 1 );
+			continue;
 		}
 		float error = nbFigure_GetTrackError( figure );
 		if ( r->lost < 0.0f && error > 0.5f )
@@ -239,69 +279,32 @@ static int Run( const nbTracker* tracker, const Motion* m, float seconds, int th
 	return fine;
 }
 
-int main( int argc, char** argv )
+static int Verify( const nbTracker* tracker, const Motion* m, float seconds, float length, const char* posePath )
 {
-	// --box anywhere puts the figure on a box instead of the mesh of the training, --no-self-collision lets its bones
-	// pass through each other
-	const char* args[4] = { NULL, NULL, NULL, NULL };
-	int count = 0;
-	for ( int i = 1; i < argc; ++i )
-	{
-		if ( strcmp( argv[i], "--box" ) == 0 )
-		{
-			flatMesh = 0;
-		}
-		else if ( strcmp( argv[i], "--no-self-collision" ) == 0 )
-		{
-			selfCollision = 0;
-		}
-		else if ( count < 4 )
-		{
-			args[count++] = argv[i];
-		}
-	}
-	if ( count < 2 )
-	{
-		printf( "nebenan_track_check tracker.bin motion.bin [seconds [poses]] [--box] [--no-self-collision]: the files of "
-				"export_tracker.py\n" );
-		return 1;
-	}
-	size_t networkSize = 0, motionSize = 0;
-	unsigned char* network = ReadFile( args[0], &networkSize );
-	unsigned char* motionData = ReadFile( args[1], &motionSize );
-	nbTracker* tracker = network != NULL ? nbCreateTracker( network, networkSize ) : NULL;
-	Motion m = { 0 };
-	if ( tracker == NULL || motionData == NULL || ReadMotion( motionData, motionSize, &m ) == 0 )
-	{
-		printf( "the library does not take %s\n", tracker == NULL ? args[0] : args[1] );
-		return 1;
-	}
-	float length = (float)( m.frames - 1 ) / m.frameRate;
-	float seconds = count > 2 ? (float)atof( args[2] ) : length;
-
 	// One decision of the network alone, from the first frame of the motion
-	int dofs = nbTracker_GetDofCount( tracker ), inputs = nbTracker_GetInputCount( tracker );
+	int dofs = nbTracker_GetDofCount( tracker );
 	float* previous = calloc( (size_t)dofs, sizeof( float ) );
 	float* targets = malloc( (size_t)dofs * sizeof( float ) );
 	int repeats = 60;
 	uint64_t start = b3GetTicks();
 	for ( int k = 0; k < repeats; ++k )
 	{
-		nbTracker_Act( tracker, m.raw, m.raw + ( m.frames > 1 ? BONES * BODY : 0 ), m.groundHeight, previous, NULL, NULL, targets );
+		nbTracker_Act( tracker, m->raw, m->raw + ( m->frames > 1 ? BONES * BODY : 0 ), m->groundHeight, previous, NULL, NULL, targets );
 	}
 	double decisionMs = (double)b3GetMilliseconds( start ) / (double)repeats;
-	(void)inputs;
+	free( previous );
+	free( targets );
 
 	Result a, b, c;
-	FILE* poses = count > 3 ? fopen( args[3], "wb" ) : NULL;
+	FILE* poses = posePath != NULL ? fopen( posePath, "wb" ) : NULL;
 	start = b3GetTicks();
-	int fine = Run( tracker, &m, seconds, 1, poses, &a );
+	int fine = Run( tracker, m, seconds, 1, poses, &a, NULL );
 	double run = 0.001 * (double)b3GetMilliseconds( start );
 	if ( poses != NULL )
 	{
 		fclose( poses );
 	}
-	fine = fine && Run( tracker, &m, seconds, 1, NULL, &b ) && Run( tracker, &m, seconds, 4, NULL, &c );
+	fine = fine && Run( tracker, m, seconds, 1, NULL, &b, NULL ) && Run( tracker, m, seconds, 4, NULL, &c, NULL );
 	if ( fine == 0 )
 	{
 		printf( "the figure could not track the motion or left the numbers\n" );
@@ -324,14 +327,79 @@ int main( int argc, char** argv )
 			"run the same to the bit: %s, with four threads: %s\n",
 			decisionMs, (double)seconds, run, (double)a.end, again ? "yes" : "no", threads ? "yes" : "no" );
 
+	return again && threads ? 0 : 1;
+}
+
+int main( int argc, char** argv )
+{
+	// --box anywhere puts the figure on a box instead of the mesh of the training, --no-self-collision lets its bones
+	// pass through each other
+	const char* args[4] = { NULL, NULL, NULL, NULL };
+	int count = 0;
+	bool scoreOnly = false;
+	for ( int i = 1; i < argc; ++i )
+	{
+		if ( strcmp( argv[i], "--box" ) == 0 )
+		{
+			flatMesh = 0;
+		}
+		else if ( strcmp( argv[i], "--no-self-collision" ) == 0 )
+		{
+			selfCollision = 0;
+		}
+		else if ( strcmp( argv[i], "--score" ) == 0 )
+		{
+			scoreOnly = true;
+		}
+		else if ( count < 4 )
+		{
+			args[count++] = argv[i];
+		}
+	}
+	if ( count < 2 || ( scoreOnly && count > 3 ) )
+	{
+		printf( "nebenan_track_check tracker.bin motion.bin [seconds [poses]] [--box] [--no-self-collision] [--score]: the files of "
+				"export_tracker.py\n" );
+		return 1;
+	}
+	size_t networkSize = 0, motionSize = 0;
+	unsigned char* network = ReadFile( args[0], &networkSize );
+	unsigned char* motionData = ReadFile( args[1], &motionSize );
+	nbTracker* tracker = network != NULL ? nbCreateTracker( network, networkSize ) : NULL;
+	Motion m = { 0 };
+	if ( tracker == NULL || motionData == NULL || ReadMotion( motionData, motionSize, &m ) == 0 )
+	{
+		printf( "the library does not take %s\n", tracker == NULL ? args[0] : args[1] );
+		return 1;
+	}
+	float length = (float)( m.frames - 1 ) / m.frameRate;
+	float seconds = count > 2 ? (float)atof( args[2] ) : length;
+
+	int result;
+	if ( !isfinite( seconds ) || seconds < 0.0f )
+	{
+		result = 1;
+	}
+	else if ( scoreOnly )
+	{
+		Result run;
+		Score score = { 0 };
+		result = Run( tracker, &m, seconds, 1, NULL, &run, &score ) ? 0 : 2;
+		if ( result == 0 )
+		{
+			printf( "{\"mean\":%.12g,\"peak\":%.9g}\n", score.sum / ( BONES * (double)score.samples ), (double)score.peak );
+		}
+	}
+	else
+	{
+		result = Verify( tracker, &m, seconds, length, args[3] );
+	}
 	nbDestroyTracker( tracker );
-	free( previous );
-	free( targets );
 	free( network );
 	free( motionData );
 	free( m.raw );
 	free( m.transforms );
 	free( m.velocities );
 	free( m.spins );
-	return again && threads ? 0 : 1;
+	return result;
 }

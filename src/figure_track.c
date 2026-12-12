@@ -36,6 +36,13 @@
 // Thirteen numbers a body: place, rotation as x y z w, velocity, angular velocity
 #define NB_TRACK_BODY 13
 
+// Live animation can recover from a brief excursion of a limb.
+#define NB_TRACK_LOST 0.5f
+#define NB_TRACK_FAR 0.75f
+#define NB_TRACK_HOLD 0.2f
+#define NB_TRACK_REACH_HAND 0.8f
+#define NB_TRACK_REACH_FOOT 0.45f
+
 struct nbTracker
 {
 	int bones;
@@ -91,7 +98,6 @@ typedef struct nbTrack
 	float frameRate;
 	float groundHeight;
 	float feedbackWeight;
-	bool mirrorPolicy;
 
 	// The decisions taken since the figure began to track, and the seconds since the last
 	int decisions;
@@ -108,6 +114,7 @@ typedef struct nbTrack
 	bool hasAimed;
 	float error;
 	b3Vec3 drift;
+	float lostTime;
 
 	// Of every joint where its coordinates begin, and the frames of the joint in its two bodies as Box3D keeps them
 	int* dofStart;
@@ -123,6 +130,7 @@ typedef struct nbTrack
 	float* motion;
 	float* input;
 	float* layers;
+	float* mirrorLayers;
 	float* previous;
 	float* action;
 	float* targets;
@@ -408,47 +416,87 @@ static void nbTrackObserve( const nbTracker* t, const float* bodies, const float
 // The layers: every input normalized and held within the clamp, then each layer its biases plus every input in turn
 // times its weights, a ramp after all but the last. An input of zero, as the ramp gives many, adds nothing and is left
 // out, which changes no sum.
-static void nbTrackForward( const nbTracker* t, const float* input, float* layers, float* output )
+static void nbTrackNormalizeInput( const nbTracker* t, const float* input, float* x )
 {
-	float* x = layers;
-	float* y = layers + t->widest;
 	for ( int i = 0; i < t->inputs; ++i )
 	{
 		float v = ( input[i] - t->mean[i] ) / t->spread[i];
 		x[i] = b3ClampFloat( v, -t->clamp, t->clamp );
 	}
+}
 
+static void nbTrackAccumulate( float* to, const float* row, int count, float value )
+{
+	for ( int j = 0; j < count; ++j )
+	{
+		to[j] += value * row[j];
+	}
+}
+
+static void nbTrackRelu( float* values, int count )
+{
+	for ( int j = 0; j < count; ++j )
+	{
+		values[j] = values[j] > 0.0f ? values[j] : 0.0f;
+	}
+}
+
+// Both evaluations visit each input row in its original order. Sharing the row across the two
+// poses reduces weight traffic. Each retains its own activations, including zeros after ReLU.
+static void nbTrackEvaluate( const nbTracker* t, float* layers, float* output, float* mirror, float* mirrorOutput )
+{
 	for ( int l = 0; l < t->layerCount; ++l )
 	{
 		int in = t->sizes[l], out = t->sizes[l + 1];
 		bool last = l == t->layerCount - 1;
-		float* to = last ? output : y;
+		size_t here = (size_t)( l % 2 ) * (size_t)t->widest;
+		size_t next = (size_t)( ( l + 1 ) % 2 ) * (size_t)t->widest;
+		const float* x = layers + here;
+		float* to = last ? output : layers + next;
 		memcpy( to, t->biases[l], sizeof( float ) * (size_t)out );
-		const float* w = t->weights[l];
+		float* other = NULL;
+		if ( mirror != NULL )
+		{
+			other = last ? mirrorOutput : mirror + next;
+			memcpy( other, t->biases[l], sizeof( float ) * (size_t)out );
+		}
 		for ( int i = 0; i < in; ++i )
 		{
+			const float* row = t->weights[l] + (size_t)i * (size_t)out;
 			float xi = x[i];
-			if ( xi == 0.0f )
+			float reflected = mirror != NULL ? mirror[here + (size_t)i] : 0.0f;
+			if ( xi != 0.0f && reflected != 0.0f )
 			{
-				continue;
+				for ( int j = 0; j < out; ++j )
+				{
+					to[j] += xi * row[j];
+					other[j] += reflected * row[j];
+				}
 			}
-			const float* row = w + (size_t)i * (size_t)out;
-			for ( int j = 0; j < out; ++j )
+			else if ( xi != 0.0f )
 			{
-				to[j] += xi * row[j];
+				nbTrackAccumulate( to, row, out, xi );
+			}
+			else if ( reflected != 0.0f )
+			{
+				nbTrackAccumulate( other, row, out, reflected );
 			}
 		}
 		if ( last == false )
 		{
-			for ( int j = 0; j < out; ++j )
+			nbTrackRelu( to, out );
+			if ( other != NULL )
 			{
-				to[j] = to[j] > 0.0f ? to[j] : 0.0f;
+				nbTrackRelu( other, out );
 			}
-			float* swap = x;
-			x = y;
-			y = swap;
 		}
 	}
+}
+
+static void nbTrackForward( const nbTracker* t, const float* input, float* layers, float* output )
+{
+	nbTrackNormalizeInput( t, input, layers );
+	nbTrackEvaluate( t, layers, output, NULL, NULL );
 }
 
 // The output bent into -1 to 1 and spread over the range of every joint
@@ -726,6 +774,14 @@ static b3Vec3 nbTrackWorldPosition( const float* observation, int bone )
 	return ( b3Vec3 ){ v[1], v[2], v[0] };
 }
 
+b3Vec3 nbTrackReachTurn( b3Vec3 lever, b3Vec3 endError, b3Vec3 jointError, float gain )
+{
+	b3Vec3 error = b3MulAdd( endError, -0.75f, jointError );
+	b3Vec3 turn = b3MulSV( gain / ( b3Dot( lever, lever ) + 0.04f ), b3Cross( lever, error ) );
+	float angle = b3Length( turn );
+	return angle > 0.26f ? b3MulSV( 0.26f / angle, turn ) : turn;
+}
+
 // Pull a hand or foot closer with the two joints of its limb. A small rotation moves the endpoint perpendicular
 // to the lever from this joint. The cross product gives the rotation in world axes, then we turn it into the
 // actual spring's frame. All motion still comes from the existing torque-limited springs.
@@ -753,7 +809,12 @@ static b3Quat nbTrackReachTarget( const nbFigure* f, const nbTrack* track, int b
 		default:
 			return target;
 	}
-	float gain = end == nb_humanoidHandLeft || end == nb_humanoidHandRight ? track->tracker->handReach : track->tracker->footReach;
+	bool hand = end == nb_humanoidHandLeft || end == nb_humanoidHandRight;
+	float gain = hand ? track->tracker->handReach : track->tracker->footReach;
+	if ( track->animation )
+	{
+		gain = hand ? NB_TRACK_REACH_HAND : NB_TRACK_REACH_FOOT;
+	}
 	// In the humanoid each three-bone chain is ordered from proximal to distal.
 	if ( gain == 0.0f || f->bones[end].parent != end - 1 || f->bones[end - 1].parent != end - 2 )
 	{
@@ -765,16 +826,7 @@ static b3Quat nbTrackReachTarget( const nbFigure* f, const nbTrack* track, int b
 	b3Vec3 lever = b3Sub( currentEnd, currentJoint );
 	b3Vec3 error = b3Sub( nbTrackWorldPosition( track->motion, end ), currentEnd );
 	b3Vec3 jointError = b3Sub( nbTrackWorldPosition( track->motion, bone ), currentJoint );
-	// Most translation shared by joint and endpoint belongs to the rest of the body.
-	error = b3MulAdd( error, -0.75f, jointError );
-
-	// Regularize the squared lever by (0.20 m)^2 when the limb folds and cap the added turn at 0.26 rad.
-	b3Vec3 turn = b3MulSV( gain / ( b3Dot( lever, lever ) + 0.04f ), b3Cross( lever, error ) );
-	float angle = b3Length( turn );
-	if ( angle > 0.26f )
-	{
-		turn = b3MulSV( 0.26f / angle, turn );
-	}
+	b3Vec3 turn = nbTrackReachTurn( lever, error, jointError, gain );
 	int bodyA = track->boneIsB[bone] ? f->bones[bone].parent : bone;
 	b3Quat frame = b3MulQuat( nbTrackBodyRotation( track->bodies, bodyA ), track->frameA[bone] );
 	b3Vec3 localTurn = b3InvRotateVector( frame, turn );
@@ -810,7 +862,7 @@ static void nbTrackApply( nbFigure* f, const nbTrack* track, const float* target
 			target = nbTrackCorrectTarget( track, bone->parent, i, target,
 										  track->feedbackWeight * track->tracker->jointFeedback[i] );
 		}
-		if ( track->animation == false && ( track->tracker->handReach > 0.0f || track->tracker->footReach > 0.0f ) )
+		if ( track->animation || track->tracker->handReach > 0.0f || track->tracker->footReach > 0.0f )
 		{
 			target = nbTrackReachTarget( f, track, i, target );
 		}
@@ -990,8 +1042,10 @@ static void nbTrackBlendMirroredAction( const nbFigure* f, nbTrack* track, float
 	nbTrackMirrorBodies( track->bodies, bodies );
 	nbTrackMirrorBodies( track->motion, motion );
 	nbTrackMirrorAction( f, track, track->previous, reflected );
+	nbTrackNormalizeInput( t, track->input, track->layers );
 	nbTrackObserve( t, bodies, motion, rootHeight, reflected, track->input, track->feedbackWeight );
-	nbTrackForward( t, track->input, track->layers, action );
+	nbTrackNormalizeInput( t, track->input, track->mirrorLayers );
+	nbTrackEvaluate( t, track->layers, track->action, track->mirrorLayers, action );
 	nbTrackMirrorAction( f, track, action, reflected );
 	for ( int k = 0; k < t->dofs; ++k )
 	{
@@ -1050,10 +1104,13 @@ static void nbTrackDecide( nbFigure* f, nbTrack* track )
 		track->feedbackWeight = nbTrackFeedbackWeight( track );
 	}
 	nbTrackObserve( t, track->bodies, track->motion, rootHeight, track->previous, track->input, track->feedbackWeight );
-	nbTrackForward( t, track->input, track->layers, track->action );
-	if ( track->mirrorPolicy )
+	if ( track->mirrorLayers != NULL )
 	{
 		nbTrackBlendMirroredAction( f, track, rootHeight );
+	}
+	else
+	{
+		nbTrackForward( t, track->input, track->layers, track->action );
 	}
 	nbTrackTargets( t, track->action, track->targets );
 	memcpy( track->previous, track->action, sizeof( float ) * (size_t)t->dofs );
@@ -1081,6 +1138,10 @@ void nbFreeTrack( nbFigure* f )
 	nbFree( track->aimVelocities, sizeof( b3Vec3 ) * ( track->animation ? bones : 0 ) );
 	nbFree( track->aimSpins, sizeof( b3Vec3 ) * ( track->animation ? bones : 0 ) );
 	nbFree( track->aimed, sizeof( b3WorldTransform ) * ( track->animation ? bones : 0 ) );
+	if ( track->mirrorLayers != NULL )
+	{
+		nbFree( track->mirrorLayers, 2 * (size_t)track->tracker->widest * sizeof( float ) );
+	}
 	nbFree( track->work, track->workSize );
 	nbFree( track, sizeof( nbTrack ) );
 	f->track = NULL;
@@ -1192,7 +1253,10 @@ bool nbStartTracking( nbFigure* f, const nbTracker* tracker, const nbTrackMotion
 	}
 
 	nbTrack* track = nbCreateTrack( f, t );
-	track->mirrorPolicy = nbTrackCanMirror( f, track );
+	if ( nbTrackCanMirror( f, track ) )
+	{
+		track->mirrorLayers = nbAlloc( 2 * (size_t)t->widest * sizeof( float ) );
+	}
 	int n = f->boneCount;
 	track->frameCount = motion->frameCount;
 	track->frameRate = motion->frameRate;
@@ -1355,6 +1419,22 @@ void nbTrackReferencePose( const nbFigure* f, b3WorldTransform* transforms, int 
 		b3Vec3 velocity, spin;
 		nbTrackSample( f->track, seconds, i, transforms + i, &velocity, &spin );
 	}
+}
+
+bool nbTrackLostRule( float error, float anchorError, float* held, float timeStep )
+{
+	*held = error > NB_TRACK_LOST ? *held + timeStep : 0.0f;
+	return *held >= NB_TRACK_HOLD || anchorError > NB_TRACK_LOST || error > NB_TRACK_FAR;
+}
+
+bool nbTrackLost( nbFigure* f, float timeStep )
+{
+	nbTrack* track = f->track;
+	if ( track == NULL || track->animation == false )
+	{
+		return false;
+	}
+	return nbTrackLostRule( track->error, b3Length( track->drift ), &track->lostTime, timeStep );
 }
 
 float nbTrackError( const nbFigure* f )

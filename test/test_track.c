@@ -8,6 +8,7 @@
 
 #include "test_macros.h"
 
+#include "figure.h"
 #include "nebenan/nebenan.h"
 
 #include <math.h>
@@ -539,7 +540,65 @@ static uint32_t RunTrackAnimationScenario( int threadCount, const float* feedbac
 // The made-up network of MakeTrackNet drives a steered figure toward its animation as it is steered to walk until it
 // falls, and it gets up, in the same bits with one thread and with four, on every platform. Round 251. Round 252: the
 // trunk of the animation turns by what each joint has room for, see nbTurnTrunk.
-#define NB_EXPECTED_TRACK_ANIMATION_HASH 0xca28ad60u
+#define NB_EXPECTED_TRACK_ANIMATION_HASH 0x4e26d4ecu
+
+// A figure that follows its animation falls where a bone stays past half a meter for a fifth of a second, at once where
+// a bone goes past 0.75 m or its anchor bone past half a meter, and the time starts again where the bone comes back
+static int TrackLostTest( void )
+{
+	float step = 1.0f / 60.0f, held = 0.0f;
+	for ( int i = 0; i < 600; ++i )
+	{
+		ENSURE( nbTrackLostRule( 0.49f, 0.4f, &held, step ) == false );
+	}
+	ENSURE( held == 0.0f );
+	int steps = 0;
+	while ( nbTrackLostRule( 0.6f, 0.1f, &held, step ) == false && steps < 100 )
+	{
+		steps += 1;
+	}
+	// eleven steps of 1/60 s it holds, the twelfth makes a fifth of a second and it falls
+	ENSURE( steps == 11 );
+	held = 0.0f;
+	for ( int i = 0; i < 10; ++i )
+	{
+		ENSURE( nbTrackLostRule( 0.6f, 0.1f, &held, step ) == false );
+	}
+	ENSURE( nbTrackLostRule( 0.3f, 0.1f, &held, step ) == false && held == 0.0f );
+	for ( int i = 0; i < 10; ++i )
+	{
+		ENSURE( nbTrackLostRule( 0.6f, 0.1f, &held, step ) == false );
+	}
+	held = 0.0f;
+	ENSURE( nbTrackLostRule( 0.76f, 0.1f, &held, step ) );
+	held = 0.0f;
+	ENSURE( nbTrackLostRule( 0.3f, 0.51f, &held, step ) );
+	return 0;
+}
+
+// The turn that brings a hand or a foot closer: none without an error, across the lever and the error, padded where the
+// limb is short, without what the joint itself is off, and never past 0.26 radians
+static int TrackReachTest( void )
+{
+	b3Vec3 lever = { 0.0f, -0.5f, 0.0f };
+	b3Vec3 none = nbTrackReachTurn( lever, b3Vec3_zero, b3Vec3_zero, 0.8f );
+	ENSURE( b3Length( none ) == 0.0f );
+
+	b3Vec3 error = { 0.01f, 0.0f, 0.0f };
+	b3Vec3 turn = nbTrackReachTurn( lever, error, b3Vec3_zero, 0.8f );
+	ENSURE( fabsf( b3Dot( turn, lever ) ) < 1.0e-9f && fabsf( b3Dot( turn, error ) ) < 1.0e-9f );
+	ENSURE( fabsf( b3Length( turn ) - 0.8f * 0.5f * 0.01f / ( 0.25f + 0.04f ) ) < 1.0e-7f );
+	// the turn moves the end toward its place: a turn about z by a positive angle moves -y toward +x
+	ENSURE( turn.z > 0.0f );
+
+	// where the joint is off by as much as the end, a quarter of it is left
+	b3Vec3 shared = nbTrackReachTurn( lever, error, error, 0.8f );
+	ENSURE( fabsf( b3Length( shared ) - 0.25f * b3Length( turn ) ) < 1.0e-7f );
+
+	b3Vec3 far = nbTrackReachTurn( lever, ( b3Vec3 ){ 2.0f, 0.0f, 0.0f }, b3Vec3_zero, 0.8f );
+	ENSURE( fabsf( b3Length( far ) - 0.26f ) < 1.0e-6f );
+	return 0;
+}
 
 static int TrackAnimationTest( void )
 {
@@ -597,18 +656,19 @@ static unsigned char* MakeMotionBase( size_t* size )
 			if ( m == 1 )
 			{
 				// the thighs swing against each other about their x axis, the shins bend as their thigh comes forward
-				float swing = 0.35f * sinf( 2.0f * 3.14159265f * t );
+				// Use Box3D trigonometry so the test motion itself has identical bits across platforms.
+				float swing = 0.35f * b3Sin( 2.0f * 3.14159265f * t );
 				const int thighs[2] = { nb_humanoidThighLeft, nb_humanoidThighRight };
 				for ( int side = 0; side < 2; ++side )
 				{
 					float angle = side == 0 ? swing : -swing;
 					float* thigh = row + 7 + 4 * thighs[side];
-					thigh[0] = sinf( 0.5f * angle );
-					thigh[3] = cosf( 0.5f * angle );
+					thigh[0] = b3Sin( 0.5f * angle );
+					thigh[3] = b3Cos( 0.5f * angle );
 					float bend = 0.3f + 0.3f * fmaxf( angle, 0.0f );
 					float* shin = row + 7 + 4 * ( thighs[side] + 1 );
-					shin[0] = -sinf( 0.5f * bend );
-					shin[3] = cosf( 0.5f * bend );
+					shin[0] = -b3Sin( 0.5f * bend );
+					shin[3] = b3Cos( 0.5f * bend );
 				}
 			}
 			MatchPut( &at, row, sizeof( row ) );
@@ -714,7 +774,7 @@ static uint32_t RunMatchScenario( int threadCount )
 
 // A steered figure walks and stops on two made-up motions, in the same bits with one thread and with four, on every
 // platform. Branch motion-matching-1.
-#define NB_EXPECTED_MATCH_HASH 0x908ec495u
+#define NB_EXPECTED_MATCH_HASH 0x15575e1au
 
 static int MatchTest( void )
 {
@@ -833,8 +893,8 @@ static uint32_t RunTrackMatchScenario( int threadCount )
 }
 
 // The animation of a figure that tracks it on recorded motions goes after its bones, in the same bits with one thread
-// and with four, on every platform. Branch motion-matching-1.
-#define NB_EXPECTED_TRACK_MATCH_HASH 0x248dd32au
+// and with four, including the live reach correction for the hands and feet.
+#define NB_EXPECTED_TRACK_MATCH_HASH 0x91a14577u
 
 static int TrackMatchTest( void )
 {
@@ -951,6 +1011,8 @@ int TrackTest( void )
 	RUN_TEST( TrackerFileTest );
 	RUN_TEST( TrackerActTest );
 	RUN_TEST( TrackFigureTest );
+	RUN_TEST( TrackLostTest );
+	RUN_TEST( TrackReachTest );
 	RUN_TEST( TrackAnimationTest );
 	RUN_TEST( TrackFeedbackTest );
 	RUN_TEST( TrackReferenceTest );
