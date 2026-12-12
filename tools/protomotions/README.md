@@ -1185,9 +1185,28 @@ NEBENAN_SIM_LIBRARY=~/nebenan_train_self/libnebenan_sim.so python ~/Nebenan/tool
 ```
 
 Ein Probelauf über drei Epochen lief sauber; die gespeicherte Konfiguration hat die Grenze 0,75 und die Stöße wie oben.
-Gemessen ist noch nichts. Vorgesehen: nach etwa 3000 und 6000 Epochen mit dem Mittel der Checkpoints auf den 16 Saaten
-von „Wiedereinstieg, Wendegrenze, Geist und Haltezeit“, gegen Training 6 mit derselben Bibliothek (10 Stürze mit
-Gamepad, 18 zufällig), dazu der Abstand der Knochen, ob die späte Grenze Genauigkeit kostet, und die Treffer.
+**Angehalten am 12. Dezember 2026 um 17:32 bei Epoche 1690,** nach zweieinhalb Stunden, weil die Figur mit dem Netz
+öfter fiel als mit Training 6. Gemessen bei Epoche 1000 mit der Bibliothek von „Wiedereinstieg, Wendegrenze, Geist und
+Haltezeit“ auf den acht Saaten 149 bis 181, 288 Minuten je Steuerung, ein einzelner Checkpoint gegen das Mittel der
+Epochen 6000 bis 8000 von Training 6:
+
+| | Stürze Gamepad | Stürze zufällig | fernster Knochen (Gamepad / zufällig) |
+|---|---:|---:|---:|
+| Training 6, Mittel | 6 | 7 | 17,3 / 15,0 cm |
+| Training 7, Epoche 1000 | 18 | 20 | 17,0 / 15,6 cm |
+
+Treffer auf die Brust (`NB_DIAG_PUSH`, Neutral, Old, Proud und Angry, zwei Saaten): bei 50, 60, 80, 100 und 120 N·s fiel
+die Figur nach 1, 4, 30, 75 und 98 % der Treffer, mit Training 6 nach 1, 5, 33, 83 und 98 %. Die strenge Auswertung im
+Training verlor von 4784 Stücken 46 beim Start, 304 bei Epoche 1000 und 286 bei Epoche 1400, auch von den Aufnahmen (5,
+63, 79), die sich nicht geändert hatten.
+
+Vermutet, nicht belegt: die Grenze von 0,75 m. Das Training beendet eine Episode erst dort, gleich wie lange ein Knochen
+zwischen 0,5 und 0,75 m liegt; die Bibliothek zählt einen Sturz, wenn ein Knochen 0,3 s über 0,5 m liegt, sofort beim
+Ankerknochen über 0,5 m und bei jedem Knochen über 0,75 m (`nbTrackLost`). Im Training durfte das Netz also, was im
+Spiel ein Sturz ist. Dazu sieht es dort kaum, wie weit es weg ist: seine Eingaben werden bei fünf Streuungen gekappt,
+beim Becken sind das 0,35 bis 0,57 m. `mimic_match8.py` hat dieselbe Grenze und dieselben Stöße geerbt; vor seinem Start
+ist zu entscheiden, ob es die Regel der Bibliothek bekommt. Das Training nimmt SIGINT nicht an, es endet mit SIGTERM;
+`last.ckpt` wird alle paar Epochen geschrieben.
 
 ## Training 8: Korrekturen auf die Animation, Hände und Füße (vorbereitet)
 
@@ -1197,7 +1216,8 @@ gegenüber `mimic_match7.py`, beide für genaueres Folgen:
 - **Korrekturen statt ganzer Winkel,** wie DReCon und SuperTrack: Die Federn ziehen jedes Gelenk dorthin, wo die
   Bewegung es eine Entscheidung voraus hat (der Knochen gegen seinen Elternknochen, aus den Drehungen der Körper,
   dieselbe Haltung, die das Netz als Ziel sieht), und die Ausgabe des Netzes dreht es von dort weiter: `Ziel = Gelenk
-  der Bewegung · exp(Skala · tanh(Ausgabe))`, die Skala wie bisher die halbe Spanne des Gelenks. Ein Netz, das nichts
+  der Bewegung · exp(Skala · tanh(Ausgabe))`, die Skala wie bisher (ein Scharnier seine ganze Spanne, Ellbogen und Knie
+  2,617 rad; ein Kugelgelenk je Koordinate das Doppelte seiner größten Grenze, höchstens π). Ein Netz, das nichts
   ausgibt, folgt der Bewegung allein über die Federn. Bisher war das Ziel `Versatz + Skala · tanh(Ausgabe)`, das Netz
   musste jedes Detail der Bewegung selbst nachbauen. Im Training: `nbsim_set_targets_on` in `sim/nebenan_sim.c`,
   `NebenanSimParams.residual` und `sim/nebenan/residual.py`. In der Bibliothek: Version 2 der Datei `NBTRACK1`,
@@ -1237,11 +1257,33 @@ NEBENAN_SIM_LIBRARY=~/nebenan_train8/libnebenan_sim.so python ~/Nebenan/tools/pr
   ohne Schwerkraft in der Haltung ihrer Bewegung: nach einer Sekunde ist der Knochen, der am weitesten davon weggedreht
   ist, 0,0000 rad daneben; dieselbe Datei als Version 1 zieht zu den Versätzen der Gelenke, 0,76 rad. Bitgleich bei
   Wiederholung und mit vier Threads. Alle übrigen Tests bestehen wie vorher.
+- **Das Vorzeichen der Drehungen,** ein Fehler des ersten Stands (358d401), gefunden beim Gegenlesen: Eine Drehung hat
+  zwei Quaternionen, q und −q. Die Bewegungen des Trainings geben jedem Körper seine Drehung mit eigenem Vorzeichen
+  (`matrix_to_quaternion` nimmt die größte Komponente positiv), und der Winkel eines Scharniers, `2 · atan2(z, s)`,
+  liegt mit dem anderen Vorzeichen eine volle Umdrehung daneben; Box3D zieht die Feder dorthin. In `~/nebenan_t7.pt`
+  traf das die Ellbogen in 5,8 und 5,3 % der Bilder und die Knie in 0,4 %, in 2362 der 4784 Bewegungen. An einem Knie
+  bei −0,63 rad stand im ersten Schritt das ganze Moment der Feder an, 150 N·m, und nach 0,5 s stand das Knie bei +0,11
+  rad. Jetzt nehmen `nbsim_set_targets_on` und `nbTrackApply` die Drehung des Gelenks mit dem Vorzeichen des Knochens in
+  Ruhe, wie es ein Netz der Version 1 immer hatte: 11,5 N·m, und das Knie bleibt bei −0,63 rad. `TrackResidualTest`
+  spielt die Bewegung auch mit den negativen Quaternionen von vier Körpern: ohne die Korrektur 0,84 rad daneben, mit ihr
+  0,0000. Kugelgelenke traf es nicht, Box3D nimmt dort den kürzeren Weg.
+- **Bibliothek neben ProtoMotions,** mit dem Netz des Probelaufs (drei Epochen) als Version 2 und der Bewegung 0 von
+  `nebenan_100style_neutral.pt`: `export_tracker.py --check 150` gibt Eingaben bis 1,9e-6, Ausgabe bis 7e-8 und
+  Korrekturen bis 3,9e-7 rad genau. Die Figur von `nebenan_track_check` liegt über 45 Entscheidungen 0,2 bis 4,8 mm
+  neben der in ProtoMotions (`--dump`), ein Netz der Version 1 (Training 7, Epoche 1000) 0,2 bis 7,0 mm; beide verlieren
+  die Bewegung mit dem ungelernten Netz nach 1,80 und 1,78 s.
+- **Eine Datei der Version 2 mit Versätzen nimmt die Bibliothek nicht:** sie würden jedes Gelenk für immer weiterdrehen.
+  `export_tracker.py` schreibt Nullen. `average_trackers.py` mittelt auch Netze der Version 2.
+- **Windows:** mit MinGW-w64 (GCC 16.1, MSVCRT) bestehen alle Unit-Tests mit den Prüfsummen von Linux.
+  `nebenan_match_check` gibt für Neutral, Drunk und Angry, mit Gamepad und zufällig gesteuert (Saat 149, je sechs
+  Minuten, Mittel von Training 6), Zeichen für Zeichen dieselbe Ausgabe wie unter Linux, `nebenan_track_check` schreibt
+  für ein Netz der Version 1 und eines der Version 2 über 10 s Byte für Byte dieselben Haltungen. Die drei Prüfprogramme
+  bauten dort vorher nicht: `timespec_get` fehlt in MSVCRT. Sie messen ihre Zeit jetzt mit `b3GetTicks`.
 
-**Nicht geprüft:** ob das Training damit lernt und ob die Figur genauer folgt, beides zeigt erst das Training.
-`export_tracker.py --check` mit einem Netz der Version 2 lief noch nicht, es gibt noch keines. Die Tricks hinter dem
-Netz (Hand- und Fußkorrektur, Rumpf und Arme folgen) drehen das Ziel auch bei Version 2 weiter; ob sie dort noch helfen,
-ist neu zu messen. Gewicht und Koeffizient der Hand-und-Fuß-Belohnung sind gesetzt, nicht gesucht.
+**Nicht geprüft:** ob das Training damit lernt und ob die Figur genauer folgt, beides zeigt erst das Training. Die
+Tricks hinter dem Netz (Hand- und Fußkorrektur, Rumpf und Arme folgen) drehen das Ziel auch bei Version 2 weiter; ob sie
+dort noch helfen, ist neu zu messen. Gewicht und Koeffizient der Hand-und-Fuß-Belohnung sind gesetzt, nicht gesucht. Die
+Korrektur reicht bei einem Knie bis ±150°; ob eine kleinere Skala besser lernt, ist offen.
 
 ## Versucht und nicht übernommen
 

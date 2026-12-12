@@ -701,7 +701,9 @@ static int TrackPullTest( void )
 // all zeros and its offsets none, lets the springs alone hold the figure in the pose of its motion; as version 1 it
 // pulls every joint to the offset of its coordinates instead, another pose. Without gravity, so that it is the springs that are seen
 // and not how long a body stands that nothing balances, and after a motion, where nothing else turns the targets.
-static uint32_t RunTrackResidualScenario( int version, int threadCount, float* worst, bool* tracked )
+// With otherSigns the motion has the rotations of some bodies as the negative quaternion, the same rotation, as the
+// motions of a training have them: each body with a sign of its own.
+static uint32_t RunTrackResidualScenario( int version, int threadCount, bool otherSigns, float* worst, bool* tracked )
 {
 	TrackNet net;
 	MakeTrackNet( &net );
@@ -730,6 +732,18 @@ static uint32_t RunTrackResidualScenario( int version, int threadCount, float* w
 	for ( int k = 0; k < frames; ++k )
 	{
 		memcpy( transforms + k * TRACK_BONES, stand, sizeof( stand ) );
+	}
+	if ( otherSigns )
+	{
+		int bones[] = { nb_humanoidForearmLeft, nb_humanoidShinRight, nb_humanoidUpperArmRight, nb_humanoidChest };
+		for ( int k = 0; k < frames; ++k )
+		{
+			for ( int j = 0; j < 4; ++j )
+			{
+				b3WorldTransform* t = transforms + k * TRACK_BONES + bones[j];
+				t->q = b3NegateQuat( t->q );
+			}
+		}
 	}
 	nbTrackMotion motion = { transforms, velocities, velocities, frames, 30.0f, 0.0f };
 
@@ -769,11 +783,15 @@ static uint32_t RunTrackResidualScenario( int version, int threadCount, float* w
 
 static int TrackResidualTest( void )
 {
-	// the file: version 2 is taken, a version after it is not
+	// the file: version 2 is taken without offsets only, they would turn every joint on for good, and a version after
+	// it is not taken
 	TrackNet net;
 	MakeTrackNet( &net );
 	int version = 2;
 	memcpy( net.data + 8, &version, sizeof( int ) );
+	ENSURE( nbCreateTracker( net.data, net.size ) == NULL );
+	float* offsets = (float*)( net.data + 8 + 6 * sizeof( int ) + 3 * sizeof( int ) ) + 3 + 2 * net.inputs;
+	memset( offsets, 0, sizeof( float ) * (size_t)net.dofs );
 	nbTracker* tracker = nbCreateTracker( net.data, net.size );
 	ENSURE( tracker != NULL );
 	nbDestroyTracker( tracker );
@@ -782,19 +800,23 @@ static int TrackResidualTest( void )
 	ENSURE( nbCreateTracker( net.data, net.size ) == NULL );
 	free( net.data );
 
-	float residual, absolute, again, four;
-	bool held, heldAbsolute, heldAgain, heldFour;
-	uint32_t one = RunTrackResidualScenario( 2, 1, &residual, &held );
-	uint32_t two = RunTrackResidualScenario( 2, 1, &again, &heldAgain );
-	uint32_t many = RunTrackResidualScenario( 2, 4, &four, &heldFour );
-	uint32_t other = RunTrackResidualScenario( 1, 1, &absolute, &heldAbsolute );
-	printf( "  track residual: after a second the bone turned farthest from its motion %.4f rad, as version 1 %.4f rad%s\n",
-			residual, absolute, heldAbsolute ? "" : " and lost" );
+	float residual, absolute, again, four, signs;
+	bool held, heldAbsolute, heldAgain, heldFour, heldSigns;
+	uint32_t one = RunTrackResidualScenario( 2, 1, false, &residual, &held );
+	uint32_t two = RunTrackResidualScenario( 2, 1, false, &again, &heldAgain );
+	uint32_t many = RunTrackResidualScenario( 2, 4, false, &four, &heldFour );
+	uint32_t other = RunTrackResidualScenario( 1, 1, false, &absolute, &heldAbsolute );
+	uint32_t turned = RunTrackResidualScenario( 2, 1, true, &signs, &heldSigns );
+	printf( "  track residual: after a second the bone turned farthest from its motion %.4f rad, as version 1 %.4f rad%s, "
+			"with other signs of the rotations %.4f rad%s\n",
+			residual, absolute, heldAbsolute ? "" : " and lost", signs, heldSigns ? "" : " and lost" );
 	ENSURE( one != 0u && other != 0u );
 	ENSURE( one == two && one == many );
 	ENSURE( one != other );
 	// by the springs alone the figure stays in the pose of its motion
 	ENSURE( held && residual < RESIDUAL_STANDS );
+	// whichever of its two quaternions the motion has for a rotation: the angle of a hinge is no full turn off
+	ENSURE( turned != 0u && heldSigns && signs < RESIDUAL_STANDS );
 	// and the offsets of version 1 are another pose
 	ENSURE( heldAbsolute == false || absolute > 0.1f );
 	return 0;

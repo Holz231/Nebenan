@@ -16,7 +16,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 
 #define BONES nb_humanoidBoneCount
 #define BODY 13
@@ -97,11 +96,10 @@ static int ReadMotion( const unsigned char* data, size_t size, Motion* m )
 	return 1;
 }
 
-static double Now( void )
+// Seconds since the ticks of b3GetTicks, the clock of Box3D that every platform has
+static double Since( uint64_t ticks )
 {
-	struct timespec t;
-	timespec_get( &t, TIME_UTC );
-	return (double)t.tv_sec + 1.0e-9 * (double)t.tv_nsec;
+	return 1.0e-3 * (double)b3GetMilliseconds( ticks );
 }
 
 static void WritePose( FILE* file, nbFigureId figure )
@@ -292,19 +290,19 @@ int main( int argc, char** argv )
 	float* previous = calloc( (size_t)dofs, sizeof( float ) );
 	float* targets = malloc( (size_t)dofs * sizeof( float ) );
 	int repeats = 60;
-	double start = Now();
+	uint64_t start = b3GetTicks();
 	for ( int k = 0; k < repeats; ++k )
 	{
 		nbTracker_Act( tracker, m.raw, m.raw + ( m.frames > 1 ? BONES * BODY : 0 ), m.groundHeight, previous, NULL, NULL, targets );
 	}
-	double decision = ( Now() - start ) / (double)repeats;
+	double decision = Since( start ) / (double)repeats;
 	(void)inputs;
 
 	Result a, b, c;
 	FILE* poses = count > 3 ? fopen( args[3], "wb" ) : NULL;
-	start = Now();
+	start = b3GetTicks();
 	int fine = Run( tracker, &m, seconds, 1, poses, &a );
-	double run = Now() - start;
+	double run = Since( start );
 	if ( poses != NULL )
 	{
 		fclose( poses );

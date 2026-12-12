@@ -39,7 +39,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 
 #define BONES nb_humanoidBoneCount
 #define BODY 13
@@ -811,7 +810,6 @@ int main( int argc, char** argv )
 		int steps = (int)( seconds * RATE );
 		Part current[64];
 		float left[64] = { 0 };
-		struct timespec t0, t1;
 		double total = 0.0;
 		for ( int step = 0; step < steps; ++step )
 		{
@@ -826,10 +824,9 @@ int main( int argc, char** argv )
 				nbSteer steer = { current[i].velocity, current[i].heading, current[i].faceVelocity, false };
 				nbFigure_Steer( s.figures[i], &steer );
 			}
-			timespec_get( &t0, TIME_UTC );
+			uint64_t ticks = b3GetTicks();
 			nbWorld_Step( s.world, 1.0f / RATE, 4 );
-			timespec_get( &t1, TIME_UTC );
-			total += (double)( t1.tv_sec - t0.tv_sec ) + 1.0e-9 * (double)( t1.tv_nsec - t0.tv_nsec );
+			total += 1.0e-3 * (double)b3GetMilliseconds( ticks );
 		}
 		printf( "%d figures %s, %.3f ms a step of the world on one thread\n", figures,
 				bank != NULL ? "after the bank" : "with the gait",

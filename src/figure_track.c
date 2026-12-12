@@ -582,6 +582,11 @@ nbTracker* nbCreateTracker( const void* data, size_t size )
 	}
 
 	bool valid = t->controlHz > 0.0f && t->clamp > 0.0f && t->lift >= 0.0f && t->lift < 1.0f;
+	// A network of version 2 turns the joints on from the motion: an offset would turn every joint on for good
+	for ( int k = 0; t->residual && k < dofs; ++k )
+	{
+		valid = valid && t->offset[k] == 0.0f;
+	}
 	for ( int i = 0; i < inputs; ++i )
 	{
 		valid = valid && t->spread[i] > 0.0f;
@@ -847,10 +852,18 @@ static void nbTrackApply( nbFigure* f, const nbTrack* track, const float* target
 		b3Vec3 vector = dofs == 1 ? b3MulSV( dof[0], b3RotateVector( bone->jointFrame, ( b3Vec3 ){ 0.0f, 0.0f, 1.0f } ) )
 								  : ( b3Vec3 ){ dof[1], dof[2], dof[0] };
 		// A network of version 2 turns the joint on from where the motion has it, the bone against its parent, as
-		// nbsim_set_targets_on does for its training
-		b3Quat from = track->tracker->residual ? b3InvMulQuat( nbTrackBodyRotation( track->motion, bone->parent ),
-																   nbTrackBodyRotation( track->motion, i ) )
-											   : bone->rest.q;
+		// nbsim_set_targets_on does for its training. A motion has the rotation of each body with a sign of its own,
+		// and the angle of a hinge is counted from that sign, a full turn off with the other one: the sign of the bone
+		// at rest, which a network of version 1 always starts from.
+		b3Quat from = bone->rest.q;
+		if ( track->tracker->residual )
+		{
+			from = b3InvMulQuat( nbTrackBodyRotation( track->motion, bone->parent ), nbTrackBodyRotation( track->motion, i ) );
+			if ( b3DotQuat( from, bone->rest.q ) < 0.0f )
+			{
+				from = b3NegateQuat( from );
+			}
+		}
 		b3Quat turned = b3MulQuat( from, nbTrackFromVector( vector ) );
 		b3Quat across = track->boneIsB[i] ? turned : b3Conjugate( turned );
 		b3Quat target =

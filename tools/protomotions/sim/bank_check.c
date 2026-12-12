@@ -14,7 +14,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 
 #define BONES nb_humanoidBoneCount
 #define WIDTH ( 3 + 4 + 4 * ( BONES - 1 ) + 2 )
@@ -40,11 +39,10 @@ static unsigned char* ReadFile( const char* path, size_t* size )
 	return bytes;
 }
 
-static double Seconds( void )
+// Seconds since the ticks of b3GetTicks, the clock of Box3D that every platform has
+static double Since( uint64_t ticks )
 {
-	struct timespec now;
-	timespec_get( &now, TIME_UTC );
-	return (double)now.tv_sec + 1.0e-9 * (double)now.tv_nsec;
+	return 1.0e-3 * (double)b3GetMilliseconds( ticks );
 }
 
 static int Same( float a, float b )
@@ -192,9 +190,9 @@ int main( int argc, char** argv )
 		double fastest = 1.0e9;
 		for ( int k = 0; k < 3; ++k )
 		{
-			double t0 = Seconds();
+			uint64_t t0 = b3GetTicks();
 			nbMotionBank* again = nbCreateMotionBank( bytes, size );
-			fastest = fmin( fastest, Seconds() - t0 );
+			fastest = fmin( fastest, Since( t0 ) );
 			nbDestroyMotionBank( again );
 		}
 		nbMotionBankInfo info = nbMotionBank_GetInfo( bank );

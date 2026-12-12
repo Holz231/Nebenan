@@ -396,7 +396,14 @@ NBSIM_API void nbsim_set_targets_on( const float* rotations, const float* correc
 			int up = s.bones[i].parent;
 			b3Quat parent = b3NormalizeQuat( ( b3Quat ){ Back( rot + 4 * up ), rot[4 * up + 3] } );
 			b3Quat child = b3NormalizeQuat( ( b3Quat ){ Back( rot + 4 * i ), rot[4 * i + 3] } );
-			b3Quat turned = b3MulQuat( b3InvMulQuat( parent, child ), JointRotation( i, row + s.dofStart[i] ) );
+			// The pose has the rotation of each body with a sign of its own, and the angle of a hinge is counted from
+			// that sign, a full turn off with the other one: the sign of the bone at rest, as set_targets has it
+			b3Quat pose = b3InvMulQuat( parent, child );
+			if ( b3DotQuat( pose, s.bones[i].restTransform.q ) < 0.0f )
+			{
+				pose = b3NegateQuat( pose );
+			}
+			b3Quat turned = b3MulQuat( pose, JointRotation( i, row + s.dofStart[i] ) );
 			b3Quat across = s.boneIsB[i] ? turned : b3Conjugate( turned );
 			b3Quat target = b3NormalizeQuat( b3MulQuat( b3MulQuat( b3Conjugate( s.frameA[i] ), across ), s.frameB[i] ) );
 			if ( s.dofs[i] == 1 )
