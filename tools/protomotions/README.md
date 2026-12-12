@@ -1205,6 +1205,31 @@ nicht der Bibliothek.
   sind ein Netz, das dem ganzen Gang folgt, und die Messung gegen den Regler von heute. Dass ein in Newton gelerntes Netz die Figur in Box3D führen müsste, stellt sich mit dem Simulator `nebenan`
   nicht: Das Netz lernt gleich in Box3D.
 
+## Ausprobieren in der Demo
+
+In der Szene der Spielfigur (`--scene 7`) geht die Figur nach einer Bank, und ein Netz kann ihren Körper führen:
+
+```
+nebenan_demo --scene 7 --network --track NETZORDNER --banks BANKORDNER --bank Neutral
+```
+
+`NETZORDNER` enthält `tracker.bin` aus `export_tracker.py` oder `average_trackers.py`, `BANKORDNER` die `.nbbank` aus
+`export_bank.py`. Im Menü wählt „Stil (Bank)“ die Bank, „Netz führt“ schaltet das Netz ein, die Anzeige zählt die
+Stürze und zeigt, wie weit der fernste Knochen danebenliegt. Steuerung: WASD, Umschalt rennt, Q/E dreht die Kamera, die
+rechte Maustaste schaltet das Umsehen mit der Maus; ein Gamepad mit XInput unter Windows, der linke Stick steuert die
+Figur, so schnell, wie er gedrückt ist, der rechte die Kamera (`demo/gamepad.c`). Treffer mit der Maus stoßen eine
+geführte Figur an, siehe „Treffer“ oben.
+
+Unter Windows ohne Visual Studio gebaut mit GCC von WinLibs (MinGW-w64, mit CMake und Ninja):
+
+```
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DNEBENAN_TESTS=OFF -DNEBENAN_BENCHMARK=OFF
+cmake --build build --target nebenan_demo
+```
+
+Neben `nebenan_demo.exe` gehören dann `libgcc_s_seh-1.dll`, `libstdc++-6.dll` und `libwinpthread-1.dll` aus dem
+`bin`-Ordner von WinLibs.
+
 ## Selbst bauen und prüfen
 
 Aus dem Wurzelordner des Repos, nach einem Build der Bibliothek in `build` (die Pfade der beiden Bibliotheken hängen
