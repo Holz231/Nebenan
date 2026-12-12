@@ -5,7 +5,7 @@
 //   nebenan_match_check [--track TRACKER] [--bank FILE] pad COUNT SECONDS [SEED]
 //   nebenan_match_check [--bank FILE] cost FIGURES SECONDS [SEED]
 //   nebenan_match_check --bank FILE raw
-//   nebenan_match_check --bank FILE corpus DIR COUNT SECONDS [SEED [hard]]
+//   nebenan_match_check --bank FILE corpus DIR COUNT SECONDS [SEED [hard|pad]]
 // The first steers the figure through the program of nebenan_gait_check, stand, walk, run, stop, walk backward, rest,
 // to the side, pause, a bend and an end, at the speeds given, by default 0.8 m/s walking and 1.4 running. The second
 // steers it COUNT times SECONDS long at random, the same for the same SEED: it stands, turns on the spot, walks and
@@ -26,7 +26,8 @@
 // at every step of 1/60 s, its place, rotation, the velocity of its origin and its angular velocity. With hard, for
 // training 6, the parts last 0.6 to 2.5 s and come where the figure fell after the banks: a turn of 120 to 180 degrees
 // while running in three of ten, one of 60 to 120 in one of ten, a short stand to start from in two, a walk or run in any
-// direction in two and the side or back with the heading held in two.
+// direction in two and the side or back with the heading held in two. With pad, for training 7, as a player with a
+// gamepad steers it, the parts of the second form pad.
 // With --track the network of the file export_tracker.py writes drives the bones of the figure toward its animation,
 // see nbFigure_TrackAnimation, F101 R4: it tells how often the network lost the bones and the figure fell, and how far
 // the bones were from where the decision before sent them; a fallen figure gets up and is tracked again.
@@ -560,7 +561,7 @@ static Part HardPart( uint32_t* state, float* facing )
 	return p;
 }
 
-static int Corpus( const char* dir, int count, float seconds, uint32_t seed, bool hard )
+static int Corpus( const char* dir, int count, float seconds, uint32_t seed, bool hard, bool pad )
 {
 	int steps = (int)( seconds * RATE + 0.5f );
 	float* frames = malloc( sizeof( float ) * (size_t)( steps + 1 ) * BONES * BODY );
@@ -578,10 +579,11 @@ static int Corpus( const char* dir, int count, float seconds, uint32_t seed, boo
 		Record( f, frames );
 		int frame = 1;
 		bool animated = true;
-		float stood = 0.0f, walked = 0.0f, ran = 0.0f, held = 0.0f, facing = 0.0f;
+		float stood = 0.0f, walked = 0.0f, ran = 0.0f, held = 0.0f, facing = 0.0f, angle = 0.0f;
+		bool moving = false;
 		while ( frame <= steps && animated )
 		{
-			Part part = hard ? HardPart( &seed, &facing ) : RandomPart( &seed );
+			Part part = pad ? PadPart( &seed, &angle, &moving ) : hard ? HardPart( &seed, &facing ) : RandomPart( &seed );
 			float* share = strcmp( part.name, "stand" ) == 0 ? &stood
 						   : strcmp( part.name, "walk" ) == 0 ? &walked
 						   : strcmp( part.name, "run" ) == 0  ? &ran
@@ -589,7 +591,15 @@ static int Corpus( const char* dir, int count, float seconds, uint32_t seed, boo
 			int partSteps = (int)( part.seconds * RATE + 0.5f );
 			for ( int k = 0; k < partSteps && frame <= steps && animated; ++k )
 			{
-				nbSteer steer = { part.velocity, part.heading, part.faceVelocity, false };
+				// A part of pad bends its way as it goes, as in RunPart
+				b3Vec3 velocity = part.velocity;
+				if ( part.turn != 0.0f )
+				{
+					b3CosSin cs = b3ComputeCosSin( part.turn * (float)k / RATE / part.seconds );
+					velocity = (b3Vec3){ cs.cosine * part.velocity.x + cs.sine * part.velocity.z, 0.0f,
+										 -cs.sine * part.velocity.x + cs.cosine * part.velocity.z };
+				}
+				nbSteer steer = { velocity, part.heading, part.faceVelocity, false };
 				nbFigure_Steer( f, &steer );
 				nbWorld_Step( s.world, 1.0f / RATE, 4 );
 				animated = nbFigure_GetState( f ) == nb_figureAnimated;
@@ -724,7 +734,7 @@ int main( int argc, char** argv )
 	if ( a >= argc )
 	{
 		printf( "nebenan_match_check [--track TRACKER] [--bank FILE] program [walk [run]] | random COUNT SECONDS [SEED] | pad COUNT SECONDS [SEED] | "
-				"cost FIGURES SECONDS [SEED] | raw | corpus DIR COUNT SECONDS [SEED [hard]]\n" );
+				"cost FIGURES SECONDS [SEED] | raw | corpus DIR COUNT SECONDS [SEED [hard|pad]]\n" );
 		return 1;
 	}
 
@@ -739,7 +749,8 @@ int main( int argc, char** argv )
 	if ( strcmp( argv[a], "corpus" ) == 0 && a + 3 < argc && bank != NULL && tracker == NULL )
 	{
 		return Corpus( argv[a + 1], atoi( argv[a + 2] ), (float)atof( argv[a + 3] ),
-					   a + 4 < argc ? (uint32_t)atoi( argv[a + 4] ) : 1u, a + 5 < argc && strcmp( argv[a + 5], "hard" ) == 0 );
+					   a + 4 < argc ? (uint32_t)atoi( argv[a + 4] ) : 1u, a + 5 < argc && strcmp( argv[a + 5], "hard" ) == 0,
+					   a + 5 < argc && strcmp( argv[a + 5], "pad" ) == 0 );
 	}
 	if ( strcmp( argv[a], "program" ) == 0 )
 	{

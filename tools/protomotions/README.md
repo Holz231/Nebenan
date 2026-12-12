@@ -43,6 +43,10 @@ ist hier nicht gelaufen.
 | `training6.sh` | schreibt die Bewegungen von Training 6: die Aufnahmen von Training 5 und je Stil 8 Bewegungen nach seiner Bank wie dort und 4 mit schweren Wechseln, alle in Stücken von 10 s, in einer Datei |
 | `cut_motions.py` | schneidet die Bewegungen eines Ordners in Stücke von 10 s, die sich um 1 s überlappen; braucht nur numpy |
 | `mimic_match6.py` | das Experiment von Training 6: `mimic_match.py` mit einem Kritiker, der bis 1 s voraussieht, leichten Stößen und Erkundung je Bewegung |
+| `training7.sh` | schreibt die Bewegungen von Training 7: die Aufnahmen von Training 5 und je Stil 4 Bewegungen nach seiner Bank zufällig gesteuert, 4 mit schweren Wechseln und 4 wie mit einem Gamepad, mit der Bibliothek von `tracker-fresh-ghost`, in Stücken von 10 s |
+| `mimic_match7.py` | das Experiment von Training 7: `mimic_match6.py` mit dem Ende einer Übung erst bei 0,75 m und kräftigeren Stößen |
+| `shared_std.py` | macht einen Checkpoint mit Erkundung je Bewegung für einen Warmstart auf anderen Bewegungen bereit: eine gemeinsame Erkundung, das Mittel der Zeilen |
+| `sim/nebenan/rewards.py` | Belohnungen, die ProtoMotions nicht hat: `compute_ends_rew`, die Lage einzelner Körper wie Hände und Füße je für sich; für ein späteres Training, noch nicht benutzt |
 | `widen_critic.py` | macht einen Checkpoint von `mimic_match.py` für einen Warmstart von `mimic_match6.py` bereit: der Kritiker bekommt Eingaben dazu |
 
 ## Wie die Figur übersetzt ist
@@ -1147,6 +1151,42 @@ sie öfter um: 40 N s 2 %, 60 N s 28 %, 80 N s 94 %; Training 5 war dort nicht s
 Episode schon bei 0,5 m, die Bibliothek lässt bis 0,75 m und 0,3 s zu; das Netz hat also nie geübt, von dort
 zurückzukommen, und nur leichte Stöße gekannt.
 
+## Training 7: Bewegungen der heutigen Steuerung, späteres Ende, kräftigere Stöße
+
+Warmstart von Training 6, Epoche 10000, am 12. Dezember 2026 um 15:08 gestartet (`nebenan_mimic_t7`). Drei Änderungen:
+
+- **Die Bewegungen nach den Bänken neu,** mit der Bibliothek von `tracker-fresh-ghost` (Wiedereinstieg vom Körper,
+  Wendegrenze 3 m/s²): je Stil 4 Bewegungen von 60 s zufällig gesteuert (Saaten 301 bis 330), 4 mit schweren Wechseln
+  (401 bis 430) und 4, wie ein Spieler mit einem Gamepad steuert (`nebenan_match_check corpus DIR COUNT SECONDS SEED
+  pad`, neu, 501 bis 530). Keine verließ ihre Animation. Zufällig steht die Figur 27 % der Zeit, geht 24 %, rennt 27 %
+  und geht 22 % seitlich oder rückwärts; mit den schweren Wechseln rennt sie 53 %, mit dem Gamepad 56 %. Zusammen mit
+  den Aufnahmen wieder 4784 Stücke, 2264 und 2520 (`training7.sh`).
+- **Eine Übung endet erst bei 0,75 m** statt 0,5 m (`mimic_match7.py`), so weit, wie die Bibliothek eine Figur gehen
+  lässt; das Netz soll lernen, von dort zurückzukommen. Die strenge Auswertung zählt eine Bewegung weiter bei 0,5 m als
+  verloren, vergleichbar mit Training 5 und 6.
+- **Kräftigere Stöße** nach MetaTron: alle 1,5 bis 4 s bis 0,5 m/s quer, 0,15 m/s nach oben und 0,4 rad/s um jede Achse,
+  statt 0,3 m/s alle 2 bis 5 s.
+
+Training 6 lernte die Erkundung je Bewegung, 4784 Zeilen, die zu den Bewegungen von Training 6 gehören; ProtoMotions
+weist sie für eine andere Datei ab. `shared_std.py` macht daraus eine gemeinsame, das Mittel der Zeilen (−2,90, die
+Zeilen lagen zwischen −2,92 und −2,84), und jede neue Bewegung beginnt damit. Dann:
+
+```
+cd ~/Nebenan && bash tools/protomotions/training7.sh
+cd ~/ProtoMotions && source .venv/bin/activate
+python -I ~/Nebenan/tools/protomotions/shared_std.py results/nebenan_mimic_t6/epoch_10000.ckpt ~/t7/t6_10000_shared.ckpt
+NEBENAN_SIM_LIBRARY=~/nebenan_train_self/libnebenan_sim.so python ~/Nebenan/tools/protomotions/sim/run.py \
+  protomotions/train_agent.py --robot-name nebenan --simulator nebenan \
+  --experiment-path ~/Nebenan/tools/protomotions/mimic_match7.py --experiment-name nebenan_mimic_t7 \
+  --checkpoint ~/t7/t6_10000_shared.ckpt \
+  --motion-file ~/nebenan_t7.pt --num-envs 1024 --batch-size 4096 --headless true
+```
+
+Ein Probelauf über drei Epochen lief sauber; die gespeicherte Konfiguration hat die Grenze 0,75 und die Stöße wie oben.
+Gemessen ist noch nichts. Vorgesehen: nach etwa 3000 und 6000 Epochen mit dem Mittel der Checkpoints auf den 16 Saaten
+von „Wiedereinstieg, Wendegrenze, Geist und Haltezeit“, gegen Training 6 mit derselben Bibliothek (10 Stürze mit
+Gamepad, 18 zufällig), dazu der Abstand der Knochen, ob die späte Grenze Genauigkeit kostet, und die Treffer.
+
 ## Versucht und nicht übernommen
 
 Was zwischen dem 11. und 12. Dezember 2026 zur Laufzeit hinter dem Netz versucht wurde und nicht in die Bibliothek kam,
@@ -1190,11 +1230,9 @@ nicht der Bibliothek.
 ## Offen
 
 - **Das Training** und was dabei an Steifigkeit, Zusatzträgheit und Belohnung nachzustellen ist.
-- **Training 7**, als Warmstart von Training 6: Bank-Bewegungen mit der Steuerung von `tracker-fresh-ghost` neu
-  aufnehmen (Wiedereinstieg, Wendegrenze 3), die Episode erst bei 0,8 bis 1 m statt 0,5 m beenden, wie es die Bibliothek
-  mit 0,75 m und 0,3 s Haltezeit zulässt (`termination_components`, `max_body_pos_error`), kräftigere Stöße wie bei
-  MetaTron (0,5 m/s alle 1 bis 3 s), Rauschen auf dem Tempo beim Start und Stücke um die Wechsel der Steuerung und nach
-  dem Aufstehen.
+- **Nach Training 7:** Rauschen auf dem Tempo beim Start, Stücke um die Wechsel der Steuerung und nach dem Aufstehen;
+  dann Training 8 mit Korrekturen auf die Gelenkwinkel der Animation statt ganzer Winkel, wie DReCon und SuperTrack, und
+  einer Belohnung für Hände und Füße (`compute_ends_rew`), von vorn.
 - **Auffangen statt fallen** (F103 E2 in der Roadmap): Wird der Abstand groß, sucht die Bank das Bild, das zur Lage des
   Körpers passt, etwa einen Ausfallschritt, und blendet dorthin über, statt die Figur zur Ragdoll werden zu lassen.
   Nicht versucht. Der Wiedereinstieg vom Körper aus (`nbMatchOwnFeatures`) ist schon die Suche, die es dafür braucht;
