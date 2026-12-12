@@ -1195,6 +1195,17 @@ nicht der Bibliothek.
   mit 0,75 m und 0,3 s Haltezeit zulässt (`termination_components`, `max_body_pos_error`), kräftigere Stöße wie bei
   MetaTron (0,5 m/s alle 1 bis 3 s), Rauschen auf dem Tempo beim Start und Stücke um die Wechsel der Steuerung und nach
   dem Aufstehen.
+- **Auffangen statt fallen** (F103 E2 in der Roadmap): Wird der Abstand groß, sucht die Bank das Bild, das zur Lage des
+  Körpers passt, etwa einen Ausfallschritt, und blendet dorthin über, statt die Figur zur Ragdoll werden zu lassen.
+  Nicht versucht. Der Wiedereinstieg vom Körper aus (`nbMatchOwnFeatures`) ist schon die Suche, die es dafür braucht;
+  dauerhaft vom Körper aus zu suchen, half nicht (siehe „Rumpf und Arme“).
+- **Die Bank meidet, was das Netz nicht kann** (F103 E1): aus langen Testläufen lernen, aus welchen Bildern heraus die
+  Figur fällt, und bei ähnlich guten Bildern das sicherere nehmen. Nicht versucht; die Sturzmeldungen von
+  `NB_DIAG_FALLS` im Test-Build wären der Anfang.
+- **Die Bank im Training:** Bisher lernt das Netz auf aufgenommenen Bewegungen nach den Bänken. Liefe die Steuerung über
+  die Bank in ProtoMotions mit, erlebte das Netz die Wechsel so, wie sie im Spiel kommen, mit seinen eigenen Fehlern.
+  Der größte Hebel und der größte Umbau, mehrere Tage; Training 7 mit neu aufgenommenen Bewegungen ist der kleine
+  Schritt dahin.
 - **Die Grenzen der Gelenke in den Aufnahmen.** `export_motion.py` meldet, wo eine Aufnahme über die Bereiche der Figur
   geht, im Gehen des neutralen Stils das rechte Fußgelenk um 6,3 Grad. ProtoMotions führt solche Bilder trotzdem als
   Ziel.
