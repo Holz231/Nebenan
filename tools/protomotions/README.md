@@ -933,6 +933,53 @@ Stürze auf den Saaten 79 und 89, aber die Richtung 8,5 statt 7,9° daneben und 
 mit dem nächsten Training noch einmal zu messen. Unit-Tests: `TrackLostTest` und `TrackReachTest`, die Prüfsumme von
 `TrackAnimationTest` ist neu.
 
+## Rumpf und Arme folgen den Winkeln der Animation
+
+Nach `tracking-v4-astra` vom 12. Dezember 2026 (Commit 36844f8). Astras Rückkopplung für Aufnahmen hat drei Teile:
+Das Netz sieht seine Fehler größer, als sie sind; die Ziele der Gelenke von Rumpf und Armen drehen sich zu den Winkeln
+der Aufnahme; die der Beine ebenso. Nach den Bänken hatte sie am 11. Dezember als Ganzes nichts gebracht, siehe oben,
+dort aber nur nach Stürzen beurteilt. Jetzt jeder Teil für sich, mit Händen, Füßen und Haltezeit von oben, dem Mittel
+der Netze von Training 5 und den 12 Bänken von R4, je Saat und Stil 12 gesteuerte Bewegungen von 30 s; einmal zufällig
+gesteuert wie bisher (`random`) und einmal wie von einem Spieler mit Gamepad (`pad`, neu in `nebenan_match_check`: die
+Figur blickt, wohin sie geht, hält einen Weg 2 bis 8 s, biegt ihn oft, wechselt ihn in der Hälfte der Teile um
+höchstens 45° und in zwei von zehn um 120 bis 180°). Ausgesucht auf den Saaten 31 und 67:
+
+| Saaten 31 und 67, 144 min je Steuerung | Stürze zufällig | Stürze Gamepad | Abstand im Mittel | Rutschen |
+| --- | ---: | ---: | ---: | ---: |
+| bis dahin | 28 | 34 | 0,160 / 0,172 m | 0,076 / 0,115 m/s |
+| ganze Rückkopplung | 36 | 52 | 0,142 / 0,151 m | 0,090 / 0,134 m/s |
+| nur die größeren Fehler für das Netz | 40 | 37 | 0,152 / 0,159 m | 0,090 / 0,133 m/s |
+| nur die Ziele, alle Gelenke | 27 | 38 | 0,149 / 0,161 m | 0,075 / 0,116 m/s |
+| nur die Ziele, Rumpf und Arme | 36 | 31 | 0,151 / 0,163 m | 0,075 / 0,116 m/s |
+
+Abstand und Rutschen zufällig / Gamepad. Die größeren Fehler lassen die Füße rutschen und die Figur öfter fallen, die
+Ziele der Beine ließen sie auf vier weiteren Saaten unter dem Gamepad öfter fallen (95 statt 71). Übernommen ist der
+dritte Teil ohne die Beine: Folgt eine Figur ihrer Animation, drehen die Gelenke von Bauch bis Kopf ihr Ziel um 0,15
+und die der Arme um 0,75 dessen, was das Gelenk vom Winkel der Animation entfernt ist, höchstens um 0,25 rad
+(`nbTrackFollowTurn`, `NB_TRACK_FOLLOW_TRUNK`, `NB_TRACK_FOLLOW_ARM`); ganz, wo kein Knochen weiter als 0,16 m von der
+Animation liegt, jetzt oder drei Entscheidungen später, gar nicht ab 0,36 m, und über eine halbe Sekunde wieder
+(`nbTrackFollowWeight`). Werte wie bei Astra. Auf acht Saaten, auf denen nichts ausgesucht wurde (79, 89, 103, 113,
+127, 131, 137, 139), 576 min je Steuerung:
+
+| | Stürze zufällig | Stürze Gamepad | Abstand im Mittel |
+| --- | ---: | ---: | ---: |
+| bis dahin | 106 | 143 | 0,159 / 0,173 m |
+| **Rumpf und Arme** | 96 | 150 | **0,150 / 0,164 m** |
+
+Der Abstand ist auf jeder der acht Saaten und in beiden Steuerungen kleiner, um 8 bis 10 mm. Die Stürze sind gleich:
+zusammen 246 statt 249, je Saat einmal mehr und einmal weniger (unter dem Gamepad auf den ersten vier Saaten 82 statt
+71, auf den zweiten vier 68 statt 72). Tempo, Richtung und Rutschen bleiben. Bitgleich blieb alles, auch mit vier
+Threads; die Bibliothek gibt auf den Saaten 79 bis 113 Bit für Bit dieselben Ausgaben wie der Versuchsbau, im festen
+Programm von R4 fällt die Figur nach den Bänken nicht. Die doppelten Anteile für Rumpf und Arme brachten auf den Saaten
+31 und 67 noch 2 mm und sind nicht übernommen, das seitenverkehrte Netz auch hier nicht (auf den Saaten 31 und 67 30 statt 28 Stürze
+zufällig und 42 statt 34 unter dem Gamepad, 5 mm näher). Eine Figur, die einer Aufnahme folgt (`nbFigure_TrackMotion`), bleibt ohne.
+Unit-Tests: `TrackFollowTest`, die Prüfsumme von `TrackAnimationTest` ist neu.
+
+Was der Gamepad-Lauf sonst zeigt, über sechs Saaten und 36 min je Stil vor dieser Änderung: 75 von 105 Stürzen in
+`Angry`, `Drunk` und `Zombie`, 80 von 105 im Rennen; in `Neutral`, `Old`, `Crouched`, `BentKnees`, `Proud` und
+`LeanLeft` zusammen 7 in 216 min. Nicht geholfen hat, die Bank mit den Füßen oder dem Tempo des simulierten Körpers
+suchen zu lassen (62 Stürze bis dahin, 68 und 63 damit, Saaten 79 bis 113).
+
 ## Training 6: schwere Wechsel, kurze Stücke, ein Kritiker mit Vorausschau, Stöße (F103)
 
 Nach den Messungen mit Training 5 fiel die Figur vor allem kurz nach einem Wechsel der Steuerung, meist beim Rennen und

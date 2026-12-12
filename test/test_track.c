@@ -532,7 +532,7 @@ static uint32_t RunTrackAnimationScenario( int threadCount )
 // falls, and it gets up, in the same bits with one thread and with four, on every platform. Round 251. Round 252: the
 // trunk of the animation turns by what each joint has room for, see nbTurnTrunk. December 2026: hands and feet turn
 // toward the animation behind the network, and the figure falls only after a bone stays past half a meter.
-#define NB_EXPECTED_TRACK_ANIMATION_HASH 0x4e26d4ecu
+#define NB_EXPECTED_TRACK_ANIMATION_HASH 0x1b0d3c92u
 
 // A figure that follows its animation falls where a bone stays past half a meter for a fifth of a second, at once where
 // a bone goes past 0.75 m or its anchor bone past half a meter, and the time starts again where the bone comes back
@@ -592,6 +592,47 @@ static int TrackReachTest( void )
 	return 0;
 }
 
+static int TrackFollowTest( void )
+{
+	float period = 1.0f / 30.0f;
+	ENSURE( nbTrackFollowWeight( 0.1f, 1.0f, period ) == 1.0f );
+	ENSURE( nbTrackFollowWeight( 0.16f, 1.0f, period ) == 1.0f );
+	ENSURE( nbTrackFollowWeight( 0.36f, 1.0f, period ) == 0.0f );
+	ENSURE( nbTrackFollowWeight( 0.6f, 1.0f, period ) == 0.0f );
+	ENSURE( fabsf( nbTrackFollowWeight( 0.26f, 1.0f, period ) - 0.5f ) < 1.0e-5f );
+	// off at once, back on over half a second
+	ENSURE( fabsf( nbTrackFollowWeight( 0.1f, 0.0f, period ) - 2.0f * period ) < 1.0e-7f );
+	float weight = 0.0f;
+	for ( int i = 0; i < 14; ++i )
+	{
+		weight = nbTrackFollowWeight( 0.1f, weight, period );
+	}
+	ENSURE( weight < 1.0f );
+	ENSURE( nbTrackFollowWeight( 0.1f, weight, period ) == 1.0f );
+
+	b3Quat rest = b3Quat_identity;
+	b3Quat none = nbTrackFollowTurn( rest, rest, 0.75f );
+	ENSURE( b3Length( none.v ) == 0.0f && none.s == 1.0f );
+
+	// a joint 0.2 radians off about z: the turn is about z, the same way, by the share of it
+	b3Quat off = { { 0.0f, 0.0f, sinf( 0.1f ) }, cosf( 0.1f ) };
+	b3Quat turn = nbTrackFollowTurn( rest, off, 0.5f );
+	ENSURE( turn.v.x == 0.0f && turn.v.y == 0.0f && turn.v.z > 0.0f );
+	ENSURE( fabsf( 2.0f * atan2f( turn.v.z, turn.s ) - 0.1f ) < 1.0e-3f );
+	// the other sign of the same rotation is the same rotation
+	b3Quat other = nbTrackFollowTurn( rest, b3NegateQuat( off ), 0.5f );
+	ENSURE( fabsf( other.v.z - turn.v.z ) < 1.0e-7f && fabsf( other.s - turn.s ) < 1.0e-7f );
+	// and back from it the other way
+	b3Quat back = nbTrackFollowTurn( off, rest, 0.5f );
+	ENSURE( fabsf( back.v.z + turn.v.z ) < 1.0e-6f );
+
+	// far off the turn stays within a quarter of a radian
+	b3Quat far = nbTrackFollowTurn( rest, ( b3Quat ){ { 0.0f, 0.0f, sinf( 1.0f ) }, cosf( 1.0f ) }, 0.75f );
+	float angle = 2.0f * atan2f( far.v.z, far.s );
+	ENSURE( angle > 0.2f && angle <= 0.25f );
+	return 0;
+}
+
 static int TrackAnimationTest( void )
 {
 	uint32_t one = RunTrackAnimationScenario( 1 );
@@ -615,5 +656,6 @@ int TrackTest( void )
 	RUN_TEST( TrackAnimationTest );
 	RUN_TEST( TrackLostTest );
 	RUN_TEST( TrackReachTest );
+	RUN_TEST( TrackFollowTest );
 	return 0;
 }

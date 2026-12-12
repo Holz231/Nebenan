@@ -2,6 +2,7 @@
 // library, F101 in the roadmap, round 257, without a network and without IK:
 //   nebenan_match_check [--track TRACKER] [--bank FILE] program [walk [run]]
 //   nebenan_match_check [--track TRACKER] [--bank FILE] random COUNT SECONDS [SEED]
+//   nebenan_match_check [--track TRACKER] [--bank FILE] pad COUNT SECONDS [SEED]
 //   nebenan_match_check [--bank FILE] cost FIGURES SECONDS [SEED]
 //   nebenan_match_check --bank FILE raw
 //   nebenan_match_check --bank FILE corpus DIR COUNT SECONDS [SEED [hard]]
@@ -9,7 +10,8 @@
 // to the side, pause, a bend and an end, at the speeds given, by default 0.8 m/s walking and 1.4 running. The second
 // steers it COUNT times SECONDS long at random, the same for the same SEED: it stands, turns on the spot, walks and
 // runs where it faces, and goes to the side, backward and at a slant with its heading held, from 0.3 up to 2.5 m/s,
-// for 1.5 to 5 s each. Without --bank the figure walks with the gait of the library.
+// for 1.5 to 5 s each. With pad it is steered as a player with a gamepad steers a figure, see PadPart. Without --bank
+// the figure walks with the gait of the library.
 // For every part, and for all of it: how long the figure took to go 80 percent as fast as it was steered and to face
 // within 15 degrees of where it was steered, how far its speed was off and its way across where it was steered over
 // the second half of the part, how fast a foot that stands slid over the ground (see nbFigure_GetFeetDown, median and
@@ -393,6 +395,36 @@ static Part RandomPart( uint32_t* state )
 	return p;
 }
 
+// A part as a player with a gamepad steers a figure in third person: it faces where it goes, runs with the stick
+// pushed through or walks, holds a way for 2 to 8 s and often bends it by up to 60 degrees meanwhile. From one part
+// to the next the way changes at once, as a stick does: in half of the parts by up to 45 degrees, in three of ten by
+// 45 to 120, in two of ten by 120 to 180. In 15 of 100 parts the figure stands for 1 to 4 s.
+static Part PadPart( uint32_t* state, float* angle, bool* moving )
+{
+	Part p = { "stand", Uniform( state, 1.0f, 4.0f ), b3Vec3_zero, 0.0f, true, 0.0f };
+	if ( Random( state ) % 100 < 15 )
+	{
+		*moving = false;
+		return p;
+	}
+	p.seconds = Uniform( state, 2.0f, 8.0f );
+	uint32_t how = Random( state ) % 100;
+	float side = Random( state ) % 2 ? 1.0f : -1.0f;
+	float change = how < 50 ? Uniform( state, 0.0f, 0.7854f ) : how < 80 ? Uniform( state, 0.7854f, 2.0944f ) : Uniform( state, 2.0944f, PI );
+	float fresh = Uniform( state, -PI, PI );
+	*angle = *moving ? Wrap( *angle + side * change ) : fresh;
+	bool run = Random( state ) % 100 < 60;
+	float speed = run ? Uniform( state, 2.0f, 2.5f ) : Uniform( state, 0.8f, 1.4f );
+	float bend = Uniform( state, -1.0472f, 1.0472f );
+	p.turn = Random( state ) % 2 ? bend : 0.0f;
+	p.name = run ? "run" : "walk";
+	b3CosSin cs = b3ComputeCosSin( *angle );
+	p.velocity = (b3Vec3){ speed * cs.sine, 0.0f, speed * cs.cosine };
+	*angle = Wrap( *angle + p.turn );
+	*moving = true;
+	return p;
+}
+
 static int Run( const Part* parts, int count, int threads, uint32_t* hash, bool report )
 {
 	Scene s;
@@ -691,7 +723,7 @@ int main( int argc, char** argv )
 	}
 	if ( a >= argc )
 	{
-		printf( "nebenan_match_check [--track TRACKER] [--bank FILE] program [walk [run]] | random COUNT SECONDS [SEED] | "
+		printf( "nebenan_match_check [--track TRACKER] [--bank FILE] program [walk [run]] | random COUNT SECONDS [SEED] | pad COUNT SECONDS [SEED] | "
 				"cost FIGURES SECONDS [SEED] | raw | corpus DIR COUNT SECONDS [SEED [hard]]\n" );
 		return 1;
 	}
@@ -732,6 +764,24 @@ int main( int argc, char** argv )
 			while ( t < seconds && count < 4096 )
 			{
 				parts[count] = RandomPart( &seed );
+				t += parts[count].seconds;
+				count += 1;
+			}
+		}
+	}
+	else if ( strcmp( argv[a], "pad" ) == 0 && a + 2 < argc )
+	{
+		int motions = atoi( argv[a + 1] );
+		float seconds = (float)atof( argv[a + 2] );
+		uint32_t seed = a + 3 < argc ? (uint32_t)atoi( argv[a + 3] ) : 1u;
+		float angle = 0.0f;
+		bool moving = false;
+		for ( int m = 0; m < motions; ++m )
+		{
+			float t = 0.0f;
+			while ( t < seconds && count < 4096 )
+			{
+				parts[count] = PadPart( &seed, &angle, &moving );
 				t += parts[count].seconds;
 				count += 1;
 			}

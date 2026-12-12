@@ -43,6 +43,21 @@
 #define NB_TRACK_REACH_HAND 0.8f
 #define NB_TRACK_REACH_FOOT 0.45f
 
+// Following its animation and close to it, behind the network the targets of the joints of trunk, neck, head and arms
+// turn a little toward the angle the joint has in the animation as well, by these shares of how far the joint is off
+// and by no more than NB_TRACK_FOLLOW_TURN radians, see nbTrackFollowTurn: fully where no bone is further than
+// NB_TRACK_FOLLOW_NEAR meters from the animation, now or three decisions on, not at all from NB_TRACK_FOLLOW_FAR, and
+// back on over half a second, see nbTrackFollowWeight. One part of the feedback of tracking-v4-astra, where it helped a
+// network follow recordings; measured after the banks with training 5 in December 2026, on seeds it was not chosen
+// on, the farthest bone is 1 cm closer to the animation with it and the figure falls as often. The legs stay without:
+// with them it fell more often under the steering of a gamepad. So does the larger error that feedback showed the
+// network, which made the feet slide.
+#define NB_TRACK_FOLLOW_TRUNK 0.15f
+#define NB_TRACK_FOLLOW_ARM 0.75f
+#define NB_TRACK_FOLLOW_TURN 0.25f
+#define NB_TRACK_FOLLOW_NEAR 0.16f
+#define NB_TRACK_FOLLOW_FAR 0.36f
+
 // How far a bone of a figure that follows its animation may be from where the network sent it, in meters: as far as
 // ProtoMotions lets the body go before it ends an episode of the training, round 251. Since December 2026 the figure
 // falls only where a bone stays past it for NB_TRACK_HOLD seconds, or at once where its anchor bone goes past it or any
@@ -118,6 +133,9 @@ typedef struct nbTrack
 
 	// How long a bone has been past NB_TRACK_LOST, in seconds, see nbTrackLost
 	float lostTime;
+
+	// How much of the turn toward the angles of the animation the joints of trunk and arms take, see nbTrackFollowWeight
+	float follow;
 
 	// Of every joint where its coordinates begin, and the frames of the joint in its two bodies as Box3D keeps them
 	int* dofStart;
@@ -720,6 +738,82 @@ static b3Quat nbTrackReachTarget( const nbFigure* f, const nbTrack* track, int b
 	return b3NormalizeQuat( b3MulQuat( nbTrackFromVector( local ), target ) );
 }
 
+float nbTrackFollowWeight( float farthest, float before, float period )
+{
+	float weight =
+		b3ClampFloat( ( NB_TRACK_FOLLOW_FAR - farthest ) / ( NB_TRACK_FOLLOW_FAR - NB_TRACK_FOLLOW_NEAR ), 0.0f, 1.0f );
+	return b3MinFloat( weight * weight * ( 3.0f - 2.0f * weight ), before + 2.0f * period );
+}
+
+b3Quat nbTrackFollowTurn( b3Quat current, b3Quat reference, float share )
+{
+	b3Quat gap = b3NormalizeQuat( b3MulQuat( reference, b3Conjugate( current ) ) );
+	if ( gap.s < 0.0f )
+	{
+		gap = b3NegateQuat( gap );
+	}
+	float halfAngle = nbTrackAtan2( b3Length( gap.v ), gap.s );
+	if ( halfAngle > 0.0f )
+	{
+		share = b3MinFloat( share, 0.5f * NB_TRACK_FOLLOW_TURN / halfAngle );
+	}
+	return b3NLerp( b3Quat_identity, gap, share );
+}
+
+// How far the bone farthest from the animation is from it, now or three decisions on as the bones and the animation
+// move: the animation is one decision ahead of the bones, see nbTrackDecide
+static float nbTrackFollowFarthest( const nbTrack* track, float period )
+{
+	float farthest = 0.0f;
+	for ( int i = 0; i < track->boneCount; ++i )
+	{
+		const float* reference = track->motion + NB_TRACK_BODY * i;
+		const float* current = track->bodies + NB_TRACK_BODY * i;
+		float now = 0.0f, later = 0.0f;
+		for ( int axis = 0; axis < 3; ++axis )
+		{
+			float error = ( reference[axis] - current[axis] ) - period * reference[7 + axis];
+			float ahead = error + 3.0f * period * ( reference[7 + axis] - current[7 + axis] );
+			now += error * error;
+			later += ahead * ahead;
+		}
+		farthest = b3MaxFloat( farthest, b3MaxFloat( now, later ) );
+	}
+	return sqrtf( farthest );
+}
+
+// The share of how far its joint is off that the target of a bone takes, see NB_TRACK_FOLLOW_TRUNK
+static float nbTrackFollowShare( int bone )
+{
+	switch ( bone )
+	{
+		case nb_humanoidBelly:
+		case nb_humanoidRibs:
+		case nb_humanoidLowerChest:
+		case nb_humanoidChest:
+		case nb_humanoidNeck:
+		case nb_humanoidHead:
+			return NB_TRACK_FOLLOW_TRUNK;
+		case nb_humanoidUpperArmLeft:
+		case nb_humanoidForearmLeft:
+		case nb_humanoidHandLeft:
+		case nb_humanoidUpperArmRight:
+		case nb_humanoidForearmRight:
+		case nb_humanoidHandRight:
+			return NB_TRACK_FOLLOW_ARM;
+		default:
+			return 0.0f;
+	}
+}
+
+// The rotation of a joint as Box3D counts it, its second frame against its first, of the bodies as the network sees them
+static b3Quat nbTrackJointRotation( const nbTrack* track, const float* bodies, int parent, int bone )
+{
+	b3Quat relative = b3InvMulQuat( nbTrackBodyRotation( bodies, parent ), nbTrackBodyRotation( bodies, bone ) );
+	b3Quat across = track->boneIsB[bone] ? relative : b3Conjugate( relative );
+	return b3NormalizeQuat( b3MulQuat( b3InvMulQuat( track->frameA[bone], across ), track->frameB[bone] ) );
+}
+
 // The springs pull every joint toward its target: the coordinates of the joint in the frame of its bone at rest, a hinge
 // its angle about the z axis of its joint frame, a ball joint a rotation vector, turned into what Box3D pulls the
 // second frame of the joint toward against its first, as nebenan_sim.c does for the training
@@ -742,6 +836,13 @@ static void nbTrackApply( nbFigure* f, const nbTrack* track, const float* target
 			b3NormalizeQuat( b3MulQuat( b3MulQuat( b3Conjugate( track->frameA[i] ), across ), track->frameB[i] ) );
 		if ( track->animation )
 		{
+			float share = track->follow * nbTrackFollowShare( i );
+			if ( share > 0.0f )
+			{
+				b3Quat turn = nbTrackFollowTurn( nbTrackJointRotation( track, track->bodies, bone->parent, i ),
+												 nbTrackJointRotation( track, track->motion, bone->parent, i ), share );
+				target = b3NormalizeQuat( b3MulQuat( turn, target ) );
+			}
 			target = nbTrackReachTarget( f, track, i, target );
 		}
 		if ( dofs == 1 )
@@ -850,6 +951,8 @@ static void nbTrackDecide( nbFigure* f, nbTrack* track )
 		track->error = farthest;
 		track->hasAimed = true;
 		track->groundHeight = (float)f->frame.p.y;
+		float period = 1.0f / t->controlHz;
+		track->follow = nbTrackFollowWeight( nbTrackFollowFarthest( track, period ), track->follow, period );
 	}
 	float rootHeight = (float)( origin.y - (double)track->groundHeight );
 	nbTrackObserve( t, track->bodies, track->motion, rootHeight, track->previous, track->input );

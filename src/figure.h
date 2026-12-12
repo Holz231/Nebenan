@@ -961,6 +961,13 @@ bool nbTrackLostRule( float error, float anchorError, float* held, float timeSte
 // belong to the rest of the body and are left out, the lever is padded by 0.2 m so that a folded limb does not turn
 // far, and no turn goes past 0.26 radians, about 15 degrees.
 b3Vec3 nbTrackReachTurn( b3Vec3 lever, b3Vec3 endError, b3Vec3 jointError, float gain );
+
+// How much of nbTrackFollowTurn the joints of trunk and arms take: all of it where the bone farthest from the animation
+// is within 0.16 m of it, none from 0.36 m, smooth between, and no more than the weight of the decision before plus
+// two a second, so that it is back in half a second. The turn by which a target goes toward the rotation its joint has
+// in the animation: the share of the turn from the rotation it has now to that one, no further than about 0.25 radians.
+float nbTrackFollowWeight( float farthest, float before, float period );
+b3Quat nbTrackFollowTurn( b3Quat current, b3Quat reference, float share );
 float nbTrackTime( const nbFigure* f );
 void nbFreeTrack( nbFigure* f );
 
