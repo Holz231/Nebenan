@@ -17939,6 +17939,8 @@ Warmstarts zerlegen. Training 5 läuft vorher zu Ende.
   Stehen, Gehen, Rennen und seitlich Gehen mit fester Blickrichtung, in zufälliger Richtung. Gerade die Wechsel, an
   denen die Figur fällt, Wenden im Rennen um mehr als 135°, sind darin selten. Ein zweites Programm, das sie häufiger
   würfelt, gibt Training 6 mehr davon, ohne die anderen zu verdrängen.
+  Stand 12. Dezember 2026: gebaut auf `training-6` (`nebenan_match_check corpus ... hard`, in Training 6 und 7), für
+  Training 7 dazu Bewegungen wie mit einem Gamepad (`pad`); siehe README von ProtoMotions.
 - **B8, Warmstart statt von Grund auf.** Kein Punkt aus B ändert die Eingaben des Netzes; B4 verteilt das Rauschen beim
   Warmstart selbst auf die Bewegungen. Training 6 kann darum vom letzten Checkpoint von Training 5 starten und braucht
   Stunden statt einer Nacht.
@@ -17947,6 +17949,9 @@ Warmstarts zerlegen. Training 5 läuft vorher zu Ende.
   alle Zeilen von R4. Ein kleines Skript exportiert alle 1000 Epochen den Checkpoint in einen eigenen Ordner (nie über
   die Bibliothek, die das Training geladen hat) und lässt den Aufbau von R4 auf einer Saat laufen, die keine Runde
   benutzt. So zeigt sich, wann das Training nichts mehr bringt, und welcher Checkpoint ins Spiel kommt.
+  Stand 12. Dezember 2026: gebaut als `tools/protomotions/pick_checkpoint.py` auf `active-ragdoll-262` (auf
+  `training-8`), zufällig, wie mit einem Gamepad und auf Wunsch mit Stößen gesteuert (`nebenan_match_check --push`),
+  auf den Saaten 307 und 311, auch neben einem laufenden Training und mit dem Mittel der besten Checkpoints.
 
 #### Paket C: eigene Runden, mehr Aufwand
 
@@ -18096,6 +18101,64 @@ Bibliothek geprüft, ob er dort ansetzen kann; gemessen ist noch keiner, außer 
   SuperMimic (2026) skaliert das auf viele Bewegungen. Das bräuchte viel weniger Schritte des Simulators, die bei uns
   auf der CPU laufen. Es ginge aber nur mit eigenem Trainingscode statt ProtoMotions, wie es ist. Nur, wenn der Nutzer
   diese Regel ändert.
+- **E11, auffangen und aufstehen mit dem Netz.** Heute wird eine geführte Figur, die zu weit von ihrer Animation liegt,
+  zur Ragdoll (`nbTrackLost`) und steht mit der Aufsteh-Animation der Bibliothek wieder auf, ohne Netz. PHC (Perpetual
+  Humanoid Control, Luo und andere, ICCV 2023) lernt dagegen, aus solchen Lagen zurückzukommen: Statt die Übung beim
+  großen Abstand abzubrechen, bekommt die Figur ein Ziel, das sie aus ihrer Lage heraus erreichen kann, fängt ein
+  Stolpern mit Schritten ab oder richtet sich vom Boden physikalisch auf und findet dann in die Animation zurück. Bei
+  uns hieße das ein eigenes Training mit Starts aus gestürzten und strauchelnden Lagen und den Aufsteh-Clips der
+  Bibliothek als Ziel, und in der Bibliothek ein Weg, eine liegende Figur wieder dem Netz zu übergeben. Notiert am 12.
+  Dezember 2026 auf Wunsch des Nutzers; für ein späteres Training, nicht vor Training 8.
+- **E12, Bewegungen durch die Physik verbessern (nach PARC).** PARC (Xu, Shi, Yin, Peng, SIGGRAPH 2025, Code unter BSD-3
+  und MIT, auf Isaac Gym) erweitert einen kleinen Satz Bewegungen in Runden: Ein Generator erzeugt neue Bewegungen, etwa
+  für Gelände, das in den Aufnahmen fehlt; ein mit RL trainierter Tracker folgt ihnen in der Physik und korrigiert dabei
+  falsche Kontakte und Sprünge; die korrigierten Bewegungen kommen in den Satz, und die nächste Runde lernt daraus. Bei
+  uns ginge die Runde ohne neuen Generator: Unser Netz folgt den Bänken in Box3D, und was der Körper dabei wirklich tat,
+  ist eine physikalisch mögliche Bewegung. Davon die Läufe ohne Sturz als neue Clips in die Bank (eine Bank aus dem, was
+  das Netz kann, statt aus dem, was die Aufnahme verlangt; verwandt mit E1) und als Bewegungen für das nächste Training.
+  So ließen sich auch Bewegungen für Treppen und Hänge (R6) gewinnen: die flache Bank auf unebenem Boden folgen lassen,
+  die gelungenen Läufe aufnehmen, neu trainieren. Zu prüfen: ob die korrigierten Clips sichtbar an Stil verlieren, und
+  ob der Kreis das Netz nur seine eigenen Fehler lernen lässt. Notiert am 12. Dezember 2026 auf Wunsch des Nutzers.
+- **E13, fehlende Bewegungen erzeugen statt aufnehmen (Kimodo).** Kimodo (NVIDIA, Code Apache 2.0, Modelle unter der
+  NVIDIA Open Model License, laut Modellkarte auch für Spiele-Animation) erzeugt aus einem Text und Vorgaben wie
+  Wegpunkten oder Schlüsselposen eine Bewegung von bis zu 10 s, als Diffusionsmodell auf einer Grafikkarte, nicht in
+  Echtzeit und ohne Physik, mit rutschenden Füßen. Für die Laufzeit taugt es nicht, als Werkzeug davor schon: Bewegungen
+  oder Stile, die in 100STYLE fehlen, erzeugen, auf die Figur umrechnen (ProtoMotions hat eine Anleitung für das
+  SOMA-Skelett), in Bank und Training geben; E12 würde sie durch die Physik säubern. Zu prüfen: der Text der
+  Modell-Lizenz für erzeugte Clips in einem Spiel, und wie gut das Umrechnen von SOMA auf unsere Figur gelingt. Für die
+  Laufzeit gibt es zwei Generatoren an Stelle der Bank. ARDY (NVIDIA und ETH, SIGGRAPH 2026, Code Apache 2.0, Modelle
+  unter dem NVIDIA Open Model Agreement) baut auf Kimodo auf und erzeugt Bewegung fortlaufend aus Text,
+  Zielgeschwindigkeit, Wegpunkten und Schlüsselposen, 192 Millionen Parameter, getestet auf einer RTX 4090 unter Linux,
+  ohne genannte Zahl für die Verzögerung; sein Text-Teil braucht Llama 3 mit eigener Lizenz, und es ist weder
+  deterministisch über Rechner hinweg noch für den Prozessor gedacht. NVIDIA koppelt es mit einem Tracker (SONIC) an
+  einen Roboter, so wie hier das Netz hinter der Bank steht. MotionBricks (NVIDIA, SIGGRAPH 2026) ist der andere; seine
+  Modelle sind laut Repository kommerziell nutzbar, seine Beispielbewegungen und BONES-SEED nicht ohne Weiteres. Für
+  eigene Aufnahmen ohne Mocap-Anzug gibt es GEM (NVIDIA, ICCV 2025, früher GENMO): ein Modell, das aus einem Video oder
+  einer Webcam die Bewegung eines Menschen in 3D schätzt und aus Text, Ton oder Schlüsselposen Bewegung erzeugt, als
+  Diffusionsmodell mit 47 Millionen Parametern, ohne Physik, als SMPL oder SOMA mit 77 Gelenken. Damit ließe sich ein
+  Stil, der in 100STYLE fehlt, mit der Kamera aufnehmen, umrechnen und in Bank und Training geben; aus Video geschätzt
+  ist ungenauer als Mocap, vor allem an den Füßen, E12 würde es durch die Physik säubern. Die Lizenzen widersprechen
+  sich: der Code auf GitHub (NVlabs/GENMO) steht unter der NVIDIA OneWay Noncommercial License, nur für Forschung und
+  Auswertung, die Modellkarte von GEM-X auf Hugging Face nennt Apache 2.0 für den Code und die NVIDIA Open Model
+  License; vor einer Nutzung für ein Spiel zu klären. Für die Laufzeit taugt es so wenig wie Kimodo. Für andere Wesen
+  als Menschen, Tiere oder Monster ohne Aufnahmen, erzeugt AnyTop (Universität Tel Aviv, SIGGRAPH 2025, Code und Modelle
+  MIT, die Trainingsdaten Truebones Zoo mit offener Lizenzfrage) Bewegung für ein beliebiges Skelett aus dessen Aufbau
+  allein. Notiert am 12. Dezember 2026 auf Wunsch des Nutzers.
+- **E14, Klettern, Springen und Interaktionen neben der Bank.** Vorlage: godot-motion-matching (mrqasuka, Code MIT),
+  eine Portierung von Epics Game Animation Sample aus der Unreal Engine nach Godot 4.7, mit Motion Matching, Übersetzen,
+  Hochziehen und Klettern an Hindernissen, Schubsen, Umrennen und Niederringen, Fußplatzierung und einem aktiven Ragdoll
+  mit Aufstehen (Motoren ziehen zur Animation, kein gelerntes Netz). Die Bank deckt heute nur Stehen, Gehen, Rennen und
+  Wenden auf dem Boden ab. Zu klären: wie die Bibliothek ein Hindernis erkennt und den passenden Clip an seine Maße
+  anpasst (Epic wählt über Tabellen und verzieht den Clip auf die Kante), woher die Clips kommen (100STYLE hat keine;
+  die 1 879 von Epic sind nicht im Repository und nach dessen Hinweis nur nach Prüfung von Epics Lizenz außerhalb der
+  Unreal Engine zu nutzen), und ob das Netz einem Clip an einer Kante folgt oder die Figur dort animiert bleibt (E4).
+  Notiert am 13. Dezember 2026 auf Wunsch des Nutzers.
+- **E15, die Suche überspringt Blöcke nach ihrem Hüllkasten.** Geprüft am 13. Dezember 2026, weil godot-motion-matching
+  so sucht (jedes Bild, aber ohne die Blöcke, deren Hüllkasten nicht gewinnen kann): Das ist schon gebaut.
+  `nbBankSearch` hält von jedem Block von `NB_BANK_BLOCK` Bildern das Kleinste und das Größte jedes Merkmals
+  (`blockLow`, `blockHigh` in `motion_bank.c`) und übergeht einen Block, der kein besseres Bild haben kann; das Ergebnis
+  ist dasselbe wie ohne. Offen bliebe erst etwas, wenn die Suche bei vielen Figuren oder viel größeren Bänken messbar
+  Zeit kostet: dann ein Baum über die Blöcke oder E8.
 
 #### Paket F: Feinschliff der Steuerung über die Bank
 

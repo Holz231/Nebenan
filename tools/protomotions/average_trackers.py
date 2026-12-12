@@ -21,7 +21,7 @@ def read(path):
     if len(data) < 32 or data[:8] != b'NBTRACK1':
         raise SystemExit(f'{path}: not a file of export_tracker.py')
     version, bones, dofs, inputs, anchor, count = struct.unpack_from('<6i', data, 8)
-    if version != 1 or not 1 <= count <= 16:
+    if version not in (1, 2) or not 1 <= count <= 16:
         raise SystemExit(f'{path}: version {version}, {count} layers: not a network this tool knows')
     head = 32 + 4 * (count + 1)
     if (len(data) - head) % 4 != 0:

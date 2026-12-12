@@ -20,6 +20,7 @@ NBSIM_API int nbsim_bone_dofs( int bone );
 NBSIM_API float nbsim_hertz( int bone, float stiffness, float armature );
 NBSIM_API void nbsim_set_springs( const float* hertz, const float* ratio, const float* torque, const float* armature );
 NBSIM_API void nbsim_set_targets( const float* targets );
+NBSIM_API void nbsim_set_targets_on( const float* rotations, const float* corrections );
 NBSIM_API void nbsim_reset( int count, const int* envs, const float* rootPos, const float* rootRot, const float* rootVel,
 							const float* rootSpin, const float* dofPos, const float* dofVel );
 NBSIM_API void nbsim_push( int count, const int* envs, const float* velocity, const float* spin );

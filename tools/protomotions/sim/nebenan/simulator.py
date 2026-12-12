@@ -63,6 +63,8 @@ class NebenanSimParams(SimParams):
     substeps: int = 4
     worlds: int = 0
     library: str = ""
+    # the action turns every joint on from where the motion has it, see residual.py
+    residual: bool = False
 
 
 @dataclass
@@ -207,7 +209,17 @@ class NebenanSimulator(Simulator):
             self._sim.step(seconds, params.substeps, self.decimation)
 
     def _apply_simulator_pd_targets(self, pd_targets: torch.Tensor) -> None:
-        self._sim.set_targets(pd_targets.detach().cpu().numpy())
+        if not getattr(self.config.sim, "residual", False):
+            self._sim.set_targets(pd_targets.detach().cpu().numpy())
+            return
+        from nebenan import residual
+
+        if residual.source is None:
+            raise RuntimeError("a residual simulator needs the control of nebenan.residual, see mimic_match8.py")
+        # the bodies of the motion in the order and the axes of the simulator, which are those of the model; the
+        # coordinates came through dof_convert_to_sim already
+        rotations = residual.source.reference_rotations()[:, self.data_conversion.body_convert_to_sim]
+        self._sim.set_targets_on(rotations.detach().cpu().numpy(), pd_targets.detach().cpu().numpy())
 
     def _apply_simulator_torques(self, torques: torch.Tensor) -> None:
         raise NotImplementedError("the simulator nebenan drives the joints by their springs: ControlType.BUILT_IN_PD")

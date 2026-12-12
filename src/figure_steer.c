@@ -963,6 +963,7 @@ bool nbMoveSteered( nbWorld* world, int index, nbFigure* f, float timeStep, b3Ve
 			float pullRate = ( 1.0f - weight ) / NB_TRACK_PULL + weight / NB_TRACK_PULL_SHORT;
 			float share = 1.0f - nbDecay( 0.69314718f * timeStep * pullRate );
 			flat = b3MulAdd( flat, share / timeStep, drift );
+			nbTrackPulled( f, b3MulSV( share / timeStep, drift ) );
 		}
 	}
 

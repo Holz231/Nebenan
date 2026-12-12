@@ -1043,6 +1043,40 @@ void b3Joint_WakeBodies( b3JointId jointId )
 	world->locked = false;
 }
 
+// Added for Nebenan. Reset only this figure, never the solver of its entire world.
+void b3Joint_ResetDriveState( b3JointId jointId )
+{
+	b3World* world = b3GetUnlockedWorld( jointId.world0 );
+	if ( world == NULL )
+	{
+		return;
+	}
+
+	b3JointSim* sim = b3GetJointSim( world, b3GetJointFullId( world, jointId ) );
+	if ( sim->type == b3_revoluteJoint )
+	{
+		b3RevoluteJoint* joint = &sim->revoluteJoint;
+		joint->armatureLive = false;
+		joint->linearImpulse = b3Vec3_zero;
+		joint->perpImpulse = (b3Vec2){ 0.0f, 0.0f };
+		joint->motorImpulse = 0.0f;
+		joint->springImpulse = 0.0f;
+		joint->lowerImpulse = 0.0f;
+		joint->upperImpulse = 0.0f;
+	}
+	else if ( sim->type == b3_sphericalJoint )
+	{
+		b3SphericalJoint* joint = &sim->sphericalJoint;
+		joint->armatureLive = false;
+		joint->linearImpulse = b3Vec3_zero;
+		joint->motorImpulse = b3Vec3_zero;
+		joint->springImpulse = b3Vec3_zero;
+		joint->swingImpulse = 0.0f;
+		joint->lowerTwistImpulse = 0.0f;
+		joint->upperTwistImpulse = 0.0f;
+	}
+}
+
 bool b3Joint_IsAwake( b3JointId jointId )
 {
 	b3World* world = b3GetWorld( jointId.world0 );

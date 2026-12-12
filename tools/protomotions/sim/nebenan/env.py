@@ -33,6 +33,8 @@ class Sim:
         self.lib.nbsim_reset.argtypes = [ctypes.c_int, INTS] + [FLOATS] * 6
         self.lib.nbsim_push.argtypes = [ctypes.c_int, INTS] + [FLOATS] * 2
         self.lib.nbsim_set_targets.argtypes = [FLOATS]
+        if hasattr(self.lib, 'nbsim_set_targets_on'):
+            self.lib.nbsim_set_targets_on.argtypes = [FLOATS] * 2
         self.lib.nbsim_set_springs.argtypes = [FLOATS] * 4
         self.lib.nbsim_create.argtypes = [ctypes.c_int] * 3 + [ctypes.c_float, FLOATS, ctypes.c_int, INTS, ctypes.c_int]
         self.envs, self.worlds = envs, worlds
@@ -74,6 +76,14 @@ class Sim:
         targets = np.ascontiguousarray(targets, np.float32)
         assert targets.shape == (self.envs, self.dofs)
         self.lib.nbsim_set_targets(floats(targets))
+
+    def set_targets_on(self, rotations, corrections):
+        """The targets as corrections on a pose: the rotations of the bodies of the pose in the world, [envs, bodies, 4]
+        as x y z w, and coordinates of the joints, [envs, dofs], that turn every joint on from where the pose has it"""
+        rotations = np.ascontiguousarray(rotations, np.float32)
+        corrections = np.ascontiguousarray(corrections, np.float32)
+        assert rotations.shape == (self.envs, self.bodies, 4) and corrections.shape == (self.envs, self.dofs)
+        self.lib.nbsim_set_targets_on(floats(rotations), floats(corrections))
 
     def reset(self, envs, root_pos, root_rot, root_vel, root_spin, dof_pos, dof_vel):
         """Puts the figures of envs where the rows say, the root in the world, rotation x y z w, and reads them"""

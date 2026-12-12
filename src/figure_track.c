@@ -8,7 +8,8 @@
 // from its code (tools/protomotions/README.md): the bodies of the figure seen from its root, turned so that the root
 // looks ahead, and the same of the motion one decision ahead, the height of the root over the ground and what the
 // network gave out the decision before; the numbers normalized with the mean and spread the training measured; layers of
-// weights with a ramp between them; the output bent into -1 to 1 and spread over the range of every joint. The joints
+// weights with a ramp between them; the output bent into -1 to 1 and spread over the range of every joint, or, for a
+// network of version 2 of the file, turning every joint on from where the motion has it. The joints
 // then go there as the simulator of the training drives them, tools/protomotions/sim/nebenan_sim.c: the springs of
 // Box3D with the strength, damping and armature the training gave them, toward the targets of the joints.
 //
@@ -105,6 +106,10 @@ struct nbTracker
 	const float* weights[NB_TRACK_MAX_LAYERS];
 	const float* biases[NB_TRACK_MAX_LAYERS];
 
+	// Version 2 of the file: what the network gives out turns every joint on from where the motion has it one decision
+	// ahead, see nbTrackApply; version 1 is where the joint goes
+	bool residual;
+
 	float* data;
 	size_t dataSize;
 };
@@ -126,17 +131,26 @@ typedef struct nbTrack
 	int decisions;
 	float wait;
 
-	// Following the animation of the figure instead of a motion, see nbFigure_TrackAnimation: its pose of the update
-	// before, the velocities of the bones from that pose to the one now, where the last decision sent every bone, how far
-	// the bone farthest from there was at the decision after, and where the anchor bone was from there, see nbTrackDrift
+	// Following the animation of the figure instead of a motion, see nbFigure_TrackAnimation: its poses at the last
+	// decisions, oldest first, the oldest the one the bones go after, see NB_TRACK_LEAD and nbTrackKeep, of each the
+	// seconds it came after the one before, how far the ghost went after the bones in them, see nbTrackPulled, and the
+	// height of the ground under it; where the last decision sent every bone, how far the bone farthest from there was
+	// at the decision after, and where the anchor bone was from there, see nbTrackDrift
 	bool animation;
-	b3WorldTransform* before;
-	b3Vec3* aimVelocities;
-	b3Vec3* aimSpins;
+	b3WorldTransform* ahead;
+	float aheadTime[NB_TRACK_LEAD + 1];
+	b3Vec3 aheadPulled[NB_TRACK_LEAD + 1];
+	float aheadGround[NB_TRACK_LEAD + 1];
+	int aheadCount;
 	b3WorldTransform* aimed;
 	bool hasAimed;
 	float error;
 	b3Vec3 drift;
+	// The velocity the ghost had over its last update to go after the bones, see nbTrackPulled, and since the last pose
+	// kept the seconds the animation went on and how far the ghost went after the bones
+	b3Vec3 pulled;
+	float moved;
+	b3Vec3 pulledWay;
 
 	// How long a bone has been past NB_TRACK_LOST, in seconds, see nbTrackLost
 	float lostTime;
@@ -498,7 +512,7 @@ nbTracker* nbCreateTracker( const void* data, size_t size )
 	int head[6];
 	memcpy( head, bytes + 8, sizeof( head ) );
 	int version = head[0], bones = head[1], dofs = head[2], inputs = head[3], anchor = head[4], layerCount = head[5];
-	if ( version != 1 || bones != nb_humanoidBoneCount || dofs < 1 || anchor < 0 || anchor >= bones || layerCount < 1 ||
+	if ( ( version != 1 && version != 2 ) || bones != nb_humanoidBoneCount || dofs < 1 || anchor < 0 || anchor >= bones || layerCount < 1 ||
 		 layerCount > NB_TRACK_MAX_LAYERS || inputs != 1 + 15 * bones - 3 + 24 * bones + dofs )
 	{
 		return NULL;
@@ -536,6 +550,7 @@ nbTracker* nbCreateTracker( const void* data, size_t size )
 	nbTracker* t = nbAlloc( sizeof( nbTracker ) );
 	memset( t, 0, sizeof( nbTracker ) );
 	t->bones = bones;
+	t->residual = version == 2;
 	t->dofs = dofs;
 	t->inputs = inputs;
 	t->anchor = anchor;
@@ -576,6 +591,11 @@ nbTracker* nbCreateTracker( const void* data, size_t size )
 	}
 
 	bool valid = t->controlHz > 0.0f && t->clamp > 0.0f && t->lift >= 0.0f && t->lift < 1.0f;
+	// A network of version 2 turns the joints on from the motion: an offset would turn every joint on for good
+	for ( int k = 0; t->residual && k < dofs; ++k )
+	{
+		valid = valid && t->offset[k] == 0.0f;
+	}
 	for ( int i = 0; i < inputs; ++i )
 	{
 		valid = valid && t->spread[i] > 0.0f;
@@ -840,7 +860,20 @@ static void nbTrackApply( nbFigure* f, const nbTrack* track, const float* target
 		const float* dof = targets + track->dofStart[i];
 		b3Vec3 vector = dofs == 1 ? b3MulSV( dof[0], b3RotateVector( bone->jointFrame, ( b3Vec3 ){ 0.0f, 0.0f, 1.0f } ) )
 								  : ( b3Vec3 ){ dof[1], dof[2], dof[0] };
-		b3Quat turned = b3MulQuat( bone->rest.q, nbTrackFromVector( vector ) );
+		// A network of version 2 turns the joint on from where the motion has it, the bone against its parent, as
+		// nbsim_set_targets_on does for its training. A motion has the rotation of each body with a sign of its own,
+		// and the angle of a hinge is counted from that sign, a full turn off with the other one: the sign of the bone
+		// at rest, which a network of version 1 always starts from.
+		b3Quat from = bone->rest.q;
+		if ( track->tracker->residual )
+		{
+			from = b3InvMulQuat( nbTrackBodyRotation( track->motion, bone->parent ), nbTrackBodyRotation( track->motion, i ) );
+			if ( b3DotQuat( from, bone->rest.q ) < 0.0f )
+			{
+				from = b3NegateQuat( from );
+			}
+		}
+		b3Quat turned = b3MulQuat( from, nbTrackFromVector( vector ) );
 		b3Quat across = track->boneIsB[i] ? turned : b3Conjugate( turned );
 		b3Quat target =
 			b3NormalizeQuat( b3MulQuat( b3MulQuat( b3Conjugate( track->frameA[i] ), across ), track->frameB[i] ) );
@@ -917,10 +950,50 @@ static b3Vec3 nbTrackOriginVelocity( b3BodyId body )
 	return b3Sub( b3Body_GetLinearVelocity( body ), b3Cross( spin, arm ) );
 }
 
+static b3Vec3 nbTrackTurnRate( b3Quat from, b3Quat to, float seconds );
+
+// The velocity and the spin of a bone in the pose of the animation the bones go after: how the animation goes on from
+// there to the poses kept after it, of those the least for the velocity and for the spin, as the motions of a training
+// have theirs, see NB_TRACK_LEAD, without what the ghost went after the bones on the way, see nbTrackPulled
+static void nbTrackGoesOn( const nbTrack* track, int bone, b3Vec3* velocity, b3Vec3* spin )
+{
+	*velocity = b3Vec3_zero;
+	*spin = b3Vec3_zero;
+	const b3WorldTransform* from = track->ahead + bone;
+	float seconds = 0.0f, least = 0.0f, leastSpin = 0.0f;
+	b3Vec3 pulled = b3Vec3_zero;
+	bool any = false;
+	for ( int k = 1; k < track->aheadCount; ++k )
+	{
+		seconds += track->aheadTime[k];
+		pulled = b3Add( pulled, track->aheadPulled[k] );
+		if ( seconds <= 0.0f )
+		{
+			continue;
+		}
+		const b3WorldTransform* to = track->ahead + (size_t)k * (size_t)track->boneCount + bone;
+		b3Vec3 v = b3MulSV( 1.0f / seconds, b3Sub( b3SubPos( to->p, from->p ), pulled ) );
+		b3Vec3 w = nbTrackTurnRate( from->q, to->q, seconds );
+		float speed = b3Length( v ), turn = b3Length( w );
+		if ( any == false || speed < least )
+		{
+			*velocity = v;
+			least = speed;
+		}
+		if ( any == false || turn < leastSpin )
+		{
+			*spin = w;
+			leastSpin = turn;
+		}
+		any = true;
+	}
+}
+
 // The network decides: what it sees of the bodies now and of the motion one decision ahead, what it gives out, where the
-// joints go. Following the animation, the motion one decision ahead is the pose of the animation now, which runs that
-// far ahead of the bodies, see nbFigure_TrackAnimation, over the ground the animation stands on, and how far the bones
-// are from where the decision before sent them is the error.
+// joints go. Following the animation, the motion one decision ahead is the oldest pose kept of the animation, which
+// was that far ahead of the bodies then and has gone on NB_TRACK_LEAD decisions since, see nbFigure_TrackAnimation, with
+// how it goes on from there, over the ground the animation stood on there, and how far the bones are from where the
+// decision before sent them is the error.
 static void nbTrackDecide( nbFigure* f, nbTrack* track )
 {
 	const nbTracker* t = track->tracker;
@@ -945,9 +1018,8 @@ static void nbTrackDecide( nbFigure* f, nbTrack* track )
 					track->drift = b3SubPos( now.p, track->aimed[i].p );
 				}
 			}
-			transform = f->targets[i];
-			velocity = track->aimVelocities[i];
-			spin = track->aimSpins[i];
+			transform = track->ahead[i];
+			nbTrackGoesOn( track, i, &velocity, &spin );
 			track->aimed[i] = transform;
 		}
 		else
@@ -960,7 +1032,7 @@ static void nbTrackDecide( nbFigure* f, nbTrack* track )
 	{
 		track->error = farthest;
 		track->hasAimed = true;
-		track->groundHeight = (float)f->frame.p.y;
+		track->groundHeight = track->aheadGround[0];
 		float period = 1.0f / t->controlHz;
 		track->follow = nbTrackFollowWeight( nbTrackFollowFarthest( track, period ), track->follow, period );
 		track->pull = nbTrackPullWeight( farthest );
@@ -990,9 +1062,7 @@ void nbFreeTrack( nbFigure* f )
 	nbFree( track->frameA, sizeof( b3Quat ) * bones );
 	nbFree( track->frameB, sizeof( b3Quat ) * bones );
 	nbFree( track->boneIsB, sizeof( bool ) * bones );
-	nbFree( track->before, sizeof( b3WorldTransform ) * ( track->animation ? bones : 0 ) );
-	nbFree( track->aimVelocities, sizeof( b3Vec3 ) * ( track->animation ? bones : 0 ) );
-	nbFree( track->aimSpins, sizeof( b3Vec3 ) * ( track->animation ? bones : 0 ) );
+	nbFree( track->ahead, sizeof( b3WorldTransform ) * ( track->animation ? ( NB_TRACK_LEAD + 1 ) * bones : 0 ) );
 	nbFree( track->aimed, sizeof( b3WorldTransform ) * ( track->animation ? bones : 0 ) );
 	nbFree( track->work, track->workSize );
 	nbFree( track, sizeof( nbTrack ) );
@@ -1146,21 +1216,10 @@ bool nbStartTrackingAnimation( nbFigure* f, const nbTracker* tracker )
 	nbTrack* track = nbCreateTrack( f, t );
 	size_t n = (size_t)f->boneCount;
 	track->animation = true;
-	track->before = nbAlloc( sizeof( b3WorldTransform ) * n );
-	track->aimVelocities = nbAlloc( sizeof( b3Vec3 ) * n );
-	track->aimSpins = nbAlloc( sizeof( b3Vec3 ) * n );
+	track->ahead = nbAlloc( sizeof( b3WorldTransform ) * ( NB_TRACK_LEAD + 1 ) * n );
 	track->aimed = nbAlloc( sizeof( b3WorldTransform ) * n );
-	memcpy( track->before, f->targets, sizeof( b3WorldTransform ) * n );
 	memcpy( track->aimed, f->targets, sizeof( b3WorldTransform ) * n );
 	track->groundHeight = (float)f->frame.p.y;
-
-	// Until the animation moves on, it goes on as the bones go toward it: kinematic, they move to where it is now
-	for ( size_t i = 0; i < n; ++i )
-	{
-		b3BodyId body = f->bones[i].bodyId;
-		track->aimVelocities[i] = nbTrackOriginVelocity( body );
-		track->aimSpins[i] = b3Body_GetAngularVelocity( body );
-	}
 
 	// The bones where they stand with the velocities the animation gave them, as high above the ground as the training
 	// put its figures
@@ -1198,13 +1257,57 @@ void nbTrackAnimationMoved( nbFigure* f, float timeStep )
 	{
 		return;
 	}
-	float rate = 1.0f / timeStep;
-	for ( int i = 0; i < f->boneCount; ++i )
+	track->moved += timeStep;
+	track->pulledWay = b3MulAdd( track->pulledWay, timeStep, track->pulled );
+	track->pulled = b3Vec3_zero;
+}
+
+void nbTrackKeep( nbFigure* f )
+{
+	nbTrack* track = f->track;
+	if ( track == NULL || track->animation == false )
 	{
-		b3WorldTransform now = f->targets[i];
-		track->aimVelocities[i] = b3MulSV( rate, b3SubPos( now.p, track->before[i].p ) );
-		track->aimSpins[i] = nbTrackTurnRate( track->before[i].q, now.q, timeStep );
-		track->before[i] = now;
+		return;
+	}
+	size_t row = sizeof( b3WorldTransform ) * (size_t)f->boneCount;
+	if ( track->aheadCount > NB_TRACK_LEAD )
+	{
+		memmove( track->ahead, (char*)track->ahead + row, NB_TRACK_LEAD * row );
+		for ( int k = 0; k < NB_TRACK_LEAD; ++k )
+		{
+			track->aheadTime[k] = track->aheadTime[k + 1];
+			track->aheadPulled[k] = track->aheadPulled[k + 1];
+			track->aheadGround[k] = track->aheadGround[k + 1];
+		}
+		track->aheadCount = NB_TRACK_LEAD;
+	}
+	int at = track->aheadCount++;
+	memcpy( (char*)track->ahead + (size_t)at * row, f->targets, row );
+	track->aheadTime[at] = track->moved;
+	track->aheadPulled[at] = track->pulledWay;
+	track->aheadGround[at] = (float)f->frame.p.y;
+	track->moved = 0.0f;
+	track->pulledWay = b3Vec3_zero;
+}
+
+bool nbTrackShown( const nbFigure* f, int bone, b3WorldTransform* transform, b3Vec3* velocity )
+{
+	const nbTrack* track = f->track;
+	if ( track == NULL || track->animation == false || track->aheadCount == 0 || bone < 0 || bone >= f->boneCount )
+	{
+		return false;
+	}
+	b3Vec3 spin;
+	*transform = track->ahead[bone];
+	nbTrackGoesOn( track, bone, velocity, &spin );
+	return true;
+}
+
+void nbTrackPulled( nbFigure* f, b3Vec3 velocity )
+{
+	if ( f->track != NULL )
+	{
+		f->track->pulled = velocity;
 	}
 }
 
@@ -1238,6 +1341,7 @@ void nbUpdateTracked( nbFigure* f, float timeStep )
 	if ( track->wait >= period * ( 1.0f - 1.0e-4f ) )
 	{
 		track->wait -= period;
+		nbTrackKeep( f );
 		nbTrackDecide( f, track );
 	}
 }

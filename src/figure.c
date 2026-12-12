@@ -13368,12 +13368,13 @@ bool nbFigure_TrackAnimation( nbFigureId figureId, const nbTracker* tracker )
 	nbEnterTracked( f );
 
 	// The bones go where the animation is now in the next step, see nbDriveBodies, so they are a step behind it. The ghost
-	// goes on by what is left of a decision, and the network sees from then on in every decision the pose one decision
-	// ahead, as in the training. A figure whose ghost loses its ground there falls.
-	float ahead = nbTrackPeriod( f ) - f->animatedStep;
+	// goes on by what is left of a decision: that pose the bones go after first, one decision ahead as in the training.
+	// Then it goes on NB_TRACK_LEAD decisions more, in steps as long as its last, so that the network is shown with every
+	// pose how the animation goes on from it. A figure whose ghost loses its ground there falls.
+	int index = (int)( f - world->figures.data );
+	float period = nbTrackPeriod( f ), ahead = period - f->animatedStep;
 	if ( ahead > 0.0f )
 	{
-		int index = (int)( f - world->figures.data );
 		nbRunAnimation( world, index, f, ahead, nbUpOf( world ), true );
 		if ( f->state != nb_figureTracked )
 		{
@@ -13381,8 +13382,30 @@ bool nbFigure_TrackAnimation( nbFigureId figureId, const nbTracker* tracker )
 		}
 		nbTrackAnimationMoved( f, ahead );
 	}
+	nbTrackKeep( f );
+	float step = f->animatedStep > 0.0f ? b3MinFloat( f->animatedStep, period ) : 0.5f * period;
+	int steps = b3MaxInt( (int)( period / step + 0.5f ), 1 );
+	for ( int k = 0; k < NB_TRACK_LEAD * steps; ++k )
+	{
+		nbRunAnimation( world, index, f, step, nbUpOf( world ), true );
+		if ( f->state != nb_figureTracked )
+		{
+			return false;
+		}
+		nbTrackAnimationMoved( f, step );
+		if ( k % steps == steps - 1 )
+		{
+			nbTrackKeep( f );
+		}
+	}
 	nbTrackDecideNow( f );
 	return true;
+}
+
+bool nbTrackShownOf( nbFigureId figureId, int bone, b3WorldTransform* transform, b3Vec3* velocity )
+{
+	nbFigure* f = nbGetFigureFromId( figureId, NULL );
+	return f != NULL && f->state == nb_figureTracked && nbTrackShown( f, bone, transform, velocity );
 }
 
 float nbFigure_GetTrackError( nbFigureId figureId )

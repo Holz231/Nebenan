@@ -36,13 +36,20 @@ ist hier nicht gelaufen.
 | `survey_motions.py` | sagt je Bewegung dieser Dateien, wie schnell und wohin sie geht, wie oft sie anhält, wie stark sie sich dreht und wie weit sie Scharniere über ihren Bereich führt, mit `--coverage` wie viele Sekunden es von jeder Richtung und jedem Tempo gibt, für eine Steuerung über Aufnahmen (F101) |
 | `export_bank.py` | schreibt je Stil von 100STYLE eine Bank der Bewegungen für die Bibliothek (`nbCreateMotionBank`), geschnitten und auf die Knochen gebracht wie die Bewegungen des Trainings, mit der Wurzel im Raum der Aufnahme und den Kontakten der Füße (F101) |
 | `sim/bank_check.c` | `nebenan_bank_check`: lädt Bänke, prüft jedes Bild gegen die Datei und ein zweites Laden und gibt Speicher, Ladezeit, Gelenkgrenzen und die Füße je Bewegung aus |
-| `sim/match_check.c` | `nebenan_match_check`: eine gesteuerte Figur nach einer Bank gegen eine mit dem Gang der Bibliothek, im Programm von `nebenan_gait_check`, zufällig gesteuert oder viele für die Kosten, und mit `raw` das Rutschen der stehenden Füße in den Aufnahmen (F101, R3); mit `corpus` nimmt es die zufällig gesteuerte Figur als Bewegungen im Format von `nebenan_gait_check --corpus` auf, für Training 5 |
+| `sim/match_check.c` | `nebenan_match_check`: eine gesteuerte Figur nach einer Bank gegen eine mit dem Gang der Bibliothek, im Programm von `nebenan_gait_check`, zufällig gesteuert oder viele für die Kosten, und mit `raw` das Rutschen der stehenden Füße in den Aufnahmen (F101, R3); mit `corpus` nimmt es die zufällig gesteuerte Figur als Bewegungen im Format von `nebenan_gait_check --corpus` auf, für Training 5; mit `--track` und `--push` stößt es die Figur, wie ein Training sie stößt |
 | `training5.sh` | schreibt die Bewegungen von Training 5: die 30 Stile als Aufnahmen und je Stil 8 Bewegungen von 60 s nach seiner Bank, in einer Datei |
 | `mimic_match.py` | das Experiment `mimic` von ProtoMotions mit einer Auswertung so streng wie die Bibliothek: verloren, wo ein einziger Körper mehr als 0,5 m daneben liegt, bis 60 s je Bewegung; von `motion-matching-1` übernommen |
 | `average_trackers.py` | das Mittel der Netze mehrerer Checkpoints eines Trainings als eine Datei für die Bibliothek, nach `tracking-v4-astra`; braucht nur Python 3 |
+| `pick_checkpoint.py` | misst jeden Checkpoint eines Trainings in der Bibliothek, nach den Bänken zufällig, wie mit einem Gamepad und auf Wunsch mit Stößen gesteuert, und sagt, welcher ins Spiel kommt; auch neben einem laufenden Training (F103 B9) |
 | `training6.sh` | schreibt die Bewegungen von Training 6: die Aufnahmen von Training 5 und je Stil 8 Bewegungen nach seiner Bank wie dort und 4 mit schweren Wechseln, alle in Stücken von 10 s, in einer Datei |
 | `cut_motions.py` | schneidet die Bewegungen eines Ordners in Stücke von 10 s, die sich um 1 s überlappen; braucht nur numpy |
 | `mimic_match6.py` | das Experiment von Training 6: `mimic_match.py` mit einem Kritiker, der bis 1 s voraussieht, leichten Stößen und Erkundung je Bewegung |
+| `training7.sh` | schreibt die Bewegungen von Training 7: die Aufnahmen von Training 5 und je Stil 4 Bewegungen nach seiner Bank zufällig gesteuert, 4 mit schweren Wechseln und 4 wie mit einem Gamepad, mit der Bibliothek von `tracker-fresh-ghost`, in Stücken von 10 s |
+| `mimic_match7.py` | das Experiment von Training 7: `mimic_match6.py` mit dem Ende einer Übung erst bei 0,75 m und kräftigeren Stößen |
+| `mimic_match8.py` | das Experiment von Training 8: `mimic_match7.py` mit Korrekturen auf die Animation statt ganzer Gelenkwinkel und einer Belohnung für Hände und Füße; vorbereitet, noch nicht trainiert |
+| `sim/nebenan/residual.py` | die Korrektur-Aktion für ProtoMotions: die Steuerung, die dem Simulator die Haltung der Bewegung einen Schritt voraus gibt, und die Aktion ohne den Versatz der Gelenke |
+| `shared_std.py` | macht einen Checkpoint mit Erkundung je Bewegung für einen Warmstart auf anderen Bewegungen bereit: eine gemeinsame Erkundung, das Mittel der Zeilen |
+| `sim/nebenan/rewards.py` | Belohnungen, die ProtoMotions nicht hat: `compute_ends_rew`, die Lage einzelner Körper wie Hände und Füße je für sich; von `mimic_match8.py` benutzt |
 | `widen_critic.py` | macht einen Checkpoint von `mimic_match.py` für einen Warmstart von `mimic_match6.py` bereit: der Kritiker bekommt Eingaben dazu |
 
 ## Wie die Figur übersetzt ist
@@ -516,7 +523,8 @@ Bis Runde 250 kam die Zielbewegung aus einer Datei. Seit Runde 251 folgt eine Fi
 dem, was Steuerung, Gang und Clips der Bibliothek aus ihr machen: `nbFigure_TrackAnimation`. Die Animation läuft dabei
 weiter, bewegt aber keine Knochen mehr. Als Geist läuft sie eine Entscheidung (1/30 s) vor den Knochen her, und in
 jeder Entscheidung sieht das Netz ihre Pose als das Ziel einer Entscheidung voraus, so wie im Training das Bild der
-Bewegung eine Entscheidung voraus. Die Geschwindigkeiten des Ziels kommen aus dem Unterschied zur Pose ein Update davor.
+Bewegung eine Entscheidung voraus. Die Geschwindigkeiten des Ziels kamen aus dem Unterschied zur Pose ein Update davor;
+seit dem 13. Dezember 2026 läuft der Geist drei Entscheidungen voraus, siehe „Training gegen Bibliothek“.
 Wie weit die Figur daneben liegt, misst die Bibliothek in jeder Entscheidung gegen das Ziel der Entscheidung davor
 (`nbFigure_GetTrackError`). Liegt ein Knochen mehr als 0,5 m daneben, wo ProtoMotions eine Episode abbricht, fällt die
 Figur als Ragdoll, steht auf wie jede Figur und ist danach wieder animiert; ein Spiel ruft dann wieder
@@ -1147,6 +1155,316 @@ sie öfter um: 40 N s 2 %, 60 N s 28 %, 80 N s 94 %; Training 5 war dort nicht s
 Episode schon bei 0,5 m, die Bibliothek lässt bis 0,75 m und 0,3 s zu; das Netz hat also nie geübt, von dort
 zurückzukommen, und nur leichte Stöße gekannt.
 
+## Training 7: Bewegungen der heutigen Steuerung, späteres Ende, kräftigere Stöße
+
+Warmstart von Training 6, Epoche 10000, am 12. Dezember 2026 um 15:08 gestartet (`nebenan_mimic_t7`). Drei Änderungen:
+
+- **Die Bewegungen nach den Bänken neu,** mit der Bibliothek von `tracker-fresh-ghost` (Wiedereinstieg vom Körper,
+  Wendegrenze 3 m/s²): je Stil 4 Bewegungen von 60 s zufällig gesteuert (Saaten 301 bis 330), 4 mit schweren Wechseln
+  (401 bis 430) und 4, wie ein Spieler mit einem Gamepad steuert (`nebenan_match_check corpus DIR COUNT SECONDS SEED
+  pad`, neu, 501 bis 530). Keine verließ ihre Animation. Zufällig steht die Figur 27 % der Zeit, geht 24 %, rennt 27 %
+  und geht 22 % seitlich oder rückwärts; mit den schweren Wechseln rennt sie 53 %, mit dem Gamepad 56 %. Zusammen mit
+  den Aufnahmen wieder 4784 Stücke, 2264 und 2520 (`training7.sh`).
+- **Eine Übung endet erst bei 0,75 m** statt 0,5 m (`mimic_match7.py`), so weit, wie die Bibliothek eine Figur gehen
+  lässt; das Netz soll lernen, von dort zurückzukommen. Die strenge Auswertung zählt eine Bewegung weiter bei 0,5 m als
+  verloren, vergleichbar mit Training 5 und 6.
+- **Kräftigere Stöße** nach MetaTron: alle 1,5 bis 4 s bis 0,5 m/s quer, 0,15 m/s nach oben und 0,4 rad/s um jede Achse,
+  statt 0,3 m/s alle 2 bis 5 s.
+
+Training 6 lernte die Erkundung je Bewegung, 4784 Zeilen, die zu den Bewegungen von Training 6 gehören; ProtoMotions
+weist sie für eine andere Datei ab. `shared_std.py` macht daraus eine gemeinsame, das Mittel der Zeilen (−2,90, die
+Zeilen lagen zwischen −2,92 und −2,84), und jede neue Bewegung beginnt damit. Dann:
+
+```
+cd ~/Nebenan && bash tools/protomotions/training7.sh
+cd ~/ProtoMotions && source .venv/bin/activate
+python -I ~/Nebenan/tools/protomotions/shared_std.py results/nebenan_mimic_t6/epoch_10000.ckpt ~/t7/t6_10000_shared.ckpt
+NEBENAN_SIM_LIBRARY=~/nebenan_train_self/libnebenan_sim.so python ~/Nebenan/tools/protomotions/sim/run.py \
+  protomotions/train_agent.py --robot-name nebenan --simulator nebenan \
+  --experiment-path ~/Nebenan/tools/protomotions/mimic_match7.py --experiment-name nebenan_mimic_t7 \
+  --checkpoint ~/t7/t6_10000_shared.ckpt \
+  --motion-file ~/nebenan_t7.pt --num-envs 1024 --batch-size 4096 --headless true
+```
+
+Ein Probelauf über drei Epochen lief sauber; die gespeicherte Konfiguration hat die Grenze 0,75 und die Stöße wie oben.
+**Angehalten am 12. Dezember 2026 um 17:32 bei Epoche 1690,** nach zweieinhalb Stunden, weil die Figur mit dem Netz
+öfter fiel als mit Training 6. Gemessen bei Epoche 1000 mit der Bibliothek von „Wiedereinstieg, Wendegrenze, Geist und
+Haltezeit“ auf den acht Saaten 149 bis 181, 288 Minuten je Steuerung, ein einzelner Checkpoint gegen das Mittel der
+Epochen 6000 bis 8000 von Training 6:
+
+| | Stürze Gamepad | Stürze zufällig | fernster Knochen (Gamepad / zufällig) |
+|---|---:|---:|---:|
+| Training 6, Mittel | 6 | 7 | 17,3 / 15,0 cm |
+| Training 7, Epoche 1000 | 18 | 20 | 17,0 / 15,6 cm |
+
+Treffer auf die Brust (`NB_DIAG_PUSH`, Neutral, Old, Proud und Angry, zwei Saaten): bei 50, 60, 80, 100 und 120 N·s fiel
+die Figur nach 1, 4, 30, 75 und 98 % der Treffer, mit Training 6 nach 1, 5, 33, 83 und 98 %. Die strenge Auswertung im
+Training verlor von 4784 Stücken 46 beim Start, 304 bei Epoche 1000 und 286 bei Epoche 1400, auch von den Aufnahmen (5,
+63, 79), die sich nicht geändert hatten.
+
+Vermutet, nicht belegt: die Grenze von 0,75 m. Das Training beendet eine Episode erst dort, gleich wie lange ein Knochen
+zwischen 0,5 und 0,75 m liegt; die Bibliothek zählt einen Sturz, wenn ein Knochen 0,3 s über 0,5 m liegt, sofort beim
+Ankerknochen über 0,5 m und bei jedem Knochen über 0,75 m (`nbTrackLost`). Im Training durfte das Netz also, was im
+Spiel ein Sturz ist. Dazu sieht es dort kaum, wie weit es weg ist: seine Eingaben werden bei fünf Streuungen gekappt,
+beim Becken sind das 0,35 bis 0,57 m. `mimic_match8.py` hat dieselbe Grenze und dieselben Stöße geerbt; vor seinem Start
+ist zu entscheiden, ob es die Regel der Bibliothek bekommt. Das Training nimmt SIGINT nicht an, es endet mit SIGTERM;
+`last.ckpt` wird alle paar Epochen geschrieben.
+
+## Training 8: Korrekturen auf die Animation, Hände und Füße (vorbereitet)
+
+Noch nicht trainiert; Code, Probelauf und Prüfungen vom 12. Dezember 2026, während Training 7 lief. Zwei Änderungen
+gegenüber `mimic_match7.py`, beide für genaueres Folgen:
+
+- **Korrekturen statt ganzer Winkel,** wie DReCon und SuperTrack: Die Federn ziehen jedes Gelenk dorthin, wo die
+  Bewegung es eine Entscheidung voraus hat (der Knochen gegen seinen Elternknochen, aus den Drehungen der Körper,
+  dieselbe Haltung, die das Netz als Ziel sieht), und die Ausgabe des Netzes dreht es von dort weiter: `Ziel = Gelenk
+  der Bewegung · exp(Skala · tanh(Ausgabe))`, die Skala wie bisher (ein Scharnier seine ganze Spanne, Ellbogen und Knie
+  2,617 rad; ein Kugelgelenk je Koordinate das Doppelte seiner größten Grenze, höchstens π). Ein Netz, das nichts
+  ausgibt, folgt der Bewegung allein über die Federn. Bisher war das Ziel `Versatz + Skala · tanh(Ausgabe)`, das Netz
+  musste jedes Detail der Bewegung selbst nachbauen. Im Training: `nbsim_set_targets_on` in `sim/nebenan_sim.c`,
+  `NebenanSimParams.residual` und `sim/nebenan/residual.py`. In der Bibliothek: Version 2 der Datei `NBTRACK1`,
+  `nbTrackApply` in `src/figure_track.c` rechnet das Ziel genauso; `export_tracker.py` schreibt Version 2, wo der
+  Simulator des Checkpoints `residual` hat. Netze der Version 1 laufen unverändert, die Prüfsummen von `TrackFigureTest`
+  und `TrackAnimationTest` sind dieselben.
+- **Hände und Füße:** `compute_ends_rew` (`sim/nebenan/rewards.py`), Gewicht 0,3 neben den 0,5 von `gt_rew`, Koeffizient
+  −100, jede der vier für sich: 5 cm daneben lassen einem Körper 78 % seines Teils, 10 cm 37 %. `gt_rew` mittelt zuerst
+  über alle 19 Körper, dort kostet eine Hand 15 cm daneben 4 %.
+
+Das Netz von Training 7 gibt ganze Winkel aus, ein Warmstart geht nicht: Training 8 beginnt von vorn, auf denselben
+Bewegungen (`~/nebenan_t7.pt`). Der Simulator muss aus diesem Stand gebaut sein (`nbsim_set_targets_on`); ein Training,
+das läuft, behält seine Bibliothek, wenn die neue in einen eigenen Ordner gebaut wird:
+
+```
+cmake -S . -B build-sim -DCMAKE_BUILD_TYPE=Release -DNEBENAN_PROTOMOTIONS_SIM=ON -DNEBENAN_TESTS=OFF \
+  -DNEBENAN_BENCHMARK=OFF -DNEBENAN_DEMO=OFF
+cmake --build build-sim --target nebenan_sim && mkdir -p ~/nebenan_train8 && cp build-sim/bin/libnebenan_sim.so ~/nebenan_train8/
+cd ~/ProtoMotions && source .venv/bin/activate
+NEBENAN_SIM_LIBRARY=~/nebenan_train8/libnebenan_sim.so python ~/Nebenan/tools/protomotions/sim/run.py \
+  protomotions/train_agent.py --robot-name nebenan --simulator nebenan \
+  --experiment-path ~/Nebenan/tools/protomotions/mimic_match8.py --experiment-name nebenan_mimic_t8 \
+  --motion-file ~/nebenan_t7.pt --num-envs 1024 --batch-size 4096 --headless true
+```
+
+**Geprüft:**
+
+- **Der Simulator:** Eine Figur, die in der Haltung ruht, zu der die Federn ziehen, spürt im ersten Schritt kaum ein
+  Moment. Haltungen, in die sich die Figur selbst gesetzt hat (Ziele bis 0,3, 0,8 und 1,5 rad): das größte Moment einer
+  Feder 0,6, 2,4 und 3,6 N·m, wenn die Haltung als Drehungen der Körper gegeben ist, gegen 1,7, 6,1 und 12,2 N·m als
+  Koordinaten (ein Scharnier hat neben seiner Achse Spiel, das eine Koordinate nicht fasst); mit einer Korrektur bis 2,8
+  rad zu einer zweiten Haltung 0,2, 0,8 und 2,3 N·m gegen 0,3, 1,2 und 4,7; mit absichtlich falscher Korrektur 37 bis
+  228 N·m.
+- **Probelauf:** drei Epochen von `mimic_match8.py` mit 64 Figuren auf dem Prozessor (die Grafikkarte hatte Training 7),
+  auf acht Bewegungen, ohne Fehler.
+- **Die Bibliothek:** `TrackResidualTest`, neu. Ein Netz der Version 2, dessen letzte Schicht null ist, hält eine Figur
+  ohne Schwerkraft in der Haltung ihrer Bewegung: nach einer Sekunde ist der Knochen, der am weitesten davon weggedreht
+  ist, 0,0000 rad daneben; dieselbe Datei als Version 1 zieht zu den Versätzen der Gelenke, 0,76 rad. Bitgleich bei
+  Wiederholung und mit vier Threads. Alle übrigen Tests bestehen wie vorher.
+- **Das Vorzeichen der Drehungen,** ein Fehler des ersten Stands (358d401), gefunden beim Gegenlesen: Eine Drehung hat
+  zwei Quaternionen, q und −q. Die Bewegungen des Trainings geben jedem Körper seine Drehung mit eigenem Vorzeichen
+  (`matrix_to_quaternion` nimmt die größte Komponente positiv), und der Winkel eines Scharniers, `2 · atan2(z, s)`,
+  liegt mit dem anderen Vorzeichen eine volle Umdrehung daneben; Box3D zieht die Feder dorthin. In `~/nebenan_t7.pt`
+  traf das die Ellbogen in 5,8 und 5,3 % der Bilder und die Knie in 0,4 %, in 2362 der 4784 Bewegungen. An einem Knie
+  bei −0,63 rad stand im ersten Schritt das ganze Moment der Feder an, 150 N·m, und nach 0,5 s stand das Knie bei +0,11
+  rad. Jetzt nehmen `nbsim_set_targets_on` und `nbTrackApply` die Drehung des Gelenks mit dem Vorzeichen des Knochens in
+  Ruhe, wie es ein Netz der Version 1 immer hatte: 11,5 N·m, und das Knie bleibt bei −0,63 rad. `TrackResidualTest`
+  spielt die Bewegung auch mit den negativen Quaternionen von vier Körpern: ohne die Korrektur 0,84 rad daneben, mit ihr
+  0,0000. Kugelgelenke traf es nicht, Box3D nimmt dort den kürzeren Weg.
+- **Bibliothek neben ProtoMotions,** mit dem Netz des Probelaufs (drei Epochen) als Version 2 und der Bewegung 0 von
+  `nebenan_100style_neutral.pt`: `export_tracker.py --check 150` gibt Eingaben bis 1,9e-6, Ausgabe bis 7e-8 und
+  Korrekturen bis 3,9e-7 rad genau. Die Figur von `nebenan_track_check` liegt über 45 Entscheidungen 0,2 bis 4,8 mm
+  neben der in ProtoMotions (`--dump`), ein Netz der Version 1 (Training 7, Epoche 1000) 0,2 bis 7,0 mm; beide verlieren
+  die Bewegung mit dem ungelernten Netz nach 1,80 und 1,78 s.
+- **Eine Datei der Version 2 mit Versätzen nimmt die Bibliothek nicht:** sie würden jedes Gelenk für immer weiterdrehen.
+  `export_tracker.py` schreibt Nullen. `average_trackers.py` mittelt auch Netze der Version 2.
+- **Windows:** mit MinGW-w64 (GCC 16.1, MSVCRT) bestehen alle Unit-Tests mit den Prüfsummen von Linux.
+  `nebenan_match_check` gibt für Neutral, Drunk und Angry, mit Gamepad und zufällig gesteuert (Saat 149, je sechs
+  Minuten, Mittel von Training 6), Zeichen für Zeichen dieselbe Ausgabe wie unter Linux, `nebenan_track_check` schreibt
+  für ein Netz der Version 1 und eines der Version 2 über 10 s Byte für Byte dieselben Haltungen. Die drei Prüfprogramme
+  bauten dort vorher nicht: `timespec_get` fehlt in MSVCRT. Sie messen ihre Zeit jetzt mit `b3GetTicks`.
+
+**Nicht geprüft:** ob das Training damit lernt und ob die Figur genauer folgt, beides zeigt erst das Training. Die
+Tricks hinter dem Netz (Hand- und Fußkorrektur, Rumpf und Arme folgen) drehen das Ziel auch bei Version 2 weiter; ob sie
+dort noch helfen, ist neu zu messen. Gewicht und Koeffizient der Hand-und-Fuß-Belohnung sind gesetzt, nicht gesucht. Die
+Korrektur reicht bei einem Knie bis ±150°; ob eine kleinere Skala besser lernt, ist offen.
+
+## Den Checkpoint in der Bibliothek wählen (F103 B9)
+
+Die Auswertung von ProtoMotions und die Stürze in der Bibliothek gehen nicht im Gleichschritt. `pick_checkpoint.py`
+misst darum jeden Checkpoint `epoch_N.ckpt` eines Trainings in der Bibliothek: Es schreibt das Netz mit
+`export_tracker.py` in einen eigenen Ordner und lässt `nebenan_match_check` auf jeder Bank eine Figur zufällig und wie
+mit einem Gamepad steuern, je 12 Bewegungen von 30 s, auf den Saaten 307 und 311, die keine Runde und kein Training
+benutzt hat. Jede Messung läuft dreimal, die dritte mit vier Threads; wo die drei nicht bitgleich enden, steht `NO`.
+Die Ergebnisse stehen in `OUT/results.tsv`, nach Stürzen sortiert; schon gemessene Checkpoints misst es nicht noch
+einmal. Mit `--average K` misst es auch das Mittel der Netze der K besten Checkpoints (`average_trackers.py`), so wie
+die Netze von Training 5 und 6 in die Bibliothek kamen; mit `--push 0.3 0.1 0.3` (Training 6) oder
+`--push 0.5 0.1 0.5 1.5 4` (Training 7) auch mit Stößen als dritte Steuerung.
+
+Neben einem laufenden Training, in einem zweiten Ubuntu-Fenster, mit einer Kopie der Simulator-Bibliothek, nie mit der,
+die das Training geladen hat:
+
+```
+mkdir -p ~/pick && cp ~/nebenan_train_self/libnebenan_sim.so ~/pick/
+cd ~/ProtoMotions && source .venv/bin/activate
+python ~/Nebenan/tools/protomotions/pick_checkpoint.py --run results/nebenan_mimic_t8 --banks ~/r4/banks \
+  --checker ~/Nebenan/build-sim/bin/nebenan_match_check --sim-library ~/pick/libnebenan_sim.so \
+  --out ~/pick/t8 --average 3 --push 0.5 0.1 0.5 1.5 4 --watch 600
+```
+
+`--watch 600` sieht alle zehn Minuten nach neuen Checkpoints, bis es mit Strg+C gestoppt wird; ohne misst es einmal,
+was da ist. `--every` (voreingestellt 1000), `--from` und `--to` wählen die Epochen, `--jobs` die Zahl der Läufe
+nebeneinander. Hört die Zahl der Stürze über einige tausend Epochen auf zu fallen, bringt das Training nichts mehr.
+
+Eine Wahl auf diesen Saaten ist danach keine frische Messung mehr: Die Regel einer Runde nimmt andere Saaten.
+
+Hier geprüft mit zwei Bänken, einer Saat und zwei Checkpoints eines kurzen Trainings auf der CPU: Export, drei
+Steuerungen und Tabelle laufen; zwei Checkpoints mit demselben Netz geben dieselben Zahlen, ihr Mittel ist Byte für Byte
+dasselbe Netz und gibt sie auch; ein zweiter Aufruf misst nur, was neu ist.
+
+**Stöße in `nebenan_match_check`.** `--push ACROSS UP SPIN [SOONEST LATEST]` stößt die Figur, solange das Netz sie
+führt, alle SOONEST bis LATEST Sekunden (voreingestellt 2 bis 5), so wie `nbsim_push` im Training: die ganze Figur
+bekommt bis ACROSS m/s je Achse über den Boden, bis UP m/s auf oder ab und dreht sich um ihre Wurzel mit bis SPIN
+rad/s je Achse. Es zählt die Stöße, die trafen, und die Stürze in den 2 s nach einem. Die Stöße kommen aus einer
+eigenen Saat, für jeden Lauf dieselben; jede Zahl wird in einer eigenen Anweisung gezogen, weil C die Reihenfolge in
+einer Initialisierung offen lässt. Ohne `--push` gibt es Byte für Byte aus, was es vorher ausgab; mit Stößen enden zwei
+Läufe und vier Threads bitgleich.
+
+## Training gegen Bibliothek: was ein Gegenlesen fand
+
+Am 12. Dezember 2026 haben vier unabhängige Prüfer den Weg vom Training in die Bibliothek gelesen: den Korrektur-Weg von
+Training 8, was das Netz sieht und die Physik, den Weg der Daten von der BVH-Datei bis zur Bewegungsdatei, und Linux
+gegen Windows. Was sich nachmessen ließ, ist nachgemessen; die Sturzzahlen wie in „Wiedereinstieg, Wendegrenze, Geist
+und Haltezeit“ mit dem Mittel der Epochen 6000 bis 8000 von Training 6 auf den Saaten 149 bis 181, 288 Minuten je
+Steuerung.
+
+**Behoben:**
+
+- **Das Vorzeichen der Drehungen** bei Netzen der Version 2, siehe „Training 8“.
+- **Der Zug des Geists in der Geschwindigkeit.** Der Geist geht den Knochen nach (`NB_TRACK_PULL`), und die
+  Geschwindigkeit der Animation, die das Netz sieht, enthielt diesen Zug: 0,5 m/s bei 0,3 m Abstand, 3 m/s bei 0,45 m,
+  mehr als die 1,7 m/s, die seine Eingaben fassen. Keine Bewegung eines Trainings geht der Figur nach. `nbTrackPulled`
+  nimmt ihn heraus: der fernste Knochen 15,6 statt 17,3 cm von der Animation mit Gamepad-Steuerung und 14,2 statt 15,0
+  cm zufällig gesteuert, das Tempo 0,36 statt 0,39 m/s daneben, 7 und 7 Stürze statt 6 und 7.
+- **Fußkontakt in den Bewegungen des Trainings.** `to_proto.py` nahm die Schwellen von ProtoMotions für ein Skelett mit
+  Zehen: Ursprung des Körpers langsamer als 0,15 m/s und tiefer als 0,1 m. Der Ursprung dieses Fußes ist sein Knöchel, 6
+  cm über der Sohle, und bewegt sich beim Abrollen. Im Gehen des neutralen Stils galten 40 % der Bilder als Kontakt, im
+  Rennen 16 %, wo die Bank 65 und 53 % stehen sieht; `contact_match_rew` bestrafte einen Fuß, der dort stand. Jetzt wie
+  `export_bank.py`, an den Ecken der Sohle: 65 und 50 %. Gilt für Bewegungen, die neu geschrieben werden;
+  `~/nebenan_t7.pt` hat die alten Marken.
+- **Eine kaputte Aufnahme.** `LimpLeft_BR.bvh`, Bilder 2640 bis 3057 der Datei: Kopf, linker Arm und linker Fuß springen
+  32-mal um mehr als 40 Grad von Bild zu Bild, der Kopf um 160 Grad in 1/30 s. `Frame_Cuts.csv` lässt die Stelle drin,
+  sie war in der Bank LimpLeft und in den Bewegungen der Trainings 5 bis 7. `skip_frames.py` nennt sie, `export_bank.py`
+  und `export_100style.py` schneiden darum herum (`LimpLeft_BR` und `LimpLeft_BRb`). Keine andere Datei der 30 Stile hat
+  einen Sprung an Rumpf, Hals oder Kopf. Bank und Bewegungen sind noch nicht neu geschrieben.
+- **Windows.** Siehe „Training 8“; dazu ziehen in `match_check.c` zwei Zufallszahlen nicht mehr in einem Ausdruck (ihre
+  Reihenfolge wählt der Compiler), die Prüfprogramme bauen mit `-ffp-contract=off` wie die Bibliothek, und
+  `.gitattributes` hält die Zeilenenden der Skripte. Vier Läufe von `nebenan_match_check` (`random 2 20 7`, `pad 2 20
+  7`, mit Bank, mit Bank und Netz) geben vorher und nachher, unter Linux und unter Windows dieselben Prüfsummen.
+- **Fußkontakt im Simulator des Trainings** (gefunden von Astra in `new_motion 1`). `nbsim_step` zählte jede Berührung
+  eines Knochens als Kraft des Bodens, auch die zweier Knochen der Figur, etwa der Füße, die aneinander vorbeigehen.
+  Jetzt zählt nur die Form des Bodens. `sim/test_contacts.py`: Figuren ohne Schwerkraft in 5 m Höhe mit überlappenden
+  Füßen melden 0 statt vorher 24 von 128 Fußkontakten, stehende Füße weiter um 1020 N auf der Box und 905 bis 937 N auf
+  dem Netz.
+- **Reste der letzten Episode nach dem Zurücksetzen** (gefunden von Astra). `nbsim_reset` versetzte die Knochen, ließ
+  aber ihre Kontakte, die gespeicherten Impulse der Gelenke und die Drehzahl ihrer Zusatzträgheit stehen. Zwei gleich
+  zurückgesetzte Figuren mit verschiedener Vorgeschichte lagen nach einem Schritt von 1/60 s bis 8,3 mm auseinander,
+  nach einer Sekunde bis 47,8 mm; jede Episode eines Trainings beginnt so. Zwei Funktionen in der mitgelieferten Box3D,
+  `b3Body_ResetContacts` und `b3Joint_ResetDriveState`, verwerfen das für die versetzte Figur allein.
+  `sim/test_reset.py`: in vier Szenarien (1,00 und 0,98 m über dem Boden, schwebend, mit Tempo) alle Paare bitgleich,
+  andere Figuren derselben Welt unberührt. Die Bibliothek ruft die neuen Funktionen nicht: 281 Unit-Tests und die
+  Prüfsummen von `nebenan_match_check` wie vorher. `~/nebenan_train8/libnebenan_sim.so` ist damit neu zu bauen.
+
+**Gemessen, ohne Gewinn:**
+
+- **Der Boden.** Das Training steht auf einem Netz aus Dreiecken, `nebenan_match_check` auf einer Box, 5 mm tiefer
+  (`B3_MESH_REST_OFFSET`). Auf einem flachen Netz fiel die Figur 9- und 11-mal statt 6- und 7-mal, bei gleichem Abstand
+  der Knochen: im Rauschen, die Box bleibt.
+- **Die Reibung des Bodens.** Die Demo hat 0,8, Training und Messung 1,0. Mit 0,8: 6 und 11 Stürze, Abstand gleich.
+
+**Die Geschwindigkeit der Animation,** der Hauptbefund zweier Prüfer:
+
+Die Bewegungen des Trainings haben zu jeder Haltung die Geschwindigkeit, mit der es von ihr weitergeht: `to_proto.py`
+nimmt die Differenz zu den nächsten 1, 2 und 3 Bildern bei 30 Hz und davon je Körper die kleinste
+(`velocity_max_horizon=3`). Die Bibliothek kennt die Zukunft ihrer Animation nicht und nahm, was der Geist in der
+letzten 1/60 s tat (`nbTrackAnimationMoved`). Auf den Aufnahmen des Geists weichen die beiden an Füßen und Händen um 0,4
+bis 0,9 m/s ab, im Mittel aller Körper um 0,36 m/s, etwa eine Streuung der Eingabe.
+
+Gemessen mit `nbFigure_TrackMotion`: Das Netz folgt 90 Aufnahmen des Geists von je einer Minute (`~/v7/bin`, je Stil
+eine zufällig, eine mit schweren Wechseln, eine mit Gamepad-Steuerung), dieselben Haltungen, nur die Geschwindigkeiten
+anders gerechnet. Ohne den Zug des Geists und die Tricks dahinter verliert es dort mehr als im Spiel; der Vergleich
+zählt.
+
+| Geschwindigkeit der Haltung aus | verloren von 90 | gefolgt, s von 60 | größter Abstand |
+|---|---:|---:|---:|
+| den nächsten 1 bis 3 Bildern, die kleinste (Training) | 3 | 58,6 | 0,369 m |
+| der letzten 1/60 s (Bibliothek bisher) | 22 | 49,4 | 0,425 m |
+| dem letzten 1/30 s | 23 | 49,9 | 0,425 m |
+| den letzten 1 bis 3 Bildern, die kleinste | 25 | 49,8 | 0,431 m |
+| der nächsten 1/60 s | 15 | 54,5 | 0,405 m |
+| dem nächsten 1/30 s | 10 | 56,6 | 0,393 m |
+| den nächsten 1 und 2 Bildern, die kleinste | 4 | 59,2 | 0,372 m |
+
+Es zählt, ob die Geschwindigkeit voraus oder zurück schaut, nicht das Filter.
+
+**Der Geist läuft zwei Entscheidungen weiter voraus** (`NB_TRACK_LEAD`, 13. Dezember 2026). Eine Animation, die
+gesteuert läuft, kennt ihre Zukunft nicht; also läuft der Geist ihr um zwei Entscheidungen (1/15 s) weiter voraus als
+bisher, drei statt einer vor den Knochen. In jeder Entscheidung geht das Netz auf die Haltung, die der Geist zwei
+Entscheidungen davor hatte, eine Entscheidung vor den Knochen wie im Training, und bekommt dazu gezeigt, wie die
+Animation von dort weiterging: zur Haltung eine und zwei Entscheidungen später, davon je Knochen das Kleinere, ohne den
+Zug des Geists. Der Preis: Die Figur folgt der Steuerung 1/15 s später als ihre Animation. Sturzregel, Zug des Geists
+und die Korrekturen hinter dem Netz messen gegen die Haltung, auf die das Netz geht; `nbFigure_GetTargetTransforms` gibt
+weiter den Geist.
+
+Erst als Schalter im Mess-Build gemessen, Netz und Saaten wie oben (149 bis 181, 288 Minuten je Steuerung):
+
+| Vorlauf über die eine Entscheidung hinaus | Stürze Gamepad | Stürze zufällig | fernster Knochen |
+|---|---:|---:|---|
+| keiner, Geschwindigkeit der letzten 1/60 s | 7 | 7 | 15,6 / 14,2 cm |
+| 1/60 s | 8 | 8 | 15,4 / 14,0 cm |
+| 1 Entscheidung (1/30 s) | 3 | 7 | 15,1 / 13,8 cm |
+| 2 Entscheidungen (1/15 s) | 0 | 4 | 15,0 / 13,7 cm |
+| 3 Entscheidungen (1/10 s) | 2 | 2 | 15,0 / 13,7 cm |
+
+Zwei und drei Entscheidungen bringen gleich viel, zwei kosten weniger Reaktion. So gebaut, fällt die Figur auf denselben
+Saaten 0- und 3-mal (andere Reihenfolge zweier Summen, nicht bitgleich mit dem Schalter). Auf acht frischen Saaten (191,
+193, 197, 199, 211, 223, 227, 229): 2 und 3 Stürze, wo sie ohne Vorlauf 9- und 14-mal fiel, der fernste Knochen 15,0 und
+13,7 cm statt 15,7 und 14,2 cm. `TrackAheadTest` prüft, dass die gezeigte Haltung die des Geists von vor zwei
+Entscheidungen ist und die gezeigte Geschwindigkeit die, mit der er von dort weiterging; im Antritt liegt sie bis 0,67
+m/s neben der, mit der er dorthin kam. Unit-Tests und zwei Läufe von `nebenan_match_check` mit Netz enden unter Windows
+mit denselben Prüfsummen wie unter Linux; die Prüfsumme von `TrackAnimationTest` ist neu.
+
+Nicht versucht: den Geist mit gehaltener Steuerung auf Probe vorausrechnen und zurücksetzen, was die Reaktion ließe, wie
+sie war, aber den ganzen Zustand der Animation kopieren müsste. Und der eigentliche Weg, ein Training, dessen Bewegungen
+die Geschwindigkeiten haben, die die Bibliothek ohne Vorlauf kennt.
+
+**Offen aus dem Gegenlesen:**
+
+- **Haltungen jenseits der Gelenkgrenzen.** In 35 % der Bilder der Aufnahmen liegt eine Koordinate mehr als 5 Grad über
+  ihrem Bereich, fast immer die Drehung des Fußes um den Unterschenkel (Bereich 15 Grad nach außen, 10 nach innen). Zwei
+  Ursachen, gemessen an Neutral und Angry: In den Aufnahmen dreht sich der Unterschenkel gegen den Oberschenkel um seine
+  Länge, 5 bis 95 % der Bilder −9 bis +11 Grad, bei Angry bis −15; das Knie der Figur ist ein Scharnier, `make_clip.py`
+  legt Ober- und Unterschenkel in die Ebene des Beins, und die Drehung bleibt am Fuß (Zusammenhang 0,5 bis 0,76 im Gehen
+  und Rennen). Und der Fuß der Aufnahme dreht selbst weiter, der rechte des neutralen Gehens −19 bis +4 Grad, an der
+  Figur −22 bis +5. Die Bibliothek nimmt das bei ihrem eigenen Gang auf (`NB_KNEE_ANKLE_TWIST`), bei Aufnahmen nicht.
+  Bei Netzen der Version 2 zieht die Feder in solchen Bildern gegen den Anschlag. Möglich: die Grenze des Fußgelenks
+  weiten, etwa ±25 Grad, was die Figur der Bibliothek ändert; oder bei gestrecktem Bein das Knie mit dem Fuß drehen, was
+  alle Bänke ändert.
+- **Das Ende einer Episode** von Training 8, siehe „Training 7“.
+- **Kein Schutz vor anderem Takt, anderer Figur, anderer Schwerkraft.** Die Datei des Netzes trägt nur seine
+  Entscheidungen je Sekunde. Das Training rechnet 2 Schritte von 1/60 s mit 4 Teilschritten je Entscheidung, bei
+  Schwerkraft 10 nach −y, mit einer Figur von 1,8 m und 74 kg; `nbTrackFits` prüft nur die Zahl der Knochen und
+  Koordinaten.
+- **Unebener Boden.** Die Höhe über dem Boden ist im Training die unter dem Ankerknochen, in der Bibliothek die unter
+  der Kapsel des Geists, geglättet. Auf flachem Boden dasselbe; das Training kannte nur flachen.
+- **`average_trackers.py`** mittelt auch die Normalisierung der Eingaben; zwischen den Epochen 8000 und 10000 von
+  Training 6 unterscheiden sich deren Mittel um bis zu 0,63 Streuungen. Die gemittelten Netze sind als Ganzes gemessen,
+  `--check` prüft nur einzelne.
+- **Die Demo** steht auf Reibung 0,8, mit Treppen, Rampen und anderen Figuren, und ihr Stick geht stufenlos bis 3 m/s;
+  `pad` misst 0,8 bis 1,4 und 2,0 bis 2,5 m/s. Liegt ihr Ordner unter einem Namen mit Umlaut, bricht sie unter Windows
+  beim Start ab (`std::filesystem` liest den Pfad als UTF-8).
+- **Kleines in den Daten:** die Sohle taucht an der Zehenspitze bis 4,4 cm unter den Boden (die Figur hat kein
+  Zehengelenk); Bank und Bewegung derselben Aufnahme sind bei ungerader Länge ein Bild verschieden lang; `dof_pos` einer
+  Hand springt in Akimbo bei 180 Grad um (nur beim Zurücksetzen gelesen).
+
 ## Versucht und nicht übernommen
 
 Was zwischen dem 11. und 12. Dezember 2026 zur Laufzeit hinter dem Netz versucht wurde und nicht in die Bibliothek kam,
@@ -1190,11 +1508,9 @@ nicht der Bibliothek.
 ## Offen
 
 - **Das Training** und was dabei an Steifigkeit, Zusatzträgheit und Belohnung nachzustellen ist.
-- **Training 7**, als Warmstart von Training 6: Bank-Bewegungen mit der Steuerung von `tracker-fresh-ghost` neu
-  aufnehmen (Wiedereinstieg, Wendegrenze 3), die Episode erst bei 0,8 bis 1 m statt 0,5 m beenden, wie es die Bibliothek
-  mit 0,75 m und 0,3 s Haltezeit zulässt (`termination_components`, `max_body_pos_error`), kräftigere Stöße wie bei
-  MetaTron (0,5 m/s alle 1 bis 3 s), Rauschen auf dem Tempo beim Start und Stücke um die Wechsel der Steuerung und nach
-  dem Aufstehen.
+- **Nach Training 7:** Training 8 starten, siehe oben; dazu Rauschen auf dem Tempo beim Start und Stücke um die Wechsel
+  der Steuerung und nach dem Aufstehen. Danach zum Vergleich ADD (`examples/experiments/add/mlp.py` von ProtoMotions),
+  das die Gewichte der Fehler selbst lernt statt der von Hand gesetzten Belohnungen.
 - **Auffangen statt fallen** (F103 E2 in der Roadmap): Wird der Abstand groß, sucht die Bank das Bild, das zur Lage des
   Körpers passt, etwa einen Ausfallschritt, und blendet dorthin über, statt die Figur zur Ragdoll werden zu lassen.
   Nicht versucht. Der Wiedereinstieg vom Körper aus (`nbMatchOwnFeatures`) ist schon die Suche, die es dafür braucht;

@@ -133,7 +133,7 @@ def floats(*arrays):
                     for a in arrays)
 
 
-def write_network(path, net, offset, scale, sim, hertz_rate, lift, anchor):
+def write_network(path, net, offset, scale, sim, hertz_rate, lift, anchor, residual=False):
     bones = len(sim.spring_hertz)
     dofs = len(offset)
     sizes = [net["layers"][0][0].shape[0]] + [weights.shape[1] for weights, _ in net["layers"]]
@@ -141,7 +141,8 @@ def write_network(path, net, offset, scale, sim, hertz_rate, lift, anchor):
     if inputs != 1 + 15 * bones - 3 + 24 * bones + dofs or sizes[-1] != dofs:
         sys.exit("the network has %d inputs and %d outputs, the library expects %d and %d"
                  % (inputs, sizes[-1], 1 + 15 * bones - 3 + 24 * bones + dofs, dofs))
-    data = b"NBTRACK1" + struct.pack("<6i", 1, bones, dofs, inputs, anchor, len(net["layers"]))
+    # version 2: the output turns every joint on from where the motion has it, see sim/nebenan/residual.py
+    data = b"NBTRACK1" + struct.pack("<6i", 2 if residual else 1, bones, dofs, inputs, anchor, len(net["layers"]))
     data += struct.pack("<%di" % len(sizes), *sizes)
     data += floats([hertz_rate, net["clamp"], lift], net["mean"], net["spread"], offset, scale, sim.spring_hertz,
                    sim.spring_ratio, sim.spring_torque, sim.spring_armature)
@@ -285,7 +286,10 @@ def main():
     offset, scale = actions(view)
     # ProtoMotions starts an episode with the figure this high above the first frame of the motion
     lift = float(view.env.ref_respawn_offset)
-    data = write_network(args.out, net, offset, scale, env.simulator, hertz_rate, lift, anchor)
+    residual = bool(getattr(env.simulator.config.sim, "residual", False))
+    data = write_network(args.out, net, offset, scale, env.simulator, hertz_rate, lift, anchor, residual)
+    if residual:
+        print("the network gives corrections on the motion: version 2")
     print("network %s: %d inputs, layers %s, %d joint coordinates, %.1f MB" % (
         args.out, net["layers"][0][0].shape[0], [w.shape[1] for w, _ in net["layers"]], len(offset),
         len(data) / 1.0e6))

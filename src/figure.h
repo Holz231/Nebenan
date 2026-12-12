@@ -981,17 +981,44 @@ b3Quat nbTrackFollowTurn( b3Quat current, b3Quat reference, float share );
 float nbTrackTime( const nbFigure* f );
 void nbFreeTrack( nbFigure* f );
 
+// The decisions the ghost of a figure that follows its animation runs ahead of the pose its bones go after, which is
+// itself one decision ahead of the bones as in the training. A motion of a training has with every pose the velocity it
+// goes on with from there: to_proto.py takes the difference to the next 1, 2 and 3 frames and of those the least for
+// every body. An animation that runs as steered does not know what comes, and the library took what the ghost did over
+// its last update. The network of training 6 followed 90 recordings of the ghost of a minute each and lost 3 with the
+// velocities of the training, 22 with those of the last 1/60 s, 10 looking a frame ahead and 4 with the least of the
+// next 1 and 2 frames. So the ghost runs these decisions further ahead, the network goes for the pose it had that long
+// ago and is shown the least of how it went on from there to each pose since. The figure answers its steering that
+// much later, 1/15 s. With that network, 288 minutes steered as by a gamepad and 288 at random: on the seeds 149 to 181
+// 0 and 3 falls where there were 7 and 7, on eight fresh seeds 2 and 3 where there were 9 and 14. One decision gave 3
+// and 7 on the first seeds, three gave 2 and 2, no better than two. See tools/protomotions/README.md.
+#define NB_TRACK_LEAD 2
+
 // A figure that follows its own animation, figure_track.c and nbFigure_TrackAnimation: start with its bones dynamic
 // where they stand, its animation as the motion, false where the figure and the network do not fit; after every update
-// of the animation, which no longer moves the bones, take its pose of that update as the motion one decision ahead and
-// its velocities from the pose before; the first decision; how long a decision lasts; whether a tracking figure follows
-// its animation; where its anchor bone was at the last decision from where the decision before sent it, zero before
+// of the animation, which no longer moves the bones, count the seconds it went on; keep its pose as the newest of the
+// last NB_TRACK_LEAD + 1 decisions, the oldest of them the motion one decision ahead; the first decision; how long a
+// decision lasts; whether a tracking figure follows its animation; where its anchor bone was at the last decision from
+// where the decision before sent it, zero before; and what the network is shown of a bone, the pose of the animation
+// its bones go after and the velocity it goes on with from there, false where the figure does not follow its animation
 bool nbStartTrackingAnimation( nbFigure* f, const nbTracker* tracker );
 void nbTrackAnimationMoved( nbFigure* f, float timeStep );
+void nbTrackKeep( nbFigure* f );
+bool nbTrackShown( const nbFigure* f, int bone, b3WorldTransform* transform, b3Vec3* velocity );
+bool nbTrackShownOf( nbFigureId figureId, int bone, b3WorldTransform* transform, b3Vec3* velocity );
 void nbTrackDecideNow( nbFigure* f );
 float nbTrackPeriod( const nbFigure* f );
 bool nbTracksAnimation( const nbFigure* f );
 b3Vec3 nbTrackDrift( const nbFigure* f );
+
+// The ghost of a figure that follows its animation went this fast over its update to go after the bones, on top of its
+// animation, see NB_TRACK_PULL in figure_steer.c. The velocities of the animation the network is shown leave it out:
+// the motions of a training never go after the figure, and with it the network saw its target rush toward the bones
+// just when they were far from it, 0.5 m/s at 0.3 m and 3 m/s at 0.45 m, more than the 1.7 m/s its inputs can tell.
+// Measured with the network of training 6 on the seeds 149 to 181: the bone farthest from the animation 15.6 instead
+// of 17.3 cm steered as by a gamepad and 14.2 instead of 15.0 cm at random, the speed 0.36 instead of 0.39 m/s off;
+// 7 and 7 falls where there were 6 and 7.
+void nbTrackPulled( nbFigure* f, b3Vec3 velocity );
 
 // e to the minus x for x from 0 to a few, the same bits everywhere, see figure.c
 float nbDecay( float x );

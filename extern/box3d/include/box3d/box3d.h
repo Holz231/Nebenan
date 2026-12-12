@@ -824,6 +824,9 @@ B3_API int b3Body_GetJointCount( b3BodyId bodyId );
 /// @returns the number of joint ids stored in the user array
 B3_API int b3Body_GetJoints( b3BodyId bodyId, b3JointId* jointArray, int capacity );
 
+/// Rebuild contacts of a teleported dynamic body on the next step. Added for Nebenan.
+B3_API void b3Body_ResetContacts( b3BodyId bodyId );
+
 /// Get the maximum capacity required for retrieving all the touching contacts on a body
 B3_API int b3Body_GetContactCapacity( b3BodyId bodyId );
 
@@ -1186,6 +1189,10 @@ B3_API void b3Joint_WakeBodies( b3JointId jointId );
 
 /// Is the joint awake? If true then an attached body is awake.
 B3_API bool b3Joint_IsAwake( b3JointId jointId );
+
+/// Forget warm-start impulses and resync armature speed on the next solve of a spherical or revolute joint.
+/// Added for Nebenan, for the start of a new episode.
+B3_API void b3Joint_ResetDriveState( b3JointId jointId );
 
 /// Get the current constraint force for this joint
 B3_API b3Vec3 b3Joint_GetConstraintForce( b3JointId jointId );

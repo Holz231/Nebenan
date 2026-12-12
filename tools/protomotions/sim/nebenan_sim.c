@@ -39,6 +39,7 @@ static struct
 {
 	int envCount, worldCount, dofCount;
 	b3WorldId* physics;
+	b3ShapeId* ground; // one ground shape per world, hull or mesh
 	nbWorldId* worlds;
 	Env* envs;
 	// the ground as a mesh, shared by the worlds, NULL for flat ground
@@ -153,6 +154,7 @@ NBSIM_API void nbsim_destroy( void )
 		b3DestroyMesh( s.terrain );
 	}
 	free( s.physics );
+	free( s.ground );
 	free( s.worlds );
 	free( s.envs );
 	memset( &s, 0, sizeof( s ) );
@@ -199,6 +201,7 @@ NBSIM_API int nbsim_create( int envCount, int worldCount, int gravity, float fri
 	s.envCount = envCount;
 	s.worldCount = worldCount;
 	s.physics = calloc( (size_t)worldCount, sizeof( b3WorldId ) );
+	s.ground = calloc( (size_t)worldCount, sizeof( b3ShapeId ) );
 	s.worlds = calloc( (size_t)worldCount, sizeof( nbWorldId ) );
 	s.envs = calloc( (size_t)envCount, sizeof( Env ) );
 	float stand = nbMakeHumanoidBones( 1.8f, 74.0f, s.bones, N );
@@ -227,13 +230,14 @@ NBSIM_API int nbsim_create( int envCount, int worldCount, int gravity, float fri
 		}
 		if ( s.terrain != NULL )
 		{
-			b3CreateMeshShape( b3CreateBody( s.physics[w], &bd ), &sd, s.terrain, ( b3Vec3 ){ 1.0f, 1.0f, 1.0f } );
+			s.ground[w] =
+				b3CreateMeshShape( b3CreateBody( s.physics[w], &bd ), &sd, s.terrain, ( b3Vec3 ){ 1.0f, 1.0f, 1.0f } );
 		}
 		else
 		{
 			bd.position = b3ToPos( ( b3Vec3 ){ 0.0f, -1.0f, 0.0f } );
 			b3BoxHull box = b3MakeBoxHull( 4000.0f, 1.0f, 4000.0f );
-			b3CreateHullShape( b3CreateBody( s.physics[w], &bd ), &sd, &box.base );
+			s.ground[w] = b3CreateHullShape( b3CreateBody( s.physics[w], &bd ), &sd, &box.base );
 		}
 		nbWorldDef def = nbDefaultWorldDef();
 		def.physicsWorld = s.physics[w];
@@ -284,8 +288,11 @@ NBSIM_API int nbsim_create( int envCount, int worldCount, int gravity, float fri
 		s.frameA[i] = b3Joint_GetLocalFrameA( joint ).q;
 		s.frameB[i] = b3Joint_GetLocalFrameB( joint ).q;
 		s.boneIsB[i] = B3_ID_EQUALS( b3Joint_GetBodyB( joint ), s.envs[0].body[i] );
-		float none = 0.0f, some = 0.25f;
-		s.hingeSign[i] = HingeAngle( JointTarget( i, &some ) ) < HingeAngle( JointTarget( i, &none ) ) ? -1.0f : 1.0f;
+		if ( s.dofs[i] == 1 )
+		{
+			float none = 0.0f, some = 0.25f;
+			s.hingeSign[i] = HingeAngle( JointTarget( i, &some ) ) < HingeAngle( JointTarget( i, &none ) ) ? -1.0f : 1.0f;
+		}
 	}
 	return s.dofCount;
 }
@@ -376,6 +383,48 @@ NBSIM_API void nbsim_set_targets( const float* targets )
 	}
 }
 
+// The targets of the springs as corrections on a pose: for each figure the rotations of its bodies in the world, x y z w
+// in the axes of the model, as a motion has them, and for each joint coordinates as set_targets takes them. The spring of
+// a joint pulls to where the pose has the joint, its bone against the parent of its bone, turned on by the rotation of
+// its coordinates in the frame of the bone; with coordinates of 0 the springs pull the figure into the pose. The library
+// does the same for a network of version 2, see nbTrackApply.
+NBSIM_API void nbsim_set_targets_on( const float* rotations, const float* corrections )
+{
+	for ( int e = 0; e < s.envCount; ++e )
+	{
+		const float* rot = rotations + (size_t)e * (size_t)N * 4;
+		const float* row = corrections + (size_t)e * (size_t)s.dofCount;
+		for ( int i = 1; i < N; ++i )
+		{
+			if ( s.dofs[i] == 0 )
+			{
+				continue;
+			}
+			int up = s.bones[i].parent;
+			b3Quat parent = b3NormalizeQuat( ( b3Quat ){ Back( rot + 4 * up ), rot[4 * up + 3] } );
+			b3Quat child = b3NormalizeQuat( ( b3Quat ){ Back( rot + 4 * i ), rot[4 * i + 3] } );
+			// The pose has the rotation of each body with a sign of its own, and the angle of a hinge is counted from
+			// that sign, a full turn off with the other one: the sign of the bone at rest, as set_targets has it
+			b3Quat pose = b3InvMulQuat( parent, child );
+			if ( b3DotQuat( pose, s.bones[i].restTransform.q ) < 0.0f )
+			{
+				pose = b3NegateQuat( pose );
+			}
+			b3Quat turned = b3MulQuat( pose, JointRotation( i, row + s.dofStart[i] ) );
+			b3Quat across = s.boneIsB[i] ? turned : b3Conjugate( turned );
+			b3Quat target = b3NormalizeQuat( b3MulQuat( b3MulQuat( b3Conjugate( s.frameA[i] ), across ), s.frameB[i] ) );
+			if ( s.dofs[i] == 1 )
+			{
+				b3RevoluteJoint_SetTargetAngle( s.envs[e].joint[i], HingeAngle( target ) );
+			}
+			else
+			{
+				b3SphericalJoint_SetTargetRotation( s.envs[e].joint[i], target );
+			}
+		}
+	}
+}
+
 // Puts figures where the trainer wants them: for each of count figures its place in envs, the place, rotation,
 // velocity and angular velocity of its root in the world and the coordinates of its joints and their speeds. Every
 // body gets the place and the velocity that follow from them.
@@ -410,6 +459,12 @@ NBSIM_API void nbsim_reset( int count, const int* envs, const float* rootPos, co
 			b3Vec3 arm = b3SubPos( b3Body_GetWorldCenter( env->body[i] ), b3ToPos( p[i] ) );
 			b3Body_SetLinearVelocity( env->body[i], b3Add( v[i], b3Cross( spin[i], arm ) ) );
 			b3Body_SetAngularVelocity( env->body[i], spin[i] );
+			// Drop the previous episode's solver state without disturbing other figures in the same world.
+			b3Body_ResetContacts( env->body[i] );
+			if ( i > 0 )
+			{
+				b3Joint_ResetDriveState( env->joint[i] );
+			}
 		}
 	}
 }
@@ -465,8 +520,13 @@ NBSIM_API void nbsim_read_world( int world, float seconds, float* bodyPos, float
 				int count = b3Body_GetContactData( env->body[i], contacts, 8 );
 				for ( int c = 0; c < count; ++c )
 				{
-					// the normal of a manifold points from its first shape to its second
-					bool first = B3_ID_EQUALS( b3Shape_GetBody( contacts[c].shapeIdA ), env->body[i] );
+					// Only report the ground pushing on this body. Bones of the same figure can touch too.
+					// The normal points from A to B, so the impulse on the body is positive when A is the ground.
+					bool groundIsA = B3_ID_EQUALS( contacts[c].shapeIdA, s.ground[world] );
+					if ( groundIsA == false && B3_ID_EQUALS( contacts[c].shapeIdB, s.ground[world] ) == false )
+					{
+						continue;
+					}
 					for ( int m = 0; m < contacts[c].manifoldCount; ++m )
 					{
 						const b3Manifold* manifold = contacts[c].manifolds + m;
@@ -475,7 +535,7 @@ NBSIM_API void nbsim_read_world( int world, float seconds, float* bodyPos, float
 						{
 							impulse += manifold->points[k].totalNormalImpulse;
 						}
-						force = b3Add( force, b3MulSV( ( first ? -impulse : impulse ) / seconds, manifold->normal ) );
+						force = b3Add( force, b3MulSV( ( groundIsA ? impulse : -impulse ) / seconds, manifold->normal ) );
 					}
 				}
 				Put( bodyForce + 3 * row, force );
