@@ -634,7 +634,8 @@ NB_API nbFigureId nbWorld_GetFigureFromBody( nbWorldId worldId, b3BodyId bodyId,
 NB_API nbFigureStats nbWorld_GetFigureStats( nbWorldId worldId );
 
 /// A learned network out of the bytes of the file tools/protomotions/export_tracker.py writes: its layers, what it
-/// expects of the body and how it drives the joints, see F99 in the roadmap. The library copies what it needs.
+/// expects of the body and how it drives the joints, see F99 in the roadmap. The library copies what it needs. Version
+/// 1 of the file gives where every joint goes, version 2 turns every joint on from where the motion has it.
 /// @return the network, NULL if the bytes are no such file or not for the humanoid of the library
 NB_API nbTracker* nbCreateTracker( const void* data, size_t size );
 

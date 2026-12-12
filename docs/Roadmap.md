@@ -18114,6 +18114,21 @@ Bibliothek geprüft, ob er dort ansetzen kann; gemessen ist noch keiner, außer 
   So ließen sich auch Bewegungen für Treppen und Hänge (R6) gewinnen: die flache Bank auf unebenem Boden folgen lassen,
   die gelungenen Läufe aufnehmen, neu trainieren. Zu prüfen: ob die korrigierten Clips sichtbar an Stil verlieren, und
   ob der Kreis das Netz nur seine eigenen Fehler lernen lässt. Notiert am 12. Dezember 2026 auf Wunsch des Nutzers.
+- **E13, fehlende Bewegungen erzeugen statt aufnehmen (Kimodo).** Kimodo (NVIDIA, Code Apache 2.0, Modelle unter der
+  NVIDIA Open Model License, laut Modellkarte auch für Spiele-Animation) erzeugt aus einem Text und Vorgaben wie
+  Wegpunkten oder Schlüsselposen eine Bewegung von bis zu 10 s, als Diffusionsmodell auf einer Grafikkarte, nicht in
+  Echtzeit und ohne Physik, mit rutschenden Füßen. Für die Laufzeit taugt es nicht, als Werkzeug davor schon: Bewegungen
+  oder Stile, die in 100STYLE fehlen, erzeugen, auf die Figur umrechnen (ProtoMotions hat eine Anleitung für das
+  SOMA-Skelett), in Bank und Training geben; E12 würde sie durch die Physik säubern. Zu prüfen: der Text der
+  Modell-Lizenz für erzeugte Clips in einem Spiel, und wie gut das Umrechnen von SOMA auf unsere Figur gelingt. Für die
+  Laufzeit gibt es zwei Generatoren an Stelle der Bank. ARDY (NVIDIA und ETH, SIGGRAPH 2026, Code Apache 2.0, Modelle
+  unter dem NVIDIA Open Model Agreement) baut auf Kimodo auf und erzeugt Bewegung fortlaufend aus Text,
+  Zielgeschwindigkeit, Wegpunkten und Schlüsselposen, 192 Millionen Parameter, getestet auf einer RTX 4090 unter Linux,
+  ohne genannte Zahl für die Verzögerung; sein Text-Teil braucht Llama 3 mit eigener Lizenz, und es ist weder
+  deterministisch über Rechner hinweg noch für den Prozessor gedacht. NVIDIA koppelt es mit einem Tracker (SONIC) an
+  einen Roboter, so wie hier das Netz hinter der Bank steht. MotionBricks (NVIDIA, SIGGRAPH 2026) ist der andere; seine
+  Modelle sind laut Repository kommerziell nutzbar, seine Beispielbewegungen und BONES-SEED nicht ohne Weiteres. Notiert
+  am 12. Dezember 2026 auf Wunsch des Nutzers.
 
 #### Paket F: Feinschliff der Steuerung über die Bank
 

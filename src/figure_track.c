@@ -8,7 +8,8 @@
 // from its code (tools/protomotions/README.md): the bodies of the figure seen from its root, turned so that the root
 // looks ahead, and the same of the motion one decision ahead, the height of the root over the ground and what the
 // network gave out the decision before; the numbers normalized with the mean and spread the training measured; layers of
-// weights with a ramp between them; the output bent into -1 to 1 and spread over the range of every joint. The joints
+// weights with a ramp between them; the output bent into -1 to 1 and spread over the range of every joint, or, for a
+// network of version 2 of the file, turning every joint on from where the motion has it. The joints
 // then go there as the simulator of the training drives them, tools/protomotions/sim/nebenan_sim.c: the springs of
 // Box3D with the strength, damping and armature the training gave them, toward the targets of the joints.
 //
@@ -104,6 +105,10 @@ struct nbTracker
 	// The weights of a layer for every input in turn, all its outputs next to each other, then its biases
 	const float* weights[NB_TRACK_MAX_LAYERS];
 	const float* biases[NB_TRACK_MAX_LAYERS];
+
+	// Version 2 of the file: what the network gives out turns every joint on from where the motion has it one decision
+	// ahead, see nbTrackApply; version 1 is where the joint goes
+	bool residual;
 
 	float* data;
 	size_t dataSize;
@@ -498,7 +503,7 @@ nbTracker* nbCreateTracker( const void* data, size_t size )
 	int head[6];
 	memcpy( head, bytes + 8, sizeof( head ) );
 	int version = head[0], bones = head[1], dofs = head[2], inputs = head[3], anchor = head[4], layerCount = head[5];
-	if ( version != 1 || bones != nb_humanoidBoneCount || dofs < 1 || anchor < 0 || anchor >= bones || layerCount < 1 ||
+	if ( ( version != 1 && version != 2 ) || bones != nb_humanoidBoneCount || dofs < 1 || anchor < 0 || anchor >= bones || layerCount < 1 ||
 		 layerCount > NB_TRACK_MAX_LAYERS || inputs != 1 + 15 * bones - 3 + 24 * bones + dofs )
 	{
 		return NULL;
@@ -536,6 +541,7 @@ nbTracker* nbCreateTracker( const void* data, size_t size )
 	nbTracker* t = nbAlloc( sizeof( nbTracker ) );
 	memset( t, 0, sizeof( nbTracker ) );
 	t->bones = bones;
+	t->residual = version == 2;
 	t->dofs = dofs;
 	t->inputs = inputs;
 	t->anchor = anchor;
@@ -840,7 +846,12 @@ static void nbTrackApply( nbFigure* f, const nbTrack* track, const float* target
 		const float* dof = targets + track->dofStart[i];
 		b3Vec3 vector = dofs == 1 ? b3MulSV( dof[0], b3RotateVector( bone->jointFrame, ( b3Vec3 ){ 0.0f, 0.0f, 1.0f } ) )
 								  : ( b3Vec3 ){ dof[1], dof[2], dof[0] };
-		b3Quat turned = b3MulQuat( bone->rest.q, nbTrackFromVector( vector ) );
+		// A network of version 2 turns the joint on from where the motion has it, the bone against its parent, as
+		// nbsim_set_targets_on does for its training
+		b3Quat from = track->tracker->residual ? b3InvMulQuat( nbTrackBodyRotation( track->motion, bone->parent ),
+																   nbTrackBodyRotation( track->motion, i ) )
+											   : bone->rest.q;
+		b3Quat turned = b3MulQuat( from, nbTrackFromVector( vector ) );
 		b3Quat across = track->boneIsB[i] ? turned : b3Conjugate( turned );
 		b3Quat target =
 			b3NormalizeQuat( b3MulQuat( b3MulQuat( b3Conjugate( track->frameA[i] ), across ), track->frameB[i] ) );

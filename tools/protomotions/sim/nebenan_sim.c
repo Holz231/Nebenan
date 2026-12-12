@@ -376,6 +376,41 @@ NBSIM_API void nbsim_set_targets( const float* targets )
 	}
 }
 
+// The targets of the springs as corrections on a pose: for each figure the rotations of its bodies in the world, x y z w
+// in the axes of the model, as a motion has them, and for each joint coordinates as set_targets takes them. The spring of
+// a joint pulls to where the pose has the joint, its bone against the parent of its bone, turned on by the rotation of
+// its coordinates in the frame of the bone; with coordinates of 0 the springs pull the figure into the pose. The library
+// does the same for a network of version 2, see nbTrackApply.
+NBSIM_API void nbsim_set_targets_on( const float* rotations, const float* corrections )
+{
+	for ( int e = 0; e < s.envCount; ++e )
+	{
+		const float* rot = rotations + (size_t)e * (size_t)N * 4;
+		const float* row = corrections + (size_t)e * (size_t)s.dofCount;
+		for ( int i = 1; i < N; ++i )
+		{
+			if ( s.dofs[i] == 0 )
+			{
+				continue;
+			}
+			int up = s.bones[i].parent;
+			b3Quat parent = b3NormalizeQuat( ( b3Quat ){ Back( rot + 4 * up ), rot[4 * up + 3] } );
+			b3Quat child = b3NormalizeQuat( ( b3Quat ){ Back( rot + 4 * i ), rot[4 * i + 3] } );
+			b3Quat turned = b3MulQuat( b3InvMulQuat( parent, child ), JointRotation( i, row + s.dofStart[i] ) );
+			b3Quat across = s.boneIsB[i] ? turned : b3Conjugate( turned );
+			b3Quat target = b3NormalizeQuat( b3MulQuat( b3MulQuat( b3Conjugate( s.frameA[i] ), across ), s.frameB[i] ) );
+			if ( s.dofs[i] == 1 )
+			{
+				b3RevoluteJoint_SetTargetAngle( s.envs[e].joint[i], HingeAngle( target ) );
+			}
+			else
+			{
+				b3SphericalJoint_SetTargetRotation( s.envs[e].joint[i], target );
+			}
+		}
+	}
+}
+
 // Puts figures where the trainer wants them: for each of count figures its place in envs, the place, rotation,
 // velocity and angular velocity of its root in the world and the coordinates of its joints and their speeds. Every
 // body gets the place and the velocity that follow from them.

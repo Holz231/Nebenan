@@ -573,6 +573,9 @@ static int TrackHitTest( void )
 // trunk of the animation turns by what each joint has room for, see nbTurnTrunk. December 2026: hands and feet turn
 // toward the animation behind the network, and the figure falls only after a bone stays past half a meter. Since
 // training 6 for 0.3 s instead of 0.2, which changed the hash from 0x1b0d3c92.
+// How far a bone of a figure may be turned from its animation against the root in TrackResidualTest, in radians
+#define RESIDUAL_STANDS 0.02f
+
 #define NB_EXPECTED_TRACK_ANIMATION_HASH 0x83a50934u
 
 // A figure that follows its animation falls where a bone stays past half a meter for 0.3 s, at once where a bone goes
@@ -694,6 +697,109 @@ static int TrackPullTest( void )
 	return 0;
 }
 
+// A network of version 2 turns every joint on from where the motion has it. One that gives out nothing, its last layer
+// all zeros and its offsets none, lets the springs alone hold the figure in the pose of its motion; as version 1 it
+// pulls every joint to the offset of its coordinates instead, another pose. Without gravity, so that it is the springs that are seen
+// and not how long a body stands that nothing balances, and after a motion, where nothing else turns the targets.
+static uint32_t RunTrackResidualScenario( int version, int threadCount, float* worst, bool* tracked )
+{
+	TrackNet net;
+	MakeTrackNet( &net );
+	memcpy( net.data + 8, &version, sizeof( int ) );
+	memset( (float*)net.weights[1], 0, sizeof( float ) * TRACK_HIDDEN * (size_t)net.dofs );
+	memset( (float*)net.biases[1], 0, sizeof( float ) * (size_t)net.dofs );
+	if ( version == 2 )
+	{
+		// no offsets, as export_tracker.py writes such a file: they come after the three numbers, the means and the spreads
+		float* offsets = (float*)( net.data + 8 + 6 * sizeof( int ) + 3 * sizeof( int ) ) + 3 + 2 * net.inputs;
+		memset( offsets, 0, sizeof( float ) * (size_t)net.dofs );
+	}
+	nbTracker* tracker = nbCreateTracker( net.data, net.size );
+	TrackScene scene;
+	CreateTrackScene( &scene, threadCount, false );
+	b3World_SetGravity( scene.physicsWorld, b3Vec3_zero );
+
+	enum
+	{
+		frames = 31
+	};
+	b3WorldTransform stand[TRACK_BONES];
+	nbFigure_GetBoneTransforms( scene.figure, stand, TRACK_BONES );
+	b3WorldTransform* transforms = malloc( sizeof( b3WorldTransform ) * frames * TRACK_BONES );
+	b3Vec3* velocities = calloc( frames * TRACK_BONES, sizeof( b3Vec3 ) );
+	for ( int k = 0; k < frames; ++k )
+	{
+		memcpy( transforms + k * TRACK_BONES, stand, sizeof( stand ) );
+	}
+	nbTrackMotion motion = { transforms, velocities, velocities, frames, 30.0f, 0.0f };
+
+	uint32_t hash = 2166136261u;
+	bool fine = tracker != NULL && nbFigure_TrackMotion( scene.figure, tracker, &motion );
+	*worst = 0.0f;
+	*tracked = fine;
+	for ( int step = 0; fine && step < 60; ++step )
+	{
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		b3WorldTransform now[TRACK_BONES];
+		nbFigure_GetBoneTransforms( scene.figure, now, TRACK_BONES );
+		hash = TrackHash( hash, now, sizeof( now ) );
+		if ( nbFigure_GetState( scene.figure ) != nb_figureTracked )
+		{
+			*tracked = false;
+			break;
+		}
+		// how far the pose is from the motion's: the angle between the two of every bone against the root
+		*worst = 0.0f;
+		for ( int i = 1; i < TRACK_BONES; ++i )
+		{
+			b3Quat is = b3InvMulQuat( now[0].q, now[i].q );
+			b3Quat shall = b3InvMulQuat( stand[0].q, stand[i].q );
+			b3Quat apart = b3InvMulQuat( shall, is );
+			*worst = b3MaxFloat( *worst, 2.0f * atan2f( b3Length( apart.v ), fabsf( apart.s ) ) );
+		}
+	}
+
+	DestroyTrackScene( &scene );
+	nbDestroyTracker( tracker );
+	free( transforms );
+	free( velocities );
+	free( net.data );
+	return fine ? hash : 0u;
+}
+
+static int TrackResidualTest( void )
+{
+	// the file: version 2 is taken, a version after it is not
+	TrackNet net;
+	MakeTrackNet( &net );
+	int version = 2;
+	memcpy( net.data + 8, &version, sizeof( int ) );
+	nbTracker* tracker = nbCreateTracker( net.data, net.size );
+	ENSURE( tracker != NULL );
+	nbDestroyTracker( tracker );
+	version = 3;
+	memcpy( net.data + 8, &version, sizeof( int ) );
+	ENSURE( nbCreateTracker( net.data, net.size ) == NULL );
+	free( net.data );
+
+	float residual, absolute, again, four;
+	bool held, heldAbsolute, heldAgain, heldFour;
+	uint32_t one = RunTrackResidualScenario( 2, 1, &residual, &held );
+	uint32_t two = RunTrackResidualScenario( 2, 1, &again, &heldAgain );
+	uint32_t many = RunTrackResidualScenario( 2, 4, &four, &heldFour );
+	uint32_t other = RunTrackResidualScenario( 1, 1, &absolute, &heldAbsolute );
+	printf( "  track residual: after a second the bone turned farthest from its motion %.4f rad, as version 1 %.4f rad%s\n",
+			residual, absolute, heldAbsolute ? "" : " and lost" );
+	ENSURE( one != 0u && other != 0u );
+	ENSURE( one == two && one == many );
+	ENSURE( one != other );
+	// by the springs alone the figure stays in the pose of its motion
+	ENSURE( held && residual < RESIDUAL_STANDS );
+	// and the offsets of version 1 are another pose
+	ENSURE( heldAbsolute == false || absolute > 0.1f );
+	return 0;
+}
+
 static int TrackAnimationTest( void )
 {
 	uint32_t one = RunTrackAnimationScenario( 1 );
@@ -720,5 +826,6 @@ int TrackTest( void )
 	RUN_TEST( TrackReachTest );
 	RUN_TEST( TrackFollowTest );
 	RUN_TEST( TrackPullTest );
+	RUN_TEST( TrackResidualTest );
 	return 0;
 }

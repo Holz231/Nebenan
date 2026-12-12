@@ -45,8 +45,10 @@ ist hier nicht gelaufen.
 | `mimic_match6.py` | das Experiment von Training 6: `mimic_match.py` mit einem Kritiker, der bis 1 s voraussieht, leichten Stößen und Erkundung je Bewegung |
 | `training7.sh` | schreibt die Bewegungen von Training 7: die Aufnahmen von Training 5 und je Stil 4 Bewegungen nach seiner Bank zufällig gesteuert, 4 mit schweren Wechseln und 4 wie mit einem Gamepad, mit der Bibliothek von `tracker-fresh-ghost`, in Stücken von 10 s |
 | `mimic_match7.py` | das Experiment von Training 7: `mimic_match6.py` mit dem Ende einer Übung erst bei 0,75 m und kräftigeren Stößen |
+| `mimic_match8.py` | das Experiment von Training 8: `mimic_match7.py` mit Korrekturen auf die Animation statt ganzer Gelenkwinkel und einer Belohnung für Hände und Füße; vorbereitet, noch nicht trainiert |
+| `sim/nebenan/residual.py` | die Korrektur-Aktion für ProtoMotions: die Steuerung, die dem Simulator die Haltung der Bewegung einen Schritt voraus gibt, und die Aktion ohne den Versatz der Gelenke |
 | `shared_std.py` | macht einen Checkpoint mit Erkundung je Bewegung für einen Warmstart auf anderen Bewegungen bereit: eine gemeinsame Erkundung, das Mittel der Zeilen |
-| `sim/nebenan/rewards.py` | Belohnungen, die ProtoMotions nicht hat: `compute_ends_rew`, die Lage einzelner Körper wie Hände und Füße je für sich; für ein späteres Training, noch nicht benutzt |
+| `sim/nebenan/rewards.py` | Belohnungen, die ProtoMotions nicht hat: `compute_ends_rew`, die Lage einzelner Körper wie Hände und Füße je für sich; von `mimic_match8.py` benutzt |
 | `widen_critic.py` | macht einen Checkpoint von `mimic_match.py` für einen Warmstart von `mimic_match6.py` bereit: der Kritiker bekommt Eingaben dazu |
 
 ## Wie die Figur übersetzt ist
@@ -1187,6 +1189,60 @@ Gemessen ist noch nichts. Vorgesehen: nach etwa 3000 und 6000 Epochen mit dem Mi
 von „Wiedereinstieg, Wendegrenze, Geist und Haltezeit“, gegen Training 6 mit derselben Bibliothek (10 Stürze mit
 Gamepad, 18 zufällig), dazu der Abstand der Knochen, ob die späte Grenze Genauigkeit kostet, und die Treffer.
 
+## Training 8: Korrekturen auf die Animation, Hände und Füße (vorbereitet)
+
+Noch nicht trainiert; Code, Probelauf und Prüfungen vom 12. Dezember 2026, während Training 7 lief. Zwei Änderungen
+gegenüber `mimic_match7.py`, beide für genaueres Folgen:
+
+- **Korrekturen statt ganzer Winkel,** wie DReCon und SuperTrack: Die Federn ziehen jedes Gelenk dorthin, wo die
+  Bewegung es eine Entscheidung voraus hat (der Knochen gegen seinen Elternknochen, aus den Drehungen der Körper,
+  dieselbe Haltung, die das Netz als Ziel sieht), und die Ausgabe des Netzes dreht es von dort weiter: `Ziel = Gelenk
+  der Bewegung · exp(Skala · tanh(Ausgabe))`, die Skala wie bisher die halbe Spanne des Gelenks. Ein Netz, das nichts
+  ausgibt, folgt der Bewegung allein über die Federn. Bisher war das Ziel `Versatz + Skala · tanh(Ausgabe)`, das Netz
+  musste jedes Detail der Bewegung selbst nachbauen. Im Training: `nbsim_set_targets_on` in `sim/nebenan_sim.c`,
+  `NebenanSimParams.residual` und `sim/nebenan/residual.py`. In der Bibliothek: Version 2 der Datei `NBTRACK1`,
+  `nbTrackApply` in `src/figure_track.c` rechnet das Ziel genauso; `export_tracker.py` schreibt Version 2, wo der
+  Simulator des Checkpoints `residual` hat. Netze der Version 1 laufen unverändert, die Prüfsummen von `TrackFigureTest`
+  und `TrackAnimationTest` sind dieselben.
+- **Hände und Füße:** `compute_ends_rew` (`sim/nebenan/rewards.py`), Gewicht 0,3 neben den 0,5 von `gt_rew`, Koeffizient
+  −100, jede der vier für sich: 5 cm daneben lassen einem Körper 78 % seines Teils, 10 cm 37 %. `gt_rew` mittelt zuerst
+  über alle 19 Körper, dort kostet eine Hand 15 cm daneben 4 %.
+
+Das Netz von Training 7 gibt ganze Winkel aus, ein Warmstart geht nicht: Training 8 beginnt von vorn, auf denselben
+Bewegungen (`~/nebenan_t7.pt`). Der Simulator muss aus diesem Stand gebaut sein (`nbsim_set_targets_on`); ein Training,
+das läuft, behält seine Bibliothek, wenn die neue in einen eigenen Ordner gebaut wird:
+
+```
+cmake -S . -B build-sim -DCMAKE_BUILD_TYPE=Release -DNEBENAN_PROTOMOTIONS_SIM=ON -DNEBENAN_TESTS=OFF \
+  -DNEBENAN_BENCHMARK=OFF -DNEBENAN_DEMO=OFF
+cmake --build build-sim --target nebenan_sim && mkdir -p ~/nebenan_train8 && cp build-sim/bin/libnebenan_sim.so ~/nebenan_train8/
+cd ~/ProtoMotions && source .venv/bin/activate
+NEBENAN_SIM_LIBRARY=~/nebenan_train8/libnebenan_sim.so python ~/Nebenan/tools/protomotions/sim/run.py \
+  protomotions/train_agent.py --robot-name nebenan --simulator nebenan \
+  --experiment-path ~/Nebenan/tools/protomotions/mimic_match8.py --experiment-name nebenan_mimic_t8 \
+  --motion-file ~/nebenan_t7.pt --num-envs 1024 --batch-size 4096 --headless true
+```
+
+**Geprüft:**
+
+- **Der Simulator:** Eine Figur, die in der Haltung ruht, zu der die Federn ziehen, spürt im ersten Schritt kaum ein
+  Moment. Haltungen, in die sich die Figur selbst gesetzt hat (Ziele bis 0,3, 0,8 und 1,5 rad): das größte Moment einer
+  Feder 0,6, 2,4 und 3,6 N·m, wenn die Haltung als Drehungen der Körper gegeben ist, gegen 1,7, 6,1 und 12,2 N·m als
+  Koordinaten (ein Scharnier hat neben seiner Achse Spiel, das eine Koordinate nicht fasst); mit einer Korrektur bis 2,8
+  rad zu einer zweiten Haltung 0,2, 0,8 und 2,3 N·m gegen 0,3, 1,2 und 4,7; mit absichtlich falscher Korrektur 37 bis
+  228 N·m.
+- **Probelauf:** drei Epochen von `mimic_match8.py` mit 64 Figuren auf dem Prozessor (die Grafikkarte hatte Training 7),
+  auf acht Bewegungen, ohne Fehler.
+- **Die Bibliothek:** `TrackResidualTest`, neu. Ein Netz der Version 2, dessen letzte Schicht null ist, hält eine Figur
+  ohne Schwerkraft in der Haltung ihrer Bewegung: nach einer Sekunde ist der Knochen, der am weitesten davon weggedreht
+  ist, 0,0000 rad daneben; dieselbe Datei als Version 1 zieht zu den Versätzen der Gelenke, 0,76 rad. Bitgleich bei
+  Wiederholung und mit vier Threads. Alle übrigen Tests bestehen wie vorher.
+
+**Nicht geprüft:** ob das Training damit lernt und ob die Figur genauer folgt, beides zeigt erst das Training.
+`export_tracker.py --check` mit einem Netz der Version 2 lief noch nicht, es gibt noch keines. Die Tricks hinter dem
+Netz (Hand- und Fußkorrektur, Rumpf und Arme folgen) drehen das Ziel auch bei Version 2 weiter; ob sie dort noch helfen,
+ist neu zu messen. Gewicht und Koeffizient der Hand-und-Fuß-Belohnung sind gesetzt, nicht gesucht.
+
 ## Versucht und nicht übernommen
 
 Was zwischen dem 11. und 12. Dezember 2026 zur Laufzeit hinter dem Netz versucht wurde und nicht in die Bibliothek kam,
@@ -1230,9 +1286,9 @@ nicht der Bibliothek.
 ## Offen
 
 - **Das Training** und was dabei an Steifigkeit, Zusatzträgheit und Belohnung nachzustellen ist.
-- **Nach Training 7:** Rauschen auf dem Tempo beim Start, Stücke um die Wechsel der Steuerung und nach dem Aufstehen;
-  dann Training 8 mit Korrekturen auf die Gelenkwinkel der Animation statt ganzer Winkel, wie DReCon und SuperTrack, und
-  einer Belohnung für Hände und Füße (`compute_ends_rew`), von vorn.
+- **Nach Training 7:** Training 8 starten, siehe oben; dazu Rauschen auf dem Tempo beim Start und Stücke um die Wechsel
+  der Steuerung und nach dem Aufstehen. Danach zum Vergleich ADD (`examples/experiments/add/mlp.py` von ProtoMotions),
+  das die Gewichte der Fehler selbst lernt statt der von Hand gesetzten Belohnungen.
 - **Auffangen statt fallen** (F103 E2 in der Roadmap): Wird der Abstand groß, sucht die Bank das Bild, das zur Lage des
   Körpers passt, etwa einen Ausfallschritt, und blendet dorthin über, statt die Figur zur Ragdoll werden zu lassen.
   Nicht versucht. Der Wiedereinstieg vom Körper aus (`nbMatchOwnFeatures`) ist schon die Suche, die es dafür braucht;
