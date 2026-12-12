@@ -39,6 +39,7 @@ ist hier nicht gelaufen.
 | `sim/match_check.c` | `nebenan_match_check`: eine gesteuerte Figur nach einer Bank gegen eine mit dem Gang der Bibliothek, im Programm von `nebenan_gait_check`, zufällig gesteuert oder viele für die Kosten, und mit `raw` das Rutschen der stehenden Füße in den Aufnahmen (F101, R3); mit `corpus` nimmt es die zufällig gesteuerte Figur als Bewegungen im Format von `nebenan_gait_check --corpus` auf, für Training 5 |
 | `training5.sh` | schreibt die Bewegungen von Training 5: die 30 Stile als Aufnahmen und je Stil 8 Bewegungen von 60 s nach seiner Bank, in einer Datei |
 | `mimic_match.py` | das Experiment `mimic` von ProtoMotions mit einer Auswertung so streng wie die Bibliothek: verloren, wo ein einziger Körper mehr als 0,5 m daneben liegt, bis 60 s je Bewegung; von `motion-matching-1` übernommen |
+| `mimic_t6.py` | das Experiment von Training 6: `mimic_match.py` mit Stößen, eigenem Rauschen je Bewegung, einer Strafe für Gelenke außerhalb ihres Bereichs und, abschaltbar, einem Kritiker, der bis 1 s vorausschaut (F103, Paket B) |
 
 ## Wie die Figur übersetzt ist
 
@@ -882,6 +883,63 @@ STYLES=$STYLES,DragLeftLeg,DragRightLeg,Cat,Lunge
 
 `build-sim` ist ein eigener Ordner; die Bibliothek, die ein laufendes Training geladen hat, wird nicht angefasst.
 Gebraucht werden `~/r261/result.txt` und `~/r261/checkpoint.txt`.
+
+## Training 6: Stöße, Rauschen je Bewegung, Gelenkgrenzen (F103, Paket B)
+
+Vorbereitet, noch nicht gelaufen. `mimic_t6.py` ist `mimic_match.py` mit dem, was ProtoMotions fertig hat und das
+Experiment `mimic` auslässt; ProtoMotions bleibt unverändert. Es liest keine Datei neben sich, weil ProtoMotions die
+Experimentdatei in den Ordner des Trainings kopiert und beim Fortsetzen von dort lädt.
+
+| Punkt | was es tut | voreingestellt |
+| --- | --- | --- |
+| Stöße (B2, F102) | alle 2 bis 5 s bekommt die Wurzel bis 0,4 m/s über den Boden, 0,1 m/s auf oder ab und 0,4 rad/s um jede Achse; die Auswertung schaltet sie ab | an |
+| Rauschen je Bewegung (B4) | jede Bewegung lernt ihr eigenes Rauschen beim Erkunden (`StdMode.PER_MOTION`) | an |
+| Gelenkgrenzen (B5) | Strafe für jedes Gelenk außerhalb des Bereichs der Modelldatei, in rad über die Gelenke summiert, bei 1 rad gekappt, Gewicht −0,5 | an |
+| Vorausschau des Kritikers (B6) | der Kritiker sieht die Bewegung 1, 2, 4, 8, 15 und 30 Entscheidungen voraus, das Netz weiter nur eine | aus |
+
+Die Werte sind unsere, ein Anfang zum Messen, keine aus einem Paper. Schalter, als Umgebungsvariablen, weil die
+Argumente von `train_agent.py` fest sind: `NEBENAN_T6_PUSH=0`, `NEBENAN_T6_STD=fixed`, `NEBENAN_T6_LIMITS=0` (eine
+andere Zahl ist das Gewicht) und `NEBENAN_T6_LOOKAHEAD=1`. Beim Fortsetzen gelten die Werte, die beim Start galten;
+ProtoMotions liest sie dann aus `resolved_configs.json`.
+
+**Als Warmstart von Training 5**, mit denselben Bewegungen, auf dem PC in Ubuntu (WSL2), wenn Training 5 gestoppt ist:
+
+```
+cd ~/ProtoMotions && source .venv/bin/activate
+NEBENAN_SIM_LIBRARY=~/nebenan_train_self/libnebenan_sim.so python ~/Nebenan/tools/protomotions/sim/run.py \
+  protomotions/train_agent.py --robot-name nebenan --simulator nebenan \
+  --experiment-path ~/Nebenan/tools/protomotions/mimic_t6.py --experiment-name nebenan_mimic_t6 \
+  --checkpoint results/nebenan_mimic_t5s/last.ckpt \
+  --motion-file ~/nebenan_100style_bank_v2.pt --num-envs 1024 --batch-size 4096 --headless true > ~/train6.log 2>&1
+```
+
+Das Netz behält seine 785 Eingaben, `export_tracker.py` und die Bibliothek bleiben also, wie sie sind. Das eine
+Rauschen von Training 5 verteilt ProtoMotions beim Warmstart selbst auf jede Bewegung
+(`per_motion_exploration.prepare_checkpoint`). Mit `NEBENAN_T6_LOOKAHEAD=1` geht kein Warmstart: Der Kritiker hat dann
+3065 statt 785 Eingaben, und ProtoMotions lädt Gewichte streng; das ist ein Training von Grund auf, ohne `--checkpoint`.
+
+**Hier geprüft**, am 12. Dezember 2026 mit ProtoMotions 3.1.0 auf der CPU, mit dem Simulator nebenan und drei
+Bewegungen (Neutral vorwärts und rückwärts, Angry seitwärts), je einige Epochen:
+
+- Die Konfiguration baut sich mit allen Schaltern; in `resolved_configs.json` stehen Stöße, `per_motion`, die Strafe
+  `limits_dof_pos` und beim Kritiker `critic_target_poses`.
+- Ein Training läuft mit allen Schaltern durch. Im Checkpoint hat das Netz 785 Eingaben, der Kritiker mit Vorausschau
+  3065, das Rauschen eine Zeile je Bewegung. `limits_dof_pos` steht im Protokoll.
+- Die Stöße kommen in Box3D an: Mit einem Abstand von 0,1 bis 0,2 s gab der Simulator 179 Stöße an 304 Figuren,
+  höchstens 0,4 m/s und 0,4 rad/s. Mit 2 bis 5 s gab es in den kurzen Läufen keinen, weil das untrainierte Netz
+  vorher fällt; nach einem Warmstart halten die Episoden lange genug.
+- Ein Warmstart mit eigenem Rauschen je Bewegung von einem Checkpoint mit einem Rauschen für alle läuft; einer mit
+  Vorausschau des Kritikers bricht ab, wie oben gesagt.
+
+**Was die Strafe für die Gelenke kostet.** Schon die Aufnahmen gehen über die Bereiche der Figur: In den drei
+Bewegungen liegt in 54 % der Bilder ein Gelenk mehr als 0,01 rad außerhalb, vor allem die Fußgelenke um x und der
+Kopf um x. Folgte das Netz ihnen genau, kostete das im Mittel 0,079 rad, also 0,04 an Belohnung, im 90. Perzentil
+0,12, gegen bis zu 1,3 für das Folgen. Die Strafe zieht das Netz dort also leicht von der Aufnahme weg in den Bereich,
+ohne das Folgen zu überstimmen. Ob das reicht oder zu viel ist, zeigt erst die Messung.
+
+**Gemessen wird danach wie R4**, mit eigener Regel und frischen Sätzen, dazu ein Modus mit Stößen in
+`nebenan_match_check` (noch zu bauen), damit die Runde zeigt, ob die Figur Stöße auch in der Bibliothek abfängt.
+Spiegeln (B1) und kürzere Stücke (B3) sind Arbeit an den Bewegungen, nicht am Experiment, und noch offen.
 
 ## Offen
 
