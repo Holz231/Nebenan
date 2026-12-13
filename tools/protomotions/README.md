@@ -1599,6 +1599,70 @@ danebenlag, die beiden mindestens 10 Schritte auseinander, und gleich danach lie
 Becken höchstens 3,4 cm neben der Haltung der Knochen um ihres. Ein Lauf mit vier Threads endet bitgleich. Alle übrigen
 Prüfsummen bleiben, wie sie waren. Die Bibliothek ohne Schalter rechnet bitgleich wie der Mess-Build mit Auffangen.
 
+## Die Bank meidet schwere Bilder (F103 E1, 13. Dezember 2026): versucht, nicht übernommen
+
+Die Idee: Aus langen Läufen lernt die Bank, welchen ihrer Bilder das Netz schlecht folgt, und jedes Bild bekommt in der
+Suche (`nbBankCost`, `nbBankSearch`) einen Aufschlag. Unter ähnlich passenden Bildern wählt die Steuerung dann die, denen
+der Körper folgen kann.
+
+**Gelernt** mit einem Mess-Build (eigener Worktree, nicht eingecheckt): `nebenan_match_check` schrieb für jedes Bild der
+Bank auf, wie weit die Knochen 0,1 s nachdem es spielte von ihrem Ziel lagen, für jeden Sprung den Abstand der halben
+Sekunde danach, und für jeden Sturz und jedes Auffangen die Bilder davor. Netz von Training 6 (Mittel der Epochen
+6000 bis 8000), die 12 Bänke von R4, ohne Treffer, 60 eigene Saaten (1001 bis 1060), je Stil 12 Bewegungen von 30 s,
+wie mit dem Gamepad und zufällig gesteuert: 144 Stunden, 827 000 Sprünge.
+
+- **Es gibt ein klares Muster.** Teilt man die Saaten in zwei Hälften, liegen die Abstände je Bild (über 1/3 s
+  geglättet) in beiden fast gleich: Korrelation 0,86 bis 0,96 je Stil, nach dem, was Tempo und Drehung erklären, noch
+  0,85 bis 0,96; der Abstand nach einem Sprung je Ziel 0,87 bis 0,97.
+- **Die Bilder unterscheiden sich stark:** In Neutral liegen die Knochen bei den leichtesten 10 % der Bilder 8,5 cm
+  neben dem Ziel, bei den schwersten 10 % 16,5 cm, in Zombie 17,4 und 26,5 cm. Tempo und Drehung des Bildes erklären
+  davon nur einen Teil (Korrelation 0,22 in LeanLeft bis 0,69 in Proud).
+- **Stürze ohne Treffer sind zum Lernen zu selten:** 23 in 144 Stunden, 334 Mal aufgefangen. Gelernt wurde deshalb aus
+  dem Abstand.
+
+**Aufschlag:** je Bild, wie viel weiter als die Mitte der Bank die Knochen lagen, in Metern (zur Mitte gezogen, wo wenig
+gemessen ist, darunter null), mal einer Stärke. Die Schranken der Blöcke der Suche nehmen den kleinsten Aufschlag des
+Blocks mit, so bleibt die Suche genau. Gemessen auf den Saaten 31, 67, 149 und 151 (je Steuerung 288 Minuten), mit
+Auffangen:
+
+| ohne Treffer, Gamepad / zufällig | Abstand im Mittel | aufgefangen | Tempo daneben |
+|---|---:|---:|---:|
+| ohne Aufschlag | 14,8 / 13,7 cm | 5 / 19 | 0,346 / 0,214 m/s |
+| Stärke 30 | 14,5 / 13,5 cm | 2 / 9 | 0,358 / 0,221 m/s |
+| Stärke 100 | 14,2 / 13,3 cm | 8 / 10 | 0,374 / 0,230 m/s |
+| Stärke 300 | 13,8 / 13,0 cm | 2 / 15 | 0,419 / 0,250 m/s |
+
+| Treffer von 80 N s auf die Brust | gefallen | nach 2 s wieder aufrecht |
+|---|---:|---:|
+| ohne Aufschlag | 35,8 / 31,6 % | 53,2 / 55,7 % |
+| Stärke 30 | 35,4 / 31,2 % | 54,2 / 56,5 % |
+| Stärke 100 | 34,8 / 30,8 % | 56,2 / 56,4 % |
+| Stärke 300 | 33,2 / 30,4 % | 56,2 / 57,3 % |
+
+Stürze ohne Treffer: 0 bis 2 je Variante, daraus ist nichts zu lesen.
+
+**Auch versucht:**
+
+- **Aufschlag aus dem Abstand nach Sprüngen** (Stärke 3 und 10) und **aus dem Anteil, in dem ein Knochen mehr als 0,3 m
+  danebenlag** (Stärke 3 bis 30): kein besserer Tausch als oben.
+- **Nur, was über Tempo und Drehung hinausgeht**, damit die Bank nicht das Rennen meidet, wenn Rennen gefragt ist (Stärke
+  100 und 300): 14,5 / 13,4 und 14,3 / 13,4 cm, Tempo daneben 0,359 / 0,221 und 0,373 / 0,226 m/s, mit Treffern bei
+  300 gefallen 34,0 / 31,1 %. Derselbe Tausch wie oben, nicht besser.
+- **Der Aufschlag nur, wo die Knochen schon danebenliegen**, ab 0,2 oder 0,3 m, voll 0,1 m darüber (Stärke 300 und
+  1000): Ohne Treffer folgt und reagiert die Figur wie ohne Aufschlag, mit Treffern fällt sie genauso oft (35,7 / 30,8 %
+  ab 0,2 m, 36,9 / 30,9 % ab 0,3 m, 36,0 / 32,2 % mit Stärke 1000).
+
+**Nicht übernommen:** Der Gewinn ist ein Tausch, kein Geschenk. Mit Stärke 300 folgt die Figur 5 bis 7 % genauer und
+fällt nach Treffern 1,2 bis 2,6 Prozentpunkte seltener, trifft aber das gesteuerte Tempo um 17 bis 21 % schlechter; bei
+Stärke 100 liegt der Gewinn an Stürzen im Rauschen. Dass der Aufschlag nur dann nichts bringt, wenn er erst in der Not
+greift, zeigt, woher der Gewinn kommt: Die Figur geht dauernd ruhiger und langsamer, als gesteuert. Dazu gehörten zu
+jedem Netz und jeder Bank eine Stunde Läufe und eine Datei mit den Aufschlägen. Die Spieler sollen die Figur aber
+steuern, und sie soll reagieren.
+
+**Was bleibt:** Welche Bilder schwer sind, ist sehr verlässlich zu messen. Statt sie zur Laufzeit zu meiden, könnte das
+Training sie öfter zeigen: ProtoMotions zieht heute ganze Bewegungen öfter, die schlecht laufen
+(`failed_motions`), aber nicht die schweren Stellen darin. Siehe F103 E1 in der Roadmap.
+
 ## Training 8: Korrekturen auf die Animation, Hände und Füße
 
 **Gestartet am 13. Dezember 2026 um 01:32** als `nebenan_mimic_t8`, von vorn, auf `~/nebenan_t8.pt` (9568 Stücke), mit
@@ -1958,9 +2022,9 @@ nicht der Bibliothek.
 - **Auffangen statt fallen** (F103 E2 in der Roadmap): gebaut am 13. Dezember 2026, siehe „Auffangen statt fallen“.
   Offen: wie es in der Demo aussieht, wenn die Figur nach einem Treffer schief weitergeht, und ob ein Netz, das mit
   dem Auffangen lernt, noch mehr auffängt.
-- **Die Bank meidet, was das Netz nicht kann** (F103 E1): aus langen Testläufen lernen, aus welchen Bildern heraus die
-  Figur fällt, und bei ähnlich guten Bildern das sicherere nehmen. Nicht versucht; die Sturzmeldungen von
-  `NB_DIAG_FALLS` im Test-Build wären der Anfang.
+- **Die Bank meidet, was das Netz nicht kann** (F103 E1): versucht am 13. Dezember 2026 und nicht übernommen, siehe
+  „Die Bank meidet schwere Bilder“: Der Aufschlag macht die Figur genauer und nach Treffern etwas stabiler, aber nur so
+  viel, wie sie langsamer auf die Steuerung antwortet. Offen: die schweren Stellen im Training öfter zeigen.
 - **Die Bank im Training:** Bisher lernt das Netz auf aufgenommenen Bewegungen nach den Bänken. Liefe die Steuerung über
   die Bank in ProtoMotions mit, erlebte das Netz die Wechsel so, wie sie im Spiel kommen, mit seinen eigenen Fehlern.
   Der größte Hebel und der größte Umbau, mehrere Tage; Training 7 mit neu aufgenommenen Bewegungen ist der kleine

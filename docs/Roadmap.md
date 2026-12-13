@@ -18055,7 +18055,13 @@ Bibliothek geprüft, ob er dort ansetzen kann; gemessen ist noch keiner, außer 
   der Blöcke bleiben richtig, wenn sie den kleinsten Aufschlag des Blocks mitnehmen. Die Steuerung wählt dann unter
   ähnlich passenden Bildern die, denen der Körper folgen kann. Geprüft: Die Suche hat eine Kostenfunktion je Bild
   (`nbBankCost`) und schon eine Maske je Bild (ob gesucht wird); `nebenan_match_check` müsste beim Sturz das Bild der
-  Bank aufschreiben. Nur Bibliothek und Werkzeuge, ohne neues Training.
+  Bank aufschreiben. Nur Bibliothek und Werkzeuge, ohne neues Training. **Versucht am 13. Dezember 2026, nicht
+  übernommen:** Wie schwer ein Bild für das Netz ist, lässt sich sehr verlässlich messen (zwei Hälften von 60 Saaten
+  stimmen je Bild mit 0,86 bis 0,96 überein), aber Stürze ohne Treffer sind zu selten, und ein Aufschlag aus dem
+  Abstand macht die Figur nur so viel genauer und stabiler, wie sie langsamer auf die Steuerung antwortet (Stärke 300:
+  6 % genauer, nach Treffern von 80 N s 2,6 Punkte seltener gefallen, Tempo 21 % schlechter getroffen). Siehe
+  `tools/protomotions/README.md`, „Die Bank meidet schwere Bilder“. Statt dessen könnte das Training die schweren
+  Stellen öfter zeigen, Ziehen nach Stellen statt nach ganzen Bewegungen.
 - **E2, neu einsteigen statt fallen.** Heute fällt eine Figur im selben Update, in dem ein Knochen 0,5 m danebenliegt
   (`NB_TRACK_LOST`). Wächst der Abstand, könnte die Steuerung stattdessen das Bild der Bank suchen, das zur jetzigen
   Lage des Körpers passt, dorthin springen und von der Lage des Körpers aus überblenden (`nbMatchJump` kann
