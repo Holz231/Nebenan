@@ -37,6 +37,7 @@ ist hier nicht gelaufen.
 | `export_bank.py` | schreibt je Stil von 100STYLE eine Bank der Bewegungen für die Bibliothek (`nbCreateMotionBank`), geschnitten und auf die Knochen gebracht wie die Bewegungen des Trainings, mit der Wurzel im Raum der Aufnahme und den Kontakten der Füße (F101) |
 | `sim/bank_check.c` | `nebenan_bank_check`: lädt Bänke, prüft jedes Bild gegen die Datei und ein zweites Laden und gibt Speicher, Ladezeit, Gelenkgrenzen und die Füße je Bewegung aus |
 | `sim/limit_check.c` | `nebenan_limit_check`: wie weit die Gelenke der Bänke gehen, je Gelenk und Achse gegen die Grenzen der Figur, mit Verteilung und Anteil der Bilder über der Grenze |
+| `sim/hand_check.c` | `nebenan_hand_check`: die Handgelenke der Bänke, einmal wie die Figur sie heute zerlegt (erst beugen, dann drehen) und einmal mit der Drehung im Unterarm vor dem Beugen, wie beim Menschen |
 | `sim/match_check.c` | `nebenan_match_check`: eine gesteuerte Figur nach einer Bank gegen eine mit dem Gang der Bibliothek, im Programm von `nebenan_gait_check`, zufällig gesteuert oder viele für die Kosten, und mit `raw` das Rutschen der stehenden Füße in den Aufnahmen (F101, R3); mit `corpus` nimmt es die zufällig gesteuerte Figur als Bewegungen im Format von `nebenan_gait_check --corpus` auf, für Training 5; mit `--track` und `--push` stößt es die Figur, wie ein Training sie stößt |
 | `training5.sh` | schreibt die Bewegungen von Training 5: die 30 Stile als Aufnahmen und je Stil 8 Bewegungen von 60 s nach seiner Bank, in einer Datei |
 | `mimic_match.py` | das Experiment `mimic` von ProtoMotions mit einer Auswertung so streng wie die Bibliothek: verloren, wo ein einziger Körper mehr als 0,5 m daneben liegt, bis 60 s je Bewegung; von `motion-matching-1` übernommen |
@@ -1281,6 +1282,33 @@ Unterschied über das Rauschen hinaus; nutzen kann die Grenzen erst ein Netz, da
 Offen: `NB_KNEE_ANKLE_TWIST`, der Anteil, den der eigene Gang der Bibliothek dem Fußgelenk gibt, ist noch 10 Grad, die
 alte Grenze nach außen; die Figur des Trainings in ProtoMotions bekommt das neue Modell erst mit dem nächsten Training.
 
+## Drehung im Unterarm (gemessen am 13. Dezember 2026)
+
+Gemessen mit `nebenan_hand_check` über dieselben 36 Bänke wie oben (704 384 Bilder), auf Wunsch des Nutzers. Nach den
+neuen Grenzen gehen vor allem noch die Hände über ihre Grenzen, und zwar beim Abknicken zum Daumen hin (bis 55 Grad
+statt 25), kaum beim Drehen. Die Figur dreht die Hand mit dem Unterarm um 80 Grad, aber im Handgelenk nach dem Beugen:
+Das Kugelgelenk der Hand zerlegt seine Drehung in erst Beugen, dann Drehen um die Hand selbst. Beim Menschen dreht sich
+der Unterarm (Speiche um Elle) vor dem Handgelenk. Beide Zerlegungen haben dieselbe Drehung und gleich viel Beugung, nur
+zeigt die Beugung beim Menschen in eine andere Richtung, um die Drehung weitergedreht.
+
+| Handgelenk | links über der Grenze | rechts |
+|---|---:|---:|
+| heute (erst beugen, dann drehen) | 4,47 % | 2,82 % |
+| Drehung im Unterarm vor dem Beugen | 1,51 % | 2,01 % |
+| dazu Beugen bis 70 Grad in beide Richtungen (heute 55 und 60) | 0,79 % | 1,77 % |
+| dazu Beugen bis 75 Grad | 0,67 % | 1,70 % |
+
+Anteil der Bilder, in denen die Hand mehr als 5 Grad über ihren Grenzen steht. Am meisten gewinnen ShieldedLeft (55 auf
+0,1 %), ShieldedRight (14 auf 0), OnPhoneLeft (8 auf 0) und Akimbo links (97 auf 15 %). Zum Daumen hin geht die linke
+Hand danach höchstens bis 29 statt 55 Grad (99,5 % der Bilder). Schlechter werden Heavyset links (1,7 auf 8,7 %) und
+ArmsBehindBack rechts (0 auf 6,7 %); Akimbo rechts bleibt bei 60 %. Ein menschliches Handgelenk beugt sich 70 bis 80
+Grad zur Handfläche und zurück, die Figur bisher 55 und 60.
+
+**Nicht eingebaut.** Die Bibliothek braucht dafür die andere Zerlegung im Kugelgelenk der Hand: Box3D zerlegt jede
+Grenze eines Kugelgelenks in erst Beugen, dann Drehen, also wäre es eine Änderung in Box3D oder ein eigener Körper für
+die Drehung im Unterarm. Im Trainingsmodell genügt es, die Achse `hand_*_z` vor `hand_*_x` und `hand_*_y` zu legen.
+Beides ändert die Figur, also erst für ein neues Training.
+
 ## Training 8: Korrekturen auf die Animation, Hände und Füße
 
 **Gestartet am 13. Dezember 2026 um 01:32** als `nebenan_mimic_t8`, von vorn, auf `~/nebenan_t8.pt` (9568 Stücke), mit
@@ -1298,6 +1326,8 @@ Epochen, `residual` an. Nach den ersten zwölf Epochen 8,4 von 12 GB der Grafikk
 dieselbe: Die Datenschritte nehmen die Grenzen nur zum Melden, sie kappen nichts, und die Prüfsumme der Bank-Steuerung
 ändert sich nicht. Neu sind der Simulator und das Modell in ProtoMotions, aus dem die Größe der Korrekturen je Gelenk
 kommt.
+**Angehalten auf Wunsch des Nutzers am 13. Dezember 2026 um etwa 03:00, bei Epoche 405** (letzter Stand 02:49), während
+der Messung der Handgelenke unten; der Stand liegt in `results/nebenan_mimic_t8`.
 
 Code, Probelauf und Prüfungen vom 12. Dezember 2026, während Training 7 lief. Zwei Änderungen
 gegenüber `mimic_match7.py`, beide für genaueres Folgen:
