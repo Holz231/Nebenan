@@ -17,6 +17,11 @@ NBSIM_API void nbsim_destroy( void );
 NBSIM_API int nbsim_bodies( void );
 NBSIM_API int nbsim_dofs( void );
 NBSIM_API int nbsim_bone_dofs( int bone );
+// gravity down, the height of a figure standing and the mass of its bones, as a file of a network says them
+NBSIM_API void nbsim_physics( float* out );
+// the friction of figures with what they touch, a factor on that of the library each
+NBSIM_API void nbsim_set_friction( int count, const int* envs, const float* factors );
+NBSIM_API void nbsim_get_friction( int env, float* out );
 NBSIM_API float nbsim_hertz( int bone, float stiffness, float armature );
 NBSIM_API void nbsim_set_springs( const float* hertz, const float* ratio, const float* torque, const float* armature );
 NBSIM_API void nbsim_set_targets( const float* targets );

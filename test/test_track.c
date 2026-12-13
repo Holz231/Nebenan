@@ -781,10 +781,107 @@ static uint32_t RunTrackResidualScenario( int version, int threadCount, bool oth
 	return fine ? hash : 0u;
 }
 
+// The made-up network as a file of version 3: what MakeTrackNet writes, with the world and the figure it learnt in after
+// its first three numbers: steps a second, substeps, gravity down, height standing and mass. Free the bytes.
+static unsigned char* TrackPhysicsNet( const TrackNet* net, const float physics[5], size_t* size )
+{
+	size_t head = 8 + 6 * sizeof( int ) + 3 * sizeof( int ) + 3 * sizeof( float );
+	*size = net->size + 5 * sizeof( float );
+	unsigned char* data = malloc( *size );
+	memcpy( data, net->data, head );
+	memcpy( data + head, physics, 5 * sizeof( float ) );
+	memcpy( data + head + 5 * sizeof( float ), net->data + head, net->size - head );
+	int version = 3;
+	memcpy( data + 8, &version, sizeof( int ) );
+	return data;
+}
+
+// A file of version 3 or 4 says the world and the figure its network learnt in, and a figure tracks with it only in such
+// a world at such a size and mass, each within a percent: not at 30 steps a second, on the moon, 10 % taller or heavier
+static int TrackerPhysicsTest( void )
+{
+	TrackNet net;
+	MakeTrackNet( &net );
+	nbBoneDef bones[TRACK_BONES];
+	float stand = nbMakeHumanoidBones( 1.8f, 74.0f, bones, TRACK_BONES );
+	float mass = 0.0f;
+	for ( int i = 0; i < TRACK_BONES; ++i )
+	{
+		mass += bones[i].mass;
+	}
+	const float fits[5] = { 60.0f, 4.0f, 10.0f, stand, mass };
+	const float off[5][5] = { { 30.0f, 8.0f, 10.0f, stand, mass },
+							  { 60.0f, 2.0f, 10.0f, stand, mass },
+							  { 60.0f, 4.0f, 1.62f, stand, mass },
+							  { 60.0f, 4.0f, 10.0f, 1.1f * stand, mass },
+							  { 60.0f, 4.0f, 10.0f, stand, 1.1f * mass } };
+	size_t size;
+	unsigned char* data = TrackPhysicsNet( &net, fits, &size );
+	nbTracker* tracker = nbCreateTracker( data, size );
+	ENSURE( tracker != NULL );
+	ENSURE( nbTracker_GetDofCount( tracker ) == net.dofs );
+	// a file of version 3 without the five numbers, and one with gravity zero, are none
+	ENSURE( nbCreateTracker( data, size - 5 * sizeof( float ) ) == NULL );
+	int version = 3;
+	memcpy( net.data + 8, &version, sizeof( int ) );
+	ENSURE( nbCreateTracker( net.data, net.size ) == NULL );
+	version = 1;
+	memcpy( net.data + 8, &version, sizeof( int ) );
+	float zero[5] = { 60.0f, 4.0f, 0.0f, stand, mass };
+	unsigned char* bad = TrackPhysicsNet( &net, zero, &size );
+	ENSURE( nbCreateTracker( bad, size ) == NULL );
+	free( bad );
+
+	TrackScene scene;
+	CreateTrackScene( &scene, 1, false );
+	enum
+	{
+		frames = 31
+	};
+	b3WorldTransform pose[TRACK_BONES];
+	nbFigure_GetBoneTransforms( scene.figure, pose, TRACK_BONES );
+	b3WorldTransform* transforms = malloc( sizeof( b3WorldTransform ) * frames * TRACK_BONES );
+	b3Vec3* velocities = calloc( frames * TRACK_BONES, sizeof( b3Vec3 ) );
+	for ( int k = 0; k < frames; ++k )
+	{
+		memcpy( transforms + k * TRACK_BONES, pose, sizeof( pose ) );
+	}
+	nbTrackMotion motion = { transforms, velocities, velocities, frames, 30.0f, 0.0f };
+
+	bool fine = true;
+	for ( int k = 0; k < 5; ++k )
+	{
+		unsigned char* other = TrackPhysicsNet( &net, off[k], &size );
+		nbTracker* t = nbCreateTracker( other, size );
+		fine = fine && t != NULL && nbFigure_TrackMotion( scene.figure, t, &motion ) == false &&
+			   nbFigure_TrackAnimation( scene.figure, t ) == false && nbFigure_GetState( scene.figure ) == nb_figureAnimated;
+		nbDestroyTracker( t );
+		free( other );
+	}
+	// the world at another rate does not fit the network either, at its own it does
+	nbWorld_SetStepRate( scene.world, 30.0f );
+	fine = fine && nbFigure_TrackMotion( scene.figure, tracker, &motion ) == false;
+	nbWorld_SetStepRate( scene.world, 60.0f );
+	fine = fine && nbFigure_GetState( scene.figure ) == nb_figureAnimated &&
+		   nbFigure_TrackMotion( scene.figure, tracker, &motion ) && nbFigure_GetState( scene.figure ) == nb_figureTracked;
+	printf( "  a network of version 3 for 60 steps of 4 substeps a second, gravity 10, %.3f m and %.1f kg: tracks %s, "
+			"refused at 30 steps, 2 substeps, on the moon, 10 %% taller and heavier %s\n",
+			stand, mass, fine ? "where it fits" : "wrong", fine ? "" : "not all" );
+	ENSURE( fine );
+
+	DestroyTrackScene( &scene );
+	nbDestroyTracker( tracker );
+	free( transforms );
+	free( velocities );
+	free( data );
+	free( net.data );
+	return 0;
+}
+
 static int TrackResidualTest( void )
 {
 	// the file: version 2 is taken without offsets only, they would turn every joint on for good, and a version after
-	// it is not taken
+	// the last, 4, is not taken
 	TrackNet net;
 	MakeTrackNet( &net );
 	int version = 2;
@@ -795,7 +892,7 @@ static int TrackResidualTest( void )
 	nbTracker* tracker = nbCreateTracker( net.data, net.size );
 	ENSURE( tracker != NULL );
 	nbDestroyTracker( tracker );
-	version = 3;
+	version = 5;
 	memcpy( net.data + 8, &version, sizeof( int ) );
 	ENSURE( nbCreateTracker( net.data, net.size ) == NULL );
 	free( net.data );
@@ -912,6 +1009,7 @@ int TrackTest( void );
 int TrackTest( void )
 {
 	RUN_TEST( TrackerFileTest );
+	RUN_TEST( TrackerPhysicsTest );
 	RUN_TEST( TrackerActTest );
 	RUN_TEST( TrackFigureTest );
 	RUN_TEST( TrackAnimationTest );

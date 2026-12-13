@@ -8,6 +8,11 @@
   itself, see compute_ends_rew in sim/nebenan/rewards.py. The reward of ProtoMotions takes the mean over all 19 bodies
   first, where pelvis and trunk are near all the time and one hand 15 cm off costs 4 %.
 
+- Ground of changing grip: at every reset a figure gets a friction with the ground of 0.5 to 1.25 times that of the
+  library, about 0.47 to 1.19 instead of 0.95 at the soles, from wet tiles to rough concrete, see FRICTION and
+  friction_range in sim/nebenan/simulator.py. Until 13 December 2026 the training had one friction only, and a game
+  has floors of many.
+
 Everything else as in mimic_match7.py (the pushes, the critic sees 1/3, 2/3 and 1 s ahead, exploration per motion),
 but an episode ends at 0.5 m again as in training 6, see TERMINATE; written out here as ProtoMotions loads a copy of this
 file from its results folder. Pass it to
@@ -100,6 +105,10 @@ def agent_config(robot_config, env_config, args):
     return replace(config, evaluator=evaluator, model=replace(config.model, actor=actor, critic=critic))
 
 
+# The friction of a figure with the ground, a factor on that of the library drawn anew at every reset, see the docstring
+FRICTION = (0.5, 1.25)
+
+
 def configure_robot_and_simulator(robot_cfg, simulator_cfg, args):
     _mimic.configure_robot_and_simulator(robot_cfg, simulator_cfg, args)
     push = PushDomainRandomizationConfig(push_interval_range=(1.5, 4.0), max_linear_velocity=(0.5, 0.5, 0.15),
@@ -109,3 +118,4 @@ def configure_robot_and_simulator(robot_cfg, simulator_cfg, args):
                                           else replace(randomization, push=push))
     # the springs pull to the motion turned on by the output, not to the output
     simulator_cfg.sim.residual = True
+    simulator_cfg.sim.friction_range = FRICTION

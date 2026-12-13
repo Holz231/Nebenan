@@ -3622,9 +3622,13 @@ static b3Vec3 nbKneeSide( const nbFigure* f, const b3Transform* transforms, int 
 }
 
 // How much of the turn of a foot that stands turned from where the legs of a steered figure face its ankle takes,
-// radians to either side: as far as the foot of the humanoid turns its toes out, 10 degrees. The hip takes the rest,
-// see nbKneeWithFoot.
-#define NB_KNEE_ANKLE_TWIST 0.1745f
+// radians to either side, 20 degrees. The hip takes the rest, see nbKneeWithFoot. Until 13 December 2026 it was 10, as
+// far as the foot of the humanoid turned its toes out then; it turns them 25 now. Over the tests, the thighs and shins
+// of the two legs lay in each other through 24 turns by 90 degrees at a walk 38 mm at 10 degrees, 24 at 15, 9 at 20 and
+// 8 at 25, see SteerLegsApartTest; a joint of a figure that keeps its heading and goes to its left lay 0.6 and 2.1
+// degrees past its limits walking and running at 10, 1.0 and 3.7 at 15, 3.1 and 5.8 at 20 and 5.2 and 7.9 at 25, the
+// foot, see the test of the pose of a steered figure.
+#define NB_KNEE_ANKLE_TWIST 0.3491f
 
 // The side the knee of a steered figure bends to, turned with its foot: about up as far as the axis across the sole of
 // the foot as it is placed lies turned from that of the foot of the pose, both laid level, and back by what the ankle
@@ -13388,7 +13392,7 @@ bool nbFigure_TrackMotion( nbFigureId figureId, const nbTracker* tracker, const 
 {
 	nbWorld* world;
 	nbFigure* f = nbGetFigureFromId( figureId, &world );
-	if ( f == NULL || tracker == NULL || motion == NULL )
+	if ( f == NULL || tracker == NULL || motion == NULL || nbTrackFitsWorld( world, f, tracker ) == false )
 	{
 		return false;
 	}
@@ -13406,7 +13410,7 @@ bool nbFigure_TrackAnimation( nbFigureId figureId, const nbTracker* tracker )
 {
 	nbWorld* world;
 	nbFigure* f = nbGetFigureFromId( figureId, &world );
-	if ( f == NULL || tracker == NULL || f->state != nb_figureAnimated )
+	if ( f == NULL || tracker == NULL || f->state != nb_figureAnimated || nbTrackFitsWorld( world, f, tracker ) == false )
 	{
 		return false;
 	}

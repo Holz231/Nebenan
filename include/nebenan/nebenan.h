@@ -635,7 +635,9 @@ NB_API nbFigureStats nbWorld_GetFigureStats( nbWorldId worldId );
 
 /// A learned network out of the bytes of the file tools/protomotions/export_tracker.py writes: its layers, what it
 /// expects of the body and how it drives the joints, see F99 in the roadmap. The library copies what it needs. Version
-/// 1 of the file gives where every joint goes, version 2 turns every joint on from where the motion has it.
+/// 1 of the file gives where every joint goes, version 2 turns every joint on from where the motion has it; versions 3
+/// and 4 are those with the world and the figure the network learnt in: steps a second and substeps, gravity, the
+/// height and mass of the figure, which nbFigure_TrackMotion and nbFigure_TrackAnimation check.
 /// @return the network, NULL if the bytes are no such file or not for the humanoid of the library
 NB_API nbTracker* nbCreateTracker( const void* data, size_t size );
 
@@ -689,7 +691,9 @@ NB_API void nbTracker_Act( const nbTracker* tracker, const float* bodies, const 
 /// the frame one decision ahead. At the end of the motion it keeps going for the last frame, standing still. The bones
 /// of the figure must be those of nbMakeHumanoidBones, as the network was trained on them, and the up axis of the world
 /// y. A figure tracks until a knockdown, see nbFigure_Knockdown, or until it tracks another motion.
-/// @return false where the figure, the network or the motion do not fit together
+/// @return false where the figure, the network or the motion do not fit together, also where the file of the network
+/// says another step rate or number of substeps, gravity, height or mass of the figure than the world and the figure
+/// have, each off by more than a percent; then the figure goes on as it was
 NB_API bool nbFigure_TrackMotion( nbFigureId figureId, const nbTracker* tracker, const nbTrackMotion* motion );
 
 /// The standing figure follows its own animation, its bones dynamic and driven by the network, see nb_figureTracked:

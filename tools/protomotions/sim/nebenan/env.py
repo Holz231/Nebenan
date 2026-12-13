@@ -36,6 +36,9 @@ class Sim:
         if hasattr(self.lib, 'nbsim_set_targets_on'):
             self.lib.nbsim_set_targets_on.argtypes = [FLOATS] * 2
         self.lib.nbsim_set_springs.argtypes = [FLOATS] * 4
+        self.lib.nbsim_physics.argtypes = [FLOATS]
+        self.lib.nbsim_set_friction.argtypes = [ctypes.c_int, INTS, FLOATS]
+        self.lib.nbsim_get_friction.argtypes = [ctypes.c_int, FLOATS]
         self.lib.nbsim_create.argtypes = [ctypes.c_int] * 3 + [ctypes.c_float, FLOATS, ctypes.c_int, INTS, ctypes.c_int]
         self.envs, self.worlds = envs, worlds
         if triangles is None:
@@ -58,6 +61,26 @@ class Sim:
         self.dof_vel = np.zeros((envs, self.dofs), np.float32)
         self.dof_force = np.zeros((envs, self.dofs), np.float32)
         self.pool = ThreadPoolExecutor(max_workers=worlds) if worlds > 1 else None
+
+    def set_friction(self, envs, factors):
+        """The friction of the figures envs with what they touch, a factor on that the library gives them each: 0.5
+        halves it, 1 gives it back"""
+        envs = np.ascontiguousarray(envs, np.int32)
+        factors = np.ascontiguousarray(factors, np.float32)
+        self.lib.nbsim_set_friction(len(envs), envs.ctypes.data_as(INTS), floats(factors))
+
+    def friction(self, env):
+        """The friction of every shape of a figure now, [bodies, 4], zero where a body has fewer shapes"""
+        out = np.zeros((self.bodies, 4), np.float32)
+        self.lib.nbsim_get_friction(env, floats(out))
+        return out
+
+    def physics(self):
+        """The pull of gravity down in meters per second squared, the height of the root bone of a figure standing and
+        the mass of all its bones in kilograms"""
+        out = np.zeros(3, np.float32)
+        self.lib.nbsim_physics(floats(out))
+        return [float(v) for v in out]
 
     def bone_dofs(self, bone):
         """How many coordinates the joint of a bone has: 1 for a hinge, 3 for a ball joint"""

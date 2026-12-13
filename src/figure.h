@@ -950,6 +950,8 @@ void nbUpdateFigures( nbWorld* world, float timeStep );
 // come, in every update of a tracked figure; how far the bone farthest from the motion is from it; free what tracking
 // took, as the figure goes
 bool nbStartTracking( nbFigure* f, const nbTracker* tracker, const nbTrackMotion* motion );
+// Whether the world and the figure are those the network learnt in, where its file says, see figure_track.c
+bool nbTrackFitsWorld( const nbWorld* world, const nbFigure* f, const nbTracker* t );
 void nbUpdateTracked( nbFigure* f, float timeStep );
 float nbTrackError( const nbFigure* f );
 

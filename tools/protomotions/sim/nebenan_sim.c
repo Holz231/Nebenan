@@ -33,6 +33,10 @@ typedef struct Env
 	nbFigureId figure;
 	b3BodyId body[N];
 	b3JointId joint[N];
+	// the shapes of every bone and the friction the library gave each, see nbsim_set_friction
+	b3ShapeId shapes[N][4];
+	float friction[N][4];
+	int shapeCount[N];
 } Env;
 
 static struct
@@ -54,6 +58,8 @@ static struct
 	bool boneIsB[N];
 	// whether the angle of the hinge of Box3D grows with the coordinate of the joint, 1, or against it, -1
 	float hingeSign[N];
+	// the height of the root bone of a figure standing, nbFigureDef::standHeight
+	float stand;
 } s;
 
 // A vector of the library in the axes of the model, and back
@@ -137,6 +143,24 @@ NBSIM_API int nbsim_dofs( void )
 }
 
 // How many coordinates the joint of a bone has: 1 for a hinge, 3 for a ball joint, 0 for the root and a fixed joint
+// The world and the figure the training runs in, as a file of a network says them, see nbCreateTracker: the pull of
+// gravity down in meters per second squared, the height of the root bone of a figure standing and the mass of all its
+// bones in kilograms. Zeros before nbsim_create.
+NBSIM_API void nbsim_physics( float* out )
+{
+	out[0] = out[1] = out[2] = 0.0f;
+	if ( s.envCount == 0 )
+	{
+		return;
+	}
+	out[0] = -b3World_GetGravity( s.physics[0] ).y;
+	out[1] = s.stand;
+	for ( int i = 0; i < N; ++i )
+	{
+		out[2] += s.bones[i].mass;
+	}
+}
+
 NBSIM_API int nbsim_bone_dofs( int bone )
 {
 	return bone < 0 || bone >= N ? 0 : s.dofs[bone];
@@ -205,6 +229,7 @@ NBSIM_API int nbsim_create( int envCount, int worldCount, int gravity, float fri
 	s.worlds = calloc( (size_t)worldCount, sizeof( nbWorldId ) );
 	s.envs = calloc( (size_t)envCount, sizeof( Env ) );
 	float stand = nbMakeHumanoidBones( 1.8f, 74.0f, s.bones, N );
+	s.stand = stand;
 	s.dofCount = 0;
 	for ( int i = 0; i < N; ++i )
 	{
@@ -275,6 +300,12 @@ NBSIM_API int nbsim_create( int envCount, int worldCount, int gravity, float fri
 				filter.categoryBits = 2;
 				filter.maskBits = 1;
 				b3Shape_SetFilter( shapes[k], filter, false );
+			}
+			env->shapeCount[i] = count < 4 ? count : 4;
+			for ( int k = 0; k < env->shapeCount[i]; ++k )
+			{
+				env->shapes[i][k] = shapes[k];
+				env->friction[i][k] = b3Shape_GetFriction( shapes[k] );
 			}
 			if ( i > 0 )
 			{
@@ -471,6 +502,37 @@ NBSIM_API void nbsim_reset( int count, const int* envs, const float* rootPos, co
 
 // Adds a velocity and an angular velocity about the root to whole figures, a push: for each of count figures its place
 // in envs and the two vectors in the world
+// The friction between the given figures and what they touch, as a factor on that the library gives them: Box3D takes
+// the square root of the product of the frictions of two shapes, so every shape of a figure gets that of the library
+// times the square of its factor. 1 gives the friction of the library back exactly.
+NBSIM_API void nbsim_set_friction( int count, const int* envs, const float* factors )
+{
+	for ( int n = 0; n < count; ++n )
+	{
+		Env* env = s.envs + envs[n];
+		float square = factors[n] * factors[n];
+		for ( int i = 0; i < N; ++i )
+		{
+			for ( int k = 0; k < env->shapeCount[i]; ++k )
+			{
+				b3Shape_SetFriction( env->shapes[i][k], env->friction[i][k] * square );
+			}
+		}
+	}
+}
+
+// The friction of every shape of a figure now, bone by bone, at most four a bone, zero where a bone has fewer
+NBSIM_API void nbsim_get_friction( int env, float* out )
+{
+	for ( int i = 0; i < N; ++i )
+	{
+		for ( int k = 0; k < 4; ++k )
+		{
+			out[4 * i + k] = k < s.envs[env].shapeCount[i] ? b3Shape_GetFriction( s.envs[env].shapes[i][k] ) : 0.0f;
+		}
+	}
+}
+
 NBSIM_API void nbsim_push( int count, const int* envs, const float* velocity, const float* spin )
 {
 	for ( int n = 0; n < count; ++n )

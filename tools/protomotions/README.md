@@ -1400,6 +1400,78 @@ bleiben gültig: Die Bank-Bewegungen kommen aus der Animation, ohne Grenzen. Sie
 Tests bestehen auf beiden. Das Netz von Training 6 auf den 12 Bänken von R4 und den Saaten 149 bis 181: mit dem
 Gamepad 1 Sturz, wild 3, an denselben Stellen und mit derselben Genauigkeit wie vorher.
 
+## Bekannte Punkte abgearbeitet (13. Dezember 2026, nachts)
+
+Auf Wunsch des Nutzers „erst alles fixen, von dem wir wissen“: fünf offene Punkte, jeder gemessen. Training 8 bleibt
+dafür angehalten.
+
+**1. Sprünge von Oberarm und Hand beim schnellen Strecken.** Streckt sich ein Ellbogen schnell, im Schlag von Punch von
+58 auf 9 Grad in zwei Bildern, sprang die Ebene des Arms in `make_clip.py` (`limb_aheads`) von der eigenen Beugung auf
+die geschätzte Achse der Aufnahme, und 40 bis 60 Grad Drehung wanderten in einem Bild von der Schulter in die Hand und
+zurück. In den rohen Aufnahmen dreht sich dort kein Gelenk mehr als 24 Grad je Bild. Jetzt dreht sich die Ebene eines
+fast gestreckten Arms gegen den Oberarm um höchstens `PLANE_RATE` = 2 Grad je Bild, ein gebeugter so schnell, wie seine
+eigene Ebene zählt; die Beine bleiben, wie sie sind. Gezählt: Drehungen von Oberarm oder Hand um mehr als 40 Grad von
+einem Bild zum nächsten, und wie weit der Unterarm der Figur neben der Linie Ellbogen–Handgelenk der Aufnahme zeigt
+(98 % der Bilder darunter):
+
+| Grad je Bild | Punch_BR | Punch_TR1 | Elated_FW | Unterarm daneben (Punch_BR, Punch_TR1, Elated_FW) |
+|---|---:|---:|---:|---|
+| vorher | 72 | 107 | 26 | 8,7, 8,4, 9,5 Grad |
+| 1 | 3 | 35 | 4 | 8,0, 7,5, 8,7 |
+| **2** | **6** | **36** | **5** | **8,1, 7,7, 8,8** |
+| 3 | 9 | 37 | 5 | 8,2, 7,8, 8,8 |
+| 5 | 12 | 39 | 5 | 8,2, 8,0, 8,8 |
+| 10 | 29 | – | 7 | 8,6, –, 9,1 |
+| 20 | 44 | – | 9 | 8,7, –, 9,3 |
+
+Akimbo_ID, Neutral_FW und LeanBack_FR ändern sich nicht (0 Sprünge, der Unterarm gleich weit daneben). 1 Grad bringt
+kaum weniger als 2 und hält die Ebene doppelt so lange fest; 2 ist genommen. Die restlichen Sprünge in Punch_TR1 sind
+die Hand selbst. Die Trainingsdaten müssen dafür neu geschrieben werden (siehe unten).
+
+**2. Die Kniedrehung im eigenen Gang.** Steht ein Fuß der gesteuerten Figur gedreht, nahm das Fußgelenk davon bis zu
+`NB_KNEE_ANKLE_TWIST` = 10 Grad, so weit, wie der Fuß der Figur die Zehen nach außen drehte, den Rest die Hüfte. Seit
+„Weitere Gelenkgrenzen“ dreht er sie 25 Grad. Über die Tests gemessen:
+
+| Fußgelenk nimmt | Beine ineinander, 24 Wenden um 90 Grad im Gehen | Gelenk über der Grenze, seitwärts mit fester Richtung, Gehen / Rennen |
+|---|---:|---|
+| 10 Grad (vorher) | 38 mm | 0,6 / 2,1 Grad |
+| 15 | 24 | 1,0 / 3,7 |
+| **20** | **9** | **3,1 / 5,8** (der Fuß) |
+| 25 | 8 | 5,2 / 7,9 |
+
+20 Grad sind genommen: die Beine fast nicht mehr ineinander, der Fuß nur wenig über seiner Grenze. Alle Tests
+bestehen, keine Prüfsumme ändert sich.
+
+**3. Die Netzdatei sagt, wofür das Netz gelernt hat.** Bisher standen in der Datei nur die Zahl der Knochen und
+Gelenkkoordinaten. Ein Netz entscheidet aber für die Antwort genau dieser Körper bei genau diesem Takt: Eine Welt mit
+30 Schritten je Sekunde, eine andere Schwerkraft oder eine größere Figur nahm jedes Netz an. `export_tracker.py`
+schreibt jetzt Version 3 (Winkel) und 4 (Korrekturen) mit Schritten je Sekunde, Teilschritten, Schwerkraft, Standhöhe
+und Masse der Figur (für Training 8: 60, 4, 10, 0,96 m, 74 kg). `nbFigure_TrackMotion` und `nbFigure_TrackAnimation`
+lehnen ein Netz ab, wo eins davon um mehr als ein Prozent abweicht, bevor sie die Figur anfassen. Dateien der Versionen
+1 und 2, wie die Netze von Training 6 in der Demo, gehen weiter ohne Prüfung. Neuer Test `TrackerPhysicsTest`: das
+passende Netz folgt, abgelehnt bei 30 Schritten, 2 Teilschritten, Mondschwerkraft, 10 % größer und 10 % schwerer, und bei
+der Welt auf 30 Schritten. Mit dem Netz von Training 8 (Epoche 405) geprüft: Bibliothek und ProtoMotions rechnen über
+30 Entscheidungen dasselbe (Ziele der Gelenke 6e-7 rad auseinander); `average_trackers.py` mittelt die neuen Dateien.
+
+**4. Wechselnde Bodenreibung im Training.** Bisher lernte das Netz auf einem Boden mit einer Reibung. Der Simulator
+kann jetzt jeder Figur bei jedem Zurücksetzen eine eigene geben (`friction_range` in `sim/nebenan/simulator.py`,
+`nbsim_set_friction`): ein Faktor auf die Reibung zwischen Figur und Boden, gleichverteilt im Bereich; Box3D nimmt die
+Wurzel aus dem Produkt der beiden Reibungen, also bekommt jede Form der Figur ihre Reibung mal dem Quadrat des Faktors.
+`mimic_match8.py` nimmt 0,5 bis 1,25 (`FRICTION`), an den Sohlen etwa 0,47 bis 1,19 statt 0,95, von nassen Fliesen bis
+rauem Beton. Neuer Test `sim/test_friction.py`: Eine liegende, steife Figur, mit 2 m/s angeschoben, rutscht in 1,5 s
+bei Faktor 0,3, 0,6, 1 und 1,5 genau 1,039, 0,520, 0,312 und 0,205 m, umgekehrt zum Faktor, wie es sein muss; Faktor 1
+gibt die Reibung der Bibliothek bitgleich zurück. Das Rezept lädt (Probelauf mit vier Figuren auf der CPU, Faktoren
+0,50 und 1,24 bei den ersten beiden). Die Domain Randomization von ProtoMotions für Reibung bleibt abgelehnt: Sie setzt
+Bereiche je Form und Mischregel, die Box3D so nicht hat.
+
+**5. Die Demo im Ordner** `Gamepad-Demo` ist neu gebaut (13. Dezember, 04:30): neue Figur mit Unterarm-Drehung und den
+Grenzen von heute, Start auch aus Ordnern mit Umlauten, die Punkte 2 und 3. Die alte liegt als
+`nebenan_demo_alte_figur.exe` daneben, mit „Demo alte Figur.cmd“. Beide laufen mit Netz und Bänken 600 Bilder ohne
+Fehler; ohne Netz kommt eine andere Prüfsumme heraus, die neue Demo führt also mit dem Netz. Die Bänke im Ordner sind
+noch die alten.
+
+**Geprüft:** alle Tests unter Linux und Windows (MinGW), alle 32 Prüfsummen auf beiden gleich.
+
 ## Training 8: Korrekturen auf die Animation, Hände und Füße
 
 **Gestartet am 13. Dezember 2026 um 01:32** als `nebenan_mimic_t8`, von vorn, auf `~/nebenan_t8.pt` (9568 Stücke), mit
@@ -1750,8 +1822,9 @@ nicht der Bibliothek.
 ## Offen
 
 - **Das Training** und was dabei an Steifigkeit, Zusatzträgheit und Belohnung nachzustellen ist.
-- **Training 8 läuft** (siehe oben): messen bei etwa Epoche 1000 und 3000 gegen Training 6, mit
-  `pick_checkpoint.py`. Danach Rauschen auf dem Tempo beim Start und Stücke um die Wechsel
+- **Training 8 ist angehalten** (Epoche 405, siehe oben) und startet erst wieder auf Wort des Nutzers, von vorn, mit
+  der Figur, den Daten und dem Rezept von heute (siehe „Bekannte Punkte abgearbeitet“). Dann messen bei etwa Epoche
+  1000 und 3000 gegen Training 6, mit `pick_checkpoint.py`. Danach Rauschen auf dem Tempo beim Start und Stücke um die Wechsel
   der Steuerung und nach dem Aufstehen. Danach zum Vergleich ADD (`examples/experiments/add/mlp.py` von ProtoMotions),
   das die Gewichte der Fehler selbst lernt statt der von Hand gesetzten Belohnungen.
 - **Auffangen statt fallen** (F103 E2 in der Roadmap): Wird der Abstand groß, sucht die Bank das Bild, das zur Lage des

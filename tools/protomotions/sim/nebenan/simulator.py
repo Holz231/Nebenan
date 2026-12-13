@@ -65,6 +65,10 @@ class NebenanSimParams(SimParams):
     library: str = ""
     # the action turns every joint on from where the motion has it, see residual.py
     residual: bool = False
+    # the friction between a figure and the ground, a factor on that of the library drawn evenly from this range at
+    # every reset of the figure, None for that of the library always, see nbsim_set_friction. The domain randomization
+    # of ProtoMotions for friction sets ranges of shapes per combine mode and is not taken, see __init__.
+    friction_range: Optional[Tuple[float, float]] = None
 
 
 @dataclass
@@ -197,6 +201,12 @@ class NebenanSimulator(Simulator):
 
     # stepping
 
+    def physics(self):
+        """What a file of a network says of the world and the figure it learnt in, see nbCreateTracker: steps a second,
+        substeps of a step, the pull of gravity down, the height of a figure standing and the mass of its bones"""
+        params = self.config.sim
+        return [float(params.fps), float(params.substeps)] + self._sim.physics()
+
     def _physics_step(self) -> None:
         params = self.config.sim
         seconds = 1.0 / params.fps
@@ -229,6 +239,10 @@ class NebenanSimulator(Simulator):
         rows = [getattr(new_states, name).detach().cpu().numpy()
                 for name in ("root_pos", "root_rot", "root_vel", "root_ang_vel", "dof_pos", "dof_vel")]
         self._sim.reset(ids, *rows)
+        low_high = self.config.sim.friction_range
+        if low_high is not None:
+            low, high = float(low_high[0]), float(low_high[1])
+            self._sim.set_friction(ids, low + (high - low) * torch.rand(len(ids)).numpy())
 
     def _apply_root_velocity_impulse(self, linear_velocity, angular_velocity, env_ids) -> None:
         self._sim.push(env_ids.detach().cpu().numpy(), linear_velocity.detach().cpu().numpy(),

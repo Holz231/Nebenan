@@ -106,9 +106,19 @@ struct nbTracker
 	const float* weights[NB_TRACK_MAX_LAYERS];
 	const float* biases[NB_TRACK_MAX_LAYERS];
 
-	// Version 2 of the file: what the network gives out turns every joint on from where the motion has it one decision
-	// ahead, see nbTrackApply; version 1 is where the joint goes
+	// Version 2 and 4 of the file: what the network gives out turns every joint on from where the motion has it one
+	// decision ahead, see nbTrackApply; version 1 and 3 is where the joint goes
 	bool residual;
+
+	// Version 3 and 4 of the file: the world and the figure the network learnt in, see nbTrackFitsWorld. The steps a
+	// second and the substeps of a step, the pull of gravity down in meters per second squared, the height of the root
+	// bone standing, nbFigureDef::standHeight, and the mass of all bones in kilograms. Versions 1 and 2 do not have them.
+	bool physics;
+	float stepRate;
+	float subSteps;
+	float gravity;
+	float standHeight;
+	float mass;
 
 	float* data;
 	size_t dataSize;
@@ -512,7 +522,7 @@ nbTracker* nbCreateTracker( const void* data, size_t size )
 	int head[6];
 	memcpy( head, bytes + 8, sizeof( head ) );
 	int version = head[0], bones = head[1], dofs = head[2], inputs = head[3], anchor = head[4], layerCount = head[5];
-	if ( ( version != 1 && version != 2 ) || bones != nb_humanoidBoneCount || dofs < 1 || anchor < 0 || anchor >= bones || layerCount < 1 ||
+	if ( version < 1 || version > 4 || bones != nb_humanoidBoneCount || dofs < 1 || anchor < 0 || anchor >= bones || layerCount < 1 ||
 		 layerCount > NB_TRACK_MAX_LAYERS || inputs != 1 + 15 * bones - 3 + 24 * bones + dofs )
 	{
 		return NULL;
@@ -531,7 +541,8 @@ nbTracker* nbCreateTracker( const void* data, size_t size )
 		return NULL;
 	}
 
-	size_t floats = 3 + 2 * (size_t)inputs + 2 * (size_t)dofs + 4 * (size_t)bones;
+	bool physics = version >= 3;
+	size_t floats = 3 + ( physics ? 5 : 0 ) + 2 * (size_t)inputs + 2 * (size_t)dofs + 4 * (size_t)bones;
 	int widest = inputs;
 	for ( int l = 0; l < layerCount; ++l )
 	{
@@ -550,7 +561,8 @@ nbTracker* nbCreateTracker( const void* data, size_t size )
 	nbTracker* t = nbAlloc( sizeof( nbTracker ) );
 	memset( t, 0, sizeof( nbTracker ) );
 	t->bones = bones;
-	t->residual = version == 2;
+	t->residual = version == 2 || version == 4;
+	t->physics = physics;
 	t->dofs = dofs;
 	t->inputs = inputs;
 	t->anchor = anchor;
@@ -566,6 +578,15 @@ nbTracker* nbCreateTracker( const void* data, size_t size )
 	t->clamp = p[1];
 	t->lift = p[2];
 	p += 3;
+	if ( physics )
+	{
+		t->stepRate = p[0];
+		t->subSteps = p[1];
+		t->gravity = p[2];
+		t->standHeight = p[3];
+		t->mass = p[4];
+		p += 5;
+	}
 	t->mean = p;
 	p += inputs;
 	t->spread = p;
@@ -591,6 +612,8 @@ nbTracker* nbCreateTracker( const void* data, size_t size )
 	}
 
 	bool valid = t->controlHz > 0.0f && t->clamp > 0.0f && t->lift >= 0.0f && t->lift < 1.0f;
+	valid = valid && ( physics == false || ( t->stepRate > 0.0f && t->subSteps >= 1.0f && t->gravity > 0.0f &&
+											  t->standHeight > 0.0f && t->mass > 0.0f ) );
 	// A network of version 2 turns the joints on from the motion: an offset would turn every joint on for good
 	for ( int k = 0; t->residual && k < dofs; ++k )
 	{
@@ -1083,6 +1106,38 @@ static bool nbTrackFits( const nbFigure* f, const nbTracker* t )
 		dofs += nbTrackDofs( f->bones + i );
 	}
 	return dofs == t->dofs;
+}
+
+// Whether the world and the figure are those the network learnt in, where its file says, see nbTracker::physics: the
+// world steps as often a second and with as many substeps, see nbWorldDef::stepRate and nbGetSubStepCount, gravity pulls
+// as hard straight down, and the figure stands as high and weighs as much, each within a percent. A network learns the
+// answer of the bodies to its springs at that step and that gravity, and the steps the bones of its size and mass take:
+// elsewhere it decides for another body. Until 13 December 2026 the file did not say, and a figure of another size, a
+// world at 30 steps a second or on the moon tracked with any network, see the README of tools/protomotions.
+bool nbTrackFitsWorld( const nbWorld* world, const nbFigure* f, const nbTracker* t )
+{
+	if ( t->physics == false )
+	{
+		return true;
+	}
+	float stepRate = world->def.stepRate;
+	if ( b3AbsFloat( stepRate - t->stepRate ) > 0.01f * t->stepRate || (float)nbGetSubStepCount( stepRate ) != t->subSteps )
+	{
+		return false;
+	}
+	b3Vec3 gravity = b3World_GetGravity( world->physicsWorld );
+	b3Vec3 off = { gravity.x, gravity.y + t->gravity, gravity.z };
+	if ( b3Length( off ) > 0.01f * t->gravity )
+	{
+		return false;
+	}
+	float mass = 0.0f;
+	for ( int i = 0; i < f->boneCount; ++i )
+	{
+		mass += f->bones[i].mass;
+	}
+	return b3AbsFloat( f->def.standHeight - t->standHeight ) <= 0.01f * t->standHeight &&
+		   b3AbsFloat( mass - t->mass ) <= 0.01f * t->mass;
 }
 
 // What any tracking takes: where the coordinates of every joint begin, the frames of the joints and room for a decision

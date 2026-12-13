@@ -8,9 +8,12 @@ ProtoMotions, in its environment, through run.py, which makes the simulator nebe
 
 The network is built as ProtoMotions builds it for inference, from the configuration saved beside the checkpoint, on
 the processor. The file of the network, every number little-endian, int32 or float32:
-  "NBTRACK1"; version 1, bodies, joint coordinates, inputs, anchor body, layers; the width of every layer from the inputs
-  to the outputs; the decisions a second, how far a normalized input may go and how high above the first frame of its
-  motion ProtoMotions starts a figure, ref_respawn_offset; mean and spread of every input; offset
+  "NBTRACK1"; version 3, or 4 for a network that gives corrections on the motion, bodies, joint coordinates, inputs,
+  anchor body, layers; the width of every layer from the inputs to the outputs; the decisions a second, how far a
+  normalized input may go and how high above the first frame of its motion ProtoMotions starts a figure,
+  ref_respawn_offset; the steps a second and substeps of a step of the simulator, the pull of gravity down, the height
+  of a figure standing and the mass of its bones, which the library checks against its world and figure (versions 1
+  and 2, until 13 December 2026, do not have these five); mean and spread of every input; offset
   and scale of every joint coordinate; the cycles a second, damping ratio, most torque and armature of the spring of the
   joint of every body, as the simulator gave them; then of every layer its weights, for every input all its outputs,
   and its biases.
@@ -133,7 +136,7 @@ def floats(*arrays):
                     for a in arrays)
 
 
-def write_network(path, net, offset, scale, sim, hertz_rate, lift, anchor, residual=False):
+def write_network(path, net, offset, scale, sim, hertz_rate, lift, anchor, residual=False, physics=None):
     bones = len(sim.spring_hertz)
     dofs = len(offset)
     sizes = [net["layers"][0][0].shape[0]] + [weights.shape[1] for weights, _ in net["layers"]]
@@ -141,11 +144,14 @@ def write_network(path, net, offset, scale, sim, hertz_rate, lift, anchor, resid
     if inputs != 1 + 15 * bones - 3 + 24 * bones + dofs or sizes[-1] != dofs:
         sys.exit("the network has %d inputs and %d outputs, the library expects %d and %d"
                  % (inputs, sizes[-1], 1 + 15 * bones - 3 + 24 * bones + dofs, dofs))
-    # version 2: the output turns every joint on from where the motion has it, see sim/nebenan/residual.py
-    data = b"NBTRACK1" + struct.pack("<6i", 2 if residual else 1, bones, dofs, inputs, anchor, len(net["layers"]))
+    # version 4 and 2: the output turns every joint on from where the motion has it, see sim/nebenan/residual.py;
+    # versions 3 and 4 say the world and the figure, see sim.physics
+    physics = sim.physics() if physics is None else physics
+    version = (4 if residual else 3) if physics else (2 if residual else 1)
+    data = b"NBTRACK1" + struct.pack("<6i", version, bones, dofs, inputs, anchor, len(net["layers"]))
     data += struct.pack("<%di" % len(sizes), *sizes)
-    data += floats([hertz_rate, net["clamp"], lift], net["mean"], net["spread"], offset, scale, sim.spring_hertz,
-                   sim.spring_ratio, sim.spring_torque, sim.spring_armature)
+    data += floats([hertz_rate, net["clamp"], lift], physics, net["mean"], net["spread"], offset, scale,
+                   sim.spring_hertz, sim.spring_ratio, sim.spring_torque, sim.spring_armature)
     for weights, biases in net["layers"]:
         data += floats(weights, biases)
     Path(path).write_bytes(data)
@@ -289,7 +295,7 @@ def main():
     residual = bool(getattr(env.simulator.config.sim, "residual", False))
     data = write_network(args.out, net, offset, scale, env.simulator, hertz_rate, lift, anchor, residual)
     if residual:
-        print("the network gives corrections on the motion: version 2")
+        print("the network gives corrections on the motion: version 4")
     print("network %s: %d inputs, layers %s, %d joint coordinates, %.1f MB" % (
         args.out, net["layers"][0][0].shape[0], [w.shape[1] for w, _ in net["layers"]], len(offset),
         len(data) / 1.0e6))
