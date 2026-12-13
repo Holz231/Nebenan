@@ -8,8 +8,9 @@
   itself, see compute_ends_rew in sim/nebenan/rewards.py. The reward of ProtoMotions takes the mean over all 19 bodies
   first, where pelvis and trunk are near all the time and one hand 15 cm off costs 4 %.
 
-Everything else as in mimic_match7.py (an episode ends at 0.75 m, the pushes, the critic sees 1/3, 2/3 and 1 s ahead,
-exploration per motion), written out here as ProtoMotions loads a copy of this file from its results folder. Pass it to
+Everything else as in mimic_match7.py (the pushes, the critic sees 1/3, 2/3 and 1 s ahead, exploration per motion),
+but an episode ends at 0.5 m again as in training 6, see TERMINATE; written out here as ProtoMotions loads a copy of this
+file from its results folder. Pass it to
 protomotions/train_agent.py as --experiment-path, see README.md."""
 import importlib.util
 import os
@@ -47,8 +48,12 @@ apply_inference_overrides = _mimic.apply_inference_overrides
 EVAL_STEPS = 11 * 30
 LOST = 0.5
 
-# Where an episode of the training ends: a body this far from where the motion has it, in meters
-TERMINATE = 0.75
+# Where an episode of the training ends: a body this far from where the motion has it, in meters. Training 7 let it go to
+# 0.75 m, so that the network would learn to come back from there, and fell three times as often in the library as
+# training 6 at the same epoch (18 and 20 falls against 6 and 7); the library takes a body over 0.5 m for 0.3 s for a
+# fall, so the network was let do what the game counts as one. Suspected, not proven, to be the cause; 0.5 m as in
+# training 6, by the user's decision of 13 December 2026.
+TERMINATE = 0.5
 
 # Decisions of 1/30 s ahead the mimic control publishes: the first is the one the network sees and the one the springs
 # pull to. An observation selects among them by their place in this list, counted from 1
