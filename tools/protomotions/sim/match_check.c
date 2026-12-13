@@ -1,9 +1,10 @@
 // match_check.c: a steered humanoid that walks after a bank of motions against one that walks with the gait of the
 // library, F101 in the roadmap, round 257, without a network and without IK:
-//   nebenan_match_check [--track TRACKER] [--bank FILE] [--push ACROSS UP SPIN [SOONEST LATEST]] program [walk [run]]
-//   nebenan_match_check [--track TRACKER] [--bank FILE] [--push ...] random COUNT SECONDS [SEED]
-//   nebenan_match_check [--track TRACKER] [--bank FILE] [--push ...] pad COUNT SECONDS [SEED]
-//   nebenan_match_check [--bank FILE] cost FIGURES SECONDS [SEED]
+//   nebenan_match_check [--track TRACKER] [--bank FILE] [--toggle ON OFF] [--push ACROSS UP SPIN [SOONEST LATEST]]
+//                       program [walk [run]]
+//   nebenan_match_check [--track TRACKER] [--bank FILE] [--toggle ON OFF] [--push ...] random COUNT SECONDS [SEED]
+//   nebenan_match_check [--track TRACKER] [--bank FILE] [--toggle ON OFF] [--push ...] pad COUNT SECONDS [SEED]
+//   nebenan_match_check [--track TRACKER] [--bank FILE] cost FIGURES SECONDS [SEED]
 //   nebenan_match_check --bank FILE raw
 //   nebenan_match_check --bank FILE corpus DIR COUNT SECONDS [SEED [hard|pad]]
 // The first steers the figure through the program of nebenan_gait_check, stand, walk, run, stop, walk backward, rest,
@@ -19,7 +20,8 @@
 // the hardest jolt of the pelvis (how fast its velocity changed between updates, m/s squared) and how often the figure
 // went over to another frame. It runs the program again and with four threads: every bone has to end where it ended,
 // to the bit.
-// The third steers FIGURES figures at random for SECONDS and tells how long a step of the world takes. The fourth tells
+// The third steers FIGURES figures at random for SECONDS and tells how long a step of the world takes, with --track all
+// of them driven by the network. The fourth tells
 // how fast a foot that stands slides in the recordings of the bank themselves, the measure for the figure. The fifth,
 // for training 5 (F101 R6): COUNT motions of SECONDS each, steered at random as in the second, the same for the same
 // SEED, recorded as DIR/library_bank_000.bin and on in the format of nebenan_gait_check --corpus (NBMOTION): every bone
@@ -37,6 +39,16 @@
 // or down, and turns about its root at up to SPIN rad/s about each axis, the same as nbsim_push gives it in training.
 // It tells how many pushes landed and how often the figure fell within 2 s of one. The pushes are the same for the
 // same SEED, and the same for every run of the program.
+// With --track and --toggle, F103 E4, the figure follows its animation with the network for ON seconds, is then asked
+// every update to go back to its animation, see nbFigure_StopTracking, stays animated for OFF seconds and is taken by
+// the network again. It tells how often it went back, how long it was asked before it was calm (median and 95th
+// percentile), how often it fell within 2 s of the network taking it, and of the network taking it while its pelvis
+// went faster than 1.5 m/s, how soon after it at the soonest (-1 without a fall), the share of updates it was animated,
+// and the
+// jolts, see ToggleWatch: the largest change of the velocity of a bone between two updates, in m/s squared, the most
+// of it in the 40 updates after it went back, after the network took it, and in windows as long elsewhere, as median,
+// 95th percentile and most of the windows, for all bones and for the pelvis; and how fast a standing foot slid in the
+// windows after it went back.
 #define _CRT_SECURE_NO_WARNINGS
 #include "nebenan/nebenan.h"
 
@@ -234,6 +246,158 @@ static float Wrap( float a )
 static uint32_t Random( uint32_t* state );
 static float Uniform( uint32_t* state, float low, float high );
 
+// --toggle ON OFF, F103 E4: the first figure follows its animation with the network ON seconds, then is asked to go
+// back to it every update until it does, see nbFigure_StopTracking, stays animated OFF seconds and follows it with the
+// network again. Jolts: per update the largest change of velocity of a bone between updates (m/s squared), over all
+// bones and of the pelvis; the most of them in the WINDOW after a stop, after a retrack, and in windows as long
+// elsewhere, and those of the windows elsewhere in which the figure was animated all along.
+#define TOGGLE_WINDOW 40
+#define TOGGLE_MOST 20000
+// A takeover by the network counts as one at a run where the pelvis went faster than this over the ground, in m/s
+#define TOGGLE_RUN 1.5f
+static bool toggling = false;
+static float toggleOn = 3.0f, toggleOff = 3.0f;
+static int togglePhase, toggleSince, toggleAsked, toggleWindow, toggleKind, toggleSteps;
+static int stops, retracks, retrackFalls, askNever, animatedUpdates, trackedUpdates;
+static int retracksRun, retrackFallsRun;
+static bool retrackRun;
+static float retrackSoonest;
+static float waits[TOGGLE_MOST], stopAll[TOGGLE_MOST], stopPelvis[TOGGLE_MOST], backAll[TOGGLE_MOST],
+	backPelvis[TOGGLE_MOST], restAll[TOGGLE_MOST], restPelvis[TOGGLE_MOST], stopSlides[TOGGLE_MOST];
+static int waitCount, stopCount, backCount, restCount, stopSlideCount;
+static float winAll, winPelvis, retrackClock;
+static b3Vec3 bonePlace[BONES], boneVelocity[BONES];
+static int boneFilled;
+static int winBone, stopBones[BONES], winAnimated, winUpdates;
+static float animAll[TOGGLE_MOST];
+static int animCount;
+
+static void ToggleReset( void )
+{
+	togglePhase = 0;
+	toggleSince = 0;
+	toggleAsked = 0;
+	toggleWindow = 0;
+	toggleKind = 0;
+	toggleSteps = 0;
+	stops = retracks = retrackFalls = askNever = animatedUpdates = trackedUpdates = 0;
+	retracksRun = retrackFallsRun = 0;
+	retrackRun = false;
+	retrackSoonest = -1.0f;
+	waitCount = stopCount = backCount = restCount = stopSlideCount = 0;
+	winAll = winPelvis = 0.0f;
+	retrackClock = -1.0f;
+	boneFilled = 0;
+	animCount = 0;
+	winAnimated = winUpdates = 0;
+	memset( stopBones, 0, sizeof( stopBones ) );
+}
+
+// The jolts of this update, into the window that runs; counts is whether the figure is on its feet, animated or driven
+// by the network, what it does as a ragdoll or getting up is left out
+static void ToggleWatch( nbFigureId f, bool counts )
+{
+	float all = 0.0f, pelvis = 0.0f;
+	for ( int i = 0; i < BONES; ++i )
+	{
+		b3Pos p = b3Body_GetPosition( nbFigure_GetBody( f, i ) );
+		b3Vec3 now = { (float)p.x, (float)p.y, (float)p.z };
+		b3Vec3 v = b3MulSV( (float)RATE, b3Sub( now, bonePlace[i] ) );
+		if ( boneFilled >= 2 && counts )
+		{
+			float a = b3Length( b3Sub( v, boneVelocity[i] ) ) * RATE;
+			if ( a > all && a > winAll )
+			{
+				winBone = i;
+			}
+			all = fmaxf( all, a );
+			pelvis = i == 0 ? a : pelvis;
+		}
+		bonePlace[i] = now;
+		boneVelocity[i] = v;
+	}
+	boneFilled = counts ? boneFilled + 1 : 0;
+	winAll = fmaxf( winAll, all );
+	winPelvis = fmaxf( winPelvis, pelvis );
+	winAnimated += nbFigure_GetState( f ) == nb_figureAnimated ? 1 : 0;
+	winUpdates += 1;
+	toggleWindow += 1;
+	if ( toggleWindow >= TOGGLE_WINDOW )
+	{
+		if ( toggleKind == 0 && winAnimated == winUpdates && animCount < TOGGLE_MOST )
+		{
+			animAll[animCount++] = winAll;
+		}
+		if ( toggleKind == 1 && stopCount < TOGGLE_MOST )
+		{
+			stopBones[winBone] += 1;
+			stopAll[stopCount] = winAll;
+			stopPelvis[stopCount++] = winPelvis;
+		}
+		else if ( toggleKind == 2 && backCount < TOGGLE_MOST )
+		{
+			backAll[backCount] = winAll;
+			backPelvis[backCount++] = winPelvis;
+		}
+		else if ( toggleKind == 0 && restCount < TOGGLE_MOST )
+		{
+			restAll[restCount] = winAll;
+			restPelvis[restCount++] = winPelvis;
+		}
+		toggleWindow = 0;
+		toggleKind = 0;
+		winAll = winPelvis = 0.0f;
+		winAnimated = winUpdates = 0;
+	}
+}
+
+// A window that begins now, of a kind: 1 after a stop, 2 after a retrack; what ran of the one before is dropped
+static void ToggleBegin( int kind )
+{
+	toggleWindow = 0;
+	toggleKind = kind;
+	winAll = winPelvis = 0.0f;
+	winAnimated = winUpdates = 0;
+}
+
+static void ToggleReport( void )
+{
+	float wait50 = Percentile( waits, waitCount, 0.5f ), wait95 = Percentile( waits, waitCount, 0.95f );
+	printf( "toggle   stops %d, asked and never calm %d, waited %.2f / %.2f s, retracks %d, falls within 2 s of one %d, "
+			"animated %.1f %% of the updates\n",
+			stops, askNever, (double)wait50, (double)wait95, retracks, retrackFalls,
+			animatedUpdates + trackedUpdates ? 100.0 * animatedUpdates / ( animatedUpdates + trackedUpdates ) : 0.0 );
+	printf( "at a run retracks with the pelvis faster than %.1f m/s %d, falls within 2 s of one %d; the soonest fall %.2f s "
+			"after a retrack\n",
+			(double)TOGGLE_RUN, retracksRun, retrackFallsRun, (double)retrackSoonest );
+	printf( "jolts    after a stop %.0f / %.0f / %.0f (pelvis %.1f / %.1f / %.1f), after a retrack %.0f / %.0f / %.0f "
+			"(pelvis %.1f / %.1f / %.1f), elsewhere %.0f / %.0f / %.0f (pelvis %.1f / %.1f / %.1f) m/s2, windows %d %d %d\n",
+			(double)Percentile( stopAll, stopCount, 0.5f ), (double)Percentile( stopAll, stopCount, 0.95f ),
+			(double)Percentile( stopAll, stopCount, 1.0f ), (double)Percentile( stopPelvis, stopCount, 0.5f ),
+			(double)Percentile( stopPelvis, stopCount, 0.95f ), (double)Percentile( stopPelvis, stopCount, 1.0f ),
+			(double)Percentile( backAll, backCount, 0.5f ), (double)Percentile( backAll, backCount, 0.95f ),
+			(double)Percentile( backAll, backCount, 1.0f ), (double)Percentile( backPelvis, backCount, 0.5f ),
+			(double)Percentile( backPelvis, backCount, 0.95f ), (double)Percentile( backPelvis, backCount, 1.0f ),
+			(double)Percentile( restAll, restCount, 0.5f ), (double)Percentile( restAll, restCount, 0.95f ),
+			(double)Percentile( restAll, restCount, 1.0f ), (double)Percentile( restPelvis, restCount, 0.5f ),
+			(double)Percentile( restPelvis, restCount, 0.95f ), (double)Percentile( restPelvis, restCount, 1.0f ),
+			stopCount, backCount, restCount );
+	printf( "animated windows elsewhere %.0f / %.0f / %.0f m/s2 (%d); the bone of the most after a stop:",
+			(double)Percentile( animAll, animCount, 0.5f ), (double)Percentile( animAll, animCount, 0.95f ),
+			(double)Percentile( animAll, animCount, 1.0f ), animCount );
+	for ( int i = 0; i < BONES; ++i )
+	{
+		if ( stopBones[i] > 0 )
+		{
+			printf( " %d:%d", i, stopBones[i] );
+		}
+	}
+	printf( "\n" );
+	printf( "slides   of a standing foot in the window after a stop %.3f / %.3f / %.3f m/s\n",
+			(double)Percentile( stopSlides, stopSlideCount, 0.5f ), (double)Percentile( stopSlides, stopSlideCount, 0.95f ),
+			(double)Percentile( stopSlides, stopSlideCount, 1.0f ) );
+}
+
 // A push of the whole figure, as nbsim_push gives it in training: every bone gets the velocity, and the spin about the
 // root, with the velocity that spin gives its center of mass
 static void Push( nbFigureId figure )
@@ -277,13 +441,67 @@ static void RunPart( Scene* s, const Part* part, Watch* w, float start )
 		for ( int i = 0; i < s->count; ++i )
 		{
 			// Standing animated again after a fall, the network drives it again
-			if ( tracker != NULL && nbFigure_GetState( s->figures[i] ) == nb_figureAnimated )
+			if ( tracker != NULL && nbFigure_GetState( s->figures[i] ) == nb_figureAnimated &&
+				 ( toggling == false || i > 0 || togglePhase != 2 ) )
 			{
-				nbFigure_TrackAnimation( s->figures[i], tracker );
+				if ( nbFigure_TrackAnimation( s->figures[i], tracker ) && i == 0 && toggling )
+				{
+					togglePhase = 0;
+					toggleSince = 0;
+				}
 			}
 			nbFigure_Steer( s->figures[i], &steer );
 		}
 		nbFigureId f = s->figures[0];
+		bool stoppedNow = false, backNow = false;
+		if ( toggling )
+		{
+			int stateNow = nbFigure_GetState( f );
+			toggleSince += 1;
+			if ( togglePhase == 0 && stateNow == nb_figureTracked && toggleSince >= (int)( toggleOn * RATE ) )
+			{
+				togglePhase = 1;
+				toggleAsked = 0;
+			}
+			if ( togglePhase == 1 )
+			{
+				if ( stateNow != nb_figureTracked )
+				{
+					askNever += 1;
+					togglePhase = 0;
+					toggleSince = 0;
+				}
+				else if ( nbFigure_StopTracking( f ) )
+				{
+					if ( waitCount < TOGGLE_MOST )
+					{
+						waits[waitCount++] = (float)toggleAsked / RATE;
+					}
+					stops += 1;
+					togglePhase = 2;
+					toggleSince = 0;
+					stoppedNow = true;
+				}
+				else
+				{
+					toggleAsked += 1;
+				}
+			}
+			else if ( togglePhase == 2 && toggleSince >= (int)( toggleOff * RATE ) )
+			{
+				b3Vec3 going = b3Body_GetLinearVelocity( nbFigure_GetBody( f, 0 ) );
+				if ( nbFigure_TrackAnimation( f, tracker ) )
+				{
+					retracks += 1;
+					retrackRun = sqrtf( going.x * going.x + going.z * going.z ) > TOGGLE_RUN;
+					retracksRun += retrackRun ? 1 : 0;
+					togglePhase = 0;
+					toggleSince = 0;
+					backNow = true;
+					retrackClock = 0.0f;
+				}
+			}
+		}
 		bool wasTracked = nbFigure_GetState( f ) == nb_figureTracked;
 		if ( pushing )
 		{
@@ -302,7 +520,34 @@ static void RunPart( Scene* s, const Part* part, Watch* w, float start )
 		nbWorld_Step( s->world, 1.0f / RATE, 4 );
 
 		int state = nbFigure_GetState( f );
-		if ( wasTracked && state != nb_figureTracked )
+		if ( toggling )
+		{
+			if ( stoppedNow )
+			{
+				ToggleBegin( 1 );
+			}
+			else if ( backNow )
+			{
+				ToggleBegin( 2 );
+			}
+			bool up = state == nb_figureAnimated || state == nb_figureTracked;
+			ToggleWatch( f, up );
+			animatedUpdates += state == nb_figureAnimated ? 1 : 0;
+			trackedUpdates += state == nb_figureTracked ? 1 : 0;
+			if ( retrackClock >= 0.0f )
+			{
+				retrackClock += 1.0f / RATE;
+				if ( wasTracked && state != nb_figureTracked && retrackClock <= PUSH_FELL &&
+					 ( stoppedNow == false || state != nb_figureAnimated ) )
+				{
+					retrackFalls += 1;
+					retrackFallsRun += retrackRun ? 1 : 0;
+					retrackSoonest = retrackSoonest < 0.0f || retrackClock < retrackSoonest ? retrackClock : retrackSoonest;
+				}
+				retrackClock = retrackClock > PUSH_FELL ? -1.0f : retrackClock;
+			}
+		}
+		if ( wasTracked && state != nb_figureTracked && ( stoppedNow == false || state != nb_figureAnimated ) )
 		{
 			w->falls += 1;
 			w->pushFalls += pushing && pushedAt >= 0.0f && pushClock - pushedAt <= PUSH_FELL ? 1 : 0;
@@ -367,6 +612,10 @@ static void RunPart( Scene* s, const Part* part, Watch* w, float start )
 			{
 				b3Vec3 d = b3Sub( c, feetBefore[k] );
 				w->slides[w->slideCount++] = sqrtf( d.x * d.x + d.z * d.z ) * RATE;
+				if ( toggling && toggleKind == 1 && stopSlideCount < TOGGLE_MOST )
+				{
+					stopSlides[stopSlideCount++] = sqrtf( d.x * d.x + d.z * d.z ) * RATE;
+				}
 			}
 			feetBefore[k] = c;
 			downBefore[k] = down[k];
@@ -501,6 +750,7 @@ static int Run( const Part* parts, int count, int threads, uint32_t* hash, bool 
 	Watch all = { 0 };
 	all.slides = malloc( sizeof( float ) * MOST_UPDATES );
 	int switchesBefore = 0;
+	ToggleReset();
 	pushState = pushSeed;
 	pushClock = 0.0f;
 	pushNext = Uniform( &pushState, pushSoonest, pushLatest );
@@ -543,6 +793,10 @@ static int Run( const Part* parts, int count, int threads, uint32_t* hash, bool 
 		all.reached = -1.0f;
 		all.faced = -1.0f;
 		Report( "all", &all, switchesBefore );
+		if ( toggling )
+		{
+			ToggleReport();
+		}
 	}
 	free( all.slides );
 	*hash = Hash( &s );
@@ -804,6 +1058,13 @@ int main( int argc, char** argv )
 		}
 		a += 2;
 	}
+	if ( a + 2 < argc && strcmp( argv[a], "--toggle" ) == 0 )
+	{
+		toggleOn = (float)atof( argv[a + 1] );
+		toggleOff = (float)atof( argv[a + 2] );
+		toggling = tracker != NULL;
+		a += 3;
+	}
 	if ( a + 3 < argc && strcmp( argv[a], "--push" ) == 0 )
 	{
 		pushAcross = (float)atof( argv[a + 1] );
@@ -831,7 +1092,7 @@ int main( int argc, char** argv )
 	}
 	if ( a >= argc )
 	{
-		printf( "nebenan_match_check [--track TRACKER] [--bank FILE] [--push ACROSS UP SPIN [SOONEST LATEST]] "
+		printf( "nebenan_match_check [--track TRACKER] [--bank FILE] [--toggle ON OFF] [--push ACROSS UP SPIN [SOONEST LATEST]] "
 				"program [walk [run]] | random COUNT SECONDS [SEED] | pad COUNT SECONDS [SEED] | cost FIGURES SECONDS [SEED] | raw | "
 				"corpus DIR COUNT SECONDS [SEED [hard|pad]]\n" );
 		return 1;
@@ -924,15 +1185,24 @@ int main( int argc, char** argv )
 				}
 				left[i] -= 1.0f / RATE;
 				nbSteer steer = { current[i].velocity, current[i].heading, current[i].faceVelocity, false };
+				if ( tracker != NULL && nbFigure_GetState( s.figures[i] ) == nb_figureAnimated )
+				{
+					nbFigure_TrackAnimation( s.figures[i], tracker );
+				}
 				nbFigure_Steer( s.figures[i], &steer );
 			}
 			uint64_t ticks = b3GetTicks();
 			nbWorld_Step( s.world, 1.0f / RATE, 4 );
 			total += 1.0e-3 * (double)b3GetMilliseconds( ticks );
 		}
-		printf( "%d figures %s, %.3f ms a step of the world on one thread\n", figures,
-				bank != NULL ? "after the bank" : "with the gait",
-				1000.0 * total / steps );
+		int tracked = 0;
+		for ( int i = 0; i < figures; ++i )
+		{
+			tracked += nbFigure_GetState( s.figures[i] ) == nb_figureTracked ? 1 : 0;
+		}
+		printf( "%d figures %s%s, %.3f ms a step of the world on one thread, %d tracked at the end\n", figures,
+				bank != NULL ? "after the bank" : "with the gait", tracker != NULL ? " with the network" : "",
+				1000.0 * total / steps, tracked );
 		DestroyScene( &s );
 		nbDestroyMotionBank( bank );
 		return 0;

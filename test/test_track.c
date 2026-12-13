@@ -506,7 +506,7 @@ static int TrackGroundTest( void )
 	return 0;
 }
 
-#define NB_EXPECTED_TRACK_CATCH_HASH 0xf6840353u
+#define NB_EXPECTED_TRACK_CATCH_HASH 0xae376ff2u
 
 // A bank of one motion of two seconds at 30 frames a second that stands in the rest pose, both feet down, in the
 // format of nbCreateMotionBank
@@ -626,6 +626,143 @@ static int TrackCatchTest( void )
 	ENSURE( one == second && catches == again && shape == shapeAgain );
 	ENSURE( one == threads && catches == four && shape == shapeFour );
 	ENSURE( one == NB_EXPECTED_TRACK_CATCH_HASH );
+	return 0;
+}
+
+#define NB_EXPECTED_TRACK_STOP_HASH 0xb7a6c542u
+
+// The largest step of a bone between two sets of transforms, in meters
+static float TrackMost( const b3WorldTransform* a, const b3WorldTransform* b )
+{
+	float most = 0.0f;
+	for ( int i = 0; i < TRACK_BONES; ++i )
+	{
+		most = fmaxf( most, b3Length( b3SubPos( a[i].p, b[i].p ) ) );
+	}
+	return most;
+}
+
+// A figure that stands after a bank follows its animation with the made-up network and is asked at every update to go
+// back to it, see nbFigure_StopTracking, F103 E4: in vain while it was not yet calm for half a second, then it goes at
+// the next update, its bones kinematic, without a jump: across the step of the switch and the two after, no bone moves
+// farther than *jump from where it went the step before. The network takes it again, and a knockdown between the ask
+// and the update keeps it from going back. Returns a hash of where the bones are at every step, 0 if something is off.
+static uint32_t RunTrackStopScenario( int threadCount, int* askedFor, float* jump )
+{
+	// A network that corrects nothing, as RunTrackResidualScenario has it: the springs hold the pose of the animation
+	TrackNet net;
+	MakeTrackNet( &net );
+	int version = 2;
+	memcpy( net.data + 8, &version, sizeof( int ) );
+	memset( (float*)net.weights[1], 0, sizeof( float ) * TRACK_HIDDEN * (size_t)net.dofs );
+	memset( (float*)net.biases[1], 0, sizeof( float ) * (size_t)net.dofs );
+	float* offsets = (float*)( net.data + 8 + 6 * sizeof( int ) + 3 * sizeof( int ) ) + 3 + 2 * net.inputs;
+	memset( offsets, 0, sizeof( float ) * (size_t)net.dofs );
+	nbTracker* tracker = nbCreateTracker( net.data, net.size );
+	size_t size;
+	unsigned char* data = MakeStandBank( &size );
+	nbMotionBank* bank = nbCreateMotionBank( data, size );
+	free( data );
+	TrackScene scene;
+	CreateTrackScene( &scene, threadCount, true );
+	nbFigure_SetMotionBank( scene.figure, bank );
+	nbSteer stand = { b3Vec3_zero, 0.4f, true, false };
+	for ( int step = 0; step < 6; ++step )
+	{
+		nbFigure_Steer( scene.figure, &stand );
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+	}
+
+	// Animated it does not follow a network to go back from
+	uint32_t hash = 2166136261u;
+	bool fine = tracker != NULL && bank != NULL && nbFigure_StopTracking( scene.figure ) == false &&
+				nbFigure_TrackAnimation( scene.figure, tracker );
+	b3WorldTransform earlier[TRACK_BONES], last[TRACK_BONES], now[TRACK_BONES];
+	nbFigure_GetBoneTransforms( scene.figure, last, TRACK_BONES );
+	memcpy( earlier, last, sizeof( last ) );
+	int asked = -1, stopped = -1, round = 0;
+	*jump = 0.0f;
+	for ( int step = 0; fine && step < 600 && round < 2; ++step )
+	{
+		nbFigure_Steer( scene.figure, &stand );
+		int state = nbFigure_GetState( scene.figure );
+		if ( state == nb_figureTracked && nbFigure_StopTracking( scene.figure ) )
+		{
+			// It goes at the next update, not now
+			fine = fine && nbFigure_GetState( scene.figure ) == nb_figureTracked;
+			asked = round == 0 ? step : asked;
+			stopped = step;
+			if ( round == 1 )
+			{
+				nbFigure_Knockdown( scene.figure );
+				fine = fine && nbFigure_GetState( scene.figure ) == nb_figureRagdoll;
+			}
+		}
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		nbFigure_GetBoneTransforms( scene.figure, now, TRACK_BONES );
+		hash = TrackHash( hash, now, sizeof( now ) );
+		if ( stopped == step && round == 0 )
+		{
+			fine = fine && nbFigure_GetState( scene.figure ) == nb_figureAnimated;
+			for ( int i = 0; i < TRACK_BONES; ++i )
+			{
+				fine = fine && b3Body_GetType( nbFigure_GetBody( scene.figure, i ) ) == b3_kinematicBody;
+			}
+		}
+		if ( stopped >= 0 && step - stopped <= 2 && round == 0 )
+		{
+			// where it went had it gone on as the step before
+			b3WorldTransform ahead[TRACK_BONES];
+			for ( int i = 0; i < TRACK_BONES; ++i )
+			{
+				ahead[i] = last[i];
+				ahead[i].p = b3OffsetPos( last[i].p, b3SubPos( last[i].p, earlier[i].p ) );
+			}
+			*jump = fmaxf( *jump, TrackMost( now, ahead ) );
+		}
+		if ( stopped >= 0 && step - stopped == 30 && round == 0 )
+		{
+			// Half a second animated, the network takes it again
+			fine = fine && nbFigure_GetState( scene.figure ) == nb_figureAnimated &&
+				   nbFigure_TrackAnimation( scene.figure, tracker ) &&
+				   nbFigure_GetState( scene.figure ) == nb_figureTracked;
+			round = 1;
+			stopped = -1;
+		}
+		if ( stopped == step && round == 1 )
+		{
+			fine = fine && nbFigure_GetState( scene.figure ) == nb_figureRagdoll;
+			round = 2;
+		}
+		memcpy( earlier, last, sizeof( last ) );
+		memcpy( last, now, sizeof( now ) );
+	}
+	*askedFor = asked;
+	fine = fine && round == 2;
+
+	DestroyTrackScene( &scene );
+	nbDestroyTracker( tracker );
+	nbDestroyMotionBank( bank );
+	free( net.data );
+	return fine ? hash : 0u;
+}
+
+static int TrackStopTest( void )
+{
+	int asked, askedAgain, askedFour;
+	float jump, jumpAgain, jumpFour;
+	uint32_t one = RunTrackStopScenario( 1, &asked, &jump );
+	uint32_t again = RunTrackStopScenario( 1, &askedAgain, &jumpAgain );
+	uint32_t four = RunTrackStopScenario( 4, &askedFour, &jumpFour );
+	printf( "  track stop hash: 0x%08x, back to its animation after %d steps, bones at most %.4f m off their way\n", one,
+			asked, (double)jump );
+	ENSURE( one != 0u );
+	// calm for half a second at 30 decisions a second: not before the sixteenth decision
+	ENSURE( asked >= 28 );
+	ENSURE( jump < 0.01f );
+	ENSURE( one == again && asked == askedAgain && jump == jumpAgain );
+	ENSURE( one == four && asked == askedFour && jump == jumpFour );
+	ENSURE( one == NB_EXPECTED_TRACK_STOP_HASH );
 	return 0;
 }
 
@@ -762,7 +899,7 @@ static int TrackHitTest( void )
 // How far a bone of a figure may be turned from its animation against the root in TrackResidualTest, in radians
 #define RESIDUAL_STANDS 0.02f
 
-#define NB_EXPECTED_TRACK_ANIMATION_HASH 0x6f43b812u
+#define NB_EXPECTED_TRACK_ANIMATION_HASH 0xbbaafe48u
 
 // A figure that follows its animation falls where a bone stays past half a meter for 0.3 s, at once where a bone goes
 // past 0.75 m or its anchor bone past half a meter, and the time starts again where the bone comes back
@@ -1201,6 +1338,7 @@ int TrackTest( void )
 	RUN_TEST( TrackGroundTest );
 	RUN_TEST( TrackAnimationTest );
 	RUN_TEST( TrackCatchTest );
+	RUN_TEST( TrackStopTest );
 	RUN_TEST( TrackLostTest );
 	RUN_TEST( TrackHitTest );
 	RUN_TEST( TrackReachTest );

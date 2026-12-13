@@ -602,6 +602,12 @@ struct App
 	int bankLoaded = -1;
 	int playerFalls = 0;
 	bool playerTracked = false;
+	// With N or the button Y of a gamepad the figure of the player goes back to its animation where it is calm, see
+	// nbFigure_StopTracking, and the network takes it again on the next press, F103 E4; the buttons of the gamepad the
+	// frame before, and how often it went back
+	bool playerWantsAnimation = false;
+	unsigned padButtonsBefore = 0;
+	int playerStops = 0;
 	bool gamepad = false;
 	b3Vec3 trackPelvis = b3Vec3_zero;
 	bool trackFollow = false;
@@ -2652,6 +2658,8 @@ static void BuildPlayerScene( App& app )
 	}
 	app.playerFalls = 0;
 	app.playerTracked = false;
+	app.playerWantsAnimation = false;
+	app.playerStops = 0;
 	if ( app.playerNetwork && nbFigure_IsValid( app.player ) )
 	{
 		std::vector<unsigned char> network = ReadWholeFile( app.trackFolder + "tracker.bin" );
@@ -3739,6 +3747,13 @@ static void UpdatePlayer( App& app, float dt )
 	DemoGamepad pad;
 	app.gamepad = DemoReadGamepad( &pad ) != 0;
 	float push = 0.0f;
+	// Y, XINPUT_GAMEPAD_Y, as N
+	unsigned buttons = app.gamepad ? pad.buttons : 0u;
+	if ( ( buttons & 0x8000u ) != 0u && ( app.padButtonsBefore & 0x8000u ) == 0u )
+	{
+		app.playerWantsAnimation = !app.playerWantsAnimation;
+	}
+	app.padButtonsBefore = buttons;
 	if ( app.gamepad )
 	{
 		app.camera.yaw += PlayerCameraTurn * pad.rightX * dt;
@@ -3769,11 +3784,18 @@ static void UpdatePlayer( App& app, float dt )
 	}
 	nbFigure_Steer( app.player, &steer );
 
-	// Standing again after a fall, the network drives it again; a fall is counted where it stops driving
-	bool tracked = nbFigure_GetState( app.player ) == nb_figureTracked;
-	app.playerFalls += app.playerTracked && tracked == false ? 1 : 0;
+	// Standing again after a fall, the network drives it again; a fall is counted where it stops driving and the figure
+	// did not go back to its animation. Asked to with N, it goes back where it is calm, asked every frame until it does,
+	// and stays animated until the next press, see nbFigure_StopTracking
+	int state = nbFigure_GetState( app.player );
+	bool tracked = state == nb_figureTracked;
+	app.playerFalls += app.playerTracked && tracked == false && state != nb_figureAnimated ? 1 : 0;
 	app.playerTracked = tracked;
-	if ( app.tracker != nullptr && nbFigure_GetState( app.player ) == nb_figureAnimated )
+	if ( app.tracker != nullptr && tracked && app.playerWantsAnimation )
+	{
+		app.playerStops += nbFigure_StopTracking( app.player ) ? 1 : 0;
+	}
+	if ( app.tracker != nullptr && state == nb_figureAnimated && app.playerWantsAnimation == false )
 	{
 		nbFigure_TrackAnimation( app.player, app.tracker );
 	}
@@ -3991,8 +4013,14 @@ static void DrawUi( App& app )
 	{
 		if ( app.tracker != nullptr )
 		{
-			ImGui::Text( "Stürze: %d, fernster Knochen: %.0f cm", app.playerFalls,
-						 100.0 * (double)nbFigure_GetTrackError( app.player ) );
+			ImGui::Text( "Stürze: %d, fernster Knochen: %.0f cm, %d Mal zurück zur Animation", app.playerFalls,
+						 100.0 * (double)nbFigure_GetTrackError( app.player ), app.playerStops );
+			bool tracked = nbFigure_GetState( app.player ) == nb_figureTracked;
+			const char* how = tracked == false ? "Animation ohne Netz, N oder Y am Gamepad: das Netz übernimmt"
+							  : app.playerWantsAnimation == false ? "Das Netz führt, N oder Y am Gamepad: zurück zur Animation"
+							  : app.playerBank < 0 ? "Zurück zur Animation geht nur nach einer Bank (Stil wählen)"
+												   : "Das Netz führt, bis die Figur ruhig ist, dann Animation";
+			ImGui::TextUnformatted( how );
 		}
 		ImGui::TextUnformatted( app.gamepad ? "Gamepad: linker Stick steuert, rechter dreht die Kamera"
 										   : "Kein Gamepad gefunden (XInput). Tasten: WASD, Umschalt rennt, Q/E Kamera" );
@@ -4809,6 +4837,7 @@ static void DrawUi( App& app )
 							"laufen, Alt langsam (getroffen taumelt sie im Stand),\n"
 							"Q/E Kamera drehen,\n"
 							"Strg halten: Blick bleibt bei der Kamera (seitwärts gehen)\n"
+							"N (Gamepad Y): mit Netz Animation statt Netz, wo ruhig\n"
 							"1-3 Werkzeug, R neu laden, P Pause, C Trümmer weg,\n"
 							"V VSync, F1 Menü" );
 	}
@@ -6449,6 +6478,11 @@ static void OnEvent( const sapp_event* event )
 			else if ( event->key_code == SAPP_KEYCODE_P )
 			{
 				app.paused = !app.paused;
+			}
+			else if ( event->key_code == SAPP_KEYCODE_N )
+			{
+				// The figure of the player goes back to its animation where it is calm, or the network takes it again
+				app.playerWantsAnimation = !app.playerWantsAnimation;
 			}
 			else if ( event->key_code == SAPP_KEYCODE_K )
 			{

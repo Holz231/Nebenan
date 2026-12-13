@@ -2804,6 +2804,7 @@ static void nbFall( nbWorld* world, nbFigure* f, bool stunned )
 	{
 		f->fellTracked = f->state == nb_figureTracked;
 	}
+	f->stopAsked = false;
 	nbEndFollowing( world, f, false );
 	f->pushed = false;
 	f->armPush[0] = 0.0f;
@@ -12504,6 +12505,14 @@ static void nbUpdateGettingUp( nbWorld* world, int index, nbFigure* f, float tim
 	}
 }
 
+static void nbStopTracked( nbWorld* world, nbFigure* f );
+
+// Whether a figure follows its animation after a bank, which it can go back to, see nbFigure_StopTracking
+static bool nbCanStopTracking( const nbFigure* f )
+{
+	return nbTracksAnimation( f ) && f->steered && f->bank != NULL && f->playing == false;
+}
+
 void nbUpdateFigures( nbWorld* world, float timeStep )
 {
 	if ( world->figures.count == 0 || timeStep <= 0.0f )
@@ -12539,6 +12548,19 @@ void nbUpdateFigures( nbWorld* world, float timeStep )
 				nbUpdateBalancing( world, index, f, timeStep, up );
 				break;
 			case nb_figureTracked:
+				// Asked to, it goes back to its animation from where the bodies are after the step of the physics, and
+				// its animation goes on in the same update, see nbFigure_StopTracking
+				if ( f->stopAsked )
+				{
+					f->stopAsked = false;
+					if ( nbCanStopTracking( f ) )
+					{
+						nbStopTracked( world, f );
+						nbRunAnimation( world, index, f, timeStep, up, false );
+						f->animatedStep = timeStep;
+						break;
+					}
+				}
 				if ( nbTracksAnimation( f ) )
 				{
 					// The ghost goes on one decision ahead of the bones, see nbFigure_TrackAnimation. Where it loses its
@@ -13426,6 +13448,7 @@ static void nbLeaveForTracking( nbWorld* world, nbFigure* f )
 
 static void nbEnterTracked( nbFigure* f )
 {
+	f->stopAsked = false;
 	nbSetDamping( f, 0.0f );
 	nbStopSwings( f );
 	f->pushed = false;
@@ -13520,6 +13543,40 @@ bool nbFigure_TrackAnimation( nbFigureId figureId, const nbTracker* tracker )
 		}
 	}
 	nbTrackDecideNow( f );
+	return true;
+}
+
+// The bones go kinematic again and follow the animation, which fades in from the pose and the velocities the bodies have,
+// see nbMatchFromBody, its capsule under the pelvis, F103 E4
+static void nbStopTracked( nbWorld* world, nbFigure* f )
+{
+	b3Vec3 up = nbUpOf( world );
+	b3Vec3 offset = b3SubPos( b3Body_GetPosition( f->bones[0].bodyId ), f->frame.p );
+	f->frame.p = b3OffsetPos( f->frame.p, b3MulSub( offset, b3Dot( offset, up ), up ) );
+	nbTakeBodyPose( f );
+	for ( int i = 0; i < f->boneCount; ++i )
+	{
+		b3Body_SetType( f->bones[i].bodyId, b3_kinematicBody );
+		b3Body_EnableSleep( f->bones[i].bodyId, true );
+	}
+	nbSetDamping( f, 0.0f );
+	f->springs = false;
+	f->strength = 0.0f;
+	nbMatchFromBody( f );
+	nbFreeTrack( f );
+	f->state = nb_figureAnimated;
+	f->stateTime = 0.0f;
+}
+
+bool nbFigure_StopTracking( nbFigureId figureId )
+{
+	nbWorld* world;
+	nbFigure* f = nbGetFigureFromId( figureId, &world );
+	if ( f == NULL || nbCanStopTracking( f ) == false || nbTrackCalm( f ) == false )
+	{
+		return false;
+	}
+	f->stopAsked = true;
 	return true;
 }
 

@@ -706,7 +706,8 @@ NB_API bool nbFigure_TrackMotion( nbFigureId figureId, const nbTracker* tracker,
 /// after; behind the network
 /// shoulder and elbow, hip and knee turn their targets a little toward where hand and foot are in the animation, and
 /// close to the animation the joints of trunk, neck, head and arms a little toward the angles they have in it. The
-/// bones stay where they are with their velocities, as high above it as the training started its figures. Where a bone
+/// bones stay where they are with their velocities, so a figure may be taken while it walks; nbFigure_StopTracking gives
+/// it back to its animation. Where a bone
 /// stays more than half a meter from where the network sent it for three tenths of a second (the training ends an
 /// episode past half a meter), goes more than 0.75 m from it, or the anchor bone goes more than half a meter, or where
 /// the ghost loses its ground, the figure falls as a ragdoll, holding the full strength of its fall for its first second
@@ -720,6 +721,20 @@ NB_API bool nbFigure_TrackMotion( nbFigureId figureId, const nbTracker* tracker,
 /// knockdown, see nbFigure_Knockdown, or until it tracks a motion.
 /// @return false where the figure does not stand animated, the network does not fit it or it fell
 NB_API bool nbFigure_TrackAnimation( nbFigureId figureId, const nbTracker* tracker );
+
+/// A figure that follows its animation after a bank of motions, see nbFigure_TrackAnimation and nbFigure_SetMotionBank,
+/// goes back to that animation where it is calm, F103 E4 in the roadmap: where at every decision for half a second every
+/// bone and the anchor bone were within 0.2 m of where the decision before sent them. At its next update, after the step
+/// of the physics, its bones are kinematic again and follow the animation, which fades in from the pose and the
+/// velocities the bodies have over 0.6 s, and its capsule stands under its pelvis; hits are taken as by any animated
+/// figure. A knockdown before the update keeps it from going back. nbFigure_TrackAnimation gives it back to the
+/// network: with the network of training 6 about one takeover in 1600 ended in a fall, and the faster the figure went
+/// the farther it strayed at first. A game lets the network drive only the figures where it counts, near the camera,
+/// hit or on debris, and animates the others: 16 figures after a bank took 0.28 ms a step of the world animated and
+/// 4.1 ms driven by the network.
+/// @return false where the figure does not follow its animation after a bank, plays a clip, or is not calm, then it
+/// goes on as it was; ask again in a later update
+NB_API bool nbFigure_StopTracking( nbFigureId figureId );
 
 /// How far the bone farthest from its place in the motion is from it now, in meters, zero for a figure that does not
 /// track. ProtoMotions ends an episode of the training past half a meter. Following the animation, how far the bone

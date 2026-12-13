@@ -75,6 +75,15 @@
 #define NB_TRACK_PULL_NEAR 0.3f
 #define NB_TRACK_PULL_FAR 0.45f
 
+// A figure that follows its animation after a bank may go back to it, see nbFigure_StopTracking, where it is calm: where
+// at every decision for NB_TRACK_CALM_TIME seconds every bone and the anchor bone were within NB_TRACK_CALM_NEAR meters
+// of where the decision before sent them, F103 E4, 13 December 2026. With the network of training 6, asked every 3 s on
+// twelve styles, it went back at once in the median for ten styles. Within 0.15 m it went back as smoothly in the
+// neutral style but waited 0.4 s in the median and 2.5 to 6.5 s at the 95th percentile, within 0.1 m up to 30 s, see
+// the README of tools/protomotions.
+#define NB_TRACK_CALM_NEAR 0.2f
+#define NB_TRACK_CALM_TIME 0.5f
+
 struct nbTracker
 {
 	int bones;
@@ -169,6 +178,8 @@ typedef struct nbTrack
 
 	// How long a bone has been past NB_TRACK_LOST, in seconds, see nbTrackLost
 	float lostTime;
+	// How long every bone has stayed within NB_TRACK_CALM_NEAR of where the decision before sent it, see nbTrackCalm
+	float calm;
 	// Whether the animation caught the body since the last decision: then the poses kept ahead are the newest at the
 	// next one, see nbTrackCaught
 	bool caught;
@@ -1061,6 +1072,8 @@ static void nbTrackDecide( nbFigure* f, nbTrack* track )
 	}
 	if ( track->animation )
 	{
+		bool still = track->hasAimed && farthest <= NB_TRACK_CALM_NEAR && b3Length( track->drift ) <= NB_TRACK_CALM_NEAR;
+		track->calm = still ? track->calm + 1.0f / t->controlHz : 0.0f;
 		track->error = farthest;
 		track->hasAimed = true;
 		track->groundHeight = track->aheadGround[0];
@@ -1294,15 +1307,18 @@ bool nbStartTrackingAnimation( nbFigure* f, const nbTracker* tracker, float grou
 	track->groundHeight = (float)f->frame.p.y;
 	nbTrackSetGround( f, ground, found );
 
-	// The bones where they stand with the velocities the animation gave them, as high above the ground as the training
-	// put its figures
+	// The bones where they stand with the velocities the animation gave them. Not lifted as the training puts its figures
+	// above a motion, see nbFigure_TrackMotion: an animation goes on from where the figure stands. Until 13 December 2026
+	// they were lifted by the 5 cm of the network, and a figure taken over walking dropped back onto its feet: in the
+	// 0.67 s after the network took over, the pelvis jolted 193 m/s2 in the median, without the lift 19, as anywhere
+	// else. On four seeds of 144 motions of 30 s after 12 banks with pushes, steered as by a gamepad and at random,
+	// the network of training 6 fell 0 and 1 times without it, 1 and 1 times with it, the bones as far off, F103 E4.
+	// Taken every 6 s on four more seeds it fell within 2 s of 5 of 5457 takeovers without the lift and of none with
+	// it, but the lift did not save them: the same takeovers played again lifted fell 3 of 4 times, and after 829 of
+	// them the bones strayed as far either way. Nor did lifting only as far as a foot lies in the ground, which it
+	// does by 1 cm in the median: the moment is hard, at a fast walk, not the foot in the ground. See the README of
+	// tools/protomotions.
 	nbTrackSprings( f, track );
-	for ( size_t i = 0; i < n; ++i )
-	{
-		b3BodyId body = f->bones[i].bodyId;
-		b3WorldTransform place = b3Body_GetTransform( body );
-		b3Body_SetTransform( body, b3OffsetPos( place.p, ( b3Vec3 ){ 0.0f, t->lift, 0.0f } ), place.q );
-	}
 	return true;
 }
 
@@ -1466,6 +1482,13 @@ void nbUpdateTracked( nbFigure* f, float timeStep )
 	}
 }
 
+bool nbTrackCalm( const nbFigure* f )
+{
+	const nbTrack* track = f->track;
+	return track != NULL && track->animation && track->lostTime == 0.0f &&
+		   track->calm >= NB_TRACK_CALM_TIME - 1.0e-4f;
+}
+
 bool nbTrackStraying( const nbFigure* f )
 {
 	const nbTrack* track = f->track;
@@ -1509,11 +1532,6 @@ float nbTrackPullWeight( float farthest )
 	return weight * weight * ( 3.0f - 2.0f * weight );
 }
 
-float nbTrackStartLift( const nbFigure* f )
-{
-	const nbTrack* track = f->track;
-	return track == NULL || track->animation == false || track->decisions > 0 ? 0.0f : track->tracker->lift;
-}
 
 float nbTrackPull( const nbFigure* f )
 {

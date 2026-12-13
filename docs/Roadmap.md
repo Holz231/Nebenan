@@ -18090,6 +18090,18 @@ Bibliothek geprüft, ob er dort ansetzen kann; gemessen ist noch keiner, außer 
   folgt dem Netz, bis sie fällt. Mit einem Rückweg, wenn sie ruhig steht oder geht (eine neue Funktion), könnte das
   Spiel nur die Figuren führen, die nah sind, getroffen werden oder auf Schutt stehen, und alle anderen animieren.
   Das spart im Spiel am meisten, mehr als jede schnellere Rechnung.
+  **Gebaut am 13. Dezember 2026** (`nbFigure_StopTracking`): Eine Figur, die nach einer Bank ihrer Animation folgt, geht
+  zurück in die Animation, sobald sie eine halbe Sekunde lang ruhig war (alle Knochen höchstens 0,2 m neben ihrem Ziel).
+  Die Animation blendet über 0,6 s von der Haltung und den Geschwindigkeiten des Körpers ein. Mit dem Netz von Training
+  6 auf 12 Stilen: bei zehn Stilen im Median sofort, der Ruck beim Wechsel im Median rund ein Fünftel über dem sonst
+  unter dem Netz (101 / 89 gegen 82 / 74 m/s², Gamepad / zufällig), die Spitzen gleich, auf vier frischen Saaten
+  ebenso. Nach 5 von 8193 Übernahmen durch das Netz fiel die Figur in 2 s. 16 Figuren kosten animiert 0,28 ms je
+  Schritt, geführt 4,1 ms. Das Anheben um 5 cm beim Beginn des Folgens entfällt dafür: Mit ihm ruckte das Becken nach
+  jeder Übernahme mit 193 statt 19 m/s², und es rettet die Stürze nicht (dieselbe Übernahme noch einmal mit Anheben:
+  3 von 4 fielen wieder). Offen: Die
+  Füße rutschen beim Wechsel (keine IK hinter der Bank), mit dem berechneten Gang geht der Rückweg nicht, und die
+  Regel, wann das Spiel wechselt, ist Sache des Spiels. Siehe `tools/protomotions/README.md`, „Zurück in die
+  Animation“.
 - **E5, Entscheidungen auf alle Kerne.** Geprüft: `nbUpdateFigures` geht die Figuren in einer Schleife auf einem
   Thread durch; die Welt hat aber schon `nbParallelFor` und den Task-Mechanismus des Spiels. Das Netz selbst ist eine
   reine Rechnung von Eingaben zu Ausgaben. Erst die Eingaben aller geführten Figuren sammeln, dann alle Netze parallel

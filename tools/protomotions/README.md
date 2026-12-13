@@ -38,7 +38,7 @@ ist hier nicht gelaufen.
 | `sim/bank_check.c` | `nebenan_bank_check`: lädt Bänke, prüft jedes Bild gegen die Datei und ein zweites Laden und gibt Speicher, Ladezeit, Gelenkgrenzen und die Füße je Bewegung aus |
 | `sim/limit_check.c` | `nebenan_limit_check`: wie weit die Gelenke der Bänke gehen, je Gelenk und Achse gegen die Grenzen der Figur, mit Verteilung und Anteil der Bilder über der Grenze |
 | `sim/hand_check.c` | `nebenan_hand_check`: die Handgelenke der Bänke, einmal wie die Figur sie heute zerlegt (erst beugen, dann drehen) und einmal mit der Drehung im Unterarm vor dem Beugen, wie beim Menschen |
-| `sim/match_check.c` | `nebenan_match_check`: eine gesteuerte Figur nach einer Bank gegen eine mit dem Gang der Bibliothek, im Programm von `nebenan_gait_check`, zufällig gesteuert oder viele für die Kosten, und mit `raw` das Rutschen der stehenden Füße in den Aufnahmen (F101, R3); mit `corpus` nimmt es die zufällig gesteuerte Figur als Bewegungen im Format von `nebenan_gait_check --corpus` auf, für Training 5; mit `--track` und `--push` stößt es die Figur, wie ein Training sie stößt |
+| `sim/match_check.c` | `nebenan_match_check`: eine gesteuerte Figur nach einer Bank gegen eine mit dem Gang der Bibliothek, im Programm von `nebenan_gait_check`, zufällig gesteuert oder viele für die Kosten, und mit `raw` das Rutschen der stehenden Füße in den Aufnahmen (F101, R3); mit `corpus` nimmt es die zufällig gesteuerte Figur als Bewegungen im Format von `nebenan_gait_check --corpus` auf, für Training 5; mit `--track` und `--push` stößt es die Figur, wie ein Training sie stößt; mit `--track` und `--toggle` wechselt die Figur zwischen Netz und Animation, und es misst den Ruck beim Wechsel (F103 E4) |
 | `training5.sh` | schreibt die Bewegungen von Training 5: die 30 Stile als Aufnahmen und je Stil 8 Bewegungen von 60 s nach seiner Bank, in einer Datei |
 | `mimic_match.py` | das Experiment `mimic` von ProtoMotions mit einer Auswertung so streng wie die Bibliothek: verloren, wo ein einziger Körper mehr als 0,5 m daneben liegt, bis 60 s je Bewegung; von `motion-matching-1` übernommen |
 | `average_trackers.py` | das Mittel der Netze mehrerer Checkpoints eines Trainings als eine Datei für die Bibliothek, nach `tracking-v4-astra`; braucht nur Python 3 |
@@ -1743,6 +1743,174 @@ wieder steht.
   aufgenommen: Dort ändern sich schon drei Dinge (Korrekturen statt Winkel, Hände und Füße, die Reibung); mit einer
   vierten wäre nicht mehr zu sehen, was was bewirkt.
 
+## Zurück in die Animation (F103 E4, 13. Dezember 2026)
+
+Die Idee der Roadmap: Das Netz führt nur die Figuren, bei denen es zählt (nah an der Kamera, getroffen, auf Schutt),
+alle anderen laufen als Animation. Bisher gab es nur den Hinweg, `nbFigure_TrackAnimation`: Eine geführte Figur blieb
+beim Netz, bis sie fiel.
+
+**Gebaut:** `nbFigure_StopTracking` gibt eine Figur, die nach einer Bank ihrer Animation folgt, an die Animation zurück,
+sobald sie ruhig ist.
+
+- **Ruhig** heißt: Eine halbe Sekunde lang lagen bei jeder Entscheidung alle Knochen und der Ankerknochen höchstens
+  0,2 m neben der Stelle, zu der die Entscheidung davor sie schickte (`NB_TRACK_CALM_NEAR` und `NB_TRACK_CALM_TIME` in
+  `figure_track.c`). Sonst gibt die Funktion `false` zurück und ändert nichts; das Spiel fragt im nächsten Update wieder.
+- **Der Wechsel** geschieht im nächsten Update der Figur, nach dem Schritt der Physik: Die Kapsel rückt unter das
+  Becken, die Knochen werden wieder kinematisch, und die Animation blendet über 0,6 s von der Haltung und den
+  Geschwindigkeiten des Körpers ein (`nbMatchFromBody` in `figure_match.c`). Ein Sturz vor diesem Update hebt den
+  Wechsel auf.
+- **Wieder zum Netz** geht es mit `nbFigure_TrackAnimation`, auch mitten im Gehen.
+- **Nur nach einer Bank.** Mit dem berechneten Gang oder während eines Clips gibt die Funktion `false` zurück, siehe
+  „Versucht und verworfen“.
+
+**Rechenzeit:** 16 Figuren nach einer Bank kosten animiert 0,27 bis 0,29 ms je Schritt der Welt, vom Netz geführt 3,9
+bis 4,1 ms (ein Thread, je drei Läufe von 20 s, `nebenan_match_check [--track NETZ] --bank BANK cost 16 20 5`). Eine
+animierte Figur kostet also rund ein Fünfzehntel.
+
+**Gemessen** mit `nebenan_match_check --track NETZ --bank BANK --toggle 3 3`: Die Figur folgt 3 s dem Netz, wird dann in
+jedem Update gefragt, bis sie zurückgeht, ist 3 s animiert, und das Netz übernimmt wieder. Netz von Training 6 (Mittel
+der Epochen 6000 bis 8000), die 12 Bänke von R4, Saaten 31 und 67, je Steuerung (wie mit dem Gamepad / zufällig) 144
+Minuten. Der **Ruck** ist die größte Änderung der Geschwindigkeit eines Knochens zwischen zwei Updates, in m/s². Gezählt
+wird der größte Ruck in den 40 Updates (0,67 s) nach einem Wechsel, gegen Fenster gleicher Länge an anderer Stelle. Die
+Werte sind Mittel über die 24 Läufe, je Lauf Median / 95. Perzentil der Fenster.
+
+| Ruck in m/s², Gamepad / zufällig | Median | 95. Perzentil |
+|---|---:|---:|
+| alle Knochen, nach dem Wechsel zur Animation | 101 / 89 | 170 / 168 |
+| alle Knochen, nach dem Wechsel zum Netz | 99 / 90 | 201 / 191 |
+| alle Knochen, sonst (meist unter dem Netz) | 82 / 74 | 166 / 170 |
+| alle Knochen, Fenster nur in der Animation | 72 / 64 | 121 / 131 |
+| Becken, nach dem Wechsel zur Animation | 17,3 / 13,5 | 27,9 / 27,5 |
+| Becken, nach dem Wechsel zum Netz | 25,1 / 20,2 | 47,8 / 40,5 |
+| Becken, sonst | 21,2 / 17,0 | 35,0 / 33,8 |
+
+- **Wechsel:** 1340 / 1418 Mal zurück zur Animation, 1330 / 1406 Mal wieder zum Netz. Kein Sturz in den 2 s nach einer
+  Übernahme durch das Netz, in allen Läufen zusammen 0 / 1 Sturz. Auf frischen Saaten waren es 5 Stürze nach 5457
+  Übernahmen, siehe „Bestätigt“ und „Stürze nach der Übernahme“.
+- **Wartezeit:** In 20 von 24 Läufen je Steuerung geht die Figur im Median sofort zurück (unter 0,1 s). Die Ausnahmen
+  sind Stile, die selten innerhalb von 0,2 m liegen: Zombie wartet im Median 27,7 / 2,6 s, March 6,2 / 0,8 s; Drunk und
+  OnPhoneLeft gehen im Median sofort, im schlechtesten Zwanzigstel nach 13,6 und 2,8 s (Gamepad). Animiert war die Figur
+  42 / 46 % der Zeit, 50 % wären das Höchste.
+- **Bitgleich** mit einem und mit vier Threads in allen 48 Läufen.
+- **Die Grenzen:** Der typische Ruck nach dem Wechsel zur Animation ist rund ein Fünftel größer als sonst (in 22 / 21
+  von 24 Läufen über dem Median der anderen Fenster), die Spitzen sind gleich (das 95. Perzentil liegt in 11 / 9 von 24
+  Läufen darüber, am deutlichsten bei Angry und WideLegs mit rund 250 gegen 150 bis 220). Das Becken ist beim Wechsel
+  ruhiger als sonst. Stehende Füße rutschen in den 0,67 s nach dem Wechsel im Median mit 0,33 / 0,20 m/s, über den
+  ganzen Lauf mit 0,14 / 0,08 m/s: Die Bank hat keine IK, die Füße gehen von dort, wo der Körper sie hatte, dorthin, wo
+  die Aufnahme sie hat.
+
+**Bestätigt auf vier frischen Saaten** (191, 193, 197 und 199, dieselben 12 Bänke, je Steuerung 288 Minuten, Gamepad
+/ zufällig):
+
+| Ruck in m/s², Gamepad / zufällig | Median | 95. Perzentil |
+|---|---:|---:|
+| alle Knochen, nach dem Wechsel zur Animation | 101 / 88 | 167 / 166 |
+| alle Knochen, nach dem Wechsel zum Netz | 102 / 89 | 196 / 186 |
+| alle Knochen, sonst | 82 / 74 | 167 / 168 |
+| Becken, nach dem Wechsel zur Animation | 18,5 / 13,9 | 29,2 / 27,6 |
+| Becken, nach dem Wechsel zum Netz | 27,3 / 19,8 | 49,1 / 41,2 |
+| Becken, sonst | 21,7 / 17,2 | 35,7 / 34,2 |
+
+- **Wie auf den Test-Saaten:** 2680 / 2826 Mal zurück, 2657 / 2800 Mal wieder zum Netz, animiert 42,5 / 46,3 % der
+  Zeit. Der Median nach dem Wechsel zur Animation liegt in 44 / 41 von 48 Läufen über dem der anderen Fenster, das 95.
+  Perzentil in 22 / 18. Stehende Füße rutschen nach dem Wechsel im Median mit 0,33 / 0,21 m/s, über den ganzen Lauf
+  mit 0,15 / 0,08 m/s. Alle 96 Läufe bitgleich mit einem und mit vier Threads.
+- **Wartezeit:** In 33 / 40 von 48 Läufen im Median sofort. Zombie wartet im Median 18,6 / 2,5 s, March 4,6 / 0,5 s;
+  Drunk 0,4 / 0 s (95. Perzentil 9,5 / 3,1 s), OnPhoneLeft 0,2 / 0 s (4,7 / 2,2 s).
+- **Anders als auf den Test-Saaten:** 2 / 3 Stürze in den 2 s nach einer Übernahme durch das Netz, also 5 nach 5457
+  Übernahmen. Ohne Wechsel fiel die Figur auf denselben Saaten in 288 Minuten je Steuerung 0 / 0 Mal (mit dem alten
+  Anheben 1 / 0 Mal), die Knochen lagen 0,150 / 0,137 m neben ihrem Ziel.
+
+**Stürze nach der Übernahme.** Die fünf Stürze (OnPhoneLeft zweimal, March, LeanLeft, Drunk) kamen 0,47 bis 1,07 s nach
+der Übernahme, das Becken ging dabei mit 0,7 bis 2,3 m/s. Mit dem alten Anheben um 5 cm fiel die Figur auf denselben
+Saaten nach keiner von 5457 Übernahmen. Das sah aus, als schütze das Anheben, deshalb ist es nachgemessen
+(Mess-Build mit Schaltern, dieselben 96 Läufe, je rund 5450 Übernahmen):
+
+| Anheben bei der Übernahme | Stürze in 2 s | Becken-Ruck danach, Median / 95. (Gamepad) | weiter als 0,4 / 0,5 / 0,6 m |
+|---|---:|---:|---:|
+| keins (gebaut) | 5 | 27 / 49 | 61 / 13 / 6 |
+| nur, was ein Fuß tiefer als 1,5 cm im Boden steckt | 4 | 33 / 90 | nicht gemessen |
+| so weit, wie der tiefste Fuß im Boden steckt | 2 | 54 / 143 | 53 / 13 / 5 |
+| immer 2 cm | 1 | 85 / 92 | 55 / 11 / 2 |
+| immer 5 cm (bis 13. Dezember) | 0 | 194 / 200 | 61 / 16 / 7 |
+
+Die letzte Spalte zählt die Übernahmen, nach denen der fernste Knochen in der ersten Sekunde weiter als 0,4, 0,5 und
+0,6 m von seinem Ziel lag. Der Median dieser größten Abweichung ist 0,172 m ohne Anheben und 0,175 m mit 5 cm.
+
+- **Die Füße stecken im Boden, aber daran liegt es nicht.** Die Animation nach einer Bank hat keine IK: Bei der
+  Übernahme lag die tiefste Ecke eines Fußes im Median 1 cm im Boden, im schlechtesten Zwanzigstel 3,3 cm, einmal
+  7,9 cm. Steckt ein Fuß tiefer als 4 cm, liegt ein Knochen danach öfter weiter als 0,4 m daneben (4,0 % von 124
+  Übernahmen gegen 0,7 % von 2755 mit höchstens 1 cm). Mit dem Anheben um 5 cm, bei dem kein Fuß im Boden bleibt, ist
+  es bei denselben Augenblicken genauso (2,2 gegen 0,7 %). Der Augenblick ist schwer, nicht das Eindringen: Der Fuß
+  steckt dort tief, wo die Figur schnell geht und sich abdrückt.
+- **Das Tempo zählt.** Ohne Anheben lag ein Knochen weiter als 0,4 m daneben nach 0,4 % der Übernahmen im Stand
+  (unter 0,3 m/s), 0,7 % bis 1 m/s, 1,2 % bis 1,5 m/s, 1,9 % bis 2,5 m/s und 3,1 % darüber (65 Übernahmen). Die Stürze
+  selbst häufen sich im Rennen nicht: 2 nach 1597 Übernahmen über 1,5 m/s, 3 nach 3860 anderen.
+- **Dieselbe Übernahme, einmal so und einmal anders.** Die Läufe sind bitgleich, also lässt sich ein Lauf bis zu einer
+  Übernahme wiederholen und nur dort das Anheben ändern. 829 Übernahmen ohne Anheben (alle 314 mit mehr als 0,3 m und
+  jede zehnte der anderen) noch einmal mit 5 cm: Von den 4 Stürzen in der ersten Sekunde fiel die Figur 3 Mal wieder,
+  dazu einmal, wo sie vorher nicht fiel; weiter als 0,5 m 12 statt 13 Mal; bei den 515 gewöhnlichen Übernahmen lag sie
+  mit Anheben 81 Mal um mehr als 2 cm weiter daneben und 38 Mal näher. Umgekehrt 917 Übernahmen mit 5 cm noch einmal
+  ohne: 241 Mal näher, 91 Mal weiter, weiter als 0,5 m 11 statt 16 Mal, kein Sturz. Zur Kontrolle 42 Übernahmen
+  unverändert wiederholt: alle gleich.
+- **Ergebnis:** Das Anheben rettet die Stürze nicht, sie kommen vom Augenblick der Übernahme; die 5 gegen 0 waren
+  verschiedene Verläufe, nicht die Wirkung des Anhebens. Es bleibt ohne Anheben. Mit dem Netz von Training 6 endet
+  etwa eine von 1600 Übernahmen in einem Sturz (5 von 8193 auf sechs Saaten). Ein Spiel, das wählen kann, gibt die
+  Figur dem Netz, während sie langsam ist.
+
+**Das Anheben um 5 cm entfällt**, wenn eine Figur beginnt, ihrer eigenen Animation zu folgen. Bisher hob
+`nbFigure_TrackAnimation` die Knochen an, wie das Training seine Figuren über eine Bewegung setzt (`ref_respawn_offset`).
+Eine Figur, die das Netz im Gehen übernimmt, fiel danach zurück auf ihre Füße: In Neutral (Gamepad, Saat 31) ruckte das
+Becken nach der Übernahme mit 193 / 197 m/s² (Median / 95. Perzentil), ohne Anheben mit 19 / 35, sonst 19 / 33. Mit
+Stößen wie in Training 7 (`--push 0.5 0.1 0.5 1.5 4`, 12 Bänke, Saaten 31, 67, 149 und 151, rund 6960 / 6710 Stöße) fiel
+die Figur ohne Anheben 0 / 1 Mal, mit Anheben 1 / 1 Mal, die Knochen lagen gleich weit daneben (0,155 / 0,143 m). Für
+`nbFigure_TrackMotion` bleibt das Anheben, dort beginnt die Figur wie im Training über dem ersten Bild einer Bewegung.
+Die Prüfsummen von `TrackAnimationTest` und `TrackCatchTest` haben sich dadurch geändert.
+
+**Der Weg dahin** (Neutral, Gamepad, Saat 31, 56 bis 64 Wechsel; Ruck nach dem Wechsel zur Animation als Median / 95.
+Perzentil / größter):
+
+| Variante | alle Knochen | Becken (Median / 95.) |
+|---|---:|---:|
+| Wechsel beim Aufruf, Animation beginnt ohne Geschwindigkeit, ruhig ab 0,15 m | 204 / 499 / 704 | 74 / 152 |
+| wie oben, mit den Geschwindigkeiten des Körpers | 186 / 399 / 417 | 66 / 128 |
+| Wechsel erst im Update der Figur, nach der Physik | 116 / 193 / 225 | 14 / 28 |
+| wie oben, ohne Geschwindigkeit | 120 / 235 / 699 | 24 / 60 |
+| ruhig ab 0,2 m statt 0,15 m | 109 / 201 / 259 | 17 / 31 |
+| jede Richtung der Drehung blendet für sich aus | 106 / 180 / 201 | 17 / 31 |
+| wie oben, ohne das verkürzte Ausblenden der Bank | 104 / 158 / 262 | 17 / 31 |
+| wie oben, über 0,6 s statt 0,25 s (gebaut) | 96 / 142 / 193 | 17 / 29 |
+| wie oben, über 1 s | 96 / 143 / 193 | 17 / 28 |
+| zum Vergleich: Fenster an anderer Stelle | 74 / 138 / 203 | 21 / 32 |
+
+Zwei Ursachen machten den Ruck aus. Erstens läuft die Physik im Schritt der Welt vor den Figuren: Beim Wechsel im
+Aufruf begann die Animation mit der Haltung von vor dem Schritt, und die Knochen standen ein Update lang still. Zweitens
+nimmt die Überblendung der Bank die Geschwindigkeit nur entlang der Achse mit, um die der Körper von der Aufnahme
+abweicht. Liegt er nah an der Aufnahme, geht fast die ganze Geschwindigkeit verloren, ein Fuß ruckte im zweiten Update
+mit 2 m/s. Für den Rückweg blendet deshalb jede der drei Richtungen für sich aus.
+
+**Versucht und verworfen** (dieselbe Messung, Ruck nach dem Wechsel zur Animation):
+
+- **Die Kapsel stehen lassen**, statt sie unter das Becken zu rücken: 523 / 962 / 990, Becken 443 / 838.
+- **Aus der eingefrorenen Haltung überblenden** (`nbStartFade`), statt mit der Überblendung der Bank: 472 / 1045 / 1217,
+  Becken 77 / 186.
+- **Ohne Bank, mit dem berechneten Gang** (geht nur über die eingefrorene Haltung): 529 / 999 / 1040, Becken 145 / 553
+  (Gamepad) und 457 / 1059 / 1199, Becken 34 / 521 (zufällig). Je 2 von 51 und 56 Übernahmen durch das Netz endeten
+  in 2 s in einem Sturz, und die Figur fiel 8 / 4 Mal in 6 Minuten. Deshalb gibt es den Rückweg nur nach einer Bank.
+- **Eine engere Schwelle für „ruhig“:** Ab 0,15 m wartet die Figur im Median 0,4 s und im schlechtesten Zwanzigstel
+  4,3 s, animiert 44 statt 49,5 % der Zeit, der Ruck gleich (116 / 193 / 225). Ab 0,1 m wartet sie 0,8 s und bis
+  11,6 s, animiert 31 %; das Becken ist ruhiger (9 / 18), alle Knochen nicht (101 / 199 / 204). Beides gemessen, als
+  noch nur eine Achse ausblendete.
+- **Länger überblenden, solange nur eine Achse ausblendet** (0,4 und 0,6 s statt 0,25 s): 113 / 191 / 216 und
+  114 / 192 / 213 gegen 116 / 193 / 225, keine Wirkung.
+
+**Offen:** Wie es aussieht, zeigt die Demo (Taste N, am Gamepad Y). Die Füße rutschen beim Wechsel, dagegen hülfe eine
+IK hinter der Bank (R5 der Roadmap); sie nähme auch die Füße aus dem Boden, in dem sie in der Animation bis zu einigen
+Zentimetern stecken. Etwa eine von 1600 Übernahmen durch das Netz endet in einem Sturz, öfter kommt die Figur dabei im
+schnellen Gehen weit von ihrer Bewegung ab. Wann das Spiel eine Figur dem Netz gibt und wann es sie zurücknimmt, entscheidet
+das Spiel; eine Regel dafür (Abstand zur Kamera, Treffer, Untergrund) ist nicht gebaut. Zombie und March kommen mit dem
+Netz von Training 6 selten zur Ruhe.
+
 ## Training 8: Korrekturen auf die Animation, Hände und Füße
 
 **Gestartet am 13. Dezember 2026 um 01:32** als `nebenan_mimic_t8`, von vorn, auf `~/nebenan_t8.pt` (9568 Stücke), mit
@@ -2106,6 +2274,9 @@ nicht der Bibliothek.
   geführte Figur fällt in ihrer ersten Sekunde mit voller Kraft, der Kopf kommt seltener zuerst auf. Offen: Der Kopf
   kommt mit 4 m/s auf, die Arme stützen wenig ab, und das Netz tritt nach Treffern hastig und kurz; dagegen hilft wohl
   nur eine Strafe für schnell wechselnde Ausgaben im Training.
+- **Zurück in die Animation** (F103 E4): gebaut am 13. Dezember 2026, siehe „Zurück in die Animation“:
+  `nbFigure_StopTracking` gibt eine ruhige Figur an ihre Animation zurück, eine animierte kostet ein Fünfzehntel.
+  Offen: die Füße rutschen beim Wechsel, und wann das Spiel wechselt, ist nicht gebaut.
 - **Die Bank meidet, was das Netz nicht kann** (F103 E1): versucht am 13. Dezember 2026 und nicht übernommen, siehe
   „Die Bank meidet schwere Bilder“: Der Aufschlag macht die Figur genauer und nach Treffern etwas stabiler, aber nur so
   viel, wie sie langsamer auf die Steuerung antwortet. Offen: die schweren Stellen im Training öfter zeigen.
@@ -2136,7 +2307,9 @@ nebenan_demo --scene 7 --network --track NETZORDNER --banks BANKORDNER --bank Ne
 Stürze und zeigt, wie weit der fernste Knochen danebenliegt. Steuerung: WASD, Umschalt rennt, Q/E dreht die Kamera, die
 rechte Maustaste schaltet das Umsehen mit der Maus; ein Gamepad mit XInput unter Windows, der linke Stick steuert die
 Figur, so schnell, wie er gedrückt ist, der rechte die Kamera (`demo/gamepad.c`). Treffer mit der Maus stoßen eine
-geführte Figur an, siehe „Treffer“ oben.
+geführte Figur an, siehe „Treffer“ oben. Mit N oder dem Knopf Y des Gamepads geht die Figur zurück in ihre Animation,
+sobald sie ruhig ist, und beim nächsten Druck übernimmt das Netz wieder (`nbFigure_StopTracking`, F103 E4); die Anzeige
+sagt, wer gerade führt.
 
 Unter Windows ohne Visual Studio gebaut mit GCC von WinLibs (MinGW-w64, mit CMake und Ninja):
 

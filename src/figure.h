@@ -460,6 +460,9 @@ typedef struct nbFigure
 	float fallTime;
 	// Whether the figure fell while it followed its animation or a motion with a network, see NB_FALL_AWARE
 	bool fellTracked;
+	// Whether the game asked a figure that follows its animation to go back to it at its next update, see
+	// nbFigure_StopTracking
+	bool stopAsked;
 
 	// Getting up: the pose and the root the ragdoll lay in, the clip and how far into it, and why it waits. A figure that
 	// moves where it has room to get up, see nbFindRoom, moves its root from where it lay and turns it about up, over a
@@ -581,6 +584,11 @@ typedef struct nbFigure
 	float matchFrom[nb_humanoidBoneCount];
 	float matchRate[nb_humanoidBoneCount];
 	float matchSpan[nb_humanoidBoneCount];
+	// Back from a network, see nbMatchFromBody: the offsets as rotation vectors, every component fading on its own from
+	// how fast it went, over NB_MATCH_STOP_FADE
+	b3Vec3 matchFrom3[nb_humanoidBoneCount];
+	b3Vec3 matchRate3[nb_humanoidBoneCount];
+	bool matchVector;
 	float matchHeightFrom;
 	float matchHeightRate;
 	float matchHeightSpan;
@@ -980,6 +988,7 @@ bool nbTrackLost( nbFigure* f, float timeStep );
 // the last decision; then its animation catches the body, see nbMatchAdvance. From the next decision on, the poses the
 // network goes after are the newest of the animation, after the catch, instead of those it had kept, see nbTrackKeep.
 bool nbTrackStraying( const nbFigure* f );
+bool nbTrackCalm( const nbFigure* f );
 void nbTrackCaught( nbFigure* f );
 bool nbTrackLostRule( float error, float anchorError, float* held, float timeStep );
 
@@ -991,7 +1000,6 @@ float nbTrackPull( const nbFigure* f );
 
 // How high the bones of a figure that begins to track its animation are lifted above where the animation has them, as
 // the training lifted its figures, until its first decision; zero after it and for a figure that does not track
-float nbTrackStartLift( const nbFigure* f );
 
 // The turn in world axes that brings the end of a limb closer to its place, by a share of the error: a small turn about
 // the joint moves the end across the lever from the joint to the end. Three quarters of how far the joint itself is off
@@ -1095,6 +1103,7 @@ void nbMatchOwnFeatures( const nbFigure* f, float scale, float* out );
 // The pose the bodies have as the pose of the animation, its root where the pelvis is in the frame, which stays: the
 // animation of a figure that catches its body starts from it, see nbMatchAdvance
 void nbTakeBodyPose( nbFigure* f );
+void nbMatchFromBody( nbFigure* f );
 
 // The velocity of the way ahead of a search one step of dt further toward the one the game wants, see figure_match.c:
 // with the time constant NB_MATCH_EASE, and changing no faster than NB_MATCH_ACCEL
