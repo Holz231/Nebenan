@@ -1232,8 +1232,8 @@ zwischen 0,5 und 0,75 m liegt; die Bibliothek zählt einen Sturz, wenn ein Knoch
 Ankerknochen über 0,5 m und bei jedem Knochen über 0,75 m (`nbTrackLost`). Im Training durfte das Netz also, was im
 Spiel ein Sturz ist. Dazu sieht es dort kaum, wie weit es weg ist: seine Eingaben werden bei fünf Streuungen gekappt,
 beim Becken sind das 0,35 bis 0,57 m. `mimic_match8.py` hat dieselbe Grenze und dieselben Stöße geerbt; vor seinem Start
-ist zu entscheiden, ob es die Regel der Bibliothek bekommt (entschieden: 0,5 m, siehe Training 8). Das Training nimmt SIGINT nicht an, es endet mit SIGTERM;
-`last.ckpt` wird alle paar Epochen geschrieben.
+ist zu entscheiden, ob es die Regel der Bibliothek bekommt (entschieden: 0,5 m, siehe Training 8). Das Training nimmt
+SIGINT nicht an, es endet mit SIGTERM; `last.ckpt` wird alle paar Epochen geschrieben.
 
 ## Training 8: Korrekturen auf die Animation, Hände und Füße
 
