@@ -826,16 +826,20 @@ float nbMakeHumanoidBones( float height, float mass, nbBoneDef* bones, int capac
 		bones[hand] = nbLimb( side == 0 ? "hand left" : "hand right", forearm, (b3Vec3){ 0.0f, 0.275f * s, 0.0f }, identity,
 							  0.195f * s, 0.035f * s, 0.8f * m, nb_ballJoint, zToY, 0.0f, 0.0f, 0.0f, 0.15f );
 
-		// The shoulder lifts the arm 160 degrees forward and out, 40 back and in, and turns it 90 in and 60 out. The elbow
-		// bends 145 degrees and stretches 5 past straight. The hand, its palm toward the thigh, turns 80 either way with
-		// the forearm and then bends 70 toward the palm and 70 back, as a wrist does (80 and 70), 25 forward to the thumb
-		// and 35 back. The elbow is a hinge, so the turn of the forearm is the first part of the joint of the hand, and the
-		// bend is taken in the frame it turned to (swingAfterTwist). Until round 263 the hand bent first and then turned,
-		// 60 toward the palm and 55 back: for a hand turned with the forearm that put a bend toward the palm across the
-		// limits for the thumb, and in the banks of 36 styles of 100STYLE 4.5 % of the frames of the left hand and 2.8 % of
-		// the right lay more than 5 degrees past the limits, now 0.8 and 1.8 %, see nebenan_hand_check.
-		nbSetLimits( bones + upperArm, -40.0f, 160.0f, -160.0f, 40.0f, -60.0f, 90.0f );
-		nbSetLimits( bones + hand, -35.0f, 25.0f, -70.0f, 70.0f, -80.0f, 80.0f );
+		// The shoulder lifts the arm 160 degrees forward and out, 40 back and in, and turns it 110 in and 60 out. The
+		// elbow bends 145 degrees and stretches 5 past straight. The hand, its palm toward the thigh, turns 90 either way
+		// with the forearm, as a forearm does (80 to 90 each way), and then bends 70 toward the palm and 70 back, as a
+		// wrist does (80 and 70), 30 forward to the thumb and 35 back. The elbow is a hinge, so the turn of the forearm is
+		// the first part of the joint of the hand, and the bend is taken in the frame it turned to (swingAfterTwist).
+		// Until round 263 the hand bent first and then turned, 60 toward the palm and 55 back, 25 to the thumb, turned 80,
+		// and the shoulder turned in 90: for a hand turned with the forearm that put a bend toward the palm across the
+		// limits for the thumb, and in the banks of 36 styles of 100STYLE 4.5 % of the frames of the left hand and 2.8 %
+		// of the right lay more than 5 degrees past the limits, now 0.3 and 0.5 %, see nebenan_hand_check. A person of
+		// 100STYLE turns an upper arm in by up to 122 degrees with a hand behind the back (ArmsBehindBack) and 96 with the
+		// arms folded; at 110, 5 % of the frames of the first lie past, 31 % at 90. A hand on the hip (Akimbo) bends to the
+		// thumb by 29 degrees in half of its frames.
+		nbSetLimits( bones + upperArm, -40.0f, 160.0f, -160.0f, 40.0f, -60.0f, 110.0f );
+		nbSetLimits( bones + hand, -35.0f, 30.0f, -70.0f, 70.0f, -90.0f, 90.0f );
 		bones[hand].swingAfterTwist = true;
 
 		// The arms swing loose from a light hit and after the trunk, slower than the head, see nbBoneDef::flinch

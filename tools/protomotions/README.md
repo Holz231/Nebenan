@@ -1332,45 +1332,73 @@ Beugen bis 70 Grad in beide Richtungen; Haltungsprüfung, Begrenzen der Ziele (`
 Für ein neues Training braucht es den neuen Simulator und das neue Modell; das Modell liegt schon in ProtoMotions (das
 vorige unter `~/nebenan_humanoid_vor_unterarm.xml`). Training 8 ist nicht neu gestartet.
 
-## Umrechnung der Aufnahmen, links gegen rechts (untersucht am 13. Dezember 2026)
+## Umrechnung der Aufnahmen und die Grenzen der Arme (untersucht und behoben am 13. Dezember 2026)
 
-Auf Wunsch des Nutzers, weil die rechte Hand von der Drehung im Unterarm weniger gewinnt als die linke.
+Auf Wunsch des Nutzers, weil die rechte Hand von der Drehung im Unterarm weniger gewann als die linke. Gemessen wird
+jede Seite für sich; die Spiegelung der Trainingsdaten bleibt (Entscheidung des Nutzers).
 
-**`make_clip.py` rechnet beide Seiten genau gleich.** Eine Aufnahme gespiegelt umgerechnet gibt an jedem Kugelgelenk
-die gespiegelte Umrechnung, auf 0,000 Grad (Akimbo_FW, Werkzeug `mirror_retarget.py` im Scratch-Ordner).
+**`make_clip.py` rechnet beide Seiten gleich.** Eine Aufnahme gespiegelt umgerechnet gibt an jedem Kugelgelenk die
+gespiegelte Umrechnung, auf 0,000 Grad (Akimbo_FW). Das ist eine Prüfung des Werkzeugs, keine Messung der Aufnahmen.
 
-**Die Aufnahmen selbst sind schief.** In den rohen BVH-Dateien, vor jeder Umrechnung, über die 100 Stile im Stand (ID):
-Wie weit das Gelenk links von dem rechts gespiegelt abweicht, Mittel über die Bilder einer Datei, dann der Median über
-die Dateien und wie weit die Dateien um ihn streuen.
+**Die Handgelenke der Aufnahmen, je Seite.** In den rohen BVH-Dateien, vor jeder Umrechnung, über die 100 Stile im
+Stand (ID): wie weit ein Gelenk im Mittel einer Datei von der Grundhaltung der Aufnahme weg steht, Median über die
+Dateien. Linkes Handgelenk 10 Grad, rechtes 19, beide mit einer Streuung von 9 bis 12 Grad über die Dateien; Sprunggelenke
+6 und 7. **Versucht, nicht übernommen:** jedem Handgelenk seine eigene mittlere Haltung abziehen, wie bei einem schief
+sitzenden Sensor. Die Hände gehen danach öfter über ihre Grenzen, nicht seltener (Akimbo links 15 auf 49 %, Heavyset
+links 9 auf 29, ArmsBehindBack links 4 auf 29 %): Die mittlere Haltung ist eine Haltung der Hand, kein Fehler.
 
-| Gelenk | Median | Streuung |
+**Die Schulter.** Wo die Arme über ihre Grenzen gingen, je Seite nach der Beugung des Ellbogens aufgeteilt
+(`NB_DUMP_ARMS=1 nebenan_limit_check`): Bei ArmsBehindBack hält die linke Hand die rechte hinter dem Rücken. Die Drehung
+von Oberarm und Hand zusammen bleibt bei 65 bis 117 Grad; ist der Ellbogen 30 bis 60 Grad gebeugt, liegt sie im Oberarm
+(109 Grad nach innen im Median, alle Bilder über der Grenze von 90), fast gestreckt in der Hand (71 Grad). Die rechte
+Hand bleibt in allen Bildern in ihren Grenzen. Mit verschränkten Armen (ArmsFolded) dreht der linke Oberarm 91 Grad
+nach innen. Die Person dreht den Oberarm also wirklich weiter als 90 Grad nach innen; das Problem lag in der Grenze der
+Schulter, nicht in der Hand.
+
+| Innendrehung der Schulter | alle Bänke über einer Grenze | ArmsBehindBack, linker Oberarm | ArmsFolded |
+|---|---:|---:|---:|
+| 90 Grad (bis heute) | 7,1 % | 31,4 % | 7,4 % |
+| 100 | 6,8 % | 28,2 % | 0 |
+| **110 (jetzt)** | 6,3 % | 5,3 % | 0 |
+| 120 | 6,2 % | 0,2 % | 0 |
+
+Dazu die Hand: um ±90 statt ±80 Grad mit dem Unterarm drehen (ein Unterarm 80 bis 90 Grad je Richtung) und 30 statt 25
+Grad zum Daumen abknicken (ein Handgelenk 20 bis 30). Was zum Daumen über 30 hinausging, lag fast nur in drei Stilen:
+Akimbo rechts (29 Grad im Median, die Hand auf der Hüfte), ArmsBehindBack beide Seiten und Heavyset links (bis 32).
+
+| Über allen 36 Bänken, mehr als 5 Grad über der Grenze | vorher | jetzt |
 |---|---:|---:|
-| Handgelenk | 12,0 Grad | 9,3 |
-| Ellbogen | 6,0 | 10,0 |
-| Sprunggelenk (um die Senkrechte) | 4,6 | 4,1 |
-| Schulter | 3,3 | 8,3 |
-| Hüfte, Schlüsselbein, Knie, Zehen | 0,6 bis 1,4 | 0,5 bis 3,8 |
+| Bilder mit irgendeinem Gelenk darüber | 7,1 % | **4,7 %** |
+| Hand links / rechts | 0,79 / 1,77 % | 0,26 / 0,50 % |
+| Oberarm links | 0,99 % | 0,13 % |
+| Akimbo, Hand links / rechts | 15,2 / 59,6 % | 8,7 / 18,6 % |
+| ArmsBehindBack, irgendein Gelenk | 43,4 % | 7,7 % |
+| Heavyset, irgendein Gelenk | 11,5 % | 2,5 % |
 
-Das Handgelenk weicht in fast jeder Datei in dieselbe Richtung ab, eher ein Sensor des Anzugs, der rechts anders sitzt,
-als eine Haltung. In der Figur dreht die linke Hand im Median um +12, die rechte um -25 Grad (gespiegelt wären es -12).
-Akimbo rechts, mit der neuen Hand noch in 60 % der Bilder über der Grenze, knickt 29 Grad zum Daumen hin (Grenze 25,
-ein Mensch 20 bis 25) und beugt sich 25 Grad, wo die linke Hand 50 beugt: Das steht so in der Aufnahme. Die Grenze
-bleibt menschlich, die Figur folgt dort nicht ganz.
+Kein Gelenk liegt danach in mehr als 1,5 % der Bilder über seiner Grenze (der rechte Fuß zur Seite 1,46 %). Offen bleibt
+Akimbo: rechts knickt die Hand auf der Hüfte bis 34 Grad zum Daumen, links beugt sie sich bis 98 Grad zur Handfläche
+und dreht in 0,5 % der Bilder um 157 Grad. Diese Grenzen bleiben menschlich, dort folgt die Figur nicht ganz.
 
-**Die Achse von Ellbogen und Knie** schätzt `limb_aheads` je Datei aus den Bildern, in denen das Glied um 30 Grad oder
-mehr gebeugt ist. Bei den Knien streut sie über alle Dateien nur 2 bis 3 Grad. Bei den Armen ruhen 192 der 400 Schätzungen
-(ID und FW der 100 Stile) auf 1 bis 99 Bildern und 28 auf keinem; wo beide Arme in Hunderten Bildern gebeugt sind
-(Akimbo, Chicken, Heavyset, LawnMower, Monk, PendulumHands, SwingArmsRound), liegen die Seiten gespiegelt 0 bis 13 Grad
-auseinander, in ArmsBehindBack_ID 32. **Versucht, nicht übernommen:** die Achse aus beiden Seiten gemeinsam (links mit
-den gespiegelten Bildern rechts). An zehn Stilen gemessen ändert das neun nicht; in ArmsBehindBack steht der linke
-Oberarm danach in 58 statt 31 % der Bilder über seiner Innendrehung von 90 Grad, die linke Hand in 0,2 statt 4,3 %. Die
-Drehung wandert nur von der Hand in die Schulter: Der Arm hinter dem Rücken braucht mehr, als beide zusammen hergeben.
-Die Achse bleibt je Seite geschätzt (der Versuch: `~/t8/make_clip_pooled.py`).
+**Die Achse von Ellbogen und Knie** schätzt `limb_aheads` je Datei und je Seite aus den Bildern, in denen das Glied um
+30 Grad oder mehr gebeugt ist; bei den Knien streut sie über alle Dateien nur 2 bis 3 Grad, bei den Armen ruhen 192 der
+400 Schätzungen auf 1 bis 99 Bildern. **Versucht, nicht übernommen:** die Achse eines Arms mit den Bildern des anderen
+geschätzt, gespiegelt. Mit der Schulter bei 110 Grad gibt das bei ArmsBehindBack fast dasselbe (Oberarm 5,4 statt 5,3 %,
+Hand 0,2 statt 1,5 %), bei neun anderen Stilen nichts. Jede Seite bleibt für sich geschätzt (der Versuch:
+`~/t8/make_clip_pooled.py`).
 
 **Die Winkel in `export_motion.py`** zerlegen ein Kugelgelenk in drei Achsen nacheinander und springen am Oberarm, wo die
-mittlere Achse 90 Grad erreicht (in 2250 der 585 095 Bilder der Bewegungen von Training 8 über 80 Grad, 1325 Sprünge
-über 1 rad). Das Training nimmt diese Winkel nicht: `to_proto.py` gibt ProtoMotions jedes Kugelgelenk als Drehvektor.
-Sie gehen nur in die Meldung, wie weit eine Bewegung über den Grenzen liegt, und in `--check`.
+mittlere Achse 90 Grad erreicht: 1325 Sprünge über 1 rad in den 585 095 Bildern der Bewegungen von Training 8, fast alle
+in Punch (Arme vorgestreckt). **Versucht, nicht übernommen:** jedes Bild die drei Winkel nächst denen des Bildes davor.
+Bei 90 Grad in der Mitte sind erste und dritte Achse eins, und die Winkel laufen weg (Punch_BR bis 7363 Grad, und noch
+209 statt 359 Sprünge). Drei Achsen haben dort keine stetige Lösung. Das Training nimmt diese Winkel nicht:
+`to_proto.py` gibt ProtoMotions jedes Kugelgelenk als Drehvektor. Sie gehen nur in die Meldung, wie weit eine Bewegung
+über den Grenzen liegt, und in `--check`.
+
+**Geändert:** `src/figure.c` (Grenzen von Oberarm und Hand), `nebenan_humanoid.xml` (Bereiche von `upper_arm_*_z`,
+`hand_*_y`, `hand_*_z`, auch in ProtoMotions eingesetzt), `nebenan_limit_check` (`NB_DUMP_ARMS`). Die Trainingsdaten
+bleiben gültig: Die Bank-Bewegungen kommen aus der Animation, ohne Grenzen. Sieben Prüfsummen mit bewegter Figur haben sich wieder geändert, unter Linux und Windows gleich; alle
+Tests bestehen auf beiden. Das Netz von Training 6 auf den 12 Bänken von R4 und den Saaten 149 bis 181: mit dem
+Gamepad 1 Sturz, wild 3, an denselben Stellen und mit derselben Genauigkeit wie vorher.
 
 ## Training 8: Korrekturen auf die Animation, Hände und Füße
 

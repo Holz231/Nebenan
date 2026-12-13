@@ -12662,7 +12662,7 @@ static int FigureWallDebrisTest( void )
 
 // The throw through the wall of boards ends in the same bits with one thread and with four, on every platform, in the
 // second fracture pattern, which the figure breaks through
-#define NB_EXPECTED_WALL_HASH 0x2d002b16u
+#define NB_EXPECTED_WALL_HASH 0x6840203fu
 
 static int FigureWallDeterminismTest( void )
 {
@@ -12722,11 +12722,11 @@ static int ThinBoardTest( void )
 }
 
 // The hash of the figure scenario on every platform, see RunFigureScenario
-#define NB_EXPECTED_FIGURE_HASH 0x984afc7bu
+#define NB_EXPECTED_FIGURE_HASH 0xe139aea0u
 
 // See RunFollowScenario. Round 202: the knees of the punch that plays bend to where its pose has them, see nbKneeSide
 // in figure.c, which is ahead to the last bit but one.
-#define NB_EXPECTED_FOLLOW_HASH 0xeb4084a4u
+#define NB_EXPECTED_FOLLOW_HASH 0x7a3c7ef9u
 
 // See RunSteerScenario. Since round 97 the figure that walks sideways sets its foot before the side of the stairs, 45
 // cm high where it meets them, instead of on top of it. Since round 99 a swing that hurries keeps its aim before it
@@ -12751,7 +12751,7 @@ static int ThinBoardTest( void )
 // their joints, see nbSwingRoom and nbLeanShared. Round 238: a foot on the ground rolls over its toes for its hip, see
 // nbRollForHip. Round 239: and for its ankle, see nbRollForAnkle. Round 252: the trunk turns by what each joint has
 // room for, see nbTurnTrunk.
-#define NB_EXPECTED_STEER_HASH 0x19204549u
+#define NB_EXPECTED_STEER_HASH 0xbc47572au
 
 // See RunGaitClipScenario. Since round 99 as for RunSteerScenario. Since round 100 the figure that is told to turn on
 // the spot while it still walks, not facing where it moves, keeps its legs where they face as its heading turns, and
@@ -12769,7 +12769,7 @@ static int ThinBoardTest( void )
 // nbMakeHumanoidGaitClip, so the clips of this scenario are others; the legs after them stay as the gait has them, to
 // the bit, see nbTurnLegAsClips; RunSteerScenario stays. Round 252: the trunk turns by what each joint has room for,
 // see nbTurnTrunk.
-#define NB_EXPECTED_GAIT_CLIP_HASH 0x728bd2f6u
+#define NB_EXPECTED_GAIT_CLIP_HASH 0x4ab7883cu
 
 static int FigureFollowDeterminismTest( void )
 {

@@ -7,6 +7,8 @@
 // recordings have it (0.5, 2, 50, 98 and 99.5 % of the frames) and how many frames lie more than 2 and 5 degrees past
 // each end. Then how often a joint lies more than 5 degrees past its limits as nbCheckJoint takes it, the swing within
 // the ellipse of the four limits, per bone and per bank. Only reads the banks; prints, returns 0 if all of them load.
+// With NB_DUMP_ARMS set, also a line per frame with the twist of upper arm and hand and the angle of the elbow, left
+// and right, as tools look at where the turn of an arm lies, see the README.
 #define _CRT_SECURE_NO_WARNINGS
 #include "nebenan/nebenan.h"
 
@@ -118,6 +120,7 @@ int main( int argc, char** argv )
 			b3Quat rotations[BONES];
 			nbMotionBank_GetFrame( bank, k, rotations, BONES, NULL, NULL );
 			bool any = false;
+			float armAngle[BONES] = { 0 };
 			for ( int i = 1; i < BONES; ++i )
 			{
 				const nbBoneDef* def = bones + i;
@@ -134,6 +137,7 @@ int main( int argc, char** argv )
 					b3MulQuat( b3MulQuat( b3Conjugate( def->jointFrame ), rotations[i] ), def->jointFrame ) );
 				q = q.s < 0.0f ? b3NegateQuat( q ) : q;
 				float twist = b3GetTwistAngle( q ) * DEGREE;
+				armAngle[i] = twist;
 				Add( &spreads[i][2], twist, def->lowerAngle * DEGREE, def->upperAngle * DEGREE );
 				if ( def->joint != nb_ballJoint )
 				{
@@ -157,6 +161,19 @@ int main( int argc, char** argv )
 				Add( &spreads[i][1], 4.0f * atanf( ty ) * DEGREE, def->lowerSwingY * DEGREE, def->upperSwingY * DEGREE );
 			}
 			past += any;
+			if ( getenv( "NB_DUMP_ARMS" ) != NULL )
+			{
+				// per frame the twist of upper arm and hand and the angle of the elbow, left then right
+				printf( "arms %d", k );
+				for ( int i = 1; i < BONES; ++i )
+				{
+					if ( strstr( bones[i].name, "upper arm" ) || strstr( bones[i].name, "forearm" ) || strstr( bones[i].name, "hand" ) )
+					{
+						printf( " %s=%.1f", bones[i].name, armAngle[i] );
+					}
+				}
+				printf( "\n" );
+			}
 		}
 		printf( "%s: %d frames, %.1f %%\n", argv[a], info.frameCount, 100.0 * (double)past / info.frameCount );
 		frames += info.frameCount;
