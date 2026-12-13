@@ -1472,6 +1472,21 @@ noch die alten.
 
 **Geprüft:** alle Tests unter Linux und Windows (MinGW), alle 32 Prüfsummen auf beiden gleich.
 
+**6. Eine zweite kaputte Aufnahme: Akimbo_SW.** Jedes Gelenk der 288 Aufnahmen der 36 Stile Bild für Bild gedreht (17 s
+mit 14 Prozessen): Nur in zwei Dateien dreht sich ein Gelenk in 1/60 s um mehr als 45 Grad, in LimpLeft_BR (Brust,
+Hals, Kopf, linkes Handgelenk, schon übersprungen) und in Akimbo_SW, wo das linke Handgelenk von Bild 3179 auf 3180 um
+161 Grad umschlägt und über 35 Bilder zurückdreht, ein Fehler des Anzugs. `skip_frames.py` lässt jetzt auch die Bilder
+3140 bis 3240 von Akimbo_SW aus.
+
+**Die Daten neu geschrieben** (05:31): `training8.sh` mit diesem Stand nach `~/v8b` und `~/nebenan_t8b.pt`, die alten
+unter `~/v8` und `~/nebenan_t8.pt` bleiben. 9570 Stücke, 95 367 s (vorher 9568 und 95 347 s: Akimbo_SW zerfällt in zwei
+Teile); keine der 360 Bewegungen nach den Bänken verlässt ihre Animation. Drehungen von Oberarm oder Hand um mehr als 40
+Grad von einem Bild zum nächsten, über alle Bilder einer Bank: Punch 743 → 215, Elated 128 → 28, Akimbo 7 → 3;
+ArmsBehindBack 9, Neutral 7, ShieldedLeft und Heavyset 0 wie vorher. Gelenke mehr als 5 Grad über ihrer Grenze in 4,7 %
+der Bilder wie vorher, Hände links 0,26 und rechts 0,50 % wie vorher. Ein neues Training 8 nimmt `~/nebenan_t8b.pt`.
+Die Demo im Ordner hat jetzt die 36 neuen Bänke (die alten 12 als `banks_alt`) und läuft mit Neutral, Punch und Akimbo
+600 Bilder ohne Fehler.
+
 ## Training 8: Korrekturen auf die Animation, Hände und Füße
 
 **Gestartet am 13. Dezember 2026 um 01:32** als `nebenan_mimic_t8`, von vorn, auf `~/nebenan_t8.pt` (9568 Stücke), mit
