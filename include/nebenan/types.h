@@ -1795,6 +1795,10 @@ typedef struct nbFigureInfo
 
 	/// How often a figure that walks after a bank of motions went over to another frame, see nbFigure_SetMotionBank
 	int matchSwitches;
+
+	/// How often a figure that follows its animation after a bank caught its body: the animation took the pose of the
+	/// bodies and looked in the bank from there, see nbFigure_TrackAnimation
+	int matchCatches;
 } nbFigureInfo;
 
 /// What a program wants of a steered figure, see nbFigure_Steer

@@ -169,6 +169,9 @@ typedef struct nbTrack
 
 	// How long a bone has been past NB_TRACK_LOST, in seconds, see nbTrackLost
 	float lostTime;
+	// Whether the animation caught the body since the last decision: then the poses kept ahead are the newest at the
+	// next one, see nbTrackCaught
+	bool caught;
 
 	// How much of the turn toward the angles of the animation the joints of trunk and arms take, see nbTrackFollowWeight
 	float follow;
@@ -1356,6 +1359,18 @@ void nbTrackKeep( nbFigure* f )
 	track->aheadTime[at] = track->moved;
 	track->aheadPulled[at] = track->pulledWay;
 	track->aheadGround[at] = (float)f->frame.p.y;
+	// After a catch the network goes for the pose the animation took from the body at once, not for the poses it had
+	// kept from before, which the body was thrown away from
+	if ( track->caught )
+	{
+		track->caught = false;
+		for ( int k = 0; k < at; ++k )
+		{
+			memcpy( (char*)track->ahead + (size_t)k * row, f->targets, row );
+			track->aheadPulled[k] = b3Vec3_zero;
+			track->aheadGround[k] = track->aheadGround[at];
+		}
+	}
 	track->moved = 0.0f;
 	track->pulledWay = b3Vec3_zero;
 }
@@ -1448,6 +1463,20 @@ void nbUpdateTracked( nbFigure* f, float timeStep )
 		track->wait -= period;
 		nbTrackKeep( f );
 		nbTrackDecide( f, track );
+	}
+}
+
+bool nbTrackStraying( const nbFigure* f )
+{
+	const nbTrack* track = f->track;
+	return track != NULL && track->animation && track->error > NB_TRACK_LOST;
+}
+
+void nbTrackCaught( nbFigure* f )
+{
+	if ( f->track != NULL )
+	{
+		f->track->caught = true;
 	}
 }
 

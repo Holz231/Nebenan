@@ -10,6 +10,8 @@
 // over to another frame its pose, root and velocity keep how far they were from the new frame and how fast they went,
 // and that fades over NB_MATCH_FADE as a polynomial that ends at rest, so nothing jumps. Where it starts, or is back
 // after it did not walk after the bank, it looks from the feet and the velocity its body has, see nbMatchOwnFeatures.
+// Followed by a network that lost hold of the body, after a hit say, the animation catches it: it takes the pose of the
+// bodies and looks from there for a frame that goes where the body goes, NB_MATCH_CATCH_GAP.
 //
 // Deterministic as the rest of the library: the search in a fixed order, no threads within it, no function of the libm.
 
@@ -54,6 +56,25 @@
 // around at a run and 0.07 to 0.1 s longer to stop, and turned around at a run the way ahead now takes about a second
 // and a half. Small changes still ease at the time constant. The standing feet stay within R3.
 #define NB_MATCH_ACCEL 3.0f
+
+// A figure that follows its animation with a network catches its body where a bone was more than NB_TRACK_LOST from
+// where the network sent it at the last decision, see nbTrackStraying: the animation takes the pose the bodies have,
+// see nbTakeBodyPose, looks in the bank as from the body with the velocity of its center of mass, see
+// nbMatchCatchFeatures, and fades from that pose into the frame it found as where it starts; the network goes for the
+// new pose from its next decision on, see nbTrackCaught. It catches again no sooner than NB_MATCH_CATCH_GAP seconds
+// later, and not where the pelvis is less than NB_MATCH_CATCH_LOW above the frame of a humanoid of 1.8 m. Before, the
+// animation went on as steered, the bones a step away from it, and the figure fell after the rule of nbTrackLost.
+// December 2026, F103 E2 of the roadmap, the network of training 6 after 12 banks, a hit of 80 N s on the chest every
+// 3 s: on four seeds of 288 minutes the figure fell after 73 % of the hits steered as by a gamepad and stood upright
+// again 2 s after 22 %; catching, it fell after 36 % and stood upright again after 53 %, on four other seeds alike,
+// steered at random 30 instead of 73 %; after hits of 60 N s 7 and 4 % instead of 14 and 12 %. The pose of the ghost
+// from the body gave the most: the search from the body alone fell after 70 %; every 0.5 s 58 %, every 0.2 s 47 %,
+// from 0.35 m 38 % where 0.45 and 0.5 m gave 35 and 36 %, without the new pose at once 39 %, without the velocity of
+// the body 36 % with fewer upright, no catch where the head leans more than 40 degrees 50 %. Without hits, on eight
+// seeds of 576 minutes, it caught every 17 to 34 minutes, fell 1 and 1 times where it fell 2 and 1 times and followed
+// as close as before. See tools/protomotions/README.md.
+#define NB_MATCH_CATCH_GAP 0.1f
+#define NB_MATCH_CATCH_LOW 0.6f
 
 // Going over to another frame only where it costs this share of going on or less, and lies more than this many frames
 // away from where the figure plays in the same motion
@@ -322,6 +343,29 @@ void nbMatchOwnFeatures( const nbFigure* f, float scale, float* out )
 	out[26] = ( cs.sine * v.x + cs.cosine * v.z ) / scale;
 }
 
+// The features of a search from the body, as nbMatchOwnFeatures, with the velocity of the center of mass of the bodies
+// for that of the frame: a figure that catches its body looks for a frame that goes where the body goes, a step after a
+// hit. With the velocity of the frame 2 of 100 fewer hits ended upright again.
+static void nbMatchCatchFeatures( const nbFigure* f, float scale, float* out )
+{
+	nbMatchOwnFeatures( f, scale, out );
+	b3Vec3 sum = b3Vec3_zero;
+	float mass = 0.0f;
+	for ( int i = 0; i < f->boneCount; ++i )
+	{
+		sum = b3MulAdd( sum, f->bones[i].mass, b3Body_GetLinearVelocity( f->bones[i].bodyId ) );
+		mass += f->bones[i].mass;
+	}
+	if ( mass <= 0.0f )
+	{
+		return;
+	}
+	b3Vec3 v = b3MulSV( 1.0f / mass, sum );
+	b3CosSin cs = b3ComputeCosSin( f->heading );
+	out[24] = ( cs.cosine * v.x - cs.sine * v.z ) / scale;
+	out[26] = ( cs.sine * v.x + cs.cosine * v.z ) / scale;
+}
+
 void nbMatchAdvance( const nbWorld* world, nbFigure* f, float timeStep )
 {
 	const nbMotionBank* bank = f->bank;
@@ -340,11 +384,22 @@ void nbMatchAdvance( const nbWorld* world, nbFigure* f, float timeStep )
 	f->matchClock -= timeStep;
 	int last = nbBankLastFrame( bank, (int)f->matchTime );
 	bool end = f->matchTime + rate * timeStep >= (float)last;
-	if ( fresh || f->matchClock <= 0.0f || end )
+
+	// Followed by a network that lost hold of the body: the animation catches it, see NB_MATCH_CATCH_GAP
+	f->matchCaught += timeStep;
+	bool caught = fresh == false && f->matchCaught >= NB_MATCH_CATCH_GAP && nbTrackStraying( f ) &&
+				  (float)( b3Body_GetPosition( f->bones[0].bodyId ).y - f->frame.p.y ) >= NB_MATCH_CATCH_LOW * scale;
+	if ( fresh || caught || f->matchClock <= 0.0f || end )
 	{
 		float query[NB_BANK_FEATURES], own[NB_BANK_FEATURES];
 		const float* from = nbBankFeaturesAt( bank, f->matchTime );
-		if ( fresh )
+		if ( caught )
+		{
+			nbTakeBodyPose( f );
+			nbMatchCatchFeatures( f, scale, own );
+			from = own;
+		}
+		else if ( fresh )
 		{
 			nbMatchOwnFeatures( f, scale, own );
 			from = own;
@@ -354,7 +409,7 @@ void nbMatchAdvance( const nbWorld* world, nbFigure* f, float timeStep )
 		int best = nbBankSearch( bank, query, nbMatchWeights, &cost );
 		int here = (int)f->matchTime;
 		bool stay = false;
-		if ( fresh == false && end == false )
+		if ( fresh == false && caught == false && end == false )
 		{
 			bool inMotion = nbBankMotionOf( bank, best ) == nbBankMotionOf( bank, here );
 			bool same = inMotion && ( abs( best - here ) <= NB_MATCH_NEAR || ( best < here && here - best <= NB_MATCH_REWIND ) );
@@ -368,8 +423,15 @@ void nbMatchAdvance( const nbWorld* world, nbFigure* f, float timeStep )
 		}
 		if ( best >= 0 && stay == false )
 		{
-			nbMatchJump( f, bank, (float)best, fresh, timeStep );
-			f->matchSwitches += fresh ? 0 : 1;
+			// Caught, the pose fades from that of the body as where it starts
+			nbMatchJump( f, bank, (float)best, fresh || caught, timeStep );
+			f->matchSwitches += fresh || caught ? 0 : 1;
+		}
+		if ( caught )
+		{
+			f->matchCaught = 0.0f;
+			f->matchCatches += 1;
+			nbTrackCaught( f );
 		}
 		f->matchClock = NB_MATCH_PERIOD;
 	}

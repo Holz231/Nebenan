@@ -592,6 +592,10 @@ typedef struct nbFigure
 	float matchHeading;
 	int matchUpdate;
 	int matchSwitches;
+	// How often a figure that follows its animation after the bank caught its body, and the seconds since it last did,
+	// see NB_MATCH_CATCH_GAP in figure_match.c
+	int matchCatches;
+	float matchCaught;
 	float moverRadius;
 	float moverLow;
 	float moverHigh;
@@ -970,6 +974,11 @@ float nbTrackError( const nbFigure* f );
 // network sent it for NB_TRACK_HOLD seconds, its anchor bone past NB_TRACK_LOST or any bone past NB_TRACK_FAR. The rule
 // by itself, with the seconds a bone has been past it, which it keeps.
 bool nbTrackLost( nbFigure* f, float timeStep );
+// Whether a bone of a figure that follows its animation was more than NB_TRACK_LOST from where the network sent it at
+// the last decision; then its animation catches the body, see nbMatchAdvance. From the next decision on, the poses the
+// network goes after are the newest of the animation, after the catch, instead of those it had kept, see nbTrackKeep.
+bool nbTrackStraying( const nbFigure* f );
+void nbTrackCaught( nbFigure* f );
 bool nbTrackLostRule( float error, float anchorError, float* held, float timeStep );
 
 // How much of its short half-life the ghost of a figure that follows its animation goes after its bones with, see
@@ -1081,6 +1090,9 @@ float nbWrapAngle( float angle );
 // left empty, NB_BANK_FEATURES numbers for a figure of the given scale.
 void nbMatchAdvance( const nbWorld* world, nbFigure* f, float timeStep );
 void nbMatchOwnFeatures( const nbFigure* f, float scale, float* out );
+// The pose the bodies have as the pose of the animation, its root where the pelvis is in the frame, which stays: the
+// animation of a figure that catches its body starts from it, see nbMatchAdvance
+void nbTakeBodyPose( nbFigure* f );
 
 // The velocity of the way ahead of a search one step of dt further toward the one the game wants, see figure_match.c:
 // with the time constant NB_MATCH_EASE, and changing no faster than NB_MATCH_ACCEL

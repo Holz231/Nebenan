@@ -1524,6 +1524,81 @@ in eine Zahl mit 32 Bit (C4244); das läuft erst nach 2^31 Schritten über, bei 
 Dass Bank und Bewegung derselben Aufnahme bei ungerader Länge ein Bild verschieden lang sind, ist kein Fehler: die Bank
 hat 60 Bilder je Sekunde, die Bewegung 30.
 
+## Auffangen statt fallen (F103 E2, 13. Dezember 2026)
+
+Folgt eine Figur ihrer Animation nach einer Bank, ging die Animation bisher weiter, wie gesteuert, auch wenn ein Treffer
+den Körper einen Schritt davon weggeworfen hatte; blieb ein Knochen 0,3 s über 0,5 m von seinem Ziel oder ging er über
+0,75 m, fiel die Figur (`nbTrackLost`). Jetzt fängt die Animation den Körper auf: Liegt bei einer Entscheidung ein
+Knochen mehr als 0,5 m (`NB_TRACK_LOST`) von dort, wohin das Netz ihn schickte (`nbTrackStraying`),
+
+- übernimmt die Animation die Haltung der Körper (`nbTakeBodyPose`: Gelenke, Becken, Höhe; der Rahmen bleibt),
+- sucht in der Bank wie beim Wiedereinstieg vom Körper aus, mit den Füßen, wo sie sind, und dem Tempo des
+  Schwerpunkts statt dem der Kapsel (`nbMatchCatchFeatures`): ein Bild, das dorthin geht, wohin der Körper fliegt,
+  etwa ein Ausfallschritt,
+- und blendet von der Haltung des Körpers in dieses Bild über (`nbMatchJump` wie beim Start).
+- Das Netz geht ab seiner nächsten Entscheidung auf die neue Haltung, nicht erst nach den zwei Entscheidungen, die der
+  Geist vorausläuft (`nbTrackCaught`).
+
+Höchstens alle 0,1 s (`NB_MATCH_CATCH_GAP`), und nicht, wo das Becken weniger als 0,6 m über dem Rahmen liegt
+(`NB_MATCH_CATCH_LOW`): Einen Körper am Boden fängt sie nicht auf. Die Regeln für einen Sturz bleiben, wie sie sind.
+`nbFigureInfo::matchCatches` zählt mit, `nebenan_match_check` gibt es als `catches` aus.
+
+**Gemessen** mit dem Netz von Training 6 (Mittel der Epochen 6000 bis 8000), den 12 Bänken von R4, je Stil und Saat 12
+Bewegungen von 30 s, wie mit dem Gamepad und zufällig gesteuert. Ein Mess-Build stieß die Brust alle 3 s mit einem
+Impuls (`NB_DIAG_PUSH` wie in „Treffer“), sobald das Netz die Figur 1 s führte, und verfolgte jeden Treffer 2 s lang:
+fiel sie, stand sie danach wieder aufrecht (Kopf weniger als 25° neben der Senkrechten über dem Becken, Becken über
+0,7 m) oder keins von beiden. Gesucht auf den Saaten 31, 67, 149 und 151, bestätigt auf 191, 193, 197 und 199 (je
+Steuerung 288 Minuten), ohne Treffer auf acht Saaten 191 bis 229 (576 Minuten):
+
+| frische Saaten, Gamepad / zufällig | vorher | Auffangen |
+|---|---:|---:|
+| 80 N s auf die Brust: gefallen | 74 / 73 % | **36 / 30 %** |
+| 80 N s: nach 2 s wieder aufrecht | 21 / 22 % | **53 / 57 %** |
+| 80 N s: erst nach mehr als 1,5 s gefallen | 0 / 0 | 24 / 18 von 4700 |
+| 60 N s auf die Brust: gefallen | 14 / 12 % | **7 / 4 %** |
+| 60 N s: nach 2 s wieder aufrecht | 73 / 74 % | 79 / 81 % |
+| Stöße der ganzen Figur bis 1 m/s (`--push 1.0 0.2 1.0`): Stürze | 43 / 40 | 41 / 20 |
+| ohne Treffer: Stürze | 2 / 1 | 1 / 1 |
+| ohne Treffer: Knochen im Mittel neben dem Ziel | 15,1 / 13,7 cm | 15,1 / 13,7 cm |
+| ohne Treffer: rutschende Füße | 0,114 / 0,073 m/s | 0,114 / 0,073 m/s |
+| ohne Treffer: aufgefangen | – | alle 34 / 17 min |
+
+Die Figur fängt sich also wirklich und fällt nicht nur später: Von 4700 Treffern mit 80 N s fielen 24 erst nach mehr
+als 1,5 s. Sie geht dabei länger schief: Mit 80 N s war der Kopf zusammen 1131 statt 445 s mehr als 45° geneigt,
+während das Netz sie führte, und das Becken 21 s unter 55 cm, vorher nie; wie das aussieht, zeigt erst die Demo.
+
+**Auf den Saaten 31 bis 151 gesucht** (80 N s, Gamepad, gefallen und nach 2 s aufrecht):
+
+| Variante | gefallen | aufrecht |
+|---|---:|---:|
+| vorher | 73 % | 22 % |
+| nur die Suche vom Körper, alle 0,5 s, ab 0,35 m | 70 % | |
+| dazu die Haltung des Körpers | 58 % | |
+| dazu das Netz sofort auf die neue Haltung | 61 % | |
+| alle 0,2 s | 47 % | |
+| dazu das Tempo des Schwerpunkts | 43 % | |
+| alle 0,1 s, ab 0,35 m | 38 % | |
+| alle 0,1 s, ab 0,45 m | 35 % | 54 % |
+| ab 0,5 m (gewählt) | 36 % | 53 % |
+| ab 0,45 m, ohne das Netz sofort auf die neue Haltung | 39 % | 50 % |
+| ab 0,45 m, ohne das Tempo des Schwerpunkts | 36 % | 52 % |
+| ab 0,45 m, dazu den Rahmen unter das Becken | 35 % | 53 % |
+| ab 0,45 m, das Ziel des Netzes auf die Lage der Knochen | 32 % | |
+| ab 0,45 m, nicht wo der Kopf mehr als 40° geneigt ist | 50 % | 43 % |
+| ab 0,45 m, nicht wo er mehr als 30° geneigt ist | 58 % | 36 % |
+
+Nicht übernommen: den Rahmen unter das Becken zu setzen (im Rauschen, und die Kapsel spränge an Wänden vorbei), das Ziel
+des Netzes auf die Lage der Knochen zu setzen (weniger Stürze, aber das hieße, die Regel von `nbTrackLost` am Ziel statt
+an der Figur zu messen: das Becken lag dann 64 statt 35 s unter 55 cm), und eine Grenze für die Neigung (weniger
+aufgefangen). 0,5 m statt 0,45 m, weil es dieselbe Grenze ist, ab der ein Knochen als verloren zählt, bei gleichem
+Ergebnis und weniger Auffangen.
+
+**Geprüft:** Der neue Test `TrackCatchTest` lässt eine Figur nach einer stehenden Bank mit dem ausgedachten Netz
+folgen und stößt ihre Brust mit 80 N s: Sie wird zweimal aufgefangen, nur nachdem ein Knochen mehr als 0,5 m
+danebenlag, die beiden mindestens 10 Schritte auseinander, und gleich danach liegt die Haltung des Geists um sein
+Becken höchstens 3,4 cm neben der Haltung der Knochen um ihres. Ein Lauf mit vier Threads endet bitgleich. Alle übrigen
+Prüfsummen bleiben, wie sie waren. Die Bibliothek ohne Schalter rechnet bitgleich wie der Mess-Build mit Auffangen.
+
 ## Training 8: Korrekturen auf die Animation, Hände und Füße
 
 **Gestartet am 13. Dezember 2026 um 01:32** als `nebenan_mimic_t8`, von vorn, auf `~/nebenan_t8.pt` (9568 Stücke), mit
@@ -1880,10 +1955,9 @@ nicht der Bibliothek.
   1000 und 3000 gegen Training 6, mit `pick_checkpoint.py`. Danach Rauschen auf dem Tempo beim Start und Stücke um die Wechsel
   der Steuerung und nach dem Aufstehen. Danach zum Vergleich ADD (`examples/experiments/add/mlp.py` von ProtoMotions),
   das die Gewichte der Fehler selbst lernt statt der von Hand gesetzten Belohnungen.
-- **Auffangen statt fallen** (F103 E2 in der Roadmap): Wird der Abstand groß, sucht die Bank das Bild, das zur Lage des
-  Körpers passt, etwa einen Ausfallschritt, und blendet dorthin über, statt die Figur zur Ragdoll werden zu lassen.
-  Nicht versucht. Der Wiedereinstieg vom Körper aus (`nbMatchOwnFeatures`) ist schon die Suche, die es dafür braucht;
-  dauerhaft vom Körper aus zu suchen, half nicht (siehe „Rumpf und Arme“).
+- **Auffangen statt fallen** (F103 E2 in der Roadmap): gebaut am 13. Dezember 2026, siehe „Auffangen statt fallen“.
+  Offen: wie es in der Demo aussieht, wenn die Figur nach einem Treffer schief weitergeht, und ob ein Netz, das mit
+  dem Auffangen lernt, noch mehr auffängt.
 - **Die Bank meidet, was das Netz nicht kann** (F103 E1): aus langen Testläufen lernen, aus welchen Bildern heraus die
   Figur fällt, und bei ähnlich guten Bildern das sicherere nehmen. Nicht versucht; die Sturzmeldungen von
   `NB_DIAG_FALLS` im Test-Build wären der Anfang.

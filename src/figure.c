@@ -2218,6 +2218,13 @@ static void nbReadPose( const nbFigure* f, b3Quat* pose, b3WorldTransform* root 
 	}
 }
 
+void nbTakeBodyPose( nbFigure* f )
+{
+	b3WorldTransform pelvis;
+	nbReadPose( f, f->pose, &pelvis );
+	f->root = b3InvMulWorldTransforms( f->frame, pelvis );
+}
+
 // Move the bodies of a kinematic figure toward its targets in the next step
 static void nbDriveBodies( nbFigure* f, float timeStep )
 {
@@ -13131,6 +13138,7 @@ nbFigureInfo nbFigure_GetInfo( nbFigureId figureId )
 	info.pushCount = f->pushCount;
 	info.letGoCount = f->letGoCount;
 	info.matchSwitches = f->matchSwitches;
+	info.matchCatches = f->matchCatches;
 	return info;
 }
 
@@ -13302,6 +13310,8 @@ void nbFigure_SetMotionBank( nbFigureId figureId, const nbMotionBank* bank )
 	f->matchClock = 0.0f;
 	f->matchTime = 0.0f;
 	f->matchSwitches = 0;
+	f->matchCatches = 0;
+	f->matchCaught = 0.0f;
 }
 
 void nbFigure_GetFeetDown( nbFigureId figureId, bool* feet )

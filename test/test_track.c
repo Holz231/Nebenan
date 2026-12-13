@@ -506,6 +506,129 @@ static int TrackGroundTest( void )
 	return 0;
 }
 
+#define NB_EXPECTED_TRACK_CATCH_HASH 0xf6840353u
+
+// A bank of one motion of two seconds at 30 frames a second that stands in the rest pose, both feet down, in the
+// format of nbCreateMotionBank
+static unsigned char* MakeStandBank( size_t* size )
+{
+	enum
+	{
+		frames = 60,
+		width = 3 + 4 + 4 * ( TRACK_BONES - 1 ) + 2
+	};
+	int head[4] = { 1, TRACK_BONES, 1, 0 };
+	int count = frames;
+	float rate = 30.0f;
+	*size = 8 + sizeof( head ) + sizeof( float ) + sizeof( int ) + 32 + sizeof( float ) * width * frames;
+	unsigned char* data = calloc( 1, *size );
+	memcpy( data, "NBBANK01", 8 );
+	memcpy( data + 8, head, sizeof( head ) );
+	memcpy( data + 24, &rate, sizeof( float ) );
+	memcpy( data + 28, &count, sizeof( int ) );
+	memcpy( data + 32, "Stand_ID", 8 );
+	float* rows = (float*)( data + 28 + 36 );
+	for ( int i = 0; i < frames; ++i )
+	{
+		float* row = rows + (size_t)i * width;
+		row[1] = 0.98f;
+		row[6] = 1.0f;
+		for ( int b = 1; b < TRACK_BONES; ++b )
+		{
+			row[7 + 4 * ( b - 1 ) + 3] = 1.0f;
+		}
+		row[width - 2] = 1.0f;
+		row[width - 1] = 1.0f;
+	}
+	return data;
+}
+
+// A figure that stands after a bank follows its animation with the made-up network and takes a hit of 80 N s on its
+// chest. Where a bone got more than half a meter from where the network sent it, the animation catches the body, see
+// NB_MATCH_CATCH_GAP in figure_match.c: right after, its pose is that of the bones, no catch comes sooner than 0.1 s
+// after another, and none before a bone was that far. Returns a hash of where the bones are, 0 if something is off.
+static uint32_t RunTrackCatchScenario( int threadCount, int* catchCount, int* closest, float* shape )
+{
+	TrackNet net;
+	MakeTrackNet( &net );
+	nbTracker* tracker = nbCreateTracker( net.data, net.size );
+	size_t size;
+	unsigned char* data = MakeStandBank( &size );
+	nbMotionBank* bank = nbCreateMotionBank( data, size );
+	free( data );
+	TrackScene scene;
+	CreateTrackScene( &scene, threadCount, true );
+	nbFigure_SetMotionBank( scene.figure, bank );
+	nbSteer stand = { b3Vec3_zero, 0.4f, true, false };
+	for ( int step = 0; step < 6; ++step )
+	{
+		nbFigure_Steer( scene.figure, &stand );
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+	}
+
+	uint32_t hash = 2166136261u;
+	bool fine = tracker != NULL && bank != NULL && nbFigure_TrackAnimation( scene.figure, tracker );
+	int catches = 0, last = -1000;
+	*closest = 1000;
+	*shape = 0.0f;
+	for ( int step = 0; fine && step < 240 && nbFigure_GetState( scene.figure ) == nb_figureTracked; ++step )
+	{
+		nbFigure_Steer( scene.figure, &stand );
+		if ( step == 20 )
+		{
+			b3Body_ApplyLinearImpulseToCenter( nbFigure_GetBody( scene.figure, nb_humanoidChest ),
+											   ( b3Vec3 ){ 80.0f, 0.0f, 0.0f }, true );
+		}
+		float before = nbFigure_GetTrackError( scene.figure );
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		b3WorldTransform bones[TRACK_BONES];
+		nbFigure_GetBoneTransforms( scene.figure, bones, TRACK_BONES );
+		hash = TrackHash( hash, bones, sizeof( bones ) );
+		nbFigureInfo info = nbFigure_GetInfo( scene.figure );
+		if ( info.matchCatches > catches )
+		{
+			fine = fine && info.matchCatches == catches + 1 && before > 0.5f;
+			catches = info.matchCatches;
+			*closest = step - last < *closest ? step - last : *closest;
+			last = step;
+			// The pose of the ghost about its root, that of the bones about theirs
+			b3WorldTransform ghost[TRACK_BONES];
+			nbFigure_GetTargetTransforms( scene.figure, ghost, TRACK_BONES );
+			for ( int i = 1; i < TRACK_BONES; ++i )
+			{
+				b3Vec3 off = b3Sub( b3SubPos( ghost[i].p, ghost[0].p ), b3SubPos( bones[i].p, bones[0].p ) );
+				*shape = fmaxf( *shape, b3Length( off ) );
+			}
+		}
+	}
+	*catchCount = catches;
+
+	DestroyTrackScene( &scene );
+	nbDestroyTracker( tracker );
+	nbDestroyMotionBank( bank );
+	free( net.data );
+	return fine ? hash : 0u;
+}
+
+static int TrackCatchTest( void )
+{
+	int catches, again, four, closest, closestAgain, closestFour;
+	float shape, shapeAgain, shapeFour;
+	uint32_t one = RunTrackCatchScenario( 1, &catches, &closest, &shape );
+	uint32_t second = RunTrackCatchScenario( 1, &again, &closestAgain, &shapeAgain );
+	uint32_t threads = RunTrackCatchScenario( 4, &four, &closestFour, &shapeFour );
+	printf( "  track catch hash: 0x%08x, %d catches, at least %d steps apart, the ghost within %.3f m of the pose\n", one,
+			catches, closest, (double)shape );
+	ENSURE( one != 0u );
+	ENSURE( catches >= 1 );
+	ENSURE( closest >= 6 );
+	ENSURE( shape < 0.1f );
+	ENSURE( one == second && catches == again && shape == shapeAgain );
+	ENSURE( one == threads && catches == four && shape == shapeFour );
+	ENSURE( one == NB_EXPECTED_TRACK_CATCH_HASH );
+	return 0;
+}
+
 // A steered figure tracks its own animation with the made-up network as it is steered to walk ahead, see
 // nbFigure_TrackAnimation, until the network lost the body and the figure fell; it gets up animated, and follows its
 // animation again. Returns a hash of where its bones are at every decision, 0 if something is off.
@@ -1064,6 +1187,7 @@ int TrackTest( void )
 	RUN_TEST( TrackFigureTest );
 	RUN_TEST( TrackGroundTest );
 	RUN_TEST( TrackAnimationTest );
+	RUN_TEST( TrackCatchTest );
 	RUN_TEST( TrackLostTest );
 	RUN_TEST( TrackHitTest );
 	RUN_TEST( TrackReachTest );

@@ -18061,7 +18061,11 @@ Bibliothek geprüft, ob er dort ansetzen kann; gemessen ist noch keiner, außer 
   Lage des Körpers passt, dorthin springen und von der Lage des Körpers aus überblenden (`nbMatchJump` kann
   überblenden). Der Geist fängt dann beim Körper neu an, statt ihn fallen zu lassen. Anders als A1 (die Suche fragt
   laufend mit dem Körper) und A3 (der Geist wird nachgezogen) ist das ein Neustart im Notfall. Fällt der Körper
-  wirklich, fällt er weiter.
+  wirklich, fällt er weiter. **Gebaut am 13. Dezember 2026** (`NB_MATCH_CATCH_GAP` in `figure_match.c`): Die Animation
+  übernimmt die Haltung des Körpers, sucht mit seinen Füßen und dem Tempo seines Schwerpunkts und blendet über; das
+  Netz geht sofort auf die neue Haltung. Nach Treffern von 80 N s auf die Brust fiel die Figur mit dem Netz von
+  Training 6 nach 36 statt 74 % und stand nach 2 s in 53 statt 21 % wieder aufrecht, ohne Treffer wie vorher. Siehe
+  `tools/protomotions/README.md`, „Auffangen statt fallen“.
 - **E3, den Sturz kommen sehen.** Der Abstand der Knochen steigt vor einem Sturz meist über mehrere Entscheidungen.
   Aus seinem Verlauf und dem Tempo des Beckens sagt eine einfache Regel voraus, dass es eng wird, und löst eins der
   Mittel aus: die Animation wartet (A2), Neueinstieg (E2), oder die Figur fällt geplant und stützt sich ab, statt

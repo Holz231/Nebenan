@@ -184,6 +184,8 @@ typedef struct Watch
 	// With --push: the pushes that landed, and the falls within PUSH_FELL seconds of one
 	int pushes;
 	int pushFalls;
+	// How often the animation caught the body, see nbFigureInfo::matchCatches
+	int catches;
 } Watch;
 
 static int CompareFloats( const void* a, const void* b )
@@ -386,7 +388,8 @@ static void Report( const char* name, Watch* w, int switches )
 			w->updates ? 100.0 * w->past / w->updates : 0.0, (double)w->jolt, switches, w->fell );
 	if ( tracker != NULL )
 	{
-		printf( ", falls %d, error %.3f / %.3f m", w->falls, w->tracked ? (double)( w->error / w->tracked ) : 0.0, (double)w->worst );
+		printf( ", falls %d, error %.3f / %.3f m, catches %d", w->falls, w->tracked ? (double)( w->error / w->tracked ) : 0.0,
+				(double)w->worst, w->catches );
 	}
 	if ( pushing )
 	{
@@ -510,6 +513,8 @@ static int Run( const Part* parts, int count, int threads, uint32_t* hash, bool 
 		nbFigureInfo info = nbFigure_GetInfo( s.figures[0] );
 		int switches = info.matchSwitches - switchesBefore;
 		switchesBefore = info.matchSwitches;
+		w.catches = info.matchCatches - all.catches;
+		all.catches = info.matchCatches;
 		if ( report )
 		{
 			Report( parts[p].name, &w, switches );
