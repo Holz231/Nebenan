@@ -2699,7 +2699,8 @@ Dreiecke.
 Kubikwurzel, keine FMA-Kontraktion und sortierte Abfrageergebnisse. Zusammen mit dem deterministischen Box3D
 ergeben die gleichen Einschläge bitgleich die gleichen Bruchstücke, egal ob mit MSVC, GCC oder Clang gebaut,
 auf x64 oder ARM, mit einem oder mehreren Threads. Die CI prüft das auf allen Plattformen gegen denselben
-Hash.
+Hash. MSVC baut alles mit `/fp:strict`: Unter seinem Standard `/fp:precise` rechnete es das Scharniergelenk von Box3D
+anders als GCC, bis Figuren instabil wurden (siehe `tools/protomotions/README.md`, „Bekannte Punkte abgearbeitet“).
 
 **Speicher.** Pools mit Freilisten und IDs mit Generationszähler wie in Box3D, sodass veraltete IDs erkannt
 werden. Temporäre Daten eines Einschlags kommen aus einer Arena, die danach in einem Schritt zurückgesetzt

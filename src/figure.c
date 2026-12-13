@@ -2354,6 +2354,21 @@ static nbFigureQuery nbFindGround( const nbWorld* world, int index, b3Pos point,
 	return query;
 }
 
+// The height of the ground straight under a point for the network that drives a figure, see nbTrackSetGround: the
+// first shape of no figure up to NB_TRACK_PROBE_BELOW below it, from a little above it. The training measures it under
+// the anchor bone on its terrain, which is all it has. A tracking world has y up, see nbFigure_TrackMotion.
+#define NB_TRACK_PROBE_ABOVE 0.1f
+#define NB_TRACK_PROBE_BELOW 3.0f
+static bool nbTrackGroundUnder( const nbWorld* world, int index, b3Pos point, b3Vec3 up, float* height )
+{
+	nbFigureQuery ground = nbFindGround( world, index, point, up, NB_TRACK_PROBE_ABOVE, NB_TRACK_PROBE_BELOW );
+	if ( ground.hit )
+	{
+		*height = (float)ground.point.y;
+	}
+	return ground.hit;
+}
+
 // Does anything but the figure overlap a capsule, or if asked anything fixed?
 static bool nbCapsuleBlocked( const nbWorld* world, int index, b3Pos origin, b3Vec3 a, b3Vec3 b, float radius, bool staticOnly )
 {
@@ -12509,6 +12524,13 @@ void nbUpdateFigures( nbWorld* world, float timeStep )
 					}
 					nbTrackAnimationMoved( f, timeStep );
 				}
+				if ( nbTrackDecidesIn( f, timeStep ) )
+				{
+					float ground = 0.0f;
+					b3Pos anchor = b3Body_GetPosition( f->bones[nbTrackAnchorBone( f )].bodyId );
+					bool found = nbTrackGroundUnder( world, index, anchor, up, &ground );
+					nbTrackSetGround( f, ground, found );
+				}
 				nbUpdateTracked( f, timeStep );
 				if ( nbTracksAnimation( f ) && nbTrackLost( f, timeStep ) )
 				{
@@ -13397,8 +13419,18 @@ bool nbFigure_TrackMotion( nbFigureId figureId, const nbTracker* tracker, const 
 		return false;
 	}
 
+	// The ground under the anchor bone where the motion places it, see nbTrackGroundUnder
+	int index = (int)( f - world->figures.data );
+	int anchor = nbTrackerAnchor( tracker );
+	float ground = 0.0f;
+	bool found = false;
+	if ( motion->transforms != NULL && motion->frameCount >= 1 && anchor < f->boneCount )
+	{
+		b3Pos place = b3OffsetPos( motion->transforms[anchor].p, ( b3Vec3 ){ 0.0f, nbTrackerLift( tracker ), 0.0f } );
+		found = nbTrackGroundUnder( world, index, place, nbUpOf( world ), &ground );
+	}
 	nbLeaveForTracking( world, f );
-	if ( nbStartTracking( f, tracker, motion ) == false )
+	if ( nbStartTracking( f, tracker, motion, ground, found ) == false )
 	{
 		return false;
 	}
@@ -13415,8 +13447,13 @@ bool nbFigure_TrackAnimation( nbFigureId figureId, const nbTracker* tracker )
 		return false;
 	}
 
+	int at = (int)( f - world->figures.data );
+	int anchor = nbTrackerAnchor( tracker );
+	float ground = 0.0f;
+	bool found = anchor < f->boneCount &&
+				 nbTrackGroundUnder( world, at, b3Body_GetPosition( f->bones[anchor].bodyId ), nbUpOf( world ), &ground );
 	nbLeaveForTracking( world, f );
-	if ( nbStartTrackingAnimation( f, tracker ) == false )
+	if ( nbStartTrackingAnimation( f, tracker, ground, found ) == false )
 	{
 		return false;
 	}
@@ -13467,6 +13504,12 @@ float nbFigure_GetTrackError( nbFigureId figureId )
 {
 	nbFigure* f = nbGetFigureFromId( figureId, NULL );
 	return f == NULL || f->state != nb_figureTracked ? 0.0f : nbTrackError( f );
+}
+
+float nbFigureTrackGround( nbFigureId figureId )
+{
+	nbFigure* f = nbGetFigureFromId( figureId, NULL );
+	return f == NULL || f->state != nb_figureTracked ? 0.0f : nbTrackGround( f );
 }
 
 float nbFigure_GetTrackTime( nbFigureId figureId )

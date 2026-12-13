@@ -441,7 +441,7 @@ static uint32_t RunTrackScenario( int threadCount )
 
 // The made-up network of MakeTrackNet drives a figure that stood with heading 0.4 toward its standing pose for two
 // seconds, in the same bits with one thread and with four, on every platform. Round 249.
-#define NB_EXPECTED_TRACK_HASH 0x8326171cu
+#define NB_EXPECTED_TRACK_HASH 0x851d9092u
 
 static int TrackFigureTest( void )
 {
@@ -453,6 +453,56 @@ static int TrackFigureTest( void )
 	ENSURE( one == again );
 	ENSURE( one == four );
 	ENSURE( one == NB_EXPECTED_TRACK_HASH );
+	return 0;
+}
+
+// The network is shown the root over the ground straight under the anchor bone, as the training has it, see
+// nbTrackSetGround: a motion that says its ground is 0.3 m lower than the ground the figure stands on, and one 5 m up in
+// the air over a ground it says is there, where the figure finds none and keeps what the motion says
+static int TrackGroundTest( void )
+{
+	TrackNet net;
+	MakeTrackNet( &net );
+	nbTracker* tracker = nbCreateTracker( net.data, net.size );
+	ENSURE( tracker != NULL );
+	float found[2];
+	for ( int c = 0; c < 2; ++c )
+	{
+		TrackScene scene;
+		CreateTrackScene( &scene, 1, false );
+		enum
+		{
+			frames = 31
+		};
+		b3WorldTransform stand[TRACK_BONES];
+		nbFigure_GetBoneTransforms( scene.figure, stand, TRACK_BONES );
+		float rise = c == 0 ? 0.0f : 5.0f;
+		for ( int i = 0; i < TRACK_BONES; ++i )
+		{
+			stand[i].p.y += rise;
+		}
+		b3WorldTransform* transforms = malloc( sizeof( b3WorldTransform ) * frames * TRACK_BONES );
+		b3Vec3* velocities = calloc( frames * TRACK_BONES, sizeof( b3Vec3 ) );
+		for ( int k = 0; k < frames; ++k )
+		{
+			memcpy( transforms + k * TRACK_BONES, stand, sizeof( stand ) );
+		}
+		float said = c == 0 ? -0.3f : 4.0f;
+		nbTrackMotion motion = { transforms, velocities, velocities, frames, 30.0f, said };
+		ENSURE( nbFigure_TrackMotion( scene.figure, tracker, &motion ) );
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		ENSURE( nbFigure_GetState( scene.figure ) == nb_figureTracked );
+		found[c] = nbFigureTrackGround( scene.figure );
+		DestroyTrackScene( &scene );
+		free( transforms );
+		free( velocities );
+	}
+	printf( "  the ground under the anchor bone at %.4f m where the motion says -0.3, kept at %.4f m over none\n",
+			found[0], found[1] );
+	ENSURE( fabsf( found[0] ) < 1.0e-4f );
+	ENSURE( found[1] == 4.0f );
+	nbDestroyTracker( tracker );
+	free( net.data );
 	return 0;
 }
 
@@ -576,7 +626,7 @@ static int TrackHitTest( void )
 // How far a bone of a figure may be turned from its animation against the root in TrackResidualTest, in radians
 #define RESIDUAL_STANDS 0.02f
 
-#define NB_EXPECTED_TRACK_ANIMATION_HASH 0xb907c9d4u
+#define NB_EXPECTED_TRACK_ANIMATION_HASH 0xfbcd2acau
 
 // A figure that follows its animation falls where a bone stays past half a meter for 0.3 s, at once where a bone goes
 // past 0.75 m or its anchor bone past half a meter, and the time starts again where the bone comes back
@@ -1012,6 +1062,7 @@ int TrackTest( void )
 	RUN_TEST( TrackerPhysicsTest );
 	RUN_TEST( TrackerActTest );
 	RUN_TEST( TrackFigureTest );
+	RUN_TEST( TrackGroundTest );
 	RUN_TEST( TrackAnimationTest );
 	RUN_TEST( TrackLostTest );
 	RUN_TEST( TrackHitTest );

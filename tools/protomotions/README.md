@@ -1272,8 +1272,9 @@ Schwellen oder kommen auf beiden Systemen gleich heraus. Regel für neue Tests m
 `b3ComputeCosSin`, nicht aus der C-Bibliothek; ebenso ein Spiel, das Läufe über Plattformen hinweg gleich abspielen
 will. Weiter durchgesehen am 13. Dezember 2026: Alle Sortierungen der Bibliothek (`qsort`) ordnen vollständig, gleiche
 Schlüssel gibt es nicht, also hängt die Reihenfolge nicht von der C-Bibliothek ab; Bibliothek und Box3D bauen mit
-`-ffp-contract=off`, mit MSVC `/fp:precise`; Zufall und Uhrzeit nimmt die Bibliothek nicht. Ungeprüft ist der Bau mit
-Visual Studio (`build.bat`), geprüft sind nur GCC unter Linux und MinGW unter Windows.
+`-ffp-contract=off`, mit MSVC `/fp:strict`; Zufall und Uhrzeit nimmt die Bibliothek nicht. Mit Visual Studio
+(`build.bat`) rechnete Box3D unter `/fp:precise` anders, siehe „Bekannte Punkte abgearbeitet“, Punkt 8; seit
+`/fp:strict` sind GCC unter Linux, MinGW und Visual Studio unter Windows bitgleich.
 
 Mit dem Netz von Training 6, das die alten Grenzen gelernt hat, auf den acht Saaten 149 bis 181, je 288 Minuten: 1 und 3
 Stürze (Gamepad, zufällig) gegen 0 und 3 mit den alten Grenzen, der fernste Knochen gleich (15,0 und 13,7 cm). Kein
@@ -1486,6 +1487,42 @@ ArmsBehindBack 9, Neutral 7, ShieldedLeft und Heavyset 0 wie vorher. Gelenke meh
 der Bilder wie vorher, Hände links 0,26 und rechts 0,50 % wie vorher. Ein neues Training 8 nimmt `~/nebenan_t8b.pt`.
 Die Demo im Ordner hat jetzt die 36 neuen Bänke (die alten 12 als `banks_alt`) und läuft mit Neutral, Punch und Akimbo
 600 Bilder ohne Fehler.
+
+**7. Der Boden unter dem Ankerknochen.** Das Training zeigt dem Netz die Höhe des Beckens über dem Boden genau darunter
+(`get_ground_heights` des Geländes von ProtoMotions). Die Bibliothek nahm bisher den Boden unter dem Geist, geglättet,
+oder den, den die Bewegung angibt. Jetzt fragt sie vor jeder Entscheidung den Boden senkrecht unter dem Ankerknochen ab
+(`nbTrackGroundUnder` in `figure.c`, von 0,1 m darüber bis 3 m darunter, jede Form außer Figuren); findet sie keinen,
+bleibt es beim alten Wert. Auf flachem Boden sind beide Höhen gleich bis unter 0,1 µm (5682 Entscheidungen, Drunk,
+Saat 181); die winzigen Abweichungen genügen, dass die Läufe anders weitergehen. Mit dem Netz von Training 6 auf den
+acht Saaten 149 bis 181: vorher 1 und 3 Stürze (Gamepad, zufällig), jetzt 1 und 4, dieselben Stürze und einer mehr bei
+Drunk, Saat 181; Tempo, Richtung, Rutschen und fernster Knochen gleich. Rauschen auf flachem Boden; der Gewinn liegt auf
+Stufen und Rampen, wo das Netz jetzt die Höhe sieht, die es im Training kannte. Neuer Test `TrackGroundTest`: Sagt eine
+Bewegung, ihr Boden liege 0,3 m tiefer, sieht das Netz trotzdem den Boden, auf dem die Figur steht; 5 m über allem
+behält es, was die Bewegung sagt. Die Prüfsummen von `TrackFigureTest` und `TrackAnimationTest` sind neu.
+
+**8. Visual Studio rechnete anders, und Figuren explodierten.** Gebaut mit Visual Studio 2022 (17.14, `build.bat`)
+gingen die Tests nicht durch: In `FigureCatchTest` flog eine Figur nach 70 N s 12 m weit, bis ihre Zahlen ungültig waren
+(NaN), und der Benchmark `figures` stürzte unter Windows nach 4 s ab (Zugriffsverletzung), nachdem zehn Figuren beim
+Umfallen instabil wurden. Gefunden mit einem Programm nur aus Box3D: Eine Kette aus vier Kugeln an Scharnieren lag nach
+dem ersten Schritt mit GCC und mit Visual Studio verschieden, und zwar weit über das letzte Bit hinaus. Box3D Datei für
+Datei ohne Optimierung gebaut: Allein `revolute_joint.c` macht den Unterschied, darin allein `b3SolveRevoluteJoint`.
+Unoptimiert (`/Od`), ohne Einbetten (`/Ob0`), mit `/O1` oder mit `/fp:strict` rechnet Visual Studio bitgleich zu GCC; mit
+`/O2` und seinem Standard `/fp:precise` nicht, und `/arch:AVX2` ist es nicht (ohne AVX2 dasselbe). Im Maschinencode
+der Funktion fehlen mit `/fp:precise` 130 Multiplikationen und 56 Additionen; ob das ein Fehler des Optimierers ist oder
+eine Freiheit, die `/fp:precise` sich nimmt, bleibt offen. Behoben: Die oberste `CMakeLists.txt` setzt für MSVC
+`/fp:strict` für alle Ziele (Box3D, Bibliothek, Tests, Demo, Benchmark), statt `/fp:precise` nur für die Bibliothek.
+Danach bestehen unter Visual Studio alle Tests, und alle 31 Prüfsummen der Tests sind dieselben wie mit GCC unter
+Linux und MinGW unter Windows. Im Benchmark `figures` ist mit `/fp:strict` keine Zeit messbar verloren (in den
+Abschnitten, die mit `/fp:precise` noch liefen, 0,006 bis 0,08 ms je Schritt hier wie dort). Die CI baut unter Windows
+mit Visual Studio und lässt die Tests laufen; dort dürfte `FigureCatchTest` bisher gescheitert sein, nachgesehen habe ich
+nicht.
+
+**9. Sonst unter Visual Studio.** Visual Studio warnt an 42 Stellen, dass eine Variable eine gleichnamige äußere
+verdeckt (C4456). Ein Prüfer hat jede gelesen: keine versteckt einen Fehler, jede innere wird nur in ihrem Block
+gebraucht, einige haben einen anderen Typ als die äußere. In `solver.c` von Box3D kommt der Zähler der Schritte (64 Bit)
+in eine Zahl mit 32 Bit (C4244); das läuft erst nach 2^31 Schritten über, bei 60 Schritten je Sekunde nach 414 Tagen.
+Dass Bank und Bewegung derselben Aufnahme bei ungerader Länge ein Bild verschieden lang sind, ist kein Fehler: die Bank
+hat 60 Bilder je Sekunde, die Bewegung 30.
 
 ## Training 8: Korrekturen auf die Animation, Hände und Füße
 
@@ -1779,8 +1816,9 @@ die Geschwindigkeiten haben, die die Bibliothek ohne Vorlauf kennt.
   Entscheidungen je Sekunde. Das Training rechnet 2 Schritte von 1/60 s mit 4 Teilschritten je Entscheidung, bei
   Schwerkraft 10 nach −y, mit einer Figur von 1,8 m und 74 kg; `nbTrackFits` prüft nur die Zahl der Knochen und
   Koordinaten.
-- **Unebener Boden.** Die Höhe über dem Boden ist im Training die unter dem Ankerknochen, in der Bibliothek die unter
-  der Kapsel des Geists, geglättet. Auf flachem Boden dasselbe; das Training kannte nur flachen.
+- **Unebener Boden** (erledigt am 13. Dezember 2026, siehe „Bekannte Punkte abgearbeitet“, Punkt 7). Die Höhe über dem
+  Boden ist im Training die unter dem Ankerknochen, in der Bibliothek war es die unter der Kapsel des Geists, geglättet.
+  Auf flachem Boden dasselbe; das Training kannte nur flachen.
 - **`average_trackers.py`** mittelt auch die Normalisierung der Eingaben; zwischen den Epochen 8000 und 10000 von
   Training 6 unterscheiden sich deren Mittel um bis zu 0,63 Streuungen. Die gemittelten Netze sind als Ganzes gemessen,
   `--check` prüft nur einzelne.

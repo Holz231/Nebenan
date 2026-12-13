@@ -137,6 +137,11 @@ typedef struct nbTrack
 	float frameRate;
 	float groundHeight;
 
+	// The ground straight under the anchor bone where the figure found one before the decision coming, see
+	// nbTrackSetGround: the height the network is shown the root over, as the training has it
+	float probe;
+	bool probed;
+
 	// The decisions taken since the figure began to track, and the seconds since the last
 	int decisions;
 	float wait;
@@ -1060,6 +1065,14 @@ static void nbTrackDecide( nbFigure* f, nbTrack* track )
 		track->follow = nbTrackFollowWeight( nbTrackFollowFarthest( track, period ), track->follow, period );
 		track->pull = nbTrackPullWeight( farthest );
 	}
+	// The training shows the network the anchor bone over the ground straight under it, see get_ground_heights of the
+	// terrain of ProtoMotions. Where the figure found none there, the ground under the ghost as it was at the pose the
+	// bones go after, or that of the motion.
+	if ( track->probed )
+	{
+		track->groundHeight = track->probe;
+		track->probed = false;
+	}
 	float rootHeight = (float)( origin.y - (double)track->groundHeight );
 	nbTrackObserve( t, track->bodies, track->motion, rootHeight, track->previous, track->input );
 	nbTrackForward( t, track->input, track->layers, track->action );
@@ -1220,7 +1233,7 @@ static void nbTrackSprings( nbFigure* f, nbTrack* track )
 	}
 }
 
-bool nbStartTracking( nbFigure* f, const nbTracker* tracker, const nbTrackMotion* motion )
+bool nbStartTracking( nbFigure* f, const nbTracker* tracker, const nbTrackMotion* motion, float ground, bool found )
 {
 	const nbTracker* t = tracker;
 	if ( motion->transforms == NULL || motion->velocities == NULL || motion->angularVelocities == NULL ||
@@ -1234,6 +1247,7 @@ bool nbStartTracking( nbFigure* f, const nbTracker* tracker, const nbTrackMotion
 	track->frameCount = motion->frameCount;
 	track->frameRate = motion->frameRate;
 	track->groundHeight = motion->groundHeight;
+	nbTrackSetGround( f, ground, found );
 	size_t frames = (size_t)motion->frameCount * (size_t)n;
 	track->transforms = nbAlloc( sizeof( b3WorldTransform ) * frames );
 	track->velocities = nbAlloc( sizeof( b3Vec3 ) * frames );
@@ -1260,7 +1274,7 @@ bool nbStartTracking( nbFigure* f, const nbTracker* tracker, const nbTrackMotion
 	return true;
 }
 
-bool nbStartTrackingAnimation( nbFigure* f, const nbTracker* tracker )
+bool nbStartTrackingAnimation( nbFigure* f, const nbTracker* tracker, float ground, bool found )
 {
 	const nbTracker* t = tracker;
 	if ( nbTrackFits( f, t ) == false )
@@ -1275,6 +1289,7 @@ bool nbStartTrackingAnimation( nbFigure* f, const nbTracker* tracker )
 	track->aimed = nbAlloc( sizeof( b3WorldTransform ) * n );
 	memcpy( track->aimed, f->targets, sizeof( b3WorldTransform ) * n );
 	track->groundHeight = (float)f->frame.p.y;
+	nbTrackSetGround( f, ground, found );
 
 	// The bones where they stand with the velocities the animation gave them, as high above the ground as the training
 	// put its figures
@@ -1382,6 +1397,41 @@ float nbTrackPeriod( const nbFigure* f )
 bool nbTracksAnimation( const nbFigure* f )
 {
 	return f->state == nb_figureTracked && f->track != NULL && f->track->animation;
+}
+
+bool nbTrackDecidesIn( const nbFigure* f, float timeStep )
+{
+	const nbTrack* track = f->track;
+	return track != NULL && track->wait + timeStep >= ( 1.0f / track->tracker->controlHz ) * ( 1.0f - 1.0e-4f );
+}
+
+float nbTrackGround( const nbFigure* f )
+{
+	return f->track == NULL ? 0.0f : f->track->groundHeight;
+}
+
+int nbTrackAnchorBone( const nbFigure* f )
+{
+	return f->track->tracker->anchor;
+}
+
+int nbTrackerAnchor( const nbTracker* tracker )
+{
+	return tracker->anchor;
+}
+
+float nbTrackerLift( const nbTracker* tracker )
+{
+	return tracker->lift;
+}
+
+void nbTrackSetGround( nbFigure* f, float height, bool found )
+{
+	if ( f->track != NULL )
+	{
+		f->track->probe = height;
+		f->track->probed = found;
+	}
 }
 
 void nbUpdateTracked( nbFigure* f, float timeStep )

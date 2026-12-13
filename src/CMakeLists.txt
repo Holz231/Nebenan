@@ -64,8 +64,8 @@ endif()
 
 if(MSVC)
 	target_compile_options(nebenan PRIVATE /W4 /wd4201)
-	# Fracture patterns must not depend on floating point contraction.
-	target_compile_options(nebenan PRIVATE /fp:precise)
+	# Fracture patterns must not depend on floating point contraction: /fp:strict for every target, see the CMakeLists.txt
+	# at the top
 else()
 	target_compile_options(nebenan PRIVATE -Wall -Wextra -pedantic -Wmissing-prototypes -ffp-contract=off)
 endif()

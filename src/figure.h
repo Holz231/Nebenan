@@ -949,7 +949,18 @@ void nbUpdateFigures( nbWorld* world, float timeStep );
 // bones dynamic, false where the figure, the network and the motion do not fit; let the network decide when its time has
 // come, in every update of a tracked figure; how far the bone farthest from the motion is from it; free what tracking
 // took, as the figure goes
-bool nbStartTracking( nbFigure* f, const nbTracker* tracker, const nbTrackMotion* motion );
+bool nbStartTracking( nbFigure* f, const nbTracker* tracker, const nbTrackMotion* motion, float ground, bool found );
+// Whether the network decides in the next update of timeStep seconds; its anchor bone and how high above the motion it
+// starts a figure; the height of the ground under the anchor bone for the next decision, found or not
+bool nbTrackDecidesIn( const nbFigure* f, float timeStep );
+int nbTrackerAnchor( const nbTracker* tracker );
+int nbTrackAnchorBone( const nbFigure* f );
+// The height of the ground the network was shown the root over at its last decision, and the same by the id of the
+// figure for the tests
+float nbTrackGround( const nbFigure* f );
+float nbFigureTrackGround( nbFigureId figureId );
+float nbTrackerLift( const nbTracker* tracker );
+void nbTrackSetGround( nbFigure* f, float height, bool found );
 // Whether the world and the figure are those the network learnt in, where its file says, see figure_track.c
 bool nbTrackFitsWorld( const nbWorld* world, const nbFigure* f, const nbTracker* t );
 void nbUpdateTracked( nbFigure* f, float timeStep );
@@ -1006,7 +1017,7 @@ void nbFreeTrack( nbFigure* f );
 // decision lasts; whether a tracking figure follows its animation; where its anchor bone was at the last decision from
 // where the decision before sent it, zero before; and what the network is shown of a bone, the pose of the animation
 // its bones go after and the velocity it goes on with from there, false where the figure does not follow its animation
-bool nbStartTrackingAnimation( nbFigure* f, const nbTracker* tracker );
+bool nbStartTrackingAnimation( nbFigure* f, const nbTracker* tracker, float ground, bool found );
 void nbTrackAnimationMoved( nbFigure* f, float timeStep );
 void nbTrackKeep( nbFigure* f );
 bool nbTrackShown( const nbFigure* f, int bone, b3WorldTransform* transform, b3Vec3* velocity );

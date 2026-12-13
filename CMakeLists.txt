@@ -26,6 +26,14 @@ set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 # without the Visual C++ redistributable.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
+# The same numbers to the bit as GCC and Clang, in Box3D, the library, the tests and the demo. MSVC under its default
+# /fp:precise computed b3SolveRevoluteJoint differently once it inlined into it (a chain of four hinges parted from GCC
+# in the first step, and a figure in FigureCatchTest blew up), unoptimized or under /fp:strict it matches GCC to the bit.
+# GCC and Clang get -ffp-contract=off in extern/box3d.
+if(MSVC AND NOT CMAKE_C_COMPILER_ID STREQUAL "Clang")
+	add_compile_options(/fp:strict)
+endif()
+
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 	set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
 endif()
