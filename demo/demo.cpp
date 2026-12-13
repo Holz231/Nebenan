@@ -2688,11 +2688,11 @@ static void FindBanks( App& app )
 {
 	app.bankNames.clear();
 	std::error_code error;
-	for ( const auto& entry : std::filesystem::directory_iterator( app.bankFolder, error ) )
+	for ( const auto& entry : std::filesystem::directory_iterator( SystemPath( app.bankFolder ), error ) )
 	{
 		if ( entry.path().extension() == ".nbbank" )
 		{
-			app.bankNames.push_back( entry.path().stem().string() );
+			app.bankNames.push_back( SystemText( entry.path().stem() ) );
 		}
 	}
 	std::sort( app.bankNames.begin(), app.bankNames.end() );

@@ -1269,7 +1269,10 @@ Windows gleich. Die Bibliothek selbst nimmt aus der C-Mathebibliothek nur `sqrtf
 exakt vorschreibt. Etwa 50 Stellen der Tests nehmen ihre Eingaben noch aus `sinf` und `cosf`; ihre Tests prüfen
 Schwellen oder kommen auf beiden Systemen gleich heraus. Regel für neue Tests mit Prüfsumme: Eingaben aus
 `b3ComputeCosSin`, nicht aus der C-Bibliothek; ebenso ein Spiel, das Läufe über Plattformen hinweg gleich abspielen
-will.
+will. Weiter durchgesehen am 13. Dezember 2026: Alle Sortierungen der Bibliothek (`qsort`) ordnen vollständig, gleiche
+Schlüssel gibt es nicht, also hängt die Reihenfolge nicht von der C-Bibliothek ab; Bibliothek und Box3D bauen mit
+`-ffp-contract=off`, mit MSVC `/fp:precise`; Zufall und Uhrzeit nimmt die Bibliothek nicht. Ungeprüft ist der Bau mit
+Visual Studio (`build.bat`), geprüft sind nur GCC unter Linux und MinGW unter Windows.
 
 Mit dem Netz von Training 6, das die alten Grenzen gelernt hat, auf den acht Saaten 149 bis 181, je 288 Minuten: 1 und 3
 Stürze (Gamepad, zufällig) gegen 0 und 3 mit den alten Grenzen, der fernste Knochen gleich (15,0 und 13,7 cm). Kein
@@ -1574,8 +1577,11 @@ die Geschwindigkeiten haben, die die Bibliothek ohne Vorlauf kennt.
   Training 6 unterscheiden sich deren Mittel um bis zu 0,63 Streuungen. Die gemittelten Netze sind als Ganzes gemessen,
   `--check` prüft nur einzelne.
 - **Die Demo** steht auf Reibung 0,8, mit Treppen, Rampen und anderen Figuren, und ihr Stick geht stufenlos bis 3 m/s;
-  `pad` misst 0,8 bis 1,4 und 2,0 bis 2,5 m/s. Liegt ihr Ordner unter einem Namen mit Umlaut, bricht sie unter Windows
-  beim Start ab (`std::filesystem` liest den Pfad als UTF-8).
+  `pad` misst 0,8 bis 1,4 und 2,0 bis 2,5 m/s. Lag ihr Ordner unter einem Namen mit Umlaut, brach sie unter Windows beim
+  Start ab: `std::filesystem` von MinGW liest schmalen Text als UTF-8, Windows gibt den Pfad aber in seiner Codepage
+  (behoben am 13. Dezember 2026 mit `SystemPath` und `SystemText` in `demo/system_info.cpp`; in einem Ordner `Prüfung Ä`
+  dieselbe Weltprüfsumme 0x919ddd653a2346cd wie in einem ohne Umlaut, ohne Netz 0xffc96a9836f3af64, ohne Bank
+  0x876105308c6a4021).
 - **Kleines in den Daten:** die Sohle taucht an der Zehenspitze bis 4,4 cm unter den Boden (die Figur hat kein
   Zehengelenk); Bank und Bewegung derselben Aufnahme sind bei ungerader Länge ein Bild verschieden lang; `dof_pos` einer
   Hand springt in Akimbo bei 180 Grad um (nur beim Zurücksetzen gelesen).

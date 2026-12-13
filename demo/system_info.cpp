@@ -30,6 +30,31 @@
 #define DEMO_CPUID_GNU
 #endif
 
+std::filesystem::path SystemPath( const std::string& text )
+{
+#if defined( _WIN32 )
+	int count = MultiByteToWideChar( CP_ACP, 0, text.data(), (int)text.size(), nullptr, 0 );
+	std::wstring wide( (size_t)count, L'\0' );
+	MultiByteToWideChar( CP_ACP, 0, text.data(), (int)text.size(), wide.data(), count );
+	return std::filesystem::path( wide );
+#else
+	return std::filesystem::path( text );
+#endif
+}
+
+std::string SystemText( const std::filesystem::path& path )
+{
+#if defined( _WIN32 )
+	const std::wstring& wide = path.native();
+	int count = WideCharToMultiByte( CP_ACP, 0, wide.data(), (int)wide.size(), nullptr, 0, nullptr, nullptr );
+	std::string text( (size_t)count, '\0' );
+	WideCharToMultiByte( CP_ACP, 0, wide.data(), (int)wide.size(), text.data(), count, nullptr, nullptr );
+	return text;
+#else
+	return path.string();
+#endif
+}
+
 static std::string Trim( const char* text )
 {
 	std::string result = text;
