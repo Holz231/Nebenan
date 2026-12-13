@@ -130,6 +130,9 @@ typedef struct nbBone
 	float swingInverseTans[4];
 	float swingInside;
 
+	// Those limits hold the swing after the twist, see nbBoneDef::swingAfterTwist
+	bool swingAfterTwist;
+
 	// Scales the torque limit, the stiffness and the damping ratio of the motors for this joint, the damping ratio once
 	// more while the figure catches itself, see nbBoneDef::catchDamping, the share of the stiffness the joint keeps after
 	// a hit, see nbBoneDef::hitStiffness, and the rotational inertia added to the turn of its bone against its parent, see
@@ -1186,6 +1189,7 @@ typedef struct nbCheckBone
 	float coneAngle;
 	bool swingLimits;
 	float swingTans[4];
+	bool swingAfterTwist;
 	const b3HullData* hull;
 	b3Capsule capsule;
 } nbCheckBone;

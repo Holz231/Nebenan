@@ -1661,6 +1661,15 @@ B3_API void b3SphericalJoint_GetSwingLimits( b3JointId jointId, float* lowerX, f
 /// -lowerSwingY. That axis, in frameA, goes to normal when it is not null. Added for Nebenan.
 B3_API float b3GetSwingLimitSeparation( b3Quat relQ, const float limits[4], b3Vec3* normal );
 
+/// The same with the twist first when afterTwist is set, see b3SphericalJointDef::swingAfterTwist: the rotation is a
+/// twist about the frameA z-axis times a swing, and the limits hold that swing. The normal is in frameA as before.
+/// Added for Nebenan.
+B3_API float b3GetOrderedSwingLimitSeparation( b3Quat relQ, const float limits[4], bool afterTwist, b3Vec3* normal );
+
+/// Does the swing limit of this spherical joint take the twist first? See b3SphericalJointDef::swingAfterTwist. Added
+/// for Nebenan.
+B3_API bool b3SphericalJoint_IsSwingAfterTwist( b3JointId jointId );
+
 /// The tangent of a quarter of an angle in radians from -0.95 pi to 0.95 pi, as the cone limit with its own angle in each
 /// direction uses it, the same on every platform. Added for Nebenan.
 B3_API float b3TanQuarter( float radians );

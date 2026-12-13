@@ -827,10 +827,16 @@ float nbMakeHumanoidBones( float height, float mass, nbBoneDef* bones, int capac
 							  0.195f * s, 0.035f * s, 0.8f * m, nb_ballJoint, zToY, 0.0f, 0.0f, 0.0f, 0.15f );
 
 		// The shoulder lifts the arm 160 degrees forward and out, 40 back and in, and turns it 90 in and 60 out. The elbow
-		// bends 145 degrees and stretches 5 past straight. The hand, its palm toward the thigh, bends 60 toward it and
-		// 55 back, 25 forward to the thumb and 35 back, and turns 80 either way with the forearm.
+		// bends 145 degrees and stretches 5 past straight. The hand, its palm toward the thigh, turns 80 either way with
+		// the forearm and then bends 70 toward the palm and 70 back, as a wrist does (80 and 70), 25 forward to the thumb
+		// and 35 back. The elbow is a hinge, so the turn of the forearm is the first part of the joint of the hand, and the
+		// bend is taken in the frame it turned to (swingAfterTwist). Until round 263 the hand bent first and then turned,
+		// 60 toward the palm and 55 back: for a hand turned with the forearm that put a bend toward the palm across the
+		// limits for the thumb, and in the banks of 36 styles of 100STYLE 4.5 % of the frames of the left hand and 2.8 % of
+		// the right lay more than 5 degrees past the limits, now 0.8 and 1.8 %, see nebenan_hand_check.
 		nbSetLimits( bones + upperArm, -40.0f, 160.0f, -160.0f, 40.0f, -60.0f, 90.0f );
-		nbSetLimits( bones + hand, -35.0f, 25.0f, -55.0f, 60.0f, -80.0f, 80.0f );
+		nbSetLimits( bones + hand, -35.0f, 25.0f, -70.0f, 70.0f, -80.0f, 80.0f );
+		bones[hand].swingAfterTwist = true;
 
 		// The arms swing loose from a light hit and after the trunk, slower than the head, see nbBoneDef::flinch
 		bones[upperArm].flinch = 0.6f;
@@ -1083,7 +1089,7 @@ static b3Quat nbJointRotation( const nbBone* bone, b3Quat rotation )
 // the z axis of the joint frame, see b3GetTwistAngle, and the swing of that axis, see b3GetSwingAngle. The limits are soft,
 // a spring that pulls beyond one pushes the joint through it. The halves of the angles are compared by their cosines and
 // sines, without an arc tangent, from ragdoll-11. Returns false for a rotation within the limits, which stays as it is.
-static bool nbLimitJointRotation( const nbBone* bone, b3Quat* relative )
+static bool nbLimitSwingThenTwist( const nbBone* bone, b3Quat* relative )
 {
 	// The rotation as swing times twist. The twist is the direction (s, z) on the half circle at half its angle, beyond a
 	// limit when it lies past the direction of half the limit. The cosine of half the swing is the length of (s, z).
@@ -1141,6 +1147,34 @@ static bool nbLimitJointRotation( const nbBone* bone, b3Quat* relative )
 		swing = (b3Quat){ { shrink * swing.v.x, shrink * swing.v.y, 0.0f }, bone->coneHalf.cosine };
 	}
 	*relative = b3NormalizeQuat( b3MulQuat( swing, twist ) );
+	return true;
+}
+
+// The twist of a rotation of a joint about the z axis of its joint frame, the same whether it comes before the swing or
+// after it: the direction (s, z) of the rotation, identity for a swing of pi
+static b3Quat nbTwistOf( b3Quat q )
+{
+	float length = sqrtf( q.s * q.s + q.v.z * q.v.z );
+	return length > 0.0f ? (b3Quat){ { 0.0f, 0.0f, q.v.z / length }, q.s / length } : b3Quat_identity;
+}
+
+// The same for either order of the joint, see nbBoneDef::swingAfterTwist. With the twist first the rotation is t s,
+// which is t (s t) t^-1: the limits of the swing after the twist hold s as those of the swing before it would, so the
+// rotation s t goes through them and comes back turned by its own twist, which the limits may have moved.
+static bool nbLimitJointRotation( const nbBone* bone, b3Quat* relative )
+{
+	if ( bone->swingAfterTwist == false )
+	{
+		return nbLimitSwingThenTwist( bone, relative );
+	}
+	b3Quat twist = nbTwistOf( *relative );
+	b3Quat turned = b3MulQuat( b3MulQuat( b3Conjugate( twist ), *relative ), twist );
+	if ( nbLimitSwingThenTwist( bone, &turned ) == false )
+	{
+		return false;
+	}
+	twist = nbTwistOf( turned );
+	*relative = b3NormalizeQuat( b3MulQuat( b3MulQuat( twist, turned ), b3Conjugate( twist ) ) );
 	return true;
 }
 
@@ -12647,6 +12681,7 @@ nbFigureId nbCreateFigure( nbWorldId worldId, const nbFigureDef* def )
 			bone->swingInverseTans[k] = 0.0f;
 		}
 		bone->swingInside = 0.0f;
+		bone->swingAfterTwist = false;
 		bone->strength = boneDef->strength;
 		bone->brace = 1.0f;
 		bone->stiffness = b3MaxFloat( 0.0f, boneDef->stiffness );
@@ -12828,6 +12863,7 @@ nbFigureId nbCreateFigure( nbWorldId worldId, const nbFigureDef* def )
 				jointDef.upperSwingX = boneDef->upperSwingX;
 				jointDef.lowerSwingY = boneDef->lowerSwingY;
 				jointDef.upperSwingY = boneDef->upperSwingY;
+				jointDef.swingAfterTwist = swingLimits && boneDef->swingAfterTwist;
 #endif
 				jointDef.enableTwistLimit = true;
 				jointDef.lowerTwistAngle = boneDef->lowerAngle;
@@ -12847,6 +12883,7 @@ nbFigureId nbCreateFigure( nbWorldId worldId, const nbFigureDef* def )
 					float tans[4] = { b3TanQuarter( upperX ), b3TanQuarter( -lowerX ), b3TanQuarter( upperY ),
 									  b3TanQuarter( -lowerY ) };
 					bone->swingLimits = true;
+					bone->swingAfterTwist = b3SphericalJoint_IsSwingAfterTwist( bone->jointId );
 					float least = tans[0];
 					for ( int k = 0; k < 4; ++k )
 					{

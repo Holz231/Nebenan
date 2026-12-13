@@ -1191,6 +1191,12 @@ typedef struct b3SphericalJointDef
 	float lowerSwingY;
 	float upperSwingY;
 
+	/// Added for Nebenan: the swing limit takes the twist first, as a wrist turns with the forearm before it bends. The
+	/// rotation of frameB against frameA is a twist about the frameA z-axis times a swing, and the limit holds that swing
+	/// in the xy plane of frameA turned by the twist. Off, the default, it is a swing times a twist about the frameB
+	/// z-axis, and the limit holds the swing in the xy plane of frameA. The twist angle and its limit are the same in both.
+	bool swingAfterTwist;
+
 	/// A flag to enable the joint motor
 	bool enableMotor;
 

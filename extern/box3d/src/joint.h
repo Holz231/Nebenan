@@ -287,6 +287,7 @@ typedef struct b3SphericalJoint
 	bool enableConeLimit;
 	bool enableTwistLimit;
 	bool enableSwingLimit;
+	bool swingAfterTwist; // Added for Nebenan, see b3SphericalJointDef::swingAfterTwist
 } b3SphericalJoint;
 
 typedef struct b3WeldJoint

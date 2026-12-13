@@ -46,7 +46,7 @@
                   <joint name="forearm_left" type="hinge" axis="0.000000 1.000000 0.000000" range="-0.087000 2.530000" actuatorfrcrange="-60.000 60.000"/>
                   <geom name="forearm_left" type="capsule" fromto="0.000000 0.000000 0.040000 0.000000 0.000000 0.235000" size="0.040000" mass="1.200000" friction="0.600"/>
                   <body name="hand_left" pos="0.000000 0.000000 0.275000" quat="1.0000000 0.0000000 0.0000000 0.0000000">
-                    <joint name="hand_left_x" type="hinge" axis="1 0 0" range="-1.047198 0.959931" actuatorfrcrange="-22.500 22.500"/>
+                    <joint name="hand_left_x" type="hinge" axis="1 0 0" range="-1.221730 1.221730" actuatorfrcrange="-22.500 22.500"/>
                     <joint name="hand_left_y" type="hinge" axis="0 1 0" range="-0.610865 0.436332" actuatorfrcrange="-22.500 22.500"/>
                     <joint name="hand_left_z" type="hinge" axis="0 0 1" range="-1.396263 1.396263" actuatorfrcrange="-22.500 22.500"/>
                     <geom name="hand_left" type="capsule" fromto="0.000000 0.000000 0.035000 0.000000 0.000000 0.160000" size="0.035000" mass="0.800000" friction="0.600"/>
@@ -62,7 +62,7 @@
                   <joint name="forearm_right" type="hinge" axis="0.000000 1.000000 0.000000" range="-0.087000 2.530000" actuatorfrcrange="-60.000 60.000"/>
                   <geom name="forearm_right" type="capsule" fromto="0.000000 0.000000 0.040000 0.000000 0.000000 0.235000" size="0.040000" mass="1.200000" friction="0.600"/>
                   <body name="hand_right" pos="0.000000 0.000000 0.275000" quat="1.0000000 0.0000000 0.0000000 0.0000000">
-                    <joint name="hand_right_x" type="hinge" axis="1 0 0" range="-0.959931 1.047198" actuatorfrcrange="-22.500 22.500"/>
+                    <joint name="hand_right_x" type="hinge" axis="1 0 0" range="-1.221730 1.221730" actuatorfrcrange="-22.500 22.500"/>
                     <joint name="hand_right_y" type="hinge" axis="0 1 0" range="-0.610865 0.436332" actuatorfrcrange="-22.500 22.500"/>
                     <joint name="hand_right_z" type="hinge" axis="0 0 1" range="-1.396263 1.396263" actuatorfrcrange="-22.500 22.500"/>
                     <geom name="hand_right" type="capsule" fromto="0.000000 0.000000 0.035000 0.000000 0.000000 0.160000" size="0.035000" mass="0.800000" friction="0.600"/>

@@ -1,11 +1,11 @@
-// hand_check.c: the wrists of the recordings, with the turn of the forearm where the figure has it and where a human has it
+// hand_check.c: the wrists of the recordings, with the turn of the forearm where the figure had it and where a human has it
 //   hand_check file.nbbank ...
-// The ball joint of the hand splits its rotation q into a swing and then a twist about the long axis of the hand,
-// q = swing * twist: the hand bends first and turns about itself after. In a human arm the forearm turns (radius about
-// ulna) before the wrist bends: q = twist * swing'. Both have the same twist and the same size of swing; swing' is swing
-// turned about the long axis by the twist. For each frame and hand: past the limits as the library checks it now, and with
-// swing' in place of swing, as a figure would whose forearm takes the turn. Per bank and in all. With HAND_BEND=degrees
-// the hand bends that far toward the palm and back instead of its limits about y.
+// Until round 263 the ball joint of the hand split its rotation q into a swing and then a twist about the long axis of the
+// hand, q = swing * twist: the hand bent first and turned about itself after. In a human arm the forearm turns (radius
+// about ulna) before the wrist bends: q = twist * swing', as the hand of the library has it since, see
+// nbBoneDef::swingAfterTwist. Both have the same twist and the same size of swing; swing' is swing turned about the long
+// axis by the twist. For each frame and hand: past the limits with the swing first, and with the twist first. Per bank and
+// in all. With HAND_BEND=degrees the hand bends that far toward the palm and back instead of its limits about y.
 #define _CRT_SECURE_NO_WARNINGS
 #include "nebenan/nebenan.h"
 
@@ -77,8 +77,9 @@ static void SwingAngles( b3Quat q, float* x, float* y )
 	*y = 4.0f * atanf( ( q.v.z * q.v.x + q.s * q.v.y ) * inv ) * DEGREE;
 }
 
-static Spread spreads[2][2][2]; // side, now or turned in the forearm, x or y
+static Spread spreads[2][2][2]; // side, swing first or after the twist, x or y
 static double largestZ = 0.0;
+static double largestCheck = 0.0;
 
 int main( int argc, char** argv )
 {
@@ -96,7 +97,7 @@ int main( int argc, char** argv )
 	}
 	const int hands[2] = { nb_humanoidHandLeft, nb_humanoidHandRight };
 	long long all = 0, pastNow[2] = { 0, 0 }, pastTurned[2] = { 0, 0 }, swingNow[2] = { 0, 0 }, swingTurned[2] = { 0, 0 };
-	printf( "bank: frames | hand left past by more than 5 degrees now, with the forearm turning | hand right the same\n" );
+	printf( "bank: frames | hand left past by more than 5 degrees with the swing first, with the twist first | hand right the same\n" );
 	for ( int a = 1; a < argc; ++a )
 	{
 		size_t size = 0;
@@ -129,12 +130,22 @@ int main( int argc, char** argv )
 				// q = twist * turned, so turned = conjugate(twist) * q, a swing of the same size about another axis
 				b3Quat turned = b3MulQuat( b3Conjugate( twist ), q );
 				largestZ = fmax( largestZ, fabs( (double)turned.v.z ) );
-				// The rotation whose split in the library has the swing turned and the same twist: turned * twist
+				// The rotation whose split with the swing first has the swing turned and the same twist: turned * twist
 				b3Quat asLibrary = b3MulQuat( turned, twist );
 				b3Quat rotation = b3MulQuat( b3MulQuat( def->jointFrame, asLibrary ), b3Conjugate( def->jointFrame ) );
 
-				nbJointCheck now = nbCheckJoint( def, rotations[hands[h]] );
-				nbJointCheck then = nbCheckJoint( def, rotation );
+				// The hand as it was until round 263, swing first, and as the library has it now, twist first, see
+				// nbBoneDef::swingAfterTwist. The check with the twist first must read as that of the turned rotation with the
+				// swing first: largestCheck says how far apart they come out.
+				nbBoneDef first = *def;
+				first.swingAfterTwist = false;
+				nbBoneDef after = *def;
+				after.swingAfterTwist = true;
+				nbJointCheck now = nbCheckJoint( &first, rotations[hands[h]] );
+				nbJointCheck then = nbCheckJoint( &after, rotations[hands[h]] );
+				nbJointCheck asFirst = nbCheckJoint( &first, rotation );
+				largestCheck = fmax( largestCheck, fabs( (double)( then.swing - asFirst.swing ) ) );
+				largestCheck = fmax( largestCheck, fabs( (double)( then.twist - asFirst.twist ) ) );
 				float farNow = now.twist > now.swing ? now.twist : now.swing;
 				float farThen = then.twist > then.swing ? then.twist : then.swing;
 				bankNow[h] += farNow > 5.0f / DEGREE;
@@ -169,6 +180,8 @@ int main( int argc, char** argv )
 	printf( "swing alone more than 5 past: left %.2f -> %.2f %%, right %.2f -> %.2f %%\n", 100.0 * swingNow[0] / all,
 			100.0 * swingTurned[0] / all, 100.0 * swingNow[1] / all, 100.0 * swingTurned[1] / all );
 	printf( "largest twist left in the turned swing: %.2e (should be 0)\n", largestZ );
+	printf( "largest difference of the check with the twist first from that of the turned rotation: %.2e degrees\n",
+			largestCheck * DEGREE );
 	const char* sides[2] = { "left", "right" };
 	for ( int h = 0; h < 2; ++h )
 	{
@@ -180,7 +193,7 @@ int main( int argc, char** argv )
 			for ( int c = 0; c < 2; ++c )
 			{
 				const Spread* s = &spreads[h][t][c];
-				printf( "  %-7s swing %c %7.1f %7.1f %7.1f %7.1f %7.1f\n", t == 0 ? "now" : "forearm", c == 0 ? 'x' : 'y',
+				printf( "  %-7s swing %c %7.1f %7.1f %7.1f %7.1f %7.1f\n", t == 0 ? "first" : "after", c == 0 ? 'x' : 'y',
 						Percentile( s, 0.005 ), Percentile( s, 0.02 ), Percentile( s, 0.5 ), Percentile( s, 0.98 ),
 						Percentile( s, 0.995 ) );
 			}

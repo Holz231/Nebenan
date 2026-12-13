@@ -68,6 +68,13 @@ nbJointCheck nbCheckJointRotation( const nbCheckBone* bone, b3Quat relative )
 		// the arc tangent of Box3D and the edge from its tangents of a quarter of the limits, as its joint keeps it: a
 		// swing along one axis reads within half a degree of the angle past the limit as the bone has it.
 		float w = sqrtf( q.v.z * q.v.z + q.s * q.s );
+		if ( bone->swingAfterTwist && w >= FLT_EPSILON )
+		{
+			// With the twist first the rotation is t s, and s t = t^-1 (t s) t has the same swing s before its twist, see
+			// b3SphericalJointDef::swingAfterTwist. Turning by t keeps the scalar part and the length of (s, z).
+			b3Quat t = { { 0.0f, 0.0f, q.v.z / w }, q.s / w };
+			q = b3MulQuat( b3MulQuat( b3Conjugate( t ), q ), t );
+		}
 		float least = b3MinFloat( b3MinFloat( bone->swingTans[0], bone->swingTans[1] ),
 								  b3MinFloat( bone->swingTans[2], bone->swingTans[3] ) );
 		if ( w < FLT_EPSILON )
@@ -248,6 +255,7 @@ static nbCheckBone nbCheckBoneOf( const nbBoneDef* def )
 		bone.swingTans[1] = b3TanQuarter( -b3ClampFloat( b3MinFloat( def->lowerSwingX, def->upperSwingX ), -most, -least ) );
 		bone.swingTans[2] = b3TanQuarter( b3ClampFloat( b3MaxFloat( def->lowerSwingY, def->upperSwingY ), least, most ) );
 		bone.swingTans[3] = b3TanQuarter( -b3ClampFloat( b3MinFloat( def->lowerSwingY, def->upperSwingY ), -most, -least ) );
+		bone.swingAfterTwist = def->swingAfterTwist;
 	}
 #else
 	if ( swingLimits )
@@ -455,6 +463,7 @@ nbPoseCheck nbFigure_CheckPose( nbFigureId figureId, float* past, int capacity )
 			check->swingTans[1] = b3TanQuarter( -lowerX );
 			check->swingTans[2] = b3TanQuarter( upperY );
 			check->swingTans[3] = b3TanQuarter( -lowerY );
+			check->swingAfterTwist = b3SphericalJoint_IsSwingAfterTwist( bone->jointId );
 		}
 #endif
 	}

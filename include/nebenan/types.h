@@ -1087,6 +1087,12 @@ typedef struct nbBoneDef
 	float lowerSwingY;
 	float upperSwingY;
 
+	/// Ball with swing limits: the bone first turns with its parent about the z axis of the joint frame, then swings, as
+	/// a hand turns with the forearm before the wrist bends, see b3SphericalJointDef::swingAfterTwist. The swing limits
+	/// then hold the swing in the joint frame turned by the twist. Off by default: the bone swings, then turns about
+	/// itself. The humanoid of the library has it on at the hands, whose elbows are hinges without the turn of a forearm.
+	bool swingAfterTwist;
+
 	/// Scales the torque limit of the motors for this joint, 1 by default: strong legs, a weak neck
 	float strength;
 

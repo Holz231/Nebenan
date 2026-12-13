@@ -152,6 +152,35 @@ float b3GetSwingLimitSeparation( b3Quat relQ, const float limits[4], b3Vec3* nor
 	return ( 1.0f - scale ) * scale * u2 * invLength;
 }
 
+// With the twist first the rotation is t s, a twist t about the z-axis of frame A times a swing s. Its inverse is
+// s^-1 t^-1, a swing times a twist about the z-axis of frame B, as b3GetSwingLimitSeparation takes it with frame B
+// in place of frame A. The swing s^-1 turns about the axis of s the other way round, and an axis keeps its coordinates
+// under its own turn, so the limits trade places: s reaches upperSwingX about +x where s^-1 reaches it about -x. The
+// axis comes out in frame B, turned into frame A by the rotation, and points the other way, since pushing frame A away
+// from frame B pushes frame B toward it.
+float b3GetOrderedSwingLimitSeparation( b3Quat relQ, const float limits[4], bool afterTwist, b3Vec3* normal )
+{
+	if ( afterTwist == false )
+	{
+		return b3GetSwingLimitSeparation( relQ, limits, normal );
+	}
+
+	const float traded[4] = { limits[1], limits[0], limits[3], limits[2] };
+	b3Vec3 normalB;
+	float separation = b3GetSwingLimitSeparation( b3Conjugate( relQ ), traded, normal != NULL ? &normalB : NULL );
+	if ( normal != NULL )
+	{
+		*normal = b3Neg( b3RotateVector( relQ, normalB ) );
+	}
+	return separation;
+}
+
+bool b3SphericalJoint_IsSwingAfterTwist( b3JointId jointId )
+{
+	b3JointSim* base = b3GetJointSimCheckType( jointId, b3_sphericalJoint );
+	return base->sphericalJoint.swingAfterTwist;
+}
+
 void b3SphericalJoint_EnableTwistLimit( b3JointId jointId, bool enableLimit )
 {
 	b3World* world = b3GetWorld( jointId.world0 );
@@ -430,7 +459,7 @@ b3Vec3 b3GetSphericalJointTorque( b3World* world, b3JointSim* base )
 	{
 		// Added for Nebenan: the cone with its own angle in each direction pushes about its normal
 		b3Vec3 normal;
-		b3GetSwingLimitSeparation( b3InvMulQuat( qA, qB ), joint->swingTans, &normal );
+		b3GetOrderedSwingLimitSeparation( b3InvMulQuat( qA, qB ), joint->swingTans, joint->swingAfterTwist, &normal );
 		swingAxis = b3RotateVector( qA, normal );
 	}
 	b3Vec3 impulse = b3Add( joint->springImpulse, joint->motorImpulse );
@@ -498,7 +527,8 @@ void b3PrepareSphericalJoint( b3JointSim* base, b3StepContext* context, int doma
 	{
 		// Added for Nebenan: the cone with its own angle in each direction pushes about its outward normal at the swing
 		b3Vec3 normal;
-		b3GetSwingLimitSeparation( b3InvMulQuat( joint->frameA.q, joint->frameB.q ), joint->swingTans, &normal );
+		b3GetOrderedSwingLimitSeparation( b3InvMulQuat( joint->frameA.q, joint->frameB.q ), joint->swingTans,
+										  joint->swingAfterTwist, &normal );
 		b3Vec3 swingAxis = b3RotateVector( joint->frameA.q, normal );
 		float k = b3Dot( swingAxis, b3MulMV( invInertiaSum, swingAxis ) );
 		joint->swingMass = k > 0.0f ? 1.0f / k : 0.0f;
@@ -827,8 +857,9 @@ void b3SolveSphericalJoint( b3JointSim* base, b3StepContext* context, bool useBi
 	if ( ( joint->enableConeLimit || joint->enableSwingLimit ) && fixedRotation == false )
 	{
 		// Added for Nebenan: the cone with its own angle in each direction measures how far inside the swing lies
-		float swingAngle = joint->enableSwingLimit ? -b3GetSwingLimitSeparation( relQ, joint->swingTans, NULL )
-												   : b3GetSwingAngle( relQ );
+		float swingAngle = joint->enableSwingLimit
+							   ? -b3GetOrderedSwingLimitSeparation( relQ, joint->swingTans, joint->swingAfterTwist, NULL )
+							   : b3GetSwingAngle( relQ );
 		float coneAngle = joint->enableSwingLimit ? 0.0f : joint->coneAngle;
 
 		// todo does an updated swing axis help?
@@ -993,10 +1024,15 @@ void b3DrawSphericalJoint( b3DebugDraw* draw, b3JointSim* base, b3WorldTransform
 	}
 
 	// Swing limit with its own angle in each direction, added for Nebenan: the z-axis turned to the edge of the cone about
-	// every axis in the xy plane, (ay sin, -ax sin, cos) for the axis (ax, ay)
+	// every axis in the xy plane, (ay sin, -ax sin, cos) for the axis (ax, ay). With the twist first the cone turns with it.
 	if ( joint->enableSwingLimit )
 	{
 		const float radius = 0.1f * scale;
+		if ( joint->swingAfterTwist )
+		{
+			b3CosSin half = b3ComputeCosSin( 0.5f * b3GetTwistAngle( b3InvMulQuat( frameA.q, frameB.q ) ) );
+			frameA.q = b3MulQuat( frameA.q, (b3Quat){ { 0.0f, 0.0f, half.sine }, half.cosine } );
+		}
 		b3Vec3 previous = b3Vec3_zero;
 		for ( int index = 0; index <= 4 * kSliceCount; ++index )
 		{

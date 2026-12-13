@@ -144,6 +144,12 @@ int main( int argc, char** argv )
 				{
 					continue;
 				}
+				if ( def->swingAfterTwist )
+				{
+					// the swing after the twist, as the joint limits it: t s = t (s t) t^-1, see nbBoneDef::swingAfterTwist
+					b3Quat t = { { 0.0f, 0.0f, q.v.z / w }, q.s / w };
+					q = b3MulQuat( b3MulQuat( b3Conjugate( t ), q ), t );
+				}
 				float inv = 1.0f / ( w * ( 1.0f + w ) );
 				float tx = ( q.s * q.v.x - q.v.z * q.v.y ) * inv;
 				float ty = ( q.v.z * q.v.x + q.s * q.v.y ) * inv;

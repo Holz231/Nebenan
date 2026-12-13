@@ -673,6 +673,7 @@ b3JointId b3CreateSphericalJoint( b3WorldId worldId, const b3SphericalJointDef* 
 
 	// Added for Nebenan: the cone limit with its own angle in each direction
 	joint->sphericalJoint.enableSwingLimit = def->enableSwingLimit;
+	joint->sphericalJoint.swingAfterTwist = def->swingAfterTwist;
 	{
 		const float most = 0.95f * B3_PI;
 		const float least = 0.01f;
@@ -1474,7 +1475,8 @@ float b3Joint_GetAngularSeparation( b3JointId jointId )
 			if ( sphericalJoint->enableSwingLimit )
 			{
 				// Added for Nebenan
-				float separation = b3GetSwingLimitSeparation( relQ, sphericalJoint->swingTans, NULL );
+				float separation = b3GetOrderedSwingLimitSeparation( relQ, sphericalJoint->swingTans,
+																	 sphericalJoint->swingAfterTwist, NULL );
 				sum += b3MaxFloat( 0.0f, -separation );
 			}
 			else if ( sphericalJoint->enableConeLimit )

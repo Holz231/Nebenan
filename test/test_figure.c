@@ -321,6 +321,125 @@ static int SwingLimitTest( void )
 	return 0;
 }
 
+// The swing limit with the twist first, see b3SphericalJointDef::swingAfterTwist, as the hand of the humanoid has it.
+// Its separation is that of the swing turned back by the twist, t^-1 (t s) t = s t, with the swing first. Its normal is
+// the axis in frame A along which a turn takes the joint past the edge the fastest: near the edge the separation falls by
+// about the turn along it and not across it, for 64 rotations of either order. And a rod twisted by 1 rad, spun hard
+// about 16 axes in the plane the twist turned, never swings more than a degree past the edge and reaches it along x and y.
+static int SwingAfterTwistTest( void )
+{
+#if defined( B3_HAS_SWING_LIMITS )
+	const float lowerX = -0.6f, upperX = 0.45f, lowerY = -1.2f, upperY = 1.2f;
+	float limits[4] = { b3TanQuarter( upperX ), b3TanQuarter( -lowerX ), b3TanQuarter( upperY ), b3TanQuarter( -lowerY ) };
+	float worstSplit = 0.0f, worstAlong = 0.0f, worstAcross = 0.0f;
+	for ( int order = 0; order < 2; ++order )
+	{
+		for ( int k = 0; k < 64; ++k )
+		{
+			// A swing at 0.97 of the edge about an axis at angle phi in the xy plane, and a twist between -1.4 and 1.4 rad
+			b3CosSin axis = b3ComputeCosSin( 2.0f * B3_PI * ( (float)k + 0.37f ) / 64.0f );
+			float ex = axis.cosine / ( axis.cosine >= 0.0f ? limits[0] : limits[1] );
+			float ey = axis.sine / ( axis.sine >= 0.0f ? limits[2] : limits[3] );
+			float edge = 4.0f * b3Atan2( 1.0f, sqrtf( ex * ex + ey * ey ) );
+			b3Quat swing = b3MakeQuatFromAxisAngle( (b3Vec3){ axis.cosine, axis.sine, 0.0f }, 0.97f * edge );
+			b3Quat twist = b3MakeQuatFromAxisAngle( b3Vec3_axisZ, -1.4f + 2.8f * (float)( ( k * 37 ) % 64 ) / 63.0f );
+			b3Quat q = order == 1 ? b3MulQuat( twist, swing ) : b3MulQuat( swing, twist );
+
+			b3Vec3 normal;
+			float separation = b3GetOrderedSwingLimitSeparation( q, limits, order == 1, &normal );
+			if ( order == 1 )
+			{
+				float turned = b3GetSwingLimitSeparation( b3MulQuat( swing, twist ), limits, NULL );
+				worstSplit = b3MaxFloat( worstSplit, b3AbsFloat( separation - turned ) );
+			}
+			ENSURE( separation > 0.0f );
+
+			// A small turn about each axis of frame A, applied to frame B as seen from frame A
+			const float turn = 1.0e-3f;
+			for ( int a = 0; a < 3; ++a )
+			{
+				b3Vec3 along = a == 0 ? b3Vec3_axisX : ( a == 1 ? b3Vec3_axisY : b3Vec3_axisZ );
+				b3Quat turnedQ = b3MulQuat( b3MakeQuatFromAxisAngle( along, turn ), q );
+				float change = ( b3GetOrderedSwingLimitSeparation( turnedQ, limits, order == 1, NULL ) - separation ) / turn;
+				float expected = -b3Dot( normal, along );
+				worstAlong = b3MaxFloat( worstAlong, b3AbsFloat( change - expected ) );
+			}
+			// across the normal the separation barely moves
+			b3Vec3 across = b3Normalize( b3Cross( normal, b3Vec3_axisZ ) );
+			b3Quat acrossQ = b3MulQuat( b3MakeQuatFromAxisAngle( across, turn ), q );
+			float acrossChange = ( b3GetOrderedSwingLimitSeparation( acrossQ, limits, order == 1, NULL ) - separation ) / turn;
+			worstAcross = b3MaxFloat( worstAcross, b3AbsFloat( acrossChange ) );
+		}
+	}
+	printf( "  separation against the swing turned back: %.2e rad; slope off the normal along x, y, z: %.3f, across it %.3f\n",
+			worstSplit, worstAlong, worstAcross );
+	ENSURE( worstSplit < 1.0e-5f );
+	ENSURE( worstAlong < 0.15f );
+	ENSURE( worstAcross < 0.15f );
+
+	// The edge along +x, +y, -x and -y of the plane the twist turned
+	const float edges[4] = { upperX, upperY, -lowerX, -lowerY };
+	const float twistAngle = 1.0f;
+	b3Quat twist = b3MakeQuatFromAxisAngle( b3Vec3_axisZ, twistAngle );
+	float worst = 0.0f;
+	for ( int k = 0; k < 16; ++k )
+	{
+		b3WorldDef worldDef = b3DefaultWorldDef();
+		worldDef.gravity = b3Vec3_zero;
+		b3WorldId worldId = b3CreateWorld( &worldDef );
+		b3BodyDef anchorDef = b3DefaultBodyDef();
+		b3BodyId anchor = b3CreateBody( worldId, &anchorDef );
+		b3BodyDef bodyDef = b3DefaultBodyDef();
+		bodyDef.type = b3_dynamicBody;
+		bodyDef.rotation = twist;
+		b3BodyId rod = b3CreateBody( worldId, &bodyDef );
+		b3ShapeDef shapeDef = b3DefaultShapeDef();
+		b3Capsule capsule = { { 0.0f, 0.0f, 0.05f }, { 0.0f, 0.0f, 0.3f }, 0.05f };
+		b3CreateCapsuleShape( rod, &shapeDef, &capsule );
+
+		b3SphericalJointDef jointDef = b3DefaultSphericalJointDef();
+		jointDef.base.bodyIdA = anchor;
+		jointDef.base.bodyIdB = rod;
+		jointDef.enableSwingLimit = true;
+		jointDef.lowerSwingX = lowerX;
+		jointDef.upperSwingX = upperX;
+		jointDef.lowerSwingY = lowerY;
+		jointDef.upperSwingY = upperY;
+		jointDef.swingAfterTwist = true;
+		jointDef.enableTwistLimit = true;
+		jointDef.lowerTwistAngle = twistAngle - 0.02f;
+		jointDef.upperTwistAngle = twistAngle + 0.02f;
+		b3JointId joint = b3CreateSphericalJoint( worldId, &jointDef );
+		ENSURE( b3SphericalJoint_IsSwingAfterTwist( joint ) );
+
+		// Spun about an axis of the plane the twist turned to: the swing after the twist swings about it
+		b3CosSin phi = b3ComputeCosSin( 2.0f * B3_PI * (float)k / 16.0f );
+		b3Vec3 spin = b3RotateVector( twist, (b3Vec3){ 8.0f * phi.cosine, 8.0f * phi.sine, 0.0f } );
+		b3Body_SetAngularVelocity( rod, spin );
+		float beyond = 0.0f;
+		float reach = 0.0f;
+		for ( int i = 0; i < 240; ++i )
+		{
+			b3World_Step( worldId, 1.0f / 60.0f, 4 );
+			b3Quat q = b3Body_GetRotation( rod );
+			beyond = b3MaxFloat( beyond, -b3GetOrderedSwingLimitSeparation( q, limits, true, NULL ) );
+			b3Quat t = b3MakeQuatFromAxisAngle( b3Vec3_axisZ, b3GetTwistAngle( q ) );
+			reach = b3MaxFloat( reach, b3GetSwingAngle( b3MulQuat( b3Conjugate( t ), q ) ) );
+		}
+		ENSURE( beyond < 1.0f * B3_PI / 180.0f );
+		ENSURE( b3AbsFloat( b3GetTwistAngle( b3Body_GetRotation( rod ) ) - twistAngle ) < 2.0f * B3_PI / 180.0f );
+		if ( k % 4 == 0 )
+		{
+			ENSURE( reach > edges[k / 4] - 2.0f * B3_PI / 180.0f );
+		}
+		worst = b3MaxFloat( worst, beyond );
+		b3DestroyWorld( worldId );
+	}
+	printf( "  twisted by 1 rad and spun about 16 axes: at most %.2f degrees past the edge\n", worst * 180.0f / B3_PI );
+#endif
+	return 0;
+}
+
 // The armature of a joint, see b3SphericalJointDef::armature: a rod on a joint at a fixed anchor, spun by an angular
 // impulse, turns as if its rotational inertia about the joint were the armature larger, on a spherical joint and on a
 // revolute joint about its axis. An armature as large as that inertia halves the turn, and none leaves it as it was.
@@ -12543,7 +12662,7 @@ static int FigureWallDebrisTest( void )
 
 // The throw through the wall of boards ends in the same bits with one thread and with four, on every platform, in the
 // second fracture pattern, which the figure breaks through
-#define NB_EXPECTED_WALL_HASH 0x656a2fbeu
+#define NB_EXPECTED_WALL_HASH 0x2d002b16u
 
 static int FigureWallDeterminismTest( void )
 {
@@ -12603,11 +12722,11 @@ static int ThinBoardTest( void )
 }
 
 // The hash of the figure scenario on every platform, see RunFigureScenario
-#define NB_EXPECTED_FIGURE_HASH 0xfc311204u
+#define NB_EXPECTED_FIGURE_HASH 0x984afc7bu
 
 // See RunFollowScenario. Round 202: the knees of the punch that plays bend to where its pose has them, see nbKneeSide
 // in figure.c, which is ahead to the last bit but one.
-#define NB_EXPECTED_FOLLOW_HASH 0x50ab234bu
+#define NB_EXPECTED_FOLLOW_HASH 0xeb4084a4u
 
 // See RunSteerScenario. Since round 97 the figure that walks sideways sets its foot before the side of the stairs, 45
 // cm high where it meets them, instead of on top of it. Since round 99 a swing that hurries keeps its aim before it
@@ -12632,7 +12751,7 @@ static int ThinBoardTest( void )
 // their joints, see nbSwingRoom and nbLeanShared. Round 238: a foot on the ground rolls over its toes for its hip, see
 // nbRollForHip. Round 239: and for its ankle, see nbRollForAnkle. Round 252: the trunk turns by what each joint has
 // room for, see nbTurnTrunk.
-#define NB_EXPECTED_STEER_HASH 0xba02475du
+#define NB_EXPECTED_STEER_HASH 0x19204549u
 
 // See RunGaitClipScenario. Since round 99 as for RunSteerScenario. Since round 100 the figure that is told to turn on
 // the spot while it still walks, not facing where it moves, keeps its legs where they face as its heading turns, and
@@ -12650,7 +12769,7 @@ static int ThinBoardTest( void )
 // nbMakeHumanoidGaitClip, so the clips of this scenario are others; the legs after them stay as the gait has them, to
 // the bit, see nbTurnLegAsClips; RunSteerScenario stays. Round 252: the trunk turns by what each joint has room for,
 // see nbTurnTrunk.
-#define NB_EXPECTED_GAIT_CLIP_HASH 0xb13b1a31u
+#define NB_EXPECTED_GAIT_CLIP_HASH 0x728bd2f6u
 
 static int FigureFollowDeterminismTest( void )
 {
@@ -12711,6 +12830,7 @@ int FigureTest( void )
 	RUN_TEST( SpringTorqueLimitTest );
 	RUN_TEST( ParallelJointTorqueTest );
 	RUN_TEST( SwingLimitTest );
+	RUN_TEST( SwingAfterTwistTest );
 	RUN_TEST( ArmatureTest );
 	RUN_TEST( HumanoidClipTest );
 	RUN_TEST( FigureStandTest );

@@ -526,6 +526,7 @@ void b3RecW_SPHERICALJOINTDEF( b3RecBuffer* buf, b3SphericalJointDef v )
 	b3RecW_F32( buf, v.upperSwingX );
 	b3RecW_F32( buf, v.lowerSwingY );
 	b3RecW_F32( buf, v.upperSwingY );
+	b3RecW_BOOL( buf, v.swingAfterTwist ); // Added for Nebenan
 	b3RecW_BOOL( buf, v.enableMotor );
 	b3RecW_F32( buf, v.maxMotorTorque );
 	b3RecW_VEC3( buf, v.motorVelocity );

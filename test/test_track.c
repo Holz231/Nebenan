@@ -441,7 +441,7 @@ static uint32_t RunTrackScenario( int threadCount )
 
 // The made-up network of MakeTrackNet drives a figure that stood with heading 0.4 toward its standing pose for two
 // seconds, in the same bits with one thread and with four, on every platform. Round 249.
-#define NB_EXPECTED_TRACK_HASH 0xd117593du
+#define NB_EXPECTED_TRACK_HASH 0xecae4f84u
 
 static int TrackFigureTest( void )
 {
@@ -576,7 +576,7 @@ static int TrackHitTest( void )
 // How far a bone of a figure may be turned from its animation against the root in TrackResidualTest, in radians
 #define RESIDUAL_STANDS 0.02f
 
-#define NB_EXPECTED_TRACK_ANIMATION_HASH 0xa511b20cu
+#define NB_EXPECTED_TRACK_ANIMATION_HASH 0xca3a607du
 
 // A figure that follows its animation falls where a bone stays past half a meter for 0.3 s, at once where a bone goes
 // past 0.75 m or its anchor bone past half a meter, and the time starts again where the bone comes back
