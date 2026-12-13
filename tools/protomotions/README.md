@@ -1259,9 +1259,17 @@ auf. `FigureGetUpRoomTest` wartet darum 6 statt 2,5 s mit dem Aufstehen; `PoseCh
 prüfen die neuen Grenzen. Acht Prüfsummen der Tests mit bewegter Figur sind neu (Muskeln, Wand, Folgen, Steuern,
 Gang-Clips, Figur, Netz, Netz mit Animation), die der Welt, der Bank und des Seitwärtsgehens sind gleich. Alle Tests
 bestehen unter Linux und Windows (MinGW), und jede Prüfsumme, die ein Test mit einem festen Wert vergleicht, ist auf
-beiden gleich. Eine, die nur ausgegeben wird, unterscheidet sich, schon vor dieser Änderung und von ihr unberührt: die
-des Stocks, der den Oberarm hebt (`FigureHoldArmTest`), Linux 0x82d31181, Windows 0x529e0010, am 12. und 13. Dezember
-gleich. Offen, eigene Runde: Die Figur läuft dort auf den beiden Systemen nicht bitgleich.
+beiden gleich. Eine, die nur ausgegeben wurde, unterschied sich, schon vor dieser Änderung und von ihr unberührt: die
+des Stocks, der den Oberarm hebt (`FigureHoldArmTest`), Linux 0x82d31181, Windows 0x529e0010. Ursache war der Test,
+nicht die Bibliothek: Er führte den Stock mit `sinf` und `cosf` der C-Bibliothek, und die von glibc und von MinGW
+unterscheiden sich für einige seiner Winkel im letzten Bit (Prüfsumme über alle 690 Winkel 0x365e1f79 gegen 0x3b4d2a66;
+`b3ComputeCosSin` von Box3D gibt auf beiden 0x5d4b3751). Jetzt nimmt er `b3ComputeCosSin` und prüft seine Prüfsumme
+gegen einen festen Wert, 0xa8eb4650 auf beiden Systemen; danach sind alle 32 ausgegebenen Prüfsummen unter Linux und
+Windows gleich. Die Bibliothek selbst nimmt aus der C-Mathebibliothek nur `sqrtf` und `fmodf`, die IEEE auf jedem System
+exakt vorschreibt. Etwa 50 Stellen der Tests nehmen ihre Eingaben noch aus `sinf` und `cosf`; ihre Tests prüfen
+Schwellen oder kommen auf beiden Systemen gleich heraus. Regel für neue Tests mit Prüfsumme: Eingaben aus
+`b3ComputeCosSin`, nicht aus der C-Bibliothek; ebenso ein Spiel, das Läufe über Plattformen hinweg gleich abspielen
+will.
 
 Mit dem Netz von Training 6, das die alten Grenzen gelernt hat, auf den acht Saaten 149 bis 181, je 288 Minuten: 1 und 3
 Stürze (Gamepad, zufällig) gegen 0 und 3 mit den alten Grenzen, der fernste Knochen gleich (15,0 und 13,7 cm). Kein

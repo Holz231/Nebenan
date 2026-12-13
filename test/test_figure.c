@@ -2445,7 +2445,11 @@ static int FigurePushTest( void )
 // again within six seconds of the stick leaving it. Before round 36 the arm hung at the strength of its motors and the
 // stick swept past it, the upper arm rose by 13 degrees. Until round 40 the stick went away backwards. The slack forearm
 // lay over it and was dragged along, and it slipped off only because the figure swayed: a version of round 40 whose legs
-// stood stiller kept the arm on the stick for good. The same with one and four threads.
+// stood stiller kept the arm on the stick for good. The same with one and four threads, and on every platform: until 13
+// December 2026 the stick took its path from sinf and cosf, and its hash was 0x82d31181 on Linux and 0x529e0010 on
+// Windows while every hash checked against a value was the same on both.
+#define NB_EXPECTED_HOLD_ARM_HASH 0xa8eb4650u
+
 typedef struct LiftResult
 {
 	float arm;
@@ -2521,8 +2525,11 @@ static LiftResult LiftArm( int threadCount, uint32_t* hash )
 		{
 			out = 0.3f * b3MinFloat( (float)( k - 2 * sweep - hold ) / (float)away, 1.0f );
 		}
-		b3Vec3 next = { shoulder.x + 0.125f + out, shoulder.y + radius * sinf( angle ) - offset * cosf( angle ),
-						shoulder.z + radius * cosf( angle ) + offset * sinf( angle ) };
+		// Box3D's sine and cosine, not those of the C library: sinf and cosf of glibc and of MinGW differ in the last bit
+		// for some of these angles, and the stick went another way on Linux than on Windows, see NB_EXPECTED_HOLD_ARM_HASH
+		b3CosSin path = b3ComputeCosSin( angle );
+		b3Vec3 next = { shoulder.x + 0.125f + out, shoulder.y + radius * path.sine - offset * path.cosine,
+						shoulder.z + radius * path.cosine + offset * path.sine };
 		b3Body_SetLinearVelocity( hand, b3MulSV( 60.0f, b3Sub( next, b3ToVec3( b3Body_GetPosition( hand ) ) ) ) );
 		StepFigures( &scene, 1 );
 
@@ -2571,6 +2578,7 @@ static int FigureHoldArmTest( void )
 	ENSURE( r.knockdowns == 0 && r.steps <= 1 && r.pelvisMove < 0.2f );
 	ENSURE( r.end == nb_figureAnimated && r.standStep >= 0 && r.standStep < 360 );
 	ENSURE( one == four && s.arm == r.arm );
+	ENSURE( one == NB_EXPECTED_HOLD_ARM_HASH );
 	return 0;
 }
 
