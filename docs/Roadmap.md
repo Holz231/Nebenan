@@ -18673,6 +18673,64 @@ GitHub sind, gegen diesen Stand prüfen: auf welchem Zweig sie aufsetzen, ob sie
 oder eine Version mit einem anderen Zweig zusammenstößt, ob Binärdateien darin liegen und ob ihre Zahlen auf frischen
 Sätzen gemessen sind. Erst dann einordnen; bis dahin ist über ihren Inhalt nichts bekannt.
 
+### Stand der Zweige am 13. Dezember 2026
+
+Von der Sitzung auf dem PC, auf Wunsch des Nutzers: alle 369 Zweige auf GitHub gegen `training-8` geprüft und, was
+zählt, auf einem neuen Zweig zusammengeführt, **`zusammen-2026-12-13`**. Er ist seitdem die Hauptlinie; neue Arbeit
+setzt auf ihm auf. Kein Zweig ist gelöscht oder verschoben, die Namen der Runden, auf die diese Roadmap überall zeigt,
+bleiben.
+
+**Darin:**
+
+- `training-8` (a17f1a7) und alles davor: 350 der 369 Zweige liegen ganz darin, die Runden bis `active-ragdoll-257`,
+  `protomotions-training-4`, die `tracker-`Zweige, `training-6` und `training-7`. Seit dem Stand vom 12. Dezember neu
+  auf `training-8`: der Geist läuft zwei Entscheidungen weiter voraus (`NB_TRACK_LEAD`, 7528970; auf acht frischen
+  Saaten 2 und 3 Stürze statt 9 und 14), zwei Korrekturen am Simulator des Trainings, gefunden von Astra (cd42087: nur
+  der Boden zählt als Kontakt, ein Reset lässt nichts von der Episode davor), und die Bewegungen von Training 8, neu
+  geschrieben und gespiegelt (`training8.sh`, 9568 Stücke).
+- `demo-gamepad` (a802af0): die Demo mit Bank, Netz und Gamepad.
+- `active-ragdoll-262` (3c65f46): der Abschnitt hier drüber; `pick_checkpoint.py` und `--push` lagen schon auf
+  `training-8`.
+- `active-ragdoll-243-clip-zyklus` (d6ddffe): `make_clip.py --cycle` zählt eine Reihe, die über die Naht des Zyklus
+  geht, ganz. Lag seit dem 6. Dezember neben den Runden und war in keiner späteren. Die Probe aus
+  `tools/mannequin/README.md` meldet, was sie melden muss (Füße setzen bei 0,000 und 0,500 s auf und heben bei 0,567 und
+  0,067 s ab).
+- `training-5` (1134ab7): ein Absatz des READMEs, der auf `training-6` fehlte: Training 5 auf den neu aufgenommenen
+  Bewegungen und das Netz der Epoche 7000 gegen R4, das eine Zeile verfehlt.
+
+**Nicht darin, mit Grund:**
+
+- `active-ragdoll-258` (4 Commits): überholt, sagt der Zweig selbst (f49a6da). Übernommen sind `vary_npz.py` und
+  `--push`; nicht `mimic_t6.py` und sein `training6.sh`, das wie das der Hauptlinie heißt und etwas anderes tut. Die
+  Strafe für Gelenke außerhalb ihres Bereichs (B5) bleibt als Idee offen.
+- `tracking-v4-astra` (14) und `motion-matching-1` (13): wie im Abschnitt vom 12. Dezember. Die Schicht aus Clips ist
+  durch die Bank ersetzt, beide Zweige ändern dieselben Dateien anders (`figure_match.c`, `figure_track.c`), und Astras
+  Zweig trägt rund 300 MB Binärdateien und eine andere Version 2 von `NBTRACK1`.
+- `active-ragdoll-241` (2): dieselbe Änderung liegt als ad62170 in der Hauptlinie (`nbFitGaitClips`), nur als anderer
+  Commit.
+- `ragdoll-1` bis `ragdoll-11` (Oktober) und `ragdoll-sol` (November): die Linie vor den Runden, auf einem Stand vom 24.
+  Oktober und 3. November. Nicht im Einzelnen geprüft, was davon fehlt; das README nennt `ragdoll-11` als Vorbild der
+  Fangschritte, und diese Roadmap wertet `ragdoll-sol` aus (Runden 59 und 65).
+- `main` steht auf dem 26. September 2026, über 800 Commits hinter der Hauptlinie, und ist nicht angefasst.
+
+**Berichtigt gegenüber dem Stand vom 12. Dezember:**
+
+- **Spiegeln passt auf die Grafikkarte.** Zu groß waren nicht die Bewegungen, sondern der Puffer der Auswertung: Sie
+  hält je Bewegung und Messgröße `max_eval_steps` Schritte, 60 s, bei Stücken von 10 s. Mit 11 s (`EVAL_STEPS` in
+  `mimic_match8.py`) laufen Training und Auswertung auf den 9568 gespiegelten Stücken, die Karte bei 11,9 von 12 GB.
+- **„Noch auf dem PC“:** Die Arbeit der Sitzung mit Claude ist gepusht und liegt hier. Nur auf dem PC sind noch Astras
+  Arbeit in `new_motion 1` nach 36844f8 (nicht committet; daraus stammen die zwei Korrekturen am Simulator), die
+  Checkpoints der Trainings 4 bis 7, die Bewegungsdateien (aus `training8.sh` neu zu schreiben) und die Netze der Demo.
+- **Messen mit dem Netz:** Seit 7528970 läuft der Geist zwei Entscheidungen weiter voraus; Stürze und Abstände von davor
+  sind mit denen danach nicht zu vergleichen. `pick_checkpoint.py` und eine neue Runde mit dem Netz messen auf diesem
+  Stand.
+
+**Offen, der Reihe nach:**
+
+Training 8 starten, davor entscheiden, wo eine Episode endet (0,75 m wie Training 7, das damit dreimal so oft fiel wie
+Training 6, oder 0,5 m wie Training 6); Haltungen der Aufnahmen jenseits der Gelenkgrenzen, vor allem die Drehung des
+Fußgelenks; B5.
+
 ## Kleinere Punkte
 
 Mit niedriger Priorität vorgemerkt, sie sparen vor allem Arbeit, die schon parallel läuft. Der Gewinn gilt mit einem
