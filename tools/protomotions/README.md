@@ -1232,12 +1232,19 @@ zwischen 0,5 und 0,75 m liegt; die Bibliothek zählt einen Sturz, wenn ein Knoch
 Ankerknochen über 0,5 m und bei jedem Knochen über 0,75 m (`nbTrackLost`). Im Training durfte das Netz also, was im
 Spiel ein Sturz ist. Dazu sieht es dort kaum, wie weit es weg ist: seine Eingaben werden bei fünf Streuungen gekappt,
 beim Becken sind das 0,35 bis 0,57 m. `mimic_match8.py` hat dieselbe Grenze und dieselben Stöße geerbt; vor seinem Start
-ist zu entscheiden, ob es die Regel der Bibliothek bekommt. Das Training nimmt SIGINT nicht an, es endet mit SIGTERM;
+ist zu entscheiden, ob es die Regel der Bibliothek bekommt (entschieden: 0,5 m, siehe Training 8). Das Training nimmt SIGINT nicht an, es endet mit SIGTERM;
 `last.ckpt` wird alle paar Epochen geschrieben.
 
-## Training 8: Korrekturen auf die Animation, Hände und Füße (vorbereitet)
+## Training 8: Korrekturen auf die Animation, Hände und Füße
 
-Noch nicht trainiert; Code, Probelauf und Prüfungen vom 12. Dezember 2026, während Training 7 lief. Zwei Änderungen
+**Gestartet am 13. Dezember 2026 um 01:32** als `nebenan_mimic_t8`, von vorn, auf `~/nebenan_t8.pt` (9568 Stücke), mit
+Commit 4c287bd. Eine Episode endet wieder bei 0,5 m wie in Training 6, nicht bei 0,75 m wie in Training 7 (`TERMINATE`
+in `mimic_match8.py`, Entscheidung des Nutzers). Experiment und Simulator kommen aus einem eigenen Arbeitsordner auf
+diesem Commit, der stehen bleibt, solange das Training läuft; der Simulator `~/nebenan_train8/libnebenan_sim.so` ist aus
+demselben Stand gebaut. Die gespeicherte Konfiguration bestätigt Grenze 0,5, Auswertung über 330 Schritte alle 200
+Epochen, `residual` an. Nach den ersten zwölf Epochen 8,4 von 12 GB der Grafikkarte, ohne Fehler.
+
+Code, Probelauf und Prüfungen vom 12. Dezember 2026, während Training 7 lief. Zwei Änderungen
 gegenüber `mimic_match7.py`, beide für genaueres Folgen:
 
 - **Korrekturen statt ganzer Winkel,** wie DReCon und SuperTrack: Die Federn ziehen jedes Gelenk dorthin, wo die
@@ -1563,7 +1570,8 @@ nicht der Bibliothek.
 ## Offen
 
 - **Das Training** und was dabei an Steifigkeit, Zusatzträgheit und Belohnung nachzustellen ist.
-- **Nach Training 7:** Training 8 starten, siehe oben; dazu Rauschen auf dem Tempo beim Start und Stücke um die Wechsel
+- **Training 8 läuft** (siehe oben): messen bei etwa Epoche 1000 und 3000 gegen Training 6, mit
+  `pick_checkpoint.py`. Danach Rauschen auf dem Tempo beim Start und Stücke um die Wechsel
   der Steuerung und nach dem Aufstehen. Danach zum Vergleich ADD (`examples/experiments/add/mlp.py` von ProtoMotions),
   das die Gewichte der Fehler selbst lernt statt der von Hand gesetzten Belohnungen.
 - **Auffangen statt fallen** (F103 E2 in der Roadmap): Wird der Abstand groß, sucht die Bank das Bild, das zur Lage des
