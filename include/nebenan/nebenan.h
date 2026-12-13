@@ -711,6 +711,22 @@ NB_API bool nbFigure_TrackMotion( nbFigureId figureId, const nbTracker* tracker,
 /// @return false where the figure does not stand animated, the network does not fit it or it fell
 NB_API bool nbFigure_TrackAnimation( nbFigureId figureId, const nbTracker* tracker );
 
+/// Experimental assist for live animations. Use nbWorld_Step at 60 Hz with four substeps.
+/// The regular torque-limited springs also track angular speed. Bounded external forces
+/// can supply momentum and change balance. A hit releases the extra joint and force targets.
+/// Arm and leg tracking relax until the torso settles and a foot finds support.
+/// There is no timeout that forces assistance back on while the character is still off balance.
+/// Same return value as nbFigure_TrackAnimation.
+NB_API bool nbFigure_TrackAnimationWithPreview( nbFigureId figureId, const nbTracker* tracker );
+
+/// After an external change in body velocity, release assistance for the normal
+/// balance recovery. No impulse is added. Hits via nbFigure_ApplyHit do this
+/// automatically. Does nothing for unassisted figures.
+NB_API void nbFigure_ReleasePreview( nbFigureId figureId );
+
+/// Current share of the optional preview in the joint targets, 0 to 1. Zero outside preview tracking.
+NB_API float nbFigure_GetPreviewWeight( nbFigureId figureId );
+
 /// How far the bone farthest from its place in the motion is from it now, in meters, zero for a figure that does not
 /// track. ProtoMotions ends an episode of the training past half a meter. Following the animation, how far the bone
 /// farthest from where the decision before sent it was from that place at the last decision.

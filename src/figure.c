@@ -2719,6 +2719,10 @@ static void nbEndFollowing( nbWorld* world, nbFigure* f, bool kinematic )
 // time if a hit met it as a ragdoll or a blast threw it
 static void nbFall( nbWorld* world, nbFigure* f, bool stunned )
 {
+	if ( nbTracksAnimation( f ) )
+	{
+		nbEndPreview( f );
+	}
 	nbEndFollowing( world, f, false );
 	f->pushed = false;
 	f->armPush[0] = 0.0f;
@@ -10378,6 +10382,10 @@ static void nbTakeHit( nbWorld* world, nbFigure* f, int bone, b3Vec3 impulse, b3
 	if ( f->state == nb_figureTracked )
 	{
 		nbSpreadHit( f, bone, impulse, point );
+		if ( magnitude > 0.0f )
+		{
+			nbReleasePreview( f );
+		}
 		return;
 	}
 
@@ -12448,6 +12456,12 @@ void nbUpdateFigures( nbWorld* world, float timeStep )
 			case nb_figureTracked:
 				if ( nbTracksAnimation( f ) )
 				{
+					// A dynamic contact has already applied its impulse in Box3D.
+					// Only release the assistance. Do not apply a second impulse.
+					if ( f->debrisImpulse > 0.0f )
+					{
+						nbReleasePreview( f );
+					}
 					// The ghost goes on one decision ahead of the bones, see nbFigure_TrackAnimation. Where it loses its
 					// ground the figure falls.
 					nbRunAnimation( world, index, f, timeStep, up, true );
@@ -12456,6 +12470,7 @@ void nbUpdateFigures( nbWorld* world, float timeStep )
 						break;
 					}
 					nbTrackAnimationMoved( f, timeStep );
+					nbPreviewSupport( world, index, f, up );
 				}
 				nbUpdateTracked( f, timeStep );
 				if ( nbTracksAnimation( f ) && nbTrackLost( f, timeStep ) )
@@ -13351,7 +13366,7 @@ bool nbFigure_TrackMotion( nbFigureId figureId, const nbTracker* tracker, const 
 	return true;
 }
 
-bool nbFigure_TrackAnimation( nbFigureId figureId, const nbTracker* tracker )
+static bool nbTrackAnimationMode( nbFigureId figureId, const nbTracker* tracker, bool preview )
 {
 	nbWorld* world;
 	nbFigure* f = nbGetFigureFromId( figureId, &world );
@@ -13361,7 +13376,7 @@ bool nbFigure_TrackAnimation( nbFigureId figureId, const nbTracker* tracker )
 	}
 
 	nbLeaveForTracking( world, f );
-	if ( nbStartTrackingAnimation( f, tracker ) == false )
+	if ( nbStartTrackingAnimation( f, tracker, preview ) == false )
 	{
 		return false;
 	}
@@ -13400,6 +13415,31 @@ bool nbFigure_TrackAnimation( nbFigureId figureId, const nbTracker* tracker )
 	}
 	nbTrackDecideNow( f );
 	return true;
+}
+
+bool nbFigure_TrackAnimation( nbFigureId figureId, const nbTracker* tracker )
+{
+	return nbTrackAnimationMode( figureId, tracker, false );
+}
+
+bool nbFigure_TrackAnimationWithPreview( nbFigureId figureId, const nbTracker* tracker )
+{
+	return nbTrackAnimationMode( figureId, tracker, true );
+}
+
+void nbFigure_ReleasePreview( nbFigureId figureId )
+{
+	nbFigure* f = nbGetFigureFromId( figureId, NULL );
+	if ( f != NULL )
+	{
+		nbReleasePreview( f );
+	}
+}
+
+float nbFigure_GetPreviewWeight( nbFigureId figureId )
+{
+	nbFigure* f = nbGetFigureFromId( figureId, NULL );
+	return f == NULL ? 0.0f : nbPreviewShare( f );
 }
 
 bool nbTrackShownOf( nbFigureId figureId, int bone, b3WorldTransform* transform, b3Vec3* velocity )

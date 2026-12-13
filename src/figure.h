@@ -1001,7 +1001,13 @@ void nbFreeTrack( nbFigure* f );
 // decision lasts; whether a tracking figure follows its animation; where its anchor bone was at the last decision from
 // where the decision before sent it, zero before; and what the network is shown of a bone, the pose of the animation
 // its bones go after and the velocity it goes on with from there, false where the figure does not follow its animation
-bool nbStartTrackingAnimation( nbFigure* f, const nbTracker* tracker );
+bool nbStartTrackingAnimation( nbFigure* f, const nbTracker* tracker, bool preview );
+void nbPreviewBeforeStep( nbWorld* world );
+void nbPreviewSupport( const nbWorld* world, int index, nbFigure* f, b3Vec3 up );
+float nbPreviewShare( const nbFigure* f );
+float nbAdvanceRecovery( float share, float* evidence, float moving, float strain, bool supported, float period );
+void nbReleasePreview( nbFigure* f );
+void nbEndPreview( nbFigure* f );
 void nbTrackAnimationMoved( nbFigure* f, float timeStep );
 void nbTrackKeep( nbFigure* f );
 bool nbTrackShown( const nbFigure* f, int bone, b3WorldTransform* transform, b3Vec3* velocity );

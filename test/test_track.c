@@ -907,6 +907,169 @@ static int TrackAnimationTest( void )
 	return 0;
 }
 
+// The optional preview follows live steering, then lets go of the moving spring targets at knockdown.
+static int TrackPreviewTest( void )
+{
+	TrackNet net;
+	MakeTrackNet( &net );
+	nbTracker* tracker = nbCreateTracker( net.data, net.size );
+	TrackScene scene;
+	CreateTrackScene( &scene, 1, true );
+	nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+	nbSteer walk = { { 1.0f, 0.0f, 1.0f }, 0.4f, true, false };
+	nbFigure_Steer( scene.figure, &walk );
+	ENSURE( tracker != NULL );
+	ENSURE( !nbFigure_TrackAnimationWithPreview( scene.figure, NULL ) );
+	ENSURE( nbFigure_TrackAnimationWithPreview( scene.figure, tracker ) );
+	ENSURE( !nbFigure_TrackAnimationWithPreview( scene.figure, tracker ) );
+	for ( int i = 0; i < 12; ++i )
+	{
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+	}
+	ENSURE( nbFigure_GetState( scene.figure ) == nb_figureTracked );
+	ENSURE( isfinite( nbFigure_GetTrackError( scene.figure ) ) );
+	b3JointId hip = nbFigure_GetJoint( scene.figure, nb_humanoidThighLeft );
+	b3JointId knee = nbFigure_GetJoint( scene.figure, nb_humanoidShinLeft );
+	ENSURE( b3Length( b3SphericalJoint_GetTargetVelocity( hip ) ) > 0.0f );
+	nbFigure_Knockdown( scene.figure );
+	ENSURE( nbFigure_GetState( scene.figure ) == nb_figureRagdoll );
+	ENSURE( b3Length( b3SphericalJoint_GetTargetVelocity( hip ) ) == 0.0f );
+	ENSURE( b3RevoluteJoint_GetTargetSpeed( knee ) == 0.0f );
+	ENSURE( !nbFigure_TrackAnimationWithPreview( scene.figure, tracker ) );
+	nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+	ENSURE( nbFigure_GetTrackError( scene.figure ) == 0.0f );
+	DestroyTrackScene( &scene );
+	nbDestroyTracker( tracker );
+	free( net.data );
+	return 0;
+}
+
+// A disturbance immediately releases the moving joint targets, including in the
+// middle of a network interval. Repeated hits must not leave the extra speeds latched.
+static int TrackPreviewHitTest( void )
+{
+	TrackNet net;
+	MakeTrackNet( &net );
+	nbTracker* tracker = nbCreateTracker( net.data, net.size );
+	TrackScene scene;
+	CreateTrackScene( &scene, 1, true );
+	nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+	nbSteer walk = { { 1.0f, 0.0f, 1.0f }, 0.4f, true, false };
+	nbFigure_Steer( scene.figure, &walk );
+	ENSURE( tracker != NULL );
+	ENSURE( nbFigure_TrackAnimationWithPreview( scene.figure, tracker ) );
+	for ( int i = 0; i < 13; ++i )
+	{
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+	}
+	b3JointId hip = nbFigure_GetJoint( scene.figure, nb_humanoidThighLeft );
+	b3JointId knee = nbFigure_GetJoint( scene.figure, nb_humanoidShinLeft );
+	b3BodyId chest = nbFigure_GetBody( scene.figure, nb_humanoidChest );
+	ENSURE( b3Length( b3SphericalJoint_GetTargetVelocity( hip ) ) > 0.0f );
+	ENSURE( nbFigure_GetPreviewWeight( scene.figure ) == 1.0f );
+	float speed = b3Body_GetLinearVelocity( chest ).x;
+	nbHitDef impact = { 1, nb_humanoidChest, { 60.0f, 0.0f, 0.0f }, b3Body_GetWorldCenter( chest ) };
+	ENSURE( nbFigure_ApplyHit( scene.figure, &impact ) );
+	ENSURE( b3Body_GetLinearVelocity( chest ).x > speed );
+	for ( int i = 0; i < 6; ++i )
+	{
+		ENSURE( nbFigure_GetState( scene.figure ) == nb_figureTracked );
+		ENSURE( nbFigure_GetPreviewWeight( scene.figure ) == 0.0f );
+		ENSURE( b3Length( b3SphericalJoint_GetTargetVelocity( hip ) ) == 0.0f );
+		ENSURE( b3RevoluteJoint_GetTargetSpeed( knee ) == 0.0f );
+		if ( i == 2 )
+		{
+			nbHitDef small = { 2, nb_humanoidChest, { 1.0f, 0.0f, 0.0f }, b3Body_GetWorldCenter( chest ) };
+			ENSURE( nbFigure_ApplyHit( scene.figure, &small ) );
+		}
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+	}
+	DestroyTrackScene( &scene );
+	nbDestroyTracker( tracker );
+	free( net.data );
+	return 0;
+}
+
+// Even a long interval cannot reactivate the preview on an airborne or unstable
+// character. A supported and steady character blends back in, a setback undoes progress.
+static int TrackRecoveryTest( void )
+{
+	float evidence = 0.0f, share = 0.0f;
+	float dt = 1.0f / 30.0f;
+	for ( int i = 0; i < 180; ++i )
+	{
+		share = nbAdvanceRecovery( share, &evidence, 0.0f, 0.0f, false, dt );
+		ENSURE( share == 0.0f && evidence == 0.0f );
+		share = nbAdvanceRecovery( share, &evidence, 0.0f, 2.5f, true, dt );
+		ENSURE( share == 0.0f && evidence == 0.0f );
+	}
+	for ( int i = 0; i < 25; ++i )
+	{
+		share = nbAdvanceRecovery( share, &evidence, 0.0f, 0.25f, true, dt );
+	}
+	ENSURE( share > 0.0f && share < 1.0f );
+	ENSURE( nbAdvanceRecovery( share, &evidence, 0.0f, 0.0f, false, dt ) == share );
+	for ( int i = 0; i < 30; ++i )
+	{
+		share = nbAdvanceRecovery( share, &evidence, 0.0f, 2.5f, true, dt );
+	}
+	ENSURE( share == 0.0f && evidence == 0.0f );
+	for ( int i = 0; i < 90; ++i )
+	{
+		share = nbAdvanceRecovery( share, &evidence, 1.0f, 0.2f, i % 2 == 0, dt );
+	}
+	ENSURE( share == 1.0f );
+	return 0;
+}
+
+// Exercise version 2 on a live animation and release assistance at the
+// half-step between decisions. Releasing it must not inject momentum.
+static int TrackPreviewResidualTest( void )
+{
+	TrackNet net;
+	MakeTrackNet( &net );
+	int version = 2;
+	memcpy( net.data + 8, &version, sizeof( int ) );
+	memset( (float*)net.weights[1], 0, sizeof( float ) * TRACK_HIDDEN * (size_t)net.dofs );
+	memset( (float*)net.biases[1], 0, sizeof( float ) * (size_t)net.dofs );
+	float* offsets = (float*)( net.data + 8 + 6 * sizeof( int ) + 3 * sizeof( int ) ) + 3 + 2 * net.inputs;
+	memset( offsets, 0, sizeof( float ) * (size_t)net.dofs );
+	nbTracker* tracker = nbCreateTracker( net.data, net.size );
+	ENSURE( tracker != NULL );
+	for ( int assist = 0; assist <= 1; ++assist )
+	{
+		TrackScene scene;
+		CreateTrackScene( &scene, 1, true );
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		nbSteer walk = { { 0.0f, 0.0f, 1.5f }, 0.0f, true, false };
+		nbFigure_Steer( scene.figure, &walk );
+		bool started = assist ? nbFigure_TrackAnimationWithPreview( scene.figure, tracker )
+							  : nbFigure_TrackAnimation( scene.figure, tracker );
+		ENSURE( started );
+		for ( int step = 0; step < 5; ++step )
+		{
+			nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		}
+		ENSURE( nbFigure_GetState( scene.figure ) == nb_figureTracked );
+		ENSURE( nbFigure_GetPreviewWeight( scene.figure ) == (float)assist );
+		b3BodyId body = nbFigure_GetBody( scene.figure, nb_humanoidChest );
+		b3Vec3 before = b3Body_GetLinearVelocity( body );
+		b3Vec3 spin = b3Body_GetAngularVelocity( body );
+		nbFigure_ReleasePreview( scene.figure );
+		nbFigure_ReleasePreview( scene.figure );
+		ENSURE( nbFigure_GetPreviewWeight( scene.figure ) == 0.0f );
+		ENSURE( b3LengthSquared( b3Sub( b3Body_GetLinearVelocity( body ), before ) ) == 0.0f );
+		ENSURE( b3LengthSquared( b3Sub( b3Body_GetAngularVelocity( body ), spin ) ) == 0.0f );
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		ENSURE( isfinite( nbFigure_GetTrackError( scene.figure ) ) );
+		ENSURE( nbFigure_GetPreviewWeight( scene.figure ) == 0.0f );
+		DestroyTrackScene( &scene );
+	}
+	nbDestroyTracker( tracker );
+	free( net.data );
+	return 0;
+}
+
 int TrackTest( void );
 
 int TrackTest( void )
@@ -919,6 +1082,10 @@ int TrackTest( void )
 	RUN_TEST( TrackHitTest );
 	RUN_TEST( TrackReachTest );
 	RUN_TEST( TrackFollowTest );
+	RUN_TEST( TrackPreviewTest );
+	RUN_TEST( TrackPreviewHitTest );
+	RUN_TEST( TrackPreviewResidualTest );
+	RUN_TEST( TrackRecoveryTest );
 	RUN_TEST( TrackPullTest );
 	RUN_TEST( TrackResidualTest );
 	RUN_TEST( TrackAheadTest );

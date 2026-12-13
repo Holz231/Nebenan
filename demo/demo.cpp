@@ -625,6 +625,7 @@ struct App
 	// keys steer its animation as before, which runs as a ghost a decision ahead of the bones, and the network moves the
 	// bones after it. Standing again after a fall it follows its animation again. Round 251, F99 in the roadmap.
 	bool playerNetwork = false;
+	bool playerPreview = false;
 	// With playerGaitClips, it walks after the clip of normal_walk.h and runs after the gait of the library recorded
 	bool playerNormalWalk = false;
 	// With playerGaitClips, it walks and runs after the clips of recorded_walk.h and recorded_run.h, two recordings,
@@ -2661,12 +2662,15 @@ static void BuildPlayerScene( App& app )
 			app.trackMessage = "Kein Netz in " + app.trackFolder + ":\ntracker.bin schreibt tools/protomotions/export_tracker.py,\n"
 								"der Ordner geht auch mit --track";
 		}
-		else if ( nbFigure_TrackAnimation( app.player, app.tracker ) == false )
+		else if ( ( app.playerPreview ? nbFigure_TrackAnimationWithPreview : nbFigure_TrackAnimation )( app.player, app.tracker ) == false )
 		{
 			app.trackMessage = "Das Netz passt nicht zur Figur der Bibliothek";
 		}
 		else
 		{
+			printf( "Tracking ready, preview %d, banks %d, loaded %s, network %s\n", app.playerPreview ? 1 : 0,
+					(int)app.bankNames.size(), app.bankLoaded >= 0 ? app.bankNames[app.bankLoaded].c_str() : "-",
+					app.trackFolder.c_str() );
 			app.trackMessage = "Das Netz führt die Spielfigur ihrer Animation nach. Rennen höchstens mit 3 m/s,\n"
 							   "so schnell lief der Gang, auf dem es lernte.";
 		}
@@ -3775,7 +3779,7 @@ static void UpdatePlayer( App& app, float dt )
 	app.playerTracked = tracked;
 	if ( app.tracker != nullptr && nbFigure_GetState( app.player ) == nb_figureAnimated )
 	{
-		nbFigure_TrackAnimation( app.player, app.tracker );
+		( app.playerPreview ? nbFigure_TrackAnimationWithPreview : nbFigure_TrackAnimation )( app.player, app.tracker );
 	}
 
 	// The kick: the library plays the clip once, see nbFigure_PlayClip, and says when it is over, see
@@ -3993,6 +3997,18 @@ static void DrawUi( App& app )
 		{
 			ImGui::Text( "Stürze: %d, fernster Knochen: %.0f cm", app.playerFalls,
 						 100.0 * (double)nbFigure_GetTrackError( app.player ) );
+		}
+		if ( app.playerNetwork && app.playerPreview && nbFigure_GetState( app.player ) == nb_figureTracked )
+		{
+			float weight = nbFigure_GetPreviewWeight( app.player );
+			if ( weight <= 0.0f )
+			{
+				ImGui::TextColored( ImVec4( 1.0f, 0.8f, 0.45f, 1.0f ), "Astra | Ausgleich mit Mimic" );
+			}
+			else
+			{
+				ImGui::TextColored( ImVec4( 0.45f, 0.88f, 0.78f, 1.0f ), "Astra | Ausgleich | Gelenkhilfe %.0f %%", 100.0f * weight );
+			}
 		}
 		ImGui::TextUnformatted( app.gamepad ? "Gamepad: linker Stick steuert, rechter dreht die Kamera"
 										   : "Kein Gamepad gefunden (XInput). Tasten: WASD, Umschalt rennt, Q/E Kamera" );
@@ -6676,6 +6692,10 @@ int main( int argc, char** argv )
 		{
 			// The bank the player walks after from the start, by its name without the ending
 			bankAsked = argv[++i];
+		}
+		else if ( strcmp( argv[i], "--preview" ) == 0 )
+		{
+			app.playerPreview = true;
 		}
 		else if ( strcmp( argv[i], "--network" ) == 0 )
 		{

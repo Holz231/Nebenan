@@ -114,6 +114,15 @@ struct nbTracker
 	size_t dataSize;
 };
 
+// Only assisted figures need a reference at physics rate. The animation itself
+// has already advanced two decisions beyond what the network sees.
+typedef struct nbPreviewPose
+{
+	b3WorldTransform goal[nb_humanoidBoneCount];
+	b3Vec3 velocity[nb_humanoidBoneCount];
+	b3Vec3 spin[nb_humanoidBoneCount];
+} nbPreviewPose;
+
 typedef struct nbTrack
 {
 	const nbTracker* tracker;
@@ -137,6 +146,10 @@ typedef struct nbTrack
 	// height of the ground under it; where the last decision sent every bone, how far the bone farthest from there was
 	// at the decision after, and where the anchor bone was from there, see nbTrackDrift
 	bool animation;
+	nbPreviewPose* preview;
+	float previewBlend;
+	float balanceEvidence;
+	bool supported;
 	b3WorldTransform* ahead;
 	float aheadTime[NB_TRACK_LEAD + 1];
 	b3Vec3 aheadPulled[NB_TRACK_LEAD + 1];
@@ -721,6 +734,21 @@ b3Vec3 nbTrackReachTurn( b3Vec3 lever, b3Vec3 endError, b3Vec3 jointError, float
 	return angle > 0.26f ? b3MulSV( 0.26f / angle, turn ) : turn;
 }
 
+// Keep the normal network active while the figure recovers. The final blend has zero
+// slope at each end. The force correction starts later than the joint correction.
+static float nbPreviewWeight( const nbTrack* track )
+{
+	float t = track->previewBlend;
+	return t * t * ( 3.0f - 2.0f * t );
+}
+
+// In the first balance response the network has most of the control over
+// the limbs. The original follow and reach corrections return together.
+static float nbLimbCorrection( const nbTrack* track )
+{
+	return track->preview ? 1.0f - 0.8f * ( 1.0f - nbPreviewWeight( track ) ) : 1.0f;
+}
+
 // The target of a joint of an arm or a leg turned so that the end of the limb comes closer to where it is in the
 // animation, see nbTrackReachTurn. The spring and its torque stay as they are.
 static b3Quat nbTrackReachTarget( const nbFigure* f, const nbTrack* track, int bone, b3Quat target )
@@ -752,6 +780,8 @@ static b3Quat nbTrackReachTarget( const nbFigure* f, const nbTrack* track, int b
 		return target;
 	}
 	float gain = end == nb_humanoidHandLeft || end == nb_humanoidHandRight ? NB_TRACK_REACH_HAND : NB_TRACK_REACH_FOOT;
+	// Leave room for a compensating step and counterbalance with the arms.
+	gain *= nbLimbCorrection( track );
 	b3Vec3 now = nbTrackPlace( track->bodies, end );
 	b3Vec3 joint = nbTrackPlace( track->bodies, bone );
 	b3Vec3 turn = nbTrackReachTurn( b3Sub( now, joint ), b3Sub( nbTrackPlace( track->motion, end ), now ),
@@ -844,11 +874,63 @@ static b3Quat nbTrackJointRotation( const nbTrack* track, const float* bodies, i
 	return b3NormalizeQuat( b3MulQuat( b3InvMulQuat( track->frameA[bone], across ), track->frameB[bone] ) );
 }
 
+float nbPreviewShare( const nbFigure* f )
+{
+	return nbTracksAnimation( f ) && f->track->preview ? nbPreviewWeight( f->track ) : 0.0f;
+}
+
+// Track a moving reference with the existing torque-limited springs. Give the network more
+// authority on the planted leg. During swing let the hip and knee steer the endpoint again.
+static b3Quat nbPreviewTarget( const nbFigure* f, const nbTrack* track, int i, b3Quat target, float weight )
+{
+	const nbPreviewPose* pose = f->track->preview;
+	const nbBone* bone = f->bones + i;
+	bool leg = i >= nb_humanoidThighLeft;
+	bool foot = i == nb_humanoidFootLeft || i == nb_humanoidFootRight;
+	float blend = 0.8f, swing = 0.0f;
+	if ( leg )
+	{
+		int end = i <= nb_humanoidFootLeft ? nb_humanoidFootLeft : nb_humanoidFootRight;
+		swing = b3MinFloat( 1.0f, b3Length( pose->velocity[end] ) * 0.75f );
+		blend = 0.92f + ( 0.64f - 0.92f ) * ( 1.0f - swing );
+	}
+
+	b3Quat ref = nbTrackJointRotation( track, track->motion, bone->parent, i );
+	if ( foot )
+	{
+		b3Quat c = pose->goal[i].q, p = pose->goal[bone->parent].q;
+		float lift = b3ClampFloat( -b3RotateVector( c, b3Vec3_axisY ).y, 0.0f, 0.75f ) * 0.5f;
+		c = b3MulQuat( c, nbTrackFromVector( (b3Vec3){ lift, 0, 0 } ) );
+		b3Quat a = b3MulQuat( track->boneIsB[i] ? p : c, track->frameA[i] );
+		b3Quat b = b3MulQuat( track->boneIsB[i] ? c : p, track->frameB[i] );
+		ref = b3InvMulQuat( a, b );
+	}
+	target = b3NLerp( target, ref, blend );
+	if ( leg && !foot )
+	{
+		target = b3NLerp( target, nbTrackReachTarget( f, track, i, target ), swing * 0.5f );
+	}
+	int ia = track->boneIsB[i] ? bone->parent : i;
+	int ib = track->boneIsB[i] ? i : bone->parent;
+	b3Quat frame = b3MulQuat( pose->goal[ia].q, track->frameA[i] );
+	b3Vec3 spin = b3Sub( pose->spin[ib], pose->spin[ia] );
+	b3Vec3 speed = b3MulSV( blend * ( leg ? 0.85f : 1.0f ), b3InvRotateVector( frame, spin ) );
+	speed = b3MulSV( weight, speed );
+	if ( bone->joint == nb_hingeJoint )
+	{
+		b3RevoluteJoint_SetTargetSpeed( bone->jointId, speed.z );
+		return target.s < 0.0f ? b3NegateQuat( target ) : target;
+	}
+	b3SphericalJoint_SetTargetVelocity( bone->jointId, speed );
+	return target;
+}
+
 // The springs pull every joint toward its target: the coordinates of the joint in the frame of its bone at rest, a hinge
 // its angle about the z axis of its joint frame, a ball joint a rotation vector, turned into what Box3D pulls the
 // second frame of the joint toward against its first, as nebenan_sim.c does for the training
 static void nbTrackApply( nbFigure* f, const nbTrack* track, const float* targets )
 {
+	float preview = track->preview ? nbPreviewWeight( track ) : 0.0f;
 	for ( int i = 1; i < f->boneCount; ++i )
 	{
 		const nbBone* bone = f->bones + i;
@@ -880,6 +962,10 @@ static void nbTrackApply( nbFigure* f, const nbTrack* track, const float* target
 		if ( track->animation )
 		{
 			float share = track->follow * nbTrackFollowShare( i );
+			if ( track->preview && i >= nb_humanoidUpperArmLeft && i < nb_humanoidThighLeft )
+			{
+				share *= nbLimbCorrection( track );
+			}
 			if ( share > 0.0f )
 			{
 				b3Quat turn = nbTrackFollowTurn( nbTrackJointRotation( track, track->bodies, bone->parent, i ),
@@ -887,6 +973,11 @@ static void nbTrackApply( nbFigure* f, const nbTrack* track, const float* target
 				target = b3NormalizeQuat( b3MulQuat( turn, target ) );
 			}
 			target = nbTrackReachTarget( f, track, i, target );
+			if ( preview > 0.0f )
+			{
+				b3Quat assisted = nbPreviewTarget( f, track, i, target, preview );
+				target = preview == 1.0f ? assisted : b3NLerp( target, assisted, preview );
+			}
 		}
 		if ( dofs == 1 )
 		{
@@ -950,6 +1041,80 @@ static b3Vec3 nbTrackOriginVelocity( b3BodyId body )
 	return b3Sub( b3Body_GetLinearVelocity( body ), b3Cross( spin, arm ) );
 }
 
+// The reference feet can be planted while the actual feet are still in midair.
+void nbPreviewSupport( const nbWorld* world, int index, nbFigure* f, b3Vec3 up )
+{
+	nbTrack* track = f->track;
+	if ( track->preview && track->previewBlend < 1.0f )
+	{
+		float height;
+		track->supported = nbFootOnGround( world, index, f, 0, up, &height ) ||
+						   nbFootOnGround( world, index, f, 1, up, &height );
+	}
+}
+
+// Accumulate stable support over multiple decisions. Flight phases cannot
+// advance the blend. A renewed loss of balance can reverse it all the way.
+float nbAdvanceRecovery( float share, float* evidence, float moving, float strain, bool supported, float period )
+{
+	float ready = 0.69f + ( 0.33f - 0.69f ) * moving;
+	const float blend = 0.85f;
+	if ( share == 0.0f )
+	{
+		float gain = supported ? b3ClampFloat( 1.6f - strain, 0.0f, 1.0f ) : 0.0f;
+		float loss = b3ClampFloat( ( strain - 1.0f ) * 2.0f, 0.0f, 2.0f );
+		*evidence = b3ClampFloat( *evidence + period * ( gain - loss ), 0.0f, ready );
+		if ( *evidence < ready || !supported || strain > 1.0f )
+		{
+			return 0.0f;
+		}
+	}
+	float rate = b3ClampFloat( 1.5f - strain, -1.0f, 1.0f );
+	if ( !supported && rate > 0.0f )
+	{
+		rate = 0.0f;
+	}
+	share = b3ClampFloat( share + period * rate / blend, 0.0f, 1.0f );
+	if ( share == 0.0f )
+	{
+		*evidence = 0.0f;
+	}
+	return share;
+}
+
+// Compare the physical torso with the goal set at the previous decision, before it
+// is overwritten. This allows for the lean, speed and gait of the current motion.
+static void nbPreviewBalance( nbFigure* f, nbTrack* track, float period )
+{
+	const int root = nb_humanoidPelvis;
+	const int top = nb_humanoidChest;
+	b3BodyId hip = f->bones[root].bodyId;
+	b3Pos now = b3Body_GetPosition( hip );
+	b3Vec3 trunk = b3Normalize( b3SubPos( b3Body_GetPosition( f->bones[top].bodyId ), now ) );
+	b3Vec3 aim = b3Normalize( b3SubPos( track->aimed[top].p, track->aimed[root].p ) );
+	float lean = b3Length( b3Sub( trunk, aim ) );
+	float drift = b3Length( b3SubPos( now, track->aimed[root].p ) );
+	const float* v = track->motion + NB_TRACK_BODY * root + 7;
+	b3Vec3 speed = { v[1], v[2], v[0] };
+	float speedError = b3Length( b3Sub( nbTrackOriginVelocity( hip ), speed ) );
+
+	// Allow for shorter support phases during running. Use the intended pace rather
+	// than the speed imparted by the disturbance.
+	float pace = f->bank != NULL ? b3Length( f->matchVelocity ) : b3Length( speed );
+	float moving = b3ClampFloat( pace / 2.4f, 0.0f, 1.0f );
+	float tiltLimit = 0.25f + 0.10f * moving;
+	float driftLimit = 0.25f + 0.10f * moving;
+	float speedLimit = 1.25f + 0.95f * moving;
+	float strain = b3MaxFloat( lean / tiltLimit, b3MaxFloat( drift / driftLimit, speedError / speedLimit ) );
+	float oldShare = track->previewBlend;
+	track->previewBlend = nbAdvanceRecovery( track->previewBlend, &track->balanceEvidence, moving, strain,
+											  track->supported, period );
+	if ( oldShare > 0.0f && track->previewBlend == 0.0f )
+	{
+		nbEndPreview( f );
+	}
+}
+
 static b3Vec3 nbTrackTurnRate( b3Quat from, b3Quat to, float seconds );
 
 // The velocity and the spin of a bone in the pose of the animation the bones go after: how the animation goes on from
@@ -989,6 +1154,41 @@ static void nbTrackGoesOn( const nbTrack* track, int bone, b3Vec3* velocity, b3V
 	}
 }
 
+// At a network decision this resolves to ahead[0], the same transform used by
+// nbTrackDecide. Between decisions advance within the oldest interval. The
+// spring and force controllers use the actual speed of this moving reference,
+// while nbTrackGoesOn keeps drift correction out of the neural observations.
+static void nbPreviewSample( nbTrack* track, float dt )
+{
+	nbPreviewPose* p = track->preview;
+	if ( p == NULL || track->aheadCount < 2 )
+	{
+		return;
+	}
+	float interval = track->aheadTime[1];
+	float u = interval > 0.0f ? b3ClampFloat( track->wait / interval, 0.0f, 1.0f ) : 0.0f;
+	for ( int i = 0; i < track->boneCount; ++i )
+	{
+		b3WorldTransform a = track->ahead[i];
+		b3WorldTransform b = track->ahead[track->boneCount + i];
+		if ( u > 0.0f )
+		{
+			a.p = b3OffsetPos( a.p, b3MulSV( u, b3SubPos( b.p, a.p ) ) );
+			a.q = b3NLerp( a.q, b.q, u );
+		}
+		if ( dt > 0.0f )
+		{
+			p->velocity[i] = b3MulSV( 1.0f / dt, b3SubPos( a.p, p->goal[i].p ) );
+			p->spin[i] = nbTrackTurnRate( p->goal[i].q, a.q, dt );
+		}
+		else
+		{
+			nbTrackGoesOn( track, i, p->velocity + i, p->spin + i );
+		}
+		p->goal[i] = a;
+	}
+}
+
 // The network decides: what it sees of the bodies now and of the motion one decision ahead, what it gives out, where the
 // joints go. Following the animation, the motion one decision ahead is the oldest pose kept of the animation, which
 // was that far ahead of the bodies then and has gone on NB_TRACK_LEAD decisions since, see nbFigure_TrackAnimation, with
@@ -1000,6 +1200,10 @@ static void nbTrackDecide( nbFigure* f, nbTrack* track )
 	b3Pos origin = b3Body_GetPosition( f->bones[t->anchor].bodyId );
 	double ahead = (double)( track->decisions + 1 ) / (double)t->controlHz;
 	float farthest = 0.0f;
+	if ( track->preview && track->previewBlend < 1.0f && track->hasAimed )
+	{
+		nbPreviewBalance( f, track, 1.0f / t->controlHz );
+	}
 	for ( int i = 0; i < f->boneCount; ++i )
 	{
 		b3BodyId body = f->bones[i].bodyId;
@@ -1062,6 +1266,10 @@ void nbFreeTrack( nbFigure* f )
 	nbFree( track->frameA, sizeof( b3Quat ) * bones );
 	nbFree( track->frameB, sizeof( b3Quat ) * bones );
 	nbFree( track->boneIsB, sizeof( bool ) * bones );
+	if ( track->preview )
+	{
+		nbFree( track->preview, sizeof( nbPreviewPose ) );
+	}
 	nbFree( track->ahead, sizeof( b3WorldTransform ) * ( track->animation ? ( NB_TRACK_LEAD + 1 ) * bones : 0 ) );
 	nbFree( track->aimed, sizeof( b3WorldTransform ) * ( track->animation ? bones : 0 ) );
 	nbFree( track->work, track->workSize );
@@ -1205,7 +1413,7 @@ bool nbStartTracking( nbFigure* f, const nbTracker* tracker, const nbTrackMotion
 	return true;
 }
 
-bool nbStartTrackingAnimation( nbFigure* f, const nbTracker* tracker )
+bool nbStartTrackingAnimation( nbFigure* f, const nbTracker* tracker, bool preview )
 {
 	const nbTracker* t = tracker;
 	if ( nbTrackFits( f, t ) == false )
@@ -1216,6 +1424,11 @@ bool nbStartTrackingAnimation( nbFigure* f, const nbTracker* tracker )
 	nbTrack* track = nbCreateTrack( f, t );
 	size_t n = (size_t)f->boneCount;
 	track->animation = true;
+	if ( preview )
+	{
+		track->preview = nbAlloc( sizeof( nbPreviewPose ) );
+		track->previewBlend = 1.0f;
+	}
 	track->ahead = nbAlloc( sizeof( b3WorldTransform ) * ( NB_TRACK_LEAD + 1 ) * n );
 	track->aimed = nbAlloc( sizeof( b3WorldTransform ) * n );
 	memcpy( track->aimed, f->targets, sizeof( b3WorldTransform ) * n );
@@ -1315,6 +1528,7 @@ void nbTrackDecideNow( nbFigure* f )
 {
 	if ( f->track != NULL )
 	{
+		nbPreviewSample( f->track, 0.0f );
 		nbTrackDecide( f, f->track );
 	}
 }
@@ -1327,6 +1541,169 @@ float nbTrackPeriod( const nbFigure* f )
 bool nbTracksAnimation( const nbFigure* f )
 {
 	return f->state == nb_figureTracked && f->track != NULL && f->track->animation;
+}
+
+// Request clearance early when the moving foot is about to pass the supporting leg.
+// Give the foot a small share of the usual correction when the target is slow and close.
+static b3Vec3 nbPreviewFoot( const nbFigure* f, int i, b3Vec3 a, b3Vec3 v, b3Vec3 current, float dist )
+{
+	const nbPreviewPose* pose = f->track->preview;
+	bool left = i == nb_humanoidFootLeft;
+	int other = left ? nb_humanoidFootRight : nb_humanoidFootLeft;
+	float sign = left ? 1.0f : -1.0f;
+	b3Vec3 side = b3RotateVector( pose->goal[nb_humanoidPelvis].q, b3Vec3_axisX );
+	side.y = 0.0f;
+	b3Pos goal = pose->goal[i].p;
+	float span = sign * b3Dot( side, b3SubPos( goal, pose->goal[other].p ) );
+	float swing = b3MinFloat( 1.0f, b3Length( v ) / 2.0f );
+	float bias = 150.0f * b3ClampFloat( ( 0.2f - span ) / 0.08f, 0.0f, 1.0f );
+	a = b3MulAdd( a, sign * bias * swing, side );
+	a = b3MulSV( 1.2f, a );
+
+	// Lift during fast swings, but let the foot come down as its target descends.
+	float flat = sqrtf( v.x * v.x + v.z * v.z );
+	float height = b3SubPos( goal, b3Body_GetPosition( f->bones[i].bodyId ) ).y;
+	a.y += 45.0f * swing;
+	a.y += 110.0f * b3ClampFloat( ( flat - 1.0f ) / 2.0f, 0.0f, 1.0f );
+	a.y -= 100.0f * b3ClampFloat( ( -height - 0.04f ) / 0.07f, 0.0f, 1.0f );
+	float catchUp = b3ClampFloat( ( dist - 0.035f ) / 0.07f, 0.0f, 1.0f );
+	a = b3MulSV( b3MaxFloat( 0.12f + 0.88f * swing, catchUp ), a );
+
+	// A planted foot may be sticking even as the bank asks for a fast step.
+	// Use the velocity deficit along the requested direction, fading out on landing.
+	float lag = ( flat * flat - v.x * current.x - v.z * current.z ) / ( 0.1f + flat );
+	float moving = b3ClampFloat( ( flat - 0.35f ) / 1.4f, 0.0f, 1.0f );
+	float release = moving * b3ClampFloat( 0.65f * lag, 0.0f, 1.0f ) * b3ClampFloat( ( height + 0.08f ) / 0.05f, 0.0f, 1.0f );
+	a = b3MulAdd( a, 40.0f * release, b3Sub( v, current ) );
+	a.y = b3MaxFloat( a.y, a.y * ( 1.0f - release ) + 150.0f * release );
+	// A tight crossover can leave the moving foot caught on the planted one.
+	// Use the closest horizontal approach in the next few ticks. Only the
+	// higher, swinging foot gets the additional clearance.
+	b3Vec3 between = b3SubPos( goal, pose->goal[other].p );
+	b3Vec3 relative = b3Sub( pose->velocity[i], pose->velocity[other] );
+	float above = b3ClampFloat( ( between.y - 0.02f ) / 0.06f, 0.0f, 1.0f );
+	between.y = relative.y = 0.0f;
+	float when = b3ClampFloat( -b3Dot( between, relative ) / ( 0.01f + b3LengthSquared( relative ) ), 0.0f, 0.05f );
+	float nearDistance = b3Length( b3MulAdd( between, when, relative ) );
+	float cross = b3ClampFloat( ( 0.14f - nearDistance ) / 0.06f, 0.0f, 1.0f );
+	a.y += 50.0f * above * cross * swing;
+	a = b3MulAdd( a, sign * 40.0f * above * cross * swing, side );
+	return a;
+}
+
+static void nbPreviewAssist( nbFigure* f, float strength )
+{
+	const nbPreviewPose* pose = f->track->preview;
+	const nbTrack* track = f->track;
+	float period = 1.0f / track->tracker->controlHz;
+	const float h = 0.05f;
+
+	// A large predicted ankle error needs support from the rest of the leg.
+	const int feet[] = { nb_humanoidFootLeft, nb_humanoidFootRight };
+	float urgency = 0.0f, fastest = 0.0f;
+	for ( int k = 0; k < 2; ++k )
+	{
+		int i = feet[k];
+		b3BodyId body = f->bones[i].bodyId;
+		b3Vec3 gap = b3SubPos( pose->goal[i].p, b3Body_GetPosition( body ) );
+		float miss = b3Length( b3MulAdd( gap, -period, nbTrackOriginVelocity( body ) ) );
+		urgency = b3MaxFloat( urgency, b3ClampFloat( ( miss - 0.06f ) / 0.05f, 0.0f, 1.0f ) );
+		fastest = b3MaxFloat( fastest, b3Length( pose->velocity[i] ) );
+	}
+	float sprint = b3ClampFloat( ( fastest - 7.0f ) / 2.0f, 0.0f, 1.0f );
+
+	for ( int i = 0; i < f->boneCount; ++i )
+	{
+		b3BodyId body = f->bones[i].bodyId;
+		b3Vec3 current = b3Body_GetLinearVelocity( body );
+		b3WorldTransform goal = pose->goal[i];
+		b3Vec3 end = b3RotateVector( goal.q, b3Body_GetLocalCenter( body ) );
+		b3Vec3 offset = b3Add( b3SubPos( goal.p, b3Body_GetWorldCenter( body ) ), end );
+		b3Vec3 v = b3Add( pose->velocity[i], b3Cross( pose->spin[i], end ) );
+		float dist = b3Length( b3MulAdd( offset, -period, current ) );
+
+		// Initial acceleration of a cubic between center-of-mass states. The target already leads by one period.
+		b3Vec3 error = b3MulAdd( b3MulAdd( offset, h - period, v ), -h, current );
+		b3Vec3 a = b3MulAdd( b3MulSV( 6.0f / ( h * h ), error ), -2.0f / h, b3Sub( v, current ) );
+		bool foot = i == nb_humanoidFootLeft || i == nb_humanoidFootRight;
+		if ( foot )
+		{
+			a = nbPreviewFoot( f, i, a, v, current, dist );
+		}
+		else
+		{
+			float need = b3ClampFloat( ( dist - 0.023f ) / ( 0.078f - 0.023f ), 0.0f, 1.0f );
+			float support = i >= nb_humanoidThighLeft ? urgency : 0.75f * urgency;
+			float gain = 0.09f + ( 1.0f - 0.09f ) * need;
+			a = b3MulSV( b3MaxFloat( gain, b3MaxFloat( sprint, support ) ), a );
+		}
+
+		// Cap the full correction, including clearance and release, in m/s².
+		float cap = foot ? 310.0f : 90.0f;
+		float n = b3Length( a );
+		float m = b3Body_GetMass( body );
+		b3Body_ApplyForceToCenter( body, b3MulSV( strength * m * ( n > cap ? cap / n : 1.0f ), a ), true );
+	}
+}
+
+// The caller has already changed body velocities. Reapply the last network decision without
+// the extra rotation targets or angular speeds. Never advance the network or reset its history.
+void nbReleasePreview( nbFigure* f )
+{
+	if ( !nbTracksAnimation( f ) || !f->track->preview )
+	{
+		return;
+	}
+	nbTrack* track = f->track;
+	track->previewBlend = 0.0f;
+	track->balanceEvidence = 0.0f;
+	track->supported = false;
+	nbEndPreview( f );
+	if ( track->decisions > 0 )
+	{
+		nbTrackApply( f, track, track->targets );
+	}
+}
+
+// Step immediately before Box3D consumes the forces. No queued assistance survives a knockdown.
+void nbPreviewBeforeStep( nbWorld* world )
+{
+	for ( int i = 0; i < world->figures.count; ++i )
+	{
+		nbFigure* f = world->figures.data + i;
+		if ( !f->isFree && nbTracksAnimation( f ) && f->track->preview )
+		{
+			nbTrack* track = f->track;
+			float weight = nbPreviewWeight( track );
+			// Give the legs time to find support before adding any translational correction.
+			if ( weight > 0.35f )
+			{
+				float force = ( weight - 0.35f ) / 0.65f;
+				nbPreviewAssist( f, force * force );
+			}
+		}
+	}
+}
+
+// A ragdoll must not keep chasing the last angular velocities of the animation.
+void nbEndPreview( nbFigure* f )
+{
+	if ( !f->track->preview )
+	{
+		return;
+	}
+	for ( int i = 1; i < f->boneCount; ++i )
+	{
+		const nbBone* bone = f->bones + i;
+		if ( bone->joint == nb_hingeJoint )
+		{
+			b3RevoluteJoint_SetTargetSpeed( bone->jointId, 0.0f );
+		}
+		else if ( bone->joint == nb_ballJoint )
+		{
+			b3SphericalJoint_SetTargetVelocity( bone->jointId, b3Vec3_zero );
+		}
+	}
 }
 
 void nbUpdateTracked( nbFigure* f, float timeStep )
@@ -1342,7 +1719,12 @@ void nbUpdateTracked( nbFigure* f, float timeStep )
 	{
 		track->wait -= period;
 		nbTrackKeep( f );
+		nbPreviewSample( track, timeStep );
 		nbTrackDecide( f, track );
+	}
+	else if ( timeStep > 0.0f )
+	{
+		nbPreviewSample( track, timeStep );
 	}
 }
 
@@ -1359,7 +1741,41 @@ float nbTrackTime( const nbFigure* f )
 b3Vec3 nbTrackDrift( const nbFigure* f )
 {
 	const nbTrack* track = f->track;
-	return track == NULL || track->animation == false || track->hasAimed == false ? b3Vec3_zero : track->drift;
+	if ( track == NULL || !track->animation || !track->hasAimed )
+	{
+		return b3Vec3_zero;
+	}
+	if ( track->preview == NULL || track->previewBlend >= 1.0f )
+	{
+		return track->drift;
+	}
+
+	// Predict how far the body will travel relative to the reference before
+	// the next steering correction reaches it. Only steer the animation. Do
+	// not move the body or change the displacement tested by nbTrackLost.
+	b3Vec3 delta = b3Vec3_zero;
+	float mass = 0.0f;
+	for ( int i = 0; i < track->boneCount; ++i )
+	{
+		b3BodyId body = f->bones[i].bodyId;
+		float m = b3Body_GetMass( body );
+		const float* v = track->motion + NB_TRACK_BODY * i + 7;
+		b3Vec3 desired = { v[1], v[2], v[0] };
+		delta = b3MulAdd( delta, m, b3Sub( nbTrackOriginVelocity( body ), desired ) );
+		mass += m;
+	}
+	// Allow four control ticks to initiate a step after the queued poses.
+	// At 30 Hz this looks 0.20 s ahead. Limit only the extra prediction.
+	const float lead = ( NB_TRACK_LEAD + 4.0f ) / track->tracker->controlHz;
+	const float maxShift = 0.30f;
+	b3Vec3 shift = b3MulSV( lead / b3MaxFloat( mass, 1.0f ), delta );
+	float distance = b3Length( shift );
+	float fraction = 1.0f - nbPreviewWeight( track );
+	if ( distance > maxShift )
+	{
+		fraction *= maxShift / distance;
+	}
+	return b3MulAdd( track->drift, fraction, shift );
 }
 
 bool nbTrackLostRule( float error, float anchorError, float* held, float timeStep )
@@ -1384,6 +1800,10 @@ float nbTrackStartLift( const nbFigure* f )
 float nbTrackPull( const nbFigure* f )
 {
 	const nbTrack* track = f->track;
+	if ( track != NULL && track->preview && track->previewBlend < 1.0f )
+	{
+		return b3MaxFloat( track->pull, 1.0f - nbPreviewWeight( track ) );
+	}
 	return track == NULL || track->animation == false ? 0.0f : track->pull;
 }
 

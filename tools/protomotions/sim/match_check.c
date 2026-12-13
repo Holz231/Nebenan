@@ -1,8 +1,8 @@
 // match_check.c: a steered humanoid that walks after a bank of motions against one that walks with the gait of the
 // library, F101 in the roadmap, round 257, without a network and without IK:
-//   nebenan_match_check [--track TRACKER] [--bank FILE] [--push ACROSS UP SPIN [SOONEST LATEST]] program [walk [run]]
-//   nebenan_match_check [--track TRACKER] [--bank FILE] [--push ...] random COUNT SECONDS [SEED]
-//   nebenan_match_check [--track TRACKER] [--bank FILE] [--push ...] pad COUNT SECONDS [SEED]
+//   nebenan_match_check [--preview] [--track TRACKER] [--bank FILE] [--push ACROSS UP SPIN [SOONEST LATEST]] program [walk [run]]
+//   nebenan_match_check [--preview] [--track TRACKER] [--bank FILE] [--push ...] random COUNT SECONDS [SEED]
+//   nebenan_match_check [--preview] [--track TRACKER] [--bank FILE] [--push ...] pad COUNT SECONDS [SEED]
 //   nebenan_match_check [--bank FILE] cost FIGURES SECONDS [SEED]
 //   nebenan_match_check --bank FILE raw
 //   nebenan_match_check --bank FILE corpus DIR COUNT SECONDS [SEED [hard|pad]]
@@ -94,6 +94,14 @@ typedef struct Scene
 	nbTaskSystem* pool;
 } Scene;
 
+// Keep --track on the unassisted controller for a paired comparison.
+static bool usePreview;
+
+static bool StartTracking( nbFigureId figure, const nbTracker* net )
+{
+	return usePreview ? nbFigure_TrackAnimationWithPreview( figure, net ) : nbFigure_TrackAnimation( figure, net );
+}
+
 static int CreateScene( Scene* s, int count, int threads )
 {
 	b3WorldDef worldDef = b3DefaultWorldDef();
@@ -142,7 +150,7 @@ static int CreateScene( Scene* s, int count, int threads )
 		{
 			nbFigure_SetMotionBank( s->figures[i], bank );
 		}
-		if ( tracker != NULL && nbFigure_TrackAnimation( s->figures[i], tracker ) == false )
+		if ( tracker != NULL && StartTracking( s->figures[i], tracker ) == false )
 		{
 			return 0;
 		}
@@ -252,6 +260,10 @@ static void Push( nbFigureId figure )
 		b3Body_SetLinearVelocity( body, b3Add( b3Body_GetLinearVelocity( body ), more ) );
 		b3Body_SetAngularVelocity( body, b3Add( b3Body_GetAngularVelocity( body ), w ) );
 	}
+	if ( usePreview && ( b3LengthSquared( v ) > 0.0f || b3LengthSquared( w ) > 0.0f ) )
+	{
+		nbFigure_ReleasePreview( figure );
+	}
 }
 
 // One part on the first figure of the scene, watched; the others steered alike
@@ -277,7 +289,7 @@ static void RunPart( Scene* s, const Part* part, Watch* w, float start )
 			// Standing animated again after a fall, the network drives it again
 			if ( tracker != NULL && nbFigure_GetState( s->figures[i] ) == nb_figureAnimated )
 			{
-				nbFigure_TrackAnimation( s->figures[i], tracker );
+				StartTracking( s->figures[i], tracker );
 			}
 			nbFigure_Steer( s->figures[i], &steer );
 		}
@@ -386,7 +398,7 @@ static void Report( const char* name, Watch* w, int switches )
 			w->updates ? 100.0 * w->past / w->updates : 0.0, (double)w->jolt, switches, w->fell );
 	if ( tracker != NULL )
 	{
-		printf( ", falls %d, error %.3f / %.3f m", w->falls, w->tracked ? (double)( w->error / w->tracked ) : 0.0, (double)w->worst );
+		printf( ", falls %d, error %.6f / %.6f m", w->falls, w->tracked ? (double)( w->error / w->tracked ) : 0.0, (double)w->worst );
 	}
 	if ( pushing )
 	{
@@ -753,6 +765,11 @@ static int Raw( void )
 int main( int argc, char** argv )
 {
 	int a = 1;
+	if ( a < argc && strcmp( argv[a], "--preview" ) == 0 )
+	{
+		usePreview = true;
+		++a;
+	}
 	while ( a + 1 < argc && strcmp( argv[a], "--track" ) == 0 )
 	{
 		FILE* file = fopen( argv[a + 1], "rb" );
@@ -826,7 +843,7 @@ int main( int argc, char** argv )
 	}
 	if ( a >= argc )
 	{
-		printf( "nebenan_match_check [--track TRACKER] [--bank FILE] [--push ACROSS UP SPIN [SOONEST LATEST]] "
+		printf( "nebenan_match_check [--preview] [--track TRACKER] [--bank FILE] [--push ACROSS UP SPIN [SOONEST LATEST]] "
 				"program [walk [run]] | random COUNT SECONDS [SEED] | pad COUNT SECONDS [SEED] | cost FIGURES SECONDS [SEED] | raw | "
 				"corpus DIR COUNT SECONDS [SEED [hard|pad]]\n" );
 		return 1;
