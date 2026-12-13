@@ -741,7 +741,8 @@ Zahlen je Stil stehen in der Roadmap bei F101 unter „R2, die Bank der Bewegung
 Mit `nbFigure_SetMotionBank` geht eine gesteuerte Figur nach einer Bank statt nach dem berechneten Gang der Bibliothek:
 Alle 0,15 s sucht sie das Bild, dessen nächste Sekunde am besten dazu passt, wohin das Spiel sie mit `nbFigure_Steer`
 steuert, geht über den Boden, wie die Wurzel der Aufnahme geht, und blendet beim Wechsel weich über. Noch ohne IK und
-ohne Netz. Was sie tut, misst `nebenan_match_check`:
+ohne Netz. Seit dem 13. Dezember 2026 sucht sie früher, wenn die Steuerung sich deutlich ändert, siehe „Früher
+suchen, wenn die Steuerung sich ändert“. Was sie tut, misst `nebenan_match_check`:
 
 ```
 cmake --build build-sim --target nebenan_match_check
@@ -1910,6 +1911,111 @@ Zentimetern stecken. Etwa eine von 1600 Übernahmen durch das Netz endet in eine
 schnellen Gehen weit von ihrer Bewegung ab. Wann das Spiel eine Figur dem Netz gibt und wann es sie zurücknimmt, entscheidet
 das Spiel; eine Regel dafür (Abstand zur Kamera, Treffer, Untergrund) ist nicht gebaut. Zombie und March kommen mit dem
 Netz von Training 6 selten zur Ruhe.
+
+## Früher suchen, wenn die Steuerung sich ändert (F103 F3, 13. Dezember 2026)
+
+Die Idee der Roadmap: Die Figur sucht alle 0,15 s in ihrer Bank. Ändert das Spiel die Steuerung kurz nach einer Suche,
+geht sie bis zu 0,15 s weiter wie bisher. (Bei 60 Updates je Sekunde sind es sogar zehn Updates, 0,167 s: Die Uhr steht
+nach neun Updates wegen der Rundung noch bei 1e-8 s.)
+
+**Gebaut:** Hat sich die Steuerung deutlich geändert, seit die Figur zuletzt gesucht hat, sucht sie innerhalb von 0,05 s
+wieder, bei 60 Updates je Sekunde im dritten Update mit der neuen Steuerung (`NB_MATCH_STEERED`,
+`NB_MATCH_STEERED_TURN` und `NB_MATCH_SOON` in `figure_match.c`).
+
+- **Deutlich** heißt: das gesteuerte Tempo um mehr als 0,3 m/s (für die Figur von 1,8 m, sonst im Maßstab), oder, wo
+  die Figur eine Blickrichtung halten soll, diese um mehr als 0,35 rad (20°).
+- **Sonst ändert sich nichts:** Ein Wechsel geschieht weiter nur, wenn ein anderes Bild deutlich besser passt
+  (`NB_MATCH_BETTER`), und die Vorausschau dreht weiter höchstens so schnell, wie ein Läufer kann (`NB_MATCH_ACCEL`).
+- **Nicht gemessen und nicht gebaut:** Dass die Figur neu in Laufrichtung schauen soll oder nicht mehr
+  (`faceVelocity`), zählt nicht als Änderung.
+
+**Gemessen** mit `nebenan_match_check`, das dafür eine neue Zeile ausgibt (`answered the steering after …`):
+
+- **Reaktion:** die Zeit, bis das Becken (geglättet) ein Viertel des Wegs von seiner Geschwindigkeit am Anfang des
+  Teils zur gesteuerten zurückgelegt hat, für Teile, deren Steuerung mehr als 0,5 m/s woanders liegt.
+- **Erster Wechsel:** die Zeit, bis die Figur im Teil zum ersten Mal zu einem anderen Bild der Bank übergeht.
+
+Die 12 Bänke von R4, je Lauf 6 Minuten, gesteuert wie mit dem Gamepad (`pad`) und zufällig (`random`).
+
+**Die Animation allein** (Saaten 31 und 67, je 24 Läufe; Werte Gamepad / zufällig):
+
+| Variante | Reaktion im Mittel | Erster Wechsel, Mittel | Erster Wechsel, Median | Suchen |
+|---|---|---|---|---|
+| vorher | 0,343 / 0,333 s | 0,192 / 0,134 s | 0,083 / 0,083 s | 56 912 / 54 887 |
+| **innerhalb 0,05 s (gebaut)** | **0,310 / 0,296 s** | **0,149 / 0,089 s** | **0,033 / 0,033 s** | **57 474 / 55 789** |
+| im selben Update, ab 0,3 m/s und 20° | 0,288 / 0,268 s | 0,129 / 0,059 s | 0 / 0 s | 57 849 / 56 178 |
+| im selben Update, ab 0,15 m/s und 10° | 0,288 / 0,268 s | 0,129 / 0,059 s | 0 / 0 s | nicht gezählt |
+| im selben Update, ab 0,6 m/s und 40° | 0,289 / 0,269 s | 0,135 / 0,062 s | 0 / 0 s | nicht gezählt |
+| im selben Update, ab 1,0 m/s und 60° | 0,296 / 0,277 s | 0,136 / 0,070 s | 0 / 0 s | nicht gezählt |
+| im selben Update, frühestens 0,05 s nach einer Suche | 0,298 / 0,277 s | 0,146 / 0,069 s | 0 / 0 s | nicht gezählt |
+| stattdessen alle 0,1 s suchen | 0,324 / 0,317 s | 0,166 / 0,107 s | 0,067 / 0,050 s | nicht gezählt |
+| stattdessen alle 0,075 s suchen | 0,314 / 0,298 s | 0,152 / 0,087 s | 0,050 / 0,033 s | nicht gezählt |
+
+Das Rutschen stehender Füße (0,203 / 0,070 statt 0,206 / 0,071 m/s), der Abstand zum gesteuerten Tempo und Weg, die
+Bilder über einer Gelenkgrenze (1,06 / 2,60 statt 1,08 / 2,71 %) und der größte Ruck blieben in allen Varianten gleich.
+Häufiger suchen wechselt öfter: mit 0,1 s 3 und 7 % mehr Wechsel, mit 0,075 s 6 und 9 %, gebaut 1 und 2 %.
+
+**Mit einem Stick, der wandert.** Die Zufallssteuerung springt in einem Update auf den neuen Wert. Ein echter Stick
+braucht dafür einige Updates. Mit einer gesteuerten Geschwindigkeit, die sich höchstens mit 50 m/s² ändert, bringt das
+Suchen im selben Update nichts mehr über die Wartezeit hinaus, kostet aber mehr Suchen, weil die Schwelle unterwegs
+mehrmals überschritten wird:
+
+| Variante | Reaktion im Mittel | Suchen |
+|---|---|---|
+| vorher | 0,355 / 0,337 s | 56 912 / 54 885 |
+| **innerhalb 0,05 s (gebaut)** | **0,310 / 0,297 s** | **57 810 / 56 070** (+1,6 / +2,2 %) |
+| im selben Update | 0,307 / 0,296 s | 60 344 / 58 519 (+6,0 / +6,6 %) |
+| im selben Update, frühestens 0,05 s nach einer Suche | 0,315 / 0,309 s | 58 412 / 56 715 |
+| im selben Update, frühestens 0,1 s nach einer Suche | 0,335 / 0,323 s | 57 582 / 55 762 |
+| im selben Update, ab 1,0 m/s und 60° | 0,318 / 0,298 s | 57 886 / 56 195 |
+
+**Mit dem Netz** von Training 6 (Mittel der Epochen 6000 bis 8000). „Aufgefangen“ zählt, wie oft die Animation den
+Körper auffing, den das Netz verloren hatte (E2). Je Zeile 96 Läufe, 9,6 Stunden:
+
+| Saaten, Steuerung | Variante | Stürze | Aufgefangen | Reaktion | Fehler im Mittel |
+|---|---|---|---|---|---|
+| 31 67 149 151 211 223 227 229, Gamepad | vorher | 0 | 8 | 0,477 s | 0,149 m |
+| | im selben Update | 3 | 32 | 0,425 s | 0,150 m |
+| | innerhalb 0,05 s | 1 | 25 | 0,448 s | 0,150 m |
+| 233 239 241 251 257 263 269 271, Gamepad | vorher | 1 | 30 | 0,475 s | 0,150 m |
+| | im selben Update | 0 | 11 | 0,424 s | 0,150 m |
+| | innerhalb 0,05 s | 0 | 12 | 0,443 s | 0,150 m |
+| 31 67 149 151 211 223 227 229, zufällig | vorher | 1 | 32 | 0,441 s | 0,137 m |
+| | im selben Update | 3 | 31 | 0,376 s | 0,137 m |
+| | im selben Update, frühestens 0,05 s nach einer Suche | 4 | 25 | 0,385 s | 0,138 m |
+| | innerhalb 0,05 s | 0 | 19 | 0,402 s | 0,138 m |
+
+Nach den ersten acht Saaten sah es aus, als verlöre das Netz den Körper öfter, wenn die Figur früher sucht (8 gegen 32
+und 25 Mal aufgefangen). Acht neue Saaten drehten das um (30 gegen 11 und 12). Es war Zufall der Saaten: Fast jedes
+Auffangen kam innerhalb von 2 s nach einer Änderung der Steuerung (auf den frischen Saaten in 79 von 80 Teilen mit
+einem Auffangen), meist beim Rennen mit einer Wende über 45°, vorher wie nachher.
+
+**Bestätigt** auf acht frischen Saaten (277 281 283 293 307 311 313 317), die keine Wahl mitbestimmt haben, nur noch
+vorher gegen gebaut, je 96 Läufe:
+
+| Steuerung | Variante | Stürze | Aufgefangen | Teile mit Auffangen | Reaktion | Erster Wechsel, Median | Fehler im Mittel |
+|---|---|---|---|---|---|---|---|
+| Gamepad | vorher | 0 | 27 | 16 | 0,477 s | 0,100 s | 0,149 m |
+| | gebaut | 1 | 24 | 17 | 0,446 s | 0,033 s | 0,149 m |
+| zufällig | vorher | 3 | 38 | 20 | 0,447 s | 0,083 s | 0,137 m |
+| | gebaut | 2 | 38 | 27 | 0,406 s | 0,033 s | 0,138 m |
+
+**Alles zusammen** (288 Läufe Gamepad und 192 zufällig, 48 Stunden): gebaut 4 Stürze und 118 Mal aufgefangen, vorher 5
+und 135. Die Figur reagiert mit dem Netz 0,03 s (Gamepad) und 0,04 s (zufällig) früher, die Animation allein 0,03 bis
+0,04 s. Das Suchen im selben Update wäre noch 0,02 s schneller, fiel aber in 29 Stunden 6 Mal gegen 2 Mal vorher und
+1 Mal mit der Wartezeit; das ist zu wenig, um es sicher zu unterscheiden, und mit einem wandernden Stick bringt es
+ohnehin nichts. Alle Läufe bitgleich mit einem und vier Threads.
+
+**Die Grenzen:**
+
+- Der Gewinn ist klein: 0,03 bis 0,04 s von 0,34 s (Animation) und 0,45 bis 0,48 s (mit Netz). Der größere Teil der
+  Reaktionszeit ist die Vorausschau, die höchstens mit 3 m/s² dreht, und die Überblendung von 0,25 s, mit dem Netz dazu
+  der Geist, der zwei Entscheidungen vorausläuft.
+- Zufällig gesteuert hatten auf den frischen Saaten 27 statt 20 Teile ein Auffangen, bei gleich vielen Auffangen (38)
+  und 2 statt 3 Stürzen. Auf den acht alten Saaten waren es 19 statt 32 Auffangen. Ein Nachteil ist nicht belegt,
+  ausgeschlossen ist er bei so seltenen Ereignissen nicht.
+- Der Unit-Test `MatchSteeredTest` prüft den Takt (drittes Update statt bis zum zehnten, kleine Änderungen wie vorher),
+  nicht die Reaktion der Figur; die steht nur in den Messungen oben.
 
 ## Training 8: Korrekturen auf die Animation, Hände und Füße
 

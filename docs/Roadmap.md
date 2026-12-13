@@ -18210,6 +18210,17 @@ Beim Rutschen liegt SwingShoulders in jeder Messung vorn (0,12 bis 0,15 m/s gege
 - **F3, sofort suchen, wenn sich die Steuerung ändert.** Heute sucht die Figur alle 0,15 s; ändert der Spieler die
   Richtung kurz nach einer Suche, wartet sie bis zu 0,15 s. Eine Suche, sobald sich das gewollte Tempo oder die
   Richtung deutlich ändert, nimmt diese Wartezeit weg.
+  **Gebaut am 13. Dezember 2026**, mit einer kurzen Wartezeit statt sofort: Ändert sich das gesteuerte Tempo um mehr
+  als 0,3 m/s oder die gehaltene Blickrichtung um mehr als 20°, sucht die Figur innerhalb von 0,05 s wieder
+  (`NB_MATCH_STEERED`, `NB_MATCH_SOON` in `figure_match.c`). Die Animation reagiert 0,03 bis 0,04 s früher (0,31 und
+  0,30 statt 0,34 und 0,33 s, Gamepad und zufällig), der erste Wechsel kommt im Median nach 0,03 statt 0,08 s, mit dem
+  Netz von Training 6 reagiert sie nach 0,45 und 0,40 statt 0,48 und 0,44 s. Stürze und Auffangen in 48 Stunden mit
+  dem Netz: 4 und 118 gegen 5 und 135 vorher. Rutschen, Gelenkgrenzen und Ruck gleich, 1 bis 2 % mehr Suchen.
+  Verworfen: im selben Update suchen (mit einem wandernden Stick nicht schneller, 6 bis 7 % mehr Suchen, mit dem Netz
+  6 Stürze in 29 Stunden gegen 2 vorher und 1 mit Wartezeit), stattdessen alle 0,1 oder 0,075 s suchen (0,01 bis
+  0,03 s Gewinn, 3 bis 9 % mehr Wechsel). Der Gewinn ist klein, weil der größere Teil der Reaktionszeit in der
+  Vorausschau (`NB_MATCH_ACCEL`) und der Überblendung liegt. Zahlen in `tools/protomotions/README.md` unter „Früher
+  suchen, wenn die Steuerung sich ändert“.
 - **F4, das Drehen um den Fuß aus der Überblendung heraushalten.** `nbMatchPivot` gibt dem Tempo der Kapsel einen
   kleinen Anteil; bei einem Wechsel blendet die Kapsel von diesem Tempo aus über, eine Viertelsekunde lang. Das ist
   höchstens so schnell wie das Drehen selbst (etwa 0,1 m/s) und könnte einen Teil des übrigen Rutschens nach Wechseln

@@ -3,15 +3,16 @@
 // A steered humanoid that walks after a bank of recorded motions instead of its gait, F101 in the roadmap, round 257:
 // no IK and no learned network yet. Every NB_MATCH_PERIOD it looks in the bank for the frame whose next second fits
 // best where the game steers it and whose pose fits the one it has, and plays on from there: the idea of motion
-// matching in games, taken as an idea only. The way ahead it looks for turns toward the steering no faster than a
-// runner can, NB_MATCH_ACCEL. It goes over the ground as the root goes in the recording, its capsule meeting walls,
-// ground and other figures as that of a steered figure does, see nbMoveSteered, and its heading turns toward the one it
-// wants by at most NB_MATCH_STEER on top of how the recording turns, about its standing foot, see nbMatchPivot. Going
-// over to another frame its pose, root and velocity keep how far they were from the new frame and how fast they went,
-// and that fades over NB_MATCH_FADE as a polynomial that ends at rest, so nothing jumps. Where it starts, or is back
-// after it did not walk after the bank, it looks from the feet and the velocity its body has, see nbMatchOwnFeatures.
-// Followed by a network that lost hold of the body, after a hit say, the animation catches it: it takes the pose of the
-// bodies and looks from there for a frame that goes where the body goes, NB_MATCH_CATCH_GAP.
+// matching in games, taken as an idea only. Steered clearly elsewhere it looks sooner, NB_MATCH_STEERED. The way ahead
+// it looks for turns toward the steering no faster than a runner can, NB_MATCH_ACCEL. It goes over the ground as the
+// root goes in the recording, its capsule meeting walls, ground and other figures as that of a steered figure does, see
+// nbMoveSteered, and its heading turns toward the one it wants by at most NB_MATCH_STEER on top of how the recording
+// turns, about its standing foot, see nbMatchPivot. Going over to another frame its pose, root and velocity keep how
+// far they were from the new frame and how fast they went, and that fades over NB_MATCH_FADE as a polynomial that ends
+// at rest, so nothing jumps. Where it starts, or is back after it did not walk after the bank, it looks from the feet
+// and the velocity its body has, see nbMatchOwnFeatures. Followed by a network that lost hold of the body, after a hit
+// say, the animation catches it: it takes the pose of the bodies and looks from there for a frame that goes where the
+// body goes, NB_MATCH_CATCH_GAP.
 //
 // Deterministic as the rest of the library: the search in a fixed order, no threads within it, no function of the libm.
 
@@ -27,6 +28,27 @@
 
 // How often the figure looks for a frame to go on from, in seconds
 #define NB_MATCH_PERIOD 0.15f
+
+// Steered clearly elsewhere than when it last looked, the figure looks again within NB_MATCH_SOON seconds instead of
+// when its period is over: where the velocity the game steers changed by more than NB_MATCH_STEERED, in meters a second
+// of the humanoid of 1.8 m, or, where it is to hold a heading, that heading by more than NB_MATCH_STEERED_TURN radians.
+// F103 F3, 13 December 2026. Before, steered elsewhere just after it had looked, it went on as it was for the rest of
+// the period. Twelve banks, runs of six minutes steered as by a gamepad and at random, see
+// tools/protomotions/README.md. The animation alone, 24 runs each: the velocity of its pelvis came a quarter of the way
+// to the one steered after 0.31 and 0.30 s in the mean where it took 0.34 and 0.33 s, and it first went over to another
+// frame after 0.03 s in the median where it took 0.08 s; its standing feet slid as before, its joints were past their
+// limits as often, and it looked 1 to 2 percent more often. Looking in the update the steering changed in answered
+// after 0.29 and 0.27 s, but where the steered velocity travels at 50 m/s squared, as that of a stick does, no sooner
+// than looking within NB_MATCH_SOON, 0.31 and 0.30 s where it took 0.36 and 0.34 s, and looked 6 to 7 percent more
+// often; followed by the network of training 6 the figure fell 6 times in 29 hours with it, where it fell 2 times and
+// looking within NB_MATCH_SOON once. Bounds of 0.15 to 1 m/s answered within 0.01 s of each other, looking at once. A
+// period of 0.1 or 0.075 s answered after 0.31 to 0.32 and 0.30 to 0.32 s and went over 3 to 9 percent more often.
+// Followed by that network, 288 runs steered as by a gamepad and 192 at random, 48 hours: it answered after 0.45 and
+// 0.40 s where it took 0.48 and 0.44 s, fell 4 times where it fell 5 times, the animation caught its body 118 times
+// where it did 135 times, and the bones were as far from where they were sent, 0.15 and 0.14 m.
+#define NB_MATCH_STEERED 0.3f
+#define NB_MATCH_STEERED_TURN 0.35f
+#define NB_MATCH_SOON 0.05f
 
 // How long the offset of the pose fades after it went over to another frame, in seconds
 #define NB_MATCH_FADE 0.25f
@@ -442,6 +464,20 @@ static void nbMatchCatchFeatures( const nbFigure* f, float scale, float* out )
 	out[26] = ( cs.sine * v.x + cs.cosine * v.z ) / scale;
 }
 
+// Whether the game steers the figure clearly elsewhere than when it last looked, see NB_MATCH_STEERED
+static bool nbMatchSteered( const nbFigure* f, float scale )
+{
+	const nbSteer* now = &f->steer;
+	const nbSteer* then = &f->matchSteered;
+	float dx = now->velocity.x - then->velocity.x, dz = now->velocity.z - then->velocity.z;
+	float most = NB_MATCH_STEERED * scale;
+	if ( dx * dx + dz * dz > most * most )
+	{
+		return true;
+	}
+	return now->faceVelocity == false && b3AbsFloat( nbWrapAngle( now->heading - then->heading ) ) > NB_MATCH_STEERED_TURN;
+}
+
 void nbMatchAdvance( const nbWorld* world, nbFigure* f, float timeStep )
 {
 	const nbMotionBank* bank = f->bank;
@@ -455,6 +491,13 @@ void nbMatchAdvance( const nbWorld* world, nbFigure* f, float timeStep )
 	f->matchUpdate = world->figureUpdates;
 	b3Vec3 velocityBefore = f->matchVelocity;
 
+	// Steered clearly elsewhere than when it last looked: it looks again soon, see NB_MATCH_STEERED
+	if ( fresh == false && nbMatchSteered( f, scale ) )
+	{
+		f->matchClock = b3MinFloat( f->matchClock, NB_MATCH_SOON );
+		f->matchSteered = f->steer;
+	}
+
 	// Started, or back after it did not walk after the bank: from the frame that fits its body best, the pose it has
 	// fading into it
 	f->matchClock -= timeStep;
@@ -467,6 +510,7 @@ void nbMatchAdvance( const nbWorld* world, nbFigure* f, float timeStep )
 				  (float)( b3Body_GetPosition( f->bones[0].bodyId ).y - f->frame.p.y ) >= NB_MATCH_CATCH_LOW * scale;
 	if ( fresh || caught || f->matchClock <= 0.0f || end )
 	{
+		f->matchSteered = f->steer;
 		float query[NB_BANK_FEATURES], own[NB_BANK_FEATURES];
 		const float* from = nbBankFeaturesAt( bank, f->matchTime );
 		if ( caught )

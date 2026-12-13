@@ -8,6 +8,8 @@
 #include "test_macros.h"
 
 #include "figure.h"
+#include "world.h"
+
 #include "nebenan/nebenan.h"
 
 #include <math.h>
@@ -375,6 +377,101 @@ static int MatchEaseTest( void )
 	return 0;
 }
 
+// How long until a figure looks in its bank again, as the library keeps it
+static float MatchClock( nbWorldId world, nbFigureId figure )
+{
+	return ( nbGetWorldFromId( world )->figures.data + ( figure.index1 - 1 ) )->matchClock;
+}
+
+// A figure after a bank that walks at 1.5 m/s and stands, see NB_MATCH_STEERED in figure_match.c: it stands, steered
+// nowhere, for wait updates of 1/60 s and is then steered as given. Tells after how many updates so steered it looked
+// in its bank again, which sets the time until it looks next to its period, 0 where it did not within a quarter of a
+// second.
+static int RunMatchSteeredScenario( int wait, nbSteer then )
+{
+	BankFile file;
+	MakeBankFileOf( &file, 90, 60, 1.5f, false );
+	nbMotionBank* bank = nbCreateMotionBank( file.data, file.size );
+	free( file.data );
+
+	b3WorldDef worldDef = b3DefaultWorldDef();
+	b3WorldId physics = b3CreateWorld( &worldDef );
+	b3BodyDef bodyDef = b3DefaultBodyDef();
+	bodyDef.position = ( b3Vec3 ){ 0.0f, -1.0f, 0.0f };
+	b3BoxHull box = b3MakeBoxHull( 50.0f, 1.0f, 50.0f );
+	b3ShapeDef shapeDef = b3DefaultShapeDef();
+	b3CreateHullShape( b3CreateBody( physics, &bodyDef ), &shapeDef, &box.base );
+	nbWorldDef def = nbDefaultWorldDef();
+	def.physicsWorld = physics;
+	nbWorldId world = nbCreateWorld( &def );
+
+	nbBoneDef bones[BANK_BONES];
+	float stand = nbMakeHumanoidBones( 1.8f, 74.0f, bones, BANK_BONES );
+	nbRigDef rig = nbDefaultRigDef();
+	rig.bones = bones;
+	rig.boneCount = BANK_BONES;
+	nbFigureDef figureDef = nbDefaultFigureDef();
+	figureDef.rig = &rig;
+	figureDef.standHeight = stand;
+	figureDef.steered = true;
+	nbFigureId figure = nbCreateFigure( world, &figureDef );
+	nbFigure_SetMotionBank( figure, bank );
+
+	nbSteer still = { { 0.0f, 0.0f, 0.0f }, 0.0f, false, false };
+	for ( int step = 0; step < wait; ++step )
+	{
+		nbFigure_Steer( figure, &still );
+		nbWorld_Step( world, 1.0f / 60.0f, 4 );
+	}
+	int looked = 0;
+	for ( int step = 1; step <= 15 && looked == 0; ++step )
+	{
+		nbFigure_Steer( figure, &then );
+		nbWorld_Step( world, 1.0f / 60.0f, 4 );
+		looked = MatchClock( world, figure ) == 0.15f ? step : 0;
+	}
+	nbDestroyWorld( world );
+	b3DestroyWorld( physics );
+	nbDestroyMotionBank( bank );
+	return looked;
+}
+
+// Steered clearly elsewhere, a figure looks in its bank again within 0.05 s, in the third update of 1/60 s, instead of
+// when its period of 0.15 s is over, which takes ten such updates: steered from standing to walk at 1.5 m/s or to hold
+// a heading half a radian away, wherever in its period that comes. Steered 0.2 m/s or 0.2 radians elsewhere, or to face
+// where it goes, which standing asks nothing of it, it looks when it would have.
+static int MatchSteeredTest( void )
+{
+	nbSteer still = { { 0.0f, 0.0f, 0.0f }, 0.0f, false, false };
+	nbSteer walk = { { 0.0f, 0.0f, 1.5f }, 0.0f, false, false };
+	nbSteer creep = { { 0.0f, 0.0f, 0.2f }, 0.0f, false, false };
+	nbSteer turned = { { 0.0f, 0.0f, 0.0f }, 0.5f, false, false };
+	nbSteer leaned = { { 0.0f, 0.0f, 0.0f }, 0.2f, false, false };
+	nbSteer facing = { { 0.0f, 0.0f, 0.0f }, 0.0f, true, false };
+	int latest = 0, latestStill = 0;
+	for ( int wait = 11; wait < 21; ++wait )
+	{
+		int asBefore = RunMatchSteeredScenario( wait, still );
+		ENSURE( asBefore >= 1 && asBefore <= 10 );
+		latestStill = asBefore > latestStill ? asBefore : latestStill;
+
+		int soonest = asBefore < 3 ? asBefore : 3;
+		int walking = RunMatchSteeredScenario( wait, walk );
+		ENSURE( walking == soonest );
+		ENSURE( RunMatchSteeredScenario( wait, turned ) == soonest );
+		latest = walking > latest ? walking : latest;
+
+		ENSURE( RunMatchSteeredScenario( wait, creep ) == asBefore );
+		ENSURE( RunMatchSteeredScenario( wait, leaned ) == asBefore );
+		ENSURE( RunMatchSteeredScenario( wait, facing ) == asBefore );
+	}
+	printf( "  steered elsewhere it looked again after %d updates at the latest, steered as before after %d\n", latest,
+			latestStill );
+	ENSURE( latest == 3 );
+	ENSURE( latestStill == 10 );
+	return 0;
+}
+
 int BankTest( void );
 
 int BankTest( void )
@@ -384,5 +481,6 @@ int BankTest( void )
 	RUN_TEST( MatchFigureTest );
 	RUN_TEST( MatchFreshTest );
 	RUN_TEST( MatchEaseTest );
+	RUN_TEST( MatchSteeredTest );
 	return 0;
 }

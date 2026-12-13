@@ -571,11 +571,13 @@ typedef struct nbFigure
 	// figure_match.c, F101: where it plays in the bank, in frames over the whole bank, how long until it looks for a
 	// frame to go on from again, how long ago it went over to another one, the offset of its pose and root from the bank
 	// then, which fades, the frame of the recording on the ground where it plays, the velocity and heading its capsule
-	// goes with in this update, the update it last walked after the bank in, and how often it went over
+	// goes with in this update, the update it last walked after the bank in, and how often it went over; and what the
+	// game steered when it last looked or last found the steering clearly elsewhere, see NB_MATCH_STEERED
 	const nbMotionBank* bank;
 	float matchTime;
 	float matchClock;
 	float matchSince;
+	nbSteer matchSteered;
 	// The offsets that fade after it went over to another frame, see nbMatchJump: for the root in its frame, slot 0, and
 	// every other bone the axis of the offset, how far it was turned and how fast it turned back then, and over how
 	// long it fades; the same for the height of the root and the velocity of the capsule; and the pose, root and height

@@ -18,8 +18,10 @@
 // the second half of the part, how fast a foot that stands slid over the ground (see nbFigure_GetFeetDown, median and
 // 95th percentile), the share of updates in which a joint lay more than 5 degrees past its limits (nbFigure_CheckPose),
 // the hardest jolt of the pelvis (how fast its velocity changed between updates, m/s squared) and how often the figure
-// went over to another frame. It runs the program again and with four threads: every bone has to end where it ended,
-// to the bit.
+// went over to another frame. For all parts of a run together, F103 F3: how soon the figure answered its steering,
+// when the velocity of its pelvis first came a quarter of the way to the one steered, see ANSWER_SHARE, and when it
+// first went over to another frame of its bank, in the mean, median and 95th percentile over the parts. It runs the
+// program again and with four threads: every bone has to end where it ended, to the bit.
 // The third steers FIGURES figures at random for SECONDS and tells how long a step of the world takes, with --track all
 // of them driven by the network. The fourth tells
 // how fast a foot that stands slides in the recordings of the bank themselves, the measure for the figure. The fifth,
@@ -179,6 +181,8 @@ typedef struct Watch
 	float jolt;
 	float reached;
 	float faced;
+	float wentOver;
+	float answered;
 	float speedOff;
 	float acrossOff;
 	int steady;
@@ -420,6 +424,15 @@ static void Push( nbFigureId figure )
 	}
 }
 
+// How soon the figure answered its steering, over the parts of a run: where a part steers the pelvis to a velocity more
+// than ANSWER_LEAST m/s from the one it has, when the velocity of the pelvis, smoothed over about four updates, first
+// came ANSWER_SHARE of the way to it; and when the figure first went over to another frame of its bank
+#define ANSWER_LEAST 0.5f
+#define ANSWER_SHARE 0.25f
+#define ANSWER_MOST 4096
+static float answers[ANSWER_MOST], wentOvers[ANSWER_MOST];
+static int answerCount, wentOverCount;
+
 // One part on the first figure of the scene, watched; the others steered alike
 static void RunPart( Scene* s, const Part* part, Watch* w, float start )
 {
@@ -429,6 +442,10 @@ static void RunPart( Scene* s, const Part* part, Watch* w, float start )
 	bool downBefore[2] = { false, false };
 	b3Pos last = b3Body_GetPosition( nbFigure_GetBody( s->figures[0], 0 ) );
 	float reached = -1.0f, faced = -1.0f;
+	// How soon it answered the steering, see ANSWER_SHARE
+	float wentOver = -1.0f, answered = -1.0f;
+	int switchesAtStart = nbFigure_GetInfo( s->figures[0] ).matchSwitches;
+	b3Vec3 velocityAtStart = b3Vec3_zero, quick = b3Vec3_zero;
 	int filled = 0;
 	for ( int step = 0; step < steps; ++step )
 	{
@@ -582,6 +599,22 @@ static void RunPart( Scene* s, const Part* part, Watch* w, float start )
 		before = filled == 0 ? v : b3Lerp( before, v, 1.0f / 15.0f );
 		filled += 1;
 		float flat = b3Length( before );
+		if ( wentOver < 0.0f && nbFigure_GetInfo( f ).matchSwitches != switchesAtStart )
+		{
+			wentOver = t;
+		}
+		if ( filled == 1 )
+		{
+			velocityAtStart = v;
+			quick = v;
+		}
+		quick = b3Lerp( quick, v, 0.25f );
+		b3Vec3 asked = b3Sub( part->velocity, velocityAtStart );
+		if ( answered < 0.0f && b3LengthSquared( asked ) > ANSWER_LEAST * ANSWER_LEAST &&
+			 b3Dot( b3Sub( quick, velocityAtStart ), asked ) >= ANSWER_SHARE * b3LengthSquared( asked ) )
+		{
+			answered = t;
+		}
 		if ( speed > 0.0f && reached < 0.0f && flat >= 0.8f * speed )
 		{
 			reached = t;
@@ -624,6 +657,8 @@ static void RunPart( Scene* s, const Part* part, Watch* w, float start )
 	(void)start;
 	w->reached = reached;
 	w->faced = faced;
+	w->wentOver = wentOver;
+	w->answered = answered;
 }
 
 static void Report( const char* name, Watch* w, int switches )
@@ -750,6 +785,8 @@ static int Run( const Part* parts, int count, int threads, uint32_t* hash, bool 
 	Watch all = { 0 };
 	all.slides = malloc( sizeof( float ) * MOST_UPDATES );
 	int switchesBefore = 0;
+	answerCount = 0;
+	wentOverCount = 0;
 	ToggleReset();
 	pushState = pushSeed;
 	pushClock = 0.0f;
@@ -768,6 +805,14 @@ static int Run( const Part* parts, int count, int threads, uint32_t* hash, bool 
 		if ( report )
 		{
 			Report( parts[p].name, &w, switches );
+		}
+		if ( w.answered >= 0.0f && answerCount < ANSWER_MOST )
+		{
+			answers[answerCount++] = w.answered;
+		}
+		if ( w.wentOver >= 0.0f && wentOverCount < ANSWER_MOST )
+		{
+			wentOvers[wentOverCount++] = w.wentOver;
 		}
 		all.updates += w.updates;
 		all.past += w.past;
@@ -793,6 +838,24 @@ static int Run( const Part* parts, int count, int threads, uint32_t* hash, bool 
 		all.reached = -1.0f;
 		all.faced = -1.0f;
 		Report( "all", &all, switchesBefore );
+		if ( count > 1 )
+		{
+			float answerSum = 0.0f, wentOverSum = 0.0f;
+			for ( int k = 0; k < answerCount; ++k )
+			{
+				answerSum += answers[k];
+			}
+			for ( int k = 0; k < wentOverCount; ++k )
+			{
+				wentOverSum += wentOvers[k];
+			}
+			printf( "answered the steering after %.3f s in the mean, %.3f s median, %.3f s 95th percentile, in %d parts; "
+					"went over to another frame after %.3f s in the mean, %.3f s median, in %d parts\n",
+					answerCount ? (double)( answerSum / (float)answerCount ) : 0.0,
+					(double)Percentile( answers, answerCount, 0.5f ), (double)Percentile( answers, answerCount, 0.95f ),
+					answerCount, wentOverCount ? (double)( wentOverSum / (float)wentOverCount ) : 0.0,
+					(double)Percentile( wentOvers, wentOverCount, 0.5f ), wentOverCount );
+		}
 		if ( toggling )
 		{
 			ToggleReport();
