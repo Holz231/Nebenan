@@ -18731,6 +18731,16 @@ Training 8 starten, davor entscheiden, wo eine Episode endet (0,75 m wie Trainin
 Training 6, oder 0,5 m wie Training 6); Haltungen der Aufnahmen jenseits der Gelenkgrenzen, vor allem die Drehung des
 Fußgelenks; B5.
 
+### Weitere Gelenkgrenzen am 13. Dezember 2026
+
+Zu F94. Fußgelenk 25 Grad nach innen und außen statt 15 und 10, Kopf 30 zur Seite statt 20, Hals 35 nach vorn statt 25
+(`nbMakeHumanoidBones`). Gemessen über die 704 384 Bilder der Bänke der 36 Stile mit dem neuen `nebenan_limit_check`:
+Bilder mit einem Gelenk mehr als 5 Grad über seiner Grenze 9,6 statt 36,2 %. Das Knie der Figur ist ein Scharnier; die
+Drehung des Unterschenkels, die ein Mensch im Knie hat, nimmt das Fußgelenk. Eine umgeworfene Figur sackt jetzt auf die
+Knie und kippt später flach, sie steht wie vorher auf. Hände bleiben, wie sie sind. Einzelheiten, Tests und Messung:
+`tools/protomotions/README.md`, „Weitere Gelenkgrenzen“. Training 8 wurde dafür bei Epoche 229 angehalten und beginnt
+mit den neuen Grenzen von vorn.
+
 ## Kleinere Punkte
 
 Mit niedriger Priorität vorgemerkt, sie sparen vor allem Arbeit, die schon parallel läuft. Der Gewinn gilt mit einem

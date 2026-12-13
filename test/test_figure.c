@@ -1216,7 +1216,7 @@ static uint32_t MuscleCatch( int threadCount, float impulse )
 }
 
 // The throw of 90 N s on a figure with muscles ends in the same bits with one thread and with four, on every platform
-#define NB_EXPECTED_MUSCLE_HASH 0x9bf675e6u
+#define NB_EXPECTED_MUSCLE_HASH 0x8ff4b2edu
 
 // The muscles, see nbFigureMotors::muscles and nbUpdateMuscles. A figure with muscles hit while it stands catches itself
 // with the strength the balance asks for at once: every joint of its trunk and its legs at the full torque of the motors,
@@ -2733,7 +2733,10 @@ static int FigureKnockdownTest( void )
 }
 
 // Under a slab low over it, a knocked down figure waits for room and does not touch the slab. Once the slab is gone it
-// gets up. A hit while it gets up breaks it off, and it gets up again later.
+// gets up. A hit while it gets up breaks it off, and it gets up again later. Since the ankle turns the toes 25 degrees
+// either way (13 December 2026), the figure that goes limp sinks onto its knees, the head on the ground and the pelvis
+// 0.44 m high, and tips flat only after 3.5 s, where it lay flat after 1.2 s before: so it waits 6 s, not 2.5, before it
+// may get up.
 static int FigureGetUpRoomTest( void )
 {
 	FigureScene scene;
@@ -2741,7 +2744,7 @@ static int FigureGetUpRoomTest( void )
 	nbFigureDef def = nbDefaultFigureDef();
 	def.rig = &scene.rig;
 	def.standHeight = scene.standHeight;
-	def.getUpDelay = 2.5f;
+	def.getUpDelay = 6.0f;
 	nbFigureId figure = nbCreateFigure( scene.world, &def );
 	StepFigures( &scene, 10 );
 	nbFigure_Knockdown( figure );
@@ -2750,13 +2753,13 @@ static int FigureGetUpRoomTest( void )
 	// Until it lies flat, before it may get up
 	int fall = 0;
 	while ( ( BonePosition( figure, nb_humanoidPelvis ).y > 0.25f || BonePosition( figure, nb_humanoidHead ).y > 0.25f ) &&
-			fall < 120 )
+			fall < 240 )
 	{
 		StepFigures( &scene, 1 );
 		fall += 1;
 	}
 	StepFigures( &scene, 20 );
-	ENSURE( fall < 120 );
+	ENSURE( fall < 240 );
 	ENSURE( nbFigure_GetState( figure ) == nb_figureRagdoll );
 
 	// A slab 0.7 m over the ground around where it lies
@@ -5320,7 +5323,7 @@ static int PoseCheckJointTest( void )
 
 	const nbBoneDef* foot = bones + nb_humanoidFootLeft;
 	nbJointCheck up = nbCheckJoint( foot, TurnJoint( foot, b3Vec3_axisX, 50.0f * degree ) );
-	nbJointCheck toesOut = nbCheckJoint( foot, TurnJoint( foot, b3Vec3_axisY, -30.0f * degree ) );
+	nbJointCheck toesOut = nbCheckJoint( foot, TurnJoint( foot, b3Vec3_axisY, -45.0f * degree ) );
 	nbJointCheck within = nbCheckJoint( foot, TurnJoint( foot, b3Vec3_axisX, 30.0f * degree ) );
 	ENSURE_SMALL( up.swing - 10.0f * degree, near );
 	ENSURE( up.swingLimit == nb_limitUpperSwingX && up.twist < 0.0f );
@@ -5329,17 +5332,17 @@ static int PoseCheckJointTest( void )
 	ENSURE_SMALL( within.swing + 10.0f * degree, near );
 	ENSURE( within.swingLimit == nb_limitNone );
 	const nbBoneDef* otherFoot = bones + nb_humanoidFootRight;
-	nbJointCheck otherOut = nbCheckJoint( otherFoot, TurnJoint( otherFoot, b3Vec3_axisY, 30.0f * degree ) );
+	nbJointCheck otherOut = nbCheckJoint( otherFoot, TurnJoint( otherFoot, b3Vec3_axisY, 45.0f * degree ) );
 	ENSURE_SMALL( otherOut.swing - 20.0f * degree, near );
 	ENSURE( otherOut.swingLimit == nb_limitUpperSwingY );
 
-	// Halfway between up and in, where the ellipse through 40 and 15 degrees lies at 20: 15 within, 30 past by 10
+	// Halfway between up and in, where the ellipse through 40 and 25 degrees lies at 30: 20 within, 40 past by 10
 	b3Vec3 between = b3Normalize( (b3Vec3){ 1.0f, 1.0f, 0.0f } );
-	nbJointCheck inside = nbCheckJoint( foot, TurnJoint( foot, between, 15.0f * degree ) );
-	nbJointCheck beyond = nbCheckJoint( foot, TurnJoint( foot, between, 30.0f * degree ) );
+	nbJointCheck inside = nbCheckJoint( foot, TurnJoint( foot, between, 20.0f * degree ) );
+	nbJointCheck beyond = nbCheckJoint( foot, TurnJoint( foot, between, 40.0f * degree ) );
 	ENSURE( inside.swing < 0.0f && inside.swingLimit == nb_limitNone );
 	ENSURE( beyond.swing > 0.0f && beyond.swing < 15.0f * degree && beyond.swingLimit == nb_limitUpperSwingY );
-	ENSURE_SMALL( ( beyond.swing - inside.swing ) - 15.0f * degree, near );
+	ENSURE_SMALL( ( beyond.swing - inside.swing ) - 20.0f * degree, near );
 
 	nbBoneDef round = nbDefaultBoneDef();
 	round.parent = 0;
@@ -5392,7 +5395,9 @@ static int PoseCheckBonesTest( void )
 		ENSURE( past[i] <= 0.0f );
 	}
 	ENSURE( past[nb_humanoidPelvis] == 0.0f );
-	ENSURE_SMALL( past[nb_humanoidFootLeft] + 10.0f * degree, 0.5f * degree );
+	// At rest the ankle lies 20 degrees within its nearest limit, the tilt of the sole out; 10, the turn of the toes
+	// out, until its range was widened on 13 December 2026
+	ENSURE_SMALL( past[nb_humanoidFootLeft] + 20.0f * degree, 0.5f * degree );
 
 	const nbBoneDef* thigh = bones + nb_humanoidThighLeft;
 	const nbBoneDef* shin = bones + nb_humanoidShinLeft;
@@ -12530,7 +12535,7 @@ static int FigureWallDebrisTest( void )
 
 // The throw through the wall of boards ends in the same bits with one thread and with four, on every platform, in the
 // second fracture pattern, which the figure breaks through
-#define NB_EXPECTED_WALL_HASH 0xd3e02575u
+#define NB_EXPECTED_WALL_HASH 0x656a2fbeu
 
 static int FigureWallDeterminismTest( void )
 {
@@ -12590,11 +12595,11 @@ static int ThinBoardTest( void )
 }
 
 // The hash of the figure scenario on every platform, see RunFigureScenario
-#define NB_EXPECTED_FIGURE_HASH 0xc9d1795fu
+#define NB_EXPECTED_FIGURE_HASH 0xfc311204u
 
 // See RunFollowScenario. Round 202: the knees of the punch that plays bend to where its pose has them, see nbKneeSide
 // in figure.c, which is ahead to the last bit but one.
-#define NB_EXPECTED_FOLLOW_HASH 0xc754199fu
+#define NB_EXPECTED_FOLLOW_HASH 0x50ab234bu
 
 // See RunSteerScenario. Since round 97 the figure that walks sideways sets its foot before the side of the stairs, 45
 // cm high where it meets them, instead of on top of it. Since round 99 a swing that hurries keeps its aim before it
@@ -12619,7 +12624,7 @@ static int ThinBoardTest( void )
 // their joints, see nbSwingRoom and nbLeanShared. Round 238: a foot on the ground rolls over its toes for its hip, see
 // nbRollForHip. Round 239: and for its ankle, see nbRollForAnkle. Round 252: the trunk turns by what each joint has
 // room for, see nbTurnTrunk.
-#define NB_EXPECTED_STEER_HASH 0x1d0bb077u
+#define NB_EXPECTED_STEER_HASH 0xba02475du
 
 // See RunGaitClipScenario. Since round 99 as for RunSteerScenario. Since round 100 the figure that is told to turn on
 // the spot while it still walks, not facing where it moves, keeps its legs where they face as its heading turns, and
@@ -12637,7 +12642,7 @@ static int ThinBoardTest( void )
 // nbMakeHumanoidGaitClip, so the clips of this scenario are others; the legs after them stay as the gait has them, to
 // the bit, see nbTurnLegAsClips; RunSteerScenario stays. Round 252: the trunk turns by what each joint has room for,
 // see nbTurnTrunk.
-#define NB_EXPECTED_GAIT_CLIP_HASH 0x02b4c84cu
+#define NB_EXPECTED_GAIT_CLIP_HASH 0xb13b1a31u
 
 static int FigureFollowDeterminismTest( void )
 {

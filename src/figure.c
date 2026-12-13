@@ -750,8 +750,13 @@ float nbMakeHumanoidBones( float height, float mass, nbBoneDef* bones, int capac
 
 	// The neck from the top of the chest, 12 cm thick, and the head on it: a rounded box as wide, deep and high as the
 	// heads of the men measured, 15.3, 20 and 23 cm, from the chin at 1.57 m to the top at 1.80 m. A capsule is as wide
-	// as deep: until round 112 the head was one of 19 cm and 20 cm high. Together they bend 45 degrees forward, back and
-	// to either side and turn 70 either way, the head the most of the turn.
+	// as deep: until round 112 the head was one of 19 cm and 20 cm high. Together they bend 45 degrees back and 60
+	// forward, 55 to either side and turn 70 either way, the head the most of the turn. Until 13 December 2026 they bent
+	// 45 forward and to either side, as the neutral zero method has it; the 704 384 frames of the banks of the 36 styles
+	// of 100STYLE took the neck more than 2 degrees past its 25 forward in 3.0 % of them, to 30 in the last half percent,
+	// and the head past its 20 to the side in 2.8 %, to 34. The neck of the recordings leans 18 degrees forward in the
+	// middle of them: their skeleton stands with its head ahead of the shoulders, and a person reaches 60 with the chin
+	// on the chest. tools/protomotions/sim/limit_check.c measures it.
 	nbBoneDef neck = nbLimb( "neck", nb_humanoidChest, (b3Vec3){ 0.0f, 0.14f * s, 0.0f }, identity, 0.08f * s, 0.06f * s,
 							 1.0f * m, nb_ballJoint, zToY, 0.0f, 0.0f, 0.0f, 0.3f );
 	neck.start = (b3Vec3){ 0.0f, 0.0f, 0.0f };
@@ -761,8 +766,8 @@ float nbMakeHumanoidBones( float height, float mass, nbBoneDef* bones, int capac
 	head.shape = nb_roundedBoxBone;
 	head.center = (b3Vec3){ 0.0f, 0.065f * s, 0.0f };
 	head.halfExtents = (b3Vec3){ 0.0765f * s, 0.115f * s, 0.1f * s };
-	nbSetLimits( &neck, -25.0f, 25.0f, -25.0f, 25.0f, -30.0f, 30.0f );
-	nbSetLimits( &head, -20.0f, 20.0f, -20.0f, 20.0f, -40.0f, 40.0f );
+	nbSetLimits( &neck, -25.0f, 35.0f, -25.0f, 25.0f, -30.0f, 30.0f );
+	nbSetLimits( &head, -20.0f, 20.0f, -30.0f, 30.0f, -40.0f, 40.0f );
 
 	// The neck weighs a kilogram between the chest and the head. At the stiffness of the motors its two springs turn it
 	// faster than half the substeps per second and it shakes the head. At 0.3 they hold the head about a degree and a half
@@ -883,8 +888,13 @@ float nbMakeHumanoidBones( float height, float mass, nbBoneDef* bones, int capac
 
 		// The ankle lowers the toes 50 degrees and lifts them 40, as far as under the weight of the body in a lunge: the
 		// 20 to 30 of the neutral zero method are measured without it, and with 25 the figure caught itself from a
-		// seventh fewer hits. It turns the toes 15 degrees in and 10 out and tilts the sole 30 in and 20 out.
-		nbSetLimits( &footDef, -50.0f, 40.0f, -10.0f, 15.0f, -30.0f, 20.0f );
+		// seventh fewer hits. It turns the toes 25 degrees in and out and tilts the sole 30 in and 20 out. The knee is a
+		// hinge: the turn of the shin about its length, which a person has in the knee, 10 to 15 degrees either way with
+		// it bent, the foot takes here. Until 13 December 2026 the ankle turned the toes 15 in and 10 out, and the 704 384
+		// frames of the banks of the 36 styles of 100STYLE took it more than 5 degrees past that in 8.5 % of them on the
+		// left and 16.3 % on the right, from 2 to 98 % of them between 22 out and 19 in, to 29 and 26 in the last half
+		// percent; tools/protomotions/sim/limit_check.c measures it.
+		nbSetLimits( &footDef, -50.0f, 40.0f, -25.0f, 25.0f, -30.0f, 20.0f );
 		bones[foot] = footDef;
 
 		if ( side == 1 )

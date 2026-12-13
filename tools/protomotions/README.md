@@ -36,6 +36,7 @@ ist hier nicht gelaufen.
 | `survey_motions.py` | sagt je Bewegung dieser Dateien, wie schnell und wohin sie geht, wie oft sie anhält, wie stark sie sich dreht und wie weit sie Scharniere über ihren Bereich führt, mit `--coverage` wie viele Sekunden es von jeder Richtung und jedem Tempo gibt, für eine Steuerung über Aufnahmen (F101) |
 | `export_bank.py` | schreibt je Stil von 100STYLE eine Bank der Bewegungen für die Bibliothek (`nbCreateMotionBank`), geschnitten und auf die Knochen gebracht wie die Bewegungen des Trainings, mit der Wurzel im Raum der Aufnahme und den Kontakten der Füße (F101) |
 | `sim/bank_check.c` | `nebenan_bank_check`: lädt Bänke, prüft jedes Bild gegen die Datei und ein zweites Laden und gibt Speicher, Ladezeit, Gelenkgrenzen und die Füße je Bewegung aus |
+| `sim/limit_check.c` | `nebenan_limit_check`: wie weit die Gelenke der Bänke gehen, je Gelenk und Achse gegen die Grenzen der Figur, mit Verteilung und Anteil der Bilder über der Grenze |
 | `sim/match_check.c` | `nebenan_match_check`: eine gesteuerte Figur nach einer Bank gegen eine mit dem Gang der Bibliothek, im Programm von `nebenan_gait_check`, zufällig gesteuert oder viele für die Kosten, und mit `raw` das Rutschen der stehenden Füße in den Aufnahmen (F101, R3); mit `corpus` nimmt es die zufällig gesteuerte Figur als Bewegungen im Format von `nebenan_gait_check --corpus` auf, für Training 5; mit `--track` und `--push` stößt es die Figur, wie ein Training sie stößt |
 | `training5.sh` | schreibt die Bewegungen von Training 5: die 30 Stile als Aufnahmen und je Stil 8 Bewegungen von 60 s nach seiner Bank, in einer Datei |
 | `mimic_match.py` | das Experiment `mimic` von ProtoMotions mit einer Auswertung so streng wie die Bibliothek: verloren, wo ein einziger Körper mehr als 0,5 m daneben liegt, bis 60 s je Bewegung; von `motion-matching-1` übernommen |
@@ -1235,6 +1236,40 @@ beim Becken sind das 0,35 bis 0,57 m. `mimic_match8.py` hat dieselbe Grenze und 
 ist zu entscheiden, ob es die Regel der Bibliothek bekommt (entschieden: 0,5 m, siehe Training 8). Das Training nimmt
 SIGINT nicht an, es endet mit SIGTERM; `last.ckpt` wird alle paar Epochen geschrieben.
 
+## Weitere Gelenkgrenzen (13. Dezember 2026)
+
+Auf Wunsch des Nutzers, mit F94 der Roadmap (jede Bewegung menschenmöglich) als Rahmen. `nebenan_limit_check` über alle
+704 384 Bilder der Bänke der 36 Stile von `training8.sh`: In 36,2 % lag ein Gelenk mehr als 5 Grad über seiner Grenze.
+Fast alles waren drei Stellen. Das Fußgelenk drehte die Zehen in 8,5 % (links) und 16,3 % (rechts) der Bilder mehr als 5
+Grad über die 15 nach innen und 10 nach außen, von 2 bis 98 % der Bilder zwischen 22 nach außen und 19 nach innen: Das
+Knie der Figur ist ein Scharnier, die Drehung des Unterschenkels, die ein Mensch im gebeugten Knie hat, bleibt am Fuß.
+Der Kopf neigte sich in 2,8 % mehr als 2 Grad über seine 20 zur Seite, bis 34; der Hals beugte sich in 3,0 % über seine
+25 nach vorn, bis 30, und steht in der Mitte der Aufnahmen 18 Grad vorgebeugt.
+
+Geweitet, in `nbMakeHumanoidBones` (`src/figure.c`): das Fußgelenk auf 25 Grad nach innen und außen, der Kopf auf 30 zur
+Seite, der Hals auf 35 nach vorn. Zusammen beugen Hals und Kopf damit 60 Grad vor und 55 zur Seite, so weit wie ein
+Mensch mit dem Kinn auf der Brust; das Fußgelenk nimmt die Drehung von Knie und Fuß zusammen. Danach liegt in 9,6 % der
+Bilder ein Gelenk mehr als 5 Grad daneben, fast nur noch Hände und Arme in Stilen wie Akimbo, ShieldedLeft und
+ArmsBehindBack. Die Hände blieben, wie sie sind: Die Aufnahmen kippen sie bis 55 Grad zum Daumen, ein Handgelenk kann
+25; das ist eher die Umrechnung (der Unterarm ist ein Scharnier ohne Drehung) als Bewegung.
+
+Was sich änderte. Eine umgeworfene Figur sackt jetzt auf die Knie, Kopf am Boden, das Becken 0,44 m hoch, und kippt erst
+nach 3,5 statt 1,2 s flach; schon 5 Grad mehr Drehung des Fußes nach außen reichen dafür. Sie steht daraus wie vorher
+auf. `FigureGetUpRoomTest` wartet darum 6 statt 2,5 s mit dem Aufstehen; `PoseCheckJointTest` und `PoseCheckBonesTest`
+prüfen die neuen Grenzen. Acht Prüfsummen der Tests mit bewegter Figur sind neu (Muskeln, Wand, Folgen, Steuern,
+Gang-Clips, Figur, Netz, Netz mit Animation), die der Welt, der Bank und des Seitwärtsgehens sind gleich. Alle Tests
+bestehen unter Linux und Windows (MinGW), und jede Prüfsumme, die ein Test mit einem festen Wert vergleicht, ist auf
+beiden gleich. Eine, die nur ausgegeben wird, unterscheidet sich, schon vor dieser Änderung und von ihr unberührt: die
+des Stocks, der den Oberarm hebt (`FigureHoldArmTest`), Linux 0x82d31181, Windows 0x529e0010, am 12. und 13. Dezember
+gleich. Offen, eigene Runde: Die Figur läuft dort auf den beiden Systemen nicht bitgleich.
+
+Mit dem Netz von Training 6, das die alten Grenzen gelernt hat, auf den acht Saaten 149 bis 181, je 288 Minuten: 1 und 3
+Stürze (Gamepad, zufällig) gegen 0 und 3 mit den alten Grenzen, der fernste Knochen gleich (15,0 und 13,7 cm). Kein
+Unterschied über das Rauschen hinaus; nutzen kann die Grenzen erst ein Netz, das mit ihnen lernt.
+
+Offen: `NB_KNEE_ANKLE_TWIST`, der Anteil, den der eigene Gang der Bibliothek dem Fußgelenk gibt, ist noch 10 Grad, die
+alte Grenze nach außen; die Figur des Trainings in ProtoMotions bekommt das neue Modell erst mit dem nächsten Training.
+
 ## Training 8: Korrekturen auf die Animation, Hände und Füße
 
 **Gestartet am 13. Dezember 2026 um 01:32** als `nebenan_mimic_t8`, von vorn, auf `~/nebenan_t8.pt` (9568 Stücke), mit
@@ -1243,6 +1278,12 @@ in `mimic_match8.py`, Entscheidung des Nutzers). Experiment und Simulator kommen
 diesem Commit, der stehen bleibt, solange das Training läuft; der Simulator `~/nebenan_train8/libnebenan_sim.so` ist aus
 demselben Stand gebaut. Die gespeicherte Konfiguration bestätigt Grenze 0,5, Auswertung über 330 Schritte alle 200
 Epochen, `residual` an. Nach den ersten zwölf Epochen 8,4 von 12 GB der Grafikkarte, ohne Fehler.
+
+**Angehalten bei Epoche 229**, 02:00, auf Wunsch des Nutzers: Die Gelenkgrenzen der Figur wurden geweitet (siehe
+„Weitere Gelenkgrenzen“ unten), und Training 8 soll mit ihnen lernen. Der Stand liegt unter `nebenan_mimic_t8` bis zum
+Neustart, der unter neuem Namen von vorn beginnt. Die Bewegungsdatei bleibt dieselbe: Die Datenschritte nehmen die
+Grenzen nur zum Melden, sie kappen nichts, und die Prüfsumme der Bank-Steuerung ändert sich nicht. Neu sind der
+Simulator und das Modell in ProtoMotions, aus dem die Größe der Korrekturen je Gelenk kommt.
 
 Code, Probelauf und Prüfungen vom 12. Dezember 2026, während Training 7 lief. Zwei Änderungen
 gegenüber `mimic_match7.py`, beide für genaueres Folgen:
@@ -1500,7 +1541,8 @@ die Geschwindigkeiten haben, die die Bibliothek ohne Vorlauf kennt.
 
 **Offen aus dem Gegenlesen:**
 
-- **Haltungen jenseits der Gelenkgrenzen.** In 35 % der Bilder der Aufnahmen liegt eine Koordinate mehr als 5 Grad über
+- **Haltungen jenseits der Gelenkgrenzen** (erledigt am 13. Dezember 2026, siehe „Weitere Gelenkgrenzen“ unten). In 35 %
+  der Bilder der Aufnahmen liegt eine Koordinate mehr als 5 Grad über
   ihrem Bereich, fast immer die Drehung des Fußes um den Unterschenkel (Bereich 15 Grad nach außen, 10 nach innen). Zwei
   Ursachen, gemessen an Neutral und Angry: In den Aufnahmen dreht sich der Unterschenkel gegen den Oberschenkel um seine
   Länge, 5 bis 95 % der Bilder −9 bis +11 Grad, bei Angry bis −15; das Knie der Figur ist ein Scharnier, `make_clip.py`

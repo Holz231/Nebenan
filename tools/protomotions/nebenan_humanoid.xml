@@ -27,11 +27,11 @@
               <geom name="chest" type="box" pos="0.015000 0.000000 0.075000" size="0.125000 0.180000 0.080000" mass="7.000000" friction="0.600"/>
               <body name="neck" pos="0.000000 0.000000 0.140000" quat="1.0000000 0.0000000 0.0000000 0.0000000">
                 <joint name="neck_x" type="hinge" axis="1 0 0" range="-0.436332 0.436332" actuatorfrcrange="-45.000 45.000" armature="0.001000"/>
-                <joint name="neck_y" type="hinge" axis="0 1 0" range="-0.436332 0.436332" actuatorfrcrange="-45.000 45.000" armature="0.001000"/>
+                <joint name="neck_y" type="hinge" axis="0 1 0" range="-0.436332 0.610865" actuatorfrcrange="-45.000 45.000" armature="0.001000"/>
                 <joint name="neck_z" type="hinge" axis="0 0 1" range="-0.523599 0.523599" actuatorfrcrange="-45.000 45.000" armature="0.001000"/>
                 <geom name="neck" type="capsule" fromto="0.000000 0.000000 0.000000 0.000000 0.000000 0.070000" size="0.060000" mass="1.000000" friction="0.600"/>
                 <body name="head" pos="0.000000 0.000000 0.080000" quat="1.0000000 0.0000000 0.0000000 0.0000000">
-                  <joint name="head_x" type="hinge" axis="1 0 0" range="-0.349066 0.349066" actuatorfrcrange="-45.000 45.000" armature="0.001000"/>
+                  <joint name="head_x" type="hinge" axis="1 0 0" range="-0.523599 0.523599" actuatorfrcrange="-45.000 45.000" armature="0.001000"/>
                   <joint name="head_y" type="hinge" axis="0 1 0" range="-0.349066 0.349066" actuatorfrcrange="-45.000 45.000" armature="0.001000"/>
                   <joint name="head_z" type="hinge" axis="0 0 1" range="-0.698132 0.698132" actuatorfrcrange="-45.000 45.000" armature="0.001000"/>
                   <geom name="head" type="box" pos="0.000000 0.000000 0.065000" size="0.100000 0.076500 0.115000" mass="5.000000" friction="0.600"/>
@@ -82,7 +82,7 @@
           <joint name="shin_left" type="hinge" axis="0.000000 1.000000 0.000000" range="-2.440000 0.087000" actuatorfrcrange="-225.000 225.000"/>
           <geom name="shin_left" type="capsule" fromto="0.000000 0.000000 0.060000 0.000000 0.000000 0.380000" size="0.060000" mass="3.500000" friction="0.600"/>
           <body name="foot_left" pos="0.000000 0.000000 0.440000" quat="0.7071068 0.0000000 0.7071068 0.0000000">
-            <joint name="foot_left_x" type="hinge" axis="1 0 0" range="-0.261799 0.174533" actuatorfrcrange="-120.000 120.000"/>
+            <joint name="foot_left_x" type="hinge" axis="1 0 0" range="-0.436332 0.436332" actuatorfrcrange="-120.000 120.000"/>
             <joint name="foot_left_y" type="hinge" axis="0 1 0" range="-0.872665 0.698132" actuatorfrcrange="-120.000 120.000"/>
             <joint name="foot_left_z" type="hinge" axis="0 0 1" range="-0.523599 0.349066" actuatorfrcrange="-120.000 120.000"/>
             <geom name="foot_left" type="box" pos="-0.030000 0.000000 0.070000" size="0.030000 0.050000 0.135000" mass="2.500000" friction="1.100"/>
@@ -98,7 +98,7 @@
           <joint name="shin_right" type="hinge" axis="0.000000 1.000000 0.000000" range="-2.440000 0.087000" actuatorfrcrange="-225.000 225.000"/>
           <geom name="shin_right" type="capsule" fromto="0.000000 0.000000 0.060000 0.000000 0.000000 0.380000" size="0.060000" mass="3.500000" friction="0.600"/>
           <body name="foot_right" pos="0.000000 0.000000 0.440000" quat="0.7071068 0.0000000 0.7071068 0.0000000">
-            <joint name="foot_right_x" type="hinge" axis="1 0 0" range="-0.174533 0.261799" actuatorfrcrange="-120.000 120.000"/>
+            <joint name="foot_right_x" type="hinge" axis="1 0 0" range="-0.436332 0.436332" actuatorfrcrange="-120.000 120.000"/>
             <joint name="foot_right_y" type="hinge" axis="0 1 0" range="-0.872665 0.698132" actuatorfrcrange="-120.000 120.000"/>
             <joint name="foot_right_z" type="hinge" axis="0 0 1" range="-0.349066 0.523599" actuatorfrcrange="-120.000 120.000"/>
             <geom name="foot_right" type="box" pos="-0.030000 0.000000 0.070000" size="0.030000 0.050000 0.135000" mass="2.500000" friction="1.100"/>
