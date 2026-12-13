@@ -57,6 +57,9 @@ BENT = 0.5
 # A bend nearer to straight than BENT goes into the plane fully where it lies within 25 degrees of the hinge of the file,
 # the cosine of the second, and not at all from 50, the first, see limb_aheads
 ACROSS = (0.64, 0.9)
+# An arm that straightens turns its plane against the upper bone by at most this many degrees a frame where it is nearly
+# straight, see limb_aheads
+PLANE_RATE = 2.0
 # Bone of the library, joint of the file, the joint its direction is measured to, and how the rest poses meet: 'keep'
 # the bind pose of the file is the rest pose of the library, 'half' halfway between the bones before and after, 'aim'
 # the bone points as the joint does, 'parent' as the bone before it, 'yaw' as the joint does on the ground
@@ -366,7 +369,16 @@ def limb_aheads(poses, joint, name, limb):
 
     Before, the plane of every limb bent by STRAIGHT[1] or more was that of its bend, turned forward: an overstretched
     elbow turned upper arm and hand half round in one frame and back, in 163 frames of LeanBack_FR up to 179.8
-    degrees, while no joint of the file turns more than 16 degrees in that time."""
+    degrees, while no joint of the file turns more than 16 degrees in that time.
+
+    An arm that straightens fast went from the plane of its bend to that of the hinge within a frame or two where the two
+    lay apart: in a punch the elbow goes from 58 to 9 degrees in 2 frames, and 40 to 60 degrees of turn went from the
+    upper arm into the hand and back, 72 times in Punch_BR and 107 in Punch_TR1 a turn of more than 40 degrees within a
+    frame at an upper arm or a hand. Nearly straight, where the plane hardly moves the hand, an arm now turns its plane
+    by at most PLANE_RATE degrees a frame, and bent as far as the share of its own plane allows: 6 and 36 such turns,
+    and the forearm points nearer to the wrist of the file than before (98 % of the frames within 8.1 and 7.7 degrees
+    instead of 8.7 and 8.4). The legs keep their plane as it is: knees bend in that of their hinge within 2 to 3
+    degrees in every file."""
     upper, lower, to, sign = limb
     count = len(poses)
     alongs, sides, bends, wases, twists = [], [], [], [], np.zeros(count)
@@ -387,12 +399,13 @@ def limb_aheads(poses, joint, name, limb):
         x = min(1.0, max(0.0, x))
         return x * x * (3.0 - 2.0 * x)
 
-    aheads = []
+    aheads, shares = [], []
     for k in range(count):
         along, was, bend = alongs[k], wases[k], bends[k]
         plane = np.cos(hinge) * was + np.sin(hinge) * np.cross(along, was)
         if bend <= 1e-9:
             aheads.append(plane)
+            shares.append(0.0)
             continue
         own = sides[k] / bend
         lies = float(np.dot(own, plane))
@@ -404,7 +417,20 @@ def limb_aheads(poses, joint, name, limb):
             own, lies = -own, -lies
             share = bent_now * smooth((lies - ACROSS[0]) / (ACROSS[1] - ACROSS[0])) * (1.0 - strong)
         aheads.append(unit(share * own + (1.0 - share) * plane))
-    return aheads
+        shares.append(share)
+    if sign < 0.0:
+        return aheads
+    # An arm: where it is nearly straight its plane turns against the upper bone by at most PLANE_RATE degrees a frame,
+    # where it is bent by its own share of half a turn more, as fast as the file has it
+    angles = [np.arctan2(np.dot(np.cross(wases[k], a), alongs[k]), np.dot(wases[k], a)) for k, a in enumerate(aheads)]
+    held = angles[0]
+    out = []
+    for k in range(count):
+        step = (angles[k] - held + np.pi) % (2.0 * np.pi) - np.pi
+        most = np.radians(PLANE_RATE) + shares[k] * np.pi
+        held = held + max(-most, min(most, step))
+        out.append(unit(np.cos(held) * wases[k] + np.sin(held) * np.cross(alongs[k], wases[k])))
+    return out
 
 
 def retarget(scene, bones):
