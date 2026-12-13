@@ -1280,10 +1280,13 @@ demselben Stand gebaut. Die gespeicherte Konfiguration bestätigt Grenze 0,5, Au
 Epochen, `residual` an. Nach den ersten zwölf Epochen 8,4 von 12 GB der Grafikkarte, ohne Fehler.
 
 **Angehalten bei Epoche 229**, 02:00, auf Wunsch des Nutzers: Die Gelenkgrenzen der Figur wurden geweitet (siehe
-„Weitere Gelenkgrenzen“ unten), und Training 8 soll mit ihnen lernen. Der Stand liegt unter `nebenan_mimic_t8` bis zum
-Neustart, der unter neuem Namen von vorn beginnt. Die Bewegungsdatei bleibt dieselbe: Die Datenschritte nehmen die
-Grenzen nur zum Melden, sie kappen nichts, und die Prüfsumme der Bank-Steuerung ändert sich nicht. Neu sind der
-Simulator und das Modell in ProtoMotions, aus dem die Größe der Korrekturen je Gelenk kommt.
+„Weitere Gelenkgrenzen“ unten), und Training 8 soll mit ihnen lernen. Der Stand liegt unter
+`results/nebenan_mimic_t8_alte_grenzen`, das Protokoll unter `~/train8_alte_grenzen.log`, das alte Modell unter
+`~/nebenan_humanoid_alte_grenzen.xml`. **Neu gestartet um 02:08** als `nebenan_mimic_t8`, von vorn, mit Commit 4d9d3f4
+(Arbeitsordner, Simulator und das Modell in ProtoMotions auf diesem Stand), sonst wie oben. Die Bewegungsdatei bleibt
+dieselbe: Die Datenschritte nehmen die Grenzen nur zum Melden, sie kappen nichts, und die Prüfsumme der Bank-Steuerung
+ändert sich nicht. Neu sind der Simulator und das Modell in ProtoMotions, aus dem die Größe der Korrekturen je Gelenk
+kommt.
 
 Code, Probelauf und Prüfungen vom 12. Dezember 2026, während Training 7 lief. Zwei Änderungen
 gegenüber `mimic_match7.py`, beide für genaueres Folgen:
