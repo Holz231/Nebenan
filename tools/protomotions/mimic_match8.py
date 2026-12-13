@@ -39,9 +39,12 @@ scene_lib_config = _mimic.scene_lib_config
 motion_lib_config = _mimic.motion_lib_config
 apply_inference_overrides = _mimic.apply_inference_overrides
 
-# As in mimic_match.py: the evaluation plays every motion for up to 60 s at 30 decisions a second and counts it lost
-# where any body is more than 0.5 m from where the motion has it
-EVAL_STEPS = 60 * 30
+# As in mimic_match.py: the evaluation plays every motion at 30 decisions a second and counts it lost where any body is
+# more than 0.5 m from where the motion has it. For up to 11 s, not 60: the motions are pieces of 10 s (cut_motions.py),
+# and the evaluation keeps of every motion a buffer of this many steps for each thing it measures; with the 9568
+# pieces of training8.sh and 60 s it asked for 3.7 GB more than the 12 GB of the card had (13 December 2026), with the
+# 4784 of training 7 it just fit. A longer motion would be played for its first 11 s only.
+EVAL_STEPS = 11 * 30
 LOST = 0.5
 
 # Where an episode of the training ends: a body this far from where the motion has it, in meters

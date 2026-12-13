@@ -45,6 +45,8 @@ ist hier nicht gelaufen.
 | `cut_motions.py` | schneidet die Bewegungen eines Ordners in Stücke von 10 s, die sich um 1 s überlappen; braucht nur numpy |
 | `mimic_match6.py` | das Experiment von Training 6: `mimic_match.py` mit einem Kritiker, der bis 1 s voraussieht, leichten Stößen und Erkundung je Bewegung |
 | `training7.sh` | schreibt die Bewegungen von Training 7: die Aufnahmen von Training 5 und je Stil 4 Bewegungen nach seiner Bank zufällig gesteuert, 4 mit schweren Wechseln und 4 wie mit einem Gamepad, mit der Bibliothek von `tracker-fresh-ghost`, in Stücken von 10 s |
+| `vary_npz.py` | spiegelt die Bewegungen eines Ordners links gegen rechts (`--mirror`) und schneidet sie auf Wunsch in Stücke; vom Agenten der Runden (Runde 258), braucht nur numpy |
+| `training8.sh` | schreibt die Bewegungen von Training 8: die von Training 7 neu, ohne die kaputte Stelle von `LimpLeft_BR`, mit den Kontakten der Füße an der Sohle und jede auch gespiegelt |
 | `mimic_match7.py` | das Experiment von Training 7: `mimic_match6.py` mit dem Ende einer Übung erst bei 0,75 m und kräftigeren Stößen |
 | `mimic_match8.py` | das Experiment von Training 8: `mimic_match7.py` mit Korrekturen auf die Animation statt ganzer Gelenkwinkel und einer Belohnung für Hände und Füße; vorbereitet, noch nicht trainiert |
 | `sim/nebenan/residual.py` | die Korrektur-Aktion für ProtoMotions: die Steuerung, die dem Simulator die Haltung der Bewegung einen Schritt voraus gibt, und die Aktion ohne den Versatz der Gelenke |
@@ -1230,8 +1232,8 @@ gegenüber `mimic_match7.py`, beide für genaueres Folgen:
   −100, jede der vier für sich: 5 cm daneben lassen einem Körper 78 % seines Teils, 10 cm 37 %. `gt_rew` mittelt zuerst
   über alle 19 Körper, dort kostet eine Hand 15 cm daneben 4 %.
 
-Das Netz von Training 7 gibt ganze Winkel aus, ein Warmstart geht nicht: Training 8 beginnt von vorn, auf denselben
-Bewegungen (`~/nebenan_t7.pt`). Der Simulator muss aus diesem Stand gebaut sein (`nbsim_set_targets_on`); ein Training,
+Das Netz von Training 7 gibt ganze Winkel aus, ein Warmstart geht nicht: Training 8 beginnt von vorn, auf neu
+geschriebenen Bewegungen (`~/nebenan_t8.pt`, siehe unten). Der Simulator muss aus diesem Stand gebaut sein (`nbsim_set_targets_on`); ein Training,
 das läuft, behält seine Bibliothek, wenn die neue in einen eigenen Ordner gebaut wird:
 
 ```
@@ -1242,8 +1244,38 @@ cd ~/ProtoMotions && source .venv/bin/activate
 NEBENAN_SIM_LIBRARY=~/nebenan_train8/libnebenan_sim.so python ~/Nebenan/tools/protomotions/sim/run.py \
   protomotions/train_agent.py --robot-name nebenan --simulator nebenan \
   --experiment-path ~/Nebenan/tools/protomotions/mimic_match8.py --experiment-name nebenan_mimic_t8 \
-  --motion-file ~/nebenan_t7.pt --num-envs 1024 --batch-size 4096 --headless true
+  --motion-file ~/nebenan_t8.pt --num-envs 1024 --batch-size 4096 --headless true
 ```
+
+**Die Bewegungen** (`training8.sh`, 13. Dezember 2026, etwa 45 Minuten auf 16 Kernen): die von Training 7, neu
+geschrieben. Die 30 Stile als Aufnahmen und je Stil 12 Bewegungen von 60 s nach seiner Bank (4 zufällig, 4 mit schweren
+Wechseln, 4 wie mit einem Gamepad gesteuert, dieselben Saaten), ohne die kaputte Stelle von `LimpLeft_BR`
+(`skip_frames.py`), mit den Kontakten der Füße an der Sohle (`to_proto.py`), und jede Bewegung auch links gegen rechts
+gespiegelt (`vary_npz.py --mirror`). In Stücken von 10 s: 9568, davon 4528 aus den Aufnahmen und 5040 nach den Bänken,
+26,5 Stunden, 3,9 GB; Training 7 hatte 4784.
+
+```
+cd ~/Nebenan && bash tools/protomotions/training8.sh
+```
+
+Geprüft an den neuen Dateien:
+
+- **Gegen die von vorher:** Von 241 Aufnahmen ist nur `LimpLeft_BR` anders (zwei Stücke von 1143 und 1588 Bildern statt
+  einem von 2980), von 36 Bänken nur LimpLeft, von 360 Bewegungen nach den Bänken 10, alle LimpLeft. Keine Bewegung nach
+  einer Bank verließ ihre Animation.
+- **Die Spiegelung:** 309 Paare von Stücken, 92 700 Bilder, durch die Vorwärtskinematik von ProtoMotions: Orte und
+  Geschwindigkeiten aller Körper des gespiegelten Stücks sind genau die gespiegelten der anderen Seite (Unterschied 0),
+  die Drehungen bis auf 5 · 10⁻⁷, keine Kontaktmarke ist anders.
+- **Kontakte:** Die Füße stehen in 61 % der Bilder der Aufnahmen und in 54 % der Bewegungen nach den Bänken.
+- **Sprünge:** Kein Körper an Rumpf, Hals, Kopf oder Beinen dreht sich gegen seinen Elternkörper um mehr als 40 Grad von
+  Bild zu Bild. Oberarme und Hände tun es in 867 von 584 854 Bildern der Aufnahmen und 161 von 648 000 der Bewegungen
+  nach den Bänken, fast alle in Punch (rechter Arm, bis 67 Grad) und Elated (linke Hand, bis 134 Grad). Nicht geprüft,
+  ob das schnelle Bewegung ist oder die Umrechnung der Hand.
+- **Probelauf auf der Grafikkarte:** vier Epochen mit 1024 Figuren und zwei Auswertungen aller 9568 Stücke, ohne Fehler,
+  eine Epoche so lang wie bisher, eine Auswertung etwa drei Minuten. Die Karte ist dabei voll (11,9 von 12 GB, wie bei
+  den Trainings 6 und 7). Zuerst reichte der Speicher nicht: Die Auswertung hält je Bewegung und Messgröße einen Puffer
+  von `max_eval_steps` Schritten, bisher 60 s, und verlangte mit doppelt so vielen Bewegungen 3,7 GB mehr, als frei
+  waren. Die Stücke sind 10 s lang; `EVAL_STEPS` in `mimic_match8.py` ist jetzt 11 s.
 
 **Geprüft:**
 
@@ -1348,13 +1380,13 @@ Steuerung.
   Zehen: Ursprung des Körpers langsamer als 0,15 m/s und tiefer als 0,1 m. Der Ursprung dieses Fußes ist sein Knöchel, 6
   cm über der Sohle, und bewegt sich beim Abrollen. Im Gehen des neutralen Stils galten 40 % der Bilder als Kontakt, im
   Rennen 16 %, wo die Bank 65 und 53 % stehen sieht; `contact_match_rew` bestrafte einen Fuß, der dort stand. Jetzt wie
-  `export_bank.py`, an den Ecken der Sohle: 65 und 50 %. Gilt für Bewegungen, die neu geschrieben werden;
-  `~/nebenan_t7.pt` hat die alten Marken.
+  `export_bank.py`, an den Ecken der Sohle: 65 und 50 %. Gilt für Bewegungen, die neu geschrieben werden:
+  `~/nebenan_t7.pt` hat die alten Marken, `~/nebenan_t8.pt` (`training8.sh`) die neuen.
 - **Eine kaputte Aufnahme.** `LimpLeft_BR.bvh`, Bilder 2640 bis 3057 der Datei: Kopf, linker Arm und linker Fuß springen
   32-mal um mehr als 40 Grad von Bild zu Bild, der Kopf um 160 Grad in 1/30 s. `Frame_Cuts.csv` lässt die Stelle drin,
   sie war in der Bank LimpLeft und in den Bewegungen der Trainings 5 bis 7. `skip_frames.py` nennt sie, `export_bank.py`
   und `export_100style.py` schneiden darum herum (`LimpLeft_BR` und `LimpLeft_BRb`). Keine andere Datei der 30 Stile hat
-  einen Sprung an Rumpf, Hals oder Kopf. Bank und Bewegungen sind noch nicht neu geschrieben.
+  einen Sprung an Rumpf, Hals oder Kopf. Für Training 8 sind Bank und Bewegungen neu geschrieben (`training8.sh`).
 - **Windows.** Siehe „Training 8“; dazu ziehen in `match_check.c` zwei Zufallszahlen nicht mehr in einem Ausdruck (ihre
   Reihenfolge wählt der Compiler), die Prüfprogramme bauen mit `-ffp-contract=off` wie die Bibliothek, und
   `.gitattributes` hält die Zeilenenden der Skripte. Vier Läufe von `nebenan_match_check` (`random 2 20 7`, `pad 2 20
