@@ -630,8 +630,9 @@ static int TrackCatchTest( void )
 }
 
 // A steered figure tracks its own animation with the made-up network as it is steered to walk ahead, see
-// nbFigure_TrackAnimation, until the network lost the body and the figure fell; it gets up animated, and follows its
-// animation again. Returns a hash of where its bones are at every decision, 0 if something is off.
+// nbFigure_TrackAnimation, until the network lost the body and the figure fell, holding the full strength of its fall
+// for its first second; it gets up animated, and follows its animation again. Returns a hash of where its bones are at
+// every decision, 0 if something is off.
 static uint32_t RunTrackAnimationScenario( int threadCount )
 {
 	TrackNet net;
@@ -655,7 +656,8 @@ static uint32_t RunTrackAnimationScenario( int threadCount )
 	// only a figure that stands animated tracks its animation
 	fine = fine && nbFigure_TrackAnimation( scene.figure, tracker ) == false;
 	b3Pos ghost = start;
-	int fell = -1, stood = -1;
+	int fell = -1, stood = -1, strong = 0, weak = 0;
+	float fallStrength = nbDefaultFigureDef().motors.fallStrength;
 	for ( int step = 0; fine && step < 600 && stood < 0; ++step )
 	{
 		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
@@ -686,6 +688,16 @@ static uint32_t RunTrackAnimationScenario( int threadCount )
 				   nbFigure_GetTrackError( scene.figure ) == 0.0f;
 			nbFigure_Steer( scene.figure, &stand );
 		}
+		else if ( state == nb_figureRagdoll )
+		{
+			// for its first second the full strength of its fall, however slowly it moves
+			nbFigureInfo info = nbFigure_GetInfo( scene.figure );
+			if ( info.stateTime > 0.1f && info.stateTime < 0.9f )
+			{
+				strong += info.strength == fallStrength ? 1 : 0;
+				weak += info.strength == fallStrength ? 0 : 1;
+			}
+		}
 		else if ( state == nb_figureAnimated )
 		{
 			// up again it follows its animation again
@@ -693,7 +705,7 @@ static uint32_t RunTrackAnimationScenario( int threadCount )
 			fine = nbFigure_TrackAnimation( scene.figure, tracker ) && nbFigure_GetState( scene.figure ) == nb_figureTracked;
 		}
 	}
-	fine = fine && fell > 11 && stood > fell;
+	fine = fine && fell > 11 && stood > fell && strong > 30 && weak == 0;
 
 	DestroyTrackScene( &scene );
 	nbDestroyTracker( tracker );
@@ -745,11 +757,12 @@ static int TrackHitTest( void )
 // falls, and it gets up, in the same bits with one thread and with four, on every platform. Round 251. Round 252: the
 // trunk of the animation turns by what each joint has room for, see nbTurnTrunk. December 2026: hands and feet turn
 // toward the animation behind the network, and the figure falls only after a bone stays past half a meter. Since
-// training 6 for 0.3 s instead of 0.2, which changed the hash from 0x1b0d3c92.
+// training 6 for 0.3 s instead of 0.2, which changed the hash from 0x1b0d3c92. Since F103 E3 the figure holds the full
+// strength of its fall for its first second, which changed it from 0xfbcd2aca.
 // How far a bone of a figure may be turned from its animation against the root in TrackResidualTest, in radians
 #define RESIDUAL_STANDS 0.02f
 
-#define NB_EXPECTED_TRACK_ANIMATION_HASH 0xfbcd2acau
+#define NB_EXPECTED_TRACK_ANIMATION_HASH 0x6f43b812u
 
 // A figure that follows its animation falls where a bone stays past half a meter for 0.3 s, at once where a bone goes
 // past 0.75 m or its anchor bone past half a meter, and the time starts again where the bone comes back

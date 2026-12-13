@@ -709,7 +709,9 @@ NB_API bool nbFigure_TrackMotion( nbFigureId figureId, const nbTracker* tracker,
 /// bones stay where they are with their velocities, as high above it as the training started its figures. Where a bone
 /// stays more than half a meter from where the network sent it for three tenths of a second (the training ends an
 /// episode past half a meter), goes more than 0.75 m from it, or the anchor bone goes more than half a meter, or where
-/// the ghost loses its ground, the figure falls as a ragdoll and gets up as any figure, animated again. After a bank of
+/// the ghost loses its ground, the figure falls as a ragdoll, holding the full strength of its fall for its first second
+/// as a person that feels the fall coming (see nbFigureMotors::strengthPerSpeed), and gets up as any figure, animated
+/// again. After a bank of
 /// motions the animation first catches the body where a bone got more than half a meter from where the network sent
 /// it, after a hit say: it takes the pose of the bodies, looks in the bank for a frame that fits their feet and goes
 /// where their center of mass goes, and fades into it, the network going for it from its next decision on; no more

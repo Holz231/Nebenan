@@ -1376,7 +1376,8 @@ typedef struct nbFigureMotors
 	float brakeStrength;
 
 	/// Strength per meter per second of the average speed of the bones, up to fallStrength: a figure that flies holds
-	/// its pose, one that slows down goes slack and lies as it fell
+	/// its pose, one that slows down goes slack and lies as it fell. A figure that falls while a network drives it, see
+	/// nbFigure_TrackAnimation, holds fallStrength for its first second, as a person that feels the fall coming.
 	float strengthPerSpeed;
 	float fallStrength;
 

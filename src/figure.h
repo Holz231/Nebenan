@@ -458,6 +458,8 @@ typedef struct nbFigure
 	float damping;
 	bool springs;
 	float fallTime;
+	// Whether the figure fell while it followed its animation or a motion with a network, see NB_FALL_AWARE
+	bool fellTracked;
 
 	// Getting up: the pose and the root the ragdoll lay in, the clip and how far into it, and why it waits. A figure that
 	// moves where it has room to get up, see nbFindRoom, moves its root from where it lay and turns it about up, over a

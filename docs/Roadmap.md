@@ -18077,6 +18077,14 @@ Bibliothek geprüft, ob er dort ansetzen kann; gemessen ist noch keiner, außer 
   Mittel aus: die Animation wartet (A2), Neueinstieg (E2), oder die Figur fällt geplant und stützt sich ab, statt
   plötzlich zur Ragdoll zu werden (die Clips zum Abstützen und Schützen gibt es schon). Ein Sturz, der kommt, sieht so
   gewollt aus. Gemessen werden kann das mit den Läufen von R4, die schon jeden Sturz mit Zeit aufschreiben.
+  **Zum Teil gebaut am 13. Dezember 2026** (`NB_FALL_AWARE` in `figure.c`): Vorhersagen lässt sich ein Sturz am Abstand
+  kaum, ein Knochen liegt erst 0,13 bis 0,15 s vorher über 0,3 m daneben, und was davor eng wird, fängt E2. Eine
+  geführte Figur, die fällt, hält aber in ihrer ersten Sekunde die volle Kraft des Fallens: Nach Treffern von 80 N s kam
+  mit dem Netz von Training 6 der Kopf in 28 statt 42 % vor der Brust auf, der Oberkörper nach 0,55 statt 0,38 s,
+  gefallen wie vorher. Sofort die Arme ausbreiten, früher oder in jede Richtung abstützen brachten nichts dazu. Offen:
+  Der Kopf kommt mit 4 m/s auf. Die hastigen, kurzen Schritte nach Treffern kommen vom Netz, nicht von der Bibliothek;
+  dagegen hilft wohl eine Strafe für schnell wechselnde Ausgaben im Training. Siehe `tools/protomotions/README.md`, „Den
+  Sturz kommen sehen“.
 - **E4, das Netz nur, wo es zählt.** Geprüft: Eine Figur kann aus dem animierten Zustand jederzeit in den geführten
   wechseln (`nbFigure_TrackAnimation`, die Knochen behalten ihre Lage und Geschwindigkeit), aber nicht zurück; sie
   folgt dem Netz, bis sie fällt. Mit einem Rückweg, wenn sie ruhig steht oder geht (eine neue Funktion), könnte das

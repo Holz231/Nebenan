@@ -1663,6 +1663,86 @@ steuern, und sie soll reagieren.
 Training sie öfter zeigen: ProtoMotions zieht heute ganze Bewegungen öfter, die schlecht laufen
 (`failed_motions`), aber nicht die schweren Stellen darin. Siehe F103 E1 in der Roadmap.
 
+## Den Sturz kommen sehen (F103 E3, 13. Dezember 2026)
+
+Die Idee der Roadmap: Die Figur merkt, dass sie fällt, und fällt geplant. Sie stützt sich ab, statt plötzlich zur
+Ragdoll zu werden.
+
+**Wie eine geführte Figur heute fällt.** Gemessen mit einem Mess-Build (eigener Worktree, nicht eingecheckt): Netz von
+Training 6 (Mittel der Epochen 6000 bis 8000), die 12 Bänke von R4, mit Auffangen, alle 3 s ein Treffer von 80 N s auf
+die Brust, Saaten 31, 67, 149 und 151, je Steuerung (wie mit dem Gamepad / zufällig) 288 Minuten. Für jeden Sturz wurde
+aufgeschrieben: wann Kopf oder Brust den Boden berühren, ob vorher schon eine Hand oder das Becken unten war, ob der
+Kopf vor der Brust aufkommt und wie schnell, und wie weit sich die Ragdoll in dem Moment schützt und abstützt.
+
+- **Vorhersagen lässt sich ein Sturz kaum.** Ein Knochen liegt erst 0,13 bis 0,15 s vor dem Sturz mehr als 0,3 m
+  daneben. Was davor eng wird, fängt seit E2 das Auffangen.
+- **Die Figur fällt schlaff.** Der Oberkörper ist nach 0,38 s unten, in 42 / 37 % der Stürze kommt der Kopf vor der
+  Brust auf, mit rund 4 m/s.
+- **Der Grund:** Eine Ragdoll hält nur so viel Kraft, wie sie schnell ist (`strengthPerSpeed` 0,1 je m/s, bis
+  `fallStrength` 0,8). Eine Figur, die aus dem Gehen kippt, ist langsam. Mit 2 m/s hat sie ein Viertel ihrer Kraft im
+  Fallen und hält Arme und Rumpf kaum.
+
+**Gebaut:** Eine Figur, die fällt, während das Netz sie führt, hält in ihrer ersten Sekunde die volle Kraft des Fallens
+(`NB_FALL_AWARE` in `figure.c`), wie ein Mensch, der den Sturz kommen spürt. Ein Betäuben durch einen Treffer zieht
+weiter davon ab. Danach, und für jede andere Ragdoll, gilt die Kraft nach dem Tempo wie bisher.
+
+| Treffer von 80 N s, Gamepad / zufällig | vorher | volle Kraft 1 s |
+|---|---:|---:|
+| der Kopf kommt vor der Brust auf | 42,1 / 36,7 % | 27,6 / 20,7 % |
+| vor dem Oberkörper ist eine Hand unten | 76,6 / 65,9 % | 70,0 / 51,2 % |
+| vor dem Oberkörper ist das Becken unten | 31,0 / 43,3 % | 29,6 / 41,9 % |
+| der Oberkörper ist unten nach | 0,38 / 0,37 s | 0,55 / 0,53 s |
+| der Kopf kommt auf mit | 4,02 / 3,98 m/s | 3,92 / 4,02 m/s |
+| nach dem Treffer gefallen | 35,8 / 31,6 % | 35,5 / 31,7 % |
+
+Auf vier frischen Saaten (191, 193, 197 und 199) dasselbe: Kopf vor der Brust 41,9 / 39,0 % statt 30,0 / 23,2 %,
+Oberkörper unten nach 0,55 statt 0,38 s, gefallen 35,6 / 31,9 % statt 36,2 / 30,4 %. Der Preis: Die Hände sind etwas
+seltener zuerst unten; die Figur kommt öfter zuerst mit der Brust auf, langsamer als vorher mit dem Kopf.
+
+**Auch versucht und nicht übernommen** (Kopf vor der Brust, Gamepad / zufällig, gegen 27,6 / 20,7 % mit voller Kraft):
+
+- **Volle Kraft 0,5 s:** 31,0 / 21,6 %, der Kopf kommt aber mit 4,09 / 4,12 m/s auf. **2 s:** 28,5 / 22,4 %, nicht
+  besser als 1 s.
+- **Die Arme sofort ausbreiten** statt über eine Sechstelsekunde (`NB_PROTECT_RATE`): 28,1 / 21,9 %. Ohne volle Kraft
+  allein 44,3 / 36,1 %, also nichts.
+- **0,6 statt 0,35 s nach dem Boden vorausschauen:** 26,1 / 19,6 %, im Rauschen.
+- **Die Gefahr schon ab 0,5 statt 1,5 m/s spüren:** 26,9 / 22,0 %.
+- **Sich abstützen, wohin sie auch fällt**, nicht nur nach vorn: 37,5 / 42,6 %, schlechter.
+- **In der ersten Sekunde voll schützen**, als wüsste sie, dass sie fällt: 40,4 / 32,4 %, zusammen mit Abstützen in jede
+  Richtung 33,2 / 37,9 %, beides schlechter.
+
+Gefallen ist die Figur in allen Varianten gleich oft (34,8 bis 36,2 / 30,6 bis 32,2 %).
+
+**Offen:** Der Kopf kommt fast immer irgendwann auf, mit rund 4 m/s, und die Arme stützen beim ersten Aufkommen nur zu
+einem Drittel ab (`brace` 0,33 / 0,24). Besser abstützen hieße wohl: Clips, die zum Boden greifen, oder ein Netz, das
+das Fallen lernt (PHC in der Roadmap).
+
+**Schritte und Stand nach Treffern.** Die Frage vom 13. Dezember 2026: breit stehen statt mit den Füßen zusammen, und
+nicht so schnelle, kleine Schritte wie ein Roboter. Gemessen auf denselben Läufen. Ein Fuß steht, wo sein tiefster Punkt
+weniger als 3 cm über dem Boden ist und er langsamer als 0,3 m/s geht; ein Aufsatz zählt, wo er mehr als 5 cm weiter
+wieder steht.
+
+| 12 Stile, Gamepad / zufällig | Aufsätze je s | Weg seit dem letzten Aufsatz desselben Fußes | beide Füße stehen | quer auseinander |
+|---|---:|---:|---:|---:|
+| die Aufnahmen allein, ohne Netz | 2,27 / 2,08 | 1,17 / 0,76 m | 6 / 23 % | 21 / 20 cm |
+| mit Netz, nicht nach Treffern | 2,41 / 2,67 | 0,82 / 0,49 m | 7 / 18 % | 24 / 24 cm |
+| mit Netz, 2 s nach Treffern | 3,59 / 3,80 | 0,68 / 0,47 m | 3 / 9 % | 26 / 25 cm |
+
+- **Die Füße stehen nicht zu eng.** Mit Netz stehen sie 3 bis 5 cm weiter auseinander als in den Aufnahmen.
+- **Die Schritte sind zu häufig und zu kurz.** Nach Treffern setzt die Figur die Füße 50 % öfter auf als sonst und steht
+  kaum auf beiden. Schon ohne Treffer hebt das Netz die Füße etwa doppelt so oft über 4 cm wie die Aufnahmen (gezählt
+  in Neutral, Drunk, Zombie und Old: 1,86 / 1,27 statt 0,98 / 0,52 je s).
+- **Kein Schalter der Bibliothek ändert das.** Seltener auffangen (alle 0,25 oder 0,5 s statt alle 0,1 s): 3,60 / 3,83
+  und 3,49 / 3,71 Aufsätze je s nach Treffern, aber gefallen 42,9 / 36,7 und 48,4 / 45,9 % statt 35,8 / 31,6 %. Beim
+  Auffangen mit halbem oder drei Vierteln des Tempos des Körpers suchen, die Füße stärker zur Animation ziehen (0,8 und
+  1,2 statt 0,45) oder die Beine zu den Winkeln der Animation (0,15 und 0,4): 2,56 bis 2,61 / 2,39 bis 2,42 gehobene
+  Schritte je s nach Treffern statt 2,61 / 2,42, gefallen 35,9 bis 38,3 / 31,1 bis 34,3 %.
+- **Das hastige Treten kommt vom Netz.** Abhilfe wäre im Training: eine Strafe für schnell wechselnde Ausgaben
+  (`compute_action_rate_l2` von ProtoMotions, in deren Rezepten `mlp_bm_l2c2.py` und `anatomical_soma_fsq_mimic.py` mit
+  Gewicht −0,1) und eine höhere Strafe für Fußkontakte, die nicht zur Aufnahme passen (heute −0,1). Nicht in Training 8
+  aufgenommen: Dort ändern sich schon drei Dinge (Korrekturen statt Winkel, Hände und Füße, die Reibung); mit einer
+  vierten wäre nicht mehr zu sehen, was was bewirkt.
+
 ## Training 8: Korrekturen auf die Animation, Hände und Füße
 
 **Gestartet am 13. Dezember 2026 um 01:32** als `nebenan_mimic_t8`, von vorn, auf `~/nebenan_t8.pt` (9568 Stücke), mit
@@ -2022,6 +2102,10 @@ nicht der Bibliothek.
 - **Auffangen statt fallen** (F103 E2 in der Roadmap): gebaut am 13. Dezember 2026, siehe „Auffangen statt fallen“.
   Offen: wie es in der Demo aussieht, wenn die Figur nach einem Treffer schief weitergeht, und ob ein Netz, das mit
   dem Auffangen lernt, noch mehr auffängt.
+- **Den Sturz kommen sehen** (F103 E3): zum Teil gebaut am 13. Dezember 2026, siehe „Den Sturz kommen sehen“: Eine
+  geführte Figur fällt in ihrer ersten Sekunde mit voller Kraft, der Kopf kommt seltener zuerst auf. Offen: Der Kopf
+  kommt mit 4 m/s auf, die Arme stützen wenig ab, und das Netz tritt nach Treffern hastig und kurz; dagegen hilft wohl
+  nur eine Strafe für schnell wechselnde Ausgaben im Training.
 - **Die Bank meidet, was das Netz nicht kann** (F103 E1): versucht am 13. Dezember 2026 und nicht übernommen, siehe
   „Die Bank meidet schwere Bilder“: Der Aufschlag macht die Figur genauer und nach Treffern etwas stabiler, aber nur so
   viel, wie sie langsamer auf die Steuerung antwortet. Offen: die schweren Stellen im Training öfter zeigen.

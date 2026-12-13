@@ -131,6 +131,17 @@
 #define NB_DANGER_RADIUS 0.3f
 #define NB_PROTECT_RATE 6.0f
 
+// A figure that falls while it follows its animation or a motion with a network holds the full strength of its fall,
+// fallStrength of nbFigureMotors, for this many seconds, less any stun: as a person that feels the fall coming and holds
+// against it, where any other ragdoll holds as fast as it flies. December 2026, F103 E3 of the roadmap, the network of
+// training 6 after 12 banks, a hit of 80 N s on the chest every 3 s: of some 1700 falls on four seeds steered as by a
+// gamepad, 28 % hit the ground with the head before the chest instead of 42 %, steered at random 21 % instead of 37 %,
+// on four other seeds alike, and the upper body reached the ground after 0.55 s instead of 0.38 s; the figure fell as
+// often. Half a second gave the same with the head hitting faster, two seconds no more; spreading the arms at once
+// instead of over a sixth of a second, or looking ahead 0.6 s for the ground, changed nothing. See
+// tools/protomotions/README.md.
+#define NB_FALL_AWARE 1.0f
+
 // Seconds of the get-up clip in which it blends in from the pose the ragdoll lay in. Over 24 knockdowns the bones move
 // at most 12.7 cm a step meanwhile, 14.9 cm with 0.6 s and 34 cm with 1 s: the clip moves on while the pose still holds
 // much of the old one. Then the seconds in which the stand clip blends in after it, and a clip of the program.
@@ -2789,6 +2800,10 @@ static void nbEndFollowing( nbWorld* world, nbFigure* f, bool kinematic )
 // time if a hit met it as a ragdoll or a blast threw it
 static void nbFall( nbWorld* world, nbFigure* f, bool stunned )
 {
+	if ( f->state != nb_figureRagdoll )
+	{
+		f->fellTracked = f->state == nb_figureTracked;
+	}
 	nbEndFollowing( world, f, false );
 	f->pushed = false;
 	f->armPush[0] = 0.0f;
@@ -12313,6 +12328,10 @@ static void nbUpdateRagdoll( nbWorld* world, int index, nbFigure* f, float timeS
 	{
 		// The strength of Overgrowth: as fast as it flies, slack after a hard hit
 		float strength = b3ClampFloat( f->speed * f->def.motors.strengthPerSpeed, 0.0f, f->def.motors.fallStrength );
+		if ( f->fellTracked && f->fallTime < NB_FALL_AWARE )
+		{
+			strength = f->def.motors.fallStrength;
+		}
 		f->strength = b3MaxFloat( 0.0f, strength - f->stun );
 
 		nbSenseDanger( world, index, f, velocity, timeStep );
