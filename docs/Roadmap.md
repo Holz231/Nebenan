@@ -19009,9 +19009,9 @@ ohne: 0,53 / 0,24 m/s):
   aufsetzte, statt auf den Fuß der Animation, Anteil 0,45 und 1,0: 0,50 bis 0,55 / 0,20 bis 0,30. Dabei gefunden: Die
   Stelle war relativ zum Becken genommen (`nbTrackPlace` liest Orte vom Ankerknochen aus), sie wanderte mit.
 - Eine IK hinter dem Netz (`nbR5Leg`): die Ziele von Hüfte und Knie so gedreht, dass der Punkt, mit dem der Fuß drückt,
-  auf dem Boden bleibt, nur entlang des Bodens, der Fuß behält die Drehung des Netzes; die Kontakte aus der Zeit der Pose,
-  der das Netz folgt; Halten neu verankert, wo der Druckpunkt um 3 cm wandert (Abrollen über Ferse und Zehen), gelöst,
-  wo die Figur ihr Gleichgewicht verliert; `nbTrackReachTarget` für gehaltene Beine aus. Zurück um den Weg, den die
+  auf dem Boden bleibt, nur entlang des Bodens, der Fuß behält die Drehung des Netzes; die Kontakte aus der Zeit der
+  Pose, der das Netz folgt; Halten neu verankert, wo der Druckpunkt um 3 cm wandert (Abrollen über Ferse und Zehen),
+  gelöst, wo die Figur ihr Gleichgewicht verliert; `nbTrackReachTarget` für gehaltene Beine aus. Zurück um den Weg, den die
   Animation den Punkt seit dem Aufsetzen mitnahm, um den Weg, den der Körper glitt, oder beides: 0,48 bis 0,55 / 0,22
   bis 0,27. Auch den Fuß halten, solange er drückt, obwohl die Animation ihn hebt: 0,48 / 0,25 bis 0,27.
 - Stürze, Abstand und Tempo blieben in allen gleich. Geprüft: Aus den Drehungen der Körper gerechnet liegt der Knöchel
