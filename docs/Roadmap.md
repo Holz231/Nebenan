@@ -19063,6 +19063,46 @@ Prozentpunkte, der Fuß der Animation 4,0 ± 0,6 cm/s.
 Gleitens, um etwa 6 %, im Median nichts, und hält dafür Gelenke öfter über ihrer Grenze. Nicht übernommen; der Branch
 bleibt auf GitHub. Die Messung liegt unter `~/r4/a5`.
 
+### Entscheidung: Die Figur bleibt immer im Netz (14. Dezember 2026)
+
+**Festgelegt vom Nutzer:** Die Figur bleibt immer im Netz, alle Animationen werden in das Netz trainiert. Sie soll
+nicht herausfallen und von einem anderen System weitergeführt werden, weder von der reinen Animation noch von den
+Fangschritten (`nb_figureBalancing`) noch vom berechneten Gang. Neue Fähigkeiten lernt das Netz.
+
+**Wie es heute ist, im Code nachgesehen:**
+- Von allein wechselt keine Figur in die Animation. `nbFigure_StopTracking` (E4) ruft nur das Spiel auf, in der Demo
+  allein die Taste N (am Gamepad Y). Die Funktion bleibt, die Spielfigur braucht sie nicht.
+- Nach N läuft die Figur als reine Animation: Die Knochen werden dorthin gesetzt, wo die Bank sie hat. Eine IK der
+  Beine läuft dabei nicht; eine Figur nach einer Bank kehrt vor `nbAnimate` und `nbPlaceFeet` zurück (siehe
+  Bestandsaufnahme).
+- Die Fangschritte beginnen nur für eine Figur, die gerade animiert ist: `nbBeginBalancing` wird an sieben Stellen
+  gerufen, in `nbTakeHit` und `nbBlastFigures` nur für `nb_figureAnimated`, in `nbUpdateAnimated` und
+  `nbUpdateFollowing` nur, wo die Animation kein Geist ist. Eine Figur im Netz läuft ihre Animation als Geist und geht
+  nie hinein: Ein Treffer stößt ihre Knochen, das Netz gleicht aus, das Auffangen (E2) springt zu einem passenden Bild
+  der Bank.
+- Das Netz verlässt sie heute nur an einer Stelle: Ist ein Knochen länger als erlaubt mehr als `NB_TRACK_LOST`
+  (0,5 m) von der Animation, fällt sie als Ragdoll und steht mit der Aufsteh-Animation auf. Danach gibt die Demo sie
+  sofort wieder ans Netz.
+
+**Was daraus folgt:**
+- **R5 für Figuren ohne Netz** (die IK, die bei einer Figur nach einer Bank einen stehenden Fuß hält und die Sohle auf
+  den Boden legt) ist nicht mehr als Nächstes dran. Sie zählt nur für Figuren, die ein Spiel außerhalb des Netzes
+  laufen lässt. Hinter dem Netz auf ebenem Boden brachte eine IK in zwei Versuchen kaum etwas (Runde 263, Astra).
+- **Als Nächstes E16:** der Stoß aus jeder Aufnahme von CrowdDNA als Kraft im Simulator, damit echte Reaktionen auf
+  Stöße ins Training können.
+- **Damit die Figur auch beim Sturz im Netz bleibt,** muss das Netz Fallen (E3) und Aufstehen (E11) lernen.
+- **Treppen, Hänge und Schutt** lernt dann ebenfalls das Netz. Drei Wege, noch keiner gemessen:
+  1. Aufnahmen von Menschen auf Treppen ins Training; ob es welche mit passender Lizenz gibt, ist noch zu prüfen.
+  2. Das Netz auf unebenem Boden üben lassen, mit einer Höhenkarte um die Wurzel als Eingabe: ProtoMotions hat dafür
+     `examples/experiments/mimic/mlp_complex_terrain.py` (dieselbe Nachahmung wie `mlp.py`, auf zufälligem Gelände,
+     mit der Höhenkarte für Netz und Kritiker und einer Belohnung für Füße, die das Gelände berühren, wo die Bewegung
+     sie aufsetzt).
+  3. Eine IK, die die Füße der Animation auf Stufe und Hang legt, bevor das Netz die Pose sieht (R5 auf der Pose, der
+     das Netz folgt).
+
+  Unabdingbar ist eine IK nicht: Der zweite Weg kommt ohne sie aus, das Netz lernt selbst, wohin die Füße auf Stufe
+  und Hang gehen. Ob er allein genügt oder eine IK auf der Pose ihm hilft, zeigt erst eine Messung.
+
 ### Weitere Gelenkgrenzen am 13. Dezember 2026
 
 Zu F94. Fußgelenk 25 Grad nach innen und außen statt 15 und 10, Kopf 30 zur Seite statt 20, Hals 35 nach vorn statt 25
