@@ -2225,6 +2225,64 @@ Bewegungen geprüft), sie behalten ihre Achse.
 - **Der Stoß im Simulator:** gebaut, siehe den nächsten Abschnitt.
 - **CMU** ist noch nicht umgerechnet.
 
+## Wirkt ein Treffer dort, wo er trifft? (14. Dezember 2026): gemessen, nicht umgebaut
+
+Die Forderung des Nutzers: Ein Stoß soll dort wirken, wo er trifft. Im Spiel trifft ein Treffer, wo das Spiel ihn
+meldet (`nbHitDef::bone` und `point`); die festen Stellen der Aufnahmen von CrowdDNA gibt es nur im Training, wo die
+Figur diese Aufnahmen nachmacht. Gemessen wurde, wie viel vom Ort des Treffers heute ankommt.
+
+**Der Hebel** (`tools/measure/hit_lever.c`): Ein Treffer mit dem Impuls J am Punkt p ändert den Drehschwung des ganzen
+Körpers um seinen Schwerpunkt C um (p − C) × J, wie auch immer die Gelenke ihn danach verteilen, und der getroffene
+Knochen beginnt sich um seinen eigenen Schwerpunkt zu drehen. Treffer von 50 N s am Schwerpunkt jedes Knochens und
+8 cm daneben in alle Richtungen, vier Richtungen über den Boden, an einer stehenden Figur mit ruhenden Knochen:
+
+- **Ein Impuls am Punkt** gibt genau (p − C) × J (bis 1e-5 N m s).
+- **Das Verteilen der Bibliothek** (`nbFigure_SpreadHit`, der Weg von `nbFigure_ApplyHit` für eine Figur im Netz)
+  gibt im Mittel 75 % davon: Es fehlen 6,0 von 21,0 N m s, davon 5,3 um waagrechte Achsen (das Kippen, absichtlich
+  weggelassen seit F46) und 1,8 um die senkrechte. Am Rumpf kommen 81 bis 91 % an, an der Hand 19 %.
+- **Kein getroffenes Glied dreht sich:** Jeder Anteil sitzt am Schwerpunkt seines Knochens. Nur der Rumpf dreht sich, um
+  die Wirbelsäule (`nbTwistTrunk`). Ein Treffer am Handgelenk und einer am Ellbogen drehen den Unterarm gleich, nämlich
+  gar nicht.
+
+**Mit dem Netz** (Training 6, wie im Abschnitt darüber: 80 N s alle 3 s, 12 Stile, Saaten 31 und 67, Gamepad /
+zufällig; gefallen in 1,5 s nach dem Treffer). Vier Wege: das Verteilen von heute, ein Impuls am Punkt des getroffenen
+Knochens, eine Kraft am Punkt über einen Schritt von 1/60 s (etwa so lang wie ein Schlag trifft) und über zwei.
+
+| Treffer | Verteilen (heute) | Impuls am Punkt | Kraft 1 Schritt | Kraft 2 Schritte |
+|---|---:|---:|---:|---:|
+| Brust, Mitte | 20,1 / 17,2 % | 36,1 / 31,3 % | 31,7 / 29,9 % | 31,3 / 24,8 % |
+| Brust, 12 cm seitlich | 24,1 / 17,2 % | 42,4 / 37,3 % | 43,4 / 34,6 % | 40,6 / 34,0 % |
+| Brust, 15 cm höher | 22,2 / 17,1 % | 65,1 / 64,2 % | 68,6 / 63,8 % | 62,5 / 58,0 % |
+| rechter Oberarm | 14,9 / 12,1 % | 35,6 / 24,6 % | 33,1 / 23,2 % | 31,6 / 20,8 % |
+| rechter Unterarm am Handgelenk | 75,1 / 72,7 % | 98,6 / 97,9 % | 93,5 / 93,9 % | 83,8 / 82,4 % |
+
+- **Treffer am Punkt sind härter**, weil das Kippen und das Drehen des Glieds nicht mehr fehlen, am meisten hoch an der
+  Brust. Das Netz von Training 6 hat solche Treffer nie gesehen; die Stöße von CrowdDNA im Training (E16) wirken schon
+  am Punkt, die zufälligen Treffer des Trainings (`nbsim_hit`) gehen durch das Verteilen.
+- **Eine Kraft über einen oder zwei Schritte** ist etwas sanfter als ein Impuls auf einmal, weil die Gelenke ihn schon
+  während des Treffers weitergeben.
+
+**Die Sturzregel und weggeschlagene Arme.** Nach Treffern am Unterarm fällt die Figur schon heute nach drei von vier
+Treffern. Gezählt, wie sie stand, als die Regel sie fallen ließ (Kopf höchstens 25° neben senkrecht über dem Becken,
+Becken über 0,7 m): Nach Treffern am Unterarm stand sie in 77 % (Verteilen) und 82 % (Kraft 1 Schritt) dieser Stürze
+aufrecht, nach Treffern an der Brust in 0 bis 1 %. Die Regel lässt die Figur fallen, wo ein Knochen 0,3 s mehr als
+0,5 m neben seinem Ziel liegt, auch eine weggeschlagene Hand. Zählen die Knochen der Arme für die Regel nicht mit (das
+Auffangen E2 und das Nachziehen des Geists sehen sie weiter):
+
+| Treffer | Verteilen, Arme zählen | Verteilen, ohne Arme | Kraft 1 Schritt, Arme zählen | Kraft 1 Schritt, ohne Arme |
+|---|---:|---:|---:|---:|
+| Brust, Mitte | 20,1 / 17,2 % | 19,8 / 16,9 % | 31,7 / 29,9 % | 31,4 / 29,5 % |
+| rechter Oberarm | 14,9 / 12,1 % | 15,9 / 12,4 % | 33,1 / 23,2 % | 29,6 / 19,6 % |
+| rechter Unterarm am Handgelenk | 75,1 / 72,7 % | **12,9 / 7,5 %** | 93,5 / 93,9 % | **34,1 / 29,6 %** |
+
+Ohne Treffer ändert es nichts: dieselben 24 Läufe je Steuerung fielen mit und ohne Arme in der Regel nie, die Knochen
+im Mittel 0,148 / 0,137 m neben dem Ziel. Mit Training 5 hatte es ohne Treffer gemischt gewirkt, siehe „Arme aus dem
+Sturz herausgenommen, nicht eingebaut“.
+
+Gemessen im Mess-Build `tools/measure/hit_ways.patch` (auf 1a69fd8), ohne Treffer und Schalter Bit für Bit wie die
+Bibliothek (Drunk, Gamepad, Saat 31: 0xbe54a6e9); die Läufe mit dem Verteilen geben dieselben Ergebnisse wie die des
+Abschnitts darüber.
+
 ## Die Stöße von CrowdDNA im Training (E16, 14. Dezember 2026): eingebaut
 
 Eine Figur, die im Training eine Aufnahme von CrowdDNA nachmacht, wird gestoßen wie der Mensch in der Aufnahme: zur
@@ -2271,8 +2329,10 @@ doppelt 60): Die Federn allein stemmen sich nicht dagegen. Das soll das Netz ler
 
 **Das Bewegungsfile mit CrowdDNA:** `~/nebenan_t8c.pt` mit `~/nebenan_t8c.pushes.json`, die Teile von
 `~/nebenan_t8b.pt` (100STYLE und die Aufnahmen nach den Bänken) und dazu 2432 Stücke von CrowdDNA, 12002 Bewegungen,
-31,3 h; so, wie `training8.sh` mit `CROWD` es schreibt. Nicht gemessen: ob die Auswertung mit 12002 statt 9570
-Bewegungen noch in die 12 GB der Grafikkarte passt (sie hält je Bewegung 11 s an Puffern).
+31,3 h; so, wie `training8.sh` mit `CROWD` es schreibt. **Auf der Grafikkarte geprüft:** vier Epochen von
+`mimic_match8.py` mit 1024 Figuren und zwei Auswertungen aller 12002 Bewegungen, ohne Fehler, die Stöße der Aufnahmen
+dabei. Die Auswertung hält je Bewegung 11 s an Puffern, 25 % mehr als mit 9570 Bewegungen; die Karte war mit 11,96 von
+12,3 GB fast voll, davon 2,3 GB von anderen Programmen unter Windows schon vor dem Start.
 
 **Namensnennung:** Mit CrowdDNA trainierte Netze verlangen sie (CC BY 4.0): Urheber Thomas Chatagnon (Inria), DOI
 10.5281/zenodo.10512652, Lizenz CC BY 4.0, die Daten verändert (auf die Figur umgerechnet, gespiegelt, geschnitten,

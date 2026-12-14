@@ -18247,6 +18247,12 @@ Bibliothek geprüft, ob er dort ansetzen kann; gemessen ist noch keiner, außer 
   Geists und die Sturzregel; die Treffer-Wege ohne Netz nur in der Demo mit N. Alle Treffer-Messungen davor gaben den
   Impuls nur dem Brustknochen und waren zu hart: wie im Spiel fällt die Figur nach 80 N s nach 20 statt 36 % der
   Treffer. Zahlen im README unter „Was bei einem Treffer im Netz noch mitläuft“.
+  **Wirkt ein Treffer dort, wo er trifft? Gemessen am 14. Dezember 2026:** nur zum Teil. Das Verteilen gibt im Mittel
+  75 % des Drehschwungs eines Treffers, lässt das Kippen weg und dreht kein getroffenes Glied. Am Punkt (als Kraft über
+  einen Schritt) fällt das Netz von Training 6 öfter, hoch an der Brust 64 bis 69 statt 17 bis 22 %. Nach Treffern am
+  Unterarm lässt die Sturzregel eine Figur fallen, die noch aufrecht steht (77 bis 82 % dieser Stürze); ohne die Arme
+  in der Regel 13 und 8 statt 75 und 73 %, ohne Treffer unverändert. Zahlen im README unter „Wirkt ein Treffer dort,
+  wo er trifft?“.
   **Gebaut am 14. Dezember 2026:** Der Trainings-Simulator stößt eine Figur, die ein Stück von CrowdDNA nachmacht, wie
   die Aufnahme: `nbsim_force` hält eine Kraft an einem Punkt eines Knochens, `sim/nebenan/pushes.py` legt den Verlauf
   der Stange zur Zeit der Bewegung an, gespiegelt für gespiegelte Stücke, mit dem Impuls mal `scale` mal Masse der
