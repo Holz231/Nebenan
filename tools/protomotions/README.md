@@ -2049,6 +2049,56 @@ es alle Läufe nach einer Bank auf das Bit ändert und nichts Messbares bringt. 
 als F3 brachte, aber das Becken ruckt mehr als doppelt so stark. Ob eine kürzere Überblendung des Tempos (unter 0,25 s)
 einen Teil davon ohne den Ruck holt, ist nicht gemessen.
 
+## Rutschen nach einem Wechsel: direkt gemessen, Standfuß festhalten (14. Dezember 2026): gemessen, nicht gebaut
+
+Nach F4 blieb offen, woher das Rutschen stehender Füße nach einem Wechsel kommt. **Direkt gemessen** im Mess-Build
+(`~/nb-f4`, nicht im Repository): das Rutschen Update für Update nach einem Wechsel, getrennt nach Füßen, die schon vor
+dem Wechsel standen, und solchen, die erst danach aufsetzen. Die Animation allein, 12 Bänke, Saaten 31 und 67, je 24
+Läufe von 6 Minuten, Gamepad / zufällig.
+
+- **Die Ursache ist das Überblenden der Haltung.** Ein Fuß, der vor und nach dem Wechsel steht, steht im neuen Bild woanders
+  als im alten. Ohne Überblenden der Haltung springt er im ersten Update nach dem Wechsel um 7,5 / 6,8 cm. Mit
+  Überblenden wandert er dieselbe Strecke über die Viertelsekunde: insgesamt 9,3 / 8,1 cm, am schnellsten im fünften
+  Update mit 0,67 / 0,63 m/s. Nach etwa 0,2 s rutscht er wieder wie sonst (im Mittel 0,28 / 0,14 m/s).
+- **Schon die Aufnahmen rutschen.** In den 12 Bänken selbst bewegt sich ein stehender Fuß im Median mit 0,02 bis 0,09 m/s,
+  weil er abrollt. Ihn starr festzuhalten wäre falsch.
+- **Unter dem Netz ist es klein.** Mit dem Netz von Training 6 rutscht ein stehender Fuß nach einem Wechsel im Median
+  0,13 / 0,10 m/s, sonst 0,10 / 0,06 m/s: Die echten Füße haften durch die Reibung, nur der Geist rutscht.
+
+**Versucht: den Standfuß festhalten, indem das Becken ausweicht.** Während die Haltung überblendet, bewegt sich die
+Kapsel um so viel in die Gegenrichtung, wie das Überblenden den Standfuß verschiebt, auch gegen das Überblenden des
+Tempos der Kapsel, höchstens mit 1,5 m/s und um höchstens 10 m/s² je Sekunde geändert. Dieselbe Idee wie das Drehen
+um den Standfuß (`nbMatchPivot`), ohne IK.
+
+| Animation allein | heute | Standfuß festgehalten |
+|---|---|---|
+| Rutschen nach einem Wechsel, Median | 0,345 / 0,258 m/s | 0,256 / 0,138 m/s |
+| Rutschen über alles, Median | 0,203 / 0,070 m/s | 0,167 / 0,053 m/s |
+| Reaktion auf die Steuerung | 0,310 / 0,296 s | 0,229 / 0,223 s |
+| Ruck des Beckens, Mittel | 35,7 / 38,7 m/s² | 37,6 / 40,0 m/s² |
+| Gelenke über der Grenze | 1,06 / 2,60 % | gleich |
+
+Schneller nachgeben (15 m/s²) holt 0,236 / 0,121 m/s und 0,216 / 0,211 s, aber 12 / 9 % mehr Ruck; langsamer (6 m/s²)
+0,283 / 0,169 m/s. Ohne das Tempo der Kapsel mitzunehmen 0,284 / 0,184 m/s.
+
+**Mit dem Netz schadet es.** Hält auch der Geist des Netzes den Standfuß fest, fiel die Figur auf denselben Saaten 4 und 3
+Mal statt 0, wurde 176 statt 12 Mal aufgefangen, und die Knochen lagen 0,159 statt 0,148 m neben ihrem Ziel. Das Netz
+muss einem Becken folgen, das ausweicht, und so etwas kam in seinem Training nie vor; die Füße seines Körpers
+rutschten ohnehin kaum.
+
+**Auch nur für rein animierte Figuren nicht.** So gebaut, dass nur eine Figur ohne Netz den Fuß festhält, bleiben die
+Läufe mit Netz auf das Bit gleich. Wechselt die Figur aber alle 3 s zwischen Netz und Animation (`--toggle 3 3`, rund
+2700 Übernahmen je zwei Saaten), fiel sie in den 2 s nach einer Übernahme öfter: auf den Saaten 31 und 67 6 Mal statt 0,
+auf den frischen Saaten 41 und 53 2 Mal statt 3, und wurde über alle vier Saaten 85 statt 54 Mal aufgefangen. Das
+Rest-Tempo des Beckens bei der Übernahme sofort zu verwerfen, machte es nicht besser (7 und 4 Stürze, 115 Mal
+aufgefangen). Den Fuß auch nach dem Rückweg aus dem Netz festzuhalten, senkte dort das Rutschen von 0,33 / 0,20 auf
+0,24 / 0,11 m/s, bei 5 Stürzen nach einer Übernahme auf den Saaten 31 und 67. Der Nutzen ist nur ein Aussehen der
+reinen Animation, der Schaden trifft das Netz; deshalb nicht gebaut.
+
+**Was bleibt:** Für rein animierte Figuren würde eine IK der Beine (R5 der Roadmap) den Fuß halten, ohne die Kapsel zu
+bewegen, und sollte nur das gezeichnete Bild ändern, nicht den Geist des Netzes. Die Messung nach Updates seit dem
+Wechsel steckt im Mess-Build (`NB_FADE0`, `NB_ANCHOR`, `NB_ANCHOR_ANIM`, `NB_ANCHOR_STOP`, `NB_ANCHOR_DROP`, Zeilen `FL`).
+
 ## Die Netze aller Figuren auf allen Kernen (F103 E5, 14. Dezember 2026)
 
 Bisher rechnete ein einziger Thread die Netze aller geführten Figuren nacheinander. Jetzt rechnen die Netze aller

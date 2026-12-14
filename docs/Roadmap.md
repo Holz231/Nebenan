@@ -18237,6 +18237,13 @@ Beim Rutschen liegt SwingShoulders in jeder Messung vorn (0,12 bis 0,15 m/s gege
   Rutschen nach Wechseln kommt vom Überblenden der Haltung, in der der Fuß im neuen Bild woanders steht, nicht von der
   Kapsel. Dagegen hilft die IK von R5. Zahlen in `tools/protomotions/README.md` unter „Das Drehen um den Fuß in der
   Überblendung“.
+  **Direkt nachgemessen am 14. Dezember 2026:** Ein Fuß, der vor und nach einem Wechsel steht, steht im neuen Bild 7,5 /
+  6,8 cm woanders (Gamepad / zufällig) und wandert in der Viertelsekunde dorthin. Den Standfuß festzuhalten, indem die
+  Kapsel ausweicht, senkt das Rutschen der Animation allein nach Wechseln von 0,345 auf 0,256 m/s und lässt sie 0,08 s
+  früher reagieren; unter dem Netz rutschen die Füße aber ohnehin kaum (0,13 m/s), und dort fiel die Figur damit öfter,
+  auch wo nur Figuren ohne Netz den Fuß festhielten, nach dem Wechsel zum Netz. Nicht gebaut. Für die Animation allein
+  bleibt die IK von R5, die nur das gezeichnete Bild ändert. Zahlen in `tools/protomotions/README.md` unter „Rutschen
+  nach einem Wechsel“.
 - **F5, SwingShoulders.** Warum gerade dieser Stil rutscht, ist nicht untersucht: Er schwingt die Schultern, und
   vielleicht wählt das Drehen um den Fuß bei beiden Füßen am Boden den falschen.
 
