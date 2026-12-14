@@ -71,7 +71,9 @@ class NebenanSimParams(SimParams):
     friction_range: Optional[Tuple[float, float]] = None
     # hits on single bones, as a game hits a figure a network drives, see nbsim_hit in nebenan_sim.c: a figure takes one
     # every hit_interval_range seconds, drawn evenly anew after each hit and at every reset, of hit_impulse_range newton
-    # seconds, drawn evenly, on a bone drawn by its mass, from a level direction tilted up or down by at most 14 degrees.
+    # seconds, drawn evenly, on a bone drawn by its mass, from a level direction tilted up or down by at most 14 degrees,
+    # across its center of mass by a spot drawn evenly in the reach of the bone: where it meets the surface of the bone,
+    # with the lever that turns the bone as a hit in a game turns it.
     # None for none. They come and stop with the pushes of the domain randomization, which must be set: the evaluator
     # switches both off.
     hit_interval_range: Optional[Tuple[float, float]] = None
@@ -315,7 +317,11 @@ class NebenanSimulator(Simulator):
         rise = 0.5 * torch.rand(count, device=self.device) - 0.25
         direction = torch.stack([torch.cos(angle), torch.sin(angle), rise], dim=1)
         direction = direction / direction.norm(dim=1, keepdim=True)
-        self._sim.hit(due.cpu().numpy(), bones.cpu().numpy(), (direction * size[:, None]).cpu().numpy())
+        across = torch.sqrt(torch.rand(count, device=self.device))
+        turn = 2.0 * math.pi * torch.rand(count, device=self.device)
+        spots = torch.stack([across * torch.cos(turn), across * torch.sin(turn)], dim=1)
+        self._sim.hit(due.cpu().numpy(), bones.cpu().numpy(), (direction * size[:, None]).cpu().numpy(),
+                      spots.cpu().numpy())
         self._schedule_hit(due)
 
     def reset_envs(self, new_states, new_object_states=None, env_ids=None) -> None:

@@ -928,6 +928,170 @@ static int TrackHitTest( void )
 	return 0;
 }
 
+// A figure that stands after a bank and follows its animation with a network that corrects nothing, as the scenario of
+// TrackStopTest has it, so that it gets calm
+typedef struct HitStepRun
+{
+	TrackNet net;
+	nbTracker* tracker;
+	nbMotionBank* bank;
+	TrackScene scene;
+} HitStepRun;
+
+static bool StartHitStepRun( HitStepRun* run )
+{
+	MakeTrackNet( &run->net );
+	int version = 2;
+	memcpy( run->net.data + 8, &version, sizeof( int ) );
+	memset( (float*)run->net.weights[1], 0, sizeof( float ) * TRACK_HIDDEN * (size_t)run->net.dofs );
+	memset( (float*)run->net.biases[1], 0, sizeof( float ) * (size_t)run->net.dofs );
+	float* offsets = (float*)( run->net.data + 8 + 6 * sizeof( int ) + 3 * sizeof( int ) ) + 3 + 2 * run->net.inputs;
+	memset( offsets, 0, sizeof( float ) * (size_t)run->net.dofs );
+	run->tracker = nbCreateTracker( run->net.data, run->net.size );
+	size_t size;
+	unsigned char* data = MakeStandBank( &size );
+	run->bank = nbCreateMotionBank( data, size );
+	free( data );
+	CreateTrackScene( &run->scene, 1, true );
+	nbFigure_SetMotionBank( run->scene.figure, run->bank );
+	nbSteer stand = { b3Vec3_zero, 0.4f, true, false };
+	for ( int step = 0; step < 6; ++step )
+	{
+		nbFigure_Steer( run->scene.figure, &stand );
+		nbWorld_Step( run->scene.world, 1.0f / 60.0f, 4 );
+	}
+	return run->tracker != NULL && run->bank != NULL && nbFigure_TrackAnimation( run->scene.figure, run->tracker );
+}
+
+static void EndHitStepRun( HitStepRun* run )
+{
+	DestroyTrackScene( &run->scene );
+	nbDestroyTracker( run->tracker );
+	nbDestroyMotionBank( run->bank );
+	free( run->net.data );
+}
+
+// A step of the world: 0 with nbWorld_Step, 1 with nbWorld_LayHits, b3World_Step and nbWorld_Update as a program that
+// steps the Box3D world itself, 2 the same without nbWorld_LayHits
+static void StepHitStepRun( HitStepRun* run, int way )
+{
+	nbSteer stand = { b3Vec3_zero, 0.4f, true, false };
+	nbFigure_Steer( run->scene.figure, &stand );
+	if ( way == 0 )
+	{
+		nbWorld_Step( run->scene.world, 1.0f / 60.0f, 4 );
+		return;
+	}
+	if ( way == 1 )
+	{
+		nbWorld_LayHits( run->scene.world, 1.0f / 60.0f );
+	}
+	b3World_Step( run->scene.physicsWorld, 1.0f / 60.0f, 4 );
+	nbWorld_Update( run->scene.world, 1.0f / 60.0f );
+}
+
+// A hit of 30 N s on the chest, 8 cm off its center, on a figure that follows its animation: kind 0 none, 1 the hit, 2
+// the hit and then nbFigure_DropHits. Stepped the given way, see StepHitStepRun. Returns a hash of where the bones are
+// at every step, 0 if something is off.
+static uint32_t RunHitStepScenario( int way, int kind )
+{
+	HitStepRun run;
+	bool fine = StartHitStepRun( &run );
+	uint32_t hash = 2166136261u;
+	b3WorldTransform now[TRACK_BONES];
+	for ( int step = 0; fine && step < 40; ++step )
+	{
+		if ( step == 10 && kind > 0 )
+		{
+			b3BodyId chest = nbFigure_GetBody( run.scene.figure, nb_humanoidChest );
+			nbHitDef hit = { 1, nb_humanoidChest, { 30.0f, 0.0f, 0.0f },
+							 b3Body_GetWorldPoint( chest, ( b3Vec3 ){ 0.0f, 0.08f, 0.0f } ) };
+			fine = nbFigure_ApplyHit( run.scene.figure, &hit );
+			if ( kind == 2 )
+			{
+				nbFigure_DropHits( run.scene.figure );
+			}
+		}
+		StepHitStepRun( &run, way );
+		fine = fine && nbFigure_GetState( run.scene.figure ) == nb_figureTracked;
+		nbFigure_GetBoneTransforms( run.scene.figure, now, TRACK_BONES );
+		hash = TrackHash( hash, now, sizeof( now ) );
+	}
+	EndHitStepRun( &run );
+	return fine ? hash : 0u;
+}
+
+// A program that steps the Box3D world itself and calls nbWorld_LayHits right before every step ends to the bit where
+// nbWorld_Step ends after a hit on a figure a network drives; without it the hit waits, the figure steps as without it.
+// nbFigure_DropHits drops a hit pressed on a figure: it steps to the bit as without it. A figure with a hit pressed on
+// it does not go back to its animation: nbFigure_StopTracking refuses where it went just so without the hit, and where
+// it was asked to before the hit, it follows its network on through the update.
+static int TrackHitStepTest( void )
+{
+	uint32_t stepped = RunHitStepScenario( 0, 1 );
+	uint32_t laid = RunHitStepScenario( 1, 1 );
+	uint32_t waited = RunHitStepScenario( 2, 1 );
+	uint32_t none = RunHitStepScenario( 0, 0 );
+	uint32_t dropped = RunHitStepScenario( 0, 2 );
+
+	// The step at which the calm figure goes back to its animation as asked at every step
+	HitStepRun ask;
+	bool fine = StartHitStepRun( &ask );
+	int calm = -1;
+	for ( int step = 0; fine && step < 600 && calm < 0; ++step )
+	{
+		if ( nbFigure_StopTracking( ask.scene.figure ) )
+		{
+			calm = step;
+		}
+		StepHitStepRun( &ask, 0 );
+	}
+	EndHitStepRun( &ask );
+
+	// The same with a hit of 1 N s pressed at that step, before the ask and after it, and plain without either
+	HitStepRun before, after, plain;
+	bool refused = false, stayed = false, tookIt = false;
+	fine = fine && calm > 0 && StartHitStepRun( &before ) && StartHitStepRun( &after ) && StartHitStepRun( &plain );
+	for ( int step = 0; fine && step < calm; ++step )
+	{
+		StepHitStepRun( &before, 0 );
+		StepHitStepRun( &after, 0 );
+		StepHitStepRun( &plain, 0 );
+	}
+	if ( fine )
+	{
+		b3BodyId chest = nbFigure_GetBody( before.scene.figure, nb_humanoidChest );
+		nbFigure_PressHit( before.scene.figure, nb_humanoidChest, ( b3Vec3 ){ 1.0f, 0.0f, 0.0f },
+						   b3Body_GetWorldCenter( chest ) );
+		refused = nbFigure_StopTracking( before.scene.figure ) == false;
+
+		chest = nbFigure_GetBody( after.scene.figure, nb_humanoidChest );
+		bool asked = nbFigure_StopTracking( after.scene.figure );
+		nbFigure_PressHit( after.scene.figure, nb_humanoidChest, ( b3Vec3 ){ 1.0f, 0.0f, 0.0f },
+						   b3Body_GetWorldCenter( chest ) );
+		// stepped without laying the hit on, so that it is still pressed in the update, then laying it on
+		StepHitStepRun( &after, 2 );
+		stayed = asked && nbFigure_GetState( after.scene.figure ) == nb_figureTracked;
+		StepHitStepRun( &after, 1 );
+		StepHitStepRun( &plain, 2 );
+		StepHitStepRun( &plain, 1 );
+		b3BodyId plainChest = nbFigure_GetBody( plain.scene.figure, nb_humanoidChest );
+		tookIt = nbFigure_GetState( after.scene.figure ) == nb_figureTracked &&
+				 b3Body_GetLinearVelocity( chest ).x - b3Body_GetLinearVelocity( plainChest ).x > 0.005f;
+		EndHitStepRun( &before );
+		EndHitStepRun( &after );
+		EndHitStepRun( &plain );
+	}
+	printf( "  hits stepped by nbWorld_Step 0x%08x, with nbWorld_LayHits 0x%08x, without 0x%08x, none 0x%08x, dropped "
+			"0x%08x; calm at step %d, with a hit pressed the ask refused: %d, asked before it stays: %d, takes it: %d\n",
+			stepped, laid, waited, none, dropped, calm, refused ? 1 : 0, stayed ? 1 : 0, tookIt ? 1 : 0 );
+	ENSURE( stepped != 0u && laid != 0u && waited != 0u && none != 0u && dropped != 0u );
+	ENSURE( stepped == laid && stepped != none );
+	ENSURE( waited == none && dropped == none );
+	ENSURE( fine && calm > 0 && refused && stayed && tookIt );
+	return 0;
+}
+
 // The bones of the arms do not make a figure that follows its animation fall, see NB_TRACK_LOST: a hand or a forearm
 // held a meter to the side for four steps leaves it tracking, past the 0.75 m at which any other bone makes it fall at
 // once, and a shin or the head held there makes it fall
@@ -1657,6 +1821,7 @@ int TrackTest( void )
 	RUN_TEST( TrackStopTest );
 	RUN_TEST( TrackLostTest );
 	RUN_TEST( TrackHitTest );
+	RUN_TEST( TrackHitStepTest );
 	RUN_TEST( TrackLostArmsTest );
 	RUN_TEST( TrackCatchAimTest );
 	RUN_TEST( TrackReachTest );

@@ -10497,6 +10497,16 @@ void nbLayHits( nbWorld* world, float timeStep )
 	}
 }
 
+void nbDropHits( nbFigure* f )
+{
+	for ( int i = 0; i < f->boneCount; ++i )
+	{
+		f->bones[i].pressImpulse = b3Vec3_zero;
+		f->bones[i].pressTurn = b3Vec3_zero;
+	}
+	f->pressed = false;
+}
+
 // A hit on the dynamic bones of a figure, spread over them from the bone it hit, see nbSpreadHit. The whole impulse on the
 // bone it hit, as on the branch ragdoll-11, threw the trunk of a figure that had stood animated a moment before so far that
 // it fell from 80 N s on its chest and 60 N s on its back, which ragdoll-11 caught with steps. A hard hit on a joint that
@@ -12625,11 +12635,12 @@ void nbUpdateFigures( nbWorld* world, float timeStep )
 				break;
 			case nb_figureTracked:
 				// Asked to, it goes back to its animation from where the bodies are after the step of the physics, and
-				// its animation goes on in the same update, see nbFigure_StopTracking
+				// its animation goes on in the same update, see nbFigure_StopTracking. Not with a hit pressed on it, a
+				// strike of this update, see nbLandStrikes, or one no step laid on: kinematic, its bones would lose it.
 				if ( f->stopAsked )
 				{
 					f->stopAsked = false;
-					if ( nbCanStopTracking( f ) )
+					if ( nbCanStopTracking( f ) && f->pressed == false )
 					{
 						nbStopTracked( world, f );
 						nbRunAnimation( world, index, f, timeStep, up, false );
@@ -13565,6 +13576,15 @@ void nbFigure_LayHits( nbFigureId figureId, float timeStep )
 	}
 }
 
+void nbFigure_DropHits( nbFigureId figureId )
+{
+	nbFigure* f = nbGetFigureFromId( figureId, NULL );
+	if ( f != NULL )
+	{
+		nbDropHits( f );
+	}
+}
+
 void nbFigure_Knockdown( nbFigureId figureId )
 {
 	nbWorld* world;
@@ -13720,7 +13740,7 @@ bool nbFigure_StopTracking( nbFigureId figureId )
 {
 	nbWorld* world;
 	nbFigure* f = nbGetFigureFromId( figureId, &world );
-	if ( f == NULL || nbCanStopTracking( f ) == false || nbTrackCalm( f ) == false )
+	if ( f == NULL || nbCanStopTracking( f ) == false || nbTrackCalm( f ) == false || f->pressed )
 	{
 		return false;
 	}

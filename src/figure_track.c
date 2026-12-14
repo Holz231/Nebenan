@@ -77,7 +77,10 @@
 // aim from before the catch, the foot mostly within 0.3 m of the pose caught. After hits of 80 N s at five places the
 // figure stands 2 s later after 1 to 10 percentage points more of them, confirmed on fresh seeds, and without hits it
 // falls as rarely. The feet or legs out of NB_TRACK_FAR, or NB_TRACK_FAR at 1.0 m, helped less or kept figures that
-// lie on the ground longer in the network; see tools/protomotions/README.md.
+// lie on the ground longer in the network; see tools/protomotions/README.md. So a catch starts the NB_TRACK_HOLD
+// seconds anew: a figure the animation catches again and again, its pelvis high, does not fall by that rule. Letting
+// them run on through a catch changed no measure by more than 0.2 percentage points after hits at five places, and
+// nothing without hits: the rule took 0 to 6 of 1100 to 2200 falls, NB_TRACK_FAR and the anchor the others.
 #define NB_TRACK_LOST 0.5f
 #define NB_TRACK_HOLD 0.3f
 #define NB_TRACK_FAR 0.75f
@@ -1313,7 +1316,9 @@ bool nbStartTracking( nbFigure* f, const nbTracker* tracker, const nbTrackMotion
 	memcpy( track->velocities, motion->velocities, sizeof( b3Vec3 ) * frames );
 	memcpy( track->spins, motion->angularVelocities, sizeof( b3Vec3 ) * frames );
 
-	// The bones placed in the first frame with its velocities, as high above it as the training put them
+	// The bones placed in the first frame with its velocities, as high above it as the training put them. A hit pressed
+	// on them before, see nbPressHit, was meant for where they were and goes.
+	nbDropHits( f );
 	nbTrackSprings( f, track );
 	for ( int i = 0; i < n; ++i )
 	{

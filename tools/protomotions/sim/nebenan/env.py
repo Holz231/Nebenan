@@ -33,7 +33,8 @@ class Sim:
         self.lib.nbsim_reset.argtypes = [ctypes.c_int, INTS] + [FLOATS] * 6
         self.lib.nbsim_push.argtypes = [ctypes.c_int, INTS] + [FLOATS] * 2
         if hasattr(self.lib, 'nbsim_hit'):
-            self.lib.nbsim_hit.argtypes = [ctypes.c_int, INTS, INTS, FLOATS]
+            self.lib.nbsim_hit.argtypes = [ctypes.c_int, INTS, INTS, FLOATS, FLOATS, FLOATS]
+            self.lib.nbsim_spin.argtypes = [ctypes.c_int, FLOATS]
             self.lib.nbsim_masses.argtypes = [FLOATS]
             self.lib.nbsim_momentum.argtypes = [ctypes.c_int, FLOATS]
         if hasattr(self.lib, 'nbsim_force'):
@@ -130,15 +131,23 @@ class Sim:
         self.lib.nbsim_push(len(ids), ids.ctypes.data_as(INTS), *[floats(a) for a in arrays])
         self.read(0.0)
 
-    def hit(self, envs, bones, impulses):
+    def hit(self, envs, bones, impulses, spots=None):
         """A hit on one bone of each figure of envs, as a game hits a figure a network drives: the bones in the order of
-        the library, the impulses [len(envs), 3] in newton seconds in the world. It acts during the next step."""
+        the library, the impulses [len(envs), 3] in newton seconds in the world, spots [len(envs), 2] in the disc of
+        radius 1 how far across the line of the impulse through the center of mass of the bone it comes in, in its
+        reach, None for on that line, see nbsim_hit. It acts during the next step. Returns where the hits landed."""
         ids = np.ascontiguousarray(envs, np.int32)
         bones = np.ascontiguousarray(bones, np.int32)
         impulses = np.ascontiguousarray(impulses, np.float32)
         assert bones.shape == ids.shape and impulses.shape == (len(ids), 3)
-        self.lib.nbsim_hit(len(ids), ids.ctypes.data_as(INTS), bones.ctypes.data_as(INTS), floats(impulses))
+        points = np.zeros((len(ids), 3), np.float32)
+        if spots is not None:
+            spots = np.ascontiguousarray(spots, np.float32)
+            assert spots.shape == (len(ids), 2)
+        self.lib.nbsim_hit(len(ids), ids.ctypes.data_as(INTS), bones.ctypes.data_as(INTS), floats(impulses),
+                           None if spots is None else floats(spots), floats(points))
         self.read(0.0)
+        return points
 
     def force(self, envs, bones, forces, points):
         """Forces held on the figures of envs over every step from now on, until the next call; every other figure has
@@ -158,6 +167,12 @@ class Sim:
         out = np.zeros(self.bodies, np.float32)
         self.lib.nbsim_masses(floats(out))
         return out
+
+    def spin(self, env):
+        """The center of mass of a figure and its angular momentum about it in newton meter seconds, in the world"""
+        out = np.zeros(6, np.float32)
+        self.lib.nbsim_spin(env, floats(out))
+        return out[:3], out[3:]
 
     def momentum(self, env):
         """The momentum of a figure in newton seconds, over its bodies their mass times the velocity of their centers

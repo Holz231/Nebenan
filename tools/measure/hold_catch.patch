@@ -1,0 +1,275 @@
+diff --git a/src/figure_track.c b/src/figure_track.c
+index 93a7ead..87aae2b 100644
+--- a/src/figure_track.c
++++ b/src/figure_track.c
+@@ -30,6 +30,8 @@
+ 
+ #include <math.h>
+ #include <stdint.h>
++#include <stdio.h>
++#include <stdlib.h>
+ #include <string.h>
+ 
+ #define NB_TRACK_MAX_LAYERS 16
+@@ -184,6 +186,7 @@ typedef struct nbTrack
+ 	b3Vec3 drift;
+ 	// The same distance with the arms of the humanoid left out, which the figure falls by, see NB_TRACK_LOST
+ 	float lostError;
++	int lostBone;
+ 	// The velocity the ghost had over its last update to go after the bones, see nbTrackPulled, and since the last pose
+ 	// kept the seconds the animation went on and how far the ghost went after the bones
+ 	b3Vec3 pulled;
+@@ -197,6 +200,7 @@ typedef struct nbTrack
+ 	// Whether the animation caught the body since the last decision: then the poses kept ahead are the newest at the
+ 	// next one, see nbTrackCaught
+ 	bool caught;
++	bool caughtStraying;
+ 
+ 	// How much of the turn toward the angles of the animation the joints of trunk and arms take, see nbTrackFollowWeight
+ 	float follow;
+@@ -1076,6 +1080,10 @@ static void nbTrackSee( nbFigure* f, nbTrack* track )
+ 				float off = b3Length( b3SubPos( now.p, track->aimed[i].p ) );
+ 				farthest = b3MaxFloat( farthest, off );
+ 				bool arm = humanoid && nb_humanoidUpperArmLeft <= i && i <= nb_humanoidHandRight;
++				if ( arm == false && off > farthestKept )
++				{
++					track->lostBone = i;
++				}
+ 				farthestKept = arm ? farthestKept : b3MaxFloat( farthestKept, off );
+ 				if ( i == t->anchor )
+ 				{
+@@ -1421,6 +1429,7 @@ void nbTrackKeep( nbFigure* f )
+ 	// already, not against where the network sent them before the catch, see NB_TRACK_FAR: measured against the old
+ 	// aim, the decision right after a catch dropped a figure that the animation had just caught, which was most falls
+ 	// of a figure that stood upright after a hit.
++	track->caughtStraying = false;
+ 	if ( track->caught )
+ 	{
+ 		track->caught = false;
+@@ -1432,6 +1441,7 @@ void nbTrackKeep( nbFigure* f )
+ 		}
+ 		if ( track->animation && track->hasAimed )
+ 		{
++			track->caughtStraying = getenv( "NB_DIAG_HOLD_ON" ) != NULL;
+ 			memcpy( track->aimed, f->targets, row );
+ 		}
+ 	}
+@@ -1596,7 +1606,23 @@ bool nbTrackLost( nbFigure* f, float timeStep )
+ 	{
+ 		return false;
+ 	}
+-	return nbTrackLostRule( track->lostError, b3Length( track->drift ), &track->lostTime, timeStep );
++	bool lost;
++	if ( track->caughtStraying )
++	{
++		track->lostTime += timeStep;
++		lost = track->lostTime >= NB_TRACK_HOLD || b3Length( track->drift ) > NB_TRACK_LOST || track->lostError > NB_TRACK_FAR;
++	}
++	else
++	{
++		lost = nbTrackLostRule( track->lostError, b3Length( track->drift ), &track->lostTime, timeStep );
++	}
++	if ( lost && getenv( "NB_DIAG_WHY" ) != NULL )
++	{
++		const char* rule = b3Length( track->drift ) > NB_TRACK_LOST ? "anchor" : track->lostError > NB_TRACK_FAR ? "far" : "hold";
++		fprintf( stderr, "why %s bone %d error %.3f drift %.3f\n", rule, track->lostBone, (double)track->lostError,
++				 (double)b3Length( track->drift ) );
++	}
++	return lost;
+ }
+ 
+ float nbTrackError( const nbFigure* f )
+diff --git a/tools/protomotions/sim/match_check.c b/tools/protomotions/sim/match_check.c
+index 9e66680..862fad1 100644
+--- a/tools/protomotions/sim/match_check.c
++++ b/tools/protomotions/sim/match_check.c
+@@ -490,6 +490,24 @@ static void Push( nbFigureId figure )
+ static float answers[ANSWER_MOST], wentOvers[ANSWER_MOST];
+ static int answerCount, wentOverCount;
+ 
++// diag: hits on a bone every 3 s once the network drove the figure for 1 s, NB_DIAG_PUSH N s; falls within 1.5 s
++static int hitCount, hitFalls, hitSince = 1000000, hitWait;
++static int contactLeft, hitFellUpright;
++static b3BodyId contactBody;
++static b3Vec3 contactForce, contactLocal;
++static uint32_t hitState = 12345u;
++static double lowSeconds, tiltSeconds;
++static int hitWatch = -1, hitUpright, hitNeither, hitLateFalls;
++static float hitMostLean, hitLowest, hitLeanSum, hitLowSum;
++static void HitRandom( uint32_t* state, float* x, float* z )
++{
++	*state = *state * 1664525u + 1013904223u;
++	float a = 6.2831853f * (float)( *state >> 8 ) / 16777216.0f;
++	b3CosSin cs = b3ComputeCosSin( a );
++	*x = cs.cosine;
++	*z = cs.sine;
++}
++
+ // One part on the first figure of the scene, watched; the others steered alike
+ static void RunPart( Scene* s, const Part* part, Watch* w, float start )
+ {
+@@ -577,6 +595,64 @@ static void RunPart( Scene* s, const Part* part, Watch* w, float start )
+ 			}
+ 		}
+ 		bool wasTracked = nbFigure_GetState( f ) == nb_figureTracked;
++		float trackedFor = nbFigure_GetTrackTime( f ), errorBefore = nbFigure_GetTrackError( f );
++		b3Vec3 pelvisSpeed = b3Body_GetLinearVelocity( nbFigure_GetBody( f, 0 ) );
++		if ( getenv( "NB_DIAG_PUSH" ) != NULL )
++		{
++			hitWait += 1;
++			hitSince += 1;
++			if ( wasTracked && trackedFor >= 1.0f && hitWait >= 3 * (int)RATE )
++			{
++				const char* which = getenv( "NB_DIAG_PUSH_BONE" );
++				int bone = which != NULL ? atoi( which ) : nb_humanoidChest;
++				float x, z, size = (float)atof( getenv( "NB_DIAG_PUSH" ) );
++				HitRandom( &hitState, &x, &z );
++				b3Vec3 impulse = { size * x, 0.0f, size * z };
++				const char* mode = getenv( "NB_DIAG_HIT_MODE" );
++				// NB_DIAG_HIT_SIDE: the point that far to the side of the center, across the hit; NB_DIAG_HIT_UP that
++				// far up; NB_DIAG_HIT_TOWARD: 0.9 of the way from the center to the origin of that bone
++				const char* sideText = getenv( "NB_DIAG_HIT_SIDE" );
++				const char* upText = getenv( "NB_DIAG_HIT_UP" );
++				const char* towardText = getenv( "NB_DIAG_HIT_TOWARD" );
++				float side = sideText != NULL ? (float)atof( sideText ) : 0.0f;
++				float upward = upText != NULL ? (float)atof( upText ) : 0.0f;
++				b3BodyId hitBody = nbFigure_GetBody( f, bone );
++				b3Pos point = b3OffsetPos( b3Body_GetWorldCenter( hitBody ), (b3Vec3){ -side * z, upward, side * x } );
++				if ( towardText != NULL )
++				{
++					b3Vec3 to = b3SubPos( b3Body_GetPosition( nbFigure_GetBody( f, atoi( towardText ) ) ),
++										  b3Body_GetWorldCenter( hitBody ) );
++					point = b3OffsetPos( b3Body_GetWorldCenter( hitBody ), b3MulSV( 0.9f, to ) );
++				}
++				if ( mode != NULL && strcmp( mode, "library" ) == 0 )
++				{
++					nbHitDef hit = { 0u, bone, impulse, point };
++					nbFigure_ApplyHit( f, &hit );
++				}
++				else if ( mode != NULL && strcmp( mode, "point" ) == 0 )
++				{
++					b3Body_ApplyLinearImpulse( hitBody, impulse, point, true );
++				}
++				else if ( mode != NULL && strcmp( mode, "contact" ) == 0 )
++				{
++					const char* stepsText = getenv( "NB_DIAG_CONTACT_STEPS" );
++					contactLeft = stepsText != NULL ? atoi( stepsText ) : 1;
++					contactBody = hitBody;
++					contactForce = b3MulSV( RATE / (float)contactLeft, impulse );
++					contactLocal = b3Body_GetLocalPoint( hitBody, point );
++				}
++				else
++				{
++					b3Body_ApplyLinearImpulseToCenter( hitBody, impulse, true );
++				}
++				hitCount += 1;
++				hitWait = 0;
++				hitSince = 0;
++				hitWatch = 0;
++				hitMostLean = 0.0f;
++				hitLowest = 10.0f;
++			}
++		}
+ 		if ( pushing )
+ 		{
+ 			pushClock += 1.0f / RATE;
+@@ -591,9 +667,81 @@ static void RunPart( Scene* s, const Part* part, Watch* w, float start )
+ 				}
+ 			}
+ 		}
++		if ( contactLeft > 0 )
++		{
++			b3Body_ApplyForce( contactBody, contactForce, b3Body_GetWorldPoint( contactBody, contactLocal ), true );
++			contactLeft -= 1;
++		}
+ 		nbWorld_Step( s->world, 1.0f / RATE, 4 );
+ 
+ 		int state = nbFigure_GetState( f );
++		if ( state == nb_figureTracked && b3Body_GetPosition( nbFigure_GetBody( f, 0 ) ).y < 0.55f )
++		{
++			lowSeconds += 1.0 / RATE;
++		}
++		if ( state == nb_figureTracked )
++		{
++			// the head more than 45 degrees off straight above the pelvis
++			b3Vec3 d = b3SubPos( b3Body_GetPosition( nbFigure_GetBody( f, nb_humanoidHead ) ),
++								 b3Body_GetPosition( nbFigure_GetBody( f, 0 ) ) );
++			tiltSeconds += d.y < 0.7071f * b3Length( d ) ? 1.0 / RATE : 0.0;
++		}
++		bool hitFell = wasTracked && state != nb_figureTracked && hitSince < (int)( 1.5f * RATE );
++		if ( wasTracked && state != nb_figureTracked && getenv( "NB_DIAG_FALLS" ) != NULL )
++		{
++			fprintf( stderr, "fall %s at %.2f of %.2f s, since hit %.2f s, tracked %.2f s, pelvis %.2f m/s of %.2f, error %.3f m\n",
++					 part->name, (double)t, (double)part->seconds, (double)hitSince / RATE, (double)trackedFor,
++					 (double)sqrtf( pelvisSpeed.x * pelvisSpeed.x + pelvisSpeed.z * pelvisSpeed.z ), (double)speed,
++					 (double)errorBefore );
++		}
++		if ( hitFell )
++		{
++			// upright when it fell: the head within 25 degrees over the pelvis, the pelvis above 0.7 m
++			b3Vec3 d = b3SubPos( b3Body_GetPosition( nbFigure_GetBody( f, nb_humanoidHead ) ),
++								 b3Body_GetPosition( nbFigure_GetBody( f, 0 ) ) );
++			float lean = 57.29578f * acosf( fminf( fmaxf( d.y / b3Length( d ), -1.0f ), 1.0f ) );
++			hitFellUpright += lean < 25.0f && b3Body_GetPosition( nbFigure_GetBody( f, 0 ) ).y > 0.7f ? 1 : 0;
++			if ( getenv( "NB_DIAG_WHY" ) != NULL )
++			{
++				fprintf( stderr, "fellupright %d\n", lean < 25.0f && b3Body_GetPosition( nbFigure_GetBody( f, 0 ) ).y > 0.7f ? 1 : 0 );
++			}
++			hitFalls += 1;
++			hitSince = 1000000;
++		}
++		if ( hitWatch >= 0 )
++		{
++			hitWatch += 1;
++			if ( state != nb_figureTracked )
++			{
++				hitLateFalls += hitFell ? 0 : 1;
++				hitLeanSum += hitMostLean;
++				hitLowSum += hitLowest;
++				hitWatch = -1;
++			}
++			else
++			{
++				b3Vec3 d = b3SubPos( b3Body_GetPosition( nbFigure_GetBody( f, nb_humanoidHead ) ),
++									 b3Body_GetPosition( nbFigure_GetBody( f, 0 ) ) );
++				float lean = 57.29578f * acosf( fminf( fmaxf( d.y / b3Length( d ), -1.0f ), 1.0f ) );
++				float pelvis = (float)b3Body_GetPosition( nbFigure_GetBody( f, 0 ) ).y;
++				hitMostLean = fmaxf( hitMostLean, lean );
++				hitLowest = fminf( hitLowest, pelvis );
++				if ( hitWatch >= (int)( 2.0f * RATE ) )
++				{
++					if ( lean < 25.0f && pelvis > 0.7f )
++					{
++						hitUpright += 1;
++					}
++					else
++					{
++						hitNeither += 1;
++					}
++					hitLeanSum += hitMostLean;
++					hitLowSum += hitLowest;
++					hitWatch = -1;
++				}
++			}
++		}
+ 		if ( toggling )
+ 		{
+ 			if ( stoppedNow )
+@@ -1423,6 +1571,17 @@ int main( int argc, char** argv )
+ 	}
+ 
+ 	uint32_t one, again, four;
++	if ( getenv( "NB_DIAG_ONCE" ) != NULL )
++	{
++		int ok = Run( parts, count, 1, &one, true );
++		printf( "bones at the end 0x%08x, once\n", one );
++		fprintf( stderr, "hits %d fell %d, pelvis low while tracked %.2f s, tilted %.2f s\n", hitCount, hitFalls, lowSeconds,
++				 tiltSeconds );
++		fprintf( stderr, "fell upright %d\n", hitFellUpright );
++		fprintf( stderr, "after 2 s upright %d neither %d, fell after 1.5 s %d, lean %.1f deg pelvis %.3f m summed\n",
++				 hitUpright, hitNeither, hitLateFalls, (double)hitLeanSum, (double)hitLowSum );
++		return ok ? 0 : 1;
++	}
+ 	if ( Run( parts, count, 1, &one, true ) == 0 || Run( parts, count, 1, &again, false ) == 0 ||
+ 		 Run( parts, count, 4, &four, false ) == 0 )
+ 	{

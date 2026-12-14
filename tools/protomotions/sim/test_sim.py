@@ -99,6 +99,41 @@ print('hit with up to %.0f N s on one bone of a figure of %.1f kg: before the st
       'of %d' % (float(np.abs(impulses).max()), float(masses.sum()), float(np.abs(before).max()),
                  float(np.abs(momentum - impulses).max()), float(np.abs(later - momentum).max()),
                  int((fastest == bones).sum()), envs))
+# a hit comes in along its impulse as in a game and lands where it meets the surface of the bone, see nbsim_hit: on the
+# line through the center of mass of the bone without spots, as every hit came before 14 December 2026, with spots that
+# far across it, so that the bone turns from it; either way the angular momentum of the figure about its center of mass
+# grows by the lever of the point times the impulse beyond what it does in the same step without the hit, for hits of up
+# to 1 N s, under which the bones hardly move in the step (one of 80 N s moves the bone it hits while it acts, and the
+# lever with it). A hit pressed before a reset goes.
+spots = rng.uniform(-1, 1, (envs, 2)).astype(np.float32)
+spots /= np.maximum(1.0, np.linalg.norm(spots, axis=1, keepdims=True))
+landed, missing = [], []
+sim.reset(np.arange(envs), root_pos, root_rot, zero3, zero3, dof_pos, zerod)
+sim.step(seconds=1.0 / 60.0, substeps=4)
+turned = np.stack([sim.spin(e)[1] for e in range(envs)])
+for use in (None, spots):
+    sim.reset(np.arange(envs), root_pos, root_rot, zero3, zero3, dof_pos, zerod)
+    centers = np.stack([sim.spin(e)[0] for e in range(envs)])
+    small = impulses / 80.0
+    points = sim.hit(np.arange(envs), bones, small, use)
+    sim.step(seconds=1.0 / 60.0, substeps=4)
+    expected = np.cross(points - centers, small)
+    got = np.stack([sim.spin(e)[1] for e in range(envs)]) - turned
+    landed.append(points)
+    missing.append(np.linalg.norm(got - expected, axis=1) / (0.3 * np.linalg.norm(small, axis=1)))
+along = impulses / np.linalg.norm(impulses, axis=1, keepdims=True)
+lever = np.linalg.norm(np.cross(landed[1] - landed[0], along), axis=1)
+sim.reset(np.arange(envs), root_pos, root_rot, zero3, zero3, dof_pos, zerod)
+sim.hit(np.arange(envs), bones, impulses, spots)
+sim.reset(np.arange(envs), root_pos, root_rot, zero3, zero3, dof_pos, zerod)
+sim.step(seconds=1.0 / 60.0, substeps=4)
+dropped = np.stack([sim.momentum(e) for e in range(envs)])
+print('hits across the bone: the line of the impulse passes its center of mass %.1f cm off in the median, up to %.1f, '
+      '%d of %d more than 2 cm; the angular momentum about the center of mass of the figure grows by the lever times '
+      'the impulse within %.2f %% of the impulse times 0.3 m (on the line %.2f %%); a hit pressed before a reset '
+      'leaves %.2e N s' % (
+          100.0 * float(np.median(lever)), 100.0 * float(lever.max()), int((lever > 0.02).sum()), envs,
+          100.0 * float(missing[1].max()), 100.0 * float(missing[0].max()), float(np.abs(dropped).max())))
 # a force held on a point of one bone, as a pole pushes in a recording of CrowdDNA: without gravity and ground the
 # figures take force times time as momentum; half of them get none, and step bit for bit as in a world without the
 # force (each case in a world made anew, as Box3D carries what it solved in a step into the next)

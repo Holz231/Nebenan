@@ -502,6 +502,10 @@ NBSIM_API void nbsim_reset( int count, const int* envs, const float* rootPos, co
 				b3Joint_ResetDriveState( env->joint[i] );
 			}
 		}
+		// A hit pressed in the last step of the episode before, see nbsim_hit, was meant for that one: ProtoMotions
+		// presses hits after the step of the physics and resets the episodes that ended after that, so without this
+		// the figure took it in the first step of the next episode.
+		nbFigure_DropHits( env->figure );
 	}
 }
 
@@ -554,11 +558,55 @@ NBSIM_API void nbsim_push( int count, const int* envs, const float* velocity, co
 	}
 }
 
+// Where a hit along the direction lands on a bone: a ray along it, across it by spot times the reach of the bone from
+// its center of mass, meets the surface of the bone first there. Where it passes the bone it comes in nearer the line
+// through the center of mass, at half the offset and so on; that line always meets it.
+static b3Pos HitPoint( b3BodyId body, b3Vec3 direction, const float* spot )
+{
+	b3Pos center = b3Body_GetWorldCenter( body );
+	b3AABB box = b3Body_ComputeAABB( body );
+	float reach = 0.5f * b3Length( b3Sub( box.upperBound, box.lowerBound ) );
+	b3Vec3 side = b3Normalize( b3Cross( direction, fabsf( direction.y ) < 0.9f ? b3Vec3_axisY : b3Vec3_axisX ) );
+	b3Vec3 other = b3Cross( direction, side );
+	b3ShapeId shapes[8];
+	int shapeCount = b3Body_GetShapes( body, shapes, 8 );
+	b3Vec3 translation = b3MulSV( 4.0f * reach, direction );
+	float share = 1.0f;
+	for ( int tries = 0; tries < 12; ++tries, share *= 0.5f )
+	{
+		b3Vec3 across = spot == NULL ? b3Vec3_zero
+									 : b3MulAdd( b3MulSV( share * reach * spot[0], side ), share * reach * spot[1], other );
+		b3Pos origin = b3OffsetPos( center, b3MulAdd( across, -2.0f * reach, direction ) );
+		float nearest = 2.0f;
+		b3Pos point = center;
+		for ( int k = 0; k < shapeCount; ++k )
+		{
+			b3WorldCastOutput output = b3Shape_RayCast( shapes[k], origin, translation );
+			if ( output.hit && output.fraction < nearest )
+			{
+				nearest = output.fraction;
+				point = output.point;
+			}
+		}
+		if ( nearest <= 1.0f )
+		{
+			return point;
+		}
+	}
+	return b3OffsetPos( center, b3MulSV( -0.1f, direction ) );
+}
+
 // A hit on one bone of each of count figures, as a game hits a figure a network drives, see nbFigure_PressHit: for each
-// its place in envs, the bone in the order of the library and the impulse in newton seconds in the world. The hit comes
-// in 10 cm before the center of mass of the bone, against the impulse, about where a shot meets the surface of a trunk,
-// and acts there as a force over the next step of nbsim_step_world, which lays it on as nbWorld_Step does.
-NBSIM_API void nbsim_hit( int count, const int* envs, const int* bones, const float* impulses )
+// its place in envs, the bone in the order of the library and the impulse in newton seconds in the world. It comes in
+// along the impulse as a shot or a blow does, across it by spots, two numbers in the disc of radius 1 for each hit
+// (NULL for none), times the reach of the bone from its center of mass, see HitPoint, and lands where it meets the
+// surface of the bone: a hit off the line through the center of mass turns the bone, one at the wrist the forearm, as
+// a game hits. It acts there as a force over the next step of nbsim_step_world, which lays it on as nbWorld_Step does.
+// points, where not NULL, takes where each landed, in the world in the axes of the model. Until 14 December 2026 every
+// hit came in 10 cm before the center of mass, against the impulse: on the line of the impulse through the center, so
+// with no lever, and the training never saw a hit turn a bone as a game turns it.
+NBSIM_API void nbsim_hit( int count, const int* envs, const int* bones, const float* impulses, const float* spots,
+						  float* points )
 {
 	for ( int n = 0; n < count; ++n )
 	{
@@ -570,8 +618,12 @@ NBSIM_API void nbsim_hit( int count, const int* envs, const int* bones, const fl
 		{
 			continue;
 		}
-		b3Pos point = b3OffsetPos( b3Body_GetWorldCenter( env->body[bone] ), b3MulSV( -0.1f / length, impulse ) );
+		b3Pos point = HitPoint( env->body[bone], b3MulSV( 1.0f / length, impulse ), spots == NULL ? NULL : spots + 2 * n );
 		nbFigure_PressHit( env->figure, bone, impulse, point );
+		if ( points != NULL )
+		{
+			Put( points + 3 * n, b3ToVec3( point ) );
+		}
 	}
 }
 
@@ -582,6 +634,36 @@ NBSIM_API void nbsim_masses( float* masses )
 	{
 		masses[i] = b3Body_GetMass( s.envs[0].body[i] );
 	}
+}
+
+// The center of mass of a figure and its angular momentum about it in newton meter seconds, for tests: out[0..2] and
+// out[3..5], in the world and in the axes of the model; over its bones their mass times the lever of their centers of
+// mass times their velocity and their inertia times their angular velocity, as tools/measure/hit_lever.c has it.
+NBSIM_API void nbsim_spin( int env, float* out )
+{
+	float mass = 0.0f;
+	b3Vec3 sum = b3Vec3_zero;
+	for ( int i = 0; i < N; ++i )
+	{
+		float m = b3Body_GetMass( s.envs[env].body[i] );
+		mass += m;
+		sum = b3MulAdd( sum, m, b3ToVec3( b3Body_GetWorldCenter( s.envs[env].body[i] ) ) );
+	}
+	b3Vec3 center = b3MulSV( 1.0f / mass, sum );
+	b3Vec3 angular = b3Vec3_zero;
+	for ( int i = 0; i < N; ++i )
+	{
+		b3BodyId body = s.envs[env].body[i];
+		float m = b3Body_GetMass( body );
+		b3Vec3 w = b3Body_GetAngularVelocity( body );
+		b3Quat q = b3Body_GetRotation( body );
+		b3Matrix3 inertia = b3Body_GetLocalRotationalInertia( body );
+		b3Vec3 spin = b3RotateVector( q, b3MulMV( inertia, b3InvRotateVector( q, w ) ) );
+		b3Vec3 lever = b3Sub( b3ToVec3( b3Body_GetWorldCenter( body ) ), center );
+		angular = b3Add( angular, b3Add( b3MulSV( m, b3Cross( lever, b3Body_GetLinearVelocity( body ) ) ), spin ) );
+	}
+	Put( out, center );
+	Put( out + 3, angular );
 }
 
 // The momentum of a figure in newton seconds, for tests: over its bones their mass times the velocity of their centers of

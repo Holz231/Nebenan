@@ -8038,6 +8038,17 @@ void nbWorld_Update( nbWorldId worldId, float timeStep )
 	nbUpdate( world, timeStep );
 }
 
+void nbWorld_LayHits( nbWorldId worldId, float timeStep )
+{
+	nbWorld* world = nbGetWorldFromId( worldId );
+	if ( world == NULL )
+	{
+		return;
+	}
+
+	nbLayHits( world, timeStep );
+}
+
 // Count the step and keep the poses before and after it of every body that moved in it, see nbWorld_GetDrawPoses. A slot
 // from before may point anywhere, the body at it tells, as with the moves.
 static void nbCollectDrawMoves( nbWorld* world, b3BodyEvents events )

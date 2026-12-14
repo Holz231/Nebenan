@@ -970,6 +970,8 @@ void nbUpdateFigures( nbWorld* world, float timeStep );
 // Lay the hits pressed on figures since the last step on their bones as forces over the step of timeStep seconds about
 // to come, see nbPressHit, right before it
 void nbLayHits( nbWorld* world, float timeStep );
+// The hits pressed on a figure that no step laid on yet go, for bones placed anew, see nbFigure_DropHits
+void nbDropHits( nbFigure* f );
 
 // A figure driven by a learned network, figure_track.c: start to follow a motion, placed in its first frame with its
 // bones dynamic, false where the figure, the network and the motion do not fit; let the network see when its time has

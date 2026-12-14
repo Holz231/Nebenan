@@ -2399,6 +2399,69 @@ nach dem Auffangen. Drei Prüfsummen änderten sich (`TrackAnimationTest`, `Trac
 gleich vielen Stürzen und Auffangvorgängen: Nach einem Auffangen zieht der Geist bei kleinerem gemessenem Abstand
 anders nach (`nbTrackPullWeight`). Linux, MinGW und MSVC gleich.
 
+## Gegengelesen: Treffer am Trefferpunkt (14. Dezember 2026)
+
+Ein unabhängiger Prüfer las die beiden Commits des Tages zu Treffern auf Figuren im Netz auf Fehler: a5d451b (Treffer am
+Trefferpunkt) und 85512d8 (das Maß nach dem Auffangen). Er fand fünf Fehler. Alle fünf sind am Code nachgeprüft, vier
+behoben:
+
+- **Ein Treffer überlebte im Training das Zurücksetzen einer Episode.** ProtoMotions drückt Treffer nach dem Schritt der
+  Physik (`_apply_push_if_due`) und setzt erst danach die Episoden zurück, die geendet haben. `nbsim_reset` ließ den
+  gedrückten Treffer liegen, und die neue Episode nahm ihn in ihrem ersten Schritt. Bei einem Treffer alle 3 bis 8 s
+  geschah das etwa bei jedem 165. Zurücksetzen. Ein Treffer aus dem letzten Schritt des Trainings landete im ersten
+  Schritt der Bewertung. **Behoben:** `nbsim_reset` verwirft ihn mit dem neuen `nbFigure_DropHits`, und
+  `nbFigure_TrackMotion` verwirft ihn selbst. In `test_sim.py` hinterlässt ein Treffer vor einem Zurücksetzen jetzt
+  3·10⁻⁷ N·s.
+- **Ein Treffer im Training hatte nie einen Hebel.** `nbsim_hit` setzte ihn 10 cm vor den Schwerpunkt, gegen den
+  Impuls, also auf die Linie des Impulses durch den Schwerpunkt. Der getroffene Knochen drehte sich davon nie, anders
+  als im Spiel, wo ein Treffer am Handgelenk den Unterarm dreht. **Behoben:**
+  - Der Treffer kommt entlang seines Impulses herein, quer dazu um einen Versatz in der Reichweite des Knochens,
+    gleichmäßig über eine Scheibe gezogen.
+  - Er landet dort, wo dieser Strahl die Oberfläche des Knochens trifft (`b3Shape_RayCast`).
+  - Verfehlt der Strahl den Knochen, kommt er mit halbem Versatz näher an der Linie durch den Schwerpunkt herein.
+
+  In `test_sim.py` geht die Linie des Impulses im Median 6,8 cm am Schwerpunkt des Knochens vorbei, höchstens 15,5 cm
+  (vorher immer 0). Der Drehimpuls der Figur wächst gegenüber einem Lauf ohne Treffer um Hebel mal Impuls, bis auf 1 %
+  von Impuls mal 0,3 m, mit Hebel genauso wie ohne. Geprüft mit Treffern bis 1 N·s: Bei 80 N·s bewegt sich der
+  getroffene Knochen schon während des Schritts, und mit ihm der Hebel. Auf der CPU mit dem Rezept von Training 8 kamen
+  50 Treffer, alle mit Versatz, im Mittel 0,66 der Reichweite neben der Linie, wie bei gleichmäßiger Verteilung über die
+  Scheibe. Wirkung erst mit dem nächsten Training.
+- **Ein Programm, das Box3D selbst rechnet, verlor die Treffer auf Figuren im Netz.** Nur `nbWorld_Step` legte sie an.
+  Wer nach der Doku `b3World_Step` und `nbWorld_Update` rief, sah sie nie wirken, und sie sammelten sich an.
+  **Behoben:** Neu ist `nbWorld_LayHits`. Direkt vor `b3World_Step` gerufen, endet es Bit für Bit wie `nbWorld_Step`
+  (`TrackHitStepTest`), und die Doku von `nbWorld_Update` sagt das. Benchmark und Gleichheitstest treffen keine Figuren
+  im Netz und waren nicht betroffen.
+- **Ein Schlag ging verloren, wenn die Figur im selben Update das Netz verließ** (E4, `nbFigure_StopTracking`). Der
+  Schlag einer anderen Figur wird zu Beginn des Updates gedrückt. Danach wurden die Knochen kinematisch, und der nächste
+  Schritt legte die Kraft auf kinematische Körper, die nichts davon nehmen. **Behoben:** Mit einem gedrückten Treffer
+  verlässt eine Figur das Netz nicht, und `nbFigure_StopTracking` sagt nein. Ohne diese Sperre nahm die Figur im Test
+  den Treffer nicht („takes it: 0“), mit ihr schon.
+- **Die 0,3-s-Regel nach dem Auffangen.** Seit dem Maß gegen die aufgefangene Pose setzt jedes Auffangen die 0,3 s über
+  0,5 m auf null. Eine Figur, die die Animation mit hohem Becken immer wieder auffängt, fällt deshalb nicht mehr nach
+  dieser Regel. Gemessen mit `tools/measure/hold_catch.patch`, in dem die 0,3 s über ein Auffangen weiterlaufen:
+  - An keiner der fünf Trefferstellen ein Unterschied über 0,2 Punkte, ohne Treffer Bit für Bit gleich.
+  - Die Regel löst ohnehin kaum aus: bei 0 bis 6 von 1100 bis 2200 Stürzen. Vor dem Maß nach dem Auffangen war es nach
+    Unterarm-Treffern 1 von 1496.
+  - Die übrigen Stürze kommen von der Sofort-Regel (0,75 m) und der Regel des Ankerknochens.
+
+  **Nicht geändert**, nur der Kommentar von `NB_TRACK_LOST` sagt es jetzt. Offen: eine Figur, die an einer Wand klemmt.
+  Ohne Wände ist das nicht gemessen.
+
+**Dazu gemessen, nicht gebaut: Auffangen und Nachziehen ohne die Arme.** Seit a5d451b zählen die Arme nicht mehr für die
+Sturzregel, wohl aber dafür, wann die Animation auffängt (E2), und dafür, wie schnell der Geist nachzieht. Gemessen mit
+`tools/measure/catch_arms.patch`, Netz von Training 6, Treffer von 80 N·s, Saaten 31 und 67. Nach 2 s aufrecht
+(Gamepad / zufällig):
+
+| Treffer | heute | Auffangen ohne Arme | Nachziehen ohne Arme | beides |
+|---|---:|---:|---:|---:|
+| Brust, Mitte | 59,7 / 62,2 % | 58,2 / 63,0 % | 58,6 / 61,4 % | 59,1 / 62,1 % |
+| rechter Oberarm | 63,9 / 67,9 % | 63,9 / 70,2 % | 63,0 / 69,0 % | 62,4 / 68,2 % |
+| rechter Unterarm am Handgelenk | 60,5 / 63,0 % | 60,0 / 61,6 % | 60,3 / 60,8 % | 59,2 / 60,3 % |
+
+Kein klarer Gewinn, am Unterarm eher schlechter. Ohne Treffer fiel die Figur in keiner Fassung. Das Gewicht beim Folgen
+(`nbTrackFollowWeight`) zählt die Arme mit Absicht mit: Es dreht Rumpf und Arme nur dann zur Animation, wenn der ganze
+Körper nahe an ihr ist.
+
 ## Die Stöße von CrowdDNA im Training (E16, 14. Dezember 2026): eingebaut
 
 Eine Figur, die im Training eine Aufnahme von CrowdDNA nachmacht, wird gestoßen wie der Mensch in der Aufnahme: zur
@@ -2520,7 +2583,8 @@ neben den Stößen.
   Bibliothek nichts. Abgelöst am selben Tag durch `nbFigure_PressHit`: ein Treffer am Trefferpunkt, siehe „Wirkt ein
   Treffer dort, wo er trifft?“.
 - **Simulator:** `nbsim_hit` trifft einen Knochen je Figur, 10 cm vor seinem Schwerpunkt gegen den Impuls, etwa wo ein
-  Schuss die Oberfläche eines Rumpfs trifft. Dazu `nbsim_masses` und für die Prüfung `nbsim_momentum`.
+  Schuss die Oberfläche eines Rumpfs trifft. Dazu `nbsim_masses` und für die Prüfung `nbsim_momentum`. Seit dem Abend
+  desselben Tags mit Hebel, quer zum Schwerpunkt, siehe „Gegengelesen: Treffer am Trefferpunkt“.
 - **`sim/nebenan/simulator.py`:** `hit_interval_range` und `hit_impulse_range`. Der Knochen wird nach seiner Masse
   gezogen, die Richtung waagrecht und um höchstens 14° geneigt. Die Treffer kommen und gehen mit den Stößen: Die
   Bewertung von ProtoMotions schaltet beide ab, damit sie nur das Folgen misst.

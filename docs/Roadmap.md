@@ -18265,6 +18265,10 @@ Bibliothek geprüft, ob er dort ansetzen kann; gemessen ist noch keiner, außer 
   Bibliothek in dieser Entscheidung gegen die aufgefangene Pose. Nach Treffern von 80 N·s steht die Figur 2 s später
   1 bis 10 Punkte öfter (bestätigt auf frischen Saaten), ohne Treffer fällt sie weiter nie. Füße aus der Sofort-Regel
   oder die Grenze bei 1,0 m gemessen und nicht gebaut. Zahlen im README unter „Die Sofort-Regel nach dem Auffangen“.
+  **Gegengelesen am Abend:** Treffer im Training kommen jetzt mit Hebel quer zum Schwerpunkt, ein gedrückter Treffer
+  überlebt kein Zurücksetzen einer Episode mehr, `nbWorld_LayHits` für Programme, die Box3D selbst rechnen, und ein
+  Schlag geht beim Verlassen des Netzes nicht mehr verloren. Auffangen und Nachziehen ohne die Arme gemessen und nicht
+  gebaut. Siehe README „Gegengelesen: Treffer am Trefferpunkt“.
   **Gebaut am 14. Dezember 2026:** Der Trainings-Simulator stößt eine Figur, die ein Stück von CrowdDNA nachmacht, wie
   die Aufnahme: `nbsim_force` hält eine Kraft an einem Punkt eines Knochens, `sim/nebenan/pushes.py` legt den Verlauf
   der Stange zur Zeit der Bewegung an, gespiegelt für gespiegelte Stücke, mit dem Impuls mal `scale` mal Masse der

@@ -68,8 +68,15 @@ NB_API void nbDestroyWorld( nbWorldId worldId );
 /// Is this world id valid?
 NB_API bool nbWorld_IsValid( nbWorldId worldId );
 
-/// Process collision damage and debris management. Call once after every b3World_Step, or let nbWorld_Step do both.
+/// Process collision damage and debris management. Call once after every b3World_Step and nbWorld_LayHits right before
+/// it, or let nbWorld_Step do all three.
 NB_API void nbWorld_Update( nbWorldId worldId, float timeStep );
+
+/// Lay the hits on figures a network drives as forces on their bones over the next step of timeStep seconds, see
+/// nbFigure_ApplyHit and nbFigure_PressHit. Only for a program that steps the Box3D world itself: it calls this right
+/// before every b3World_Step, as nbWorld_Step does, and ends to the bit where nbWorld_Step ends. Without it such hits
+/// wait, adding up, until a step lays them. Nothing for a step of no time.
+NB_API void nbWorld_LayHits( nbWorldId worldId, float timeStep );
 
 /// Step the Box3D world with b3World_Step and update the destruction with nbWorld_Update. With nbWorldDef::asyncStep both
 /// run on a thread of Nebenan and this returns right away, a step called meanwhile follows the one before. The calling
@@ -597,16 +604,23 @@ NB_API void nbFigure_SpreadHit( nbFigureId figureId, int bone, b3Vec3 impulse, b
 
 /// Press a hit on a bone of a figure as a figure a network drives takes it, see nbFigure_ApplyHit: the impulse in newton
 /// seconds at the point in the world, which the next step lays on the bone as a force for its length, the joints passing
-/// it on while it lasts. nbWorld_Step lays it on; a simulator that steps the Box3D world itself, as the training of
-/// tools/protomotions does, calls nbFigure_LayHits right before each step, so that a hit there lands as in a game.
+/// it on while it lasts. nbWorld_Step lays it on; a program that steps the Box3D world itself calls nbWorld_LayHits
+/// right before each step, a simulator nbFigure_LayHits for each figure as the training of tools/protomotions does, so
+/// that a hit there lands as in a game; one that places the bones anew drops a hit pressed before, see
+/// nbFigure_DropHits.
 /// Changes nothing else of the figure: not its state, not the hits it remembers. The bones must be dynamic. Nothing for a
 /// bone that does not exist.
 NB_API void nbFigure_PressHit( nbFigureId figureId, int bone, b3Vec3 impulse, b3Pos point );
 
 /// Lay the hits pressed on a figure since the last step on its bones as forces over the next step of timeStep seconds,
 /// see nbFigure_PressHit; Box3D lets go of them after that step. Only for a program that steps the Box3D world itself,
-/// nbWorld_Step does it. Nothing for a step of no time.
+/// nbWorld_Step does it, see nbWorld_LayHits. Nothing for a step of no time.
 NB_API void nbFigure_LayHits( nbFigureId figureId, float timeStep );
+
+/// Drop the hits pressed on a figure that no step laid on yet, see nbFigure_PressHit, for a program that places its
+/// bones anew between two steps, as the training of tools/protomotions does at the start of an episode: the hits were
+/// meant for where the bones were. nbFigure_TrackMotion drops them itself.
+NB_API void nbFigure_DropHits( nbFigureId figureId );
 
 /// The pose of the figure as the physics has it: the world transform of every bone, up to capacity.
 /// @return the number of transforms written
@@ -758,13 +772,14 @@ NB_API bool nbFigure_TrackAnimation( nbFigureId figureId, const nbTracker* track
 /// bone and the anchor bone were within 0.2 m of where the decision before sent them. At its next update, after the step
 /// of the physics, its bones are kinematic again and follow the animation, which fades in from the pose and the
 /// velocities the bodies have over 0.6 s, and its capsule stands under its pelvis; hits are taken as by any animated
-/// figure. A knockdown before the update keeps it from going back. nbFigure_TrackAnimation gives it back to the
+/// figure. A knockdown before the update keeps it from going back, and so does a hit pressed on it that the step has
+/// not laid on, see nbFigure_PressHit, as a strike of another figure in that update. nbFigure_TrackAnimation gives it back to the
 /// network: with the network of training 6 about one takeover in 1600 ended in a fall, and the faster the figure went
 /// the farther it strayed at first. A game lets the network drive only the figures where it counts, near the camera,
 /// hit or on debris, and animates the others: 16 figures after a bank took 0.28 ms a step of the world animated and
 /// 4.1 ms driven by the network.
-/// @return false where the figure does not follow its animation after a bank, plays a clip, or is not calm, then it
-/// goes on as it was; ask again in a later update
+/// @return false where the figure does not follow its animation after a bank, plays a clip, is not calm, or has a hit
+/// pressed on it, then it goes on as it was; ask again in a later update
 NB_API bool nbFigure_StopTracking( nbFigureId figureId );
 
 /// How far the bone farthest from its place in the motion is from it now, in meters, zero for a figure that does not
