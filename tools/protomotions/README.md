@@ -2325,11 +2325,79 @@ Abschnitts darüber.
   Wie der Mess-Build vorhersagte (Kraft über einen Schritt ohne Arme: Brust 31,4 / 29,5, Oberarm 29,6 / 19,6,
   Unterarm 34,1 / 29,6 %). Treffer sind jetzt härter, ein Netz, das sie im Training erlebt, muss sie erst lernen.
 
-**Neu gefunden, nicht behoben:** Nach Treffern am Unterarm steht die Figur bei 39 % ihrer Stürze noch aufrecht. 561
-dieser 564 Stürze löst die sofortige Regel aus, ein Fuß mehr als 0,75 m neben seinem Ziel (507-mal der rechte, 54-mal
-der linke): Die Figur fängt sich mit einem großen Schritt, den die Animation nicht hatte. Nach Treffern an der Brust
-stehen 0,1 bis 0,6 % der Stürze aufrecht. Gemessen mit `tools/measure/press_why.patch`, das bei jedem Sturz Regel und
-Knochen schreibt.
+**Neu gefunden, am selben Tag behoben:** Nach Treffern am Unterarm steht die Figur bei 39 % ihrer Stürze noch
+aufrecht. 561 dieser 564 Stürze löst die sofortige Regel aus, ein Fuß mehr als 0,75 m neben seinem Ziel (507-mal der
+rechte, 54-mal der linke). Nach Treffern an der Brust stehen 0,1 bis 0,6 % der Stürze aufrecht. Gemessen mit
+`tools/measure/press_why.patch`, das bei jedem Sturz Regel und Knochen schreibt. Die Ursache war nicht, wie hier
+zuerst vermutet, ein großer Schritt, den die Animation nicht hatte, sondern das Maß in der Entscheidung nach einem
+Auffangen, siehe den nächsten Abschnitt.
+
+## Die Sofort-Regel nach dem Auffangen (14. Dezember 2026): gemessen und behoben
+
+Nach Treffern am Unterarm stand die Figur bei 39 % ihrer Stürze noch aufrecht, fast immer durch die Sofort-Regel an
+einem Fuß (mehr als 0,75 m neben dem Ziel, `NB_TRACK_FAR`, siehe den Abschnitt darüber). Gemessen mit
+`tools/measure/far_rule.patch`, das bei jedem Sturz zusätzlich schreibt, wie weit der Knochen eine Entscheidung vorher
+lag, wie lange das letzte Auffangen (E2) her ist und wie weit er von der Pose liegt, die die Animation aufgefangen hat:
+
+- Von den 561 Stürzen im Stehen durch die Sofort-Regel an einem Fuß kamen 540 in der ersten Entscheidung nach einem
+  Auffangen, weniger als 1/30 s danach. Eine Entscheidung vorher lag der Fuß in diesen 540 Fällen 0,5 bis 0,75 m
+  daneben, was das Auffangen auslöst. Gegen die aufgefangene Pose lag der Fuß beim Sturz in 520 Fällen weniger als
+  0,3 m daneben. Auch 169 der 192 Stürze durch die Sofort-Regel an einem Fuß, bei denen die Figur nicht mehr aufrecht
+  stand, kamen direkt nach einem Auffangen.
+- **Die Ursache:** Nach einem Auffangen geht das Netz sofort auf die aufgefangene Pose. In dieser Entscheidung maß die
+  Regel die Knochen aber noch gegen das alte Ziel, das vor dem Auffangen galt und von dem der Treffer den Körper
+  weggestoßen hatte. So ließ sie eine Figur fallen, die die Animation gerade aufgefangen hatte. Die Vermutung von
+  vorher, die Figur fange sich mit einem großen Schritt, den die Animation nicht hatte, war falsch.
+
+**Behoben:** In der Entscheidung nach einem Auffangen misst die Bibliothek die Knochen gegen die aufgefangene Pose
+(`nbTrackKeep` in `src/figure_track.c`). Das betrifft nur die Bibliothek; im Training gibt es kein Auffangen.
+
+**Gemessen** wie oben: Netz von Training 6, 12 Stile, Saaten 31 und 67, je 12 Bewegungen von 30 s, Treffer von
+80 N·s alle 3 s am Trefferpunkt. Dagegen drei andere Wege: die Füße aus der Sofort-Regel (sie zählen weiter für die
+0,3 s über 0,5 m), alle Knochen der Beine aus ihr, und die Sofort-Grenze bei 1,0 statt 0,75 m. Nach 2 s aufrecht
+(Gamepad / zufällig):
+
+| Treffer | heute | neu gemessen nach dem Auffangen | Füße aus der Sofort-Regel | Sofort-Grenze 1,0 m | neu gemessen und Füße aus ihr |
+|---|---:|---:|---:|---:|---:|
+| Brust, Mitte | 54,6 / 57,2 % | **59,7 / 62,2 %** | 58,4 / 59,7 % | 62,0 / 63,4 % | 58,8 / 61,3 % |
+| Brust, 12 cm seitlich | 48,4 / 53,2 % | **52,3 / 56,1 %** | 53,0 / 54,9 % | 55,6 / 58,9 % | 52,9 / 56,0 % |
+| Brust, 15 cm höher | 26,1 / 24,7 % | **31,3 / 34,0 %** | 27,3 / 26,2 % | 33,8 / 35,0 % | 31,6 / 33,8 % |
+| rechter Oberarm | 59,7 / 66,9 % | **63,9 / 67,9 %** | 63,9 / 68,9 % | 64,1 / 70,4 % | 64,7 / 69,0 % |
+| rechter Unterarm am Handgelenk | 50,7 / 58,2 % | **60,5 / 63,0 %** | 58,5 / 61,6 % | 60,2 / 62,4 % | 60,2 / 62,8 % |
+| mit dem Becken unter 0,55 m im Netz, je Lauf von 6 min (Brust Mitte und höher, Unterarm) | 0,3 bis 0,5 s | 0,9 bis 1,7 s | 0,5 bis 0,6 s | 1,4 bis 2,6 s | 1,0 bis 1,8 s |
+
+Alle Beine aus der Sofort-Regel wirkten wie die Füße (bis auf 1 Punkt gleich). Innerhalb von 1,5 s gefallen, neu
+gemessen statt heute: Brust Mitte 27,8 / 23,9 statt 33,9 / 29,9 %, 12 cm seitlich 37,4 / 31,8 statt 42,8 / 36,9 %,
+15 cm höher 58,5 / 56,2 statt 66,6 / 66,1 %, Oberarm 23,2 / 17,3 statt 28,9 / 19,7 %, Unterarm 24,5 / 20,3 statt
+36,2 / 27,5 %. Davon im Stehen am Unterarm 7,8 / 3,7 statt 44,8 / 31,3 % der Stürze. Der Preis: Später als 1,5 s nach
+dem Treffer fiel die Figur nach 0,7 bis 1,7 statt 0,3 bis 0,9 % der Treffer, und eine Figur, die nach dem Auffangen doch
+fällt, bleibt etwas länger im Netz (letzte Zeile der Tabelle; am längsten 2,4 statt 1,3 s in einem Lauf). Ohne Treffer
+fiel sie in keiner Fassung, der Abstand zur Animation im Mittel gleich (0,147 / 0,139 m), am größten 0,54 / 0,57 statt
+0,57 / 0,65 m; 39 der 48 Läufe ohne Treffer Bit für Bit wie heute, die übrigen hatten ein Auffangen.
+
+**Bestätigt** auf den Saaten 307 und 311, die zur Wahl nicht beitrugen (nach 2 s aufrecht, heute → neu, Gamepad /
+zufällig): Brust Mitte 55,7 → 60,0 / 61,0 → 63,2 %, 12 cm seitlich 48,4 → 51,7 / 56,6 → 57,5 %, 15 cm höher 28,9 → 34,4
+/ 28,1 → 32,9 %, Oberarm 57,9 → 62,0 / 68,1 → 69,0 %, Unterarm 53,3 → 59,8 / 57,9 → 62,4 %. Im Stehen gefallen am
+Unterarm 5,3 / 2,5 statt 38,7 / 30,8 % der Stürze. Ohne Treffer nie gefallen, am größten 0,54 / 0,53 statt
+0,59 / 0,61 m daneben, mit dem Becken unter 0,55 m im Netz 0,8 bis 1,7 statt 0,3 bis 0,8 s je Lauf.
+
+**Nicht gebaut:**
+
+- **Füße oder Beine aus der Sofort-Regel:** Sie nehmen die Stürze im Stehen fast ganz, aber an der Brust stand die
+  Figur damit nach 2 s nur 1 bis 5 Punkte öfter, mit der Abhilfe 3 bis 9. Zusammen mit der Abhilfe kein messbarer
+  Gewinn mehr (±1 Punkt): Die übrigen Stürze im Stehen am Unterarm fallen weg (0,2 statt 7,8 / 3,7 %), aber die
+  Figur steht nach 2 s nicht öfter.
+- **Die Sofort-Grenze bei 1,0 m:** an Brust und Oberarm nach 2 s bis zu 3 Punkte öfter aufrecht als mit der Abhilfe, am
+  Unterarm gleich, aber sie behebt die
+  Ursache nicht, hält liegende Figuren am längsten im Netz (1,4 bis 2,6 s je Lauf, am längsten 3,9 s), und jenseits von
+  0,75 m hat das Netz nie zu führen gelernt, siehe `NB_TRACK_FAR`. Zusammen mit der Abhilfe nicht gemessen.
+
+**Unit-Tests:** `TrackCatchAimTest` schwenkt ein Bein um die Hüfte, bis der Fuß einen halben Meter daneben liegt, die
+Animation fängt den Körper auf, dann weiter, bis der Fuß 0,87 m von seinem Platz ist: Die Figur bleibt im Netz (6 von 6
+Schritten, der fernste Knochen 0,37 m neben der aufgefangenen Pose); mit dem alten Maß fiel sie in der Entscheidung
+nach dem Auffangen. Drei Prüfsummen änderten sich (`TrackAnimationTest`, `TrackManyTest`, `TrackCatchTest`), bei
+gleich vielen Stürzen und Auffangvorgängen: Nach einem Auffangen zieht der Geist bei kleinerem gemessenem Abstand
+anders nach (`nbTrackPullWeight`). Linux, MinGW und MSVC gleich.
 
 ## Die Stöße von CrowdDNA im Training (E16, 14. Dezember 2026): eingebaut
 

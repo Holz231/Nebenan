@@ -506,7 +506,9 @@ static int TrackGroundTest( void )
 	return 0;
 }
 
-#define NB_EXPECTED_TRACK_CATCH_HASH 0xae376ff2u
+// Since 14 December 2026 the bones are measured against the pose the animation caught in the decision after a catch,
+// see TrackCatchAimTest: as many catches as far apart, the ghost as close to the pose. That changed it from 0xae376ff2.
+#define NB_EXPECTED_TRACK_CATCH_HASH 0xe244f7cfu
 
 // A bank of one motion of frames at 30 frames a second in the rest pose, both feet down, its root standing for the
 // first frames given and then going ahead along +z, faster by 2 m/s every second up to speed, in the format of
@@ -984,6 +986,84 @@ static int TrackLostArmsTest( void )
 	return 0;
 }
 
+// After the animation catches a figure that follows it, see NB_MATCH_CATCH_GAP, the bones are measured against the pose
+// it caught in the next decision, not against where the network sent them before: a leg swung about the hip until the
+// foot is half a meter off makes the animation catch the body, and swung on until the foot is past the 0.75 m of
+// NB_TRACK_FAR from where it stood leaves the figure tracking, the foot near the pose that was caught. Measured against
+// the old aim it fell in that decision.
+static int TrackCatchAimTest( void )
+{
+	TrackNet net;
+	MakeTrackNet( &net );
+	nbTracker* tracker = nbCreateTracker( net.data, net.size );
+	size_t size;
+	unsigned char* data = MakeStandBank( &size );
+	nbMotionBank* bank = nbCreateMotionBank( data, size );
+	free( data );
+	TrackScene scene;
+	CreateTrackScene( &scene, 1, true );
+	nbFigure_SetMotionBank( scene.figure, bank );
+	nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+	nbSteer stand = { b3Vec3_zero, 0.4f, true, false };
+	nbFigure_Steer( scene.figure, &stand );
+	ENSURE( tracker != NULL && nbFigure_TrackAnimation( scene.figure, tracker ) );
+	for ( int step = 0; step < 30; ++step )
+	{
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+	}
+	ENSURE( nbFigure_GetState( scene.figure ) == nb_figureTracked );
+	int leg[3] = { nb_humanoidThighRight, nb_humanoidShinRight, nb_humanoidFootRight };
+	b3WorldTransform start[3];
+	for ( int i = 0; i < 3; ++i )
+	{
+		start[i] = b3Body_GetTransform( nbFigure_GetBody( scene.figure, leg[i] ) );
+	}
+	b3Pos hip = start[0].p;
+	int catchesBefore = nbFigure_GetInfo( scene.figure ).matchCatches;
+	int caughtAt = -1, trackedAfter = 0;
+	float footOff = 0.0f, errorAfter = 0.0f;
+	for ( int step = 0; step < 16; ++step )
+	{
+		// About 40 degrees, the foot about 0.55 m from where it stood, and 60 degrees once caught, about 0.8 m
+		float angle = caughtAt >= 0 ? 1.05f : 0.7f;
+		b3Quat turn = b3MakeQuatFromAxisAngle( ( b3Vec3 ){ 1.0f, 0.0f, 0.0f }, angle );
+		for ( int i = 0; i < 3; ++i )
+		{
+			b3BodyId body = nbFigure_GetBody( scene.figure, leg[i] );
+			b3Pos at = b3OffsetPos( hip, b3RotateVector( turn, b3SubPos( start[i].p, hip ) ) );
+			b3Body_SetTransform( body, at, b3MulQuat( turn, start[i].q ) );
+			b3Body_SetLinearVelocity( body, b3Vec3_zero );
+			b3Body_SetAngularVelocity( body, b3Vec3_zero );
+		}
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		bool tracked = nbFigure_GetState( scene.figure ) == nb_figureTracked;
+		if ( caughtAt >= 0 && step - caughtAt <= 6 )
+		{
+			trackedAfter += tracked ? 1 : 0;
+			footOff = b3MaxFloat( footOff, b3Length( b3SubPos( b3Body_GetPosition( nbFigure_GetBody( scene.figure, leg[2] ) ),
+															   start[2].p ) ) );
+			errorAfter = b3MaxFloat( errorAfter, nbFigure_GetTrackError( scene.figure ) );
+		}
+		if ( caughtAt < 0 && tracked && nbFigure_GetInfo( scene.figure ).matchCatches > catchesBefore )
+		{
+			caughtAt = step;
+		}
+		if ( tracked == false )
+		{
+			break;
+		}
+	}
+	printf( "  a leg swung aside was caught in step %d; in the 6 steps after, the foot up to %.2f m from where it stood, the "
+			"farthest bone up to %.2f m off, tracking in %d of 6\n",
+			caughtAt, (double)footOff, (double)errorAfter, trackedAfter );
+	DestroyTrackScene( &scene );
+	nbDestroyTracker( tracker );
+	nbDestroyMotionBank( bank );
+	free( net.data );
+	ENSURE( caughtAt >= 0 && footOff > 0.75f && trackedAfter == 6 );
+	return 0;
+}
+
 // The made-up network of MakeTrackNet drives a steered figure toward its animation as it is steered to walk until it
 // falls, and it gets up, in the same bits with one thread and with four, on every platform. Round 251. Round 252: the
 // trunk of the animation turns by what each joint has room for, see nbTurnTrunk. December 2026: hands and feet turn
@@ -991,11 +1071,14 @@ static int TrackLostArmsTest( void )
 // training 6 for 0.3 s instead of 0.2, which changed the hash from 0x1b0d3c92. Since F103 E3 the figure holds the full
 // strength of its fall for its first second, which changed it from 0xfbcd2aca. On 14 December 2026 after a bank of a
 // motion that goes ahead at 2 m/s, as the network takes no steered figure without a bank any more: that one walked
-// after the gait of the library, whose feet the old foot system places. That changed it from 0xbbaafe48.
+// after the gait of the library, whose feet the old foot system places. That changed it from 0xbbaafe48. Since the same
+// day the bones are measured against the pose the animation caught in the decision after a catch, see TrackCatchAimTest:
+// the figure falls in the same step after three catches, but right after its first catch the farthest bone measures
+// 0.24 instead of 0.56 m, which the ghost goes after, see nbTrackPullWeight. That changed it from 0xb03fcac9.
 // How far a bone of a figure may be turned from its animation against the root in TrackResidualTest, in radians
 #define RESIDUAL_STANDS 0.02f
 
-#define NB_EXPECTED_TRACK_ANIMATION_HASH 0xb03fcac9u
+#define NB_EXPECTED_TRACK_ANIMATION_HASH 0x5086a2c9u
 
 // A figure that follows its animation falls where a bone stays past half a meter for 0.3 s, at once where a bone goes
 // past 0.75 m or its anchor bone past half a meter, and the time starts again where the bone comes back. The bones of
@@ -1443,7 +1526,9 @@ static int TrackAnimationTest( void )
 // After a bank since 14 December 2026, which changed the hash from 0xa1dfa1f9. Since that day the arms do not make a
 // figure fall, see NB_TRACK_LOST, which changed it from 0x4834b78b; the figures fall and track again as often.
 #define TRACK_MANY 6
-#define NB_EXPECTED_TRACK_MANY_HASH 0x81f7eae2u
+// Since the same day the bones are measured against the pose the animation caught in the decision after a catch, see
+// TrackCatchAimTest, as many falls and as many times tracking again. That changed it from 0x81f7eae2.
+#define NB_EXPECTED_TRACK_MANY_HASH 0xb7e1ddbbu
 
 static uint32_t RunTrackManyScenario( int threadCount, int* fellCount, int* trackedAgain )
 {
@@ -1573,6 +1658,7 @@ int TrackTest( void )
 	RUN_TEST( TrackLostTest );
 	RUN_TEST( TrackHitTest );
 	RUN_TEST( TrackLostArmsTest );
+	RUN_TEST( TrackCatchAimTest );
 	RUN_TEST( TrackReachTest );
 	RUN_TEST( TrackFollowTest );
 	RUN_TEST( TrackPullTest );

@@ -18260,6 +18260,11 @@ Bibliothek geprüft, ob er dort ansetzen kann; gemessen ist noch keiner, außer 
   `mimic_match8.py`. Ohne Treffer bleibt alles Bit für Bit gleich; mit Treffern von 80 N s fällt das Netz von Training
   6 an der Brust nach 34 / 30 statt 20 / 17 %, am Unterarm nach 36 / 28 statt 75 / 73 %. Neu gefunden: Nach
   Unterarm-Treffern lösen fast alle Stürze im Stehen ein Fuß mehr als 0,75 m neben dem Ziel aus (561 von 564).
+  **Behoben am selben Tag:** 540 davon kamen in der Entscheidung direkt nach einem Auffangen (E2), gemessen gegen das
+  Ziel von vor dem Auffangen; gegen die aufgefangene Pose lag der Fuß meist unter 0,3 m daneben. Jetzt misst die
+  Bibliothek in dieser Entscheidung gegen die aufgefangene Pose. Nach Treffern von 80 N·s steht die Figur 2 s später
+  1 bis 10 Punkte öfter (bestätigt auf frischen Saaten), ohne Treffer fällt sie weiter nie. Füße aus der Sofort-Regel
+  oder die Grenze bei 1,0 m gemessen und nicht gebaut. Zahlen im README unter „Die Sofort-Regel nach dem Auffangen“.
   **Gebaut am 14. Dezember 2026:** Der Trainings-Simulator stößt eine Figur, die ein Stück von CrowdDNA nachmacht, wie
   die Aufnahme: `nbsim_force` hält eine Kraft an einem Punkt eines Knochens, `sim/nebenan/pushes.py` legt den Verlauf
   der Stange zur Zeit der Bewegung an, gespiegelt für gespiegelte Stücke, mit dem Impuls mal `scale` mal Masse der

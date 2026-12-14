@@ -71,7 +71,13 @@
 // upright (its head within 25 degrees above its pelvis, the pelvis above 0.7 m). Without the arms it fell after 13 and
 // 8 % of them steered by a gamepad and at random, after hits on the chest and the upper arm as often as before, and
 // without hits not once either way (the network of training 6, 12 banks, two seeds, 12 motions of 30 s). With the
-// network of training 5 and no hits, leaving the arms out had changed the falls both ways.
+// network of training 5 and no hits, leaving the arms out had changed the falls both ways. Since the same day the
+// decision after a catch measures the bones against the pose the animation caught, see nbTrackKeep: 540 of 561 falls
+// by NB_TRACK_FAR of a figure that stood upright after hits on the forearm came in that decision, measured against the
+// aim from before the catch, the foot mostly within 0.3 m of the pose caught. After hits of 80 N s at five places the
+// figure stands 2 s later after 1 to 10 percentage points more of them, confirmed on fresh seeds, and without hits it
+// falls as rarely. The feet or legs out of NB_TRACK_FAR, or NB_TRACK_FAR at 1.0 m, helped less or kept figures that
+// lie on the ground longer in the network; see tools/protomotions/README.md.
 #define NB_TRACK_LOST 0.5f
 #define NB_TRACK_HOLD 0.3f
 #define NB_TRACK_FAR 0.75f
@@ -1411,7 +1417,10 @@ void nbTrackKeep( nbFigure* f )
 	track->aheadPulled[at] = track->pulledWay;
 	track->aheadGround[at] = (float)f->frame.p.y;
 	// After a catch the network goes for the pose the animation took from the body at once, not for the poses it had
-	// kept from before, which the body was thrown away from
+	// kept from before, which the body was thrown away from. The bones are measured against that pose in this decision
+	// already, not against where the network sent them before the catch, see NB_TRACK_FAR: measured against the old
+	// aim, the decision right after a catch dropped a figure that the animation had just caught, which was most falls
+	// of a figure that stood upright after a hit.
 	if ( track->caught )
 	{
 		track->caught = false;
@@ -1420,6 +1429,10 @@ void nbTrackKeep( nbFigure* f )
 			memcpy( (char*)track->ahead + (size_t)k * row, f->targets, row );
 			track->aheadPulled[k] = b3Vec3_zero;
 			track->aheadGround[k] = track->aheadGround[at];
+		}
+		if ( track->animation && track->hasAimed )
+		{
+			memcpy( track->aimed, f->targets, row );
 		}
 	}
 	track->moved = 0.0f;
