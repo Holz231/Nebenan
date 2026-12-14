@@ -2017,6 +2017,37 @@ ohnehin nichts. Alle Läufe bitgleich mit einem und vier Threads.
 - Der Unit-Test `MatchSteeredTest` prüft den Takt (drittes Update statt bis zum zehnten, kleine Änderungen wie vorher),
   nicht die Reaktion der Figur; die steht nur in den Messungen oben.
 
+## Das Drehen um den Fuß in der Überblendung (F103 F4, 14. Dezember 2026): gemessen, nicht gebaut
+
+Der Verdacht der Roadmap: Dreht die Figur um ihren Standfuß (`nbMatchPivot`), bekommt die Kapsel dafür einen kleinen
+Anteil Tempo. Bei einem Wechsel blendet die Kapsel von ihrem ganzen Tempo aus über, samt diesem Anteil, und der neue
+Anteil kommt in jedem Update dazu: eine Viertelsekunde lang zählt er doppelt. Das könnte einen Teil des Rutschens
+stehender Füße nach Wechseln erklären.
+
+**Gemessen** im Mess-Build (`~/nb-f4`, nicht im Repository), der das Rutschen stehender Füße getrennt zählt: in den
+0,25 s nach einem Wechsel (36 % aller Bilder mit stehendem Fuß) und sonst. Die Animation allein, die 12 Bänke von R4,
+Saaten 31 und 67, je 24 Läufe von 6 Minuten, Gamepad / zufällig. Die Folge der Bilder ist in allen Varianten dieselbe
+(14 009 / 13 996 Wechsel), nur die Kapsel geht anders.
+
+| Variante | Rutschen nach Wechsel, Mittel | Rutschen nach Wechsel, Median | Rutschen sonst, Median | Ruck des Beckens, Mittel | Reaktion |
+|---|---|---|---|---|---|
+| heute | 0,469 / 0,415 m/s | 0,345 / 0,258 m/s | 0,127 / 0,035 m/s | 35,7 / 38,7 m/s² | 0,310 / 0,296 s |
+| F4: der Anteil des Updates davor bleibt aus der Überblendung | 0,467 / 0,414 | 0,343 / 0,257 | gleich | 35,9 / 38,7 | gleich |
+| das Tempo der Kapsel samt Anteil geht stetig über den Wechsel | 0,468 / 0,414 | 0,342 / 0,257 | gleich | 35,7 / 38,6 | gleich |
+| Gegenprobe: das Tempo der Kapsel gar nicht überblenden | 0,476 / 0,413 | 0,358 / 0,260 | gleich | 80,2 / 98,6 | 0,266 / 0,228 s |
+
+**Ergebnis:** Der Verdacht bestätigt sich nicht. F4 nimmt dem Rutschen nach einem Wechsel 0,002 m/s von 0,345 m/s, unter
+einem Prozent; der Median über alle Bilder bleibt bei 0,203 / 0,070 m/s. Die Gegenprobe zeigt, warum: Auch ganz ohne
+Überblendung des Tempos rutschen die Füße nach einem Wechsel gleich stark. Das Rutschen kommt also nicht vom Tempo der
+Kapsel, sondern davon, dass die Haltung überblendet: Der Fuß steht im neuen Bild woanders als im alten und wandert in
+der Viertelsekunde dorthin. Nach einem Wechsel rutscht ein stehender Fuß im Median 0,35 / 0,26 m/s, sonst 0,13 /
+0,035 m/s. Dagegen hilft eine IK, die den stehenden Fuß festhält (R5 der Roadmap), nicht die Kapsel. Nicht gebaut, weil
+es alle Läufe nach einer Bank auf das Bit ändert und nichts Messbares bringt. Mit dem Netz nicht gemessen.
+
+**Nebenbei gesehen:** Ohne Überblendung des Tempos reagiert die Figur 0,04 bis 0,07 s früher auf die Steuerung, mehr
+als F3 brachte, aber das Becken ruckt mehr als doppelt so stark. Ob eine kürzere Überblendung des Tempos (unter 0,25 s)
+einen Teil davon ohne den Ruck holt, ist nicht gemessen.
+
 ## Training 8: Korrekturen auf die Animation, Hände und Füße
 
 **Gestartet am 13. Dezember 2026 um 01:32** als `nebenan_mimic_t8`, von vorn, auf `~/nebenan_t8.pt` (9568 Stücke), mit

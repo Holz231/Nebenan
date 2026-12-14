@@ -18225,6 +18225,12 @@ Beim Rutschen liegt SwingShoulders in jeder Messung vorn (0,12 bis 0,15 m/s gege
   kleinen Anteil; bei einem Wechsel blendet die Kapsel von diesem Tempo aus über, eine Viertelsekunde lang. Das ist
   höchstens so schnell wie das Drehen selbst (etwa 0,1 m/s) und könnte einen Teil des übrigen Rutschens nach Wechseln
   erklären.
+  **Gemessen am 14. Dezember 2026, nicht gebaut:** Der Verdacht bestätigt sich nicht. Ohne den doppelten Anteil rutscht
+  ein stehender Fuß in den 0,25 s nach einem Wechsel im Median 0,343 statt 0,345 m/s (Gamepad) und 0,257 statt
+  0,258 m/s (zufällig). Auch ganz ohne Überblendung des Tempos der Kapsel bleibt es bei 0,358 und 0,260 m/s: Das
+  Rutschen nach Wechseln kommt vom Überblenden der Haltung, in der der Fuß im neuen Bild woanders steht, nicht von der
+  Kapsel. Dagegen hilft die IK von R5. Zahlen in `tools/protomotions/README.md` unter „Das Drehen um den Fuß in der
+  Überblendung“.
 - **F5, SwingShoulders.** Warum gerade dieser Stil rutscht, ist nicht untersucht: Er schwingt die Schultern, und
   vielleicht wählt das Drehen um den Fuß bei beiden Füßen am Boden den falschen.
 
