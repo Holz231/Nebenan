@@ -18927,6 +18927,58 @@ nicht zwei IKs gibt. Sie klärt:
 2. welche davon R5 übernehmen kann, vor allem Beine, Füße und Boden;
 3. was R8 später ersetzen muss: Fangschritte, Kampfstand und die Tests samt ihren Prüfsummen.
 
+### Bestandsaufnahme des berechneten Gangs (14. Dezember 2026)
+
+Vor R5 und R8, auf Wunsch des Nutzers, im Code von `zusammen-2026-12-13`. Gezählt über den Aufrufgraphen der Funktionen
+mit Namen, also ungefähr.
+
+**Was heute läuft, für welche Figur** (`nbUpdateAnimated` in `src/figure.c`):
+- **Gesteuert nach einer Bank**, auch mit Netz: `nbMoveSteered` und die Pose aus der Bank (`figure_match.c`), dann
+  kehrt die Funktion zurück, vor `nbAnimate` und `nbPlaceFeet`. Keine IK der Beine, kein Boden unter den Sohlen, keine
+  Treppe. Hinter dem Netz drehen nur Hüfte und Knie den Fuß ein Stück zur Animation (`nbTrackReachTurn`).
+- **Gesteuert ohne Bank:** der ganze berechnete Gang. Schritte, Takt und Planung (`nbSteerFeet` allein 1743 Zeilen,
+  `nbPlanAhead`, `nbSwingTime`, `nbCadenceModel`), Treppen, Kanten und Hänge (`nbFindFoothold`, `nbSeeStairs`,
+  `nbStairTreads`, `nbFitSole`), die Beine (`nbLowerSteered`, `nbComeDownForGait`, `nbGaitPose`, `nbRollToReach`), der
+  Kampfstand (F90, `nbWalkFromStance`) und die Gangclips (F85, `nbFigure_SetGaitClips`, im Menü der Demo).
+- **Nicht gesteuert** (Clips, Kämpfer, die einander folgen): `nbAnimate`, `nbPlaceFeet` (ein Fuß, den der Clip
+  aufsetzt, nimmt Höhe und Neigung des Bodens unter seiner Sohle; die Beine reichen mit `nbReachAnkle` hin) und
+  `nbStepFeet` (Schritte, wenn die Figur geschoben wird).
+- **Die Fangschritte nach Treffern** (`nb_figureBalancing`, `src/figure_balance.c`) hängen **nicht** am berechneten
+  Gang: eigene IK der Beine (`nbLegIK`), eigene Planung des Fußes (`nbPlanFoot`), eigene Kontakte; aus `figure.c` nur
+  ein paar Hilfsfunktionen.
+
+**Umfang:** 74 Funktionen mit rund 5600 Zeilen in `figure.c` braucht nur der berechnete Gang. 101 der 182 Tests in
+`test/test_figure.c` steuern eine Figur ohne Bank, 39 davon im Kampfstand, 7 mit Gangclips, einer mit Prüfsumme;
+darunter genau die Fähigkeiten, die der Bank fehlen: Treppe, Hang, Kante, Wand und Schutt (`SteerStairsTest`,
+`SteerSlopeTest`, `SteerLedgeTest`, `SteerWallTest`, `SteerRubbleTest`). Der Benchmark steuert keine Figur.
+
+**Was R5 übernehmen kann:**
+- `nbReachAnkle`: zwei Knochen bis zum Knöchel, mit Seite des Knies, Drehung des Fußes und den Grenzen der Gelenke.
+  Wird auch ohne Steuerung gebraucht, bleibt also ohnehin. R5 nimmt diese IK, keine dritte neben ihr und `nbLegIK`.
+- Was `nbPlaceFeet` tut, ist genau, was R5 braucht: ein Fuß, der steht, bleibt, wo er aufsetzte; ein Fuß nimmt Höhe
+  und Neigung des Bodens unter seiner Sohle. Heute auf die Pose einer animierten Figur; für R5 auf die Pose der
+  Animation, die das Netz als Nächstes ansteuert.
+- Der Boden: `nbFindFootGround`, `nbCastFootGround`, `nbGroundUnderSole`, `nbGaitSlope`, `nbFollowGround`, auch ohne
+  Steuerung im Gebrauch.
+- Treppen und Kanten: `nbFindFoothold`, `nbSeeStairs`, `nbStairTreads`, `nbFitSole` braucht heute nur der berechnete
+  Gang. Nimmt R5 sie für Treppen, bleiben sie in R8.
+- Vorschlag, noch nicht gemessen: Ein Netz der Version 2 (Training 8) dreht jedes Gelenk von dort weiter, wo es die
+  Animation hat (`nbTrackApply`). Gibt man ihm die Beine nach der IK als diesen Ausgang, sitzt die IK hinter dem Netz,
+  ohne dass sich ändert, was es sieht. Für ein Netz der Version 1 als Drehung des Ziels, wie heute `nbTrackFollowTurn`.
+
+**Was R8 ersetzen muss:**
+- Die Fangschritte: nichts, sie stehen für sich.
+- Der Kampfstand (F90): Stehen nach dem Clip des Projekts, das Gehen darin berechnet. Die Bank kann ihn nur mit
+  Aufnahmen des Kampfstands; ohne sie bleibt er beim berechneten Gang. Entscheidung des Nutzers.
+- Die Gangclips (F85) und ihr Menü in der Demo: ersetzt durch die Bank.
+- Figuren ohne Steuerung behalten `nbPlaceFeet` und `nbStepFeet`.
+- Die Tests: Bevor die 101 Tests fallen, braucht die Bank mit R5 Tests für dasselbe, vor allem Treppe, Hang, Kante,
+  Wand und Schutt.
+
+**Folge für R5:** zuerst ein stehender Fuß, der bleibt, und der Boden unter der Sohle, auf flachem Boden gemessen
+(nach einem Wechsel rutscht ein stehender Fuß unter der Animation 0,26 bis 0,35 m/s, unter dem Netz von Training 6
+0,10 bis 0,13 m/s im Median), dann Hang und Treppe mit dem Code der Fußhalte.
+
 ### Weitere Gelenkgrenzen am 13. Dezember 2026
 
 Zu F94. Fußgelenk 25 Grad nach innen und außen statt 15 und 10, Kopf 30 zur Seite statt 20, Hals 35 nach vorn statt 25
