@@ -18832,6 +18832,48 @@ Training 8 starten, davor entscheiden, wo eine Episode endet (0,75 m wie Trainin
 Training 6, oder 0,5 m wie Training 6); Haltungen der Aufnahmen jenseits der Gelenkgrenzen, vor allem die Drehung des
 Fußgelenks; B5.
 
+### `balance-astra` gemessen, nicht übernommen (14. Dezember 2026)
+
+`balance-astra` (a5784e1, „Assisted-by: Astra“, 13. Dezember) setzt auf `demo-gamepad` (a802af0) auf, nicht auf
+dieser Hauptlinie. Darin ein Verfolgen mit Vorschau, das man einschalten muss (`nbFigure_TrackAnimationWithPreview`,
+`nbFigure_ReleasePreview`, `--preview` in Demo und `nebenan_match_check`): Zwischen den Entscheidungen des Netzes liest
+es die Animation voraus, und Kräfte von außen auf den Schwerpunkt jedes Knochens (bis 90 m/s², an den Füßen bis 310)
+helfen der Figur mit Schwung und Gleichgewicht. Bei einem Treffer, auch durch Trümmer (`nbTakeHit`), lässt es los
+und blendet wieder ein, wenn ein Fuß steht und der Rumpf sich gefangen hat. Gut 400 Zeilen in `figure_track.c`, vier
+Unit-Tests, kein README und keine Messung im Commit.
+
+**Gemessen** in der Cloud, auf Wunsch des Nutzers: Astras Bibliothek mit und ohne `--preview`, sonst gleich. Netz:
+Epoche 6000 von Training 6, das einzige trainierte Netz auf GitHub, aus `tracking-v4-astra`
+(`Tracking-Demo/Zombie/tracker.bin`) ohne Astras angehängte Zahlen als Version 1 (geprüft an einem zweiten Netz: was
+übrig bleibt, ist Byte für Byte das reine Netz). 24 Bänke, die zwölf von Runde 259 und die zwölf von Runde 261,
+Saaten 401 und 409, die keine Runde benutzt hat, je 12 Bewegungen von 30 s, zufällig, wie mit einem Gamepad und mit
+Stößen wie in Training 7 (`--push 0.5 0.1 0.5 1.5 4`), 288 Läufe. Die Kraft von außen zählte ein eigener Bau mit einem
+Zähler, der nichts an der Rechnung ändert (dieselben Prüfsummen):
+
+| | Stürze ohne / mit | Abstand im Mittel ohne / mit | Gelenk über der Grenze ohne / mit |
+| --- | ---: | ---: | ---: |
+| zufällig | 20 / **1** | 14,2 / 4,7 cm | 40 / 27 % |
+| wie mit einem Gamepad | 2 / **0** | 15,6 / 4,9 cm | 41 / 14 % |
+| mit Stößen | 20 / 20 | 14,7 / 8,8 cm | 41 / 32 % |
+
+Mit Vorschau trägt die Kraft von außen die Figur im Mittel mit 63 bis 73 % ihres Gewichts, davon 45 bis 54 % nach
+oben, in Spitzen mit dem Achtfachen. Ohne `--preview` endet alles bitgleich mit dem Stand davor (dieselbe Prüfsumme
+wie a802af0), mit ihm alle 144 Läufe bitgleich, auch mit vier Threads; alle 288 Unit-Tests grün; die Rechenzeit gleich
+(gut 11 s für vier Bewegungen von 30 s, mit wie ohne).
+
+**Nicht übernommen, mit Grund:**
+- Die Figur steht mit etwa halbem Gewicht auf ihren Füßen. Schutt unter ihr und Dinge, an die sie stößt, treffen einen
+  halb so schweren Körper, und was sie tut, tut sie nicht aus eigener Kraft. Das widerspricht F94 (jede Bewegung
+  menschenmöglich), aus demselben Grund wie die Hilfskraft am Becken und Astras `new_motion 1`, beide schon verworfen.
+- Wo es auf die Physik ankommt, bringt es nichts: Mit Stößen fällt die Figur gleich oft, weil die Hilfe beim Stoß
+  loslässt. Die gewonnenen Stürze liegen alle im Gehen und Rennen, wo die Kräfte tragen.
+- Es setzt auf einem älteren Stand auf und ändert `figure_track.c`, das sich hier seitdem stark geändert hat.
+
+Gemessen mit einem älteren Netz auf Astras Stand der Bibliothek, nicht mit Netz und Bibliothek dieser Hauptlinie. Was
+bleibt, ist eine Messlatte: Wie eng die Figur der Animation folgen könnte (4,7 statt 14 cm im Mittel), ist ein Ziel für
+das Training, nicht für Kräfte von außen. Denkbar, aber nicht gemessen: nur die Hilfe beim Schwung über den Boden, ohne
+die Kraft nach oben; auch das bliebe eine Kraft von außen.
+
 ### Weitere Gelenkgrenzen am 13. Dezember 2026
 
 Zu F94. Fußgelenk 25 Grad nach innen und außen statt 15 und 10, Kopf 30 zur Seite statt 20, Hals 35 nach vorn statt 25
