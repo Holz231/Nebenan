@@ -575,6 +575,8 @@ typedef struct nbWorld
 	nbIntArray freeFigures;
 	nbBoneRefArray bodyToBone;
 	int figureUpdates;
+	// The figures whose networks decide in the update that runs, see nbUpdateFigures
+	nbIntArray thinking;
 
 	// The static body the upright holds of figures that catch themselves and the drives of figures that follow their
 	// clips hold against, made when the first needs it

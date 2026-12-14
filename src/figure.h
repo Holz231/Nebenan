@@ -962,9 +962,9 @@ NB_ARRAY_DECLARE( nbBoneRef, nbBoneRefArray );
 void nbUpdateFigures( nbWorld* world, float timeStep );
 
 // A figure driven by a learned network, figure_track.c: start to follow a motion, placed in its first frame with its
-// bones dynamic, false where the figure, the network and the motion do not fit; let the network decide when its time has
-// come, in every update of a tracked figure; how far the bone farthest from the motion is from it; free what tracking
-// took, as the figure goes
+// bones dynamic, false where the figure, the network and the motion do not fit; let the network see when its time has
+// come, in every update of a tracked figure, see nbUpdateTracked; how far the bone farthest from the motion is from it;
+// free what tracking took, as the figure goes
 bool nbStartTracking( nbFigure* f, const nbTracker* tracker, const nbTrackMotion* motion, float ground, bool found );
 // Whether the network decides in the next update of timeStep seconds; its anchor bone and how high above the motion it
 // starts a figure; the height of the ground under the anchor bone for the next decision, found or not
@@ -979,7 +979,12 @@ float nbTrackerLift( const nbTracker* tracker );
 void nbTrackSetGround( nbFigure* f, float height, bool found );
 // Whether the world and the figure are those the network learnt in, where its file says, see figure_track.c
 bool nbTrackFitsWorld( const nbWorld* world, const nbFigure* f, const nbTracker* t );
-void nbUpdateTracked( nbFigure* f, float timeStep );
+// The time of a tracked figure goes on. True where its network decides in this update: it has seen the bodies and the
+// motion and has yet to think, nbTrackThink, which reads and writes only what is the figure's own and its network, on
+// any thread, and then to send the joints where it gave out, nbTrackAct. See nbUpdateFigures, F103 E5.
+bool nbUpdateTracked( nbFigure* f, float timeStep );
+void nbTrackThink( nbFigure* f );
+void nbTrackAct( nbFigure* f );
 float nbTrackError( const nbFigure* f );
 
 // Whether a figure that follows its animation lost its body, once an update: a bone past NB_TRACK_LOST from where the

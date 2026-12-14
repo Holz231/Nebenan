@@ -4,7 +4,7 @@
 //                       program [walk [run]]
 //   nebenan_match_check [--track TRACKER] [--bank FILE] [--toggle ON OFF] [--push ...] random COUNT SECONDS [SEED]
 //   nebenan_match_check [--track TRACKER] [--bank FILE] [--toggle ON OFF] [--push ...] pad COUNT SECONDS [SEED]
-//   nebenan_match_check [--track TRACKER] [--bank FILE] cost FIGURES SECONDS [SEED]
+//   nebenan_match_check [--track TRACKER] [--bank FILE] cost FIGURES SECONDS [SEED [THREADS]]
 //   nebenan_match_check --bank FILE raw
 //   nebenan_match_check --bank FILE corpus DIR COUNT SECONDS [SEED [hard|pad]]
 // The first steers the figure through the program of nebenan_gait_check, stand, walk, run, stop, walk backward, rest,
@@ -22,8 +22,9 @@
 // when the velocity of its pelvis first came a quarter of the way to the one steered, see ANSWER_SHARE, and when it
 // first went over to another frame of its bank, in the mean, median and 95th percentile over the parts. It runs the
 // program again and with four threads: every bone has to end where it ended, to the bit.
-// The third steers FIGURES figures at random for SECONDS and tells how long a step of the world takes, with --track all
-// of them driven by the network. The fourth tells
+// The third steers FIGURES figures at random for SECONDS and tells how long a step of the world takes, in the mean and
+// the slowest step in a hundred, with --track all of them driven by the network, on THREADS threads, one by default,
+// and a hash of where the bones of all figures ended: the same with any number of threads, F103 E5. The fourth tells
 // how fast a foot that stands slides in the recordings of the bank themselves, the measure for the figure. The fifth,
 // for training 5 (F101 R6): COUNT motions of SECONDS each, steered at random as in the second, the same for the same
 // SEED, recorded as DIR/library_bank_000.bin and on in the format of nebenan_gait_check --corpus (NBMOTION): every bone
@@ -1156,7 +1157,8 @@ int main( int argc, char** argv )
 	if ( a >= argc )
 	{
 		printf( "nebenan_match_check [--track TRACKER] [--bank FILE] [--toggle ON OFF] [--push ACROSS UP SPIN [SOONEST LATEST]] "
-				"program [walk [run]] | random COUNT SECONDS [SEED] | pad COUNT SECONDS [SEED] | cost FIGURES SECONDS [SEED] | raw | "
+				"program [walk [run]] | random COUNT SECONDS [SEED] | pad COUNT SECONDS [SEED] | cost FIGURES SECONDS [SEED [THREADS]] | "
+				"raw | "
 				"corpus DIR COUNT SECONDS [SEED [hard|pad]]\n" );
 		return 1;
 	}
@@ -1228,12 +1230,14 @@ int main( int argc, char** argv )
 		int figures = b3ClampInt( atoi( argv[a + 1] ), 1, 64 );
 		float seconds = (float)atof( argv[a + 2] );
 		uint32_t seed = a + 3 < argc ? (uint32_t)atoi( argv[a + 3] ) : 1u;
+		int threads = a + 4 < argc ? b3ClampInt( atoi( argv[a + 4] ), 1, NB_MAX_WORKERS ) : 1;
 		Scene s;
-		if ( CreateScene( &s, figures, 1 ) == 0 )
+		if ( CreateScene( &s, figures, threads ) == 0 )
 		{
 			return 1;
 		}
-		int steps = (int)( seconds * RATE );
+		int steps = b3MaxInt( (int)( seconds * RATE ), 1 );
+		float* took = malloc( sizeof( float ) * (size_t)steps );
 		Part current[64];
 		float left[64] = { 0 };
 		double total = 0.0;
@@ -1256,16 +1260,26 @@ int main( int argc, char** argv )
 			}
 			uint64_t ticks = b3GetTicks();
 			nbWorld_Step( s.world, 1.0f / RATE, 4 );
-			total += 1.0e-3 * (double)b3GetMilliseconds( ticks );
+			took[step] = b3GetMilliseconds( ticks );
+			total += 1.0e-3 * (double)took[step];
 		}
 		int tracked = 0;
 		for ( int i = 0; i < figures; ++i )
 		{
 			tracked += nbFigure_GetState( s.figures[i] ) == nb_figureTracked ? 1 : 0;
 		}
-		printf( "%d figures %s%s, %.3f ms a step of the world on one thread, %d tracked at the end\n", figures,
+		char on[32] = "one thread";
+		if ( threads > 1 )
+		{
+			snprintf( on, sizeof( on ), "%d threads", threads );
+		}
+		printf( "%d figures %s%s, %.3f ms a step of the world on %s, %d tracked at the end\n", figures,
 				bank != NULL ? "after the bank" : "with the gait", tracker != NULL ? " with the network" : "",
-				1000.0 * total / steps, tracked );
+				1000.0 * total / steps, on, tracked );
+		qsort( took, (size_t)steps, sizeof( float ), CompareFloats );
+		printf( "the slowest step in a hundred %.3f ms, bones at the end 0x%08x\n", (double)took[( 99 * ( steps - 1 ) ) / 100],
+				Hash( &s ) );
+		free( took );
 		DestroyScene( &s );
 		nbDestroyMotionBank( bank );
 		return 0;

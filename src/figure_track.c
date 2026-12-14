@@ -1036,7 +1036,10 @@ static void nbTrackGoesOn( const nbTrack* track, int bone, b3Vec3* velocity, b3V
 // was that far ahead of the bodies then and has gone on NB_TRACK_LEAD decisions since, see nbFigure_TrackAnimation, with
 // how it goes on from there, over the ground the animation stood on there, and how far the bones are from where the
 // decision before sent them is the error.
-static void nbTrackDecide( nbFigure* f, nbTrack* track )
+// In three parts, so that the networks of all figures that decide in an update think at once, see nbUpdateFigures, F103
+// E5: what the network sees, which reads the bodies and the motion; the network itself, which reads only what it saw and
+// its weights and writes only the room of its own figure, on any thread; and where the joints go from what it gave out.
+static void nbTrackSee( nbFigure* f, nbTrack* track )
 {
 	const nbTracker* t = track->tracker;
 	b3Pos origin = b3Body_GetPosition( f->bones[t->anchor].bodyId );
@@ -1091,11 +1094,29 @@ static void nbTrackDecide( nbFigure* f, nbTrack* track )
 	}
 	float rootHeight = (float)( origin.y - (double)track->groundHeight );
 	nbTrackObserve( t, track->bodies, track->motion, rootHeight, track->previous, track->input );
-	nbTrackForward( t, track->input, track->layers, track->action );
+}
+
+void nbTrackThink( nbFigure* f )
+{
+	nbTrack* track = f->track;
+	nbTrackForward( track->tracker, track->input, track->layers, track->action );
+}
+
+void nbTrackAct( nbFigure* f )
+{
+	nbTrack* track = f->track;
+	const nbTracker* t = track->tracker;
 	nbTrackTargets( t, track->action, track->targets );
 	memcpy( track->previous, track->action, sizeof( float ) * (size_t)t->dofs );
 	nbTrackApply( f, track, track->targets );
 	track->decisions += 1;
+}
+
+static void nbTrackDecide( nbFigure* f, nbTrack* track )
+{
+	nbTrackSee( f, track );
+	nbTrackThink( f );
+	nbTrackAct( f );
 }
 
 void nbFreeTrack( nbFigure* f )
@@ -1465,12 +1486,12 @@ void nbTrackSetGround( nbFigure* f, float height, bool found )
 	}
 }
 
-void nbUpdateTracked( nbFigure* f, float timeStep )
+bool nbUpdateTracked( nbFigure* f, float timeStep )
 {
 	nbTrack* track = f->track;
 	if ( track == NULL )
 	{
-		return;
+		return false;
 	}
 	float period = 1.0f / track->tracker->controlHz;
 	track->wait += timeStep;
@@ -1478,8 +1499,10 @@ void nbUpdateTracked( nbFigure* f, float timeStep )
 	{
 		track->wait -= period;
 		nbTrackKeep( f );
-		nbTrackDecide( f, track );
+		nbTrackSee( f, track );
+		return true;
 	}
+	return false;
 }
 
 bool nbTrackCalm( const nbFigure* f )

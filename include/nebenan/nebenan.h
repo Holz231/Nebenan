@@ -717,7 +717,9 @@ NB_API bool nbFigure_TrackMotion( nbFigureId figureId, const nbTracker* tracker,
 /// motions the animation first catches the body where a bone got more than half a meter from where the network sent
 /// it, after a hit say: it takes the pose of the bodies, looks in the bank for a frame that fits their feet and goes
 /// where their center of mass goes, and fades into it, the network going for it from its next decision on; no more
-/// than ten times a second and not where the pelvis is low, see nbFigureInfo::matchCatches. The bones of
+/// than ten times a second and not where the pelvis is low, see nbFigureInfo::matchCatches. The networks of the
+/// figures that decide in the same update think at once on the workers of the world, see nbWorldDef::workerCount, each
+/// to the bit as it would alone. The bones of
 /// the figure must be those of nbMakeHumanoidBones and the up axis of the world y. A figure tracks until it falls, a
 /// knockdown, see nbFigure_Knockdown, or until it tracks a motion.
 /// @return false where the figure does not stand animated, the network does not fit it or it fell

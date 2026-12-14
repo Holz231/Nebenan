@@ -1327,6 +1327,120 @@ static int TrackAnimationTest( void )
 	return 0;
 }
 
+// Six steered figures track their animation with the made-up network in one world, each steered its own way, until the
+// network lost the body of every one and it fell; up again they track again. The networks of the figures that decide in
+// an update think at once on the threads of the world, see nbThinkTracked in figure.c, F103 E5, and where the network
+// lost a figure it thinks before the figure falls. Returns a hash of where the bones of all figures are at every
+// decision, 0 if something is off.
+#define TRACK_MANY 6
+#define NB_EXPECTED_TRACK_MANY_HASH 0xa1dfa1f9u
+
+static uint32_t RunTrackManyScenario( int threadCount, int* fellCount, int* trackedAgain )
+{
+	TrackNet net;
+	MakeTrackNet( &net );
+	nbTracker* tracker = nbCreateTracker( net.data, net.size );
+	TrackScene scene;
+	CreateTrackScene( &scene, threadCount, true );
+
+	nbFigureId figures[TRACK_MANY];
+	nbSteer steers[TRACK_MANY];
+	bool wasTracked[TRACK_MANY];
+	figures[0] = scene.figure;
+	nbBoneDef bones[TRACK_BONES];
+	float stand = nbMakeHumanoidBones( 1.8f, 74.0f, bones, TRACK_BONES );
+	bool fine = tracker != NULL;
+	for ( int i = 0; i < TRACK_MANY; ++i )
+	{
+		float heading = 0.4f + 0.9f * (float)i;
+		if ( i > 0 )
+		{
+			nbFigureDef figureDef = nbDefaultFigureDef();
+			figureDef.rig = &scene.rig;
+			figureDef.standHeight = stand;
+			figureDef.heading = heading;
+			figureDef.steered = true;
+			figureDef.position = b3ToPos( ( b3Vec3 ){ 4.0f * (float)i, 0.0f, 0.0f } );
+			figures[i] = nbCreateFigure( scene.world, &figureDef );
+			fine = fine && nbFigure_IsValid( figures[i] );
+		}
+		// the first stands, the others walk and run where they face, the last holds its heading
+		float speed = 0.6f * (float)i;
+		steers[i] = ( nbSteer ){ { speed * sinf( heading ), 0.0f, speed * cosf( heading ) }, heading, i != TRACK_MANY - 1, false };
+	}
+
+	// a step animated first, so that the animations are a step ahead of the bones
+	nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+	for ( int i = 0; fine && i < TRACK_MANY; ++i )
+	{
+		nbFigure_Steer( figures[i], &steers[i] );
+		fine = nbFigure_TrackAnimation( figures[i], tracker ) && nbFigure_GetState( figures[i] ) == nb_figureTracked;
+		wasTracked[i] = true;
+	}
+
+	uint32_t hash = 2166136261u;
+	int fell = 0, again = 0, together = 0;
+	for ( int step = 0; fine && step < 900; ++step )
+	{
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		int tracked = 0;
+		for ( int i = 0; i < TRACK_MANY; ++i )
+		{
+			if ( step % 2 == 1 )
+			{
+				b3WorldTransform now[TRACK_BONES];
+				nbFigure_GetBoneTransforms( figures[i], now, TRACK_BONES );
+				hash = TrackHash( hash, now, sizeof( now ) );
+			}
+			nbFigureState state = nbFigure_GetState( figures[i] );
+			tracked += state == nb_figureTracked ? 1 : 0;
+			if ( wasTracked[i] && state != nb_figureTracked )
+			{
+				// the network lost the body, the figure fell
+				fell += 1;
+				wasTracked[i] = false;
+				fine = fine && state == nb_figureRagdoll;
+			}
+			else if ( wasTracked[i] == false && state == nb_figureAnimated )
+			{
+				// up again it follows its animation again
+				again += 1;
+				wasTracked[i] = true;
+				fine = fine && nbFigure_TrackAnimation( figures[i], tracker );
+			}
+		}
+		together = tracked > together ? tracked : together;
+		if ( step == 5 )
+		{
+			// all of them decided together three times
+			fine = fine && tracked == TRACK_MANY;
+		}
+	}
+	fine = fine && together == TRACK_MANY;
+	*fellCount = fell;
+	*trackedAgain = again;
+
+	DestroyTrackScene( &scene );
+	nbDestroyTracker( tracker );
+	free( net.data );
+	return fine ? hash : 0u;
+}
+
+static int TrackManyTest( void )
+{
+	int fell = 0, again = 0, fellFour = 0, againFour = 0, fellEight = 0, againEight = 0;
+	uint32_t one = RunTrackManyScenario( 1, &fell, &again );
+	uint32_t four = RunTrackManyScenario( 4, &fellFour, &againFour );
+	uint32_t eight = RunTrackManyScenario( 8, &fellEight, &againEight );
+	printf( "  track many hash: 0x%08x, %d figures fell %d times and tracked again %d times\n", one, TRACK_MANY, fell, again );
+	ENSURE( one != 0u );
+	ENSURE( one == four && fell == fellFour && again == againFour );
+	ENSURE( one == eight && fell == fellEight && again == againEight );
+	ENSURE( fell >= TRACK_MANY && again >= 2 );
+	ENSURE( one == NB_EXPECTED_TRACK_MANY_HASH );
+	return 0;
+}
+
 int TrackTest( void );
 
 int TrackTest( void )
@@ -1337,6 +1451,7 @@ int TrackTest( void )
 	RUN_TEST( TrackFigureTest );
 	RUN_TEST( TrackGroundTest );
 	RUN_TEST( TrackAnimationTest );
+	RUN_TEST( TrackManyTest );
 	RUN_TEST( TrackCatchTest );
 	RUN_TEST( TrackStopTest );
 	RUN_TEST( TrackLostTest );

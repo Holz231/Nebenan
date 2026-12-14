@@ -18107,6 +18107,12 @@ Bibliothek geprüft, ob er dort ansetzen kann; gemessen ist noch keiner, außer 
   reine Rechnung von Eingaben zu Ausgaben. Erst die Eingaben aller geführten Figuren sammeln, dann alle Netze parallel
   rechnen (mit D1 gebündelt), dann die Ziele der Reihe nach setzen: bitgleich mit jeder Zahl von Threads, weil jede
   Figur ihre eigenen Zahlen in ihrer eigenen Reihenfolge rechnet. Mit vier Kernen bis zu viermal so viele Figuren.
+  **Gebaut am 14. Dezember 2026**, ohne das Bündeln von D1: Die Netze der Figuren, die im selben Update entscheiden,
+  rechnen über `nbParallelFor` auf den Threads der Welt, auf das Bit wie vorher und mit jeder Zahl von Threads. 16
+  geführte Figuren kosten mit 8 Threads 1,49 statt 3,81 ms je Schritt, der teuerste Schritt von hundert 2,7 statt
+  9,5 ms; 64 Figuren mit 12 Threads 4,15 statt 13,8 ms. Mit 4 Threads sind es 2,03 statt 3,82 ms, also knapp doppelt
+  so viele Figuren, nicht viermal: Der Rest ist die Physik. Zahlen in `tools/protomotions/README.md` unter „Die Netze
+  aller Figuren auf allen Kernen“.
 - **E6, mehrere kleine Netze statt eines großen.** Statt eines Netzes für alles je eins für Stehen und Gehen, Rennen
   und Wenden, jedes klein (D3), und die Steuerung wählt nach dem Bild der Bank. GMT und andere Arbeiten nutzen Experten
   in einem Netz; getrennte kleine Netze sind für die CPU billiger, weil immer nur eins rechnet. Geprüft: Die

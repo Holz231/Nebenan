@@ -34,7 +34,7 @@ target_link_libraries(nebenan_bank_check PRIVATE nebenan::nebenan)
 set_target_properties(nebenan_bank_check PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS YES)
 
 # A steered humanoid that walks after a bank of motions against one with the gait of the library, F101 round 257
-#   nebenan_match_check [--bank FILE] program | random COUNT SECONDS [SEED] | cost FIGURES SECONDS [SEED]
+#   nebenan_match_check [--bank FILE] program | random COUNT SECONDS [SEED] | cost FIGURES SECONDS [SEED [THREADS]]
 #   nebenan_limit_check file.nbbank ...
 add_executable(nebenan_limit_check limit_check.c)
 target_link_libraries(nebenan_limit_check PRIVATE nebenan::nebenan)

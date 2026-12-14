@@ -428,9 +428,10 @@ typedef struct nbWorldDef
 	float collisionPassThrough;
 
 	/// Number of threads that work on an impact, including the calling thread. They estimate how much of each
-	/// chunk the impact damages, draw the fracture sites and compute the Voronoi cells and hulls. Clamped to
+	/// chunk the impact damages, draw the fracture sites and compute the Voronoi cells and hulls, and the networks
+	/// of the figures that decide in an update think on them, see nbFigure_TrackAnimation. Clamped to
 	/// [1, NB_MAX_WORKERS]. Above 1, Nebenan uses the task callbacks below, or starts its own threads
-	/// when none are given. The fracture result does not depend on the number of workers.
+	/// when none are given. Neither the fracture result nor what a network gives out depends on the number of workers.
 	int workerCount;
 
 	/// Optional pool of threads from nbCreateTaskSystem, shared with Box3D. Takes precedence over enqueueTask and

@@ -1766,7 +1766,8 @@ sobald sie ruhig ist.
 
 **Rechenzeit:** 16 Figuren nach einer Bank kosten animiert 0,27 bis 0,29 ms je Schritt der Welt, vom Netz geführt 3,9
 bis 4,1 ms (ein Thread, je drei Läufe von 20 s, `nebenan_match_check [--track NETZ] --bank BANK cost 16 20 5`). Eine
-animierte Figur kostet also rund ein Fünfzehntel.
+animierte Figur kostet also rund ein Fünfzehntel. Seit E5 rechnen die Netze auf allen Threads der Welt, mit 8 Threads
+sind es 1,5 ms, siehe „Die Netze aller Figuren auf allen Kernen“.
 
 **Gemessen** mit `nebenan_match_check --track NETZ --bank BANK --toggle 3 3`: Die Figur folgt 3 s dem Netz, wird dann in
 jedem Update gefragt, bis sie zurückgeht, ist 3 s animiert, und das Netz übernimmt wieder. Netz von Training 6 (Mittel
@@ -2047,6 +2048,66 @@ es alle Läufe nach einer Bank auf das Bit ändert und nichts Messbares bringt. 
 **Nebenbei gesehen:** Ohne Überblendung des Tempos reagiert die Figur 0,04 bis 0,07 s früher auf die Steuerung, mehr
 als F3 brachte, aber das Becken ruckt mehr als doppelt so stark. Ob eine kürzere Überblendung des Tempos (unter 0,25 s)
 einen Teil davon ohne den Ruck holt, ist nicht gemessen.
+
+## Die Netze aller Figuren auf allen Kernen (F103 E5, 14. Dezember 2026)
+
+Bisher rechnete ein einziger Thread die Netze aller geführten Figuren nacheinander. Jetzt rechnen die Netze aller
+Figuren, die im selben Update entscheiden, gleichzeitig auf den Threads der Welt (`nbWorldDef::workerCount`). Das
+Ergebnis ist auf das Bit dasselbe wie vorher und mit jeder Zahl von Threads.
+
+**Wo die Zeit blieb** (Mess-Build, Netz von Training 6 mit sechs Schichten von 1024, 16 geführte Figuren, ein Thread):
+Eine Entscheidung kostet 0,35 ms im Netz. Von 3,7 ms je Schritt der Welt waren 2,7 ms die Netze, also 73 %. Die Figuren
+entscheiden 30-mal in der Sekunde bei 60 Schritten, und Figuren, die zusammen begonnen haben, entscheiden im selben
+Schritt: Schritte mit Entscheidung kosteten 6,4 ms, Schritte ohne 1,0 ms.
+
+**Wie es gebaut ist:** Die Entscheidung hat drei Teile. Sehen (`nbTrackSee`): Körper und Animation lesen, die Eingaben
+des Netzes füllen; das bleibt in der Schleife über die Figuren. Denken (`nbTrackThink`): das Netz selbst, das nur seine
+Eingaben und Gewichte liest und nur in den Speicher seiner eigenen Figur schreibt; das läuft nach der Schleife über
+`nbParallelFor` auf allen Threads, ab zwei Figuren. Handeln (`nbTrackAct`): die Gelenkziele setzen, danach der Reihe
+nach. Keine Figur liest im Update, wohin die Gelenke einer anderen gehen, deshalb ändert die spätere Reihenfolge nichts.
+Eine Figur, die im selben Update fällt, entscheidet wie bisher sofort, bevor sie fällt.
+
+**Gemessen** mit `nebenan_match_check --track NETZ --bank Neutral.nbbank cost FIGUREN SEKUNDEN 5 THREADS` (der Modus
+nimmt jetzt die Zahl der Threads und gibt den langsamsten Schritt von hundert und eine Prüfsumme aus), Ryzen 7 7800X3D
+mit 8 Kernen, Median aus sechs Läufen von 20 s (16 Figuren) und 10 s (4 und 64 Figuren). Jeweils Mittel / langsamster
+Schritt von hundert, in ms je Schritt der Welt:
+
+| Figuren | Threads | vorher | jetzt |
+|---|---|---|---|
+| 16 | 1 | 3,88 / 8,6 | 3,94 / 10,0 |
+| 16 | 2 | 3,70 / 9,2 | 2,41 / 6,2 |
+| 16 | 4 | 3,82 / 9,6 | 2,03 / 4,6 |
+| 16 | 6 | 3,94 / 9,8 | 1,69 / 3,1 |
+| 16 | 8 | 3,81 / 9,5 | 1,49 / 2,7 |
+| 16 | 12 | 3,68 / 8,5 | 1,46 / 2,7 |
+| 16 | 16 | 3,75 / 8,8 | 1,52 / 2,8 |
+| 4 | 1 | 0,96 / 2,3 | 0,97 / 2,4 |
+| 4 | 12 | 1,02 / 2,4 | 0,54 / 1,2 |
+| 64 | 1 | 16,7 / 40,8 | 16,3 / 39,8 |
+| 64 | 12 | 13,8 / 31,5 | 4,15 / 7,3 |
+
+Mit 8 Threads kosten 16 geführte Figuren im Mittel 2,6-mal weniger, der teuerste Schritt 3,5-mal weniger. 64 Figuren
+passen mit 12 Threads in ein Bild von 60 Hz (7 ms im teuersten Schritt statt 31 ms).
+
+**Bitgleich:** Fünf Szenen (16 Figuren Neutral und Drunk, 24 Zombie, 2 und 64 Neutral, 10 bis 20 s zufällig gesteuert,
+mit Stürzen und Wiederaufstehen) enden mit 1, 3 und 12 Threads in derselben Prüfsumme wie vor E5, ebenso alle 132 Läufe
+der Zeitmessung. Neuer Test `TrackManyTest`: sechs Figuren folgen ihrer Animation, fallen 18-mal und werden 12-mal neu
+geführt, mit 1, 4 und 8 Threads; seine Prüfsumme stammt aus der Bibliothek vor E5. 290 Tests bestehen unter Linux,
+Visual Studio und MinGW mit gleichen Prüfsummen. Der Thread-Prüfer von GCC (ThreadSanitizer) meldet in den Tests
+des Netzes keinen Zugriff zweier Threads auf dieselben Daten.
+
+**Die Grenzen**
+- **Ein Thread oder eine Figur:** Dann ändert sich nichts, der Unterschied in der Tabelle ist Messrauschen.
+- **Der Rest:** Mit 12 Threads kosten 16 geführte Figuren noch 1,46 ms, animiert 0,24 ms. Schritte ohne Entscheidung
+  kosten 0,9 bis 1,0 ms; das ist vor allem die Physik der Körper und Gelenke, nicht das Netz. Sehen und Handeln kosten
+  zusammen 0,06 ms je Schritt.
+- **Alle im selben Schritt:** Figuren, die im selben Update übernommen wurden, entscheiden weiter im selben Schritt.
+  Sie auf gerade und ungerade Schritte zu verteilen, würde den teuersten Schritt noch einmal senken, ändert aber, wann
+  jede Figur entscheidet, und ist nicht gebaut.
+- **Eigene Threads des Spiels:** Gibt das Spiel seine eigenen Tasks vor, müssen dessen Threads Gleitkommazahlen so
+  rechnen wie der Hauptthread (Rundung, Denormale), sonst ist das Ergebnis nicht mehr bitgleich. Das gilt für Box3D
+  genauso.
+- **Nicht gebaut:** Die Netze mehrerer Figuren in einer gemeinsamen Matrixrechnung zu bündeln (D1 der Roadmap).
 
 ## Training 8: Korrekturen auf die Animation, Hände und Füße
 

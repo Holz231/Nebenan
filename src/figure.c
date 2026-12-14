@@ -12513,6 +12513,16 @@ static bool nbCanStopTracking( const nbFigure* f )
 	return nbTracksAnimation( f ) && f->steered && f->bank != NULL && f->playing == false;
 }
 
+// The fewest figures whose networks decide in an update for the workers of the world to think them, F103 E5. A network
+// of six layers of 1024 takes a third of a millisecond, far more than a task costs.
+#define NB_PARALLEL_NETWORKS 2
+
+static void nbThinkTracked( void* context, int item )
+{
+	nbWorld* world = context;
+	nbTrackThink( world->figures.data + world->thinking.data[item] );
+}
+
 void nbUpdateFigures( nbWorld* world, float timeStep )
 {
 	if ( world->figures.count == 0 || timeStep <= 0.0f )
@@ -12579,18 +12589,41 @@ void nbUpdateFigures( nbWorld* world, float timeStep )
 					bool found = nbTrackGroundUnder( world, index, anchor, up, &ground );
 					nbTrackSetGround( f, ground, found );
 				}
-				nbUpdateTracked( f, timeStep );
+				bool thinks = nbUpdateTracked( f, timeStep );
 				if ( nbTracksAnimation( f ) && nbTrackLost( f, timeStep ) )
 				{
 					// The network lost the body, see NB_TRACK_LOST: it falls, gets up as any figure and stands animated
-					// again. A body on the ground it does not raise.
+					// again. A body on the ground it does not raise. Its network decides before it falls.
+					if ( thinks )
+					{
+						nbTrackThink( f );
+						nbTrackAct( f );
+					}
 					nbFall( world, f, false );
+				}
+				else if ( thinks )
+				{
+					nbArray_Push( world->thinking, index );
 				}
 				break;
 			default:
 				nbUpdateGettingUp( world, index, f, timeStep, up );
 				break;
 		}
+	}
+
+	// The networks of the figures that decide in this update think at once, on the workers of the world: each reads what
+	// it saw and its weights and writes only the room of its own figure, so every figure gets what it would get alone,
+	// to the bit, with any number of threads. No figure after it in the update reads where its joints go, so the joints
+	// go where the networks sent them afterward, figure by figure. F103 E5.
+	if ( world->thinking.count > 0 )
+	{
+		nbParallelFor( world, world->thinking.count, NB_PARALLEL_NETWORKS, nbThinkTracked, world );
+		for ( int i = 0; i < world->thinking.count; ++i )
+		{
+			nbTrackAct( world->figures.data + world->thinking.data[i] );
+		}
+		world->thinking.count = 0;
 	}
 }
 
@@ -13101,6 +13134,7 @@ void nbDestroyFigures( nbWorld* world )
 		nbFree( set, sizeof( nbClipSet ) );
 	}
 	nbArray_Free( world->humanoidClips );
+	nbArray_Free( world->thinking );
 }
 
 //----------------------------------------------------------------------------------------------------------------------
