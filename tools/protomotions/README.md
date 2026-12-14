@@ -2050,6 +2050,49 @@ es alle Läufe nach einer Bank auf das Bit ändert und nichts Messbares bringt. 
 als F3 brachte, aber das Becken ruckt mehr als doppelt so stark. Ob eine kürzere Überblendung des Tempos (unter 0,25 s)
 einen Teil davon ohne den Ruck holt, ist nicht gemessen.
 
+## Aufnahmen von Stößen, Stolpern und Stürzen geladen (14. Dezember 2026): gemessen
+
+Auf Wunsch des Nutzers geladen, die Lizenzen an der Quelle gelesen, siehe E16 der Roadmap. Die Daten liegen auf seinem
+PC unter `~/data/` in Ubuntu, nicht im Repo.
+
+**CrowdDNA** (Thomas Chatagnon, Inria, DOI 10.5281/zenodo.10512652, CC BY 4.0; die Prüfsummen gleich denen von Zenodo):
+21 Erwachsene (im Mittel 70 kg, 1,74 m), im Stand mit einer Stange auf Schulterhöhe gestoßen, aus 0, 45, 90, 135 und
+180°, in drei Stärken, mit und ohne Kopfhörer und Sichtschutz: 1260 Versuche von 2 bis 15 s. Je Versuch 40 Marker am
+Körper und 3 an der Stange (C3D, 200 Bilder je s, in mm), die Kraft der Stange, der Schwerpunkt und 41 Gelenkachsen
+eines eigenen Körpermodells (CSV). Über alle 1260 gemessen; ein Schritt heißt hier, dass ein Marker an Ferse oder Zehen
+10 cm oder weiter von dort kam, wo er in den ersten 0,2 s stand:
+
+| Stärke | Impuls der Stange, Median | Spitze der Kraft | mit Schritt |
+|---|---:|---:|---:|
+| leicht | 14,6 N s | 50 bis 57 N | 19 % |
+| mittel | 22,9 N s | 63 bis 74 N | 52 % |
+| stark | 33,4 N s | 81 bis 100 N | 84 % |
+
+- **Von der Seite** kommt am ehesten ein Schritt: stark seitlich in 99 % der Versuche, der Schwerpunkt wandert dabei im
+  Mittel 0,69 m.
+- **Kopfhörer und Sichtschutz** ändern die Quote kaum (stark seitlich 98 / 100 %).
+- **Der Bereich passt:** Die Stöße reichen von 0 bis 60,7 N s, genau der Bereich, in dem das Netz von Training 6 vom
+  ruhigen ins hastige Treten kippt (siehe „Wie stark ein Treffer sein darf“). Für 80 N s gibt es keine Vorbilder, und
+  die Personen stehen, sie gehen nicht.
+- **Gelenkwinkel liegen schon bei,** nicht nur Marker, wie E16 zuerst schrieb: aber für ein anderes Körpermodell, mit
+  Namen wie `RGlenohumeral_J1`.
+
+**CMU** (mocap.cs.cmu.edu; frei für alle Zwecke, auch in verkauften Produkten, nur die Daten nicht weiterverkaufen; ihre
+HTTPS-Seite hat ein unvollständiges Zertifikat, geladen über HTTP): 20 Aufnahmen und die Skelette ihrer 8 Personen, 12
+MB, 120 Bilder je s.
+
+- **Doppelt:** 139_16 bis 139_18 sind Byte für Byte 77_16 bis 77_18, es bleiben 17 Aufnahmen.
+- **Stolpern bewegt sich durch den Raum,** nicht auf der Stelle: 104_13 (StumbleWalk) 4,5 m in 4,6 s, bis 2,3 m/s; 90_17
+  (Ausrutschen) 1,9 m in 5,0 s. 90_18 (Teppich weggezogen) fällt aus dem Stand: die Wurzel in 0,5 s von 1,18 auf 0,28 m.
+- **Aufstehen** (140_01 bis 140_09, 77_16 bis 77_18) dauert 5 bis 9 s und endet 0,5 bis 0,9 m vom Ort.
+- **Kein Sturz, wie wir ihn brauchen:** 90_16 („fall on face“) ist ein Hechtsprung, die Wurzel steigt von 1,16 auf 1,78
+  m; 85_07 und 85_15 sind Akrobatik, 22_12 eine Szene mit zwei Personen.
+
+**Was noch fehlt:** Beide müssen erst auf die Figur umgerechnet werden. CMU kommt als ASF und AMC mit eigenem Skelett,
+CrowdDNA als Marker oder Gelenkwinkel eines anderen Modells; `make_clip.py` kennt nur das Skelett von 100STYLE. Für das
+Training müsste der Simulator die Figur stoßen wie in der Aufnahme; Richtung, Zeitpunkt und Verlauf der Kraft liegen bei
+CrowdDNA dabei.
+
 ## Treffer an einzelnen Knochen im Training (14. Dezember 2026): eingebaut
 
 Die Messung im Abschnitt darunter zeigt: Die Figur tritt hastig und fällt erst nach Treffern, die stärker sind als die

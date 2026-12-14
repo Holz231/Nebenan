@@ -18218,18 +18218,24 @@ Bibliothek geprüft, ob er dort ansetzen kann; gemessen ist noch keiner, außer 
   Fallen (90_16 bis 90_18, 85_15) und Aufstehen aus Bauch-, Seiten- und Rückenlage (140_01 bis 140_04, 140_08, 140_09,
   139_16 bis 139_18, 77_16 bis 77_18), aber ohne einen Menschen, der geschubst wird. CrowdDNA (Inria, Zenodo 10512652,
   CC BY 4.0, mit Nennung): 21 Erwachsene, im Stehen mit einer Stange an der Schulter gestoßen, mit dem Verlauf der
-  Kraft, nur Marker (C3D, 1,2 GB), die erst auf ein Skelett gerechnet werden müssten. Kleiner, unter CC0: Dryad (Wu und
-  andere 2025, Stöße am Becken beim Gehen auf dem Laufband) und 4TU „Natural Reactive Stepping“ (Emmens und Prinsen
-  2020).
+  Kraft, 40 Marker am Körper (C3D, 1,2 GB) und 41 Gelenkachsen eines anderen Körpermodells, beides erst auf die Figur
+  umzurechnen. Kleiner, unter CC0: Dryad (Wu und andere 2025, Stöße am Becken beim Gehen auf dem Laufband) und 4TU
+  „Natural Reactive Stepping“ (Emmens und Prinsen 2020).
   **Nicht nutzbar:** LaFAN1 (hat Stoßen, Stolpern, Fallen und Aufstehen, aber CC BY-NC-ND 4.0); Mixamo, ActorCore,
   Rokoko, MoCap Online, der Unity Asset Store und das Game Animation Sample von Epic verbieten das Trainieren von Netzen
   schriftlich; Bandai Namco und SFU nur nicht kommerziell.
   **Unklar, schriftlich zu fragen:** die KIT Whole-Body Human Motion Database (Stöße im Stehen und Gehen, keine Lizenz
   genannt), die Push-Recovery-Daten der SNU (Lee und andere 2015, keine Lizenz) und das Gratis-Paket „Balance Mocap“ auf
   Fab (fünf Clips, in denen jemand das Gleichgewicht verliert und sich fängt, aber „Use with AI: No“).
-  Geladen wird nichts ohne Zustimmung des Nutzers, und die Daten kämen nur auf seinen PC. Im Training müsste der Stoß im
-  Simulator zur Aufnahme passen, in Richtung, Zeitpunkt und Stärke; CrowdDNA hat dafür den Verlauf der Kraft.
-
+  **Geladen am 14. Dezember 2026** mit Zustimmung des Nutzers, nach `~/data/` auf seinem PC, nicht ins Repo: 20
+  Aufnahmen von CMU und ganz CrowdDNA. Gemessen: Die 1260 Stöße von CrowdDNA geben 0 bis 60,7 N s (Median leicht 14,6,
+  mittel 22,9, stark 33,4), mit Schritt in 19, 52 und 84 %; bei CMU sind 139_16 bis 139_18 dieselben Dateien wie 77_16
+  bis 77_18, 90_16 ist ein Hechtsprung, kein Sturz. Zahlen im README unter „Aufnahmen von Stößen, Stolpern und Stürzen
+  geladen“. **Namensnennung,** sobald etwas daraus ins Spiel oder in ein Netz geht: CMU bittet um „The data used in this
+  project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.“; CrowdDNA
+  verlangt Urheber (Thomas Chatagnon), DOI 10.5281/zenodo.10512652, die Lizenz CC BY 4.0 und den Hinweis, dass die Daten
+  verändert wurden. Im Training müsste der Stoß im Simulator zur Aufnahme passen, in Richtung, Zeitpunkt und Stärke;
+  CrowdDNA hat dafür den Verlauf der Kraft.
 #### Paket F: Feinschliff der Steuerung über die Bank
 
 Nachschau vom 11. Dezember 2026, nach Runde 261, auf Wunsch des Nutzers. Der Code bleibt, bis der Nutzer die Zeilen
