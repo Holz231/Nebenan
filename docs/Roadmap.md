@@ -18874,6 +18874,59 @@ bleibt, ist eine Messlatte: Wie eng die Figur der Animation folgen könnte (4,7 
 das Training, nicht für Kräfte von außen. Denkbar, aber nicht gemessen: nur die Hilfe beim Schwung über den Boden, ohne
 die Kraft nach oben; auch das bliebe eine Kraft von außen.
 
+### Offen außer dem Training (14. Dezember 2026)
+
+Auf Wunsch des Nutzers: was außer Training 8 offen ist, nach dem Stand von `zusammen-2026-12-13`, und in welcher
+Reihenfolge.
+
+**Bibliothek: Figur und Bewegung**
+- **R5, die IK hinter dem Netz.** Die größte Lücke. Gemessen ist inzwischen: Nach einem Wechsel der Steuerung rutscht
+  ein stehender Fuß 0,26 bis 0,35 m/s, weil die Überblendung ihn zu einem Bild zieht, in dem er woanders steht
+  (54d48b0, cc32184). Das kann nur eine IK verhindern. Dazu kommen Füße auf Treppe, Hang und Schutt.
+- **R8, den berechneten Gang entfernen.** Vorher ist zu klären, was davon noch gebraucht wird:
+  - die Fangschritte nach Treffern;
+  - das Gehen im Kampfstand, für das es keine Aufnahmen gibt;
+  - viele Tests samt ihren Prüfsummen.
+- **Wann ein Spiel zwischen Animation und Netz wechselt (E4).** `nbFigure_StopTracking` ist gebaut, aber die Regel,
+  wann gewechselt wird, fehlt noch. Beim Wechsel rutschen außerdem die Füße.
+- **Stürze (E3):** Der Kopf schlägt noch mit 4 m/s auf, die Arme stützen wenig ab.
+- **Arme im Körper:** Die Bänke der Stile OnPhoneLeft und Old verlangen Posen, in denen sich Arm und Körper
+  überschneiden.
+- **Gelenkgrenzen in den Aufnahmen:** Vor allem die Drehung des Fußgelenks liegt oft außerhalb des Bereichs.
+
+**Steuerung über die Bank (Paket F)**
+- **F1, Anlauf zur Seite:** Fast alle Teile, die ihr Tempo zu spät erreichen, sind Anläufe zur Seite.
+- **F2, gespiegelte Bänke** auch für die Steuerung, damit es Kurven nach links und rechts gleich oft gibt.
+- **F5:** Bei SwingShoulders rutschen die Füße am stärksten.
+
+**Kosten bei vielen Figuren**
+- **Ein kleineres Netz, das vom großen lernt (D3/E6).** Seit E5 rechnen die Netze parallel. Ein Schritt mit 64 Figuren
+  dauert aber immer noch 4,2 ms, und das Netz ist der größte Posten.
+
+**Inhalte, die Aufnahmen brauchen**
+- **Stolpern, Stöße und Stürze (E16):** CrowdDNA und CMU sind lizenzgeprüft, aber noch nicht in die Werkzeuge
+  eingebaut.
+- Weiter in die Zukunft:
+  - Kampfstand (F90);
+  - Aufstehen mit dem Netz (E11);
+  - Klettern und Interaktion (E14);
+  - loser Schutt unter den Füßen (F97, Schritt 2);
+  - Masse und Schwerpunkt im Training (F102, Schritt 2).
+
+**Was nur der Nutzer machen kann**
+- In der Demo ansehen, wie das Auffangen (E2) aussieht. Die offene Frage ist, ob die Figur nach einem Treffer sichtbar
+  schief weitergeht.
+
+**Reihenfolge:** Während Training 8 auf dem PC läuft, in der Cloud zuerst eine **Bestandsaufnahme des berechneten
+Gangs**, dann **R5**, dann **R8**. R8 nicht zuerst: Ohne Ersatz fielen die Fangschritte nach Treffern bei Figuren, die
+kein Netz führt, und das Gehen im Kampfstand weg, und eine IK, die Füße setzt und hält, kann beides womöglich tragen.
+Die Bestandsaufnahme aber vorher, weil im berechneten Gang schon eine IK der Beine steckt (wie das Bein den Fuß
+erreicht, wie das Becken geht, wo ein Fuß auf unebenem Boden aufsetzt): Was davon taugt, nimmt R5 mit, damit es am Ende
+nicht zwei IKs gibt. Sie klärt:
+1. welche Teile des Gangs heute noch laufen und für welche Figuren;
+2. welche davon R5 übernehmen kann, vor allem Beine, Füße und Boden;
+3. was R8 später ersetzen muss: Fangschritte, Kampfstand und die Tests samt ihren Prüfsummen.
+
 ### Weitere Gelenkgrenzen am 13. Dezember 2026
 
 Zu F94. Fußgelenk 25 Grad nach innen und außen statt 15 und 10, Kopf 30 zur Seite statt 20, Hals 35 nach vorn statt 25
