@@ -24,6 +24,7 @@
 #include "figure.h"
 
 #include "core.h"
+#include "motion_bank.h"
 #include "world.h"
 
 #include "nebenan/nebenan.h"
@@ -86,6 +87,7 @@
 
 struct nbTracker
 {
+	bool stanceIK;
 	int bones;
 	int dofs;
 	int inputs;
@@ -133,6 +135,13 @@ struct nbTracker
 	size_t dataSize;
 };
 
+typedef struct nbSole
+{
+	b3Pos ground;
+	b3Vec3 local;
+	bool down;
+} nbSole;
+
 typedef struct nbTrack
 {
 	const nbTracker* tracker;
@@ -165,6 +174,9 @@ typedef struct nbTrack
 	float aheadTime[NB_TRACK_LEAD + 1];
 	b3Vec3 aheadPulled[NB_TRACK_LEAD + 1];
 	float aheadGround[NB_TRACK_LEAD + 1];
+	// The contacts for each pose have the same age as the pose. matchTime is already ahead.
+	bool planted[NB_TRACK_LEAD + 1][2];
+	nbSole sole[2];
 	int aheadCount;
 	b3WorldTransform* aimed;
 	bool hasAimed;
@@ -650,6 +662,16 @@ nbTracker* nbCreateTracker( const void* data, size_t size )
 	return t;
 }
 
+nbTracker* nbCreateTrackerWithStanceIK( const void* data, size_t size )
+{
+	nbTracker* tracker = nbCreateTracker( data, size );
+	if ( tracker != NULL )
+	{
+		tracker->stanceIK = true;
+	}
+	return tracker;
+}
+
 void nbDestroyTracker( nbTracker* tracker )
 {
 	if ( tracker == NULL )
@@ -793,6 +815,13 @@ static b3Quat nbTrackReachTarget( const nbFigure* f, const nbTrack* track, int b
 	{
 		return target;
 	}
+	// The bank may be sliding the reference foot to a new position during a blend.
+	// Keep the target from the network and let the loaded leg follow the sole instead.
+	if ( ( end == nb_humanoidFootLeft && track->sole[0].down ) ||
+		 ( end == nb_humanoidFootRight && track->sole[1].down ) )
+	{
+		return b3NormalizeQuat( target );
+	}
 	float gain = end == nb_humanoidHandLeft || end == nb_humanoidHandRight ? NB_TRACK_REACH_HAND : NB_TRACK_REACH_FOOT;
 	b3Vec3 now = nbTrackPlace( track->bodies, end );
 	b3Vec3 joint = nbTrackPlace( track->bodies, bone );
@@ -886,11 +915,121 @@ static b3Quat nbTrackJointRotation( const nbTrack* track, const float* bodies, i
 	return b3NormalizeQuat( b3MulQuat( b3InvMulQuat( track->frameA[bone], across ), track->frameB[bone] ) );
 }
 
+// Average over the actual load. The arms are relative to the center of mass, in world axes.
+static bool nbSupportArm( b3BodyId body, b3Vec3* arm )
+{
+	b3ContactData contacts[12];
+	int n = b3Body_GetContactData( body, contacts, 12 );
+	float load = 0.0f;
+	b3Vec3 sum = b3Vec3_zero;
+	for ( int j = 0; j < n; ++j )
+	{
+		const b3ContactData* contact = contacts + j;
+		b3BodyId a = b3Shape_GetBody( contact->shapeIdA );
+		bool first = B3_ID_EQUALS( a, body );
+		if ( b3Body_GetType( first ? b3Shape_GetBody( contact->shapeIdB ) : a ) != b3_staticBody )
+		{
+			continue;
+		}
+		for ( int m = 0; m < contact->manifoldCount; ++m )
+		{
+			const b3Manifold* manifold = contact->manifolds + m;
+			if ( ( first ? -manifold->normal.y : manifold->normal.y ) < 0.98f )
+			{
+				continue;
+			}
+			for ( int p = 0; p < manifold->pointCount; ++p )
+			{
+				const b3ManifoldPoint* point = manifold->points + p;
+				float impulse = point->totalNormalImpulse;
+				if ( impulse > 0.0f )
+				{
+					sum = b3MulAdd( sum, impulse, first ? point->anchorA : point->anchorB );
+					load += impulse;
+				}
+			}
+		}
+	}
+	if ( load < 0.05f )
+	{
+		return false;
+	}
+	*arm = b3MulSV( 1.0f / load, sum );
+	return true;
+}
+
+// Only change the existing angular targets. Keep the network's offset from the pose by
+// solving the same leg twice and applying the relative rotation in the actual joint frame.
+static bool nbHoldSole( const nbFigure* f, nbTrack* track, int leg, b3Quat* correction )
+{
+	nbSole* sole = track->sole + leg;
+	int thigh = leg == 0 ? nb_humanoidThighLeft : nb_humanoidThighRight;
+	int foot = thigh + 2;
+	b3Vec3 arm;
+	if ( !track->planted[0][leg] || track->error > NB_TRACK_PULL_NEAR ||
+		 f->bones[thigh].parent != nb_humanoidPelvis || f->bones[foot].parent != thigh + 1 ||
+		 f->bones[thigh + 1].parent != thigh || !nbSupportArm( f->bones[foot].bodyId, &arm ) )
+	{
+		sole->down = false;
+		return false;
+	}
+	b3BodyId body = f->bones[foot].bodyId;
+	b3WorldTransform now = b3Body_GetTransform( body );
+	b3Vec3 local = b3Add( b3Body_GetLocalCenter( body ), b3InvRotateVector( now.q, arm ) );
+	b3Pos point = b3TransformWorldPoint( now, local );
+	// Roll the contact along the sole, keeping the previous material point fixed in the world.
+	if ( !sole->down )
+	{
+		sole->ground = point;
+	}
+	else
+	{
+		sole->ground = b3OffsetPos( sole->ground, b3RotateVector( now.q, b3Sub( local, sole->local ) ) );
+	}
+	sole->local = local;
+	sole->down = true;
+	b3Vec3 drift = b3SubPos( sole->ground, point );
+	b3Vec3 speed = b3Add( b3Body_GetLinearVelocity( body ), b3Cross( b3Body_GetAngularVelocity( body ), arm ) );
+	// Predict about one decision (33 ms at 30 Hz) of slip. Limit the requested change in ankle position
+	// to 25 mm in the ground plane. The original foot and pelvis are never repositioned.
+	b3Vec3 shift = b3MulAdd( drift, -0.033f, speed );
+	shift.y = 0.0f;
+	float distance = b3Length( shift );
+	if ( distance < 1.0e-6f )
+	{
+		return false;
+	}
+	shift = b3MulSV( b3MinFloat( 1.0f, 0.025f / distance ), shift );
+	b3WorldTransform root = b3Body_GetTransform( f->bones[nb_humanoidPelvis].bodyId );
+	b3WorldTransform upper = b3Body_GetTransform( f->bones[thigh].bodyId );
+	b3Vec3 ankle = b3SubPos( now.p, root.p );
+	b3Vec3 bend = b3Cross( b3RotateVector( upper.q, b3Vec3_axisX ), b3SubPos( now.p, upper.p ) );
+	b3Quat before[3], after[3];
+	nbTrackLegIK( f, thigh, root.q, ankle, now.q, bend, before );
+	nbTrackLegIK( f, thigh, root.q, b3Add( ankle, shift ), now.q, bend, after );
+	for ( int j = 0; j < 2; ++j )
+	{
+		int i = thigh + j;
+		b3Quat a = track->boneIsB[i] ? before[j] : b3Conjugate( before[j] );
+		b3Quat b = track->boneIsB[i] ? after[j] : b3Conjugate( after[j] );
+		b3Quat turn = nbTrackFollowTurn( a, b, 0.4f );
+		correction[j] = b3InvMulQuat( track->frameA[i], b3MulQuat( turn, track->frameA[i] ) );
+	}
+	return true;
+}
+
 // The springs pull every joint toward its target: the coordinates of the joint in the frame of its bone at rest, a hinge
 // its angle about the z axis of its joint frame, a ball joint a rotation vector, turned into what Box3D pulls the
 // second frame of the joint toward against its first, as nebenan_sim.c does for the training
-static void nbTrackApply( nbFigure* f, const nbTrack* track, const float* targets )
+static void nbTrackApply( nbFigure* f, nbTrack* track, const float* targets )
 {
+	b3Quat correction[2][2];
+	bool held[2] = { false, false };
+	if ( track->animation && f->boneCount == nb_humanoidBoneCount && track->tracker->stanceIK )
+	{
+		held[0] = nbHoldSole( f, track, 0, correction[0] );
+		held[1] = nbHoldSole( f, track, 1, correction[1] );
+	}
 	for ( int i = 1; i < f->boneCount; ++i )
 	{
 		const nbBone* bone = f->bones + i;
@@ -929,6 +1068,11 @@ static void nbTrackApply( nbFigure* f, const nbTrack* track, const float* target
 				target = b3NormalizeQuat( b3MulQuat( turn, target ) );
 			}
 			target = nbTrackReachTarget( f, track, i, target );
+			int j = i - nb_humanoidThighLeft;
+			if ( j >= 0 && j < 6 && j % 3 < 2 && held[j / 3] )
+			{
+				target = b3NormalizeQuat( b3MulQuat( correction[j / 3][j % 3], target ) );
+			}
 		}
 		if ( dofs == 1 )
 		{
@@ -1388,6 +1532,7 @@ void nbTrackKeep( nbFigure* f )
 			track->aheadTime[k] = track->aheadTime[k + 1];
 			track->aheadPulled[k] = track->aheadPulled[k + 1];
 			track->aheadGround[k] = track->aheadGround[k + 1];
+			memcpy( track->planted[k], track->planted[k + 1], sizeof( track->planted[k] ) );
 		}
 		track->aheadCount = NB_TRACK_LEAD;
 	}
@@ -1396,16 +1541,23 @@ void nbTrackKeep( nbFigure* f )
 	track->aheadTime[at] = track->moved;
 	track->aheadPulled[at] = track->pulledWay;
 	track->aheadGround[at] = (float)f->frame.p.y;
+	track->planted[at][0] = track->planted[at][1] = false;
+	if ( track->tracker->stanceIK && f->steered && f->bank != NULL && !f->playing )
+	{
+		nbBankFeet( f->bank, f->matchTime, track->planted[at] );
+	}
 	// After a catch the network goes for the pose the animation took from the body at once, not for the poses it had
 	// kept from before, which the body was thrown away from
 	if ( track->caught )
 	{
 		track->caught = false;
+		memset( track->sole, 0, sizeof( track->sole ) );
 		for ( int k = 0; k < at; ++k )
 		{
 			memcpy( (char*)track->ahead + (size_t)k * row, f->targets, row );
 			track->aheadPulled[k] = b3Vec3_zero;
 			track->aheadGround[k] = track->aheadGround[at];
+			memcpy( track->planted[k], track->planted[at], sizeof( track->planted[k] ) );
 		}
 	}
 	track->moved = 0.0f;

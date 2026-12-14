@@ -2851,3 +2851,49 @@ python3 -I tools/protomotions/export_motion.py --from=8.45 --to=11.45 --check=/t
 ```
 
 `./export_mjcf 1.7 65` schreibt eine andere Größe und Masse.
+
+## R5 im lokalen Versuch vom 14. Dezember 2026
+
+Die IK korrigiert nach dem Netz nur die Zielwinkel von Hüfte und Knie. Bei belastetem Standfuß pausiert
+das Hinziehen des Beins zur Bankpose. Die Fußmarkierungen gehören zur ältesten Pose in `ahead`.
+Zwölf 100STYLE-Bänke, T6 (Mittel aus 8000, 9000 und 10000), 144 Läufe à 30 s auf ebenem Grund. Das mittlere 95. Perzentil
+der Gleitgeschwindigkeit in den ersten 0,25 s nach einem Bankwechsel fällt von 74,42 auf 69,28 cm/s.
+Allein die Pause bringt 69,99 cm/s. Die mittlere größte Beckenbeschleunigung steigt mit der IK von
+42,60 auf 43,52 m/s². Deshalb bleibt `--stance-ik` ein optionaler Versuch. Der Zusatznutzen der IK
+gegenüber der Pause muss sich noch bestätigen. Gemessen wurde der Weg pro Zeitschritt,
+gewichtet nach Normalimpuls. Runde 263 misst die momentane Geschwindigkeit am Kontaktpunkt.
+
+Die Vergleichsgruppe verwendet dieselben Steuerbefehle und Saaten. Als Standpunkt zählt der belastete
+Materialpunkt der Sohle auf einem statischen Boden. Pro Fuß und Update wird der horizontale Weg
+am selben lokalen Punkt zwischen den beiden Weltlagen gemessen, gewichtet nach positivem
+`totalNormalImpulse`, bei 60 Hz. Die Perzentile werden pro Lauf bestimmt und anschließend gemittelt.
+Der Median liegt bei 8,50 cm/s im Original und 8,45 cm/s mit IK. Die größte Knochenabweichung je
+Update liegt im Mittel bei 13,97 bzw. 13,84 cm. Gelenkgrenzen werden in 37,26 bzw. 38,13 % der
+Updates um über 5° überschritten. In 96 Läufen mit Stößen fällt das P95 von 82,49 auf 74,80 cm/s,
+die Pause allein erreicht 74,55 cm/s. Weitere 48 Läufe schalten alle drei Sekunden zwischen Netz
+und Animation um. Über alle 288 Läufe pro Variante jeweils null Stürze. Viermal Abfangen beim
+Original und mit IK, fünfmal mit der Pause allein. Die Werte stammen aus Entwicklungsläufen.
+Es gab keine zusätzlichen Stützkräfte, keine Änderung der Gelenkfedern und keine Änderung der
+Sturzregel. Treppen, Hänge und Schutt bleiben offen.
+
+Die Demo startet mit `--scene 7 --network --stance-ik --track NETZORDNER --banks BANKORDNER --bank Neutral`.
+Für den direkten Vergleich `--stance-ik` weglassen. Die Bibliothek bietet dafür zusätzlich
+`nbCreateTrackerWithStanceIK`. Das normale `nbCreateTracker` bleibt unverändert.
+
+Der Prüfstand behält die Ausgabe aus Runde 263. Für die zusätzliche Wegmessung dieses Versuchs
+`git apply --unidiff-zero docs/Regeln/r5-stance-measure.patch` im Projektstamm auf diesem Stand
+ausführen und `nebenan_match_check` neu bauen. Beispiel für beide Einstellungen
+
+```sh
+nebenan_match_check --track tracker.bin --bank Neutral.nbbank pad 1 30 31
+nebenan_match_check --stance-ik --track tracker.bin --bank Neutral.nbbank pad 1 30 31
+```
+
+`sole switch` und `sole other` geben Zahl der Fußproben, Zahl der Updates, Median, P95,
+Mittelwert und nach Last gewichtetes Mittel in m/s sowie die mittlere Last in N aus. `sole landing`
+und `sole stance` trennen erste und fortgesetzte Kontakte nach einem Bankwechsel. Die Auswertung
+beruht auf dem Code von `8298c15` mit dem optionalen Regler. Der Merge `91ac733` ergänzt im
+Prüfstand die getrennte Geschwindigkeitsmessung. Für die 144 normalen Läufe wurden je Stil
+`pad` und `random` mit den Saaten 31, 67, 191, 193, 197 und 199 gefahren. Bei Stößen kamen
+`--push 0.5 0.1 0.5 1.5 4` mit den ersten vier Saaten und für die Übergänge `--toggle 3 3`
+mit den ersten beiden zum Einsatz.

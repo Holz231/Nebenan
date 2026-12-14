@@ -1,0 +1,141 @@
+--- a/tools/protomotions/sim/match_check.c
++++ b/tools/protomotions/sim/match_check.c
+@@ -293,0 +294,119 @@
++// Measure a material point on the foot, not the path of a rolling ankle.
++// The two groups separate the first 0.25 s after a bank switch from other steps.
++typedef struct SlipGroup
++{
++    float speeds[MOST_UPDATES];
++    double distance, weighted, impulse;
++    int count, frames;
++} SlipGroup;
++
++typedef struct Slip
++{
++    SlipGroup group[5];
++    bool loaded[2];
++    bool flagged[2];
++    int switches;
++    int recent;
++    bool valid;
++    b3WorldTransform foot[2];
++} Slip;
++
++static void ReadSlip( Slip* data, nbFigureId f )
++{
++    int switches = nbFigure_GetInfo( f ).matchSwitches;
++    if ( switches != data->switches )
++    {
++        data->switches = switches;
++        data->recent = RATE / 4;
++    }
++    SlipGroup* group = data->group + ( data->recent > 0 );
++    if ( data->recent > 0 ) --data->recent;
++    if ( nbFigure_GetState( f ) != nb_figureTracked )
++    {
++        data->loaded[0] = data->loaded[1] = false;
++        data->valid = false;
++        return;
++    }
++    bool flags[2];
++    nbFigure_GetFeetDown( f, flags );
++    if ( data->valid ) ++group->frames;
++    for ( int k = 0; k < 2; ++k )
++    {
++        b3BodyId body = nbFigure_GetBody( f, k ? nb_humanoidFootRight : nb_humanoidFootLeft );
++        b3WorldTransform pose = b3Body_GetTransform( body );
++        b3WorldTransform prev = data->foot[k];
++        data->foot[k] = pose;
++        bool wasFlagged = data->flagged[k];
++        data->flagged[k] = flags[k];
++        if ( !data->valid ) continue;
++        if ( flags[k] && wasFlagged && group == data->group + 1 )
++        {
++            SlipGroup* center = data->group + 4;
++            b3Vec3 c = b3Body_GetLocalCenter( body );
++            b3Vec3 step = b3SubPos( b3TransformWorldPoint( pose, c ), b3TransformWorldPoint( prev, c ) );
++            if ( center->count < MOST_UPDATES )
++                center->speeds[center->count++] = RATE * sqrtf( step.x * step.x + step.z * step.z );
++        }
++        b3ContactData contacts[12];
++        int n = b3Body_GetContactData( body, contacts, 12 );
++        float load = 0.0f, sum = 0.0f;
++        for ( int j = 0; j < n; ++j )
++        {
++            const b3ContactData* contact = contacts + j;
++            b3BodyId a = b3Shape_GetBody( contact->shapeIdA );
++            bool first = B3_ID_EQUALS( a, body );
++            if ( b3Body_GetType( first ? b3Shape_GetBody( contact->shapeIdB ) : a ) != b3_staticBody ) continue;
++            for ( int m = 0; m < contact->manifoldCount; ++m )
++            {
++                const b3Manifold* manifold = contact->manifolds + m;
++                if ( ( first ? -manifold->normal.y : manifold->normal.y ) < 0.7f ) continue;
++                for ( int p = 0; p < manifold->pointCount; ++p )
++                {
++                    const b3ManifoldPoint* point = manifold->points + p;
++                    float impulse = point->totalNormalImpulse;
++                    if ( impulse <= 0.0f ) continue;
++                    b3Vec3 arm = first ? point->anchorA : point->anchorB;
++                    b3Vec3 local = b3Add( b3Body_GetLocalCenter( body ), b3InvRotateVector( prev.q, arm ) );
++                    b3Vec3 d = b3SubPos( b3TransformWorldPoint( pose, local ), b3TransformWorldPoint( prev, local ) );
++                    sum += impulse * sqrtf( d.x * d.x + d.z * d.z );
++                    load += impulse;
++                }
++            }
++        }
++        if ( load > 0.0f && group == data->group + 1 )
++        {
++            SlipGroup* phase = data->group + ( data->loaded[k] ? 2 : 3 );
++            if ( phase->count < MOST_UPDATES )
++            {
++                phase->speeds[phase->count++] = RATE * sum / load;
++                phase->weighted += sum;
++                phase->impulse += load;
++                phase->distance += sum / load;
++            }
++        }
++        data->loaded[k] = load > 0.0f;
++        if ( load > 0.0f && group->count < MOST_UPDATES )
++        {
++            group->speeds[group->count++] = RATE * sum / load;
++            group->weighted += sum;
++            group->impulse += load;
++            group->distance += sum / load;
++        }
++    }
++    data->valid = true;
++}
++
++static void PrintSlip( Slip* data )
++{
++    const char* groups[] = { "other", "switch", "stance", "landing", "center" };
++    for ( int k = 4; k >= 0; --k )
++    {
++        SlipGroup* g = data->group + k;
++        float median = g->count ? Percentile( g->speeds, g->count, 0.50f ) : 0;
++        float tail = g->count ? Percentile( g->speeds, g->count, 0.95f ) : 0;
++        printf( "sole %s %d %d %.7f %.7f %.7f %.7f %.5f\n", groups[k], g->count, g->frames,
++                (double)median, (double)tail, g->count ? RATE * g->distance / g->count : 0.0,
++                g->impulse > 0.0 ? RATE * g->weighted / g->impulse : 0.0, g->frames ? RATE * g->impulse / g->frames : 0.0 );
++    }
++}
++
+@@ -494 +613 @@
+-static void RunPart( Scene* s, const Part* part, Watch* w, float start )
++static void RunPart( Scene* s, const Part* part, Watch* w, float start, Slip* slip )
+@@ -596,0 +716 @@
++		if ( slip ) ReadSlip( slip, f );
+@@ -749 +869 @@
+-	printf( "%-8s reached %5.2f s, faced %5.2f s, speed off %.2f m/s, way off %4.1f deg, slides %.3f / %.3f m/s, past %4.1f %%, "
++	printf( "%-8s reached %5.2f s, faced %5.2f s, speed off %.2f m/s, way off %4.1f deg, slides %.3f / %.3f m/s, past %.4f %%, "
+@@ -756 +876 @@
+-		printf( ", falls %d, error %.3f / %.3f m, catches %d", w->falls, w->tracked ? (double)( w->error / w->tracked ) : 0.0,
++		printf( ", falls %d, error %.6f / %.6f m, catches %d", w->falls, w->tracked ? (double)( w->error / w->tracked ) : 0.0,
+@@ -866,0 +987 @@
++	Slip* slip = report && tracker ? calloc( 1, sizeof( Slip ) ) : NULL;
+@@ -888 +1009 @@
+-		RunPart( &s, parts + p, &w, 0.0f );
++		RunPart( &s, parts + p, &w, 0.0f, slip );
+@@ -996,0 +1118,2 @@
++	if ( slip ) PrintSlip( slip );
++	free( slip );

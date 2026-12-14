@@ -4133,6 +4133,18 @@ static void nbReachAnkle( const nbFigure* f, int thigh, b3Transform pelvis, b3Ve
 	}
 }
 
+void nbTrackLegIK( const nbFigure* f, int thigh, b3Quat pelvis, b3Vec3 ankle, b3Quat foot, b3Vec3 bend, b3Quat* out )
+{
+	b3Quat pose[nb_humanoidBoneCount];
+	b3Transform root = { b3Vec3_zero, pelvis };
+	float held = -1.0f;
+	nbReachAnkle( f, thigh, root, ankle, foot, pose, -1.0f, &held, NULL, bend, -FLT_MAX );
+	for ( int i = thigh; i < thigh + 3; ++i )
+	{
+		out[i - thigh] = b3MulQuat( f->bones[i].rest.q, pose[i] );
+	}
+}
+
 // A foot of the humanoid rolls over its toes, its heel up by an angle, or by a negative angle over its heel, its toes up:
 // its ankle and its rotation in the frame. The toes lie along +y of the foot bone and the sole along -z, see
 // nbMakeHumanoidBones, and it rolls about the edge of the toes or of the heel on the sole. A foot in the air rocks about a

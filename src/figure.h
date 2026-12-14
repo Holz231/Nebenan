@@ -1008,6 +1008,9 @@ float nbTrackPull( const nbFigure* f );
 // How high the bones of a figure that begins to track its animation are lifted above where the animation has them, as
 // the training lifted its figures, until its first decision; zero after it and for a figure that does not track
 
+// Rotations against the parent at the hip, knee and ankle. The ankle is relative to the pelvis, in world axes.
+void nbTrackLegIK( const nbFigure* f, int thigh, b3Quat pelvis, b3Vec3 ankle, b3Quat foot, b3Vec3 bend, b3Quat* out );
+
 // The turn in world axes that brings the end of a limb closer to its place, by a share of the error: a small turn about
 // the joint moves the end across the lever from the joint to the end. Three quarters of how far the joint itself is off
 // belong to the rest of the body and are left out, the lever is padded by 0.2 m so that a folded limb does not turn

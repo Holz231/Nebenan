@@ -3715,3 +3715,14 @@ Seit der Liste ist dazugekommen oder gemessen worden:
 | Jedes Gelenk teilt nach dem kleineren seiner beiden Plätze, gleich in beide Richtungen (t252j) | ❌ verworfen in Runde 252 | Der kleinere Platz springt, wo die Drehung des Stands durch die Mitte geht: Der Bauch ruckte bis 115 statt 99 rad/s². Die Verteilung des Stands löst dasselbe ohne Sprung. |
 | Hände und Arme am Körper vorbei, auch mit gehaltener Blickrichtung (F94) | 🔜 offen nach Runde 252 | Die nächste Runde, auf Entscheidung des Nutzers: Seit Runde 252 kommen die Hände seitwärts noch tiefer in Oberschenkel und Becken, im Programm des Trainings Hände und Unterarme bis 100,9 mm in anderen Knochen. |
 | Die Neigung der Wirbelsäule in ihren Grenzen, wo der Gang sie seitwärts neigt | 🔜 offen nach Runde 252 | Seit die Verdrehung in den Grenzen bleibt, ist sie zu sehen: in 12 von 125 frischen Läufen mit gehaltener Blickrichtung mehr als ein Grad über einer Grenze des Schwungs, bis 1,7 Grad (Zeile O2 von Runde 252 verfehlt). |
+
+## R5 im lokalen Versuch vom 14. Dezember 2026
+
+Die IK korrigiert nach dem Netz nur die Zielwinkel von Hüfte und Knie. Bei belastetem Standfuß pausiert
+das Hinziehen des Beins zur Bankpose. Die Fußmarkierungen gehören zur ältesten Pose in `ahead`.
+Zwölf 100STYLE-Bänke, T6 (Mittel aus 8000, 9000 und 10000), 144 Läufe à 30 s auf ebenem Grund. Das mittlere 95. Perzentil
+der Gleitgeschwindigkeit in den ersten 0,25 s nach einem Bankwechsel fällt von 74,42 auf 69,28 cm/s.
+Allein die Pause bringt 69,99 cm/s. Die mittlere größte Beckenbeschleunigung steigt mit der IK von
+42,60 auf 43,52 m/s². Deshalb bleibt `--stance-ik` ein optionaler Versuch. Der Zusatznutzen der IK
+gegenüber der Pause muss sich noch bestätigen. Gemessen wurde der Weg pro Zeitschritt,
+gewichtet nach Normalimpuls. Runde 263 misst die momentane Geschwindigkeit am Kontaktpunkt.

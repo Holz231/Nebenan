@@ -648,6 +648,10 @@ NB_API nbFigureStats nbWorld_GetFigureStats( nbWorldId worldId );
 /// @return the network, NULL if the bytes are no such file or not for the humanoid of the library
 NB_API nbTracker* nbCreateTracker( const void* data, size_t size );
 
+/// Experimental R5. As nbCreateTracker, but adjust hip and knee targets of a loaded stance foot when
+/// tracking a motion bank on flat ground. The ordinary tracker and recorded motions keep their behavior.
+NB_API nbTracker* nbCreateTrackerWithStanceIK( const void* data, size_t size );
+
 /// Free a network. No figure may track with it any more.
 NB_API void nbDestroyTracker( nbTracker* tracker );
 

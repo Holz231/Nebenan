@@ -19081,3 +19081,14 @@ Paare für nicht berührende Kontakte, einen Vorfilter über die Boxen vor dem H
 in der Paarsuche, den Überlauf in unabhängigen Gruppen, gesammelte Typwechsel, weniger Teilschritte für langsame Inseln,
 einen anderen Rand der Boxen und die neuen Kontakte parallel anzulegen, die erste Stufe des Umbaus der Buchhaltung von
 Box3D.
+
+## R5 im lokalen Versuch vom 14. Dezember 2026
+
+Die IK korrigiert nach dem Netz nur die Zielwinkel von Hüfte und Knie. Bei belastetem Standfuß pausiert
+das Hinziehen des Beins zur Bankpose. Die Fußmarkierungen gehören zur ältesten Pose in `ahead`.
+Zwölf 100STYLE-Bänke, T6 (Mittel aus 8000, 9000 und 10000), 144 Läufe à 30 s auf ebenem Grund. Das mittlere 95. Perzentil
+der Gleitgeschwindigkeit in den ersten 0,25 s nach einem Bankwechsel fällt von 74,42 auf 69,28 cm/s.
+Allein die Pause bringt 69,99 cm/s. Die mittlere größte Beckenbeschleunigung steigt mit der IK von
+42,60 auf 43,52 m/s². Deshalb bleibt `--stance-ik` ein optionaler Versuch. Der Zusatznutzen der IK
+gegenüber der Pause muss sich noch bestätigen. Gemessen wurde der Weg pro Zeitschritt,
+gewichtet nach Normalimpuls. Runde 263 misst die momentane Geschwindigkeit am Kontaktpunkt.

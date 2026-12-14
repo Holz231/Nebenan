@@ -1,10 +1,10 @@
 // match_check.c: a steered humanoid that walks after a bank of motions against one that walks with the gait of the
 // library, F101 in the roadmap, round 257, without a network and without IK:
-//   nebenan_match_check [--track TRACKER] [--bank FILE] [--toggle ON OFF] [--push ACROSS UP SPIN [SOONEST LATEST]]
+//   nebenan_match_check [--stance-ik] [--track TRACKER] [--bank FILE] [--toggle ON OFF] [--push ACROSS UP SPIN [SOONEST LATEST]]
 //                       program [walk [run]]
-//   nebenan_match_check [--track TRACKER] [--bank FILE] [--toggle ON OFF] [--push ...] random COUNT SECONDS [SEED]
-//   nebenan_match_check [--track TRACKER] [--bank FILE] [--toggle ON OFF] [--push ...] pad COUNT SECONDS [SEED]
-//   nebenan_match_check [--track TRACKER] [--bank FILE] cost FIGURES SECONDS [SEED [THREADS]]
+//   nebenan_match_check [--stance-ik] [--track TRACKER] [--bank FILE] [--toggle ON OFF] [--push ...] random COUNT SECONDS [SEED]
+//   nebenan_match_check [--stance-ik] [--track TRACKER] [--bank FILE] [--toggle ON OFF] [--push ...] pad COUNT SECONDS [SEED]
+//   nebenan_match_check [--stance-ik] [--track TRACKER] [--bank FILE] cost FIGURES SECONDS [SEED [THREADS]]
 //   nebenan_match_check --bank FILE raw
 //   nebenan_match_check --bank FILE corpus DIR COUNT SECONDS [SEED [hard|pad]]
 // The first steers the figure through the program of nebenan_gait_check, stand, walk, run, stop, walk backward, rest,
@@ -1208,6 +1208,11 @@ static int Raw( void )
 int main( int argc, char** argv )
 {
 	int a = 1;
+	bool stanceIK = a < argc && strcmp( argv[a], "--stance-ik" ) == 0;
+	if ( stanceIK )
+	{
+		++a;
+	}
 	while ( a + 1 < argc && strcmp( argv[a], "--track" ) == 0 )
 	{
 		FILE* file = fopen( argv[a + 1], "rb" );
@@ -1222,7 +1227,14 @@ int main( int argc, char** argv )
 		unsigned char* bytes = malloc( (size_t)size );
 		size_t got = fread( bytes, 1, (size_t)size, file );
 		fclose( file );
-		tracker = got == (size_t)size ? nbCreateTracker( bytes, (size_t)size ) : NULL;
+		if ( got == (size_t)size )
+		{
+			tracker = stanceIK ? nbCreateTrackerWithStanceIK( bytes, (size_t)size ) : nbCreateTracker( bytes, (size_t)size );
+		}
+		else
+		{
+			tracker = NULL;
+		}
 		free( bytes );
 		if ( tracker == NULL )
 		{
@@ -1288,7 +1300,7 @@ int main( int argc, char** argv )
 	}
 	if ( a >= argc )
 	{
-		printf( "nebenan_match_check [--track TRACKER] [--bank FILE] [--toggle ON OFF] [--push ACROSS UP SPIN [SOONEST LATEST]] "
+		printf( "nebenan_match_check [--stance-ik] [--track TRACKER] [--bank FILE] [--toggle ON OFF] [--push ACROSS UP SPIN [SOONEST LATEST]] "
 				"program [walk [run]] | random COUNT SECONDS [SEED] | pad COUNT SECONDS [SEED] | cost FIGURES SECONDS [SEED [THREADS]] | "
 				"raw | "
 				"corpus DIR COUNT SECONDS [SEED [hard|pad]]\n" );

@@ -631,6 +631,7 @@ struct App
 	// keys steer its animation as before, which runs as a ghost a decision ahead of the bones, and the network moves the
 	// bones after it. Standing again after a fall it follows its animation again. Round 251, F99 in the roadmap.
 	bool playerNetwork = false;
+	bool stanceIK = false;
 	// With playerGaitClips, it walks after the clip of normal_walk.h and runs after the gait of the library recorded
 	bool playerNormalWalk = false;
 	// With playerGaitClips, it walks and runs after the clips of recorded_walk.h and recorded_run.h, two recordings,
@@ -2663,7 +2664,8 @@ static void BuildPlayerScene( App& app )
 	if ( app.playerNetwork && nbFigure_IsValid( app.player ) )
 	{
 		std::vector<unsigned char> network = ReadWholeFile( app.trackFolder + "tracker.bin" );
-		app.tracker = network.empty() ? nullptr : nbCreateTracker( network.data(), network.size() );
+		auto createTracker = app.stanceIK ? nbCreateTrackerWithStanceIK : nbCreateTracker;
+		app.tracker = network.empty() ? nullptr : createTracker( network.data(), network.size() );
 		if ( app.tracker == nullptr )
 		{
 			app.trackMessage = "Kein Netz in " + app.trackFolder + ":\ntracker.bin schreibt tools/protomotions/export_tracker.py,\n"
@@ -6710,6 +6712,10 @@ int main( int argc, char** argv )
 		{
 			// The bank the player walks after from the start, by its name without the ending
 			bankAsked = argv[++i];
+		}
+		else if ( strcmp( argv[i], "--stance-ik" ) == 0 )
+		{
+			app.stanceIK = true;
 		}
 		else if ( strcmp( argv[i], "--network" ) == 0 )
 		{

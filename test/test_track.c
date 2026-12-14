@@ -547,11 +547,11 @@ static unsigned char* MakeStandBank( size_t* size )
 // chest. Where a bone got more than half a meter from where the network sent it, the animation catches the body, see
 // NB_MATCH_CATCH_GAP in figure_match.c: right after, its pose is that of the bones, no catch comes sooner than 0.1 s
 // after another, and none before a bone was that far. Returns a hash of where the bones are, 0 if something is off.
-static uint32_t RunTrackCatchScenario( int threadCount, int* catchCount, int* closest, float* shape )
+static uint32_t RunTrackCatchScenario( int threadCount, bool stanceIK, int* catchCount, int* closest, float* shape )
 {
 	TrackNet net;
 	MakeTrackNet( &net );
-	nbTracker* tracker = nbCreateTracker( net.data, net.size );
+	nbTracker* tracker = stanceIK ? nbCreateTrackerWithStanceIK( net.data, net.size ) : nbCreateTracker( net.data, net.size );
 	size_t size;
 	unsigned char* data = MakeStandBank( &size );
 	nbMotionBank* bank = nbCreateMotionBank( data, size );
@@ -614,9 +614,9 @@ static int TrackCatchTest( void )
 {
 	int catches, again, four, closest, closestAgain, closestFour;
 	float shape, shapeAgain, shapeFour;
-	uint32_t one = RunTrackCatchScenario( 1, &catches, &closest, &shape );
-	uint32_t second = RunTrackCatchScenario( 1, &again, &closestAgain, &shapeAgain );
-	uint32_t threads = RunTrackCatchScenario( 4, &four, &closestFour, &shapeFour );
+	uint32_t one = RunTrackCatchScenario( 1, false, &catches, &closest, &shape );
+	uint32_t second = RunTrackCatchScenario( 1, false, &again, &closestAgain, &shapeAgain );
+	uint32_t threads = RunTrackCatchScenario( 4, false, &four, &closestFour, &shapeFour );
 	printf( "  track catch hash: 0x%08x, %d catches, at least %d steps apart, the ghost within %.3f m of the pose\n", one,
 			catches, closest, (double)shape );
 	ENSURE( one != 0u );
@@ -626,6 +626,21 @@ static int TrackCatchTest( void )
 	ENSURE( one == second && catches == again && shape == shapeAgain );
 	ENSURE( one == threads && catches == four && shape == shapeFour );
 	ENSURE( one == NB_EXPECTED_TRACK_CATCH_HASH );
+	return 0;
+}
+
+// Exercise the same hit with R5 explicitly enabled. Check the original scenario above unchanged.
+static int TrackStanceIKTest( void )
+{
+	int catches, four, closest, closestFour;
+	float shape, shapeFour;
+	uint32_t one = RunTrackCatchScenario( 1, true, &catches, &closest, &shape );
+	uint32_t threads = RunTrackCatchScenario( 4, true, &four, &closestFour, &shapeFour );
+	printf( "  track stance IK hash: 0x%08x, %d catches, gap %.3f m\n", one, catches, (double)shape );
+	ENSURE( one != 0u && one != NB_EXPECTED_TRACK_CATCH_HASH );
+	ENSURE( catches >= 1 && closest >= 6 && shape < 0.1f );
+	ENSURE( one == threads && catches == four && closest == closestFour && shape == shapeFour );
+	ENSURE( one == 0xbfe61e9au );
 	return 0;
 }
 
@@ -1441,6 +1456,45 @@ static int TrackManyTest( void )
 	return 0;
 }
 
+// Check the local rotations by reconstructing both legs in world axes.
+// A nonzero root translation and yaw expose accidental mixing of anchor and world coordinates.
+static int TrackLegIKTest( void )
+{
+	nbBoneDef defs[TRACK_BONES];
+	nbMakeHumanoidBones( 1.8f, 74.0f, defs, TRACK_BONES );
+	nbBone bones[TRACK_BONES] = { 0 };
+	nbFigure figure = { 0 };
+	figure.bones = bones;
+	figure.boneCount = TRACK_BONES;
+	for ( int i = 0; i < TRACK_BONES; ++i )
+	{
+		bones[i].rest = defs[i].restTransform;
+	}
+	b3Quat yaw = { { 0.0f, 0.6f, 0.0f }, 0.8f };
+	b3Pos base = { 7.5f, 0.98f, -9.0f };
+	for ( int leg = 0; leg < 2; ++leg )
+	{
+		int i = leg == 0 ? nb_humanoidThighLeft : nb_humanoidThighRight;
+		b3Vec3 side = b3RotateVector( yaw, b3Vec3_axisZ );
+		b3Vec3 hip = b3RotateVector( yaw, bones[i].rest.p );
+		for ( int k = -2; k <= 2; ++k )
+		{
+			b3Vec3 offset = { 0.03f, -0.83f, 0.08f * (float)k };
+			b3Pos goal = b3OffsetPos( base, b3Add( hip, b3RotateVector( yaw, offset ) ) );
+			b3Quat out[3];
+			nbTrackLegIK( &figure, i, yaw, b3SubPos( goal, base ), yaw, side, out );
+			b3Quat upper = b3MulQuat( yaw, out[0] );
+			b3Quat lower = b3MulQuat( upper, out[1] );
+			b3Vec3 knee = b3Add( hip, b3RotateVector( upper, bones[i + 1].rest.p ) );
+			b3Pos ankle = b3OffsetPos( base, b3Add( knee, b3RotateVector( lower, bones[i + 2].rest.p ) ) );
+			ENSURE( b3Length( b3SubPos( ankle, goal ) ) < 2.0e-5f );
+			ENSURE( fabsf( b3DotQuat( yaw, b3MulQuat( lower, out[2] ) ) ) > 0.99999f );
+		}
+	}
+	return 0;
+}
+
+
 int TrackTest( void );
 
 int TrackTest( void )
@@ -1453,10 +1507,12 @@ int TrackTest( void )
 	RUN_TEST( TrackAnimationTest );
 	RUN_TEST( TrackManyTest );
 	RUN_TEST( TrackCatchTest );
+	RUN_TEST( TrackStanceIKTest );
 	RUN_TEST( TrackStopTest );
 	RUN_TEST( TrackLostTest );
 	RUN_TEST( TrackHitTest );
 	RUN_TEST( TrackReachTest );
+	RUN_TEST( TrackLegIKTest );
 	RUN_TEST( TrackFollowTest );
 	RUN_TEST( TrackPullTest );
 	RUN_TEST( TrackResidualTest );
