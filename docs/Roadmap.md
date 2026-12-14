@@ -19133,6 +19133,16 @@ drehen sich ein wenig dorthin, wo Hand und Fuß in der Animation sind (`nbTrackR
 am Ende des Glieds), und nahe an der Animation die Gelenke von Rumpf, Kopf und Armen ein wenig zu ihren Winkeln darin.
 Beides schaut nur auf die Animation selbst, nie auf den Boden; mit Training 5 gemessen ein Drittel weniger Stürze.
 
+**Ins Training ist nichts davon geflossen, nachgemessen** (auf die Frage des Nutzers, ob neu trainiert werden muss):
+Der Trainings-Simulator (`tools/protomotions/sim/nebenan_sim.c`) ruft das Update der Bibliothek nie, nur
+`b3World_Step`, und von ihren Funktionen beim Treffer `nbFigure_SpreadHit` (die verteilt den Stoß über die Knochen
+und dreht den Rumpf, ohne Füße). Die Bewegungen von Training 8 sind 100STYLE und Aufnahmen nach den Bänken mit
+`nebenan_match_check corpus`. Mit denselben Zählern in jedem Zustand der Figur, auf dem Stand, mit dem sie
+aufgenommen wurden (1ba64e3): Neutral zufällig, mit harten Wechseln und mit Gamepad, je vier Bewegungen von 60 s,
+kein einziger Aufruf des alten Fußsystems, nicht einmal `nbAnimate`, und jede Aufnahme Byte für Byte gleich der
+Datei, auf der Training 8 lernt. Gegenprobe der Zähler: eine Figur ohne Bank, 10 s, 2253 Aufrufe von `nbPlaceFeet`.
+Training 8 muss deswegen nicht neu beginnen.
+
 **Der Tritt der Demo im Netz, gemessen** (`tools/measure/kick_net.c`, Netz von Training 6, eine zweite Figur 1 m
 davor): Ohne Netz kam der rechte Fuß 1,53 m hoch und traf, die Brust der anderen flog 0,41 m. Im Netz kam er beim
 Tempo 2 der Demo 0,38 m hoch, bei Tempo 1 0,60 m; ein Knochen lag bis 0,70 m neben der Animation, die Figur fiel
