@@ -1,6 +1,7 @@
 """make_clip.py [--once] [--ground] [--from=s] [--to=s] [--turn=deg] [--gait] [--still] [--cycle] [--feet]
 [--terms=text] file name out.h [gain [slow]]:
-the first animation of a glTF binary, or the motion of a BVH file, as a clip for the humanoid of the library,
+the first animation of a glTF binary, the motion of a BVH file, or that of a C3D file of the CrowdDNA dataset whose
+markers markers.py makes joints of, as a clip for the humanoid of the library,
 nbMakeHumanoidBones, as C tables to give to nbFigureDef::clips or nbFigure_PlayClip. The bones of the library come
 from bones.json, written by dump_bones.c. A glTF file must have the joints named in MAP, those of the rig of
 Quaternius that the mannequin of this directory has, or those named in MAP_UE5, the mannequin of Unreal Engine 5 with
@@ -352,7 +353,7 @@ def lowest_sole(bones, p, q):
     return low
 
 
-def limb_aheads(poses, joint, name, limb):
+def limb_aheads(poses, joint, name, limb, keep=False):
     """Where the lower bone of a limb bends to in every frame, across the upper bone, from the places of the joints of
     the file and the bones as they turn with the file before the limbs.
 
@@ -378,7 +379,18 @@ def limb_aheads(poses, joint, name, limb):
     by at most PLANE_RATE degrees a frame, and bent as far as the share of its own plane allows: 6 and 36 such turns,
     and the forearm points nearer to the wrist of the file than before (98 % of the frames within 8.1 and 7.7 degrees
     instead of 8.7 and 8.4). The legs keep their plane as it is: knees bend in that of their hinge within 2 to 3
-    degrees in every file."""
+    degrees in every file.
+
+    With keep the hinge is the upper bone as it turns with the file: a leg of a scene that asks for it (see
+    keep_knees in markers.py) bends in the plane of the line between its knee markers where it is nearly straight, and
+    in that of its own bend as it bends further, as every limb does. The markers of CrowdDNA put the axis a knee bends
+    about 2 to 54 degrees from that line (median per series of the frames bent by 30 degrees or more, the shank leaning
+    across more the more it bends), and with the hinge of the file the thigh of a person who stands still turned with
+    it: in the 1182 motions of CrowdDNA 38 and 43 degrees against the pelvis at the start (95 %), and 504 motions took a
+    hinge past its range. Kept, 26 and 26 degrees and 448 motions; a foot turns against its shin by more than 20
+    degrees at the start in 181 and 134 motions instead of 318 and 172. In 300 of them a thigh turns by 22.2 degrees
+    within 1/30 s at most instead of 32.8, and the ankles lie as near those of the file as before. The arms, kept the
+    same way, change by under a degree, so they keep their hinge."""
     upper, lower, to, sign = limb
     count = len(poses)
     alongs, sides, bends, wases, twists = [], [], [], [], np.zeros(count)
@@ -394,7 +406,7 @@ def limb_aheads(poses, joint, name, limb):
         bends.append(float(np.linalg.norm(side)))
         wases.append(was)
     bent = np.array(bends) >= BENT
-    hinge = float(np.angle(np.mean(np.exp(1j * twists[bent])))) if bent.any() else 0.0
+    hinge = float(np.angle(np.mean(np.exp(1j * twists[bent])))) if bent.any() and not keep else 0.0
     def smooth(x):
         x = min(1.0, max(0.0, x))
         return x * x * (3.0 - 2.0 * x)
@@ -494,7 +506,8 @@ def retarget(scene, bones):
         world = [unit(qmul(qmul(turned[i], meet[i]), rest_world[i])) for i in range(count)]
         world[3] = unit(slerp(world[2], world[4], 0.5))
         poses.append((p, world))
-    aheads = [limb_aheads(poses, joint, scene.name, limb) for limb in limbs]
+    keep = getattr(scene, 'keep_knees', False)
+    aheads = [limb_aheads(poses, joint, scene.name, limb, keep and limb[3] < 0.0) for limb in limbs]
 
     frames = []
     for k, (p, world) in enumerate(poses):
@@ -788,8 +801,12 @@ def main():
     sys.argv = [a for a in sys.argv if not a.startswith(flags)]
     if len(sys.argv) not in (4, 5, 6):
         sys.exit('make_clip.py [--once] [--ground] [--from=s] [--to=s] [--turn=deg] [--gait] [--still] [--cycle] [--feet] '
-                 '[--terms=text] file.glb|file.bvh name out.h [gain [slow]]')
-    scene = BvhScene(sys.argv[1]) if sys.argv[1].lower().endswith('.bvh') else Scene(sys.argv[1])
+                 '[--terms=text] file.glb|file.bvh|file.c3d name out.h [gain [slow]]')
+    if sys.argv[1].lower().endswith('.c3d'):
+        from markers import MarkerScene
+        scene = MarkerScene(sys.argv[1])
+    else:
+        scene = BvhScene(sys.argv[1]) if sys.argv[1].lower().endswith('.bvh') else Scene(sys.argv[1])
     if window:
         scene = Window(scene, window.get('--from', 0.0), window.get('--to', scene.duration))
     bones = json.load(open(os.path.join(HERE, 'bones.json')))['bones']

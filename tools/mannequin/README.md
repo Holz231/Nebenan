@@ -13,6 +13,8 @@ ihr, ohne eigenes Mesh, mit `nbGetHumanoidSkin` und `nbFigure_PoseSkin`, und die
 | `bones.json` | diese Knochen, Stand `active-ragdoll-126` |
 | `make_skin.py` | passt das Modell an die Figur an, bindet jeden Punkt an ihre Knochen und schreibt `src/humanoid_skin.c`, die Haut von `nbGetHumanoidSkin` |
 | `make_clip.py` | rechnet die erste Animation einer glTF-Datei desselben Skeletts in einen Clip für die Figur um, als C-Tabellen für `nbFigureDef::clips` oder `nbFigure_PlayClip`, seit `active-ragdoll-202` |
+| `markers.py` | macht aus den Markern einer C3D-Datei von CrowdDNA die Gelenke des Skeletts von 100STYLE, so dass `make_clip.py` sie wie eine BVH-Datei auf die Figur bringt; erkennt vertauschte Namen und falsche Bilder (E16) |
+| `c3dfile.py` | liest C3D-Dateien, das Format der Marker, ohne fremden Code |
 
 Das Modell besteht aus getrennten Schalen: Oberarm, Unterarm, Hand, Fingerglieder, Oberschenkel, Wade, Fuß, Becken und
 Bauch sind je eine, Kopf und Brust hängen zusammen, dazwischen liegen die violetten Schalen der Gelenke. Jede Schale

@@ -18236,6 +18236,12 @@ Bibliothek geprüft, ob er dort ansetzen kann; gemessen ist noch keiner, außer 
   verlangt Urheber (Thomas Chatagnon), DOI 10.5281/zenodo.10512652, die Lizenz CC BY 4.0 und den Hinweis, dass die Daten
   verändert wurden. Im Training müsste der Stoß im Simulator zur Aufnahme passen, in Richtung, Zeitpunkt und Stärke;
   CrowdDNA hat dafür den Verlauf der Kraft.
+  **Umgerechnet am 14. Dezember 2026:** CrowdDNA mit `tools/protomotions/export_crowddna.py`, 1182 der 1260 Versuche
+  auf der Figur, zusammen 138 min, jeder mit seinem Stoß (Zeit, Impuls, Richtung, getroffener Knochen, Höhe). Zahlen,
+  Fehler in den Daten und was nicht ging im README unter „Die Stöße von CrowdDNA auf der Figur“. **Als Nächstes:** Der
+  Simulator muss die Figur stoßen wie die Aufnahme, als Kraft über etwa 0,56 s, zur gleichen Zeit, in derselben
+  Richtung und Höhe, nicht als Impuls auf einen Knochen; erst dann können die Bewegungen ins Training. CMU ist noch
+  nicht umgerechnet.
 
 #### Paket F: Feinschliff der Steuerung über die Bank
 
@@ -18904,8 +18910,8 @@ Reihenfolge.
   dauert aber immer noch 4,2 ms, und das Netz ist der größte Posten.
 
 **Inhalte, die Aufnahmen brauchen**
-- **Stolpern, Stöße und Stürze (E16):** CrowdDNA und CMU sind lizenzgeprüft, aber noch nicht in die Werkzeuge
-  eingebaut.
+- **Stolpern, Stöße und Stürze (E16):** CrowdDNA ist auf die Figur umgerechnet, 1182 Bewegungen mit ihren Stößen; es
+  fehlt der Stoß als Kraft im Simulator, damit sie ins Training können. CMU ist noch nicht umgerechnet.
 - Weiter in die Zukunft:
   - Kampfstand (F90);
   - Aufstehen mit dem Netz (E11);

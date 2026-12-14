@@ -1,7 +1,8 @@
-"""export_motion.py [--from=s] [--to=s] [--check=packages] file.bvh model.xml out.npz: a motion of a BVH file, as
-tools/mannequin/make_clip.py reads it, on the model of export_mjcf.c: for a trainer that takes its motions as the place
-of the root and the rotation of every body against its parent, as ProtoMotions does, see README.md here. Reads the files
-only, runs nothing from them.
+"""export_motion.py [--from=s] [--to=s] [--check=packages] file.bvh|file.c3d model.xml out.npz: a motion of a BVH file,
+as tools/mannequin/make_clip.py reads it, or of a C3D file of the CrowdDNA dataset, as tools/mannequin/markers.py makes
+joints of its markers, on the model of export_mjcf.c: for a trainer that takes its motions as the place of the root and
+the rotation of every body against its parent, as ProtoMotions does, see README.md here. Reads the files only, runs
+nothing from them.
 
 The motion goes onto the 19 bones as make_clip.py does it, at 30 frames per second, with --from and --to only that part
 of it in seconds, and is written in the axes of the model, x ahead and z up. In out.npz:
@@ -64,24 +65,44 @@ def angles(rotation, hinges):
         return [float(np.arctan2(0.5 * np.dot(twice, axis), 0.5 * (np.trace(r) - 1.0)))]
     frame = np.column_stack([h[1] for h in hinges])
     r = frame.T @ rotation @ frame
-    return [float(np.arctan2(-r[1, 2], r[2, 2])), float(np.arcsin(np.clip(r[0, 2], -1.0, 1.0))),
-            float(np.arctan2(-r[0, 1], r[0, 0]))]
+    first = [float(np.arctan2(-r[1, 2], r[2, 2])), float(np.arcsin(np.clip(r[0, 2], -1.0, 1.0))),
+             float(np.arctan2(-r[0, 1], r[0, 0]))]
+    # The same turn as the first plus half a turn, half a turn less the second, the third plus half a turn: an arm
+    # raised ahead above the shoulder has its second angle past 90 degrees, which the first way cannot give. Before,
+    # in CrowdDNA a right arm held ahead with the hand at the face (S10_NI_PL180_1) lay 140 degrees past the range of
+    # its first hinge, while the other way lies within all three. The way that lies less far past the ranges, the
+    # first where both lie as far.
+    other = [float((a + np.pi) % (2.0 * np.pi) - np.pi) for a in (first[0] + np.pi, np.pi - first[1], first[2] + np.pi)]
+
+    def beyond(values):
+        return sum(max(h[2][0] - v, v - h[2][1], 0.0) for v, h in zip(values, hinges))
+    return other if beyond(other) < beyond(first) else first
 
 
-def main():
-    window = {a.split('=')[0]: a.split('=', 1)[1] for a in sys.argv if a.startswith(('--from=', '--to=', '--check='))}
-    args = [a for a in sys.argv[1:] if not a.startswith('--')]
-    if len(args) != 3:
-        sys.exit('export_motion.py [--from=s] [--to=s] [--check=packages] file.bvh model.xml out.npz')
-    scene = mc.BvhScene(args[0])
-    if '--from' in window or '--to' in window:
-        scene = mc.Window(scene, float(window.get('--from', 0.0)), float(window.get('--to', scene.duration)))
-    bones = json.load(open(os.path.join(HERE, '..', 'mannequin', 'bones.json')))['bones']
+def bones_of():
+    """The bones of the library, as tools/mannequin/dump_bones.c writes them"""
+    return json.load(open(os.path.join(HERE, '..', 'mannequin', 'bones.json')))['bones']
+
+
+def scene_of(path, calibration=None):
+    """The scene of a BVH file, or of a C3D file of CrowdDNA, with calibration the turns of its series as
+    markers.calibrate gives them"""
+    if path.lower().endswith('.c3d'):
+        import markers
+        return markers.MarkerScene(path, calibration)
+    return mc.BvhScene(path)
+
+
+def export(scene, model, out):
+    """The motion of a scene on the model, written to out, see the top of the file. Returns the frames of
+    make_clip.retarget, the length of the legs of the library by that of the file, the hinges of the model and their
+    angles per frame, and how far each lies past its range at most"""
+    bones = bones_of()
     frames, scale, _, _ = mc.retarget(scene, bones)
-    bodies = model_joints(args[1])
+    bodies = model_joints(model)
     names = [b['name'].replace(' ', '_') for b in bones]
     if [b[0] for b in bodies] != names:
-        sys.exit('the model does not have the bodies of bones.json in their order')
+        raise ValueError('the model does not have the bodies of bones.json in their order')
     hinges = [h for _, hs in bodies for h in hs]
     root_pos, root_quat, local, qpos = [], [], [], []
     for f in frames:
@@ -97,9 +118,25 @@ def main():
     qpos = np.array(qpos)
     low, high = np.array([h[2][0] for h in hinges]), np.array([h[2][1] for h in hinges])
     past = np.maximum(np.maximum(low - qpos[:, 7:], qpos[:, 7:] - high), 0.0).max(axis=0)
-    np.savez_compressed(args[2], fps=mc.FPS, bodies=np.array(names), joints=np.array([h[0] for h in hinges]),
+    np.savez_compressed(out, fps=mc.FPS, bodies=np.array(names), joints=np.array([h[0] for h in hinges]),
                         root_pos=np.array(root_pos), root_quat=np.array(root_quat), local_rot=np.array(local),
                         qpos=qpos, past=past)
+    return frames, scale, hinges, qpos, past
+
+
+def main():
+    window = {a.split('=')[0]: a.split('=', 1)[1] for a in sys.argv if a.startswith(('--from=', '--to=', '--check='))}
+    args = [a for a in sys.argv[1:] if not a.startswith('--')]
+    if len(args) != 3:
+        sys.exit('export_motion.py [--from=s] [--to=s] [--check=packages] file.bvh|file.c3d model.xml out.npz')
+    scene = scene_of(args[0])
+    if '--from' in window or '--to' in window:
+        scene = mc.Window(scene, float(window.get('--from', 0.0)), float(window.get('--to', scene.duration)))
+    try:
+        frames, scale, hinges, qpos, past = export(scene, args[1], args[2])
+    except ValueError as e:
+        sys.exit(str(e))
+    bones, names = bones_of(), [b['name'].replace(' ', '_') for b in bones_of()]
     worst = int(np.argmax(past))
     print('%d frames at %d per second, %.1f s, %d bodies, %d hinges; legs of the library %.3f of those of the file' % (
         len(frames), mc.FPS, (len(frames) - 1) / mc.FPS, len(names), len(hinges), scale))

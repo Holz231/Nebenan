@@ -18,7 +18,8 @@ ist hier nicht gelaufen.
 | `nebenan_humanoid.xml` | was das Werkzeug für 1,8 m und 74 kg schreibt, zum direkten Verwenden |
 | `nebenan.py` | die Konfiguration für ProtoMotions, nach dessen eigener für den SMPL-Körper; der Dateiname ist der Name des Körpers, `--robot-name nebenan` |
 | `check_mjcf.py` | lädt das Modell mit MuJoCo und stellt es neben die Knochen der Bibliothek (`tools/mannequin/bones.json`) |
-| `export_motion.py` | schreibt eine Bewegung aus einer BVH-Datei, wie `tools/mannequin/make_clip.py` sie liest, auf das Modell, 30 Bilder je Sekunde |
+| `export_motion.py` | schreibt eine Bewegung aus einer BVH-Datei, wie `tools/mannequin/make_clip.py` sie liest, oder aus einer C3D-Datei von CrowdDNA auf das Modell, 30 Bilder je Sekunde |
+| `export_crowddna.py` | dasselbe für alle Versuche von CrowdDNA, mit `--jobs` auf mehreren Kernen, und je Versuch der Stoß der Stange (`NAME.push.json`, `pushes.csv`): Zeit, Impuls, Richtung, getroffener Knochen, Höhe (E16) |
 | `export_100style.py` | dasselbe für den ganzen Datensatz 100STYLE, jede Bewegung von ihrem ersten guten Bild bis zum letzten (`Frame_Cuts.csv`) |
 | `to_proto.py` | macht aus diesen Dateien die Bewegungsdateien von ProtoMotions, mit dessen eigenen Funktionen; läuft in dessen Umgebung |
 | `smoke_env.py` | baut die Trainingsumgebung von ProtoMotions für die Figur auf der CPU und rechnet einige Schritte; läuft in dessen Umgebung |
@@ -2068,9 +2069,21 @@ eines eigenen Körpermodells (CSV). Über alle 1260 gemessen; ein Schritt heißt
 | mittel | 22,9 N s | 63 bis 74 N | 52 % |
 | stark | 33,4 N s | 81 bis 100 N | 84 % |
 
-- **Von der Seite** kommt am ehesten ein Schritt: stark seitlich in 99 % der Versuche, der Schwerpunkt wandert dabei im
-  Mittel 0,69 m.
-- **Kopfhörer und Sichtschutz** ändern die Quote kaum (stark seitlich 98 / 100 %).
+Die Winkel der Versuche sagen, wohin die Person gestoßen wird: 0° nach links, 45° nach vorn links, 90° nach vorn (der
+Stoß kommt von hinten), 135° nach vorn rechts, 180° nach rechts. Von vorn wird niemand gestoßen. Mit Schritt, je Winkel:
+
+| Stärke | 0° | 45° | 90° | 135° | 180° |
+|---|---:|---:|---:|---:|---:|
+| leicht | 12 % | 23 % | 36 % | 17 % | 11 % |
+| mittel | 49 % | 48 % | 85 % | 48 % | 40 % |
+| stark | 94 % | 76 % | 99 % | 75 % | 83 % |
+
+- **Von hinten** kommt am ehesten ein Schritt: stark in 99 % der Versuche, der Schwerpunkt wandert dabei im Mittel 0,69
+  m. Von der Seite in 94 und 83 %, schräg von hinten in 76 und 75 %.
+- **Die beiden Blöcke NI und SI** (mit und ohne Kopfhörer und Sichtschutz) ändern die Quote kaum: stark von hinten 100 /
+  98 %, nach links 90 / 98 %, nach rechts 81 / 86 %.
+- **Berichtigt am 14. Dezember 2026:** Hier stand zuerst „von der Seite in 99 %“ und „stark seitlich 98 / 100 %“. Das
+  war der Winkel 90°, also der Stoß von hinten; die Zuordnung der Winkel stand da noch nicht fest.
 - **Der Bereich passt:** Die Stöße reichen von 0 bis 60,7 N s, genau der Bereich, in dem das Netz von Training 6 vom
   ruhigen ins hastige Treten kippt (siehe „Wie stark ein Treffer sein darf“). Für 80 N s gibt es keine Vorbilder, und
   die Personen stehen, sie gehen nicht.
@@ -2088,10 +2101,131 @@ MB, 120 Bilder je s.
 - **Kein Sturz, wie wir ihn brauchen:** 90_16 („fall on face“) ist ein Hechtsprung, die Wurzel steigt von 1,16 auf 1,78
   m; 85_07 und 85_15 sind Akrobatik, 22_12 eine Szene mit zwei Personen.
 
-**Was noch fehlt:** Beide müssen erst auf die Figur umgerechnet werden. CMU kommt als ASF und AMC mit eigenem Skelett,
-CrowdDNA als Marker oder Gelenkwinkel eines anderen Modells; `make_clip.py` kennt nur das Skelett von 100STYLE. Für das
-Training müsste der Simulator die Figur stoßen wie in der Aufnahme; Richtung, Zeitpunkt und Verlauf der Kraft liegen bei
-CrowdDNA dabei.
+**Was noch fehlt:** CrowdDNA ist inzwischen auf die Figur umgerechnet, siehe den nächsten Abschnitt. CMU noch nicht: es
+kommt als ASF und AMC mit eigenem Skelett, und `make_clip.py` kennt das Skelett von 100STYLE und, seit heute, die
+Marker von CrowdDNA. Für das Training müsste der Simulator die Figur stoßen wie in der Aufnahme; Richtung, Zeitpunkt und
+Verlauf der Kraft liegen bei CrowdDNA dabei.
+
+## Die Stöße von CrowdDNA auf der Figur (14. Dezember 2026): umgerechnet, noch nicht im Training
+
+Die Versuche von CrowdDNA liegen jetzt als Bewegungen der Figur vor, im Format von `export_motion.py`, jeder mit seinem
+Stoß. Die Daten bleiben unter `~/data/crowddna/` auf dem PC, nicht im Repo (CC BY 4.0, die Nennung steht bei E16 der
+Roadmap). Marker sind reflektierende Punkte, die auf die Haut geklebt sind; eine Reihe ist eine Person in einem Block,
+ein Ordner des Datensatzes.
+
+**Die Werkzeuge:**
+- `tools/mannequin/c3dfile.py` liest C3D, das Dateiformat der Marker, ohne fremden Code. Auf allen 1260 Dateien gibt es
+  Bit für Bit dieselben Werte wie das Paket `c3d` 0.6.0.
+- `tools/mannequin/markers.py` macht aus den 40 Markern auf der Haut die Gelenke des Skeletts von 100STYLE, so dass
+  `make_clip.py` sie wie eine BVH-Datei auf die Figur bringt. Die Hüftgelenke legt die Formel von Harrington und anderen
+  (2007) aus Breite und Tiefe des Beckens fest, die Schultern liegen 17 % der Schulterbreite unter dem Schulterdach (Rab
+  und andere 2002), die übrigen Gelenke in der Mitte ihrer zwei Marker. Weil Marker auf der Haut nie genau sitzen, wird
+  jede Reihe einmal ausgerichtet: Becken, Rumpf, Kopf und Füße so, dass die Person in den ersten 0,2 s jedes Versuchs
+  aufrecht und flach steht, die Hand so, wie der Unterarm liegt.
+- `tools/protomotions/export_crowddna.py` rechnet alle Versuche um, auf 12 Kernen in 3,3 min, und schreibt zu jedem den
+  Stoß (`NAME.push.json`, alle zusammen in `pushes.csv`): Beginn, Spitze und Ende der Kraft, Impuls, Richtung,
+  getroffener Knochen und Höhe.
+- `export_motion.py` nimmt jetzt auch `.c3d`. Für BVH bleibt das Ergebnis gleich, geprüft an Neutral_FW, Angry_FW,
+  Punch_BR und Akimbo_FW; bei Punch_BR ändern sich nur die Winkel in `qpos`, siehe unten.
+
+**Was herauskommt:** 1182 von 1260 Versuchen, 2,2 bis 15,3 s lang, zusammen 138 min. 35 davon sind aus ihrem Versuch
+herausgeschnitten, weil die Kameras vorher oder nachher Bilder falsch hatten. Abgelehnt sind 78:
+- 32, in denen die Kameras die Stange beim Stoß nicht ganz sahen, 13 davon in der Reihe S15_NI;
+- 13 mit falschen Bildern während des Stoßes;
+- 30 mit weniger als 0,2 s sauberer Zeit vor oder 1,0 s nach dem Stoß;
+- 3, in denen der Kraftsensor nichts aufzeichnete (S0_SI/PL0_1, S15_SI/PH90_1, S15_SI/PL180_1).
+
+| Stärke | Bewegungen | Impuls, Median (Bereich) | Spitze der Kraft, Mittel |
+|---|---:|---:|---:|
+| leicht | 400 | 14,3 N s (6,6 bis 36,3) | 54 N |
+| mittel | 399 | 22,2 N s (7,8 bis 47,2) | 68 N |
+| stark | 383 | 32,8 N s (14,6 bis 60,5) | 88 N |
+
+- **Ein Stoß dauert** im Median 0,56 s (die Kraft über 5 % ihrer Spitze). Danach steht die Person im Median nach 0,56 s
+  wieder ruhig, in 95 % nach 1,62 s, höchstens nach 3,08 s.
+- **Getroffen** werden die Oberarme (rechts 476, links 471), die Brust (224), selten das Becken (10) und die untere
+  Brust (1), in 1,33 bis 1,58 m Höhe auf die Figur gerechnet.
+- **Die Richtung,** in die die Stange drückt, gegen die Blickrichtung zu Beginn, nach links positiv: im Median 88° beim
+  Winkel 0, 43° bei 45, −3° bei 90, −48° bei 135 und −89° bei 180. Sie passt also zur Beschriftung.
+
+**Fehler in den Daten, gefunden und behandelt:**
+- **Handgelenke:** In 433 der 2520 Unterarme (432 rechte, meist ganze Reihen, in 15 von 42) tragen die beiden Marker am
+  Handgelenk vertauschte Namen. Die Hand der Figur kam dann über ihre Grenze gedreht. Erkannt wird das an der Drehung
+  des Unterarms, die dann dort liegt, wo kein Unterarm hindreht; die Namen werden zurückgetauscht.
+- **Links und rechts:** In 2 Versuchen haben die Kameras die Namen eines Markerpaars an Becken oder Kopf über den ganzen
+  Versuch vertauscht; sie werden zurückgetauscht. Kurze Vertauschungen (1 und 79 Bilder) zählen als falsche Bilder.
+- **Falsche Bilder** in 77 Versuchen: ein Marker springt (schneller als 10 m/s), zwei Marker auf einem Knochen laufen
+  mehr als 3 cm auseinander, ein Paar wechselt die Seite, oder die Drehung des Unterarms springt.
+- **Stange:** In S19_NI/PM180_1 tragen ihre drei Marker vertauschte Namen; sie wird darum an ihren drei Abständen
+  erkannt, nicht an den Namen. Ihr Endmarker liegt beim Stoß im Median 15 cm von der Oberfläche des Knochens (95 %:
+  24 cm), er sitzt also hinter der Berührstelle; als getroffen gilt der nächste Knochen.
+- **Falsch beschriftet:** S5_NI/PH135_2. Stange und Becken sagen beide 45°, nicht 135°. Behalten, mit der gemessenen
+  Richtung 44°.
+
+**Prüfungen:**
+- **Sprünge:** Die größte Drehung eines Knochens in 1/30 s liegt im Median bei 8,6°, in 99 % unter 25,7°, höchstens bei
+  37,7°. Die Bewegungen von 100STYLE in Training 8 haben 21,4, 61,9 und 65,4°.
+- **Füße** rutschen im Stand 0,32 bis 1,66 cm/s, weniger als bei 100STYLE (0,73 bis 5,20).
+- **Gelenkgrenzen:** 448 der 1182 Bewegungen liegen irgendwo über einer Grenze, im Median um 4,9°, höchstens um 38,6°.
+  Meist ist es die Drehung des Fußes gegen das Schienbein um die Senkrechte (links in 249, rechts in 147 Bewegungen).
+
+**Zwei Fehler der Umrechnung behoben:**
+- **Ein Arm über der Schulter:** `export_motion.py` zerlegt die Drehung eines Kugelgelenks in drei Scharniere
+  hintereinander. Ist ein Arm vorn über die Schulter gehoben, braucht das mittlere mehr als 90°, und das gab die
+  Zerlegung nicht her: In S10_NI_PL180_1 hält die Person den rechten Arm vorn, die Hand am Gesicht, und das erste
+  Scharnier der Schulter lag 140° über seiner Grenze. Dieselbe Drehung hat immer eine zweite Zerlegung; jetzt nimmt das
+  Werkzeug die, die weniger über den Grenzen liegt. Beide geben dieselbe Drehung, auf 20 000 zufälligen Drehungen auf
+  2·10⁻¹⁴ genau. Das betrifft nur die Winkel in `qpos` und `past`, nicht `local_rot`, aus dem ProtoMotions die Bewegung
+  nimmt: Das Training war nie betroffen. Aber die Angaben, wie weit Bewegungen von 100STYLE über einer Grenze liegen,
+  waren zu hoch, bei 25 der 242 Stil-Bewegungen und 40 der 360 Bank-Bewegungen von Training 8 um bis zu 117,5°, bei
+  Punch_BR 137,5 statt 16,4°.
+- **Abgelehnte Versuche** hinterließen ihre Bewegung, 32 Dateien zu viel: Die Stange wurde erst nach dem Schreiben
+  geprüft. Jetzt wird vorher geprüft, und Reste eines Versuchs, der abgelehnt wird, werden entfernt.
+
+**Gerade Beine folgen den Kniemarkern (gebaut):** Für ein gestrecktes Bein ist die Ebene, in der es sich beugt, kaum
+bestimmt; `make_clip.py` legt sie für 100STYLE dorthin, wo sich das Bein der Datei beim Beugen hindreht. Bei CrowdDNA
+liegt diese Achse je Reihe 2 bis 54° neben der Linie zwischen den beiden Kniemarkern, und so gedreht stand ein ruhiger
+Oberschenkel verdreht. Jetzt nimmt ein gerades Bein einer Markeraufnahme die Linie seiner Kniemarker (`keep_knees` in
+`markers.py`), ein gebeugtes wie bisher die Ebene seiner Beugung. Für BVH ändert sich nichts. Auf denselben 1182
+Versuchen, sonst mit gleichem Code:
+
+| | bisher | Achse beim Beugen, je Reihe (versucht) | gerade Beine nach den Kniemarkern (gebaut) |
+|---|---:|---:|---:|
+| Bewegungen über irgendeiner Grenze | 504 | 720 | 448 |
+| Oberschenkel über seiner Drehgrenze (links / rechts) | 53 / 83 | 170 / 169 | 14 / 23 |
+| Drehung des Oberschenkels zu Beginn, 95 % (links / rechts) | 38 / 43° | 47 / 47° | 26 / 26° |
+| Fuß zu Beginn um mehr als 20° gegen das Schienbein gedreht (l. / r.) | 318 / 172 | 522 / 367 | 181 / 134 |
+
+Auf 300 Bewegungen aus zehn Reihen dreht sich ein Oberschenkel in 1/30 s höchstens um 22,2° statt 32,8°, und die
+Sprunggelenke der Figur liegen so nah an denen der Aufnahme wie vorher (95 % je Bewegung im Median 4,4 cm, beide Male).
+
+Die Arme sind gleich geblieben: Mit der Linie ihrer Ellbogenmarker ändert sich an ihnen weniger als 1° (auf 240
+Bewegungen geprüft), sie behalten ihre Achse.
+
+**Versucht und verworfen:**
+- **Die Achse beim Beugen je Reihe als Ausrichtung** (Spalte in der Mitte oben): Gemessen ist sie sauber. Aus den
+  Bildern, in denen Knie oder Ellbogen mehr als 30° gebeugt sind, liegt die Achse, um die sie sich beugen, je Reihe
+  6 bis 54° (Knie links), 2 bis 42° (Knie rechts) und 5 bis 37° (Ellbogen) neben der Linie der Marker. Danach
+  ausgerichtet bleibt je Reihe im Median weniger als 1° übrig. Aber ein ruhig stehendes Bein steht dann verdreht. Die
+  Achse wächst mit der Beugung (bei S18_NI links 28° bei 10 bis 20° Beugung, 49° ab 55°), und das Schienbein kippt dabei
+  zur Seite. Sie taugt also nicht für das gestreckte Bein. Auch eine Hüftmitte, die aus der Drehung der Knie geschätzt
+  wird, hilft nicht: Die Oberschenkel schwingen zu wenig, die Kugel passt mit 0,1 bis 0,4 m Länge nicht.
+- **Ein gerades Bein erst ab 15° Beugung in seiner eigenen Ebene,** statt ab 5°. Auf 300 Bewegungen aus zehn Reihen ist
+  der Fuß zu Beginn seltener über 25° gedreht (links 1 statt 29), aber über die ganze Bewegung liegen Oberschenkel öfter
+  über ihrer Drehgrenze (22 und 16 statt 8 und 8 Bewegungen). Die Füße überschreiten weiter, ein Oberschenkel dreht sich
+  in 1/30 s um bis zu 25,9° statt 22,2°, und die Sprunggelenke liegen 2 bis 3 mm weiter von der Aufnahme.
+
+**Offen:**
+- **Füße im Stand:** Zu Beginn liegt die Drehung eines Fußes gegen das Schienbein in 181 Bewegungen links und 134 rechts
+  über 20°, die Grenze ist 25°. Gemessen: Sie folgt fast ganz der Lage des Fußes zu den Kniemarkern (Korrelation 0,82
+  je Reihe). Im Median zeigt der Fuß 9° (links) und 12° (rechts) nach außen, wie bei Menschen üblich, je Reihe aber von
+  13° nach innen bis 31° nach außen; in S6 und S17 zeigt der linke Fuß 5 bis 13° nach innen, und der Fuß der Figur
+  steht dort an seiner Grenze. Dazu steht das Knie in S6 im Stand 13 bis 17° gebeugt. Ob die Kniemarker dort falsch
+  sitzen oder die Leute so stehen, ist nicht geklärt.
+- **Der Stoß im Simulator:** Für das Training müsste der Simulator die Figur stoßen wie die Aufnahme, als Kraft über
+  etwa 0,56 s, zur gleichen Zeit, in derselben Richtung und Höhe. Das gibt es noch nicht; heute kennt er nur Stöße
+  als Impuls auf einen Knochen (siehe „Treffer an einzelnen Knochen im Training“).
+- **CMU** ist noch nicht umgerechnet.
 
 ## Treffer an einzelnen Knochen im Training (14. Dezember 2026): eingebaut
 
