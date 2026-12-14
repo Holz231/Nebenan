@@ -18236,6 +18236,7 @@ Bibliothek geprüft, ob er dort ansetzen kann; gemessen ist noch keiner, außer 
   verlangt Urheber (Thomas Chatagnon), DOI 10.5281/zenodo.10512652, die Lizenz CC BY 4.0 und den Hinweis, dass die Daten
   verändert wurden. Im Training müsste der Stoß im Simulator zur Aufnahme passen, in Richtung, Zeitpunkt und Stärke;
   CrowdDNA hat dafür den Verlauf der Kraft.
+
 #### Paket F: Feinschliff der Steuerung über die Bank
 
 Nachschau vom 11. Dezember 2026, nach Runde 261, auf Wunsch des Nutzers. Der Code bleibt, bis der Nutzer die Zeilen
