@@ -18,6 +18,11 @@
   than the pushes of its training, 0.3 % fell from 40 N s, 6.7 % from 60 and 36 % from 80. The pushes give every bone
   the same velocity, level at most 0.7 m/s, 52 N s on the 74 kg of the figure, and drawn per axis mostly far less.
 
+- The pushes of recordings (E16 in the roadmap): where <motion file without .pt>.pushes.json lies beside the motion
+  file, as training8.sh writes it with pushes_of.py for the motions of CrowdDNA, a figure that follows one of them is
+  pushed at its time as the person was, see recorded_pushes in sim/nebenan/simulator.py. They come in the evaluation
+  too, as they belong to the motion. Without that file nothing changes.
+
 Everything else as in mimic_match7.py (the pushes, the critic sees 1/3, 2/3 and 1 s ahead, exploration per motion),
 but an episode ends at 0.5 m again as in training 6, see TERMINATE; written out here as ProtoMotions loads a copy of this
 file from its results folder. Pass it to
@@ -130,3 +135,12 @@ def configure_robot_and_simulator(robot_cfg, simulator_cfg, args):
     simulator_cfg.sim.friction_range = FRICTION
     simulator_cfg.sim.hit_interval_range = HITS
     simulator_cfg.sim.hit_impulse_range = HIT_IMPULSE
+    simulator_cfg.sim.recorded_pushes = recorded_pushes(getattr(args, 'motion_file', None))
+
+
+def recorded_pushes(motion_file):
+    """The pushes of recordings beside the motion file, see the docstring, or empty"""
+    if not motion_file:
+        return ''
+    path = os.path.splitext(str(motion_file))[0] + '.pushes.json'
+    return path if os.path.exists(path) else ''

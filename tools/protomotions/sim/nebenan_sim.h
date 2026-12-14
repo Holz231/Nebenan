@@ -30,6 +30,7 @@ NBSIM_API void nbsim_reset( int count, const int* envs, const float* rootPos, co
 							const float* rootSpin, const float* dofPos, const float* dofVel );
 NBSIM_API void nbsim_push( int count, const int* envs, const float* velocity, const float* spin );
 NBSIM_API void nbsim_hit( int count, const int* envs, const int* bones, const float* impulses );
+NBSIM_API void nbsim_force( int count, const int* envs, const int* bones, const float* forces, const float* points );
 NBSIM_API void nbsim_masses( float* masses );
 NBSIM_API void nbsim_momentum( int env, float* out );
 NBSIM_API void nbsim_read_world( int world, float seconds, float* bodyPos, float* bodyRot, float* bodyVel, float* bodySpin,

@@ -18242,6 +18242,14 @@ Bibliothek geprüft, ob er dort ansetzen kann; gemessen ist noch keiner, außer 
   Simulator muss die Figur stoßen wie die Aufnahme, als Kraft über etwa 0,56 s, zur gleichen Zeit, in derselben
   Richtung und Höhe, nicht als Impuls auf einen Knochen; erst dann können die Bewegungen ins Training. CMU ist noch
   nicht umgerechnet.
+  **Gebaut am 14. Dezember 2026:** Der Trainings-Simulator stößt eine Figur, die ein Stück von CrowdDNA nachmacht, wie
+  die Aufnahme: `nbsim_force` hält eine Kraft an einem Punkt eines Knochens, `sim/nebenan/pushes.py` legt den Verlauf
+  der Stange zur Zeit der Bewegung an, gespiegelt für gespiegelte Stücke, mit dem Impuls mal `scale` mal Masse der
+  Figur durch die der Person. Geprüft: Impuls bis 5e-5 N s, Stelle bis 1,1 cm, im Probelauf der Trainingsumgebung
+  zur richtigen Zeit. In den Aufnahmen wird der Schwerpunkt während des Stoßes 0,23 m/s schneller, der Stoß allein gäbe
+  0,35: Den Rest fängt der Mensch mit den Füßen ab, das soll das Netz lernen. `training8.sh` nimmt CrowdDNA mit
+  `CROWD`, `~/nebenan_t8c.pt` ist so geschrieben (12002 Bewegungen); `mimic_match8.py` findet die Stöße daneben.
+  Zahlen im README unter „Die Stöße von CrowdDNA im Training“.
 
 #### Paket F: Feinschliff der Steuerung über die Bank
 

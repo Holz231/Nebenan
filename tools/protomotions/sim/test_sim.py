@@ -92,4 +92,33 @@ fastest = np.linalg.norm(sim.body_vel, axis=2).argmax(axis=1)
 print('hit with up to %.0f N s on one bone of a figure of %.1f kg: the bodies take the impulse as momentum within %.2e N s, '
       'the bone hit moves fastest in %d of %d' % (float(np.abs(impulses).max()), float(masses.sum()),
                                                   float(np.abs(momentum - impulses).max()), int((fastest == bones).sum()), envs))
+# a force held on a point of one bone, as a pole pushes in a recording of CrowdDNA: without gravity and ground the
+# figures take force times time as momentum; half of them get none, and step bit for bit as in a world without the
+# force (each case in a world made anew, as Box3D carries what it solved in a step into the next)
+sim.close()
+forces = rng.uniform(-60, 60, (envs, 3)).astype(np.float32)
+points = rng.uniform(-0.15, 0.15, (envs, 3)).astype(np.float32)
+pushed = np.arange(0, envs, 2)
+steps, seconds = 6, 1.0 / 60.0
+runs = []
+for with_force in (False, True, False):
+    sim = Sim(sys.argv[1], envs, worlds=4, gravity=False)
+    sim.reset(np.arange(envs), root_pos, root_rot, zero3, zero3, dof_pos, zerod)
+    sim.set_targets(dof_pos)
+    if with_force:
+        sim.force(pushed, bones[pushed], forces[pushed], points[pushed])
+    for _ in range(steps):
+        sim.step(seconds=seconds, substeps=4)
+    runs.append((np.stack([sim.momentum(e) for e in range(envs)]), sim.body_pos.copy(), sim.body_rot.copy()))
+    if with_force:
+        sim.force([], [], np.zeros((0, 3)), np.zeros((0, 3)))
+    sim.close()
+expected = forces[pushed] * steps * seconds
+alone = np.setdiff1d(np.arange(envs), pushed)
+same = all(np.array_equal(runs[0][k][alone], runs[1][k][alone]) for k in (1, 2))
+again = all(np.array_equal(runs[0][k], runs[2][k]) for k in (1, 2))
+print('a force held on one bone for %d steps: the pushed figures take it as momentum within %.2e N s of %.1f; the others '
+      'step bit for bit as without it: %s (two worlds without it: %s)' % (
+          steps, float(np.abs(runs[1][0][pushed] - expected).max()), float(np.abs(expected).max()), same, again))
+sim = Sim(sys.argv[1], envs, worlds=4, gravity=False)
 sim.close()

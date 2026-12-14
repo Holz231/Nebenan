@@ -2222,10 +2222,61 @@ Bewegungen geprüft), sie behalten ihre Achse.
   13° nach innen bis 31° nach außen; in S6 und S17 zeigt der linke Fuß 5 bis 13° nach innen, und der Fuß der Figur
   steht dort an seiner Grenze. Dazu steht das Knie in S6 im Stand 13 bis 17° gebeugt. Ob die Kniemarker dort falsch
   sitzen oder die Leute so stehen, ist nicht geklärt.
-- **Der Stoß im Simulator:** Für das Training müsste der Simulator die Figur stoßen wie die Aufnahme, als Kraft über
-  etwa 0,56 s, zur gleichen Zeit, in derselben Richtung und Höhe. Das gibt es noch nicht; heute kennt er nur Stöße
-  als Impuls auf einen Knochen (siehe „Treffer an einzelnen Knochen im Training“).
+- **Der Stoß im Simulator:** gebaut, siehe den nächsten Abschnitt.
 - **CMU** ist noch nicht umgerechnet.
+
+## Die Stöße von CrowdDNA im Training (E16, 14. Dezember 2026): eingebaut
+
+Eine Figur, die im Training eine Aufnahme von CrowdDNA nachmacht, wird gestoßen wie der Mensch in der Aufnahme: zur
+selben Zeit der Bewegung, mit dem Verlauf der Kraft der Stange, in ihrer Richtung, an der Stelle des Knochens, wo die
+Stange auflag. Das Netz soll so lernen, sich gegen einen Stoß zu stemmen und sich zu fangen, wie es der Mensch tat;
+ohne den Stoß müsste es die Bewegung der Aufnahme mit den eigenen Füßen erzeugen.
+
+**Der Weg:**
+- `export_crowddna.py` schreibt in jede `NAME.push.json` jetzt auch das Bild der Spitze, wo das Ende der Stange war
+  (in der Welt und im Rahmen des Knochens), die Masse der Person (aus `Anonymous_Anat_Info.csv` des Datensatzes) und den
+  Verlauf der Kraft mit 200 Werten je Sekunde. Die Bewegungen bleiben Byte für Byte, wie sie waren (1182 geprüft).
+- `cut_motions.py` schreibt `pieces.csv` dazu: aus welcher Bewegung jedes Stück kommt und ab welchem Bild.
+- `pushes_of.py` schreibt für jedes Stück mit einem Stoß, wann er darin beginnt und alles, was der Simulator braucht.
+  Ein gespiegeltes Stück bekommt den Stoß gespiegelt wie `vary_npz.py --mirror` die Bewegung: Richtung und Stelle in y
+  umgedreht, der Knochen der anderen Seite. Von 2432 Stücken haben 2428 einen Stoß; keines schneidet einen Stoß durch.
+- `sim/nebenan_sim.c` hat `nbsim_force`: eine Kraft an einem Punkt eines Knochens, vor jedem Schritt von Box3D neu
+  angelegt, bis sie neu gesetzt wird (Box3D vergisst Kräfte nach jedem Schritt).
+- `sim/nebenan/pushes.py` rechnet für jede Figur aus, welche Kraft über den nächsten Schritt des Reglers wirkt: das
+  Mittel des Verlaufs über diesen Schritt, so dass der ganze Stoß genau den Impuls der Aufnahme gibt.
+  `sim/nebenan/simulator.py` legt sie mit `recorded_pushes` vor jedem Schritt an, auch in der Auswertung, weil der Stoß
+  zur Bewegung gehört.
+- `mimic_match8.py` nimmt die Datei von selbst, wo neben dem Bewegungsfile `NAME.pushes.json` liegt;
+  `training8.sh` schreibt sie mit `CROWD=~/data/crowddna/motions_e16`. Ohne die Datei ändert sich nichts.
+
+**Die Stärke:** Die Person hatte eine andere Masse und Größe als die Figur. Die Bewegung behält die Zeit der Aufnahme
+und ist um `scale` (Beine der Bibliothek durch die der Person) vergrößert, ihre Geschwindigkeiten also auch. Damit die
+Figur genauso aus dem Gleichgewicht kommt, bekommt sie den Impuls der Stange mal `scale` mal ihre Masse (74,0 kg) durch
+die der Person (48 bis 101 kg, Median 68).
+
+**Geprüft** (`check_pushes.py`, 60 Versuche und ihre Spiegelbilder):
+
+| Was | Ergebnis |
+|---|---|
+| Impuls jedes der 2428 Stöße, in Schritten von 1/30 s angelegt | genau der der Aufnahme, bis 5e-5 N s |
+| Stelle am Knochen in der Pose der Spitze gegen das Ende der Stange | 2,4 mm im Mittel, 1,1 cm höchstens (die Pose ist das nächste Bild, bis 1/60 s daneben) |
+| `test_sim.py`: Kraft 6 Schritte auf einen Knochen, ohne Schwerkraft | Schwung = Kraft mal Zeit, bis 2e-6 N s; die Figuren ohne Kraft Bit für Bit wie in einer Welt ohne |
+| Probelauf der Trainingsumgebung (CPU, 64 Figuren, 300 Schritte, ganzes Bewegungsfile) | Stöße zur richtigen Zeit, mit der Kraft einer eigenen Nachrechnung (0,000 N daneben) |
+| Die Aufnahmen selbst: Schwerpunkt der Figur in der Pose der Bewegung, vom Beginn bis zum Ende des Stoßes | wird um 0,23 m/s schneller in Stoßrichtung (Median), der Stoß allein gäbe 0,35 m/s |
+
+Die letzte Zeile heißt: Der Stoß erklärt die Bewegung der Aufnahme in Richtung und Größe; den Rest, ein Drittel, hat
+der Mensch mit den Füßen abgefangen. Wird die Figur nur von den Federn zur Bewegung gezogen, ohne Netz, schiebt der volle
+Stoß das Becken 0,39 m weit statt 0,10 m wie in der Aufnahme, und 19 von 120 fallen (ohne Stoß 4, halb so stark 6,
+doppelt 60): Die Federn allein stemmen sich nicht dagegen. Das soll das Netz lernen.
+
+**Das Bewegungsfile mit CrowdDNA:** `~/nebenan_t8c.pt` mit `~/nebenan_t8c.pushes.json`, die Teile von
+`~/nebenan_t8b.pt` (100STYLE und die Aufnahmen nach den Bänken) und dazu 2432 Stücke von CrowdDNA, 12002 Bewegungen,
+31,3 h; so, wie `training8.sh` mit `CROWD` es schreibt. Nicht gemessen: ob die Auswertung mit 12002 statt 9570
+Bewegungen noch in die 12 GB der Grafikkarte passt (sie hält je Bewegung 11 s an Puffern).
+
+**Namensnennung:** Mit CrowdDNA trainierte Netze verlangen sie (CC BY 4.0): Urheber Thomas Chatagnon (Inria), DOI
+10.5281/zenodo.10512652, Lizenz CC BY 4.0, die Daten verändert (auf die Figur umgerechnet, gespiegelt, geschnitten,
+der Stoß als Kraft auf die Größe und Masse der Figur umgerechnet).
 
 ## Treffer an einzelnen Knochen im Training (14. Dezember 2026): eingebaut
 

@@ -11,12 +11,19 @@
 #   STYLE100   the styles of 100STYLE (default ~/100STYLE/100STYLE)
 #   WORK       where everything on the way goes, emptied first (default ~/v8)
 #   OUT        the file for --motion-file (default ~/nebenan_t8.pt)
+#   CROWD      the motions of CrowdDNA as export_crowddna.py wrote them, each with its .push.json (E16 in the roadmap):
+#              mirrored and cut as the others, packed after them, and the pushes of their pieces written beside OUT as
+#              OUT without .pt plus .pushes.json (pushes_of.py), which mimic_match8.py finds there and lays on in the
+#              simulator. Empty for none (default)
 set -euo pipefail
 NEBENAN=${NEBENAN:-~/Nebenan}
 PROTO=${PROTO:-~/ProtoMotions}
 STYLE100=${STYLE100:-~/100STYLE/100STYLE}
 V=${WORK:-~/v8}
 OUT=${OUT:-~/nebenan_t8.pt}
+CROWD=${CROWD:-}
+KINDS="style bank"
+[ -n "$CROWD" ] && KINDS="style bank crowd"
 PY=$PROTO/.venv/bin/python
 STYLES30="Neutral,Angry,Proud,Strutting,Depressed,Elated,Old,Rushed,Heavyset,Followed,CrowdAvoidance,BigSteps,ArmsBySide,HandsInPockets,ArmsBehindBack,ArmsFolded,Akimbo,BentForward,Crouched,Stiff,Tiptoe,StartStop,LeanBack,Drunk,LimpLeft,LimpRight,Swat,ShieldedLeft,ShieldedRight,Punch"
 UNSEEN="March,Zombie,OnPhoneLeft,BentKnees,LeanLeft,WideLegs"
@@ -59,23 +66,31 @@ source .venv/bin/activate
 MJCF=protomotions/data/assets/mjcf/nebenan_humanoid.xml
 python -I "$NEBENAN/tools/protomotions/export_gait.py" $MJCF "$V/bin" "$V/bank_npz" > "$V/export_gait.log" 2>&1
 tail -1 "$V/export_gait.log"
-for kind in style bank; do
+[ -n "$CROWD" ] && ln -s "$CROWD" "$V/crowd_npz"
+for kind in $KINDS; do
 	python -I "$NEBENAN/tools/protomotions/vary_npz.py" --mirror $MJCF "$V/${kind}_npz" "$V/${kind}_both"
 	python -I "$NEBENAN/tools/protomotions/cut_motions.py" "$V/${kind}_both" "$V/${kind}_cut"
 done
+if [ -n "$CROWD" ]; then
+	python -I "$NEBENAN/tools/protomotions/pushes_of.py" "$CROWD" "$V/crowd_cut" "$V/crowd.pushes.json"
+fi
 
 echo "== 5. pack $(date +%H:%M)"
-for kind in style bank; do
+for kind in $KINDS; do
 	python "$NEBENAN/tools/protomotions/to_proto.py" $MJCF "$V/${kind}_cut" "$V/${kind}_motions" \
 		> "$V/to_proto_$kind.log" 2>&1 &
 done
 wait
-tail -1 "$V/to_proto_style.log"
-tail -1 "$V/to_proto_bank.log"
-python protomotions/components/motion_lib.py --motion-path "$V/style_motions" --output-file "$V/style.pt" \
-	--device cpu > "$V/motion_lib_style.log" 2>&1
-python protomotions/components/motion_lib.py --motion-path "$V/bank_motions" --output-file "$V/bank.pt" \
-	--device cpu > "$V/motion_lib_bank.log" 2>&1
-python "$NEBENAN/tools/protomotions/merge_motions.py" "$OUT" "$V/style.pt" "$V/bank.pt" > "$V/merge.log" 2>&1
+packed=""
+for kind in $KINDS; do
+	tail -1 "$V/to_proto_$kind.log"
+	python protomotions/components/motion_lib.py --motion-path "$V/${kind}_motions" --output-file "$V/$kind.pt" \
+		--device cpu > "$V/motion_lib_$kind.log" 2>&1
+	packed="$packed $V/$kind.pt"
+done
+python "$NEBENAN/tools/protomotions/merge_motions.py" "$OUT" $packed > "$V/merge.log" 2>&1
 tail -1 "$V/merge.log"
+if [ -n "$CROWD" ]; then
+	cp "$V/crowd.pushes.json" "${OUT%.pt}.pushes.json"
+fi
 echo "== done $(date +%H:%M)"

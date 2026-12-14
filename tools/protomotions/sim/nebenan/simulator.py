@@ -76,6 +76,11 @@ class NebenanSimParams(SimParams):
     # switches both off.
     hit_interval_range: Optional[Tuple[float, float]] = None
     hit_impulse_range: Tuple[float, float] = (10.0, 80.0)
+    # the pushes of recordings, E16: the out.json of pushes_of.py, empty for none. A figure that follows a piece of a
+    # motion recorded while a pole pushed the person is pushed as the person was, at the time of the motion, see
+    # nebenan/pushes.py. They belong to the motion and come also where the pushes of the domain randomization are off.
+    # Needs the control of nebenan.residual, which knows the motion of every figure.
+    recorded_pushes: str = ""
 
 
 @dataclass
@@ -137,6 +142,7 @@ class NebenanSimulator(Simulator):
         self._sim = None
         self._projectiles = None
         self._warned_projectiles = False
+        self._recorded = None
 
     # setup
 
@@ -217,6 +223,7 @@ class NebenanSimulator(Simulator):
     def _physics_step(self) -> None:
         params = self.config.sim
         seconds = 1.0 / params.fps
+        self._apply_recorded_pushes(seconds * self.decimation)
         if self._max_action_latency_ms > 0.0:
             for _ in range(self.decimation):
                 self._apply_control()
@@ -224,6 +231,26 @@ class NebenanSimulator(Simulator):
         else:
             self._apply_control()
             self._sim.step(seconds, params.substeps, self.decimation)
+
+    def _apply_recorded_pushes(self, seconds) -> None:
+        """The forces of the pushes of recordings over the next step of the controller, see recorded_pushes"""
+        path = getattr(self.config.sim, "recorded_pushes", "")
+        if not path:
+            return
+        from nebenan import residual
+
+        if residual.source is None:
+            raise RuntimeError("the pushes of recordings need the control of nebenan.residual, see mimic_match8.py")
+        reference = residual.source.inputs.reference
+        if self._recorded is None:
+            from nebenan.pushes import RecordedPushes
+
+            info = self.robot_config.kinematic_info
+            self._recorded = RecordedPushes(path, reference._motion.motion_lib.motion_files, list(info.body_names),
+                                            float(self._sim.masses().sum()), self.device)
+            print("pushes of recordings: %d of %d motions, %.0f N s on the figure in all" % (
+                self._recorded.pushed, self._recorded.motions, self._recorded.impulse))
+        self._sim.force(*self._recorded.forces(reference.ids, reference.times, seconds))
 
     def _apply_simulator_pd_targets(self, pd_targets: torch.Tensor) -> None:
         if not getattr(self.config.sim, "residual", False):

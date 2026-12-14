@@ -36,6 +36,8 @@ class Sim:
             self.lib.nbsim_hit.argtypes = [ctypes.c_int, INTS, INTS, FLOATS]
             self.lib.nbsim_masses.argtypes = [FLOATS]
             self.lib.nbsim_momentum.argtypes = [ctypes.c_int, FLOATS]
+        if hasattr(self.lib, 'nbsim_force'):
+            self.lib.nbsim_force.argtypes = [ctypes.c_int, INTS, INTS, FLOATS, FLOATS]
         self.lib.nbsim_set_targets.argtypes = [FLOATS]
         if hasattr(self.lib, 'nbsim_set_targets_on'):
             self.lib.nbsim_set_targets_on.argtypes = [FLOATS] * 2
@@ -137,6 +139,19 @@ class Sim:
         assert bones.shape == ids.shape and impulses.shape == (len(ids), 3)
         self.lib.nbsim_hit(len(ids), ids.ctypes.data_as(INTS), bones.ctypes.data_as(INTS), floats(impulses))
         self.read(0.0)
+
+    def force(self, envs, bones, forces, points):
+        """Forces held on the figures of envs over every step from now on, until the next call; every other figure has
+        none any more. The bones in the order of the library, the forces [len(envs), 3] in newtons in the world, the
+        points [len(envs), 3] they act on in the frame of their bone, both in the axes of the model. No envs: no force
+        on any figure."""
+        ids = np.ascontiguousarray(envs, np.int32)
+        bones = np.ascontiguousarray(bones, np.int32)
+        forces = np.ascontiguousarray(forces, np.float32).reshape(len(ids), 3)
+        points = np.ascontiguousarray(points, np.float32).reshape(len(ids), 3)
+        assert bones.shape == ids.shape
+        self.lib.nbsim_force(len(ids), ids.ctypes.data_as(INTS), bones.ctypes.data_as(INTS), floats(forces),
+                             floats(points))
 
     def masses(self):
         """The mass of every body of a figure in kilograms"""

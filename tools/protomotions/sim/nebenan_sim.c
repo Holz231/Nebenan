@@ -37,6 +37,10 @@ typedef struct Env
 	b3ShapeId shapes[N][4];
 	float friction[N][4];
 	int shapeCount[N];
+	// a force held on a point of a bone over every step until it is set again, see nbsim_force: the bone, -1 for none,
+	// the force in the world and the point in the frame of the bone
+	int forceBone;
+	b3Vec3 force, forceAt;
 } Env;
 
 static struct
@@ -278,6 +282,7 @@ NBSIM_API int nbsim_create( int envCount, int worldCount, int gravity, float fri
 		fd.rig = &rig;
 		fd.standHeight = stand;
 		env->figure = nbCreateFigure( s.worlds[e % worldCount], &fd );
+		env->forceBone = -1;
 		if ( nbFigure_IsValid( env->figure ) == false )
 		{
 			nbsim_destroy();
@@ -687,7 +692,42 @@ NBSIM_API void nbsim_step_world( int world, float seconds, int substeps, int tim
 {
 	for ( int k = 0; k < times; ++k )
 	{
+		// Box3D lets go of a force after every step: the forces of nbsim_force are laid on again before each
+		for ( int e = world; e < s.envCount; e += s.worldCount )
+		{
+			const Env* env = s.envs + e;
+			if ( env->forceBone >= 0 )
+			{
+				b3BodyId body = env->body[env->forceBone];
+				b3Body_ApplyForce( body, env->force, b3Body_GetWorldPoint( body, env->forceAt ), true );
+			}
+		}
 		b3World_Step( s.physics[world], seconds, substeps );
+	}
+}
+
+// Forces held on the figures from now on, over every step of nbsim_step_world until the next call, for a push as a
+// recording has it (E16 in the roadmap): every figure not among the count given has none any more. For each its place in
+// envs, the bone in the order of the library, the force in newtons in the world and the point it acts on in the frame of
+// the bone, both in the axes of the model. A bone below 0 or a force of length 0 is none. Call it between steps, not
+// while a world steps.
+NBSIM_API void nbsim_force( int count, const int* envs, const int* bones, const float* forces, const float* points )
+{
+	for ( int e = 0; e < s.envCount; ++e )
+	{
+		s.envs[e].forceBone = -1;
+	}
+	for ( int n = 0; n < count; ++n )
+	{
+		Env* env = s.envs + envs[n];
+		b3Vec3 force = Back( forces + 3 * n );
+		if ( bones[n] < 0 || bones[n] >= N || b3Length( force ) <= 0.0f )
+		{
+			continue;
+		}
+		env->forceBone = bones[n];
+		env->force = force;
+		env->forceAt = Back( points + 3 * n );
 	}
 }
 
