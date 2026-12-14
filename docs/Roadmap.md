@@ -18242,6 +18242,11 @@ Bibliothek geprüft, ob er dort ansetzen kann; gemessen ist noch keiner, außer 
   Simulator muss die Figur stoßen wie die Aufnahme, als Kraft über etwa 0,56 s, zur gleichen Zeit, in derselben
   Richtung und Höhe, nicht als Impuls auf einen Knochen; erst dann können die Bewegungen ins Training. CMU ist noch
   nicht umgerechnet.
+  **Was bei einem Treffer im Netz noch mitläuft, gemessen am 14. Dezember 2026:** das Verteilen des Treffers mit dem
+  Drehen des Rumpfs (Physik, keine Hilfe), das Auffangen E2 (ohne es doppelt so viele Stürze), das Nachziehen des
+  Geists und die Sturzregel; die Treffer-Wege ohne Netz nur in der Demo mit N. Alle Treffer-Messungen davor gaben den
+  Impuls nur dem Brustknochen und waren zu hart: wie im Spiel fällt die Figur nach 80 N s nach 20 statt 36 % der
+  Treffer. Zahlen im README unter „Was bei einem Treffer im Netz noch mitläuft“.
   **Gebaut am 14. Dezember 2026:** Der Trainings-Simulator stößt eine Figur, die ein Stück von CrowdDNA nachmacht, wie
   die Aufnahme: `nbsim_force` hält eine Kraft an einem Punkt eines Knochens, `sim/nebenan/pushes.py` legt den Verlauf
   der Stange zur Zeit der Bewegung an, gespiegelt für gespiegelte Stücke, mit dem Impuls mal `scale` mal Masse der

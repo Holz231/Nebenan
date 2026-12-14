@@ -10335,7 +10335,9 @@ static void nbTurnUpperBody( nbFigure* f, b3Vec3 axis, b3Pos center, float omega
 // one body turning about that axis through its center of mass, the bones of the arms, the neck and the head with it, with
 // no momentum along the way. The other axes stay as the spread leaves them: with the moment of the hit about them the
 // trunk tipped over the pelvis and the figure caught itself a tenth less often, see F46. A hit on a limb or the head
-// turns the upper body through its joint, and so does the spread.
+// turns the upper body through its joint, and so does the spread. A figure a network drives (the network of training
+// 6, hits of 80 N s 12 cm beside the middle of the chest, 14 December 2026) fell after 24 and 17 % of them with the
+// turn and 17 and 14 % without: it stays, as such a hit turns a body, and the training hits the same way.
 static void nbTwistTrunk( nbFigure* f, int hitBone, b3Vec3 impulse, b3Vec3 spread )
 {
 	if ( nbIsSpine( f, hitBone ) == false )

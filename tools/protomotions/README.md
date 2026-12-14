@@ -2278,6 +2278,56 @@ Bewegungen noch in die 12 GB der Grafikkarte passt (sie hält je Bewegung 11 s a
 10.5281/zenodo.10512652, Lizenz CC BY 4.0, die Daten verändert (auf die Figur umgerechnet, gespiegelt, geschnitten,
 der Stoß als Kraft auf die Größe und Masse der Figur umgerechnet).
 
+## Was bei einem Treffer im Netz noch mitläuft (14. Dezember 2026): gemessen
+
+Die Frage des Nutzers: Gibt es im Stoßfall noch Steuerungen, die unnötig sind, nun wo das Netz Stöße und Gleichgewicht
+mit Aufnahmen lernt? Für eine Figur im Netz tut die Bibliothek bei einem Treffer (`nbFigure_ApplyHit`) nur dies:
+
+1. **Den Treffer verteilen** (`nbSpreadHit`): jeder Knochen bekommt einen Teil nach Masse und Weg entlang des
+   Skeletts, die zwei Teile der Brust zusammen, und ein Treffer neben der Mitte des Rumpfs dreht den Oberkörper
+   (`nbTwistTrunk`). Das ist keine Steuerung, sondern wie der Schwung des Treffers in den Körper kommt.
+2. **Das Auffangen** (E2): Verliert das Netz einen Knochen, nimmt die Animation die Pose des Körpers und sucht von dort
+   ein Bild in der Bank.
+3. **Das Nachziehen des Geists** (`NB_TRACK_PULL`): Je weiter die Knochen weg sind, desto schneller geht der Geist
+   ihnen nach. Kein Teil des Treffers, gilt immer.
+4. **Die Sturzregel:** Ein Knochen 0,3 s über 0,5 m, der Ankerknochen über 0,5 m oder einer über 0,75 m.
+
+Alles andere, was die Bibliothek bei Treffern tut (Zucken, Ausfallschritt über die Füße, Fangschritte im Gleichgewicht,
+weichere Gelenke, `knockdownImpulse`), läuft nur bei einer animierten Figur ohne Netz: in der Demo mit N („Steuerung
+von vorher“) und für die Zeit zwischen Aufstehen und Rückkehr ins Netz, die die Demo noch im selben Bild beendet.
+Unnötig ist es damit nur in einem Spiel ohne diesen Umschalter; es bleibt, weil der Nutzer den Vergleich will.
+
+**Gemessen:** Netz von Training 6 (Mittel der Epochen 8000 bis 10000), 12 Stile, Saaten 31 und 67, Gamepad / zufällig,
+alle 3 s ein Treffer von 80 N s aus zufälliger Richtung, sobald das Netz die Figur 1 s geführt hat; gefallen in 1,5 s
+danach. Mess-Build vom Stand 6485853 (`tools/measure/hit_paths.patch`), der ohne Treffer Bit für Bit wie die Bibliothek
+rechnet (Drunk, Gamepad, Saat 31: 0xbe54a6e9 in beiden).
+
+| Treffer | gefallen | aufrecht 2 s danach |
+|---|---:|---:|
+| Brust, nur der Knochen, an seinem Schwerpunkt (so maßen alle Messungen davor) | 36,1 / 31,3 % | 53,2 / 55,9 % |
+| Brust, durch die Bibliothek, wie im Spiel | **20,1 / 17,2 %** | 66,2 / 69,0 % |
+| dasselbe ohne Auffangen (E2) | 42,7 / 44,5 % | 48,1 / 46,2 % |
+| Brust, nur der Knochen, ohne Auffangen | 72,6 / 72,2 % | 22,3 / 21,8 % |
+| Brust, durch die Bibliothek, ohne Drehen des Rumpfs | 21,9 / 17,7 % | 65,5 / 67,7 % |
+| Brust 12 cm neben der Mitte, durch die Bibliothek | 24,1 / 17,2 % | 63,2 / 69,8 % |
+| dasselbe ohne Drehen des Rumpfs | 17,4 / 14,0 % | 69,8 / 71,4 % |
+| rechter Oberarm, nur der Knochen | 35,6 / 24,6 % | 53,4 / 63,2 % |
+| rechter Oberarm, durch die Bibliothek | **14,9 / 12,1 %** | 72,3 / 72,9 % |
+
+Je Zeile 1700 bis 2700 Treffer; ein Unterschied von 2 Prozentpunkten liegt im Rauschen.
+
+- **Das Auffangen ist nicht unnötig:** Ohne es fällt die Figur nach doppelt so vielen Treffern, auch so, wie das Spiel
+  trifft (43 und 45 statt 20 und 17 %). Ob ein Netz, das mit den Stößen von CrowdDNA gelernt hat, es noch braucht,
+  zeigt erst so ein Netz.
+- **Das Drehen des Rumpfs ist keine Hilfe, sondern Physik:** Bei Treffern in der Mitte ändert es nichts. 12 cm daneben
+  fällt die Figur ohne es seltener (17 und 14 statt 24 und 17 %), aber nur, weil der Treffer dann den Rumpf nicht
+  dreht, wie er einen Körper dreht. Es bleibt; das Training trifft genauso (`nbFigure_SpreadHit` in `nbsim_hit`), das
+  Netz lernt es dort.
+- **Alle Treffer-Messungen davor waren zu hart:** Sie gaben den Impuls nur dem Brustknochen, nicht verteilt wie im
+  Spiel. So, wie das Spiel trifft, fällt die Figur nach 80 N s etwa halb so oft (Brust 20 statt 36 %, Oberarm 15 statt
+  36 %). Ihre Vergleiche untereinander gelten weiter: Das Auffangen halbiert die Stürze in beiden Fällen (73 auf 36 %,
+  43 auf 20 %).
+
 ## Treffer an einzelnen Knochen im Training (14. Dezember 2026): eingebaut
 
 Die Messung im Abschnitt darunter zeigt: Die Figur tritt hastig und fällt erst nach Treffern, die stärker sind als die
@@ -2364,6 +2414,10 @@ Gemessen im Mess-Build `~/nb-avoid` (Stand von E2 mit abgeschalteten Schaltern),
 Treffer endet derselbe Lauf dort anders auf das Bit (Drunk, Gamepad, Saat 31: 0x75c52156 gegen 0xbe54a6e9). Verglichen
 werden nur die Stärken untereinander. Ein Treffer gegen die Brust dreht den Rumpf, ein Stoß im Training nicht; das
 Tempo der ganzen Figur ist nur ein grober Vergleich.
+
+**Nachgemessen am selben Tag:** Diese Treffer gingen nur an den Brustknochen, an seinen Schwerpunkt, nicht durch die
+Bibliothek. Im Spiel verteilt `nbFigure_ApplyHit` einen Treffer über die Knochen, und die Figur fällt nach 80 N s nur
+nach 20 und 17 statt 36 und 31 % der Treffer, siehe „Was bei einem Treffer im Netz noch mitläuft“.
 
 ## Rutschen nach einem Wechsel: direkt gemessen, Standfuß festhalten (14. Dezember 2026): gemessen, nicht gebaut
 

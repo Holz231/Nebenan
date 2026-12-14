@@ -94,15 +94,16 @@
 // new pose from its next decision on, see nbTrackCaught. It catches again no sooner than NB_MATCH_CATCH_GAP seconds
 // later, and not where the pelvis is less than NB_MATCH_CATCH_LOW above the frame of a humanoid of 1.8 m. Before, the
 // animation went on as steered, the bones a step away from it, and the figure fell after the rule of nbTrackLost.
-// December 2026, F103 E2 of the roadmap, the network of training 6 after 12 banks, a hit of 80 N s on the chest every
-// 3 s: on four seeds of 288 minutes the figure fell after 73 % of the hits steered as by a gamepad and stood upright
+// December 2026, F103 E2 of the roadmap, the network of training 6 after 12 banks, a hit of 80 N s on the chest bone alone,
+// at its center of mass, every 3 s: on four seeds of 288 minutes the figure fell after 73 % of the hits steered as by a gamepad and stood upright
 // again 2 s after 22 %; catching, it fell after 36 % and stood upright again after 53 %, on four other seeds alike,
 // steered at random 30 instead of 73 %; after hits of 60 N s 7 and 4 % instead of 14 and 12 %. The pose of the ghost
 // from the body gave the most: the search from the body alone fell after 70 %; every 0.5 s 58 %, every 0.2 s 47 %,
 // from 0.35 m 38 % where 0.45 and 0.5 m gave 35 and 36 %, without the new pose at once 39 %, without the velocity of
 // the body 36 % with fewer upright, no catch where the head leans more than 40 degrees 50 %. Without hits, on eight
 // seeds of 576 minutes, it caught every 17 to 34 minutes, fell 1 and 1 times where it fell 2 and 1 times and followed
-// as close as before. See tools/protomotions/README.md.
+// as close as before. Through nbFigure_ApplyHit, spread over the bones as a game hits, it fell after 20 and 17 % of
+// the hits catching and after 43 and 45 % without, 14 December 2026. See tools/protomotions/README.md.
 #define NB_MATCH_CATCH_GAP 0.1f
 #define NB_MATCH_CATCH_LOW 0.6f
 
