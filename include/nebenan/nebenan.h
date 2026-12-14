@@ -584,6 +584,12 @@ NB_API bool nbFigure_ApplyHit( nbFigureId figureId, const nbHitDef* hit );
 /// its bones have, for a hit the game wants to win, see the roadmap 26.4.
 NB_API void nbFigure_Knockdown( nbFigureId figureId );
 
+/// Spread a hit over the bones of a figure as a figure a network drives takes it, see nbFigure_ApplyHit, and change
+/// nothing else of the figure: not its state, not the hits it remembers. For a simulator that steps the bones itself, as
+/// the training of tools/protomotions does, so that a hit there lands as in a game. The bones must be dynamic. Nothing
+/// for a bone that does not exist.
+NB_API void nbFigure_SpreadHit( nbFigureId figureId, int bone, b3Vec3 impulse, b3Pos point );
+
 /// The pose of the figure as the physics has it: the world transform of every bone, up to capacity.
 /// @return the number of transforms written
 NB_API int nbFigure_GetBoneTransforms( nbFigureId figureId, b3WorldTransform* transforms, int capacity );

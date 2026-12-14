@@ -17914,6 +17914,10 @@ Warmstarts zerlegen. Training 5 läuft vorher zu Ende.
   Treffer im Spiel liegen meist darüber (`knockdownImpulse` 50 N s, der Tritt der Demo bis 150 N s). Für ein nächstes
   Training also Stöße bis zu dieser Stärke, am besten wie ein Treffer an einem Knochen. Zahlen in
   `tools/protomotions/README.md` unter „Wie stark ein Treffer sein darf“.
+  **Eingebaut am 14. Dezember 2026:** Treffer wie im Spiel an einem Knochen, neben den Stößen: in `mimic_match8.py` alle
+  3 bis 8 s 10 bis 80 N s auf einen Knochen nach seiner Masse, verteilt mit `nbFigure_SpreadHit` der Bibliothek, wie
+  eine geführte Figur einen Treffer nimmt. Geprüft, dass sie ankommen und das Training nicht bremsen; ihre Wirkung zeigt
+  erst Training 8. Zahlen im README unter „Treffer an einzelnen Knochen im Training“.
 - **B3, kürzere Stücke.** Geprüft: ProtoMotions wählt den Start in einer Bewegung gleichverteilt
   (`MotionManager.sample_time`, voreingestellt in 20 Prozent der Fälle am Anfang, `init_start_prob`) und gewichtet nur
   ganze Bewegungen nach ihrem Erfolg: Nach jeder Auswertung wird eine gehaltene mit 0,999 hoch `eval_metrics_every`

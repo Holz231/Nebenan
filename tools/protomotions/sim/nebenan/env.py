@@ -32,6 +32,10 @@ class Sim:
         self.lib.nbsim_read_world.argtypes = [ctypes.c_int, ctypes.c_float] + [FLOATS] * 8
         self.lib.nbsim_reset.argtypes = [ctypes.c_int, INTS] + [FLOATS] * 6
         self.lib.nbsim_push.argtypes = [ctypes.c_int, INTS] + [FLOATS] * 2
+        if hasattr(self.lib, 'nbsim_hit'):
+            self.lib.nbsim_hit.argtypes = [ctypes.c_int, INTS, INTS, FLOATS]
+            self.lib.nbsim_masses.argtypes = [FLOATS]
+            self.lib.nbsim_momentum.argtypes = [ctypes.c_int, FLOATS]
         self.lib.nbsim_set_targets.argtypes = [FLOATS]
         if hasattr(self.lib, 'nbsim_set_targets_on'):
             self.lib.nbsim_set_targets_on.argtypes = [FLOATS] * 2
@@ -123,6 +127,29 @@ class Sim:
         arrays = [np.ascontiguousarray(a, np.float32) for a in (velocity, spin)]
         self.lib.nbsim_push(len(ids), ids.ctypes.data_as(INTS), *[floats(a) for a in arrays])
         self.read(0.0)
+
+    def hit(self, envs, bones, impulses):
+        """A hit on one bone of each figure of envs, as a game hits a figure a network drives: the bones in the order of
+        the library, the impulses [len(envs), 3] in newton seconds in the world"""
+        ids = np.ascontiguousarray(envs, np.int32)
+        bones = np.ascontiguousarray(bones, np.int32)
+        impulses = np.ascontiguousarray(impulses, np.float32)
+        assert bones.shape == ids.shape and impulses.shape == (len(ids), 3)
+        self.lib.nbsim_hit(len(ids), ids.ctypes.data_as(INTS), bones.ctypes.data_as(INTS), floats(impulses))
+        self.read(0.0)
+
+    def masses(self):
+        """The mass of every body of a figure in kilograms"""
+        out = np.zeros(self.bodies, np.float32)
+        self.lib.nbsim_masses(floats(out))
+        return out
+
+    def momentum(self, env):
+        """The momentum of a figure in newton seconds, over its bodies their mass times the velocity of their centers
+        of mass, in the world; body_vel holds the velocities of the places of the bodies"""
+        out = np.zeros(3, np.float32)
+        self.lib.nbsim_momentum(env, floats(out))
+        return out
 
     def _arrays(self):
         return [floats(a) for a in (self.body_pos, self.body_rot, self.body_vel, self.body_spin, self.body_force,

@@ -500,8 +500,6 @@ NBSIM_API void nbsim_reset( int count, const int* envs, const float* rootPos, co
 	}
 }
 
-// Adds a velocity and an angular velocity about the root to whole figures, a push: for each of count figures its place
-// in envs and the two vectors in the world
 // The friction between the given figures and what they touch, as a factor on that the library gives them: Box3D takes
 // the square root of the product of the frictions of two shapes, so every shape of a figure gets that of the library
 // times the square of its factor. 1 gives the friction of the library back exactly.
@@ -533,6 +531,8 @@ NBSIM_API void nbsim_get_friction( int env, float* out )
 	}
 }
 
+// Adds a velocity and an angular velocity about the root to whole figures, a push: for each of count figures its place
+// in envs and the two vectors in the world
 NBSIM_API void nbsim_push( int count, const int* envs, const float* velocity, const float* spin )
 {
 	for ( int n = 0; n < count; ++n )
@@ -547,6 +547,51 @@ NBSIM_API void nbsim_push( int count, const int* envs, const float* velocity, co
 			b3Body_SetAngularVelocity( env->body[i], b3Add( b3Body_GetAngularVelocity( env->body[i] ), w ) );
 		}
 	}
+}
+
+// A hit on one bone of each of count figures, as a game hits a figure a network drives, see nbFigure_SpreadHit: for each
+// its place in envs, the bone in the order of the library and the impulse in newton seconds in the world. The hit comes
+// in 10 cm before the center of mass of the bone, against the impulse, about where a shot meets the surface of a trunk.
+NBSIM_API void nbsim_hit( int count, const int* envs, const int* bones, const float* impulses )
+{
+	for ( int n = 0; n < count; ++n )
+	{
+		const Env* env = s.envs + envs[n];
+		int bone = bones[n];
+		b3Vec3 impulse = Back( impulses + 3 * n );
+		float length = b3Length( impulse );
+		if ( bone < 0 || bone >= N || length <= 0.0f )
+		{
+			continue;
+		}
+		b3Pos point = b3OffsetPos( b3Body_GetWorldCenter( env->body[bone] ), b3MulSV( -0.1f / length, impulse ) );
+		nbFigure_SpreadHit( env->figure, bone, impulse, point );
+	}
+}
+
+// The mass of every bone of a figure in kilograms, in the order of the library
+NBSIM_API void nbsim_masses( float* masses )
+{
+	for ( int i = 0; i < N; ++i )
+	{
+		masses[i] = b3Body_GetMass( s.envs[0].body[i] );
+	}
+}
+
+// The momentum of a figure in newton seconds, for tests: over its bones their mass times the velocity of their centers of
+// mass, in the world and in the axes of the model. The velocities nbsim_read_world gives are those of the places of the
+// bones, which differ from those of their centers where a bone turns.
+NBSIM_API void nbsim_momentum( int env, float* out )
+{
+	b3Vec3 sum = b3Vec3_zero;
+	for ( int i = 0; i < N; ++i )
+	{
+		sum = b3MulAdd( sum, b3Body_GetMass( s.envs[env].body[i] ), b3Body_GetLinearVelocity( s.envs[env].body[i] ) );
+	}
+	b3Vec3 model = Turn( sum );
+	out[0] = model.x;
+	out[1] = model.y;
+	out[2] = model.z;
 }
 
 // Reads the figures of a world into the rows of the arrays that are theirs: of every body its place, rotation, velocity

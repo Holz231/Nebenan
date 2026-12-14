@@ -13458,6 +13458,18 @@ bool nbFigure_ApplyHit( nbFigureId figureId, const nbHitDef* hit )
 	return true;
 }
 
+void nbFigure_SpreadHit( nbFigureId figureId, int bone, b3Vec3 impulse, b3Pos point )
+{
+	nbWorld* world;
+	nbFigure* f = nbGetFigureFromId( figureId, &world );
+	if ( f == NULL || bone < 0 || bone >= f->boneCount )
+	{
+		return;
+	}
+
+	nbSpreadHit( f, bone, impulse, point );
+}
+
 void nbFigure_Knockdown( nbFigureId figureId )
 {
 	nbWorld* world;

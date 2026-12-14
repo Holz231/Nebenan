@@ -29,6 +29,9 @@ NBSIM_API void nbsim_set_targets_on( const float* rotations, const float* correc
 NBSIM_API void nbsim_reset( int count, const int* envs, const float* rootPos, const float* rootRot, const float* rootVel,
 							const float* rootSpin, const float* dofPos, const float* dofVel );
 NBSIM_API void nbsim_push( int count, const int* envs, const float* velocity, const float* spin );
+NBSIM_API void nbsim_hit( int count, const int* envs, const int* bones, const float* impulses );
+NBSIM_API void nbsim_masses( float* masses );
+NBSIM_API void nbsim_momentum( int env, float* out );
 NBSIM_API void nbsim_read_world( int world, float seconds, float* bodyPos, float* bodyRot, float* bodyVel, float* bodySpin,
 								 float* bodyForce, float* dofPos, float* dofVel, float* dofForce );
 NBSIM_API void nbsim_step_world( int world, float seconds, int substeps, int times );

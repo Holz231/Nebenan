@@ -69,6 +69,13 @@ class NebenanSimParams(SimParams):
     # every reset of the figure, None for that of the library always, see nbsim_set_friction. The domain randomization
     # of ProtoMotions for friction sets ranges of shapes per combine mode and is not taken, see __init__.
     friction_range: Optional[Tuple[float, float]] = None
+    # hits on single bones, as a game hits a figure a network drives, see nbsim_hit in nebenan_sim.c: a figure takes one
+    # every hit_interval_range seconds, drawn evenly anew after each hit and at every reset, of hit_impulse_range newton
+    # seconds, drawn evenly, on a bone drawn by its mass, from a level direction tilted up or down by at most 14 degrees.
+    # None for none. They come and stop with the pushes of the domain randomization, which must be set: the evaluator
+    # switches both off.
+    hit_interval_range: Optional[Tuple[float, float]] = None
+    hit_impulse_range: Tuple[float, float] = (10.0, 80.0)
 
 
 @dataclass
@@ -247,6 +254,47 @@ class NebenanSimulator(Simulator):
     def _apply_root_velocity_impulse(self, linear_velocity, angular_velocity, env_ids) -> None:
         self._sim.push(env_ids.detach().cpu().numpy(), linear_velocity.detach().cpu().numpy(),
                        angular_velocity.detach().cpu().numpy())
+
+    # hits, see hit_interval_range of NebenanSimParams
+
+    def _init_push_randomization(self) -> None:
+        super()._init_push_randomization()
+        self._hit_next_time = None
+        if self.config.sim.hit_interval_range is None:
+            return
+        if not self._has_push_randomization:
+            raise ValueError("hits on bones come with the pushes of the domain randomization, and there are none")
+        self._hit_weights = torch.tensor(self._sim.masses(), dtype=torch.float, device=self.device)
+        self._hit_next_time = torch.zeros(self.num_envs, device=self.device)
+        self._schedule_hit(torch.arange(self.num_envs, device=self.device))
+
+    def _schedule_hit(self, env_ids) -> None:
+        low, high = (float(v) for v in self.config.sim.hit_interval_range)
+        self._hit_next_time[env_ids] = (self._simulation_time[env_ids] + low +
+                                        (high - low) * torch.rand(len(env_ids), device=self.device))
+
+    def _apply_push_if_due(self) -> None:
+        super()._apply_push_if_due()
+        if getattr(self, "_hit_next_time", None) is None or not self._push_enabled:
+            return
+        due = torch.where(self._simulation_time >= self._hit_next_time)[0]
+        count = len(due)
+        if count == 0:
+            return
+        bones = torch.multinomial(self._hit_weights, count, replacement=True)
+        low, high = (float(v) for v in self.config.sim.hit_impulse_range)
+        size = low + (high - low) * torch.rand(count, device=self.device)
+        angle = 2.0 * math.pi * torch.rand(count, device=self.device)
+        rise = 0.5 * torch.rand(count, device=self.device) - 0.25
+        direction = torch.stack([torch.cos(angle), torch.sin(angle), rise], dim=1)
+        direction = direction / direction.norm(dim=1, keepdim=True)
+        self._sim.hit(due.cpu().numpy(), bones.cpu().numpy(), (direction * size[:, None]).cpu().numpy())
+        self._schedule_hit(due)
+
+    def reset_envs(self, new_states, new_object_states=None, env_ids=None) -> None:
+        super().reset_envs(new_states, new_object_states, env_ids)
+        if getattr(self, "_hit_next_time", None) is not None and self._push_enabled:
+            self._schedule_hit(torch.arange(self.num_envs, device=self.device) if env_ids is None else env_ids)
 
     # reading
 

@@ -12,6 +12,11 @@
   library, about 0.47 to 1.19 instead of 0.95 at the soles, from wet tiles to rough concrete, see FRICTION and
   friction_range in sim/nebenan/simulator.py. Until 13 December 2026 the training had one friction only, and a game
   has floors of many.
+- Hits on single bones as a game gives them, beside the pushes: every 3 to 8 s a figure takes a hit of 10 to 80 N s
+  on a bone drawn by its mass, see HITS and hit_interval_range in sim/nebenan/simulator.py. Measured on 14 December
+  2026 with the network of training 6, hits on the chest every 3 s: it stepped hastily and fell only after hits harder
+  than the pushes of its training, 0.3 % fell from 40 N s, 6.7 % from 60 and 36 % from 80. The pushes give every bone
+  the same velocity, level at most 0.7 m/s, 52 N s on the 74 kg of the figure, and drawn per axis mostly far less.
 
 Everything else as in mimic_match7.py (the pushes, the critic sees 1/3, 2/3 and 1 s ahead, exploration per motion),
 but an episode ends at 0.5 m again as in training 6, see TERMINATE; written out here as ProtoMotions loads a copy of this
@@ -108,6 +113,10 @@ def agent_config(robot_config, env_config, args):
 # The friction of a figure with the ground, a factor on that of the library drawn anew at every reset, see the docstring
 FRICTION = (0.5, 1.25)
 
+# Hits on single bones beside the pushes, see the docstring: the seconds between two, and their newton seconds
+HITS = (3.0, 8.0)
+HIT_IMPULSE = (10.0, 80.0)
+
 
 def configure_robot_and_simulator(robot_cfg, simulator_cfg, args):
     _mimic.configure_robot_and_simulator(robot_cfg, simulator_cfg, args)
@@ -119,3 +128,5 @@ def configure_robot_and_simulator(robot_cfg, simulator_cfg, args):
     # the springs pull to the motion turned on by the output, not to the output
     simulator_cfg.sim.residual = True
     simulator_cfg.sim.friction_range = FRICTION
+    simulator_cfg.sim.hit_interval_range = HITS
+    simulator_cfg.sim.hit_impulse_range = HIT_IMPULSE

@@ -2050,6 +2050,48 @@ es alle Läufe nach einer Bank auf das Bit ändert und nichts Messbares bringt. 
 als F3 brachte, aber das Becken ruckt mehr als doppelt so stark. Ob eine kürzere Überblendung des Tempos (unter 0,25 s)
 einen Teil davon ohne den Ruck holt, ist nicht gemessen.
 
+## Treffer an einzelnen Knochen im Training (14. Dezember 2026): eingebaut
+
+Die Messung im Abschnitt darunter zeigt: Die Figur tritt hastig und fällt erst nach Treffern, die stärker sind als die
+Stöße ihres Trainings. Die Stöße von ProtoMotions geben allen Knochen zugleich dasselbe Tempo, ein Treffer im Spiel
+trifft einen Knochen und verteilt sich von dort entlang des Skeletts. Das Training bekommt jetzt Treffer wie im Spiel,
+neben den Stößen.
+
+**Was dazukam:**
+
+- **Bibliothek:** `nbFigure_SpreadHit` verteilt einen Treffer genau so über die Knochen, wie eine Figur, die ein Netz
+  führt, ihn nimmt (`nbSpreadHit`, mit dem Drehen des Rumpfs), und ändert sonst nichts an der Figur, weder ihren Zustand
+  noch die Treffer, die sie sich merkt. Für einen Simulator, der die Knochen selbst rechnet. Sonst ändert sich an der
+  Bibliothek nichts.
+- **Simulator:** `nbsim_hit` trifft einen Knochen je Figur, 10 cm vor seinem Schwerpunkt gegen den Impuls, etwa wo ein
+  Schuss die Oberfläche eines Rumpfs trifft. Dazu `nbsim_masses` und für die Prüfung `nbsim_momentum`.
+- **`sim/nebenan/simulator.py`:** `hit_interval_range` und `hit_impulse_range`. Der Knochen wird nach seiner Masse
+  gezogen, die Richtung waagrecht und um höchstens 14° geneigt. Die Treffer kommen und gehen mit den Stößen: Die
+  Bewertung von ProtoMotions schaltet beide ab, damit sie nur das Folgen misst.
+- **`mimic_match8.py`:** alle 3 bis 8 s ein Treffer von 10 bis 80 N s (`HITS`, `HIT_IMPULSE`).
+
+**Geprüft:**
+
+- **Der Impuls kommt an:** Über alle 19 Knochen nimmt die Figur den Treffer bis auf 0,00004 N s als Impuls auf
+  (`sim/test_sim.py`). Die erste Prüfung lag bis 0,89 N s daneben, weil sie die Geschwindigkeiten nahm, die der
+  Simulator für ProtoMotions am Ursprung der Knochen abliest. Dreht ein Treffer auf den Rumpf den Oberkörper,
+  unterscheiden die sich von denen der Schwerpunkte; daher `nbsim_momentum`.
+- **Auf der CPU** (`smoke_env.py`, 16 Figuren, 20 s): 53 Treffer, erwartet etwa 58, von 11,5 bis 78,6 N s, um höchstens
+  14° geneigt.
+- **Auf der Grafikkarte,** 2 Epochen mit einem Treffer alle 0,1 bis 0,3 s: 8128 Treffer erreichten die Bibliothek, von
+  10,0 bis 80,0 N s, an allen 19 Knochen.
+- **20 Epochen mit und ohne Treffer,** sonst gleich (1024 Figuren, `~/nebenan_t8b.pt`): beendete Schritte 0,0523 /
+  0,0518, Episoden 18,2 / 18,4 Entscheidungen, 9171 / 9343 Schritte je s. In diesen Epochen dauert eine Episode 0,6 s,
+  ein Treffer kommt frühestens nach 3 s: Der Lauf zeigt nur, dass nichts kaputtgeht und das Training nicht langsamer
+  wird, nicht, was die Treffer bewirken.
+- **Wann die Treffer fallen:** Die Episoden von Training 6 dauerten 4,8 bis 5,7 s (Epoche 100 bis 10000), die von
+  Training 8 in seinen ersten 400 Epochen 0,5 bis 2,4 s. Treffer treffen also erst ein Netz, das schon folgt, und dann
+  bei Episoden von 5 s etwa 40 % von ihnen (gerechnet, nicht gemessen).
+- **Tests:** Die Unit-Tests der Bibliothek bestehen unter Linux, Visual Studio und MinGW.
+
+**Nicht gemessen:** ob ein Netz, das mit Treffern gelernt hat, ruhiger tritt und seltener fällt. Das zeigt erst Training
+8. Für seinen Neustart muss der Simulator dieses Stands nach `~/nebenan_train8/`.
+
 ## Wie stark ein Treffer sein darf (14. Dezember 2026): gemessen
 
 Die Frage des Nutzers zu E7: Soll der Körper nicht so bleiben und auf Stöße mit Gleichgewicht reagieren? Das tut er:

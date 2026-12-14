@@ -81,4 +81,15 @@ sim.reset(np.arange(envs), root_pos, root_rot, zero3, zero3, dof_pos, zerod)
 sim.push(np.arange(envs), root_vel, zero3)
 print('pushed: every body takes the velocity within %.2e m/s, forces after a reset %.1f' % (
     float(np.abs(sim.body_vel - root_vel[:, None, :]).max()), float(np.abs(sim.dof_force).max())))
+# a hit on one bone spreads over the figure as in a game: the bodies together take the impulse as momentum
+masses = sim.masses()
+bones = rng.integers(0, sim.bodies, envs).astype(np.int32)
+impulses = rng.uniform(-80, 80, (envs, 3)).astype(np.float32)
+sim.reset(np.arange(envs), root_pos, root_rot, zero3, zero3, dof_pos, zerod)
+sim.hit(np.arange(envs), bones, impulses)
+momentum = np.stack([sim.momentum(e) for e in range(envs)])
+fastest = np.linalg.norm(sim.body_vel, axis=2).argmax(axis=1)
+print('hit with up to %.0f N s on one bone of a figure of %.1f kg: the bodies take the impulse as momentum within %.2e N s, '
+      'the bone hit moves fastest in %d of %d' % (float(np.abs(impulses).max()), float(masses.sum()),
+                                                  float(np.abs(momentum - impulses).max()), int((fastest == bones).sum()), envs))
 sim.close()
