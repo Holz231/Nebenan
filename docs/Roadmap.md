@@ -19030,6 +19030,39 @@ R5 bleibt für das, was die Bank nicht hat: Hang, Treppe und Schutt, gemessen in
 Figuren ohne Netz (nach E4 die meisten), deren Animation nach einem Wechsel tatsächlich 0,26 bis 0,35 m/s rutscht: Dort
 ist die IK rein kinematisch, wie `nbPlaceFeet` für Figuren ohne Steuerung.
 
+### R5 mit Astras Standbein-IK, auf frischen Saaten nachgemessen (14. Dezember 2026)
+
+Astra hat auf `r5-stance-ik-astra` (5c90e0c) eine IK hinter dem Netz gebaut, abschaltbar über
+`nbCreateTrackerWithStanceIK`: Wo ein Fuß laut Bank steht und in Box3D auf den Boden drückt, hält sie den Punkt, mit dem
+er drückt, und dreht dafür die Ziele von Hüfte und Knie, höchstens 25 mm Weg des Knöchels je Entscheidung. Für ein
+solches Bein setzt sie außerdem die Korrektur von `nbTrackReachTarget` aus (die Pause). Nachgemessen mit dem Netz von
+Training 6 (Mittel der Epochen 8000, 9000 und 10000) nach den zwölf Bänken von R4 aus `~/v8b/banks`, auf den Saaten 211,
+223, 227, 229, 233 und 239, die Astra nicht benutzt hat, je 12 Bewegungen von 30 s, wie mit einem Gamepad und zufällig:
+144 Läufe, dazu 96 mit Stößen (`--push 0.5 0.1 0.5 1.5 4`, die ersten vier Saaten) und 48 mit Umschalten zwischen Netz
+und Animation (`--toggle 3 3`, die ersten zwei). Vier Fassungen: der Hauptbranch (91ac733), Astras Branch ohne Schalter,
+mit IK, und nur die Pause (im Messbau die Drehung der IK weggelassen).
+
+Ohne Schalter rechnet der Branch wie der Hauptbranch: alle 288 Ausgaben Byte für Byte gleich, jeder Lauf mit einem und
+mit vier Threads bitgleich. Seine Unit-Tests bestehen unter Linux, auch die beiden neuen.
+
+| 144 Läufe ohne Stöße, Mittel über die Läufe | ohne | mit IK | nur Pause |
+| --- | ---: | ---: | ---: |
+| belasteter Fuß gleitet in 0,25 s nach einem Wechsel, 95. Perzentil | 0,896 m/s | 0,839 | 0,840 |
+| belasteter Fuß gleitet sonst, 95. Perzentil | 0,501 m/s | 0,444 | 0,446 |
+| belasteter Fuß gleitet nach einem Wechsel, Median | 4 mm/s | 4 | 4 |
+| Fuß, den die Animation unten hat, nach einem Wechsel, 95. Perzentil | 2,137 m/s | 2,177 | 2,177 |
+| Updates mit einem Gelenk mehr als 5° über seiner Grenze | 36,5 % | 37,1 % | 37,1 % |
+| Stürze | 2 | 2 | 1 |
+
+Je Lauf gegen „ohne“: Das 95. Perzentil nach einem Wechsel sinkt mit IK um 5,6 ± 1,2 cm/s (in 113 von 144 Läufen), mit
+der Pause allein um 5,5 ± 1,2 (in 112); mit Stößen um 5,5 ± 1,4 und 6,2 ± 1,6 cm/s, bei 0, 1 und 2 Stürzen nach einem
+Stoß; beim Umschalten um 4,8 ± 3,7 und 5,8 ± 4,4 cm/s. Die Gelenkgrenzen kosten mit IK und Pause gleich 0,6 ± 0,2
+Prozentpunkte, der Fuß der Animation 4,0 ± 0,6 cm/s.
+
+**Folge.** Die IK legt auf die Pause nichts drauf, wie Astra selbst vermutete. Die Pause senkt nur den Schwanz des
+Gleitens, um etwa 6 %, im Median nichts, und hält dafür Gelenke öfter über ihrer Grenze. Nicht übernommen; der Branch
+bleibt auf GitHub. Die Messung liegt unter `~/r4/a5`.
+
 ### Weitere Gelenkgrenzen am 13. Dezember 2026
 
 Zu F94. Fußgelenk 25 Grad nach innen und außen statt 15 und 10, Kopf 30 zur Seite statt 20, Hals 35 nach vorn statt 25
