@@ -1,0 +1,415 @@
+diff --git a/src/figure_track.c b/src/figure_track.c
+index 85ec084..1030ba4 100644
+--- a/src/figure_track.c
++++ b/src/figure_track.c
+@@ -165,6 +165,8 @@ typedef struct nbTrack
+ 	float aheadTime[NB_TRACK_LEAD + 1];
+ 	b3Vec3 aheadPulled[NB_TRACK_LEAD + 1];
+ 	float aheadGround[NB_TRACK_LEAD + 1];
++	// R5 prototype: which feet the bank had down at each kept pose
++	bool aheadDown[NB_TRACK_LEAD + 1][2];
+ 	int aheadCount;
+ 	b3WorldTransform* aimed;
+ 	bool hasAimed;
+@@ -207,8 +209,41 @@ typedef struct nbTrack
+ 	float* previous;
+ 	float* action;
+ 	float* targets;
++
++	// R5 prototype: where each foot set down while its animation has it down
++	bool planted[2];
++	b3Vec3 plant[2];
++	// R5 prototype, mode 3: a leg held, the point of its sole it presses on the ground with in the world and in the frame
++	// of the foot
++	bool held[2];
++	b3Pos heldAt[2];
++	b3Vec3 heldLocal[2];
++	// and where that point was in the pose the bones go after when the hold began
++	b3Pos animAt[2];
+ } nbTrack;
+ 
++// R5 prototype, measuring build only: NB_R5=mode,gain; mode 1 holds the foot where the animation set it down, 2 where
++// the body was when the animation set it down
++#include <stdlib.h>
++#include <stdio.h>
++#include "motion_bank.h"
++static int nbR5Mode = -1;
++static float nbR5Gain = 0.45f;
++static void nbR5Read( void )
++{
++	if ( nbR5Mode >= 0 )
++	{
++		return;
++	}
++	const char* v = getenv( "NB_R5" );
++	nbR5Mode = v != NULL ? atoi( v ) : 0;
++	const char* comma = v != NULL ? strchr( v, ',' ) : NULL;
++	if ( comma != NULL )
++	{
++		nbR5Gain = (float)atof( comma + 1 );
++	}
++}
++
+ //----------------------------------------------------------------------------------------------------------------------
+ // The functions beyond the four rules, from their series
+ 
+@@ -796,8 +831,17 @@ static b3Quat nbTrackReachTarget( const nbFigure* f, const nbTrack* track, int b
+ 	float gain = end == nb_humanoidHandLeft || end == nb_humanoidHandRight ? NB_TRACK_REACH_HAND : NB_TRACK_REACH_FOOT;
+ 	b3Vec3 now = nbTrackPlace( track->bodies, end );
+ 	b3Vec3 joint = nbTrackPlace( track->bodies, bone );
+-	b3Vec3 turn = nbTrackReachTurn( b3Sub( now, joint ), b3Sub( nbTrackPlace( track->motion, end ), now ),
+-									b3Sub( nbTrackPlace( track->motion, bone ), joint ), gain );
++	b3Vec3 goal = nbTrackPlace( track->motion, end );
++	b3Vec3 jointGoal = nbTrackPlace( track->motion, bone );
++	int k = end == nb_humanoidFootLeft ? 0 : end == nb_humanoidFootRight ? 1 : -1;
++	if ( k >= 0 && nbR5Mode > 0 && track->planted[k] )
++	{
++		// The joint of the animation moved with the foot: keep where the animation has the joint against its foot
++		jointGoal = b3Add( jointGoal, b3Sub( track->plant[k], goal ) );
++		goal = track->plant[k];
++		gain = nbR5Gain;
++	}
++	b3Vec3 turn = nbTrackReachTurn( b3Sub( now, joint ), b3Sub( goal, now ), b3Sub( jointGoal, joint ), gain );
+ 
+ 	// The turn in the first frame of the joint, against it where the bone is the first body of the joint
+ 	int bodyA = track->boneIsB[bone] ? f->bones[bone].parent : bone;
+@@ -889,8 +933,263 @@ static b3Quat nbTrackJointRotation( const nbTrack* track, const float* bodies, i
+ // The springs pull every joint toward its target: the coordinates of the joint in the frame of its bone at rest, a hinge
+ // its angle about the z axis of its joint frame, a ball joint a rotation vector, turned into what Box3D pulls the
+ // second frame of the joint toward against its first, as nebenan_sim.c does for the training
+-static void nbTrackApply( nbFigure* f, const nbTrack* track, const float* targets )
++// R5 prototype helpers
++static b3Quat nbR5TargetToRel( const nbTrack* track, int i, b3Quat target )
++{
++	b3Quat across = b3MulQuat( b3MulQuat( track->frameA[i], target ), b3Conjugate( track->frameB[i] ) );
++	return track->boneIsB[i] ? across : b3Conjugate( across );
++}
++
++static b3Quat nbR5RelToTarget( const nbTrack* track, int i, b3Quat rel )
++{
++	b3Quat across = track->boneIsB[i] ? rel : b3Conjugate( rel );
++	return b3NormalizeQuat( b3MulQuat( b3MulQuat( b3Conjugate( track->frameA[i] ), across ), track->frameB[i] ) );
++}
++
++static b3Quat nbR5Between( b3Vec3 a, b3Vec3 b )
++{
++	a = b3Normalize( a );
++	b = b3Normalize( b );
++	b3Vec3 axis = b3Cross( a, b );
++	float s = b3Length( axis ), c = b3Dot( a, b );
++	if ( s < 1.0e-6f )
++	{
++		return b3Quat_identity;
++	}
++	return b3MakeQuatFromAxisAngle( b3MulSV( 1.0f / s, axis ), b3Atan2( s, c ) );
++}
++
++static float nbR5Angle( b3Vec3 a, b3Vec3 b )
++{
++	return b3Atan2( b3Length( b3Cross( a, b ) ), b3Dot( a, b ) );
++}
++
++// The middle of the points a foot pressed on anything but its own figure with in the last step
++static bool nbR5Pressing( const nbFigure* f, int foot, b3Pos* point )
++{
++	b3BodyId body = f->bones[foot].bodyId;
++	b3ContactData contacts[8];
++	int count = b3Body_GetContactData( body, contacts, 8 );
++	b3Vec3 sum = b3Vec3_zero;
++	int points = 0;
++	b3Pos center = b3Body_GetWorldCenter( body );
++	for ( int c = 0; c < count; ++c )
++	{
++		b3BodyId a = b3Shape_GetBody( contacts[c].shapeIdA ), b = b3Shape_GetBody( contacts[c].shapeIdB );
++		bool footIsA = B3_ID_EQUALS( a, body );
++		b3BodyId other = footIsA ? b : a;
++		bool own = false;
++		for ( int i = 0; i < f->boneCount && own == false; ++i )
++		{
++			own = B3_ID_EQUALS( other, f->bones[i].bodyId );
++		}
++		if ( own )
++		{
++			continue;
++		}
++		for ( int m = 0; m < contacts[c].manifoldCount; ++m )
++		{
++			const b3Manifold* manifold = contacts[c].manifolds + m;
++			for ( int k = 0; k < manifold->pointCount; ++k )
++			{
++				if ( manifold->points[k].totalNormalImpulse > 0.0f )
++				{
++					sum = b3Add( sum, footIsA ? manifold->points[k].anchorA : manifold->points[k].anchorB );
++					points += 1;
++				}
++			}
++		}
++	}
++	if ( points == 0 )
++	{
++		return false;
++	}
++	*point = b3OffsetPos( center, b3MulSV( 1.0f / (float)points, sum ) );
++	return true;
++}
++
++// R5 measuring: slips of pressing feet at decisions, by whether the animation has the foot down, whether the figure
++// strays and whether the leg is held: count, sum, and how many above 0.25 m/s
++static double nbR5Stat[8][3];
++static void nbR5Report( void )
++{
++	const char* names[8] = { "up", "up straying", "down", "down straying", "up held?", "up straying held?", "down held",
++							 "down straying held" };
++	for ( int c = 0; c < 8; ++c )
++	{
++		if ( nbR5Stat[c][0] > 0.0 )
++		{
++			fprintf( stderr, "R5STAT %-20s n %7.0f mean slip %.3f m/s, above 0.25 %.1f %%\n", names[c], nbR5Stat[c][0],
++					 nbR5Stat[c][1] / nbR5Stat[c][0], 100.0 * nbR5Stat[c][2] / nbR5Stat[c][0] );
++		}
++	}
++}
++
++static float nbR5Slip( const nbFigure* f, int foot, b3Pos point )
+ {
++	b3Vec3 v = b3Body_GetWorldPointVelocity( f->bones[foot].bodyId, point );
++	return sqrtf( v.x * v.x + v.z * v.z );
++}
++
++// Where a point of a foot, in the frame of the foot, is in the pose the bones go after
++static b3Pos nbR5AnimPoint( const nbFigure* f, const nbTrack* track, int foot, b3Vec3 local )
++{
++	const b3WorldTransform* t = track->ahead + foot;
++	(void)f;
++	return b3OffsetPos( t->p, b3RotateVector( t->q, local ) );
++}
++
++// Mode 3: the targets of hip, knee and ankle of a held leg turned so that, posed on the pelvis as it is, the point the
++// foot presses with stays where it set down, along the ground only. The foot keeps the rotation the network gave it.
++static void nbR5Leg( nbFigure* f, nbTrack* track, int k, b3Quat* legTargets )
++{
++	int thigh = k == 0 ? nb_humanoidThighLeft : nb_humanoidThighRight, shin = thigh + 1, foot = thigh + 2;
++	b3WorldTransform pelvis = b3Body_GetTransform( f->bones[f->bones[thigh].parent].bodyId );
++	b3Quat relT = nbR5TargetToRel( track, thigh, legTargets[0] );
++	b3Quat relS = nbR5TargetToRel( track, shin, legTargets[1] );
++	b3Quat relF = nbR5TargetToRel( track, foot, legTargets[2] );
++	b3Vec3 hip = b3RotateVector( pelvis.q, f->bones[thigh].rest.p );
++	b3Quat thighQ = b3MulQuat( pelvis.q, relT );
++	b3Vec3 knee = b3Add( hip, b3RotateVector( thighQ, f->bones[shin].rest.p ) );
++	b3Quat shinQ = b3MulQuat( thighQ, relS );
++	b3Vec3 ankle = b3Add( knee, b3RotateVector( shinQ, f->bones[foot].rest.p ) );
++	b3Quat footQ = b3MulQuat( shinQ, relF );
++	b3Vec3 predicted = b3Add( ankle, b3RotateVector( footQ, track->heldLocal[k] ) );
++	if ( getenv( "NB_R5DBG" ) != NULL )
++	{
++		// Check: the same chain with the rotations of the bodies as they are lands where the bodies are
++		b3Quat pt = b3Body_GetRotation( f->bones[thigh].bodyId ), ps = b3Body_GetRotation( f->bones[shin].bodyId );
++		b3Quat pf = b3Body_GetRotation( f->bones[foot].bodyId );
++		b3Vec3 h2 = hip;
++		b3Vec3 k2 = b3Add( h2, b3RotateVector( pt, f->bones[shin].rest.p ) );
++		b3Vec3 a2 = b3Add( k2, b3RotateVector( ps, f->bones[foot].rest.p ) );
++		b3Vec3 real = b3SubPos( b3Body_GetPosition( f->bones[foot].bodyId ), pelvis.p );
++		b3Vec3 realHip = b3SubPos( b3Body_GetPosition( f->bones[thigh].bodyId ), pelvis.p );
++		b3Quat back = nbR5RelToTarget( track, thigh, nbR5TargetToRel( track, thigh, legTargets[0] ) );
++		static int printed;
++		if ( printed++ < 0 )
++		{
++			printf( "R5DBG hip off %.4f, ankle by bodies off %.4f, ankle by targets off %.4f, round trip %.6f, pressing at "
++					"%.3f %.3f %.3f\n", (double)b3Length( b3Sub( h2, realHip ) ), (double)b3Length( b3Sub( a2, real ) ),
++					(double)b3Length( b3Sub( ankle, real ) ), (double)( 1.0f - b3AbsFloat( b3DotQuat( back, legTargets[0] ) ) ),
++					(double)track->heldLocal[k].x, (double)track->heldLocal[k].y, (double)track->heldLocal[k].z );
++			(void)pf;
++		}
++	}
++	// Mode 3: back by as far as the animation took the point on since the hold began; 4: back by as far as the body
++	// slipped; 5: both
++	b3Vec3 delta = b3Vec3_zero;
++	int mode = nbR5Mode % 10;
++	if ( mode == 3 || mode >= 5 )
++	{
++		delta = b3Sub( delta, b3SubPos( nbR5AnimPoint( f, track, foot, track->heldLocal[k] ), track->animAt[k] ) );
++	}
++	if ( mode == 4 || mode >= 5 )
++	{
++		b3WorldTransform footT = b3Body_GetTransform( f->bones[foot].bodyId );
++		b3Pos now = b3OffsetPos( footT.p, b3RotateVector( footT.q, track->heldLocal[k] ) );
++		delta = b3Add( delta, b3SubPos( track->heldAt[k], now ) );
++	}
++	delta = b3MulSV( nbR5Gain, delta );
++	(void)predicted;
++	delta.y = 0.0f;
++	float n = b3Length( delta );
++	if ( n > 0.15f )
++	{
++		delta = b3MulSV( 0.15f / n, delta );
++	}
++	b3Vec3 goal = b3Add( ankle, delta );
++	float upper = b3Length( b3Sub( knee, hip ) ), lower = b3Length( b3Sub( ankle, knee ) );
++	float reach = b3ClampFloat( b3Length( b3Sub( goal, hip ) ), b3AbsFloat( upper - lower ) + 0.001f, upper + lower - 0.001f );
++	b3Vec3 bend = b3Cross( b3Sub( knee, hip ), b3Sub( ankle, knee ) );
++	if ( b3Length( bend ) > 1.0e-5f )
++	{
++		bend = b3Normalize( bend );
++		float before = nbR5Angle( b3Sub( hip, knee ), b3Sub( ankle, knee ) );
++		float cosine = b3ClampFloat( ( upper * upper + lower * lower - reach * reach ) / ( 2.0f * upper * lower ), -1.0f, 1.0f );
++		float after = b3Atan2( sqrtf( b3MaxFloat( 1.0f - cosine * cosine, 0.0f ) ), cosine );
++		b3Quat turnA = b3MakeQuatFromAxisAngle( bend, after - before );
++		b3Quat turnB = b3MakeQuatFromAxisAngle( bend, before - after );
++		b3Vec3 ankleA = b3Add( knee, b3RotateVector( turnA, b3Sub( ankle, knee ) ) );
++		b3Vec3 ankleB = b3Add( knee, b3RotateVector( turnB, b3Sub( ankle, knee ) ) );
++		bool useA = b3AbsFloat( b3Length( b3Sub( ankleA, hip ) ) - reach ) <= b3AbsFloat( b3Length( b3Sub( ankleB, hip ) ) - reach );
++		b3Quat turn = useA ? turnA : turnB;
++		shinQ = b3MulQuat( turn, shinQ );
++		ankle = useA ? ankleA : ankleB;
++	}
++	b3Quat swing = nbR5Between( b3Sub( ankle, hip ), b3Sub( goal, hip ) );
++	thighQ = b3MulQuat( swing, thighQ );
++	shinQ = b3MulQuat( swing, shinQ );
++	legTargets[0] = nbR5RelToTarget( track, thigh, b3InvMulQuat( pelvis.q, thighQ ) );
++	legTargets[1] = nbR5RelToTarget( track, shin, b3InvMulQuat( thighQ, shinQ ) );
++	legTargets[2] = nbR5RelToTarget( track, foot, b3InvMulQuat( shinQ, footQ ) );
++}
++
++static void nbTrackApply( nbFigure* f, nbTrack* track, const float* targets )
++{
++	nbR5Read();
++	if ( nbR5Mode > 0 && track->animation && f->bank != NULL && f->playing == false && f->boneCount == nb_humanoidBoneCount )
++	{
++		bool down[2] = { track->aheadDown[0][0], track->aheadDown[0][1] };
++		if ( nbR5Mode >= 10 )
++		{
++			nbBankFeet( f->bank, f->matchTime, down );
++		}
++		const int feet[2] = { nb_humanoidFootLeft, nb_humanoidFootRight };
++		for ( int k = 0; k < 2; ++k )
++		{
++			if ( down[k] && track->planted[k] == false )
++			{
++				track->plant[k] = nbTrackPlace( ( nbR5Mode % 10 ) == 1 ? track->motion : track->bodies, feet[k] );
++			}
++			track->planted[k] = down[k];
++		}
++		if ( nbR5Mode % 10 >= 3 )
++		{
++			bool straying = nbTrackFollowFarthest( track, 1.0f / track->tracker->controlHz ) > NB_TRACK_FOLLOW_FAR;
++			for ( int k = 0; k < 2; ++k )
++			{
++				b3Pos point;
++				bool pressing = nbR5Pressing( f, feet[k], &point );
++				if ( pressing && getenv( "NB_R5DBG" ) != NULL )
++				{
++					static bool once;
++					if ( once == false )
++					{
++						once = true;
++						atexit( nbR5Report );
++					}
++					int c = ( down[k] ? 2 : 0 ) + ( straying ? 1 : 0 ) + ( track->held[k] ? 4 : 0 );
++					float slip = nbR5Slip( f, feet[k], point );
++					nbR5Stat[c][0] += 1.0;
++					nbR5Stat[c][1] += slip;
++					nbR5Stat[c][2] += slip > 0.25f ? 1.0 : 0.0;
++				}
++				// Mode 6 and up (as 5): a held foot stays held while it still presses, even where the animation lifts it
++				bool keep = nbR5Mode % 10 >= 6 && track->held[k];
++				if ( ( down[k] == false && keep == false ) || pressing == false || straying )
++				{
++					track->held[k] = false;
++					continue;
++				}
++				b3WorldTransform footT = b3Body_GetTransform( f->bones[feet[k]].bodyId );
++				b3Vec3 local = b3InvRotateVector( footT.q, b3SubPos( point, footT.p ) );
++				if ( track->held[k] == false || b3Length( b3Sub( local, track->heldLocal[k] ) ) > 0.03f )
++				{
++					// Set down, or rolled onto another part of the sole: hold from where it presses now
++					track->held[k] = true;
++					track->heldAt[k] = point;
++					track->heldLocal[k] = local;
++					track->animAt[k] = nbR5AnimPoint( f, track, feet[k], local );
++				}
++			}
++		}
++		else
++		{
++			track->held[0] = track->held[1] = false;
++		}
++	}
++	b3Quat legTargets[2][3];
+ 	for ( int i = 1; i < f->boneCount; ++i )
+ 	{
+ 		const nbBone* bone = f->bones + i;
+@@ -928,6 +1227,15 @@ static void nbTrackApply( nbFigure* f, const nbTrack* track, const float* target
+ 												 nbTrackJointRotation( track, track->motion, bone->parent, i ), share );
+ 				target = b3NormalizeQuat( b3MulQuat( turn, target ) );
+ 			}
++			int leg = i >= nb_humanoidThighLeft && i <= nb_humanoidThighLeft + 2	 ? 0
++					  : i >= nb_humanoidThighRight && i <= nb_humanoidThighRight + 2 ? 1
++																					 : -1;
++			if ( leg >= 0 && track->held[leg] )
++			{
++				int thigh = leg == 0 ? nb_humanoidThighLeft : nb_humanoidThighRight;
++				legTargets[leg][i - thigh] = target;
++				continue;
++			}
+ 			target = nbTrackReachTarget( f, track, i, target );
+ 		}
+ 		if ( dofs == 1 )
+@@ -939,6 +1247,28 @@ static void nbTrackApply( nbFigure* f, const nbTrack* track, const float* target
+ 			b3SphericalJoint_SetTargetRotation( bone->jointId, target );
+ 		}
+ 	}
++	for ( int k = 0; k < 2; ++k )
++	{
++		if ( track->held[k] == false )
++		{
++			continue;
++		}
++		nbR5Leg( f, track, k, legTargets[k] );
++		int thigh = k == 0 ? nb_humanoidThighLeft : nb_humanoidThighRight;
++		for ( int j = 0; j < 3; ++j )
++		{
++			const nbBone* bone = f->bones + thigh + j;
++			b3Quat target = legTargets[k][j];
++			if ( nbTrackDofs( bone ) == 1 )
++			{
++				b3RevoluteJoint_SetTargetAngle( bone->jointId, 2.0f * nbTrackAtan2( target.v.z, target.s ) );
++			}
++			else
++			{
++				b3SphericalJoint_SetTargetRotation( bone->jointId, target );
++			}
++		}
++	}
+ }
+ 
+ // The motion at a time since the figure began to track: between two frames the places in a line and the rotations by
+@@ -1388,6 +1718,8 @@ void nbTrackKeep( nbFigure* f )
+ 			track->aheadTime[k] = track->aheadTime[k + 1];
+ 			track->aheadPulled[k] = track->aheadPulled[k + 1];
+ 			track->aheadGround[k] = track->aheadGround[k + 1];
++			track->aheadDown[k][0] = track->aheadDown[k + 1][0];
++			track->aheadDown[k][1] = track->aheadDown[k + 1][1];
+ 		}
+ 		track->aheadCount = NB_TRACK_LEAD;
+ 	}
+@@ -1396,6 +1728,11 @@ void nbTrackKeep( nbFigure* f )
+ 	track->aheadTime[at] = track->moved;
+ 	track->aheadPulled[at] = track->pulledWay;
+ 	track->aheadGround[at] = (float)f->frame.p.y;
++	track->aheadDown[at][0] = track->aheadDown[at][1] = false;
++	if ( f->bank != NULL && f->playing == false && f->boneCount == nb_humanoidBoneCount )
++	{
++		nbBankFeet( f->bank, f->matchTime, track->aheadDown[at] );
++	}
+ 	// After a catch the network goes for the pose the animation took from the body at once, not for the poses it had
+ 	// kept from before, which the body was thrown away from
+ 	if ( track->caught )
+@@ -1406,6 +1743,8 @@ void nbTrackKeep( nbFigure* f )
+ 			memcpy( (char*)track->ahead + (size_t)k * row, f->targets, row );
+ 			track->aheadPulled[k] = b3Vec3_zero;
+ 			track->aheadGround[k] = track->aheadGround[at];
++			track->aheadDown[k][0] = track->aheadDown[at][0];
++			track->aheadDown[k][1] = track->aheadDown[at][1];
+ 		}
+ 	}
+ 	track->moved = 0.0f;
