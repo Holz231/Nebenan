@@ -602,11 +602,16 @@ struct App
 	int bankLoaded = -1;
 	int playerFalls = 0;
 	bool playerTracked = false;
-	// With N or the button Y of a gamepad the figure of the player goes back to its animation where it is calm, see
-	// nbFigure_StopTracking, and the network takes it again on the next press, F103 E4; the buttons of the gamepad the
-	// frame before, and how often it went back
-	bool playerWantsAnimation = false;
+	// With N, the button Y of a gamepad or the button of the menu the figure of the player goes over to the control from
+	// before the network: the network gives it back where it is calm, see nbFigure_StopTracking, and it walks after the
+	// gait of the library with its clips, its feet placed by the IK of the library, as without the network and without
+	// a bank. The next press gives it to the network again, after its bank; the network follows animations only and
+	// never the IK, see nbFigure_TrackAnimation. On the user's word of 14 December 2026, to compare the two. The buttons
+	// of the gamepad the frame before, whether the bank is taken off for the control from before, and how often it went
+	// over to that control.
+	bool playerBefore = false;
 	unsigned padButtonsBefore = 0;
+	bool playerBankOff = false;
 	int playerStops = 0;
 	bool gamepad = false;
 	b3Vec3 trackPelvis = b3Vec3_zero;
@@ -2574,6 +2579,8 @@ static void AddRamp( App& app, float x0, float x1, float z, float angle, float h
 static void ApplyPlayerGaitClips( App& app );
 static std::vector<unsigned char> ReadWholeFile( const std::string& path );
 static void ApplyPlayerBank( App& app );
+static int DefaultBank( const App& app );
+static bool PlayerMayKick( const App& app );
 
 // In a stance of its own it walks this fast in that stance, up to the speed it walks in it at most, since round 223
 static const float PlayerStanceSpeed = 1.0f;
@@ -2654,11 +2661,17 @@ static void BuildPlayerScene( App& app )
 		{
 			ApplyPlayerGaitClips( app );
 		}
+		// The network follows a bank, not the gait the library computes: without a style chosen the neutral one
+		if ( app.playerNetwork && app.playerBank < 0 )
+		{
+			app.playerBank = DefaultBank( app );
+		}
 		ApplyPlayerBank( app );
 	}
 	app.playerFalls = 0;
 	app.playerTracked = false;
-	app.playerWantsAnimation = false;
+	app.playerBefore = false;
+	app.playerBankOff = false;
 	app.playerStops = 0;
 	if ( app.playerNetwork && nbFigure_IsValid( app.player ) )
 	{
@@ -2668,6 +2681,11 @@ static void BuildPlayerScene( App& app )
 		{
 			app.trackMessage = "Kein Netz in " + app.trackFolder + ":\ntracker.bin schreibt tools/protomotions/export_tracker.py,\n"
 								"der Ordner geht auch mit --track";
+		}
+		else if ( app.playerBank < 0 )
+		{
+			app.trackMessage = "Das Netz braucht einen Stil (Bank) im Ordner banks neben der Demo:\n"
+							   "ohne Bank liefe die Figur nach dem berechneten Gang mit IK";
 		}
 		else if ( nbFigure_TrackAnimation( app.player, app.tracker ) == false )
 		{
@@ -2704,6 +2722,29 @@ static void FindBanks( App& app )
 		}
 	}
 	std::sort( app.bankNames.begin(), app.bankNames.end() );
+}
+
+// Whether the figure of the player may kick: not while the network drives it or is to drive it again
+static bool PlayerMayKick( const App& app )
+{
+	if ( nbFigure_IsValid( app.player ) == false || nbFigure_GetState( app.player ) == nb_figureTracked )
+	{
+		return false;
+	}
+	return app.tracker == nullptr || app.playerBefore;
+}
+
+// The bank of the neutral style, or the first one there is, -1 without banks
+static int DefaultBank( const App& app )
+{
+	for ( int i = 0; i < (int)app.bankNames.size(); ++i )
+	{
+		if ( app.bankNames[i] == "Neutral" )
+		{
+			return i;
+		}
+	}
+	return app.bankNames.empty() ? -1 : 0;
 }
 
 // The player walks after the bank the menu chose, or after its gait: the library copies what it needs of the file,
@@ -3751,7 +3792,7 @@ static void UpdatePlayer( App& app, float dt )
 	unsigned buttons = app.gamepad ? pad.buttons : 0u;
 	if ( ( buttons & 0x8000u ) != 0u && ( app.padButtonsBefore & 0x8000u ) == 0u )
 	{
-		app.playerWantsAnimation = !app.playerWantsAnimation;
+		app.playerBefore = !app.playerBefore;
 	}
 	app.padButtonsBefore = buttons;
 	if ( app.gamepad )
@@ -3785,19 +3826,33 @@ static void UpdatePlayer( App& app, float dt )
 	nbFigure_Steer( app.player, &steer );
 
 	// Standing again after a fall, the network drives it again; a fall is counted where it stops driving and the figure
-	// did not go back to its animation. Asked to with N, it goes back where it is calm, asked every frame until it does,
-	// and stays animated until the next press, see nbFigure_StopTracking
+	// did not go back to its animation. Switched with N to the control from before, the network gives it back where it
+	// is calm, asked every frame until it does, see nbFigure_StopTracking; then its bank is taken off, so it walks after
+	// the gait of the library with the foot IK, until the next press gives it its bank and the network again
 	int state = nbFigure_GetState( app.player );
 	bool tracked = state == nb_figureTracked;
 	app.playerFalls += app.playerTracked && tracked == false && state != nb_figureAnimated ? 1 : 0;
 	app.playerTracked = tracked;
-	if ( app.tracker != nullptr && tracked && app.playerWantsAnimation )
+	if ( app.tracker != nullptr && tracked && app.playerBefore )
 	{
 		app.playerStops += nbFigure_StopTracking( app.player ) ? 1 : 0;
 	}
-	if ( app.tracker != nullptr && state == nb_figureAnimated && app.playerWantsAnimation == false )
+	if ( app.tracker != nullptr && state == nb_figureAnimated )
 	{
-		nbFigure_TrackAnimation( app.player, app.tracker );
+		if ( app.playerBefore && app.playerBankOff == false )
+		{
+			nbFigure_SetMotionBank( app.player, nullptr );
+			app.playerBankOff = true;
+		}
+		else if ( app.playerBefore == false )
+		{
+			if ( app.playerBankOff )
+			{
+				ApplyPlayerBank( app );
+				app.playerBankOff = false;
+			}
+			nbFigure_TrackAnimation( app.player, app.tracker );
+		}
 	}
 
 	// The kick: the library plays the clip once, see nbFigure_PlayClip, and says when it is over, see
@@ -3806,7 +3861,11 @@ static void UpdatePlayer( App& app, float dt )
 	// foot is on its way out and back, it lands a hit on the first other figure it touches, see nbFigure_Strike: the
 	// game says which bone, when and how hard, the library finds whom it meets and where
 	static const nbClipDef kick = { kickKeyframes, KICK_KEYFRAMES, nb_humanoidBoneCount, false, true };
-	if ( app.playerKickAsked && app.playerKicks == false )
+	// Only where the network does not drive the figure: it never learnt a kick. Measured on 14 December 2026 with the
+	// network of training 6 after the neutral bank, a second figure 1 m ahead: its right foot came up 0.38 m instead of
+	// the 1.53 of the kick, a bone 0.70 m off its animation, the figure fell, and the other was not hit
+	bool mayKick = PlayerMayKick( app );
+	if ( app.playerKickAsked && app.playerKicks == false && mayKick )
 	{
 		// The times of the strike are seconds of the clip, whatever its speed
 		nbFigure_PlayClip( app.player, &kick, app.playerKickSpeed );
@@ -4013,14 +4072,18 @@ static void DrawUi( App& app )
 	{
 		if ( app.tracker != nullptr )
 		{
-			ImGui::Text( "Stürze: %d, fernster Knochen: %.0f cm, %d Mal zurück zur Animation", app.playerFalls,
+			ImGui::Text( "Stürze im Netz: %d, fernster Knochen: %.0f cm, %d Mal zur Steuerung von vorher", app.playerFalls,
 						 100.0 * (double)nbFigure_GetTrackError( app.player ), app.playerStops );
 			bool tracked = nbFigure_GetState( app.player ) == nb_figureTracked;
-			const char* how = tracked == false ? "Animation ohne Netz, N oder Y am Gamepad: das Netz übernimmt"
-							  : app.playerWantsAnimation == false ? "Das Netz führt, N oder Y am Gamepad: zurück zur Animation"
-							  : app.playerBank < 0 ? "Zurück zur Animation geht nur nach einer Bank (Stil wählen)"
-												   : "Das Netz führt, bis die Figur ruhig ist, dann Animation";
+			const char* how = app.playerBefore == false ? ( tracked ? "Jetzt: Netz (ProtoMotions) nach der Bank, ohne IK"
+																	: "Jetzt: Netz, übernimmt gleich wieder" )
+							  : tracked ? "Wechsel zur Steuerung von vorher, sobald die Figur ruhig steht"
+										: "Jetzt: Steuerung von vorher, berechneter Gang mit Fuß-IK, ohne Netz";
 			ImGui::TextUnformatted( how );
+			if ( ImGui::Button( app.playerBefore ? "Zum Netz (N, Y am Gamepad)" : "Zur Steuerung von vorher (N, Y am Gamepad)" ) )
+			{
+				app.playerBefore = !app.playerBefore;
+			}
 		}
 		ImGui::TextUnformatted( app.gamepad ? "Gamepad: linker Stick steuert, rechter dreht die Kamera"
 										   : "Kein Gamepad gefunden (XInput). Tasten: WASD, Umschalt rennt, Q/E Kamera" );
@@ -4324,13 +4387,18 @@ static void DrawUi( App& app )
 									  : "berechneter Gang";
 				if ( ImGui::BeginCombo( "Stil (Bank)", now ) )
 				{
-					for ( int i = -1; i < (int)app.bankNames.size(); ++i )
+					// The network follows a bank only: the computed gait is the control from before, see N
+					for ( int i = app.playerNetwork ? 0 : -1; i < (int)app.bankNames.size(); ++i )
 					{
 						const char* name = i < 0 ? "berechneter Gang" : app.bankNames[i].c_str();
 						if ( ImGui::Selectable( name, i == app.playerBank ) )
 						{
 							app.playerBank = i;
-							ApplyPlayerBank( app );
+							// Under the control from before the bank waits until the network takes the figure again
+							if ( app.playerBankOff == false )
+							{
+								ApplyPlayerBank( app );
+							}
 						}
 					}
 					ImGui::EndCombo();
@@ -4370,14 +4438,18 @@ static void DrawUi( App& app )
 								   "und tritt beim Anhalten wieder hinein." );
 			}
 			ImGui::SameLine();
-			if ( ImGui::Button( "Tritt (Linksklick, K)" ) )
+			ImGui::BeginDisabled( PlayerMayKick( app ) == false );
+			if ( ImGui::Button( "Tritt (K)" ) )
 			{
 				app.playerKickAsked = true;
 			}
-			if ( ImGui::IsItemHovered() )
+			ImGui::EndDisabled();
+			if ( ImGui::IsItemHovered( ImGuiHoveredFlags_AllowWhenDisabled ) )
 			{
 				ImGui::SetTooltip( "Die Spielfigur spielt einen hohen Tritt ab, 2,2 s, mit tools/mannequin/make_clip.py aus\n"
-								   "einer BVH-Datei umgerechnet (demo/kick.h). Die Bibliothek\n"
+								   "einer BVH-Datei umgerechnet (demo/kick.h). Nur ohne Netz (N: Steuerung von vorher): das\n"
+								   "Netz hat keinen Tritt gelernt, mit ihm kam der Fuß 0,38 statt 1,53 m hoch und die Figur\n"
+								   "fiel. Die Bibliothek\n"
 								   "spielt den Clip einmal und blendet danach zurück in den Stand. Trifft der rechte Fuß dabei\n"
 								   "eine andere Figur, bekommt sie einen Treffer (nbFigure_Strike). Er trifft, wer 0,9 bis\n"
 								   "1,3 m vor ihr steht, geradeaus oder links davon; rechts geht der Fuß vorbei." );
@@ -4830,14 +4902,14 @@ static void DrawUi( App& app )
 	ImGui::SeparatorText( "Steuerung" );
 	if ( app.scene == ScenePlayer )
 	{
-		ImGui::TextWrapped( "Linke Maustaste oder K: Tritt\n"
-							"F: schießen (halten = Dauerfeuer)\n"
+		ImGui::TextWrapped( "Linke Maustaste: schießen (halten = Dauerfeuer)\n"
+							"K: Tritt, nur ohne Netz\n"
 							"Rechte Maustaste: Kamera mit der Maus drehen\n"
 							"WASD gehen (im Kampfstand im Nachstellschritt), Shift\n"
 							"laufen, Alt langsam (getroffen taumelt sie im Stand),\n"
 							"Q/E Kamera drehen,\n"
 							"Strg halten: Blick bleibt bei der Kamera (seitwärts gehen)\n"
-							"N (Gamepad Y): mit Netz Animation statt Netz, wo ruhig\n"
+							"N (Gamepad Y): Netz oder Steuerung von vorher (Gang mit IK)\n"
 							"1-3 Werkzeug, R neu laden, P Pause, C Trümmer weg,\n"
 							"V VSync, F1 Menü" );
 	}
@@ -6310,8 +6382,9 @@ static void OnFrame()
 	uint64_t impactTicks = b3GetTicks();
 	app.fireCooldown -= dt;
 	bool uiWantsMouse = ImGui::GetIO().WantCaptureMouse && app.mouseLook == false;
-	// With a figure of the player the key F shoots, the left button is its kick
-	bool shoots = app.mouseDown || ( nbFigure_IsValid( app.player ) && app.keys[SAPP_KEYCODE_F] );
+	// The left button shoots, also with a figure of the player, whose kick is K; until 14 December 2026 the key F shot
+	// there and the left button kicked
+	bool shoots = app.mouseDown;
 	if ( shoots && uiWantsMouse == false && app.fireCooldown <= 0.0f && app.comparison.active == false && app.tool != ToolStick )
 	{
 		float x = app.mouseLook ? 0.5f * sapp_widthf() : app.mouseX;
@@ -6481,8 +6554,8 @@ static void OnEvent( const sapp_event* event )
 			}
 			else if ( event->key_code == SAPP_KEYCODE_N )
 			{
-				// The figure of the player goes back to its animation where it is calm, or the network takes it again
-				app.playerWantsAnimation = !app.playerWantsAnimation;
+				// The figure of the player goes over to the control from before the network, or to the network again
+				app.playerBefore = !app.playerBefore;
 			}
 			else if ( event->key_code == SAPP_KEYCODE_K )
 			{
@@ -6520,16 +6593,8 @@ static void OnEvent( const sapp_event* event )
 			{
 				if ( io.WantCaptureMouse == false || app.mouseLook )
 				{
-					if ( nbFigure_IsValid( app.player ) )
-					{
-						// With a figure of the player the left button is its kick; F shoots there, see below
-						app.playerKickAsked = true;
-					}
-					else
-					{
-						app.mouseDown = true;
-						app.fireCooldown = 0.0f;
-					}
+					app.mouseDown = true;
+					app.fireCooldown = 0.0f;
 				}
 			}
 			else if ( event->mouse_button == SAPP_MOUSEBUTTON_RIGHT && ( io.WantCaptureMouse == false || app.mouseLook ) )

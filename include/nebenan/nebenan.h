@@ -554,8 +554,10 @@ NB_API void nbFigure_SetGaitClips( nbFigureId figureId, const nbGaitClipDef* cli
 /// and other figures as before, and its heading turns toward the one it is steered to by at most 0.5 radians a second
 /// on top of how the recording turns, about its standing foot, so that the foot stays where it stood. Going over to
 /// another frame its pose fades into the new one over a quarter of a second. A clip the game plays it plays as without
-/// the bank. The bank must outlive the figure or be taken away first. Null goes back to the gait of the library.
-/// Nothing for a figure that is not a steered humanoid. Rounds 257 to 261, with no IK yet.
+/// the bank. The bank must outlive the figure or be taken away first. Null goes back to the gait of the library, but
+/// not while the network drives the figure after its animation, see nbFigure_TrackAnimation: then it keeps its bank,
+/// as the gait of the library is no animation the network follows. Nothing for a figure that is not a steered
+/// humanoid. Rounds 257 to 261, with no IK yet; and none under the network, 14 December 2026.
 NB_API void nbFigure_SetMotionBank( nbFigureId figureId, const nbMotionBank* bank );
 
 /// Whether the left and the right foot of a standing steered humanoid stand on the ground now: walking after a bank of
@@ -704,8 +706,11 @@ NB_API void nbTracker_Act( const nbTracker* tracker, const float* bodies, const 
 NB_API bool nbFigure_TrackMotion( nbFigureId figureId, const nbTracker* tracker, const nbTrackMotion* motion );
 
 /// The standing figure follows its own animation, its bones dynamic and driven by the network, see nb_figureTracked:
-/// steering, gait and clips go on as before, see nbFigure_Steer, nbFigure_PlayClip and nbFigure_SetGaitClips, but as a
-/// ghost three decisions ahead of the bones, a tenth of a second: in every decision the network goes for the pose the
+/// steering, the bank and clips go on as before, see nbFigure_Steer, nbFigure_SetMotionBank and nbFigure_PlayClip, but
+/// as a ghost three decisions ahead of the bones, a tenth of a second. The ghost is the animation as it is, never the old
+/// foot system: a steered figure is taken only after a bank of motions, not after the gait the library computes, and a
+/// clip the game plays the ghost plays as the clip has it, no gait laid over it and no foot placed on the ground by IK.
+/// Then in every decision the network goes for the pose the
 /// ghost had two decisions before, one decision ahead of the bones, and is shown how the animation went on from it,
 /// as the motions it learnt on have it, so the figure answers its steering 1/15 s later than its animation; after a
 /// bank of motions the capsule of the ghost follows the bones over the ground, faster where a bone falls far behind;
@@ -728,7 +733,8 @@ NB_API bool nbFigure_TrackMotion( nbFigureId figureId, const nbTracker* tracker,
 /// to the bit as it would alone. The bones of
 /// the figure must be those of nbMakeHumanoidBones and the up axis of the world y. A figure tracks until it falls, a
 /// knockdown, see nbFigure_Knockdown, or until it tracks a motion.
-/// @return false where the figure does not stand animated, the network does not fit it or it fell
+/// @return false where the figure does not stand animated, is steered without a bank, the network does not fit it or
+/// it fell
 NB_API bool nbFigure_TrackAnimation( nbFigureId figureId, const nbTracker* tracker );
 
 /// A figure that follows its animation after a bank of motions, see nbFigure_TrackAnimation and nbFigure_SetMotionBank,

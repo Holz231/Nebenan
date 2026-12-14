@@ -11812,11 +11812,17 @@ static void nbUpdateAnimated( nbWorld* world, int index, nbFigure* f, float time
 	}
 
 	nbAnimate( world, index, f, timeStep );
-	if ( f->steered && f->boneCount == nb_humanoidBoneCount )
+	// The ghost of a figure the network drives is its animation as it is: the network learnt to follow recordings and
+	// the banks made of them, never feet the old foot system places or a gait it computes, and a figure stays in the
+	// network, the decision of 14 December 2026 in the roadmap. So under the network nothing of it runs, not here, not
+	// for the feet below. Measured that day with a counter in each of its functions, a figure the network drove after a
+	// bank ran none of them, but with a clip the game played, the idle clip every 4 s, the ghost ran nbComeDownForGait,
+	// nbGaitPose, nbFollowGround, nbSteerFeet and nbPlaceFeet in all 1560 updates of the clip and nbReachAnkle 44 times.
+	if ( ghost == false && f->steered && f->boneCount == nb_humanoidBoneCount )
 	{
 		nbComeDownForGait( f, timeStep );
 	}
-	if ( f->steered && f->swinging == false )
+	if ( ghost == false && f->steered && f->swinging == false )
 	{
 		nbGaitPose( world, f, up, timeStep );
 		// What its gait lays over the clips of a figure with clips of its gait stays within the limits of the joints of
@@ -11838,7 +11844,8 @@ static void nbUpdateAnimated( nbWorld* world, int index, nbFigure* f, float time
 	// The feet of the humanoid on the ground, held where they stand while it steps, and after its last step back where the
 	// clip puts them. On flat ground it looks at them only when the ground under them is due.
 	bool due = ( world->figureUpdates + index ) % NB_FOOT_PERIOD == 0;
-	if ( f->boneCount == nb_humanoidBoneCount && ( due || f->feetFlat == false || f->footWeight > 0.0f || f->steered ) )
+	if ( ghost == false && f->boneCount == nb_humanoidBoneCount &&
+		 ( due || f->feetFlat == false || f->footWeight > 0.0f || f->steered ) )
 	{
 		float scale = nbFigureScale( f );
 		b3Transform transforms[nb_humanoidBoneCount];
@@ -13379,6 +13386,13 @@ void nbFigure_SetMotionBank( nbFigureId figureId, const nbMotionBank* bank )
 	{
 		return;
 	}
+	// Driven by the network it keeps a bank, see nbFigure_TrackAnimation: without one its animation would be the gait of
+	// the library, whose legs the old foot system places. Measured on 14 December 2026, a bank taken away 5 s in had the
+	// ghost run nbSteerFeet and nbPlaceFeet in every update after and the figure fall 3 times in the 25 s left.
+	if ( bank == NULL && nbTracksAnimation( f ) )
+	{
+		return;
+	}
 	f->bank = bank;
 	// It looks for a frame in its next update, starting from the pose it has, see nbMatchAdvance
 	f->matchUpdate = -2;
@@ -13541,6 +13555,13 @@ bool nbFigure_TrackAnimation( nbFigureId figureId, const nbTracker* tracker )
 	nbWorld* world;
 	nbFigure* f = nbGetFigureFromId( figureId, &world );
 	if ( f == NULL || tracker == NULL || f->state != nb_figureAnimated || nbTrackFitsWorld( world, f, tracker ) == false )
+	{
+		return false;
+	}
+	// A steered figure without a bank walks after the gait the library computes, whose legs the old foot system places:
+	// that is no animation the network follows, see nbUpdateAnimated. Measured on 14 December 2026, taken that way it
+	// ran nbSteerFeet and nbPlaceFeet in every update of its ghost and fell 4 times in 30 s of walking and running.
+	if ( f->steered && f->bank == NULL )
 	{
 		return false;
 	}

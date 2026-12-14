@@ -508,13 +508,13 @@ static int TrackGroundTest( void )
 
 #define NB_EXPECTED_TRACK_CATCH_HASH 0xae376ff2u
 
-// A bank of one motion of two seconds at 30 frames a second that stands in the rest pose, both feet down, in the
-// format of nbCreateMotionBank
-static unsigned char* MakeStandBank( size_t* size )
+// A bank of one motion of frames at 30 frames a second in the rest pose, both feet down, its root standing for the
+// first frames given and then going ahead along +z, faster by 2 m/s every second up to speed, in the format of
+// nbCreateMotionBank
+static unsigned char* MakeMoveBank( size_t* size, int frames, int standing, float speed )
 {
 	enum
 	{
-		frames = 60,
 		width = 3 + 4 + 4 * ( TRACK_BONES - 1 ) + 2
 	};
 	int head[4] = { 1, TRACK_BONES, 1, 0 };
@@ -532,6 +532,8 @@ static unsigned char* MakeStandBank( size_t* size )
 	{
 		float* row = rows + (size_t)i * width;
 		row[1] = 0.98f;
+		float t = (float)( i > standing ? i - standing : 0 ) / rate, rise = speed / 2.0f;
+		row[2] = t < rise ? t * t : speed * t - speed * rise / 2.0f;
 		row[6] = 1.0f;
 		for ( int b = 1; b < TRACK_BONES; ++b )
 		{
@@ -541,6 +543,12 @@ static unsigned char* MakeStandBank( size_t* size )
 		row[width - 1] = 1.0f;
 	}
 	return data;
+}
+
+// A bank of one motion of two seconds that stands in the rest pose
+static unsigned char* MakeStandBank( size_t* size )
+{
+	return MakeMoveBank( size, 60, 0, 0.0f );
 }
 
 // A figure that stands after a bank follows its animation with the made-up network and takes a hit of 80 N s on its
@@ -766,17 +774,25 @@ static int TrackStopTest( void )
 	return 0;
 }
 
-// A steered figure tracks its own animation with the made-up network as it is steered to walk ahead, see
-// nbFigure_TrackAnimation, until the network lost the body and the figure fell, holding the full strength of its fall
-// for its first second; it gets up animated, and follows its animation again. Returns a hash of where its bones are at
-// every decision, 0 if something is off.
-static uint32_t RunTrackAnimationScenario( int threadCount )
+// A steered figure tracks its own animation with the made-up network as it is steered to walk ahead after a bank of a
+// motion that goes ahead at 2 m/s, see nbFigure_TrackAnimation, until the network lost the body and the figure fell,
+// holding the full strength of its fall for its first second; it gets up animated, and follows its animation again.
+// Without a bank it is not taken: it would walk after the gait of the library, whose feet the old foot system places,
+// and the network follows animations only. With unbank the game takes its bank away as the network takes it, which
+// it keeps. Returns a hash of where its bones are at every decision, 0 if something is off.
+static uint32_t RunTrackAnimationScenario( int threadCount, bool unbank )
 {
 	TrackNet net;
 	MakeTrackNet( &net );
 	nbTracker* tracker = nbCreateTracker( net.data, net.size );
+	size_t size;
+	unsigned char* data = MakeMoveBank( &size, 120, 0, 2.0f );
+	nbMotionBank* bank = nbCreateMotionBank( data, size );
+	free( data );
 	TrackScene scene;
 	CreateTrackScene( &scene, threadCount, true );
+	bool refused = nbFigure_TrackAnimation( scene.figure, tracker ) == false;
+	nbFigure_SetMotionBank( scene.figure, bank );
 
 	// a step animated first, so that its animation is a step ahead of its bones
 	nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
@@ -787,9 +803,13 @@ static uint32_t RunTrackAnimationScenario( int threadCount )
 	b3Pos start = nbFigure_GetFrame( scene.figure ).p;
 
 	uint32_t hash = 2166136261u;
-	bool fine = tracker != NULL && nbFigure_TrackAnimation( scene.figure, NULL ) == false &&
+	bool fine = tracker != NULL && bank != NULL && refused && nbFigure_TrackAnimation( scene.figure, NULL ) == false &&
 				nbFigure_GetState( scene.figure ) == nb_figureAnimated && nbFigure_TrackAnimation( scene.figure, tracker ) &&
 				nbFigure_GetState( scene.figure ) == nb_figureTracked;
+	if ( unbank )
+	{
+		nbFigure_SetMotionBank( scene.figure, NULL );
+	}
 	// only a figure that stands animated tracks its animation
 	fine = fine && nbFigure_TrackAnimation( scene.figure, tracker ) == false;
 	b3Pos ghost = start;
@@ -842,23 +862,34 @@ static uint32_t RunTrackAnimationScenario( int threadCount )
 			fine = nbFigure_TrackAnimation( scene.figure, tracker ) && nbFigure_GetState( scene.figure ) == nb_figureTracked;
 		}
 	}
+	if ( getenv( "NB_TEST_DEBUG" ) != NULL )
+	{
+		printf( "  track animation: fell at %d, stood at %d, %d strong, %d weak, ghost %.3f m ahead\n", fell, stood, strong,
+				weak, (double)b3Dot( b3SubPos( ghost, start ), ahead ) );
+	}
 	fine = fine && fell > 11 && stood > fell && strong > 30 && weak == 0;
 
 	DestroyTrackScene( &scene );
 	nbDestroyTracker( tracker );
+	nbDestroyMotionBank( bank );
 	free( net.data );
 	return fine ? hash : 0u;
 }
 
-// A figure the network drives takes a hit on its bones: one below the knockdown impulse pushes its chest, and one above
-// it does not make it fall at once, the network has its chance to catch it
+// A figure the network drives after a bank that stands takes a hit on its bones: one below the knockdown impulse pushes
+// its chest, and one above it does not make it fall at once, the network has its chance to catch it
 static int TrackHitTest( void )
 {
 	TrackNet net;
 	MakeTrackNet( &net );
 	nbTracker* tracker = nbCreateTracker( net.data, net.size );
+	size_t size;
+	unsigned char* data = MakeStandBank( &size );
+	nbMotionBank* bank = nbCreateMotionBank( data, size );
+	free( data );
 	TrackScene scene;
 	CreateTrackScene( &scene, 1, true );
+	nbFigure_SetMotionBank( scene.figure, bank );
 	nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
 	nbSteer stand = { b3Vec3_zero, 0.4f, true, false };
 	nbFigure_Steer( scene.figure, &stand );
@@ -884,6 +915,7 @@ static int TrackHitTest( void )
 
 	DestroyTrackScene( &scene );
 	nbDestroyTracker( tracker );
+	nbDestroyMotionBank( bank );
 	free( net.data );
 	ENSURE( fine && stayed );
 	ENSURE( pushed > 0.2f );
@@ -895,11 +927,13 @@ static int TrackHitTest( void )
 // trunk of the animation turns by what each joint has room for, see nbTurnTrunk. December 2026: hands and feet turn
 // toward the animation behind the network, and the figure falls only after a bone stays past half a meter. Since
 // training 6 for 0.3 s instead of 0.2, which changed the hash from 0x1b0d3c92. Since F103 E3 the figure holds the full
-// strength of its fall for its first second, which changed it from 0xfbcd2aca.
+// strength of its fall for its first second, which changed it from 0xfbcd2aca. On 14 December 2026 after a bank of a
+// motion that goes ahead at 2 m/s, as the network takes no steered figure without a bank any more: that one walked
+// after the gait of the library, whose feet the old foot system places. That changed it from 0xbbaafe48.
 // How far a bone of a figure may be turned from its animation against the root in TrackResidualTest, in radians
 #define RESIDUAL_STANDS 0.02f
 
-#define NB_EXPECTED_TRACK_ANIMATION_HASH 0xbbaafe48u
+#define NB_EXPECTED_TRACK_ANIMATION_HASH 0xb03fcac9u
 
 // A figure that follows its animation falls where a bone stays past half a meter for 0.3 s, at once where a bone goes
 // past 0.75 m or its anchor bone past half a meter, and the time starts again where the bone comes back
@@ -1242,7 +1276,7 @@ static int TrackResidualTest( void )
 	return 0;
 }
 
-// A figure that follows its animation as it sets out to walk: the pose its network is shown at a decision is the one
+// A figure that follows its animation after a bank as it sets out to walk: the pose its network is shown at a decision is the one
 // the animation had NB_TRACK_LEAD decisions before, and the velocity shown with it is how the animation went on from
 // there, the least of the ways to the poses since, not how it came there
 static int TrackAheadTest( void )
@@ -1254,8 +1288,13 @@ static int TrackAheadTest( void )
 	TrackNet net;
 	MakeTrackNet( &net );
 	nbTracker* tracker = nbCreateTracker( net.data, net.size );
+	size_t size;
+	unsigned char* data = MakeMoveBank( &size, 180, 60, 2.0f );
+	nbMotionBank* bank = nbCreateMotionBank( data, size );
+	free( data );
 	TrackScene scene;
 	CreateTrackScene( &scene, 1, true );
+	nbFigure_SetMotionBank( scene.figure, bank );
 	nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
 	nbSteer walk = { { 0.0f, 0.0f, 2.0f }, 0.0f, true, false };
 	nbFigure_Steer( scene.figure, &walk );
@@ -1304,42 +1343,53 @@ static int TrackAheadTest( void )
 		}
 	}
 	printf( "  shown velocity %.4f m/s from how the animation goes on, which is up to %.3f m/s from how it came\n", worst, apart );
-	// but for what the ghost went after the bones, little this early
+	// but for what the ghost went after the bones, little this early; and how it came is far from that as it sets out:
+	// 0.28 m/s after the made-up bank that sets out at 2 m/s squared, on 14 December 2026; more than 0.3 after the gait of
+	// the library, which the network no longer takes
 	ENSURE( worst < 0.05f );
-	ENSURE( apart > 0.3f );
+	ENSURE( apart > 0.2f && apart > 5.0f * worst );
 
 	DestroyTrackScene( &scene );
 	nbDestroyTracker( tracker );
+	nbDestroyMotionBank( bank );
 	free( net.data );
 	return 0;
 }
 
 static int TrackAnimationTest( void )
 {
-	uint32_t one = RunTrackAnimationScenario( 1 );
-	uint32_t again = RunTrackAnimationScenario( 1 );
-	uint32_t four = RunTrackAnimationScenario( 4 );
+	uint32_t one = RunTrackAnimationScenario( 1, false );
+	uint32_t again = RunTrackAnimationScenario( 1, false );
+	uint32_t four = RunTrackAnimationScenario( 4, false );
+	uint32_t unbanked = RunTrackAnimationScenario( 1, true );
 	printf( "  track animation hash: 0x%08x\n", one );
 	ENSURE( one != 0u );
 	ENSURE( one == again );
 	ENSURE( one == four );
+	ENSURE( one == unbanked );
 	ENSURE( one == NB_EXPECTED_TRACK_ANIMATION_HASH );
 	return 0;
 }
 
-// Six steered figures track their animation with the made-up network in one world, each steered its own way, until the
-// network lost the body of every one and it fell; up again they track again. The networks of the figures that decide in
+// Six steered figures track their animation with the made-up network in one world, each steered its own way after a
+// bank of a motion that stands for two seconds and then goes ahead at 2 m/s, until the network lost the body of every
+// one and it fell; up again they track again. The networks of the figures that decide in
 // an update think at once on the threads of the world, see nbThinkTracked in figure.c, F103 E5, and where the network
 // lost a figure it thinks before the figure falls. Returns a hash of where the bones of all figures are at every
 // decision, 0 if something is off.
+// After a bank since 14 December 2026, which changed the hash from 0xa1dfa1f9.
 #define TRACK_MANY 6
-#define NB_EXPECTED_TRACK_MANY_HASH 0xa1dfa1f9u
+#define NB_EXPECTED_TRACK_MANY_HASH 0x4834b78bu
 
 static uint32_t RunTrackManyScenario( int threadCount, int* fellCount, int* trackedAgain )
 {
 	TrackNet net;
 	MakeTrackNet( &net );
 	nbTracker* tracker = nbCreateTracker( net.data, net.size );
+	size_t size;
+	unsigned char* data = MakeMoveBank( &size, 180, 60, 2.0f );
+	nbMotionBank* bank = nbCreateMotionBank( data, size );
+	free( data );
 	TrackScene scene;
 	CreateTrackScene( &scene, threadCount, true );
 
@@ -1349,7 +1399,7 @@ static uint32_t RunTrackManyScenario( int threadCount, int* fellCount, int* trac
 	figures[0] = scene.figure;
 	nbBoneDef bones[TRACK_BONES];
 	float stand = nbMakeHumanoidBones( 1.8f, 74.0f, bones, TRACK_BONES );
-	bool fine = tracker != NULL;
+	bool fine = tracker != NULL && bank != NULL;
 	for ( int i = 0; i < TRACK_MANY; ++i )
 	{
 		float heading = 0.4f + 0.9f * (float)i;
@@ -1364,6 +1414,7 @@ static uint32_t RunTrackManyScenario( int threadCount, int* fellCount, int* trac
 			figures[i] = nbCreateFigure( scene.world, &figureDef );
 			fine = fine && nbFigure_IsValid( figures[i] );
 		}
+		nbFigure_SetMotionBank( figures[i], bank );
 		// the first stands, the others walk and run where they face, the last holds its heading
 		float speed = 0.6f * (float)i;
 		steers[i] = ( nbSteer ){ { speed * sinf( heading ), 0.0f, speed * cosf( heading ) }, heading, i != TRACK_MANY - 1, false };
@@ -1422,6 +1473,7 @@ static uint32_t RunTrackManyScenario( int threadCount, int* fellCount, int* trac
 
 	DestroyTrackScene( &scene );
 	nbDestroyTracker( tracker );
+	nbDestroyMotionBank( bank );
 	free( net.data );
 	return fine ? hash : 0u;
 }

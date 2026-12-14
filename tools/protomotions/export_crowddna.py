@@ -25,6 +25,13 @@ pushes.csv in out_dir has a row per trial, the times in seconds from the start o
   scale            the legs of the library by those of the person
   swapped          the pairs of markers whose names left and right the file mixed up, see markers.py
   past, most       how many hinges of the model the motion takes past their range, and the most by which, in degrees
+<trial>.push.json holds the row and, for the push in the simulator (see sim/nebenan/pushes.py):
+  frame            the frame of the motion nearest to the peak, at 30 per second
+  tip              where the end of the pole is at the peak, in meters in the world of the motion, in the axes of the
+                   model, as root_pos has it
+  local            the same in the frame of the bone, in the axes of the model, as its body lies in the motion
+  mass             the mass of the person in kilograms, from Anonymous_Anat_Info.csv of the dataset
+  rate, curve      the force of the pole from start to end, rate samples a second, in newtons, filtered by the dataset
 A trial that cannot be made is a row with its reason. Reads the files only, runs nothing from them. Run with python3 -I,
 needs numpy."""
 import csv
@@ -104,8 +111,14 @@ def pole_of(m, top):
     raise ValueError('the cameras did not see the pole whole at the peak')
 
 
+def masses(root):
+    """The mass of every person of the dataset in kilograms, by the name of the person (S0 to S20)"""
+    with open(os.path.join(root, 'Anonymous_Anat_Info.csv'), newline='') as f:
+        return {row['Pseudo']: float(row['Mass']) for row in csv.DictReader(f)}
+
+
 def one(job):
-    path, model, out, calibration = job
+    path, model, out, calibration, mass = job
     name = os.path.basename(out)[:-4]
     trial = os.path.basename(os.path.dirname(path))
     row = {'trial': name, 'level': trial[1], 'angle': trial[2:].split('_')[0]}
@@ -151,6 +164,9 @@ def one(job):
         tip = end_of_pole * scale + np.array([0.0, lift, 0.0])
         posed = mc.pose(bones, frames[k]['rotations'], frames[k]['root_p'], frames[k]['root_q'])
         bone, distance = surface(bones, posed, tip)
+        index = [b['name'] for b in bones].index(bone)
+        p, q = posed
+        local = mc.qrot(np.array([-q[index][0], -q[index][1], -q[index][2], q[index][3]]), tip - p[index])
         axes = em.turn(pole)
         row.update({'first': str(first), 'last': str(last),
                     'start': '%.3f' % (start / scene.rate), 'peak': '%.3f' % (top / scene.rate),
@@ -160,7 +176,10 @@ def one(job):
                     'x': '%.3f' % axes[0], 'y': '%.3f' % axes[1], 'z': '%.3f' % axes[2], 'bone': bone,
                     'distance': '%.3f' % distance, 'height': '%.3f' % tip[1], 'scale': '%.3f' % scale,
                     'swapped': ' '.join(scene.swapped), 'past': str(int(np.sum(past > 0.0))),
-                    'most': '%.1f' % float(np.degrees(past.max()))})
+                    'most': '%.1f' % float(np.degrees(past.max())),
+                    'frame': k, 'tip': [round(float(v), 4) for v in em.turn(tip)],
+                    'local': [round(float(v), 4) for v in em.turn(local)], 'mass': mass, 'rate': float(scene.rate),
+                    'curve': [round(float(v), 2) for v in force[start:end + 1]]})
         line = '%s: %.1f s, %s N s, toward %s deg, at the %s, %s hinges past their range' % (
             name, scene.duration, row['impulse'], row['toward'], bone, row['past'])
     except (ValueError, OSError) as e:
@@ -185,6 +204,7 @@ def main():
     found = series(args[0])
     if not found:
         sys.exit('no trial under %s' % args[0])
+    people = masses(args[0])
     todo, kept = {}, 0
     for folder, paths in found.items():
         for path in paths:
@@ -198,7 +218,8 @@ def main():
           flush=True)
     with ProcessPoolExecutor(max_workers=int(options.get('--jobs', 1))) as pool:
         turns = dict(zip(todo, pool.map(calibrate, [found[f] for f in todo])))
-        jobs = [(path, args[1], out, turns[folder]) for folder, items in todo.items() for path, out in items]
+        jobs = [(path, args[1], out, turns[folder], people[os.path.basename(folder).split('_')[0]])
+                for folder, items in todo.items() for path, out in items]
         for line in pool.map(one, jobs):
             print(line, flush=True)
     rows = []

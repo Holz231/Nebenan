@@ -19103,6 +19103,49 @@ Fangschritten (`nb_figureBalancing`) noch vom berechneten Gang. Neue Fähigkeite
   Unabdingbar ist eine IK nicht: Der zweite Weg kommt ohne sie aus, das Netz lernt selbst, wohin die Füße auf Stufe
   und Hang gehen. Ob er allein genügt oder eine IK auf der Pose ihm hilft, zeigt erst eine Messung.
 
+**Nachgemessen und abgesichert, am selben Tag, auf Wunsch des Nutzers** („guck bitte wirklich, dass die ik niemals
+ausversehen da rein kommt“): In jede Funktion des alten Fußsystems (`nbPlaceFeet`, `nbSteerFeet`, `nbReachAnkle`,
+`nbGaitPose`, `nbFollowGround`, `nbStepFeet`, `nbComeDownForGait`, `nbRollForAnkle`) kam in einer eigenen Kopie ein
+Zähler für Aufrufe, während das Netz die Figur führt (`tools/measure/ghost_count.py`, `tools/measure/ghost_ik.c`).
+Netz von Training 6, neutrale Bank, je 30 s Gehen, Rennen, Stehen und Drehen:
+
+| Fall | vorher | seitdem |
+|---|---|---|
+| nach einer Bank, wie Demo, Training und Messungen | kein Aufruf | kein Aufruf |
+| nach einer Bank, das Spiel spielt alle 4 s einen Clip (wie den Tritt der Demo) | in allen 1560 Updates unter dem Clip `nbComeDownForGait`, `nbGaitPose`, `nbFollowGround`, `nbSteerFeet`, `nbPlaceFeet`; `nbReachAnkle` 44-mal | kein Aufruf |
+| ohne Bank (berechneter Gang) | in jedem Update, die Figur fiel 4-mal | das Netz nimmt sie nicht |
+| Bank nach 5 s weggenommen | in jedem Update danach, die Figur fiel 3-mal | sie behält die Bank, kein Aufruf |
+
+Seitdem läuft der Geist einer Figur im Netz nur noch als Animation: Ein Clip, den das Spiel spielt, kommt so, wie der
+Clip ihn hat, ohne Gang darüber und ohne Füße, die eine IK auf den Boden stellt (`nbUpdateAnimated`).
+`nbFigure_TrackAnimation` nimmt eine gesteuerte Figur ohne Bank nicht mehr, und `nbFigure_SetMotionBank` mit NULL
+lässt einer Figur im Netz ihre Bank. Die Läufe nach einer Bank sind bitgleich geblieben: `nebenan_match_check` mit
+Netz, Neutral und Zombie, zufällig, mit Gamepad und mit Stößen, alle sechs Ausgaben Byte für Byte gleich. Vier Tests
+ließen das Netz bisher eine Figur nach dem berechneten Gang führen und gehen jetzt nach ausgedachten Bänken
+(`MakeMoveBank` in `test/test_track.c`, die Wurzel steht und fährt dann mit 2 m/s² an): Die Hashes von
+TrackAnimationTest (von 0xbbaafe48) und TrackManyTest (von 0xa1dfa1f9) sind neu. TrackAheadTest verlangt, dass sich
+„wie die Animation kam“ beim Anfahren deutlich von „wie sie weitergeht“ unterscheidet: nach der Bank 0,28 m/s statt
+über 0,3 nach dem berechneten Gang, bei 0,028 m/s Fehler; die Grenze ist jetzt 0,2 und das Fünffache des Fehlers. Ein
+Test prüft, dass eine Figur ohne Bank nicht genommen wird und dass das Wegnehmen der Bank nichts ändert.
+
+Bleibt hinter dem Netz, mit Absicht und keine Fuß-IK auf den Boden: Die Ziele von Schulter und Ellbogen, Hüfte und Knie
+drehen sich ein wenig dorthin, wo Hand und Fuß in der Animation sind (`nbTrackReachTarget`, 0,8 und 0,45 des Fehlers
+am Ende des Glieds), und nahe an der Animation die Gelenke von Rumpf, Kopf und Armen ein wenig zu ihren Winkeln darin.
+Beides schaut nur auf die Animation selbst, nie auf den Boden; mit Training 5 gemessen ein Drittel weniger Stürze.
+
+**Der Tritt der Demo im Netz, gemessen** (`tools/measure/kick_net.c`, Netz von Training 6, eine zweite Figur 1 m
+davor): Ohne Netz kam der rechte Fuß 1,53 m hoch und traf, die Brust der anderen flog 0,41 m. Im Netz kam er beim
+Tempo 2 der Demo 0,38 m hoch, bei Tempo 1 0,60 m; ein Knochen lag bis 0,70 m neben der Animation, die Figur fiel
+und traf nicht. Das Netz hat nie einen Tritt gelernt. Damit er im Netz geht, muss das Netz ihn lernen: Aufnahmen von
+Tritten ins Training. Woher `demo/kick.h` stammt (`motion.bvh`, über `tools/mannequin/make_clip.py`) und unter
+welcher Lizenz, ist vorher zu prüfen.
+
+**Die Demo dazu:** N, Y am Gamepad oder ein Knopf im Menü schaltet die Spielfigur zwischen dem Netz (nach ihrer Bank)
+und der Steuerung von vorher um, dem berechneten Gang mit seinen Clips und der Fuß-IK, ohne Netz; weg vom Netz,
+sobald die Figur ruhig steht (`nbFigure_StopTracking`). Mit dem Netz bietet das Menü keinen berechneten Gang mehr an
+und beginnt mit dem neutralen Stil. Die linke Maustaste schießt auch mit Spielfigur (bisher F), K tritt, und nur ohne
+Netz.
+
 ### Weitere Gelenkgrenzen am 13. Dezember 2026
 
 Zu F94. Fußgelenk 25 Grad nach innen und außen statt 15 und 10, Kopf 30 zur Seite statt 20, Hals 35 nach vorn statt 25
