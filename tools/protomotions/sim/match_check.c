@@ -42,6 +42,10 @@
 // or down, and turns about its root at up to SPIN rad/s about each axis, the same as nbsim_push gives it in training.
 // It tells how many pushes landed and how often the figure fell within 2 s of one. The pushes are the same for the
 // same SEED, and the same for every run of the program.
+// With --bank, round 263 (R5): how fast a foot the animation has down slid in the 0.25 s after the figure went over
+// to another frame of its bank and elsewhere; with --track also how fast a foot slipped over the ground at the points
+// it pressed on it with in Box3D, whatever the animation has, the slide the eye sees, without the way of a foot that
+// rolls over its toes.
 // With --track and --toggle, F103 E4, the figure follows its animation with the network for ON seconds, is then asked
 // every update to go back to its animation, see nbFigure_StopTracking, stays animated for OFF seconds and is taken by
 // the network again. It tells how often it went back, how long it was asked before it was calm (median and 95th
@@ -66,6 +70,56 @@
 #define RATE 60
 #define PI 3.14159265f
 #define MOST_UPDATES 200000
+
+// R5: the slides of a standing foot apart for the SWITCH_WINDOW updates after the figure went over to another frame of
+// its bank, where the fade carries a foot to where the new frame has it, and elsewhere
+#define SWITCH_WINDOW 15
+static float* switchSlides;
+static float* otherSlides;
+static int switchSlideCount, otherSlideCount, sinceSwitch, switchesSeen;
+// With --track the same for a foot that presses on the ground in Box3D, whatever the animation has: how fast it slips
+// over the ground where it presses, the slide the eye sees, without the way a foot that rolls over its toes goes
+static float* switchTouch;
+static float* otherTouch;
+static int switchTouchCount, otherTouchCount;
+
+// How fast a foot slips over the ground of the scene at the points it pressed on it with in the last step, the mean
+// over those points of the velocity along the ground; -1 where it presses nowhere
+static float SlipOnGround( b3BodyId foot, b3BodyId ground )
+{
+	b3ContactData contacts[16];
+	int count = b3Body_GetContactData( foot, contacts, 16 );
+	float sum = 0.0f;
+	int points = 0;
+	for ( int c = 0; c < count; ++c )
+	{
+		b3BodyId a = b3Shape_GetBody( contacts[c].shapeIdA ), b = b3Shape_GetBody( contacts[c].shapeIdB );
+		bool footIsA = B3_ID_EQUALS( a, foot );
+		if ( ( footIsA ? B3_ID_EQUALS( b, ground ) : B3_ID_EQUALS( a, ground ) ) == false )
+		{
+			continue;
+		}
+		b3Pos center = b3Body_GetWorldCenter( foot );
+		for ( int m = 0; m < contacts[c].manifoldCount; ++m )
+		{
+			const b3Manifold* manifold = contacts[c].manifolds + m;
+			for ( int k = 0; k < manifold->pointCount; ++k )
+			{
+				const b3ManifoldPoint* point = manifold->points + k;
+				if ( point->totalNormalImpulse <= 0.0f )
+				{
+					continue;
+				}
+				b3Pos at = b3OffsetPos( center, footIsA ? point->anchorA : point->anchorB );
+				b3Vec3 v = b3Body_GetWorldPointVelocity( foot, at );
+				v = b3MulSub( v, b3Dot( v, manifold->normal ), manifold->normal );
+				sum += b3Length( v );
+				points += 1;
+			}
+		}
+	}
+	return points > 0 ? sum / (float)points : -1.0f;
+}
 
 typedef struct Part
 {
@@ -107,6 +161,7 @@ typedef struct Scene
 	nbBoneDef bones[BONES];
 	nbRigDef rig;
 	nbTaskSystem* pool;
+	b3BodyId ground;
 } Scene;
 
 static int CreateScene( Scene* s, int count, int threads )
@@ -128,7 +183,8 @@ static int CreateScene( Scene* s, int count, int threads )
 	b3ShapeDef shapeDef = b3DefaultShapeDef();
 	shapeDef.baseMaterial.friction = 1.0f;
 	b3BoxHull box = b3MakeBoxHull( 4000.0f, 1.0f, 4000.0f );
-	b3CreateHullShape( b3CreateBody( s->physics, &bodyDef ), &shapeDef, &box.base );
+	s->ground = b3CreateBody( s->physics, &bodyDef );
+	b3CreateHullShape( s->ground, &shapeDef, &box.base );
 	nbWorldDef def = nbDefaultWorldDef();
 	def.physicsWorld = s->physics;
 	def.workerCount = threads;
@@ -639,6 +695,9 @@ static void RunPart( Scene* s, const Part* part, Watch* w, float start )
 		// A foot that stands, and stood the update before: how fast it slid over the ground
 		bool down[2];
 		nbFigure_GetFeetDown( f, down );
+		int switchesNow = nbFigure_GetInfo( f ).matchSwitches;
+		sinceSwitch = switchesNow != switchesSeen ? 0 : sinceSwitch + 1;
+		switchesSeen = switchesNow;
 		for ( int k = 0; k < 2; ++k )
 		{
 			b3Vec3 c = FootCenter( s, f, k == 0 ? nb_humanoidFootLeft : nb_humanoidFootRight );
@@ -646,9 +705,30 @@ static void RunPart( Scene* s, const Part* part, Watch* w, float start )
 			{
 				b3Vec3 d = b3Sub( c, feetBefore[k] );
 				w->slides[w->slideCount++] = sqrtf( d.x * d.x + d.z * d.z ) * RATE;
+				if ( sinceSwitch < SWITCH_WINDOW && switchSlideCount < MOST_UPDATES )
+				{
+					switchSlides[switchSlideCount++] = sqrtf( d.x * d.x + d.z * d.z ) * RATE;
+				}
+				else if ( sinceSwitch >= SWITCH_WINDOW && otherSlideCount < MOST_UPDATES )
+				{
+					otherSlides[otherSlideCount++] = sqrtf( d.x * d.x + d.z * d.z ) * RATE;
+				}
 				if ( toggling && toggleKind == 1 && stopSlideCount < TOGGLE_MOST )
 				{
 					stopSlides[stopSlideCount++] = sqrtf( d.x * d.x + d.z * d.z ) * RATE;
+				}
+			}
+			b3BodyId footBody = nbFigure_GetBody( f, k == 0 ? nb_humanoidFootLeft : nb_humanoidFootRight );
+			float slide = tracker != NULL ? SlipOnGround( footBody, s->ground ) : -1.0f;
+			if ( slide >= 0.0f )
+			{
+				if ( sinceSwitch < SWITCH_WINDOW && switchTouchCount < MOST_UPDATES )
+				{
+					switchTouch[switchTouchCount++] = slide;
+				}
+				else if ( sinceSwitch >= SWITCH_WINDOW && otherTouchCount < MOST_UPDATES )
+				{
+					otherTouch[otherTouchCount++] = slide;
 				}
 			}
 			feetBefore[k] = c;
@@ -786,6 +866,14 @@ static int Run( const Part* parts, int count, int threads, uint32_t* hash, bool 
 	Watch all = { 0 };
 	all.slides = malloc( sizeof( float ) * MOST_UPDATES );
 	int switchesBefore = 0;
+	switchSlides = malloc( sizeof( float ) * MOST_UPDATES );
+	otherSlides = malloc( sizeof( float ) * MOST_UPDATES );
+	switchSlideCount = otherSlideCount = 0;
+	switchTouch = malloc( sizeof( float ) * MOST_UPDATES );
+	otherTouch = malloc( sizeof( float ) * MOST_UPDATES );
+	switchTouchCount = otherTouchCount = 0;
+	sinceSwitch = SWITCH_WINDOW;
+	switchesSeen = nbFigure_GetInfo( s.figures[0] ).matchSwitches;
 	answerCount = 0;
 	wentOverCount = 0;
 	ToggleReset();
@@ -861,7 +949,51 @@ static int Run( const Part* parts, int count, int threads, uint32_t* hash, bool 
 		{
 			ToggleReport();
 		}
+		if ( bank != NULL )
+		{
+			float switchSum = 0.0f, otherSum = 0.0f;
+			for ( int k = 0; k < switchSlideCount; ++k )
+			{
+				switchSum += switchSlides[k];
+			}
+			for ( int k = 0; k < otherSlideCount; ++k )
+			{
+				otherSum += otherSlides[k];
+			}
+			printf( "standing feet slid %.3f m/s median, %.3f mean, %.3f 95th percentile in the %.2f s after a switch (%d), "
+					"%.3f median, %.3f mean, %.3f 95th percentile elsewhere (%d)\n",
+					(double)Percentile( switchSlides, switchSlideCount, 0.5f ),
+					switchSlideCount ? (double)( switchSum / (float)switchSlideCount ) : 0.0,
+					(double)Percentile( switchSlides, switchSlideCount, 0.95f ), (double)SWITCH_WINDOW / RATE,
+					switchSlideCount, (double)Percentile( otherSlides, otherSlideCount, 0.5f ),
+					otherSlideCount ? (double)( otherSum / (float)otherSlideCount ) : 0.0,
+					(double)Percentile( otherSlides, otherSlideCount, 0.95f ), otherSlideCount );
+			if ( tracker != NULL )
+			{
+				float a = 0.0f, b = 0.0f;
+				for ( int k = 0; k < switchTouchCount; ++k )
+				{
+					a += switchTouch[k];
+				}
+				for ( int k = 0; k < otherTouchCount; ++k )
+				{
+					b += otherTouch[k];
+				}
+				printf( "feet pressing on the ground slipped %.3f m/s median, %.3f mean, %.3f 95th percentile after a "
+						"switch (%d), %.3f median, %.3f mean, %.3f 95th percentile elsewhere (%d)\n",
+						(double)Percentile( switchTouch, switchTouchCount, 0.5f ),
+						switchTouchCount ? (double)( a / (float)switchTouchCount ) : 0.0,
+						(double)Percentile( switchTouch, switchTouchCount, 0.95f ), switchTouchCount,
+						(double)Percentile( otherTouch, otherTouchCount, 0.5f ),
+						otherTouchCount ? (double)( b / (float)otherTouchCount ) : 0.0,
+						(double)Percentile( otherTouch, otherTouchCount, 0.95f ), otherTouchCount );
+			}
+		}
 	}
+	free( switchSlides );
+	free( otherSlides );
+	free( switchTouch );
+	free( otherTouch );
 	free( all.slides );
 	*hash = Hash( &s );
 	DestroyScene( &s );

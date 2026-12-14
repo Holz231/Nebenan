@@ -18985,6 +18985,51 @@ darunter genau die Fähigkeiten, die der Bank fehlen: Treppe, Hang, Kante, Wand 
 (nach einem Wechsel rutscht ein stehender Fuß unter der Animation 0,26 bis 0,35 m/s, unter dem Netz von Training 6
 0,10 bis 0,13 m/s im Median), dann Hang und Treppe mit dem Code der Fußhalte.
 
+### R5, nachgezeichnet: hinter dem Netz rutscht kaum ein stehender Fuß (14. Dezember 2026)
+
+Auf `active-ragdoll-263`, in der Cloud, mit dem Netz von Training 6 (Epoche 6000, aus `tracking-v4-astra`, siehe
+„`balance-astra` gemessen“) nach den zwölf Bänken von Runde 259, Saaten 31 und 67, je 12 Bewegungen von 30 s, wie mit
+einem Gamepad und zufällig, 48 Läufe, alle bitgleich. Nicht gebaut; der Prototyp liegt als
+`docs/Regeln/trial263.patch` im Repository.
+
+**Das Maß.** `nebenan_match_check` zählt jetzt das Gleiten eines Fußes an den Punkten, mit denen er in Box3D auf den
+Boden drückt (`totalNormalImpulse > 0`), getrennt in den 0,25 s nach einem Wechsel der Bank und sonst (Hinweis von
+Astra). Das alte Maß, der Fuß, den die Animation unten hat, zeigt unter dem Netz viel mehr, als da ist: Die Animation
+hat den Fuß unten, der Körper oft nicht, und `nbFigure_GetFeetDown` liest die Zeit der Bank (`matchTime`), das Netz
+folgt der Pose `NB_TRACK_LEAD` Entscheidungen davor (ebenfalls Astra).
+
+| | gleitet nach einem Wechsel, Mittel / 95. Perzentil | sonst | Fuß laut Animation unten, nach Wechsel / sonst |
+| --- | ---: | ---: | ---: |
+| wie mit einem Gamepad | 0,21 / 1,61 m/s | 0,11 / 0,59 | 0,52 / 0,44 m/s |
+| zufällig | 0,17 / 1,09 | 0,11 / 0,65 | 0,42 / 0,30 |
+
+Im Median gleiten belastete Füße 2 bis 4 mm/s; nach einem Wechsel wird nur der Schwanz länger. Aufgeteilt nach Fällen
+(Messbau, eine Bank, 18 800 Entscheidungen mit belastetem Fuß): Ein Fuß, den die Animation unten hat und der drückt,
+gleitet im Mittel 0,03 m/s, in 3 % über 0,25 m/s. Das Gleiten steckt woanders: in Füßen, die die Animation schon hebt,
+die aber noch drücken und mitgeschleift werden (0,40 bis 0,61 m/s im Mittel, ein Viertel bis die Hälfte über 0,25), und
+in Füßen einer Figur, deren fernster Knochen weiter als `NB_TRACK_FOLLOW_FAR` von der Animation ist (0,4 bis 0,5 m/s).
+
+**Versucht, alle ohne messbare Wirkung** (eine Bank, wie mit einem Gamepad, Saat 31; 95. Perzentil nach Wechsel / sonst,
+ohne: 0,53 / 0,24 m/s):
+- Die Korrektur von Hüfte und Knie (`nbTrackReachTarget`) für einen stehenden Fuß auf die Stelle richten, wo er
+  aufsetzte, statt auf den Fuß der Animation, Anteil 0,45 und 1,0: 0,50 bis 0,55 / 0,20 bis 0,30. Dabei gefunden: Die
+  Stelle war relativ zum Becken genommen (`nbTrackPlace` liest Orte vom Ankerknochen aus), sie wanderte mit.
+- Eine IK hinter dem Netz (`nbR5Leg`): die Ziele von Hüfte und Knie so gedreht, dass der Punkt, mit dem der Fuß drückt,
+  auf dem Boden bleibt, nur entlang des Bodens, der Fuß behält die Drehung des Netzes; die Kontakte aus der Zeit der
+  Pose, der das Netz folgt; Halten neu verankert, wo der Druckpunkt um 3 cm wandert (Abrollen über Ferse und Zehen),
+  gelöst, wo die Figur ihr Gleichgewicht verliert; `nbTrackReachTarget` für gehaltene Beine aus. Zurück um den Weg, den die
+  Animation den Punkt seit dem Aufsetzen mitnahm, um den Weg, den der Körper glitt, oder beides: 0,48 bis 0,55 / 0,22
+  bis 0,27. Auch den Fuß halten, solange er drückt, obwohl die Animation ihn hebt: 0,48 / 0,25 bis 0,27.
+- Stürze, Abstand und Tempo blieben in allen gleich. Geprüft: Aus den Drehungen der Körper gerechnet liegt der Knöchel
+  unter 1 cm dort, wo er ist; aus den Zielen des Netzes 4 bis 42 cm daneben. Das Netz gibt über das Ziel hinaus vor; die
+  Federn ziehen, sie stellen nicht hin.
+
+**Folge.** Auf flachem Boden hält das Netz einen stehenden Fuß schon; was gleitet, sind Füße, die es anheben will, und
+eine Figur, die ihr Gleichgewicht verliert. Beides ist Sache des Netzes und seines Trainings, nicht einer IK hinter ihm.
+R5 bleibt für das, was die Bank nicht hat: Hang, Treppe und Schutt, gemessen in einer Szene mit unebenem Boden, und für
+Figuren ohne Netz (nach E4 die meisten), deren Animation nach einem Wechsel tatsächlich 0,26 bis 0,35 m/s rutscht: Dort
+ist die IK rein kinematisch, wie `nbPlaceFeet` für Figuren ohne Steuerung.
+
 ### Weitere Gelenkgrenzen am 13. Dezember 2026
 
 Zu F94. Fußgelenk 25 Grad nach innen und außen statt 15 und 10, Kopf 30 zur Seite statt 20, Hals 35 nach vorn statt 25
