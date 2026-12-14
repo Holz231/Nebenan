@@ -17908,6 +17908,12 @@ Warmstarts zerlegen. Training 5 läuft vorher zu Ende.
   wählen wir selbst. Der Simulator nebenan setzt den Stoß schon um (`_apply_root_velocity_impulse`), ProtoMotions plant
   ihn. In der Bibliothek kommt ein Modus mit Stößen zu `nebenan_match_check`, damit die Runde misst, ob die Figur sie
   abfängt.
+  **Gemessen am 14. Dezember 2026:** Mit dem Netz von Training 6 fällt die Figur nach Treffern gegen die Brust von
+  20 N s (0,27 m/s für die ganze Figur, im Bereich der Stöße des Trainings) nie und tritt wie sonst; bei 40, 60 und
+  80 N s fällt sie in 0,3, 6,7 und 35,7 % (Gamepad) und setzt die Füße bis zu ein Drittel öfter und ein Fünftel kürzer.
+  Treffer im Spiel liegen meist darüber (`knockdownImpulse` 50 N s, der Tritt der Demo bis 150 N s). Für ein nächstes
+  Training also Stöße bis zu dieser Stärke, am besten wie ein Treffer an einem Knochen. Zahlen in
+  `tools/protomotions/README.md` unter „Wie stark ein Treffer sein darf“.
 - **B3, kürzere Stücke.** Geprüft: ProtoMotions wählt den Start in einer Bewegung gleichverteilt
   (`MotionManager.sample_time`, voreingestellt in 20 Prozent der Fälle am Anfang, `init_start_prob`) und gewichtet nur
   ganze Bewegungen nach ihrem Erfolg: Nach jeder Auswertung wird eine gehaltene mit 0,999 hoch `eval_metrics_every`
@@ -18124,6 +18130,9 @@ Bibliothek geprüft, ob er dort ansetzen kann; gemessen ist noch keiner, außer 
   muss weiche Federn aber kennen: Unser Simulator (`simulator.py`, `_set_springs`, unser Code) kann im Training je
   Figur zufällig weichere Federn setzen, ohne Änderung an ProtoMotions, das selbst keine Zufallsfedern kennt. In der
   Bibliothek setzt `nbTrackSprings` die Federn.
+  **Zurückgestellt am 14. Dezember 2026**, nicht gemessen: Das Gleichgewicht hält das Netz, weichere Federn änderten nur,
+  wie weit ein getroffenes Glied nachgibt. Das hastige Treten nach Treffern kommt von Treffern, die stärker sind als die
+  Stöße des Trainings, siehe B2.
 - **E8, die Bank als kleines Netz.** Eine Bank braucht 433 Bytes je Bild, ein Stil rund 8 MB. Für viele Stile zugleich
   ließe sich die Bank, wie bei Learned Motion Matching (Holden und andere, SIGGRAPH 2020), durch kleine Netze ersetzen:
   eins macht aus den Merkmalen die Pose, eins geht ein Bild weiter, eins ersetzt die Suche. Speicher fast nur noch die

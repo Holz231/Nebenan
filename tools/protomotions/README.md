@@ -1738,7 +1738,8 @@ wieder steht.
   Auffangen mit halbem oder drei Vierteln des Tempos des Körpers suchen, die Füße stärker zur Animation ziehen (0,8 und
   1,2 statt 0,45) oder die Beine zu den Winkeln der Animation (0,15 und 0,4): 2,56 bis 2,61 / 2,39 bis 2,42 gehobene
   Schritte je s nach Treffern statt 2,61 / 2,42, gefallen 35,9 bis 38,3 / 31,1 bis 34,3 %.
-- **Das hastige Treten kommt vom Netz.** Abhilfe wäre im Training: eine Strafe für schnell wechselnde Ausgaben
+- **Das hastige Treten kommt vom Netz** (nachgemessen am 14. Dezember 2026: nur bei Treffern, die stärker sind als die
+  Stöße im Training, siehe „Wie stark ein Treffer sein darf“). Abhilfe wäre im Training: eine Strafe für schnell wechselnde Ausgaben
   (`compute_action_rate_l2` von ProtoMotions, in deren Rezepten `mlp_bm_l2c2.py` und `anatomical_soma_fsq_mimic.py` mit
   Gewicht −0,1) und eine höhere Strafe für Fußkontakte, die nicht zur Aufnahme passen (heute −0,1). Nicht in Training 8
   aufgenommen: Dort ändern sich schon drei Dinge (Korrekturen statt Winkel, Hände und Füße, die Reibung); mit einer
@@ -2048,6 +2049,51 @@ es alle Läufe nach einer Bank auf das Bit ändert und nichts Messbares bringt. 
 **Nebenbei gesehen:** Ohne Überblendung des Tempos reagiert die Figur 0,04 bis 0,07 s früher auf die Steuerung, mehr
 als F3 brachte, aber das Becken ruckt mehr als doppelt so stark. Ob eine kürzere Überblendung des Tempos (unter 0,25 s)
 einen Teil davon ohne den Ruck holt, ist nicht gemessen.
+
+## Wie stark ein Treffer sein darf (14. Dezember 2026): gemessen
+
+Die Frage des Nutzers zu E7: Soll der Körper nicht so bleiben und auf Stöße mit Gleichgewicht reagieren? Das tut er:
+Das Gleichgewicht hält das Netz, die Bibliothek fängt mit E2 auf. E7 (weichere Federn an getroffenen Gliedern) änderte
+nur, wie weit ein getroffener Arm nachgibt, und das Netz hat weiche Federn nie gesehen. Nicht gemessen und nicht gebaut,
+zurückgestellt. Gemessen wurde stattdessen, woher das hastige Treten nach Treffern kommt.
+
+**Die Teile der Belohnung in den Trainings**, aus den Tensorboard-Dateien von ProtoMotions:
+
+- **Eine Strafe für schnell wechselnde Ausgaben gibt es schon** (`compute_action_smoothness` im Rezept `mimic`, Gewicht
+  −0,02 auf die Länge der Änderung der verarbeiteten Ausgaben). In Training 6 kostete sie am Ende −0,031 je Schritt bei
+  einer Belohnung von 0,91, also gut 3 %. Die Abhilfe, die der Abschnitt zu E3 vorschlug (`compute_action_rate_l2`),
+  käme dazu, sie wäre nichts Neues.
+- **Die Füße passen in Training 8 besser zu den Aufnahmen.** Die Strafe für Fußkontakte, die nicht zur Aufnahme passen,
+  zählte bei Epoche 380 bis 405 im Mittel 0,583 (Training 6), 0,622 (Training 7) und 0,433 (Training 8) Abweichungen
+  je Schritt. Training 8 hat die berichtigten Fußkontakte der Daten.
+
+**Treffer verschiedener Stärke.** Das Netz von Training 6 (Mittel der Epochen 6000 bis 8000), 12 Stile, Saaten 31 und
+67, Gamepad / zufällig, alle 3 s ein Treffer gegen die Brust aus zufälliger Richtung, sobald das Netz die Figur 1 s
+geführt hat. Die Figur wiegt 74 kg; im Training stieß der Simulator alle Knochen zugleich an, in Training 6 um bis zu
+0,3 m/s je Richtung über den Boden, in Training 8 um bis zu 0,5 m/s.
+
+| Treffer gegen die Brust | 20 N s | 40 N s | 60 N s | 80 N s |
+|---|---:|---:|---:|---:|
+| Tempo, das er der ganzen Figur gibt | 0,27 m/s | 0,54 m/s | 0,81 m/s | 1,08 m/s |
+| gefallen in 1,5 s danach | 0 / 0 % | 0,3 / 0,1 % | 6,7 / 4,7 % | 35,7 / 31,4 % |
+| gehobene Schritte je s in 2 s danach (sonst) | 2,05 / 1,42 (1,97 / 1,38) | 2,30 / 1,79 (1,97 / 1,39) | 2,53 / 2,16 (1,89 / 1,35) | 2,63 / 2,41 (1,67 / 1,28) |
+| Weg seit dem letzten Aufsatz desselben Fußes, danach (sonst) | 1,13 / 0,86 m (1,17 / 0,87) | 1,01 / 0,73 m (1,18 / 0,88) | 0,91 / 0,65 m (1,14 / 0,86) | 0,83 / 0,62 m (1,03 / 0,76) |
+| beide Füße am Boden, danach | 4,6 / 20,1 % | 4,1 / 17,0 % | 3,5 / 13,3 % | 2,6 / 8,6 % |
+| aufgefangen (E2) | 5 / 15 | 206 / 147 | 2938 / 2435 | 5901 / 5835 |
+
+- **Im Bereich der Stöße des Trainings tritt die Figur wie sonst.** Nach Treffern von 20 N s fiel sie nie und setzte die
+  Füße so oft und so weit wie ohne Treffer.
+- **Darüber wächst das hastige Treten mit der Stärke**, und mit ihm die Stürze: bei 80 N s ein Drittel mehr Schritte,
+  ein Fünftel kürzer, kaum noch auf beiden Füßen. Die Bibliothek setzt `knockdownImpulse` auf 50 N s, der Tritt der Demo
+  geht bis 150 N s: Treffer im Spiel liegen meist über dem, was das Netz geübt hat.
+- **Die Abhilfe liegt im Training:** Stöße bis zur Stärke der Treffer im Spiel, möglichst wie ein Treffer an einem
+  Knochen statt an allen zugleich. Ob die Figur dann ruhig oder ebenso hastig tritt, zeigt erst ein Training.
+  Aufnahmen von Menschen, die geschubst werden und sich fangen, gäben ihr dazu ein Vorbild.
+
+Gemessen im Mess-Build `~/nb-avoid` (Stand von E2 mit abgeschalteten Schaltern), nicht in der Bibliothek von heute: Ohne
+Treffer endet derselbe Lauf dort anders auf das Bit (Drunk, Gamepad, Saat 31: 0x75c52156 gegen 0xbe54a6e9). Verglichen
+werden nur die Stärken untereinander. Ein Treffer gegen die Brust dreht den Rumpf, ein Stoß im Training nicht; das
+Tempo der ganzen Figur ist nur ein grober Vergleich.
 
 ## Rutschen nach einem Wechsel: direkt gemessen, Standfuß festhalten (14. Dezember 2026): gemessen, nicht gebaut
 
