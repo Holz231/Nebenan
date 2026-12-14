@@ -876,8 +876,9 @@ static uint32_t RunTrackAnimationScenario( int threadCount, bool unbank )
 	return fine ? hash : 0u;
 }
 
-// A figure the network drives after a bank that stands takes a hit on its bones: one below the knockdown impulse pushes
-// its chest, and one above it does not make it fall at once, the network has its chance to catch it
+// A figure the network drives after a bank that stands takes a hit on its bones where it hits, over the next step, see
+// nbPressHit: one below the knockdown impulse moves its chest not before the step and pushes it over it, and one above
+// it does not make it fall at once, the network has its chance to catch it
 static int TrackHitTest( void )
 {
 	TrackNet net;
@@ -904,21 +905,82 @@ static int TrackHitTest( void )
 	float before = b3Body_GetLinearVelocity( chest ).x;
 	nbHitDef soft = { 1, nb_humanoidChest, { 20.0f, 0.0f, 0.0f }, b3Body_GetWorldCenter( chest ) };
 	fine = fine && nbFigure_ApplyHit( scene.figure, &soft );
+	float early = b3Body_GetLinearVelocity( chest ).x - before;
+	nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
 	float pushed = b3Body_GetLinearVelocity( chest ).x - before;
 	fine = fine && nbFigure_GetState( scene.figure ) == nb_figureTracked;
 
 	nbHitDef hard = { 2, nb_humanoidChest, { 60.0f, 0.0f, 0.0f }, b3Body_GetWorldCenter( chest ) };
 	fine = fine && nbFigure_ApplyHit( scene.figure, &hard );
 	bool stayed = nbFigure_GetState( scene.figure ) == nb_figureTracked;
-	printf( "  a hit of 20 N s pushed the chest by %.2f m/s, after one of 60 N s it still tracks: %d\n", (double)pushed,
-			stayed ? 1 : 0 );
+	printf( "  a hit of 20 N s pushed the chest by %.2f m/s over the next step, %.2f before it, after one of 60 N s it "
+			"still tracks: %d\n",
+			(double)pushed, (double)early, stayed ? 1 : 0 );
 
 	DestroyTrackScene( &scene );
 	nbDestroyTracker( tracker );
 	nbDestroyMotionBank( bank );
 	free( net.data );
 	ENSURE( fine && stayed );
-	ENSURE( pushed > 0.2f );
+	ENSURE( pushed > 0.2f && early == 0.0f );
+	return 0;
+}
+
+// The bones of the arms do not make a figure that follows its animation fall, see NB_TRACK_LOST: a hand or a forearm
+// held a meter to the side for four steps leaves it tracking, past the 0.75 m at which any other bone makes it fall at
+// once, and a shin or the head held there makes it fall
+static int TrackLostArmsTest( void )
+{
+	int bones[5] = { nb_humanoidHandRight, nb_humanoidHandLeft, nb_humanoidForearmRight, nb_humanoidShinLeft,
+					 nb_humanoidHead };
+	TrackNet net;
+	MakeTrackNet( &net );
+	nbTracker* tracker = nbCreateTracker( net.data, net.size );
+	size_t size;
+	unsigned char* data = MakeStandBank( &size );
+	nbMotionBank* bank = nbCreateMotionBank( data, size );
+	free( data );
+	for ( int k = 0; k < 5; ++k )
+	{
+		TrackScene scene;
+		CreateTrackScene( &scene, 1, true );
+		nbFigure_SetMotionBank( scene.figure, bank );
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		nbSteer stand = { b3Vec3_zero, 0.4f, true, false };
+		nbFigure_Steer( scene.figure, &stand );
+		ENSURE( tracker != NULL && nbFigure_TrackAnimation( scene.figure, tracker ) );
+		for ( int step = 0; step < 30; ++step )
+		{
+			nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		}
+		ENSURE( nbFigure_GetState( scene.figure ) == nb_figureTracked );
+		b3BodyId body = nbFigure_GetBody( scene.figure, bones[k] );
+		b3Pos away = b3OffsetPos( b3Body_GetPosition( body ), ( b3Vec3 ){ 1.0f, 0.0f, 0.0f } );
+		float farthest = 0.0f;
+		int tracked = 0;
+		for ( int step = 0; step < 4; ++step )
+		{
+			b3Body_SetTransform( body, away, b3Body_GetRotation( body ) );
+			b3Body_SetLinearVelocity( body, b3Vec3_zero );
+			nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+			farthest = b3MaxFloat( farthest, nbFigure_GetTrackError( scene.figure ) );
+			tracked += nbFigure_GetState( scene.figure ) == nb_figureTracked ? 1 : 0;
+		}
+		printf( "  bone %d held a meter off: the farthest bone up to %.2f m, tracking in %d of 4 steps\n", bones[k],
+				(double)farthest, tracked );
+		DestroyTrackScene( &scene );
+		if ( k < 3 )
+		{
+			ENSURE( tracked == 4 && farthest > 0.75f );
+		}
+		else
+		{
+			ENSURE( tracked < 4 );
+		}
+	}
+	nbDestroyTracker( tracker );
+	nbDestroyMotionBank( bank );
+	free( net.data );
 	return 0;
 }
 
@@ -936,7 +998,8 @@ static int TrackHitTest( void )
 #define NB_EXPECTED_TRACK_ANIMATION_HASH 0xb03fcac9u
 
 // A figure that follows its animation falls where a bone stays past half a meter for 0.3 s, at once where a bone goes
-// past 0.75 m or its anchor bone past half a meter, and the time starts again where the bone comes back
+// past 0.75 m or its anchor bone past half a meter, and the time starts again where the bone comes back. The bones of
+// the arms do not count, see TrackLostArmsTest
 static int TrackLostTest( void )
 {
 	float step = 1.0f / 60.0f, held = 0.0f;
@@ -1377,9 +1440,10 @@ static int TrackAnimationTest( void )
 // an update think at once on the threads of the world, see nbThinkTracked in figure.c, F103 E5, and where the network
 // lost a figure it thinks before the figure falls. Returns a hash of where the bones of all figures are at every
 // decision, 0 if something is off.
-// After a bank since 14 December 2026, which changed the hash from 0xa1dfa1f9.
+// After a bank since 14 December 2026, which changed the hash from 0xa1dfa1f9. Since that day the arms do not make a
+// figure fall, see NB_TRACK_LOST, which changed it from 0x4834b78b; the figures fall and track again as often.
 #define TRACK_MANY 6
-#define NB_EXPECTED_TRACK_MANY_HASH 0x4834b78bu
+#define NB_EXPECTED_TRACK_MANY_HASH 0x81f7eae2u
 
 static uint32_t RunTrackManyScenario( int threadCount, int* fellCount, int* trackedAgain )
 {
@@ -1508,6 +1572,7 @@ int TrackTest( void )
 	RUN_TEST( TrackStopTest );
 	RUN_TEST( TrackLostTest );
 	RUN_TEST( TrackHitTest );
+	RUN_TEST( TrackLostArmsTest );
 	RUN_TEST( TrackReachTest );
 	RUN_TEST( TrackFollowTest );
 	RUN_TEST( TrackPullTest );

@@ -176,6 +176,11 @@ typedef struct nbBone
 	// fall and blast, zero while the ragdoll sleeps, see nbPassFigureThrough
 	b3Vec3 stepVelocity;
 
+	// The hits on the bone that the next step lays on as forces, see nbPressHit: their impulse and their angular impulse
+	// about the center of mass of the bone, both in the world
+	b3Vec3 pressImpulse;
+	b3Vec3 pressTurn;
+
 	// The spring that swings the bone from a hit while the figure stands, see nbBoneDef::flinch: how fast a hit turns it
 	// against how fast it would turn what the bone carries, the angular frequency of the spring, zero for none, and its
 	// damping ratio, and whether what it carries hangs beside the body at rest, see nbLagCarried. Its swing about its joint
@@ -499,6 +504,8 @@ typedef struct nbFigure
 	int hitNext;
 	int hitMemoryCount;
 	int hitCount;
+	// Whether a bone holds a hit the next step lays on, see nbPressHit
+	bool pressed;
 	int knockdownCount;
 	int getUpCount;
 	int abortCount;
@@ -960,6 +967,9 @@ NB_ARRAY_DECLARE( nbBoneRef, nbBoneRefArray );
 
 // Move the animated figures, set the joints of the ragdolls and get up those that can, in every update after a step
 void nbUpdateFigures( nbWorld* world, float timeStep );
+// Lay the hits pressed on figures since the last step on their bones as forces over the step of timeStep seconds about
+// to come, see nbPressHit, right before it
+void nbLayHits( nbWorld* world, float timeStep );
 
 // A figure driven by a learned network, figure_track.c: start to follow a motion, placed in its first frame with its
 // bones dynamic, false where the figure, the network and the motion do not fit; let the network see when its time has
@@ -988,8 +998,9 @@ void nbTrackAct( nbFigure* f );
 float nbTrackError( const nbFigure* f );
 
 // Whether a figure that follows its animation lost its body, once an update: a bone past NB_TRACK_LOST from where the
-// network sent it for NB_TRACK_HOLD seconds, its anchor bone past NB_TRACK_LOST or any bone past NB_TRACK_FAR. The rule
-// by itself, with the seconds a bone has been past it, which it keeps.
+// network sent it for NB_TRACK_HOLD seconds, its anchor bone past NB_TRACK_LOST or any bone past NB_TRACK_FAR, the
+// arms of the humanoid not counted, see NB_TRACK_LOST. The rule by itself, with the seconds a bone has been past it,
+// which it keeps.
 bool nbTrackLost( nbFigure* f, float timeStep );
 // Whether a bone of a figure that follows its animation was more than NB_TRACK_LOST from where the network sent it at
 // the last decision; then its animation catches the body, see nbMatchAdvance. From the next decision on, the poses the

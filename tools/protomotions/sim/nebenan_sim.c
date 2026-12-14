@@ -554,9 +554,10 @@ NBSIM_API void nbsim_push( int count, const int* envs, const float* velocity, co
 	}
 }
 
-// A hit on one bone of each of count figures, as a game hits a figure a network drives, see nbFigure_SpreadHit: for each
+// A hit on one bone of each of count figures, as a game hits a figure a network drives, see nbFigure_PressHit: for each
 // its place in envs, the bone in the order of the library and the impulse in newton seconds in the world. The hit comes
-// in 10 cm before the center of mass of the bone, against the impulse, about where a shot meets the surface of a trunk.
+// in 10 cm before the center of mass of the bone, against the impulse, about where a shot meets the surface of a trunk,
+// and acts there as a force over the next step of nbsim_step_world, which lays it on as nbWorld_Step does.
 NBSIM_API void nbsim_hit( int count, const int* envs, const int* bones, const float* impulses )
 {
 	for ( int n = 0; n < count; ++n )
@@ -570,7 +571,7 @@ NBSIM_API void nbsim_hit( int count, const int* envs, const int* bones, const fl
 			continue;
 		}
 		b3Pos point = b3OffsetPos( b3Body_GetWorldCenter( env->body[bone] ), b3MulSV( -0.1f / length, impulse ) );
-		nbFigure_SpreadHit( env->figure, bone, impulse, point );
+		nbFigure_PressHit( env->figure, bone, impulse, point );
 	}
 }
 
@@ -692,10 +693,12 @@ NBSIM_API void nbsim_step_world( int world, float seconds, int substeps, int tim
 {
 	for ( int k = 0; k < times; ++k )
 	{
-		// Box3D lets go of a force after every step: the forces of nbsim_force are laid on again before each
+		// Box3D lets go of a force after every step: the forces of nbsim_force are laid on again before each, and the hits
+		// of nbsim_hit before the first, as nbWorld_Step lays them on
 		for ( int e = world; e < s.envCount; e += s.worldCount )
 		{
 			const Env* env = s.envs + e;
+			nbFigure_LayHits( env->figure, seconds );
 			if ( env->forceBone >= 0 )
 			{
 				b3BodyId body = env->body[env->forceBone];

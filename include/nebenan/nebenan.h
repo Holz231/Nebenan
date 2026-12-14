@@ -577,8 +577,10 @@ NB_API void nbFigure_GetFeetDown( nbFigureId figureId, bool* feet );
 /// it lands, the head and the arms of the humanoid, see nbBoneDef::flinch, and a humanoid steps to catch it where it
 /// cannot over its feet, see nbFigureDef::stepReach. A figure that catches itself takes any hit the same way, a figure
 /// that gets up falls from a quarter of the knockdown impulse, and a ragdoll takes the impulse the same way, slack for
-/// nbFigureMotors::stunTime. A figure a network drives, see nbFigure_TrackAnimation, takes any hit spread over its
-/// bones the same way, and the network catches it or the figure falls as it falls from tracking.
+/// nbFigureMotors::stunTime. A figure a network drives, see nbFigure_TrackAnimation, takes any hit where it hits: on
+/// the bone, at the point, as a force over the next step of the world, see nbFigure_PressHit, so a hit at the wrist turns
+/// the forearm and one high on the chest tips the trunk. The network catches it or the figure falls as it falls from
+/// tracking; a bone of its arms far from where the network sent it does not make it fall.
 /// @return true if the hit landed, false if a hit with this id landed before or the bone does not exist
 NB_API bool nbFigure_ApplyHit( nbFigureId figureId, const nbHitDef* hit );
 
@@ -586,11 +588,25 @@ NB_API bool nbFigure_ApplyHit( nbFigureId figureId, const nbHitDef* hit );
 /// its bones have, for a hit the game wants to win, see the roadmap 26.4.
 NB_API void nbFigure_Knockdown( nbFigureId figureId );
 
-/// Spread a hit over the bones of a figure as a figure a network drives takes it, see nbFigure_ApplyHit, and change
-/// nothing else of the figure: not its state, not the hits it remembers. For a simulator that steps the bones itself, as
-/// the training of tools/protomotions does, so that a hit there lands as in a game. The bones must be dynamic. Nothing
-/// for a bone that does not exist.
+/// Spread a hit over the bones of a figure as a figure that catches itself without a network and a ragdoll take it, see
+/// nbFigure_ApplyHit, and change nothing else of the figure: not its state, not the hits it remembers. Every bone takes
+/// a part at its center of mass, so no bone turns from where it was hit. Until 14 December 2026 the way of a figure a
+/// network drives, which now takes it with nbFigure_PressHit; for measuring the two against each other. The bones must be
+/// dynamic. Nothing for a bone that does not exist.
 NB_API void nbFigure_SpreadHit( nbFigureId figureId, int bone, b3Vec3 impulse, b3Pos point );
+
+/// Press a hit on a bone of a figure as a figure a network drives takes it, see nbFigure_ApplyHit: the impulse in newton
+/// seconds at the point in the world, which the next step lays on the bone as a force for its length, the joints passing
+/// it on while it lasts. nbWorld_Step lays it on; a simulator that steps the Box3D world itself, as the training of
+/// tools/protomotions does, calls nbFigure_LayHits right before each step, so that a hit there lands as in a game.
+/// Changes nothing else of the figure: not its state, not the hits it remembers. The bones must be dynamic. Nothing for a
+/// bone that does not exist.
+NB_API void nbFigure_PressHit( nbFigureId figureId, int bone, b3Vec3 impulse, b3Pos point );
+
+/// Lay the hits pressed on a figure since the last step on its bones as forces over the next step of timeStep seconds,
+/// see nbFigure_PressHit; Box3D lets go of them after that step. Only for a program that steps the Box3D world itself,
+/// nbWorld_Step does it. Nothing for a step of no time.
+NB_API void nbFigure_LayHits( nbFigureId figureId, float timeStep );
 
 /// The pose of the figure as the physics has it: the world transform of every bone, up to capacity.
 /// @return the number of transforms written

@@ -132,7 +132,7 @@ class Sim:
 
     def hit(self, envs, bones, impulses):
         """A hit on one bone of each figure of envs, as a game hits a figure a network drives: the bones in the order of
-        the library, the impulses [len(envs), 3] in newton seconds in the world"""
+        the library, the impulses [len(envs), 3] in newton seconds in the world. It acts during the next step."""
         ids = np.ascontiguousarray(envs, np.int32)
         bones = np.ascontiguousarray(bones, np.int32)
         impulses = np.ascontiguousarray(impulses, np.float32)

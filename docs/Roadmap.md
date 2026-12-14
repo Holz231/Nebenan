@@ -17917,7 +17917,8 @@ Warmstarts zerlegen. Training 5 läuft vorher zu Ende.
   **Eingebaut am 14. Dezember 2026:** Treffer wie im Spiel an einem Knochen, neben den Stößen: in `mimic_match8.py` alle
   3 bis 8 s 10 bis 80 N s auf einen Knochen nach seiner Masse, verteilt mit `nbFigure_SpreadHit` der Bibliothek, wie
   eine geführte Figur einen Treffer nimmt. Geprüft, dass sie ankommen und das Training nicht bremsen; ihre Wirkung zeigt
-  erst Training 8. Zahlen im README unter „Treffer an einzelnen Knochen im Training“.
+  erst Training 8. Zahlen im README unter „Treffer an einzelnen Knochen im Training“. Seit dem Abend desselben Tags
+  am Trefferpunkt mit `nbFigure_PressHit`, wie das Spiel jetzt trifft (E16).
 - **B3, kürzere Stücke.** Geprüft: ProtoMotions wählt den Start in einer Bewegung gleichverteilt
   (`MotionManager.sample_time`, voreingestellt in 20 Prozent der Fälle am Anfang, `init_start_prob`) und gewichtet nur
   ganze Bewegungen nach ihrem Erfolg: Nach jeder Auswertung wird eine gehaltene mit 0,999 hoch `eval_metrics_every`
@@ -18253,6 +18254,12 @@ Bibliothek geprüft, ob er dort ansetzen kann; gemessen ist noch keiner, außer 
   Unterarm lässt die Sturzregel eine Figur fallen, die noch aufrecht steht (77 bis 82 % dieser Stürze); ohne die Arme
   in der Regel 13 und 8 statt 75 und 73 %, ohne Treffer unverändert. Zahlen im README unter „Wirkt ein Treffer dort,
   wo er trifft?“.
+  **Eingebaut am 14. Dezember 2026, beides:** Ein Treffer auf eine Figur im Netz wirkt am Trefferpunkt als Kraft über
+  den nächsten Schritt (`nbPressHit`, öffentlich `nbFigure_PressHit` und `nbFigure_LayHits`), im Spiel und im
+  Trainings-Simulator gleich; die Sturzregel zählt die Arme nicht mehr, ebenso Abbruch und Auswertung in
+  `mimic_match8.py`. Ohne Treffer bleibt alles Bit für Bit gleich; mit Treffern von 80 N s fällt das Netz von Training
+  6 an der Brust nach 34 / 30 statt 20 / 17 %, am Unterarm nach 36 / 28 statt 75 / 73 %. Neu gefunden: Nach
+  Unterarm-Treffern lösen fast alle Stürze im Stehen ein Fuß mehr als 0,75 m neben dem Ziel aus (561 von 564).
   **Gebaut am 14. Dezember 2026:** Der Trainings-Simulator stößt eine Figur, die ein Stück von CrowdDNA nachmacht, wie
   die Aufnahme: `nbsim_force` hält eine Kraft an einem Punkt eines Knochens, `sim/nebenan/pushes.py` legt den Verlauf
   der Stange zur Zeit der Bewegung an, gespiegelt für gespiegelte Stücke, mit dem Impuls mal `scale` mal Masse der

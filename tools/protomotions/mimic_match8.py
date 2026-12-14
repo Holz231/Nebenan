@@ -22,6 +22,11 @@
   file, as training8.sh writes it with pushes_of.py for the motions of CrowdDNA, a figure that follows one of them is
   pushed at its time as the person was, see recorded_pushes in sim/nebenan/simulator.py. They come in the evaluation
   too, as they belong to the motion. Without that file nothing changes.
+- Hits where they hit (14 December 2026): a hit acts on its bone at its point as a force over the next step, as the
+  library has it since that day (nbFigure_PressHit); until then it was spread over the bones.
+- The arms do not end an episode (14 December 2026): an episode ends and the evaluation counts a motion lost by the
+  bodies but the arms, see FALL_BODIES, as the library lets a figure fall since that day. A hand knocked half a meter
+  off by a hit on the forearm ended the episode before, so the network never learned to bring it back.
 
 Everything else as in mimic_match7.py (the pushes, the critic sees 1/3, 2/3 and 1 s ahead, exploration per motion),
 but an episode ends at 0.5 m again as in training 6, see TERMINATE; written out here as ProtoMotions loads a copy of this
@@ -36,11 +41,11 @@ from protomotions.agents.ppo.config import StdMode
 from protomotions.envs.mdp_component import MdpComponent
 from protomotions.envs.obs.target_poses import build_max_coords_target_poses
 from protomotions.envs.terminations.rule import TerminationRule
-from protomotions.envs.terminations.tracking import max_body_pos_error
 from protomotions.simulator.base_simulator.config import DomainRandomizationConfig, PushDomainRandomizationConfig
 
 from nebenan.residual import ResidualMimicControlConfig, residual_action_config
 from nebenan.rewards import compute_ends_rew
+from nebenan.terminations import max_body_pos_error_of
 from protomotions.envs.body_selection import BodySelection
 from protomotions.envs.rewards.meta import RewardMeta
 
@@ -55,8 +60,8 @@ scene_lib_config = _mimic.scene_lib_config
 motion_lib_config = _mimic.motion_lib_config
 apply_inference_overrides = _mimic.apply_inference_overrides
 
-# As in mimic_match.py: the evaluation plays every motion at 30 decisions a second and counts it lost where any body is
-# more than 0.5 m from where the motion has it. For up to 11 s, not 60: the motions are pieces of 10 s (cut_motions.py),
+# As in mimic_match.py: the evaluation plays every motion at 30 decisions a second and counts it lost where any body but
+# those of the arms (FALL_BODIES) is more than 0.5 m from where the motion has it. For up to 11 s, not 60: the motions are pieces of 10 s (cut_motions.py),
 # and the evaluation keeps of every motion a buffer of this many steps for each thing it measures; with the 9568
 # pieces of training8.sh and 60 s it asked for 3.7 GB more than the 12 GB of the card had (13 December 2026), with the
 # 4784 of training 7 it just fit. A longer motion would be played for its first 11 s only.
@@ -69,6 +74,17 @@ LOST = 0.5
 # fall, so the network was let do what the game counts as one. Suspected, not proven, to be the cause; 0.5 m as in
 # training 6, by the user's decision of 13 December 2026.
 TERMINATE = 0.5
+
+# The bodies an episode ends and the evaluation counts a motion lost by: all but those of the arms, as the library lets a
+# figure fall since 14 December 2026, see NB_TRACK_LOST in src/figure_track.c. After hits of 80 N s on a forearm the
+# network of training 6 fell by its rule after three of four, in four of five of them upright; without the arms after
+# 13 and 8 %, and without hits as often as with them.
+FALL_BODIES = ('pelvis', 'belly', 'ribs', 'lower_chest', 'chest', 'neck', 'head', 'thigh_left', 'shin_left', 'foot_left',
+               'thigh_right', 'shin_right', 'foot_right')
+
+
+def fall_error():
+    return MdpComponent.from_kernel(max_body_pos_error_of, body_ids=BodySelection.named(*FALL_BODIES))
 
 # Decisions of 1/30 s ahead the mimic control publishes: the first is the one the network sees and the one the springs
 # pull to. An observation selects among them by their place in this list, counted from 1
@@ -96,7 +112,7 @@ def env_config(robot_cfg, args):
         build_max_coords_target_poses, with_velocities=False, future_steps=tuple(range(2, len(FUTURE) + 1)))
     terminations = dict(config.termination_components)
     assert 'tracking_error' in terminations
-    terminations['tracking_error'] = TerminationRule(MdpComponent.from_kernel(max_body_pos_error), TERMINATE)
+    terminations['tracking_error'] = TerminationRule(fall_error(), TERMINATE)
     rewards = dict(config.reward_components)
     rewards['ends_rew'] = MdpComponent.from_kernel(
         compute_ends_rew, meta=RewardMeta(weight=ENDS_WEIGHT), coefficient=ENDS_COEFFICIENT,
@@ -109,7 +125,7 @@ def env_config(robot_cfg, args):
 def agent_config(robot_config, env_config, args):
     config = _mimic.agent_config(robot_config, env_config, args)
     evaluator = replace(config.evaluator, max_eval_steps=EVAL_STEPS, failure_components={
-        'max_joint_error': TerminationRule(MdpComponent.from_kernel(max_body_pos_error), LOST)})
+        'max_joint_error': TerminationRule(fall_error(), LOST)})
     critic = replace(config.model.critic, in_keys=list(config.model.critic.in_keys) + [CRITIC_KEY])
     actor = replace(config.model.actor, std_mode=StdMode.PER_MOTION)
     return replace(config, evaluator=evaluator, model=replace(config.model, actor=actor, critic=critic))

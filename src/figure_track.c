@@ -65,7 +65,13 @@
 // bone past NB_TRACK_FAR: in a fifth of a second the network caught most bodies again, and half the falls after the
 // banks were such. With the network of training 6 it holds 0.3 s: on eight seeds of 144 motions of 30 s after 12 banks
 // the figure then fell 5 times steered as by a gamepad and 5 times steered at random instead of 13 and 7 times, the
-// bones on average and at worst as far off as before. Beyond NB_TRACK_FAR the network never learned to act.
+// bones on average and at worst as far off as before. Beyond NB_TRACK_FAR the network never learned to act. Since 14
+// December 2026 the bones of the arms of the humanoid do not count: a hit on a forearm knocks the hand half a meter off
+// while the figure stands, and the rule made it fall after three of four such hits of 80 N s, in four of five of them
+// upright (its head within 25 degrees above its pelvis, the pelvis above 0.7 m). Without the arms it fell after 13 and
+// 8 % of them steered by a gamepad and at random, after hits on the chest and the upper arm as often as before, and
+// without hits not once either way (the network of training 6, 12 banks, two seeds, 12 motions of 30 s). With the
+// network of training 5 and no hits, leaving the arms out had changed the falls both ways.
 #define NB_TRACK_LOST 0.5f
 #define NB_TRACK_HOLD 0.3f
 #define NB_TRACK_FAR 0.75f
@@ -170,6 +176,8 @@ typedef struct nbTrack
 	bool hasAimed;
 	float error;
 	b3Vec3 drift;
+	// The same distance with the arms of the humanoid left out, which the figure falls by, see NB_TRACK_LOST
+	float lostError;
 	// The velocity the ghost had over its last update to go after the bones, see nbTrackPulled, and since the last pose
 	// kept the seconds the animation went on and how far the ghost went after the bones
 	b3Vec3 pulled;
@@ -1045,6 +1053,8 @@ static void nbTrackSee( nbFigure* f, nbTrack* track )
 	b3Pos origin = b3Body_GetPosition( f->bones[t->anchor].bodyId );
 	double ahead = (double)( track->decisions + 1 ) / (double)t->controlHz;
 	float farthest = 0.0f;
+	float farthestKept = 0.0f;
+	bool humanoid = f->boneCount == nb_humanoidBoneCount;
 	for ( int i = 0; i < f->boneCount; ++i )
 	{
 		b3BodyId body = f->bones[i].bodyId;
@@ -1057,7 +1067,10 @@ static void nbTrackSee( nbFigure* f, nbTrack* track )
 		{
 			if ( track->hasAimed )
 			{
-				farthest = b3MaxFloat( farthest, b3Length( b3SubPos( now.p, track->aimed[i].p ) ) );
+				float off = b3Length( b3SubPos( now.p, track->aimed[i].p ) );
+				farthest = b3MaxFloat( farthest, off );
+				bool arm = humanoid && nb_humanoidUpperArmLeft <= i && i <= nb_humanoidHandRight;
+				farthestKept = arm ? farthestKept : b3MaxFloat( farthestKept, off );
 				if ( i == t->anchor )
 				{
 					track->drift = b3SubPos( now.p, track->aimed[i].p );
@@ -1078,6 +1091,7 @@ static void nbTrackSee( nbFigure* f, nbTrack* track )
 		bool still = track->hasAimed && farthest <= NB_TRACK_CALM_NEAR && b3Length( track->drift ) <= NB_TRACK_CALM_NEAR;
 		track->calm = still ? track->calm + 1.0f / t->controlHz : 0.0f;
 		track->error = farthest;
+		track->lostError = farthestKept;
 		track->hasAimed = true;
 		track->groundHeight = track->aheadGround[0];
 		float period = 1.0f / t->controlHz;
@@ -1569,7 +1583,7 @@ bool nbTrackLost( nbFigure* f, float timeStep )
 	{
 		return false;
 	}
-	return nbTrackLostRule( track->error, b3Length( track->drift ), &track->lostTime, timeStep );
+	return nbTrackLostRule( track->lostError, b3Length( track->drift ), &track->lostTime, timeStep );
 }
 
 float nbTrackError( const nbFigure* f )

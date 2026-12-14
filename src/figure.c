@@ -10337,7 +10337,8 @@ static void nbTurnUpperBody( nbFigure* f, b3Vec3 axis, b3Pos center, float omega
 // trunk tipped over the pelvis and the figure caught itself a tenth less often, see F46. A hit on a limb or the head
 // turns the upper body through its joint, and so does the spread. A figure a network drives (the network of training
 // 6, hits of 80 N s 12 cm beside the middle of the chest, 14 December 2026) fell after 24 and 17 % of them with the
-// turn and 17 and 14 % without: it stays, as such a hit turns a body, and the training hits the same way.
+// turn and 17 and 14 % without; since that day such a figure takes a hit where it hits, see nbPressHit, and the spread
+// with this turn stays for figures that catch themselves without a network and for ragdolls.
 static void nbTwistTrunk( nbFigure* f, int hitBone, b3Vec3 impulse, b3Vec3 spread )
 {
 	if ( nbIsSpine( f, hitBone ) == false )
@@ -10441,6 +10442,61 @@ static void nbSpreadHit( nbFigure* f, int hitBone, b3Vec3 impulse, b3Pos point )
 	nbReadVelocities( f );
 }
 
+// A hit on a figure a network drives acts where it hits: on the bone it hits, at its point, as a force over the next
+// step, see nbLayHits. Box3D lays such a force on in every substep, so the joints pass the hit on while it lasts, as a
+// blow of a sixtieth of a second passes on through a body. The momentum of the whole figure changes by the impulse and
+// its angular momentum about its center of mass by the lever of the point times the impulse, and the bone it hits turns
+// about its own center by that lever: a hit at the wrist turns the forearm, one at its middle does not, one high on
+// the chest tips the trunk. Spread over the bones, see nbSpreadHit, every part sat at the center of mass of its bone:
+// the figure took three quarters of the turn of such a hit, nothing of the tipping, and no limb turned from where it was
+// hit (tools/measure/hit_lever.c, 14 December 2026). The impulse and the turn add up over the hits before a step, so
+// more of them in one step act together.
+static void nbPressHit( nbFigure* f, int bone, b3Vec3 impulse, b3Pos point )
+{
+	nbBone* b = f->bones + bone;
+	b3Vec3 lever = b3SubPos( point, b3Body_GetWorldCenter( b->bodyId ) );
+	b->pressImpulse = b3Add( b->pressImpulse, impulse );
+	b->pressTurn = b3Add( b->pressTurn, b3Cross( lever, impulse ) );
+	f->pressed = true;
+}
+
+// The hits pressed on the bones of a figure, as forces over the next step of timeStep seconds, see nbPressHit. Box3D lets
+// go of a force after every step. A step of no time keeps them for the one after.
+static void nbLayFigureHits( nbFigure* f, float timeStep )
+{
+	if ( f->pressed == false || timeStep <= 0.0f )
+	{
+		return;
+	}
+
+	float rate = 1.0f / timeStep;
+	for ( int i = 0; i < f->boneCount; ++i )
+	{
+		nbBone* b = f->bones + i;
+		if ( b3LengthSquared( b->pressImpulse ) == 0.0f && b3LengthSquared( b->pressTurn ) == 0.0f )
+		{
+			continue;
+		}
+		b3Body_ApplyForceToCenter( b->bodyId, b3MulSV( rate, b->pressImpulse ), true );
+		b3Body_ApplyTorque( b->bodyId, b3MulSV( rate, b->pressTurn ), true );
+		b->pressImpulse = b3Vec3_zero;
+		b->pressTurn = b3Vec3_zero;
+	}
+	f->pressed = false;
+}
+
+void nbLayHits( nbWorld* world, float timeStep )
+{
+	for ( int index = 0; index < world->figures.count; ++index )
+	{
+		nbFigure* f = world->figures.data + index;
+		if ( f->isFree == false && f->pressed )
+		{
+			nbLayFigureHits( f, timeStep );
+		}
+	}
+}
+
 // A hit on the dynamic bones of a figure, spread over them from the bone it hit, see nbSpreadHit. The whole impulse on the
 // bone it hit, as on the branch ragdoll-11, threw the trunk of a figure that had stood animated a moment before so far that
 // it fell from 80 N s on its chest and 60 N s on its back, which ragdoll-11 caught with steps. A hard hit on a joint that
@@ -10464,12 +10520,13 @@ static void nbTakeHit( nbWorld* world, nbFigure* f, int bone, b3Vec3 impulse, b3
 		return;
 	}
 
-	// The bones of a figure a network drives are dynamic: the hit spreads over them as over a ragdoll, and the network
-	// catches it, or the figure falls where a bone stays lost, see nbTrackLost. Before, a hit below the knockdown impulse
-	// did nothing to it and a harder one made it fall at once, the network never tried.
+	// The bones of a figure a network drives are dynamic: the hit acts on them where it hits, see nbPressHit, and the
+	// network catches it, or the figure falls where a bone stays lost, see nbTrackLost. Before, a hit below the knockdown
+	// impulse did nothing to it and a harder one made it fall at once, the network never tried; until 14 December 2026
+	// it spread over the bones as over a ragdoll, see nbSpreadHit.
 	if ( f->state == nb_figureTracked )
 	{
-		nbSpreadHit( f, bone, impulse, point );
+		nbPressHit( f, bone, impulse, point );
 		return;
 	}
 
@@ -12787,6 +12844,8 @@ nbFigureId nbCreateFigure( nbWorldId worldId, const nbFigureDef* def )
 		nbBone* bone = f->bones + i;
 		bone->bodyId = b3_nullBodyId;
 		bone->jointId = b3_nullJointId;
+		bone->pressImpulse = b3Vec3_zero;
+		bone->pressTurn = b3Vec3_zero;
 		bone->parent = boneDef->parent;
 		bone->joint = i == 0 ? nb_fixedJoint : boneDef->joint;
 		bone->rest = boneDef->restTransform;
@@ -13484,6 +13543,26 @@ void nbFigure_SpreadHit( nbFigureId figureId, int bone, b3Vec3 impulse, b3Pos po
 	}
 
 	nbSpreadHit( f, bone, impulse, point );
+}
+
+void nbFigure_PressHit( nbFigureId figureId, int bone, b3Vec3 impulse, b3Pos point )
+{
+	nbFigure* f = nbGetFigureFromId( figureId, NULL );
+	if ( f == NULL || bone < 0 || bone >= f->boneCount )
+	{
+		return;
+	}
+
+	nbPressHit( f, bone, impulse, point );
+}
+
+void nbFigure_LayHits( nbFigureId figureId, float timeStep )
+{
+	nbFigure* f = nbGetFigureFromId( figureId, NULL );
+	if ( f != NULL )
+	{
+		nbLayFigureHits( f, timeStep );
+	}
 }
 
 void nbFigure_Knockdown( nbFigureId figureId )

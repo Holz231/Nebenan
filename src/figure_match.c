@@ -102,8 +102,9 @@
 // from 0.35 m 38 % where 0.45 and 0.5 m gave 35 and 36 %, without the new pose at once 39 %, without the velocity of
 // the body 36 % with fewer upright, no catch where the head leans more than 40 degrees 50 %. Without hits, on eight
 // seeds of 576 minutes, it caught every 17 to 34 minutes, fell 1 and 1 times where it fell 2 and 1 times and followed
-// as close as before. Through nbFigure_ApplyHit, spread over the bones as a game hits, it fell after 20 and 17 % of
-// the hits catching and after 43 and 45 % without, 14 December 2026. See tools/protomotions/README.md.
+// as close as before. Through nbFigure_ApplyHit, spread over the bones as a game hit until then, it fell after 20 and
+// 17 % of the hits catching and after 43 and 45 % without, 14 December 2026; since that day a hit acts where it hits,
+// see nbPressHit, and it fell after 34 and 30 % of hits of 80 N s on the chest. See tools/protomotions/README.md.
 #define NB_MATCH_CATCH_GAP 0.1f
 #define NB_MATCH_CATCH_LOW 0.6f
 

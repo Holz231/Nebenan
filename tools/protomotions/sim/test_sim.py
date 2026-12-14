@@ -81,17 +81,24 @@ sim.reset(np.arange(envs), root_pos, root_rot, zero3, zero3, dof_pos, zerod)
 sim.push(np.arange(envs), root_vel, zero3)
 print('pushed: every body takes the velocity within %.2e m/s, forces after a reset %.1f' % (
     float(np.abs(sim.body_vel - root_vel[:, None, :]).max()), float(np.abs(sim.dof_force).max())))
-# a hit on one bone spreads over the figure as in a game: the bodies together take the impulse as momentum
+# a hit on one bone acts where it hits as in a game, as a force over the next step: before it the figures have taken
+# nothing, after it the bodies together the impulse as momentum, and the step after adds nothing
 masses = sim.masses()
 bones = rng.integers(0, sim.bodies, envs).astype(np.int32)
 impulses = rng.uniform(-80, 80, (envs, 3)).astype(np.float32)
 sim.reset(np.arange(envs), root_pos, root_rot, zero3, zero3, dof_pos, zerod)
 sim.hit(np.arange(envs), bones, impulses)
+before = np.stack([sim.momentum(e) for e in range(envs)])
+sim.step(seconds=1.0 / 60.0, substeps=4)
 momentum = np.stack([sim.momentum(e) for e in range(envs)])
 fastest = np.linalg.norm(sim.body_vel, axis=2).argmax(axis=1)
-print('hit with up to %.0f N s on one bone of a figure of %.1f kg: the bodies take the impulse as momentum within %.2e N s, '
-      'the bone hit moves fastest in %d of %d' % (float(np.abs(impulses).max()), float(masses.sum()),
-                                                  float(np.abs(momentum - impulses).max()), int((fastest == bones).sum()), envs))
+sim.step(seconds=1.0 / 60.0, substeps=4)
+later = np.stack([sim.momentum(e) for e in range(envs)])
+print('hit with up to %.0f N s on one bone of a figure of %.1f kg: before the step the figures took %.2e N s, after it '
+      'the bodies the impulse as momentum within %.2e N s, the step after added %.2e N s; the bone hit moves fastest in %d '
+      'of %d' % (float(np.abs(impulses).max()), float(masses.sum()), float(np.abs(before).max()),
+                 float(np.abs(momentum - impulses).max()), float(np.abs(later - momentum).max()),
+                 int((fastest == bones).sum()), envs))
 # a force held on a point of one bone, as a pole pushes in a recording of CrowdDNA: without gravity and ground the
 # figures take force times time as momentum; half of them get none, and step bit for bit as in a world without the
 # force (each case in a world made anew, as Box3D carries what it solved in a step into the next)

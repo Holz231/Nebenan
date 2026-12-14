@@ -1604,6 +1604,98 @@ static int FigureSpreadTest( void )
 	return 0;
 }
 
+// The momentum of a humanoid and its angular momentum about its center of mass, which it gives back too
+static void FigureMomenta( nbFigureId figure, b3Vec3* momentum, b3Vec3* angular, b3Vec3* center )
+{
+	float mass = 0.0f;
+	b3Vec3 moment = b3Vec3_zero;
+	*momentum = b3Vec3_zero;
+	for ( int i = 0; i < nb_humanoidBoneCount; ++i )
+	{
+		b3BodyId body = nbFigure_GetBody( figure, i );
+		float m = b3Body_GetMass( body );
+		mass += m;
+		moment = b3MulAdd( moment, m, b3ToVec3( b3Body_GetWorldCenter( body ) ) );
+		*momentum = b3MulAdd( *momentum, m, b3Body_GetLinearVelocity( body ) );
+	}
+	*center = b3MulSV( 1.0f / mass, moment );
+	*angular = b3Vec3_zero;
+	for ( int i = 0; i < nb_humanoidBoneCount; ++i )
+	{
+		b3BodyId body = nbFigure_GetBody( figure, i );
+		b3Vec3 lever = b3Sub( b3ToVec3( b3Body_GetWorldCenter( body ) ), *center );
+		b3Quat q = b3Body_GetRotation( body );
+		b3Vec3 local = b3InvRotateVector( q, b3Body_GetAngularVelocity( body ) );
+		b3Vec3 spin = b3RotateVector( q, b3MulMV( b3Body_GetLocalRotationalInertia( body ), local ) );
+		*angular = b3Add( *angular, b3MulAdd( spin, b3Body_GetMass( body ), b3Cross( lever, b3Body_GetLinearVelocity( body ) ) ) );
+	}
+}
+
+// A hit pressed on a bone acts where it hits, as a force over the next step, see nbPressHit, as a figure a network drives
+// takes it: 40 N s across the right wrist of a ragdoll at rest without gravity, 3 m above the ground. Before the step
+// the figure has taken nothing; after it its momentum is the impulse and its angular momentum about its center of mass
+// within 4 % of the lever of the wrist times the impulse (the forearm turns away during the step), and the forearm
+// turns at 54 rad/s; the step after adds no momentum. Spread over the bones, see nbSpreadHit, the figure took the
+// momentum at once, its angular momentum was 70 % off that of the hit and the forearm turned at 18 rad/s.
+static int FigurePressTest( void )
+{
+	float off[2], spin[2], early[2], later[2];
+	for ( int way = 0; way < 2; ++way )
+	{
+		FigureScene scene;
+		CreateFigureScene( &scene, 1 );
+		nbFigureId figure = AddFigure( &scene, b3Vec3_zero, 0.0f );
+		StepFigures( &scene, 30 );
+		nbFigure_Knockdown( figure );
+		b3World_SetGravity( scene.physicsWorld, b3Vec3_zero );
+		for ( int i = 0; i < nb_humanoidBoneCount; ++i )
+		{
+			b3BodyId body = nbFigure_GetBody( figure, i );
+			b3Body_SetTransform( body, b3OffsetPos( b3Body_GetPosition( body ), ( b3Vec3 ){ 0.0f, 3.0f, 0.0f } ),
+								 b3Body_GetRotation( body ) );
+			b3Body_SetLinearVelocity( body, b3Vec3_zero );
+			b3Body_SetAngularVelocity( body, b3Vec3_zero );
+		}
+		int bone = nb_humanoidForearmRight;
+		b3BodyId forearm = nbFigure_GetBody( figure, bone );
+		b3Pos wrist = b3Body_GetWorldPoint( forearm, scene.bones[bone].end );
+		b3Vec3 impulse = { 0.0f, 0.0f, 40.0f };
+		b3Vec3 momentum, angular, center;
+		FigureMomenta( figure, &momentum, &angular, &center );
+		b3Vec3 expected = b3Cross( b3Sub( b3ToVec3( wrist ), center ), impulse );
+		if ( way == 0 )
+		{
+			nbFigure_PressHit( figure, bone, impulse, wrist );
+		}
+		else
+		{
+			nbFigure_SpreadHit( figure, bone, impulse, wrist );
+		}
+		b3Vec3 m1, a1, c1;
+		FigureMomenta( figure, &m1, &a1, &c1 );
+		early[way] = b3Length( m1 );
+		StepFigures( &scene, 1 );
+		b3Vec3 m2, a2, c2;
+		FigureMomenta( figure, &m2, &a2, &c2 );
+		ENSURE_SMALL( b3Length( b3Sub( m2, impulse ) ), 1.0e-3 );
+		off[way] = b3Length( b3Sub( a2, expected ) ) / b3Length( expected );
+		spin[way] = b3Length( b3Body_GetAngularVelocity( forearm ) );
+		StepFigures( &scene, 1 );
+		b3Vec3 m3, a3, c3;
+		FigureMomenta( figure, &m3, &a3, &c3 );
+		later[way] = b3Length( b3Sub( m3, m2 ) );
+		DestroyFigureScene( &scene );
+	}
+	printf( "  40 N s across the wrist, pressed: angular momentum %.1f %% off that of the hit, the forearm turns at %.0f rad/s; "
+			"spread: %.0f %% off, %.0f rad/s\n",
+			100.0 * off[0], (double)spin[0], 100.0 * off[1], (double)spin[1] );
+	ENSURE( early[0] < 1.0e-4f && early[1] > 39.9f );
+	ENSURE( later[0] < 1.0e-3f && later[1] < 1.0e-3f );
+	ENSURE( off[0] < 0.08f && off[1] > 0.4f );
+	ENSURE( spin[0] > 2.0f * spin[1] );
+	return 0;
+}
+
 // The neck weighs a kilogram between the chest and the head, and at the full stiffness of the motors its two springs
 // turn it so fast that they shake the head, which is why the humanoid pulls its neck at 0.3 of it, see
 // nbMakeHumanoidBones. With the armature of the humanoid on both joints, see nbBoneDef::armature, a figure with its
@@ -12843,6 +12935,7 @@ int FigureTest( void )
 	RUN_TEST( FigureFacingTest );
 	RUN_TEST( FigureMuscleTest );
 	RUN_TEST( FigureSpreadTest );
+	RUN_TEST( FigurePressTest );
 	RUN_TEST( FigureTwistTest );
 	RUN_TEST( FigureNeckTest );
 	RUN_TEST( FigureCatchDampingTest );

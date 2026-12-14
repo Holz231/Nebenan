@@ -8130,6 +8130,7 @@ static void nbTakeStep( nbWorld* world, float timeStep, int subStepCount )
 {
 	NB_ZONE( step_zone, "Nebenan Step" );
 	uint64_t ticks = b3GetTicks();
+	nbLayHits( world, timeStep );
 	b3World_Step( world->physicsWorld, timeStep, subStepCount );
 	world->stats.stepTime = b3GetMilliseconds( ticks );
 

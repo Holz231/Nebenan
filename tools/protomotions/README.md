@@ -2225,7 +2225,7 @@ Bewegungen geprüft), sie behalten ihre Achse.
 - **Der Stoß im Simulator:** gebaut, siehe den nächsten Abschnitt.
 - **CMU** ist noch nicht umgerechnet.
 
-## Wirkt ein Treffer dort, wo er trifft? (14. Dezember 2026): gemessen, nicht umgebaut
+## Wirkt ein Treffer dort, wo er trifft? (14. Dezember 2026): gemessen und eingebaut
 
 Die Forderung des Nutzers: Ein Stoß soll dort wirken, wo er trifft. Im Spiel trifft ein Treffer, wo das Spiel ihn
 meldet (`nbHitDef::bone` und `point`); die festen Stellen der Aufnahmen von CrowdDNA gibt es nur im Training, wo die
@@ -2282,6 +2282,54 @@ Sturz herausgenommen, nicht eingebaut“.
 Gemessen im Mess-Build `tools/measure/hit_ways.patch` (auf 1a69fd8), ohne Treffer und Schalter Bit für Bit wie die
 Bibliothek (Drunk, Gamepad, Saat 31: 0xbe54a6e9); die Läufe mit dem Verteilen geben dieselben Ergebnisse wie die des
 Abschnitts darüber.
+
+**Eingebaut am selben Tag, beides:**
+
+- **Treffer am Trefferpunkt** (`nbPressHit` in `src/figure.c`): Ein Treffer auf eine Figur im Netz wirkt auf den
+  getroffenen Knochen, am Punkt, als Kraft über den nächsten Schritt der Welt (`nbLayHits`, in `nbTakeStep` direkt vor
+  `b3World_Step`). Box3D legt die Kraft in jedem Teilschritt an, die Gelenke geben den Treffer weiter, während er
+  wirkt, wie ein Schlag von einer Sechzigstelsekunde. Mehrere Treffer vor einem Schritt addieren sich. Neu öffentlich:
+  `nbFigure_PressHit` und `nbFigure_LayHits` für einen Simulator, der die Box3D-Welt selbst schrittweise rechnet.
+  `nbFigure_SpreadHit` bleibt für Figuren, die sich ohne Netz fangen, und Ragdolls, und zum Vergleich.
+- **Sturzregel ohne Arme** (`NB_TRACK_LOST` in `src/figure_track.c`): Die Knochen der Arme zählen weder für die 0,3 s
+  über 0,5 m noch für die sofortigen 0,75 m. Das Auffangen E2, das Nachziehen des Geists und
+  `nbFigure_GetTrackError` sehen sie weiter.
+- **Training gleich:** `nbsim_hit` drückt den Treffer mit `nbFigure_PressHit`, `nbsim_step_world` legt ihn vor dem
+  ersten Schritt mit `nbFigure_LayHits` an, wie `nbWorld_Step`. In `mimic_match8.py` enden eine Episode und eine
+  Bewegung der Auswertung nach den Körpern ohne die Arme (`FALL_BODIES`, `max_body_pos_error_of` in
+  `sim/nebenan/terminations.py`): Bisher beendete eine weggeschlagene Hand die Episode, das Netz konnte nie lernen,
+  sie zurückzuholen. Geprüft auf der CPU mit dem Rezept: Treffer kommen an, die Abbruchregel liest die Körper 0 bis 6
+  und 13 bis 18.
+
+**Geprüft:**
+
+- `test_sim.py`: Vor dem Schritt hat die Figur nichts vom Treffer, nach ihm genau den Impuls als Schwung (bis
+  2,3e-5 N s bei bis zu 78 N s), der Schritt danach fügt nichts hinzu.
+- Unit-Tests (Linux, MinGW und MSVC gleich): `FigurePressTest` (40 N s quer am Handgelenk einer schwebenden Figur:
+  Drehschwung 4,1 % neben dem des Treffers, der Unterarm dreht mit 54 rad/s; verteilt 70 % daneben, 18 rad/s),
+  `TrackLostArmsTest` (Hand oder Unterarm einen Meter weg gehalten: die Figur bleibt im Netz, der fernste Knochen bis
+  0,92 m; Schienbein oder Kopf: sie fällt; mit der alten Regel scheitert der Test), `TrackHitTest` (der Treffer wirkt
+  erst im nächsten Schritt). Die Prüfsumme von `TrackManyTest` änderte sich durch die Regel ohne Arme, gleich viele
+  Stürze; mit der alten Regel kam die alte heraus.
+- **Mit dem Netz** (Training 6, wie oben). Ohne Treffer alle 48 Läufe Bit für Bit wie vorher (0xbe54a6e9 bleibt). Mit
+  Treffern von 80 N s, gefallen (Gamepad / zufällig):
+
+| Treffer | vorher (verteilt, Arme zählen) | jetzt (am Punkt, ohne Arme) |
+|---|---:|---:|
+| Brust, Mitte | 20,1 / 17,2 % | 33,9 / 29,9 % |
+| Brust, 12 cm seitlich | 24,1 / 17,2 % | 42,8 / 36,9 % |
+| Brust, 15 cm höher | 22,2 / 17,1 % | 66,6 / 66,1 % |
+| rechter Oberarm | 14,9 / 12,1 % | 28,9 / 19,7 % |
+| rechter Unterarm am Handgelenk | 75,1 / 72,7 % | 36,2 / 27,5 % |
+
+  Wie der Mess-Build vorhersagte (Kraft über einen Schritt ohne Arme: Brust 31,4 / 29,5, Oberarm 29,6 / 19,6,
+  Unterarm 34,1 / 29,6 %). Treffer sind jetzt härter, ein Netz, das sie im Training erlebt, muss sie erst lernen.
+
+**Neu gefunden, nicht behoben:** Nach Treffern am Unterarm steht die Figur bei 39 % ihrer Stürze noch aufrecht. 561
+dieser 564 Stürze löst die sofortige Regel aus, ein Fuß mehr als 0,75 m neben seinem Ziel (507-mal der rechte, 54-mal
+der linke): Die Figur fängt sich mit einem großen Schritt, den die Animation nicht hatte. Nach Treffern an der Brust
+stehen 0,1 bis 0,6 % der Stürze aufrecht. Gemessen mit `tools/measure/press_why.patch`, das bei jedem Sturz Regel und
+Knochen schreibt.
 
 ## Die Stöße von CrowdDNA im Training (E16, 14. Dezember 2026): eingebaut
 
@@ -2382,7 +2430,8 @@ Je Zeile 1700 bis 2700 Treffer; ein Unterschied von 2 Prozentpunkten liegt im Ra
 - **Das Drehen des Rumpfs ist keine Hilfe, sondern Physik:** Bei Treffern in der Mitte ändert es nichts. 12 cm daneben
   fällt die Figur ohne es seltener (17 und 14 statt 24 und 17 %), aber nur, weil der Treffer dann den Rumpf nicht
   dreht, wie er einen Körper dreht. Es bleibt; das Training trifft genauso (`nbFigure_SpreadHit` in `nbsim_hit`), das
-  Netz lernt es dort.
+  Netz lernt es dort. Seit dem Abend desselben Tags wirkt ein Treffer im Netz am Trefferpunkt, in Spiel und Training,
+  siehe „Wirkt ein Treffer dort, wo er trifft?“; das Verteilen mit dem Drehen bleibt für Figuren ohne Netz.
 - **Alle Treffer-Messungen davor waren zu hart:** Sie gaben den Impuls nur dem Brustknochen, nicht verteilt wie im
   Spiel. So, wie das Spiel trifft, fällt die Figur nach 80 N s etwa halb so oft (Brust 20 statt 36 %, Oberarm 15 statt
   36 %). Ihre Vergleiche untereinander gelten weiter: Das Auffangen halbiert die Stürze in beiden Fällen (73 auf 36 %,
@@ -2400,7 +2449,8 @@ neben den Stößen.
 - **Bibliothek:** `nbFigure_SpreadHit` verteilt einen Treffer genau so über die Knochen, wie eine Figur, die ein Netz
   führt, ihn nimmt (`nbSpreadHit`, mit dem Drehen des Rumpfs), und ändert sonst nichts an der Figur, weder ihren Zustand
   noch die Treffer, die sie sich merkt. Für einen Simulator, der die Knochen selbst rechnet. Sonst ändert sich an der
-  Bibliothek nichts.
+  Bibliothek nichts. Abgelöst am selben Tag durch `nbFigure_PressHit`: ein Treffer am Trefferpunkt, siehe „Wirkt ein
+  Treffer dort, wo er trifft?“.
 - **Simulator:** `nbsim_hit` trifft einen Knochen je Figur, 10 cm vor seinem Schwerpunkt gegen den Impuls, etwa wo ein
   Schuss die Oberfläche eines Rumpfs trifft. Dazu `nbsim_masses` und für die Prüfung `nbsim_momentum`.
 - **`sim/nebenan/simulator.py`:** `hit_interval_range` und `hit_impulse_range`. Der Knochen wird nach seiner Masse
