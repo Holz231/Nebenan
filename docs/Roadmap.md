@@ -18130,9 +18130,9 @@ Bibliothek geprüft, ob er dort ansetzen kann; gemessen ist noch keiner, außer 
   muss weiche Federn aber kennen: Unser Simulator (`simulator.py`, `_set_springs`, unser Code) kann im Training je
   Figur zufällig weichere Federn setzen, ohne Änderung an ProtoMotions, das selbst keine Zufallsfedern kennt. In der
   Bibliothek setzt `nbTrackSprings` die Federn.
-  **Zurückgestellt am 14. Dezember 2026**, nicht gemessen: Das Gleichgewicht hält das Netz, weichere Federn änderten nur,
-  wie weit ein getroffenes Glied nachgibt. Das hastige Treten nach Treffern kommt von Treffern, die stärker sind als die
-  Stöße des Trainings, siehe B2.
+  **Zurückgestellt am 14. Dezember 2026**, nicht gemessen: Das Gleichgewicht hält das Netz, weichere Federn änderten
+  nur, wie weit ein getroffenes Glied nachgibt. Das hastige Treten nach Treffern kommt von Treffern, die stärker sind
+  als die Stöße des Trainings, siehe B2.
 - **E8, die Bank als kleines Netz.** Eine Bank braucht 433 Bytes je Bild, ein Stil rund 8 MB. Für viele Stile zugleich
   ließe sich die Bank, wie bei Learned Motion Matching (Holden und andere, SIGGRAPH 2020), durch kleine Netze ersetzen:
   eins macht aus den Merkmalen die Pose, eins geht ein Bild weiter, eins ersetzt die Suche. Speicher fast nur noch die
@@ -18204,6 +18204,27 @@ Bibliothek geprüft, ob er dort ansetzen kann; gemessen ist noch keiner, außer 
   (`blockLow`, `blockHigh` in `motion_bank.c`) und übergeht einen Block, der kein besseres Bild haben kann; das Ergebnis
   ist dasselbe wie ohne. Offen bliebe erst etwas, wenn die Suche bei vielen Figuren oder viel größeren Bänken messbar
   Zeit kostet: dann ein Baum über die Blöcke oder E8.
+- **E16, Aufnahmen von Stößen, Stolpern und Stürzen.** Die Bänke enthalten nur Gehen und Laufen aus 100STYLE: Nach einem
+  Treffer findet das Auffangen (E2) kein Bild eines Menschen, der sich fängt, und das Netz hat kein Vorbild; es tritt
+  hastig, sobald der Treffer stärker ist als die Stöße des Trainings (siehe B2). Gesucht am 14. Dezember 2026 auf Wunsch
+  des Nutzers, die Bedingungen an den Seiten der Quellen gelesen, gefragt war: in einem verkauften Spiel und zum
+  Trainieren eines Netzes erlaubt.
+  **Nutzbar:** die CMU Graphics Lab Motion Capture Database (frei für alle Zwecke, auch in verkauften Produkten, nur
+  nicht selbst weiterverkaufen, auch nicht umgewandelt) mit Stolpern (104_13, 91_59, 85_07, 22_12), Ausrutschen und
+  Fallen (90_16 bis 90_18, 85_15) und Aufstehen aus Bauch-, Seiten- und Rückenlage (140_01 bis 140_04, 140_08, 140_09,
+  139_16 bis 139_18, 77_16 bis 77_18), aber ohne einen Menschen, der geschubst wird. CrowdDNA (Inria, Zenodo 10512652,
+  CC BY 4.0, mit Nennung): 21 Erwachsene, im Stehen mit einer Stange an der Schulter gestoßen, mit dem Verlauf der
+  Kraft, nur Marker (C3D, 1,2 GB), die erst auf ein Skelett gerechnet werden müssten. Kleiner, unter CC0: Dryad (Wu und
+  andere 2025, Stöße am Becken beim Gehen auf dem Laufband) und 4TU „Natural Reactive Stepping“ (Emmens und Prinsen
+  2020).
+  **Nicht nutzbar:** LaFAN1 (hat Stoßen, Stolpern, Fallen und Aufstehen, aber CC BY-NC-ND 4.0); Mixamo, ActorCore,
+  Rokoko, MoCap Online, der Unity Asset Store und das Game Animation Sample von Epic verbieten das Trainieren von Netzen
+  schriftlich; Bandai Namco und SFU nur nicht kommerziell.
+  **Unklar, schriftlich zu fragen:** die KIT Whole-Body Human Motion Database (Stöße im Stehen und Gehen, keine Lizenz
+  genannt), die Push-Recovery-Daten der SNU (Lee und andere 2015, keine Lizenz) und das Gratis-Paket „Balance Mocap“ auf
+  Fab (fünf Clips, in denen jemand das Gleichgewicht verliert und sich fängt, aber „Use with AI: No“).
+  Geladen wird nichts ohne Zustimmung des Nutzers, und die Daten kämen nur auf seinen PC. Im Training müsste der Stoß im
+  Simulator zur Aufnahme passen, in Richtung, Zeitpunkt und Stärke; CrowdDNA hat dafür den Verlauf der Kraft.
 
 #### Paket F: Feinschliff der Steuerung über die Bank
 

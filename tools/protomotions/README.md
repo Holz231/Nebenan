@@ -1739,11 +1739,11 @@ wieder steht.
   1,2 statt 0,45) oder die Beine zu den Winkeln der Animation (0,15 und 0,4): 2,56 bis 2,61 / 2,39 bis 2,42 gehobene
   Schritte je s nach Treffern statt 2,61 / 2,42, gefallen 35,9 bis 38,3 / 31,1 bis 34,3 %.
 - **Das hastige Treten kommt vom Netz** (nachgemessen am 14. Dezember 2026: nur bei Treffern, die stärker sind als die
-  Stöße im Training, siehe „Wie stark ein Treffer sein darf“). Abhilfe wäre im Training: eine Strafe für schnell wechselnde Ausgaben
-  (`compute_action_rate_l2` von ProtoMotions, in deren Rezepten `mlp_bm_l2c2.py` und `anatomical_soma_fsq_mimic.py` mit
-  Gewicht −0,1) und eine höhere Strafe für Fußkontakte, die nicht zur Aufnahme passen (heute −0,1). Nicht in Training 8
-  aufgenommen: Dort ändern sich schon drei Dinge (Korrekturen statt Winkel, Hände und Füße, die Reibung); mit einer
-  vierten wäre nicht mehr zu sehen, was was bewirkt.
+  Stöße im Training, siehe „Wie stark ein Treffer sein darf“). Abhilfe wäre im Training: eine Strafe für schnell
+  wechselnde Ausgaben (`compute_action_rate_l2` von ProtoMotions, in deren Rezepten `mlp_bm_l2c2.py` und
+  `anatomical_soma_fsq_mimic.py` mit Gewicht −0,1) und eine höhere Strafe für Fußkontakte, die nicht zur Aufnahme passen
+  (heute −0,1). Nicht in Training 8 aufgenommen: Dort ändern sich schon drei Dinge (Korrekturen statt Winkel, Hände und
+  Füße, die Reibung); mit einer vierten wäre nicht mehr zu sehen, was was bewirkt.
 
 ## Zurück in die Animation (F103 E4, 13. Dezember 2026)
 
