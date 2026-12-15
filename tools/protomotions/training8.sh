@@ -15,6 +15,8 @@
 #              mirrored and cut as the others, packed after them, and the pushes of their pieces written beside OUT as
 #              OUT without .pt plus .pushes.json (pushes_of.py), which mimic_match8.py finds there and lays on in the
 #              simulator. Empty for none (default)
+#   CMU        the motions of stumbling, slipping, falling and getting up of CMU as export_cmu.py wrote them (E16 in the
+#              roadmap): mirrored, cut and packed as the others, after them, without pushes. Empty for none (default)
 set -euo pipefail
 NEBENAN=${NEBENAN:-~/Nebenan}
 PROTO=${PROTO:-~/ProtoMotions}
@@ -22,8 +24,10 @@ STYLE100=${STYLE100:-~/100STYLE/100STYLE}
 V=${WORK:-~/v8}
 OUT=${OUT:-~/nebenan_t8.pt}
 CROWD=${CROWD:-}
+CMU=${CMU:-}
 KINDS="style bank"
-[ -n "$CROWD" ] && KINDS="style bank crowd"
+[ -n "$CROWD" ] && KINDS="$KINDS crowd"
+[ -n "$CMU" ] && KINDS="$KINDS cmu"
 PY=$PROTO/.venv/bin/python
 STYLES30="Neutral,Angry,Proud,Strutting,Depressed,Elated,Old,Rushed,Heavyset,Followed,CrowdAvoidance,BigSteps,ArmsBySide,HandsInPockets,ArmsBehindBack,ArmsFolded,Akimbo,BentForward,Crouched,Stiff,Tiptoe,StartStop,LeanBack,Drunk,LimpLeft,LimpRight,Swat,ShieldedLeft,ShieldedRight,Punch"
 UNSEEN="March,Zombie,OnPhoneLeft,BentKnees,LeanLeft,WideLegs"
@@ -67,6 +71,7 @@ MJCF=protomotions/data/assets/mjcf/nebenan_humanoid.xml
 python -I "$NEBENAN/tools/protomotions/export_gait.py" $MJCF "$V/bin" "$V/bank_npz" > "$V/export_gait.log" 2>&1
 tail -1 "$V/export_gait.log"
 [ -n "$CROWD" ] && ln -s "$CROWD" "$V/crowd_npz"
+[ -n "$CMU" ] && ln -s "$CMU" "$V/cmu_npz"
 for kind in $KINDS; do
 	python -I "$NEBENAN/tools/protomotions/vary_npz.py" --mirror $MJCF "$V/${kind}_npz" "$V/${kind}_both"
 	python -I "$NEBENAN/tools/protomotions/cut_motions.py" "$V/${kind}_both" "$V/${kind}_cut"

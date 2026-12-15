@@ -122,6 +122,20 @@ MAP_100STYLE = [('pelvis', 'Hips', None, 'keep'), ('belly', 'Chest', None, 'keep
                 ('foot right', 'RightAnkle', 'RightToe', 'yaw')]
 LIMBS_100STYLE = ((7, 8, 'LeftWrist', 1.0), (10, 11, 'RightWrist', 1.0), (13, 14, 'LeftAnkle', -1.0),
                   (16, 17, 'RightAnkle', -1.0))
+# The same for the skeleton of the CMU motion capture database, an ASF file with its AMC motions, see asf_amc.py: a
+# joint is where its bone starts, the clavicles go into where the upper arms point, the toes and fingers stay out
+MAP_CMU = [('pelvis', 'root', None, 'keep'), ('belly', 'lowerback', None, 'keep'), ('ribs', 'upperback', None, 'keep'),
+           ('lower chest', 'thorax', None, 'half'), ('chest', 'thorax', None, 'keep'),
+           ('neck', 'lowerneck', None, 'keep'), ('head', 'head', None, 'keep'),
+           ('upper arm left', 'lhumerus', 'lradius', 'aim'), ('forearm left', 'lradius', 'lwrist', 'aim'),
+           ('hand left', 'lwrist', None, 'parent'),
+           ('upper arm right', 'rhumerus', 'rradius', 'aim'), ('forearm right', 'rradius', 'rwrist', 'aim'),
+           ('hand right', 'rwrist', None, 'parent'),
+           ('thigh left', 'lfemur', 'ltibia', 'aim'), ('shin left', 'ltibia', 'lfoot', 'aim'),
+           ('foot left', 'lfoot', 'ltoes', 'yaw'),
+           ('thigh right', 'rfemur', 'rtibia', 'aim'), ('shin right', 'rtibia', 'rfoot', 'aim'),
+           ('foot right', 'rfoot', 'rtoes', 'yaw')]
+LIMBS_CMU = ((7, 8, 'lwrist', 1.0), (10, 11, 'rwrist', 1.0), (13, 14, 'lfoot', -1.0), (16, 17, 'rfoot', -1.0))
 FEET = (15, 18)
 # Thigh, shin and foot of each leg
 LEGS = ((13, 14, 15), (16, 17, 18))
@@ -353,6 +367,22 @@ def lowest_sole(bones, p, q):
     return low
 
 
+def lowest_body(bones, p, q):
+    """How high the lowest point of any bone is: a capsule by its ends less its radius, a box by its corners"""
+    low = 1.0e9
+    for i, b in enumerate(bones):
+        if b['shape'] == 0:
+            for end in (b['start'], b['end']):
+                low = min(low, (p[i] + qrot(q[i], np.array(end, float)))[1] - b['radius'])
+        else:
+            center, half = np.array(b['center'], float), np.array(b['half'], float)
+            for sx in (-1.0, 1.0):
+                for sy in (-1.0, 1.0):
+                    for sz in (-1.0, 1.0):
+                        low = min(low, (p[i] + qrot(q[i], center + half * np.array([sx, sy, sz])))[1])
+    return low
+
+
 def limb_aheads(poses, joint, name, limb, keep=False):
     """Where the lower bone of a limb bends to in every frame, across the upper bone, from the places of the joints of
     the file and the bones as they turn with the file before the limbs.
@@ -451,9 +481,12 @@ def retarget(scene, bones):
     the places of its joints, and how each joint is turned away from its bind pose. Returns the frames, the length of
     the legs of the library by that of the file, how far the soles are about the ground, and that angle in degrees."""
     count = len(bones)
-    # the skeleton of the file: that of the mannequin, that of Unreal Engine 5, that of SMPL or that of 100STYLE
+    # the skeleton of the file: that of the mannequin, that of Unreal Engine 5, that of SMPL, that of 100STYLE or that
+    # of CMU
     joints, limbs = (MAP_UE5, LIMBS) if 'spine_05' in scene.name else (MAP, LIMBS)
-    if 'Chest4' in scene.name:
+    if 'lfemur' in scene.name:
+        joints, limbs = MAP_CMU, LIMBS_CMU
+    elif 'Chest4' in scene.name:
         joints, limbs = MAP_100STYLE, LIMBS_100STYLE
     elif 'left_hip' in scene.name:
         joints, limbs = MAP_SMPL, LIMBS_SMPL
@@ -548,6 +581,26 @@ def ground(frames, bones, span=0.2, loop=False):
         even = np.append(even, even[0])
     else:
         even = np.array([lows[max(k - half, 0):k + half + 1].mean() for k in range(len(lows))])
+    for f, drop in zip(frames, even):
+        f['root_p'] = np.array(f['root_p'], float)
+        f['root_p'][1] -= drop
+    return float(even.min()), float(even.max())
+
+
+def floor(frames, bones, span=0.2, support=None):
+    """As ground, but with the lowest point of the whole body on the ground in every keyframe, evened out over span
+    seconds: for a motion that lies, kneels or falls, where the soles are not what touches the ground, as the falls and
+    getting up of CMU. Averaged over the soles, the slip of 90_17 lay up to 0.38 m into the ground. With support, one
+    flag a keyframe for whether the body of the file touches its ground there, a keyframe without goes down as those
+    with it before and after, by a line between them: a body in the air, as the slip of 90_17 with both feet thrown up,
+    stays in the air instead of being pulled down to the ground. Returns how far the pelvis went down at the least and
+    at the most, in meters."""
+    lows = np.array([lowest_body(bones, *pose(bones, f['rotations'], f['root_p'], f['root_q'])) for f in frames])
+    if support is not None and np.any(support):
+        held = np.flatnonzero(support)
+        lows = np.interp(np.arange(len(lows)), held, lows[held])
+    half = int(round(0.5 * span * FPS))
+    even = np.array([lows[max(k - half, 0):k + half + 1].mean() for k in range(len(lows))])
     for f, drop in zip(frames, even):
         f['root_p'] = np.array(f['root_p'], float)
         f['root_p'][1] -= drop
@@ -801,10 +854,13 @@ def main():
     sys.argv = [a for a in sys.argv if not a.startswith(flags)]
     if len(sys.argv) not in (4, 5, 6):
         sys.exit('make_clip.py [--once] [--ground] [--from=s] [--to=s] [--turn=deg] [--gait] [--still] [--cycle] [--feet] '
-                 '[--terms=text] file.glb|file.bvh|file.c3d name out.h [gain [slow]]')
+                 '[--terms=text] file.glb|file.bvh|file.c3d|file.amc name out.h [gain [slow]]')
     if sys.argv[1].lower().endswith('.c3d'):
         from markers import MarkerScene
         scene = MarkerScene(sys.argv[1])
+    elif sys.argv[1].lower().endswith('.amc'):
+        from asf_amc import AmcScene, asf_of
+        scene = AmcScene(asf_of(sys.argv[1]), sys.argv[1])
     else:
         scene = BvhScene(sys.argv[1]) if sys.argv[1].lower().endswith('.bvh') else Scene(sys.argv[1])
     if window:

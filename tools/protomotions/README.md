@@ -19,6 +19,7 @@ ist hier nicht gelaufen.
 | `nebenan.py` | die Konfiguration für ProtoMotions, nach dessen eigener für den SMPL-Körper; der Dateiname ist der Name des Körpers, `--robot-name nebenan` |
 | `check_mjcf.py` | lädt das Modell mit MuJoCo und stellt es neben die Knochen der Bibliothek (`tools/mannequin/bones.json`) |
 | `export_motion.py` | schreibt eine Bewegung aus einer BVH-Datei, wie `tools/mannequin/make_clip.py` sie liest, oder aus einer C3D-Datei von CrowdDNA auf das Modell, 30 Bilder je Sekunde |
+| `export_cmu.py` | rechnet die Aufnahmen von CMU mit Stolpern, Ausrutschen, Stürzen und Aufstehen auf das Modell um, mit dem ganzen Körper auf dem Boden und ohne die Stellen, an denen die Aufnahme ein Gelenk verlor (E16) |
 | `export_crowddna.py` | dasselbe für alle Versuche von CrowdDNA, mit `--jobs` auf mehreren Kernen, und je Versuch der Stoß der Stange (`NAME.push.json`, `pushes.csv`): Zeit, Impuls, Richtung, getroffener Knochen, Höhe (E16) |
 | `export_100style.py` | dasselbe für den ganzen Datensatz 100STYLE, jede Bewegung von ihrem ersten guten Bild bis zum letzten (`Frame_Cuts.csv`) |
 | `to_proto.py` | macht aus diesen Dateien die Bewegungsdateien von ProtoMotions, mit dessen eigenen Funktionen; läuft in dessen Umgebung |
@@ -2622,6 +2623,55 @@ Stehen gewonnen hat.
 - Linux, MinGW und MSVC geben dieselben Werte.
 
 Mess-Build: `tools/measure/catch_lean.patch`.
+
+## Die Aufnahmen von CMU auf der Figur (E16, 15. Dezember 2026): umgerechnet, noch nicht trainiert
+
+Die 13 brauchbaren der 20 geladenen Aufnahmen von CMU (siehe „Aufnahmen von Stößen, Stolpern und Stürzen geladen“
+oben) liegen jetzt als Bewegungen der Figur vor, im Format von `export_motion.py`: Stolpern (104_13, 91_59),
+Ausrutschen (90_17), Sturz aus dem Stand (90_18) und Aufstehen aus Bauch-, Seiten- und Rückenlage (140_01 bis 140_04,
+140_08, 140_09, 77_16 bis 77_18). Ohne den Hechtsprung 90_16, die Akrobatik 85_07 und 85_15, die Szene zu zweit 22_12
+und die doppelten 139_16 bis 139_18. Die Daten bleiben auf dem PC, nicht im Repo.
+
+**Der Weg:**
+- `tools/mannequin/asf_amc.py` liest das Skelett (ASF) und die Bewegung (AMC) und gibt sie `make_clip.py` wie eine
+  BVH-Datei; `make_clip.py` kennt dafür die Knochen von CMU (`MAP_CMU`). `export_motion.py` nimmt jetzt auch `.amc`.
+- **Boden:** Wer liegt, kniet oder fällt, steht nicht auf den Sohlen. Mit `--floor` (`make_clip.floor`) liegt in jedem
+  Bild der tiefste Punkt des ganzen Körpers auf dem Boden, über 0,2 s geglättet, außer wo der Körper der Aufnahme in
+  der Luft ist: Dort bleibt er in der Luft. Im Mittel auf die Sohlen gestellt, wie bisher, lag der Körper beim
+  Ausrutschen (90_17) bis 0,38 m im Boden.
+- **Kaputte Stellen:** Wo die Aufnahme ein Gelenk verlor, dreht es sich schneller als 50 rad/s; ein Mensch dreht ein
+  Gelenk hier höchstens mit 20 bis 40. In 104_13 dreht sich der linke Fuß in 50 ms um 170° und zurück (274 rad/s), in
+  90_17 das linke Handgelenk mit 156 rad/s, in 140_03 der linke Fuß mit 56, in 91_59 der rechte mit 52. Diese Bilder
+  und 0,1 s darum fallen weg, jedes saubere Stück von mindestens 1 s wird geschrieben: von 104_13 nur die ersten
+  3,29 s, von 91_59 1,14 bis 2,59 s.
+- `export_cmu.py` macht beides für alle 13 Aufnahmen; `training8.sh` nimmt sie mit `CMU=<Ordner>` dazu, gespiegelt,
+  geschnitten und gepackt wie die anderen, ohne Stöße.
+
+```
+python3 -I tools/protomotions/export_cmu.py --jobs=12 ~/data/cmu tools/protomotions/nebenan_humanoid.xml ~/data/cmu/motions
+```
+
+**Geprüft** (hier in der Cloud, mit denselben Dateien von mocap.cs.cmu.edu):
+
+| Was | Ergebnis |
+|---|---|
+| Richtung von Ober- und Unterarm, Ober- und Unterschenkel gegen die Aufnahme | gleich, 0,0° |
+| Rumpf und Hals gegen die Aufnahme | 1 bis 3° im Median, höchstens 15° |
+| Fuß gegen den der Aufnahme | in jedem Bild derselbe feste Winkel (14 bis 22°, die Neigung des Fußes im Skelett von CMU) |
+| Aufstehen (140, 77): tiefster Punkt des Körpers über dem Boden | −26 bis +30 mm |
+| Sturz aus dem Stand (90_18) | −64 bis +116 mm |
+| Ausrutschen (90_17, bis 3,39 s und ab 3,63 s am Boden) | −29 mm, in der Luft bis 341 mm |
+| Stolpern (104_13 bis 3,29 s, 91_59) | −27 bis +95 mm |
+| Spiegeln, Schneiden, Packen (`vary_npz.py`, `cut_motions.py`, `to_proto.py`, `motion_lib.py`) | 15 Stücke, gespiegelt 30 Bewegungen, 155,7 s, ohne Fehler |
+
+**Was es bringt und was nicht:** Aufstehen gibt es jetzt neunmal, dazu einen Sturz aus dem Stand und kurze Stücke von
+Stolpern und Ausrutschen. Das ist wenig: 156 s gegen 31,3 h im Bewegungsfile von Training 8 mit CrowdDNA. Ein Netz lernt
+daraus Aufstehen nur, wenn diese Bewegungen im Training öfter gezogen werden, und im Spiel braucht die Animation, der
+das Netz beim Aufstehen folgt, eine Quelle: Die Bank hat kein Aufstehen. Darum noch nicht im laufenden Training; erst
+wenn E11 (Aufstehen mit dem Netz) dran ist.
+
+**Namensnennung:** Die Seite von CMU bittet darum: Die Daten stammen aus der CMU Graphics Lab Motion Capture Database
+(mocap.cs.cmu.edu), aufgebaut mit Mitteln von NSF EIA-0196217.
 
 ## Die Stöße von CrowdDNA im Training (E16, 14. Dezember 2026): eingebaut
 

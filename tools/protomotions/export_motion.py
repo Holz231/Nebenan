@@ -1,11 +1,14 @@
-"""export_motion.py [--from=s] [--to=s] [--check=packages] file.bvh|file.c3d model.xml out.npz: a motion of a BVH file,
-as tools/mannequin/make_clip.py reads it, or of a C3D file of the CrowdDNA dataset, as tools/mannequin/markers.py makes
-joints of its markers, on the model of export_mjcf.c: for a trainer that takes its motions as the place of the root and
-the rotation of every body against its parent, as ProtoMotions does, see README.md here. Reads the files only, runs
-nothing from them.
+"""export_motion.py [--from=s] [--to=s] [--floor] [--check=packages] file.bvh|file.c3d|file.amc model.xml out.npz:
+a motion of a BVH file, as tools/mannequin/make_clip.py reads it, of a C3D file of the CrowdDNA dataset, as
+tools/mannequin/markers.py makes joints of its markers, or of an AMC file of CMU, as tools/mannequin/asf_amc.py reads
+it with the ASF file of its subject beside it, on the model of export_mjcf.c: for a trainer that takes its motions as
+the place of the root and the rotation of every body against its parent, as ProtoMotions does, see README.md here.
+Reads the files only, runs nothing from them.
 
 The motion goes onto the 19 bones as make_clip.py does it, at 30 frames per second, with --from and --to only that part
-of it in seconds, and is written in the axes of the model, x ahead and z up. In out.npz:
+of it in seconds, and is written in the axes of the model, x ahead and z up. With --floor the lowest point of the whole
+body stands on the ground in every frame, for a motion that lies, kneels or falls, see make_clip.floor; without, the
+soles stand on it on average. In out.npz:
   fps         frames per second
   bodies      the names of the bodies, in the order of the model
   joints      the names of the hinges, in the order of the model
@@ -90,15 +93,20 @@ def scene_of(path, calibration=None):
     if path.lower().endswith('.c3d'):
         import markers
         return markers.MarkerScene(path, calibration)
+    if path.lower().endswith('.amc'):
+        import asf_amc
+        return asf_amc.AmcScene(asf_amc.asf_of(path), path)
     return mc.BvhScene(path)
 
 
-def export(scene, model, out):
+def export(scene, model, out, on_floor=False, support=None):
     """The motion of a scene on the model, written to out, see the top of the file. Returns the frames of
     make_clip.retarget, the length of the legs of the library by that of the file, the hinges of the model and their
     angles per frame, and how far each lies past its range at most"""
     bones = bones_of()
     frames, scale, _, _ = mc.retarget(scene, bones)
+    if on_floor:
+        mc.floor(frames, bones, support=support(frames) if support else None)
     bodies = model_joints(model)
     names = [b['name'].replace(' ', '_') for b in bones]
     if [b[0] for b in bodies] != names:
@@ -128,12 +136,13 @@ def main():
     window = {a.split('=')[0]: a.split('=', 1)[1] for a in sys.argv if a.startswith(('--from=', '--to=', '--check='))}
     args = [a for a in sys.argv[1:] if not a.startswith('--')]
     if len(args) != 3:
-        sys.exit('export_motion.py [--from=s] [--to=s] [--check=packages] file.bvh|file.c3d model.xml out.npz')
+        sys.exit('export_motion.py [--from=s] [--to=s] [--floor] [--check=packages] file.bvh|file.c3d|file.amc '
+                 'model.xml out.npz')
     scene = scene_of(args[0])
     if '--from' in window or '--to' in window:
         scene = mc.Window(scene, float(window.get('--from', 0.0)), float(window.get('--to', scene.duration)))
     try:
-        frames, scale, hinges, qpos, past = export(scene, args[1], args[2])
+        frames, scale, hinges, qpos, past = export(scene, args[1], args[2], '--floor' in sys.argv)
     except ValueError as e:
         sys.exit(str(e))
     bones, names = bones_of(), [b['name'].replace(' ', '_') for b in bones_of()]

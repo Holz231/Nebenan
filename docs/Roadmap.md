@@ -19266,6 +19266,15 @@ Demo gibt keine Bank frei, die eine Figur noch benutzt.
   bleibt jede Reaktion eine auf den echten Treffer, mit seiner Richtung, Stärke und Stelle, und nicht die einer
   Aufnahme, die zufällig passt.
 
+### CMU auf der Figur (15. Dezember 2026, E16)
+
+Die Aufnahmen von CMU sind umgerechnet: `tools/mannequin/asf_amc.py` liest ihr Format,
+`tools/protomotions/export_cmu.py` schreibt 13 Aufnahmen (Stolpern, Ausrutschen, ein Sturz aus dem Stand, neunmal
+Aufstehen) als 15 saubere Stücke, mit dem ganzen Körper auf dem Boden und ohne die Stellen, an denen die Aufnahme ein
+Gelenk verlor; `training8.sh` nimmt sie mit `CMU=<Ordner>` dazu. Geprüft bis zur gepackten Datei für ProtoMotions,
+Zahlen im README unter „Die Aufnahmen von CMU auf der Figur“. Noch nicht im Training: 156 s gegen 31,3 h, und Aufstehen
+braucht im Spiel eine Animation, der das Netz folgt, die die Bank nicht hat. Das kommt mit E11.
+
 ### Weitere Gelenkgrenzen am 13. Dezember 2026
 
 Zu F94. Fußgelenk 25 Grad nach innen und außen statt 15 und 10, Kopf 30 zur Seite statt 20, Hals 35 nach vorn statt 25
