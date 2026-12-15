@@ -2680,6 +2680,11 @@ Grenze, vor allem der Bauch (55 % der Bilder, bis 71°) und der Kopf (57 %, bis 
 (bis 84°). Im Stehen (140_07) sind es 2°: Beim Aufstehen beugt der Mensch den Rumpf weiter, als die Figur darf. Ob das
 Netz dem trotzdem folgt oder die Grenzen von Bauch und Kopf weiter werden müssen, zeigt erst das Training (R3).
 
+**Aufstehen nach dieser Bank (E11, R2):** `nbFigure_SetGetUp( figure, bank, tracker )` lässt eine gesteuerte Figur,
+die liegt, nach der Bank aufstehen: das Bild, das zur Lage passt, durchgespielt bis zum Ende, danach wieder die Bank
+zum Gehen. Mit dem Netz von Training 6 klappt es nie (es hat Aufstehen nicht gelernt); ohne Netz, kinematisch, 8 von 8.
+Bis ein Netz das Aufstehen gelernt hat (R3), ohne Netz aufrufen: `nbFigure_SetGetUp( figure, bank, NULL )`.
+
 **Namensnennung:** Die Seite von CMU bittet darum: Die Daten stammen aus der CMU Graphics Lab Motion Capture Database
 (mocap.cs.cmu.edu), aufgebaut mit Mitteln von NSF EIA-0196217.
 

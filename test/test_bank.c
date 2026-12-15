@@ -472,6 +472,203 @@ static int MatchSteeredTest( void )
 	return 0;
 }
 
+// A bank to get up after, see nbFigure_SetGetUp, made of the get-up clips of the library, on the back and on the front,
+// sampled at 30 frames a second: no recording needed, as tools/protomotions/export_cmu.py --bank writes one of CMU
+static void MakeGetUpBankFile( BankFile* file )
+{
+	nbFigureClip which[2] = { nb_clipGetUpBack, nb_clipGetUpFront };
+	static nbKeyframe keyframes[2][NB_HUMANOID_CLIP_KEYFRAMES];
+	static b3Quat rotations[2][NB_HUMANOID_CLIP_KEYFRAMES * BANK_BONES];
+	nbClipDef clips[2];
+	int frames[2];
+	for ( int m = 0; m < 2; ++m )
+	{
+		int count = nbMakeHumanoidClip( which[m], 1.8f, keyframes[m], rotations[m], NB_HUMANOID_CLIP_KEYFRAMES, &clips[m] );
+		frames[m] = (int)( keyframes[m][count - 1].time * 30.0f ) + 1;
+	}
+	file->frames[0] = frames[0];
+	file->frames[1] = frames[1];
+	int total = frames[0] + frames[1];
+	int head[4] = { 1, BANK_BONES, 2, 0 };
+	float rate = 30.0f;
+	file->size = 8 + sizeof( head ) + sizeof( float ) + 2 * ( sizeof( int ) + 32 ) + sizeof( float ) * BANK_WIDTH * (size_t)total;
+	file->data = calloc( 1, file->size );
+	unsigned char* p = file->data;
+	memcpy( p, "NBBANK01", 8 );
+	memcpy( p + 8, head, sizeof( head ) );
+	memcpy( p + 24, &rate, sizeof( float ) );
+	const char* names[2] = { "GetUpBack", "GetUpFront" };
+	float* row = (float*)( p + 28 + 2 * 36 );
+	for ( int m = 0; m < 2; ++m )
+	{
+		memcpy( p + 28 + m * 36, &frames[m], sizeof( int ) );
+		memcpy( p + 28 + m * 36 + 4, names[m], strlen( names[m] ) );
+		for ( int k = 0; k < frames[m]; ++k, row += BANK_WIDTH )
+		{
+			b3Quat pose[BANK_BONES];
+			b3Transform root;
+			nbSampleClip( &clips[m], (float)k / 30.0f, pose, &root, BANK_BONES );
+			row[0] = root.p.x;
+			row[1] = root.p.y;
+			row[2] = root.p.z;
+			row[3] = root.q.v.x;
+			row[4] = root.q.v.y;
+			row[5] = root.q.v.z;
+			row[6] = root.q.s;
+			for ( int b = 1; b < BANK_BONES; ++b )
+			{
+				float* q = row + 7 + 4 * ( b - 1 );
+				q[0] = pose[b].v.x;
+				q[1] = pose[b].v.y;
+				q[2] = pose[b].v.z;
+				q[3] = pose[b].s;
+			}
+		}
+	}
+}
+
+// A steered figure knocked down that gets up after a bank to get up after, see nbFigure_SetGetUp, E11: it never goes
+// through the get-up clips of the library (nb_figureGettingUp), stands again with its pelvis high, walks after its bank
+// afterwards, steered at 1 m/s for two seconds two seconds after it got up, and its bones end alike to the bit in a
+// second run and with four threads. Without the bank it gets up with the clips as before. It gets up facing as it lay,
+// so the walk goes as far but not along +z: the distance over the ground counts.
+#define NB_EXPECTED_GETUP_HASH 0x617b8864u
+
+static uint32_t RunGetUpScenario( int threadCount, bool afterBank, int* sawClips, float* high, float* ahead, int* getUps )
+{
+	BankFile file;
+	MakeBankFile( &file );
+	nbMotionBank* bank = nbCreateMotionBank( file.data, file.size );
+	free( file.data );
+	BankFile getUpFile;
+	MakeGetUpBankFile( &getUpFile );
+	nbMotionBank* getUp = nbCreateMotionBank( getUpFile.data, getUpFile.size );
+	free( getUpFile.data );
+
+	b3WorldDef worldDef = b3DefaultWorldDef();
+	nbTaskSystem* pool = NULL;
+	if ( threadCount > 1 )
+	{
+		pool = nbCreateTaskSystem( threadCount - 1 );
+		worldDef.workerCount = (uint32_t)threadCount;
+		worldDef.enqueueTask = nbEnqueueTask;
+		worldDef.finishTask = nbFinishTask;
+		worldDef.userTaskContext = pool;
+	}
+	b3WorldId physics = b3CreateWorld( &worldDef );
+	b3BodyDef bodyDef = b3DefaultBodyDef();
+	bodyDef.position = ( b3Vec3 ){ 0.0f, -1.0f, 0.0f };
+	b3BoxHull box = b3MakeBoxHull( 50.0f, 1.0f, 50.0f );
+	b3ShapeDef shapeDef = b3DefaultShapeDef();
+	b3CreateHullShape( b3CreateBody( physics, &bodyDef ), &shapeDef, &box.base );
+	nbWorldDef def = nbDefaultWorldDef();
+	def.physicsWorld = physics;
+	def.workerCount = threadCount;
+	def.taskSystem = pool;
+	nbWorldId world = nbCreateWorld( &def );
+
+	nbBoneDef bones[BANK_BONES];
+	float stand = nbMakeHumanoidBones( 1.8f, 74.0f, bones, BANK_BONES );
+	nbRigDef rig = nbDefaultRigDef();
+	rig.bones = bones;
+	rig.boneCount = BANK_BONES;
+	nbFigureDef figureDef = nbDefaultFigureDef();
+	figureDef.rig = &rig;
+	figureDef.standHeight = stand;
+	figureDef.steered = true;
+	nbFigureId figure = nbCreateFigure( world, &figureDef );
+	nbFigure_SetMotionBank( figure, bank );
+	if ( afterBank )
+	{
+		nbFigure_SetGetUp( figure, getUp, NULL );
+	}
+
+	nbSteer still = { { 0.0f, 0.0f, 0.0f }, 0.0f, true, false };
+	nbSteer walk = { { 0.0f, 0.0f, 1.0f }, 0.0f, true, false };
+	*sawClips = 0;
+	*high = 0.0f;
+	bool fell = false, up = false;
+	int upAt = -1;
+	b3Pos from = b3Pos_zero;
+	for ( int step = 0; step < 1500; ++step )
+	{
+		if ( step == 60 )
+		{
+			nbFigure_Knockdown( figure );
+		}
+		nbFigureState state = nbFigure_GetState( figure );
+		fell = fell || state == nb_figureRagdoll;
+		*sawClips = *sawClips || state == nb_figureGettingUp;
+		if ( fell && up == false && state == nb_figureAnimated )
+		{
+			up = true;
+			upAt = step;
+		}
+		// Two seconds after it got up it is steered ahead for two seconds
+		bool walking = up && step >= upAt + 360;
+		if ( up && step == upAt + 360 )
+		{
+			from = b3Body_GetPosition( nbFigure_GetBody( figure, 0 ) );
+		}
+		nbFigure_Steer( figure, walking ? &walk : &still );
+		nbWorld_Step( world, 1.0f / 60.0f, 4 );
+		if ( up && step < upAt + 360 )
+		{
+			*high = b3MaxFloat( *high, (float)b3Body_GetPosition( nbFigure_GetBody( figure, 0 ) ).y );
+		}
+		if ( up && step == upAt + 480 )
+		{
+			break;
+		}
+	}
+	b3Pos to = b3Body_GetPosition( nbFigure_GetBody( figure, 0 ) );
+	*ahead = up ? sqrtf( (float)( ( to.x - from.x ) * ( to.x - from.x ) + ( to.z - from.z ) * ( to.z - from.z ) ) ) : 0.0f;
+	*getUps = nbFigure_GetInfo( figure ).getUpCount;
+
+	uint32_t hash = 2166136261u;
+	for ( int i = 0; i < BANK_BONES; ++i )
+	{
+		b3WorldTransform t = b3Body_GetTransform( nbFigure_GetBody( figure, i ) );
+		const unsigned char* bytes = (const unsigned char*)&t;
+		for ( size_t k = 0; k < sizeof( t ); ++k )
+		{
+			hash = ( hash ^ bytes[k] ) * 16777619u;
+		}
+	}
+	nbDestroyWorld( world );
+	b3DestroyWorld( physics );
+	if ( pool != NULL )
+	{
+		nbDestroyTaskSystem( pool );
+	}
+	nbDestroyMotionBank( getUp );
+	nbDestroyMotionBank( bank );
+	return hash;
+}
+
+static int GetUpAfterBankTest( void )
+{
+	int clips, clipsAgain, clipsFour, clipsBefore;
+	float high, highAgain, highFour, highBefore, ahead, aheadAgain, aheadFour, aheadBefore;
+	int ups, upsAgain, upsFour, upsBefore;
+	uint32_t one = RunGetUpScenario( 1, true, &clips, &high, &ahead, &ups );
+	uint32_t second = RunGetUpScenario( 1, true, &clipsAgain, &highAgain, &aheadAgain, &upsAgain );
+	uint32_t threads = RunGetUpScenario( 4, true, &clipsFour, &highFour, &aheadFour, &upsFour );
+	uint32_t before = RunGetUpScenario( 1, false, &clipsBefore, &highBefore, &aheadBefore, &upsBefore );
+	printf( "  get-up hash: 0x%08x; after the bank the pelvis got %.2f m high, then it walked %.2f m; with the clips "
+			"%.2f m and %.2f m over the ground\n",
+			one, (double)high, (double)ahead, (double)highBefore, (double)aheadBefore );
+	ENSURE( clips == 0 && clipsBefore == 1 );
+	ENSURE( ups == 1 && upsBefore == 1 );
+	ENSURE( high > 0.8f );
+	ENSURE( ahead > 1.0f && ahead < 2.2f );
+	ENSURE( one == second );
+	ENSURE( one == threads );
+	ENSURE( one != before );
+	ENSURE( one == NB_EXPECTED_GETUP_HASH );
+	return 0;
+}
+
 int BankTest( void );
 
 int BankTest( void )
@@ -482,5 +679,6 @@ int BankTest( void )
 	RUN_TEST( MatchFreshTest );
 	RUN_TEST( MatchEaseTest );
 	RUN_TEST( MatchSteeredTest );
+	RUN_TEST( GetUpAfterBankTest );
 	return 0;
 }

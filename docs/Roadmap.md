@@ -19218,13 +19218,13 @@ Zusätzlich ein Build mit allen Warnungen.
 
 **Behoben:**
 - **Füße am Boden um zwei Entscheidungen versetzt.** Bei einer Figur im Netz gab `nbFigure_GetFeetDown` die Füße der
-  Animation von jetzt zurück, die Knochen folgen aber der Pose von `NB_TRACK_LEAD` (2) Entscheidungen vorher, etwa
-  67 ms früher. Astras Hinweis vom 14. Dezember. Jetzt merkt sich jede Pose, die das Netz ansteuert, ihre Füße
-  (`aheadDown`), und die Funktion gibt die der ältesten zurück. An der Physik ändert das nichts: Mit dem Netz von
-  Training 6 auf ArmsBySide und CrossOver (Saat 457, 4 × 20 s) enden die Knochen bitgleich wie vorher, Stürze,
-  Abstände und Rucke sind gleich. Nur die Messung in `nebenan_match_check` ändert sich: Stehende Füße rutschten nach
-  einem Wechsel im Mittel 0,29 und 0,35 statt 0,44 und 0,49 m/s, im 95. Perzentil 1,6 statt 2,3 und 2,2 m/s, sonst 1,2 statt 1,7 und
-  2,0 m/s. Ein Drittel des gemessenen Rutschens unter dem Netz war also ein Fehler der Messung; die Zahlen in „R5,
+  Animation von jetzt zurück, die Knochen folgen aber der Pose von `NB_TRACK_LEAD` (2) Entscheidungen vorher, etwa 67 ms
+  früher. Astras Hinweis vom 14. Dezember. Jetzt merkt sich jede Pose, die das Netz ansteuert, ihre Füße (`aheadDown`),
+  und die Funktion gibt die der ältesten zurück. An der Physik ändert das nichts: Mit dem Netz von Training 6 auf
+  ArmsBySide und CrossOver (Saat 457, 4 × 20 s) enden die Knochen bitgleich wie vorher, Stürze, Abstände und Rucke sind
+  gleich. Nur die Messung in `nebenan_match_check` ändert sich: Stehende Füße rutschten nach einem Wechsel im Mittel
+  0,29 und 0,35 statt 0,44 und 0,49 m/s, im 95. Perzentil 1,6 statt 2,3 und 2,2 m/s, sonst 1,2 statt 1,7 und 2,0 m/s.
+  Ein Drittel des gemessenen Rutschens unter dem Netz war also ein Fehler der Messung; die Zahlen in „R5,
   nachgezeichnet“ und in den Abschnitten davor sind mit dem alten Stand gemessen.
 - **Doku von `nbFigure_StopTracking`** sagt jetzt, dass keine Figur von allein in die Animation geht und die Figuren
   des Projekts im Netz bleiben (Entscheidung vom 14. Dezember). Vorher empfahl sie, nur wichtige Figuren ins Netz zu
@@ -19315,7 +19315,16 @@ README von `tools/protomotions`.
   legt es an Ort und Richtung des Körpers und gibt die Figur dem Netz zurück, das der Aufnahme folgt; steht sie, geht
   die Animation über in die Bank zum Gehen. Ohne Bank zum Aufstehen oder ohne Netz bleibt es beim heutigen Aufstehen.
   Mit Regel und frischen Saaten; messbar sind die Mechanik und dass alles bitgleich bleibt, ob das Netz es schafft, erst
-  mit R3.
+  mit R3. **Gebaut am 15. Dezember 2026** (`nbFigure_SetGetUp`): Liegt die Figur still mit Platz zum Aufstehen, sucht
+  `nbBankFindLying` in der ersten Hälfte jeder Bewegung das Bild, dessen Haltung, Becken und Höhe am nächsten liegen;
+  die Steuerung über die Bank spielt diese Bewegung ohne Suche bis zum Ende (`nbMatchStartThrough`), aus der Lage in
+  einer halben Sekunde übergeblendet, mit Netz oder kinematisch, und geht danach in die Bank zum Gehen. Ohne den Aufruf
+  und für eine Figur, die für Platz rutschen muss, bleibt alles wie vorher; die Prüfsummen der übrigen Unit-Tests sind
+  unverändert, neu ist `GetUpAfterBankTest` mit einer Bank aus den Aufsteh-Clips der Bibliothek (bitgleich mit vier
+  Threads). Mit der Bank von CMU, der Neutral-Bank und acht Stürzen beim Gehen und Rennen: ohne Netz 8 von 8
+  aufgestanden, das Becken nach 2,8 bis 4,1 s über 0,85 m, kein neuer Sturz; mit dem Netz von Training 6, das Aufstehen
+  nie gelernt hat, 0 von 8, nach jedem Versuch wieder Ragdoll (101-mal in 8 × 25 s); beides mit vier Threads bitgleich.
+  Bis R3 ein Netz zum Aufstehen trainiert hat, ruft ein Spiel `nbFigure_SetGetUp` ohne Netz auf.
 - **R3, Training 9: aufstehen aus echten Lagen.** Im Spiel liegt der Körper nie genau wie im ersten Bild einer Aufnahme.
   Darum Bewegungen, die aus Lagen beginnen, wie sie die Ragdoll der Bibliothek wirklich einnimmt (in Box3D fallen
   lassen, liegen lassen), in einer halben Sekunde in das passende Bild der Bank zum Aufstehen übergehen und dann der

@@ -33,3 +33,8 @@ void nbBankSample( const nbMotionBank* bank, float time, b3Quat* pose, b3Transfo
 
 // Whether the left and the right foot stand at a time of the bank in frames, as the frame at or below it has them
 void nbBankFeet( const nbMotionBank* bank, float time, bool* feet );
+
+// The frame of a bank whose pose and root, in the frame on the ground the bank gives it, see nbBankSample, are nearest
+// a lying pose and its root in the same kind of frame, among the frames in the first half of each motion: a figure
+// that lies gets up after it, see nbFigure_SetGetUp. -1 for a bank without frames.
+int nbBankFindLying( const nbMotionBank* bank, const b3Quat* pose, b3Transform root, float scale, float* cost );

@@ -374,6 +374,23 @@ void nbMatchFromBody( nbFigure* f )
 	f->matchVector = true;
 }
 
+void nbMatchStartThrough( const nbWorld* world, nbFigure* f, const nbMotionBank* bank, float time, float fade )
+{
+	if ( f->matchThrough == false )
+	{
+		f->walkBank = f->bank;
+	}
+	f->bank = bank;
+	f->matchThrough = true;
+	f->matchVelocity = b3Vec3_zero;
+	f->matchCaught = 0.0f;
+	f->matchClock = 0.0f;
+	// From the pose and root it has, at rest
+	nbMatchJump( f, bank, time, true, 0.0f, fade );
+	// Not fresh in the update it starts in or the next, so it does not look for a frame of its own, see nbMatchAdvance
+	f->matchUpdate = world->figureUpdates;
+}
+
 // The offset of a rotation as it fades, see nbMatchJump and nbMatchFromBody
 static b3Vec3 nbMatchOffset( const nbFigure* f, int slot )
 {
@@ -484,6 +501,20 @@ static bool nbMatchSteered( const nbFigure* f, float scale )
 
 void nbMatchAdvance( const nbWorld* world, nbFigure* f, float timeStep )
 {
+	// A motion played through, see nbMatchStartThrough, ends: the figure walks after its bank again, from the frame
+	// that fits the body it has, as a figure given its bank does
+	if ( f->matchThrough )
+	{
+		const nbMotionBank* through = f->bank;
+		float throughRate = nbMotionBank_GetInfo( through ).frameRate;
+		if ( f->matchTime + throughRate * timeStep >= (float)nbBankLastFrame( through, (int)f->matchTime ) )
+		{
+			f->matchThrough = false;
+			f->bank = f->walkBank;
+			f->walkBank = NULL;
+			f->matchUpdate = -2;
+		}
+	}
 	const nbMotionBank* bank = f->bank;
 	float scale = nbMatchScale( f );
 	nbMotionBankInfo info = nbMotionBank_GetInfo( bank );
@@ -512,7 +543,8 @@ void nbMatchAdvance( const nbWorld* world, nbFigure* f, float timeStep )
 	f->matchCaught += timeStep;
 	bool caught = fresh == false && f->matchCaught >= NB_MATCH_CATCH_GAP && nbTrackStraying( f ) &&
 				  (float)( b3Body_GetPosition( f->bones[0].bodyId ).y - f->frame.p.y ) >= NB_MATCH_CATCH_LOW * scale;
-	if ( fresh || caught || f->matchClock <= 0.0f || end )
+	// A motion played through looks for nothing until its end
+	if ( f->matchThrough == false && ( fresh || caught || f->matchClock <= 0.0f || end ) )
 	{
 		f->matchSteered = f->steer;
 		float query[NB_BANK_FEATURES], own[NB_BANK_FEATURES];
@@ -601,6 +633,11 @@ void nbMatchAdvance( const nbWorld* world, nbFigure* f, float timeStep )
 	float wish, wishX, wishZ;
 	nbMatchWish( f, scale, &wish, &wishX, &wishZ );
 	float steer = b3ClampFloat( nbWrapAngle( wish - turned ), -NB_MATCH_STEER * timeStep, NB_MATCH_STEER * timeStep );
+	if ( f->matchThrough )
+	{
+		// Getting up it turns as the recording does, not toward the way it is steered
+		steer = 0.0f;
+	}
 	f->matchHeading = nbWrapAngle( f->heading + turned + steer );
 	if ( timeStep > 0.0f )
 	{

@@ -176,6 +176,9 @@
 #define NB_WAKE_HEIGHT 0.6f
 #define NB_WAKE_TILT 1.0f
 #define NB_WAKE_FADE 0.6f
+// A figure that gets up after the bank to get up after fades from the pose it lies in into the frame the bank fits it
+// over this many seconds, see nbStartGetUpAfterBank
+#define NB_GETUP_FADE 0.5f
 #define NB_WAKE_SKIN 0.01f
 
 // What a bone with a spring carries hangs beside the body when its center of mass at rest lies this part of the stand
@@ -2803,6 +2806,13 @@ static void nbFall( nbWorld* world, nbFigure* f, bool stunned )
 	if ( f->state != nb_figureRagdoll )
 	{
 		f->fellTracked = f->state == nb_figureTracked;
+	}
+	// Falling while it got up after the bank to get up after, it walks after its bank again once it stands
+	if ( f->matchThrough )
+	{
+		f->bank = f->walkBank;
+		f->walkBank = NULL;
+		f->matchThrough = false;
 	}
 	// Out of the network its joints have the armature they have without it, and the muscles below set their springs for
 	// it, and its bones sleep where they lie. Until 14 December 2026 they kept the armature of the training, 0.02 kg m^2
@@ -12426,6 +12436,73 @@ static void nbUpdateBalancing( nbWorld* world, int index, nbFigure* f, float tim
 
 // A ragdoll: its strength, its curl and brace, the targets of its joints, its rest and whether it wakes up standing or
 // gets up
+static bool nbTrackAnimationOf( nbWorld* world, nbFigure* f, const nbTracker* tracker );
+
+// Whether a lying figure gets up after the bank to get up after, see nbFigure_SetGetUp: a steered humanoid with that
+// bank and one to walk after, playing no clip, where it lies with room to get up. One that has to move for room gets up
+// as before.
+static bool nbGetsUpAfterBank( const nbFigure* f, nbShift shift )
+{
+	return f->getUpBank != NULL && f->steered && f->bank != NULL && f->boneCount == nb_humanoidBoneCount &&
+		   f->playing == false && b3LengthSquared( shift.offset ) == 0.0f && shift.turn == 0.0f;
+}
+
+// A lying figure starts to get up after the bank to get up after, E11 in the roadmap: its frame on the ground under its
+// pelvis, facing as the bank faces a root, its pelvis z axis laid flat or else its y axis, see nbBankSample; the frame
+// of the bank whose pose and root lie nearest it, see nbBankFindLying; and that motion played through from there, the
+// pose it lies in fading into it over NB_GETUP_FADE, see nbMatchStartThrough. Its bones are kinematic, or the network
+// of nbFigure_SetGetUp drives them after the animation. At the end of the motion it walks after its bank again.
+static bool nbStartGetUpAfterBank( nbWorld* world, nbFigure* f, b3Pos ground, b3Vec3 up )
+{
+	b3WorldTransform pelvis;
+	nbReadPose( f, f->pose, &pelvis );
+	b3Vec3 z = b3RotateVector( pelvis.q, b3Vec3_axisZ );
+	b3Vec3 flat = b3MulSub( z, b3Dot( z, up ), up );
+	if ( b3LengthSquared( flat ) < 1.0e-6f )
+	{
+		b3Vec3 y = b3RotateVector( pelvis.q, b3Vec3_axisY );
+		flat = b3MulSub( y, b3Dot( y, up ), up );
+	}
+	b3Vec3 above = b3SubPos( pelvis.p, ground );
+	b3Pos under = b3OffsetPos( pelvis.p, b3MulSV( -b3Dot( above, up ), up ) );
+	b3WorldTransform level = nbMakeFrame( world, under, 0.0f );
+	b3Vec3 local = b3InvRotateVector( level.q, flat );
+	float heading = b3Atan2( local.x, local.z );
+	b3WorldTransform frame = nbMakeFrame( world, under, heading );
+	b3Transform root = b3InvMulWorldTransforms( frame, pelvis );
+
+	float cost;
+	int best = nbBankFindLying( f->getUpBank, f->pose, root, nbFigureScale( f ), &cost );
+	if ( best < 0 )
+	{
+		return false;
+	}
+	f->heading = heading;
+	f->frame = frame;
+	f->root = root;
+	nbResetFeet( f );
+	nbResetSteering( f );
+	nbMatchStartThrough( world, f, f->getUpBank, (float)best, NB_GETUP_FADE );
+	for ( int i = 0; i < f->boneCount; ++i )
+	{
+		b3Body_SetType( f->bones[i].bodyId, b3_kinematicBody );
+	}
+	nbSetDamping( f, 0.0f );
+	f->springs = false;
+	f->strength = 0.0f;
+	f->fadeTime = 0.0f;
+	f->fadeDuration = 0.0f;
+	f->state = nb_figureAnimated;
+	f->stateTime = 0.0f;
+	f->wait = nb_waitNone;
+	f->getUpCount += 1;
+	if ( f->getUpTracker != NULL )
+	{
+		nbTrackAnimationOf( world, f, f->getUpTracker );
+	}
+	return true;
+}
+
 static void nbUpdateRagdoll( nbWorld* world, int index, nbFigure* f, float timeStep, b3Vec3 up )
 {
 	f->stun = b3MaxFloat( 0.0f, f->stun - timeStep );
@@ -12522,6 +12599,10 @@ static void nbUpdateRagdoll( nbWorld* world, int index, nbFigure* f, float timeS
 	b3Pos ground;
 	nbShift shift;
 	f->wait = nbCheckGetUp( world, index, f, up, timeStep, &ground, &shift );
+	if ( f->wait == nb_waitNone && nbGetsUpAfterBank( f, shift ) && nbStartGetUpAfterBank( world, f, ground, up ) )
+	{
+		return;
+	}
 	if ( f->wait == nb_waitNone )
 	{
 		nbStartGetUp( world, index, f, ground, up, shift );
@@ -13510,6 +13591,18 @@ void nbFigure_SetMotionBank( nbFigureId figureId, const nbMotionBank* bank )
 	{
 		return;
 	}
+	// Getting up after the bank to get up after it walks after the new bank at the end, see nbFigure_SetGetUp; without
+	// one it ends there
+	if ( f->matchThrough )
+	{
+		if ( bank != NULL )
+		{
+			f->walkBank = bank;
+			return;
+		}
+		f->walkBank = NULL;
+		f->matchThrough = false;
+	}
 	f->bank = bank;
 	// It looks for a frame in its next update, starting from the pose it has, see nbMatchAdvance
 	f->matchUpdate = -2;
@@ -13518,6 +13611,17 @@ void nbFigure_SetMotionBank( nbFigureId figureId, const nbMotionBank* bank )
 	f->matchSwitches = 0;
 	f->matchCatches = 0;
 	f->matchCaught = 0.0f;
+}
+
+void nbFigure_SetGetUp( nbFigureId figureId, const nbMotionBank* bank, const nbTracker* tracker )
+{
+	nbFigure* f = nbGetFigureFromId( figureId, NULL );
+	if ( f == NULL || f->steered == false || f->boneCount != nb_humanoidBoneCount )
+	{
+		return;
+	}
+	f->getUpBank = bank;
+	f->getUpTracker = bank != NULL ? tracker : NULL;
 }
 
 void nbFigure_GetFeetDown( nbFigureId figureId, bool* feet )
@@ -13714,11 +13818,22 @@ bool nbFigure_TrackMotion( nbFigureId figureId, const nbTracker* tracker, const 
 	return true;
 }
 
+static bool nbTrackAnimationOf( nbWorld* world, nbFigure* f, const nbTracker* tracker );
+
 bool nbFigure_TrackAnimation( nbFigureId figureId, const nbTracker* tracker )
 {
 	nbWorld* world;
 	nbFigure* f = nbGetFigureFromId( figureId, &world );
-	if ( f == NULL || tracker == NULL || f->state != nb_figureAnimated || nbTrackFitsWorld( world, f, tracker ) == false )
+	if ( f == NULL )
+	{
+		return false;
+	}
+	return nbTrackAnimationOf( world, f, tracker );
+}
+
+static bool nbTrackAnimationOf( nbWorld* world, nbFigure* f, const nbTracker* tracker )
+{
+	if ( tracker == NULL || f->state != nb_figureAnimated || nbTrackFitsWorld( world, f, tracker ) == false )
 	{
 		return false;
 	}

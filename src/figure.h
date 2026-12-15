@@ -615,6 +615,13 @@ typedef struct nbFigure
 	// see NB_MATCH_CATCH_GAP in figure_match.c
 	int matchCatches;
 	float matchCaught;
+	// The bank a fallen figure gets up after and the network that drives it meanwhile, see nbFigure_SetGetUp, E11 in
+	// the roadmap; while it plays a motion of that bank through to its end, without looking for another frame, the bank
+	// it walks after again then
+	const nbMotionBank* getUpBank;
+	const nbTracker* getUpTracker;
+	const nbMotionBank* walkBank;
+	bool matchThrough;
 	float moverRadius;
 	float moverLow;
 	float moverHigh;
@@ -1131,6 +1138,10 @@ void nbMatchOwnFeatures( const nbFigure* f, float scale, float* out );
 // animation of a figure that catches its body starts from it, see nbMatchAdvance
 void nbTakeBodyPose( nbFigure* f );
 void nbMatchFromBody( nbFigure* f );
+
+// Play a motion of a bank through from a frame, the pose and root the figure has fading into it over a time, and walk
+// after the bank it has again at its end, see nbFigure_SetGetUp
+void nbMatchStartThrough( const nbWorld* world, nbFigure* f, const nbMotionBank* bank, float time, float fade );
 
 // The velocity of the way ahead of a search one step of dt further toward the one the game wants, see figure_match.c:
 // with the time constant NB_MATCH_EASE, and changing no faster than NB_MATCH_ACCEL

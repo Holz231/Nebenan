@@ -624,3 +624,51 @@ void nbBankFeet( const nbMotionBank* bank, float time, bool* feet )
 	feet[0] = f[width - 2] > 0.5f;
 	feet[1] = f[width - 1] > 0.5f;
 }
+
+// How far a rotation is from another, without its sign: 1 less the cosine of half the angle between them, which grows
+// as the angle and needs no arc cosine, so it is the same to the bit everywhere
+static float nbBankApart( b3Quat a, b3Quat b )
+{
+	return 1.0f - fabsf( b3DotQuat( a, b ) );
+}
+
+// What a meter of height costs against a bone turned apart, see nbBankFindLying, and the root against a bone: a pose
+// that lies with the pelvis as high and turned as the frame counts most, then its limbs
+#define NB_LYING_HEIGHT 10.0f
+#define NB_LYING_ROOT 4.0f
+
+int nbBankFindLying( const nbMotionBank* bank, const b3Quat* pose, b3Transform root, float scale, float* cost )
+{
+	int best = -1;
+	float least = FLT_MAX;
+	b3Quat sample[nb_humanoidBoneCount];
+	int bones = bank->bones < nb_humanoidBoneCount ? bank->bones : nb_humanoidBoneCount;
+	for ( int m = 0; m < bank->motionCount; ++m )
+	{
+		int first = bank->starts[m];
+		int half = first + ( bank->starts[m + 1] - first ) / 2;
+		for ( int frame = first; frame < half; ++frame )
+		{
+			b3Transform there;
+			b3Vec3 ground;
+			float heading;
+			nbBankSample( bank, (float)frame, sample, &there, &ground, &heading );
+			float d = there.p.y * scale - root.p.y;
+			float c = NB_LYING_HEIGHT * d * d + NB_LYING_ROOT * nbBankApart( there.q, root.q );
+			for ( int i = 1; i < bones && c < least; ++i )
+			{
+				c += nbBankApart( sample[i], pose[i] );
+			}
+			if ( c < least )
+			{
+				least = c;
+				best = frame;
+			}
+		}
+	}
+	if ( cost != NULL )
+	{
+		*cost = least;
+	}
+	return best;
+}
