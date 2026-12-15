@@ -1197,6 +1197,13 @@ typedef struct b3SphericalJointDef
 	/// z-axis, and the limit holds the swing in the xy plane of frameA. The twist angle and its limit are the same in both.
 	bool swingAfterTwist;
 
+	/// Added for Nebenan: the rotation of frameB against frameA that the cone, the swing and the twist limits lie about.
+	/// The limits hold the rotation of frameB against frameA turned back by it, conj(limitCenter) times that rotation, as
+	/// if frameA were turned by it. A cone about a pose away from rest reaches farther there than one about rest, as a hip
+	/// bent forward spreads wider than one that stands, and the twist is taken from there too. The spring, its target and
+	/// the motor stay in frameA. Identity by default; a quaternion without a vector part, zero included, is no center.
+	b3Quat limitCenter;
+
 	/// A flag to enable the joint motor
 	bool enableMotor;
 

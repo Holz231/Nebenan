@@ -19399,6 +19399,72 @@ scheitert ohne seine Änderung:
 Alle 303 Unit-Tests bestehen unter Linux und unter Windows mit MinGW und MSVC; die 23 Prüfsummen sind auf allen dreien
 gleich und dieselben wie vor den Änderungen, auch die des Aufstehens (0x617b8864).
 
+### Hüfte um eine Mitte (15. Dezember 2026)
+
+Die Hüfte begrenzte den Oberschenkel mit einem Kegel um die Ruhelage: 135° nach vorn, 20° zurück, 45° nach außen und
+25° nach innen, dazwischen je eine Viertelellipse. Je weiter das Bein gebeugt war, desto weniger ließ sie es abspreizen,
+90° gebeugt nur 23°. Sitzen und Knien mit den Knien nach außen passte nicht hinein: Ein Oberschenkel, 90° gebeugt und 47°
+abgespreizt, lag 31° über dem Rand, und das Gelenk las ihn als 47° nach außen gedreht, über den erlaubten 45°, obwohl er
+gar nicht gedreht war. In der Bank zum Aufstehen nach CMU lag eine Hüfte in 21,2 % der Bilder mehr als 5° über ihrer
+Grenze.
+
+Jetzt liegt der Kegel um den 70° nach vorn gebeugten Oberschenkel (`nbBoneDef::limitCenter`, eine Ergänzung in Box3D,
+`b3SphericalJointDef::limitCenter`, siehe „Grenzen um eine Mitte“ in [`extern/README.md`](../extern/README.md)). Von
+dort reicht er 70° weiter nach vorn, 90° zurück, 72,5° nach außen und 45° nach innen; das Bein dreht sich wie vorher 40°
+nach innen und 45° nach außen, gemessen ab der Mitte. Vom Stand aus, ohne Drehung des Beins:
+
+| Gebeugt | vorher hinaus und hinein | jetzt hinaus und hinein |
+| --- | --- | --- |
+| 0° | 44° und 25° | 51° und 24° |
+| 30° | 42° und 23° | 67° und 38° |
+| 60° | 35° und 18° | 72° und 44° |
+| 90° | 23° und 12° | 71° und 43° |
+| 120° | 9° und 4° | 61° und 30° |
+
+Nach vorn reicht er 140° statt 135°, nach hinten wie vorher 20°. Die Neutral-Null-Methode nennt 140° beugen, 20°
+strecken, 50° abspreizen und 30° heranziehen; wer im Schneidersitz sitzt, hat den Oberschenkel 90° gebeugt und etwa 60°
+abgespreizt.
+
+Gemessen mit `nebenan_limit_check`, Bilder mit einer Hüfte mehr als 5° über ihrer Grenze:
+
+| Bänke | vorher | jetzt |
+| --- | --- | --- |
+| Aufstehen nach CMU (3 920 Bilder), je Hüfte | 21,2 % | 2,7 % |
+| Aufstehen nach CMU, irgendein Gelenk | 42,6 % | 29,3 % |
+| 36 Stile von 100STYLE (704 335 Bilder), links und rechts | 0,27 und 0,19 % | 0,29 und 0,21 % |
+| 36 Stile, irgendein Gelenk | 4,7 % | 4,7 % |
+
+Was in der Bank zum Aufstehen bleibt, liegt weiter zur Seite als 72,5° von der Mitte, in einem halben Prozent der
+Bilder 22° darüber. In den Stilen liegt fast alles, was über der Grenze liegt, 17 bis 39° hinter dem Körper, wie
+vorher.
+
+**Verworfen: 27,5° nach hinten.** Ein Kegel, der hinten bis 27,5° reicht, ließ in den Stilen nur 0,08 und 0,05 % der
+Bilder über der Grenze. Aber der Schritt, mit dem die Figur einen Treffer fängt, ging dann weiter zurück: 60 N s vor
+der rechten Schulter (`FigureTwistTest`) setzten den rechten Fuß 0,53 statt 0,37 m hinter das Becken, das Becken sank
+auf 0,80 m, und die Figur blieb 8 s in diesem Ausfallschritt, ohne in den Stand zu kommen, und fiel dann um. Mit 20°
+steht sie nach 1,53 s wieder, wie vorher nach 1,55 s. Auch bog sich mit 27,5° die Brust nach 60 N s von vorn mit steifen
+Gelenken 22,4 statt 19,2° gegen das Becken, fast so weit wie mit weichen (25,0°), und `FigureSoftSpineTest` scheiterte.
+
+**Die Drehung ab der Mitte.** Das Gelenk misst die Drehung des Beins um sich selbst ab der Mitte. Wo eine Haltung um
+70° gebeugt ist, ist das die Drehung, die ein Mensch meint. Gestreckt und 45° abgespreizt liest es das Bein als 32° nach
+innen gedreht, obwohl es nicht gedreht ist; dort kann es sich nur noch 8° nach innen drehen und 77° nach außen. In
+keiner der beiden Bänke liegen mehr als 0,05 % der Bilder mehr als 2° über der Grenze der Drehung.
+
+**Mit dem Netz von Training 6** (`nebenan_match_check`): Gehen ohne Stöße (Neutral, gesteuert wie mit dem Gamepad, 2 mal
+10 s) endet bis aufs Bit gleich, die Hüfte kommt dabei nie an ihre Grenze. Mit Stößen alle 1,5 bis 4 s, die der ganzen
+Figur bis 0,5 m/s quer, 0,1 m/s hinauf und 0,5 rad/s Drehung geben, wie im Training (12 Stile, gesteuert wie mit dem
+Gamepad und zufällig, je zwei Saaten, 6 mal 30 s): 37 der 48 Läufe enden in anderen Bits, ohne einen Sturz vorher wie
+nachher, mit 8 und 7 Mal Auffangen, im Mittel 37,9 % der Updates mit einem Gelenk über seiner Grenze und 0,148 m
+Abstand zur Animation, vorher wie nachher.
+{strong} Ohne Netz, nach der Bank zum Aufstehen (`getup`, 3 mal 24 Stürze): {getup}
+
+Alle 304 Tests bestehen unter Linux und Windows (MinGW, MSVC). Mit der alten Hüfte bestanden sie auf dem neuen Code mit
+allen alten Prüfsummen, er ändert also nur Gelenke mit einer Mitte. Mit der neuen ändern sich neun Prüfsummen (`muscle`,
+`follow`, `steer`, `gait clip`, `figure`, `track`, `track animation`, `track many`, `track catch`), auf allen drei gleich.
+Das Trainingsmodell (`tools/protomotions/nebenan_humanoid.xml`, von `export_mjcf.c` aus der Bibliothek geschrieben) hat
+die neuen Spannen, ein Kasten um den Kegel: 20° zurück bis 140° nach vorn, 72,5° hinaus bis 45° hinein. Netze, die schon
+gelernt sind, bleiben gültig: Ihre Datei bringt die Spanne jedes Gelenks mit.
+
 ### Knie bis 160° (15. Dezember 2026)
 
 Die Bank zum Aufstehen nach CMU kniete in 114 von 3920 Bildern auf den Fersen, das Knie bis 158° gebeugt, das Becken
@@ -19417,13 +19483,13 @@ beiden Fällen). `FigureGetUpRoomTest` wartet darum, bis Becken unter 0,4 m und 
 Noch offen, gemessen und nicht geändert:
 
 - **Hüfte.** In 18,8 % der Bilder der Bank zum Aufstehen liegt der Oberschenkel bis 79° außerhalb, immer schräg nach
-  vorn und außen: waagrecht, 53° zur Seite, das Knie 125° gebeugt (tiefe Hocke, Sitzen mit den Knien nach außen). Die
-  Grenze ist in jedem Viertel eine Ellipse durch 135° nach vorn und 45° zur Seite und lässt schräg dazwischen nur etwa
-  55° zu. Mit dieser Form und diesen Achsen ginge es nur, wenn das Abspreizen bis etwa 83° reichte, auch mit gestrecktem
-  Bein; das kann kein Mensch. Wege: die Mitte des Kegels nach vorn und außen drehen, oder in Box3D eine andere Form der
-  Grenze. Beides ändert jeden Sturz und braucht eigene Messungen.
-- **Füße.** 12,9 % der Bilder kippen die Sohle bis 45° zur Seite (erlaubt 25°), im Liegen und beim Knien; so steht es
-  in den Aufnahmen. Ob ein Fuß das kann, ist nicht gemessen.
+  vorn und außen: waagrecht, 53° zur Seite, das Knie 125° gebeugt (tiefe Hocke, Sitzen mit den Knien nach außen).
+  Behoben mit der Mitte des Kegels, siehe „Hüfte um eine Mitte“ oben.
+- **Füße.** 12,9 % der Bilder drehen die Fußspitze über die 25° des Fußgelenks hinaus, in 10,5 % nach außen (in einem
+  halben Prozent bis 42°), in 3,2 % nach innen (bis 54°), im Liegen und beim Knien. Bis zum 15. Dezember stand hier,
+  die Sohle kippe zur Seite; das stimmte nicht, die Sohle liegt fast immer in ihrer Grenze. Das Knie der Figur ist ein
+  Scharnier, die Drehung des Beins um sich selbst kann bei gestrecktem Knie nur aus der Hüfte kommen, und die Umrechnung
+  legt sie bisher in den Fuß. Wird als Nächstes untersucht.
 
 ### Weitere Gelenkgrenzen am 13. Dezember 2026
 

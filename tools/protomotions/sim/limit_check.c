@@ -3,7 +3,8 @@
 // For every frame of the banks that tools/protomotions/export_bank.py wrote, every joint as the library takes it: the
 // rotation of a bone against its rest pose, in the frame of its joint (see nbBoneDef::jointFrame). Of a ball joint the
 // swing about the x and about the y axis of that frame, each as the angle Box3D's limit takes along that axis, four arc
-// tangents of the tangent of a quarter, and the twist about z; of a hinge its angle. For each: its limits, where the
+// tangents of the tangent of a quarter, and the twist about z, from the center of its limits where it has one, see
+// nbBoneDef::limitCenter; of a hinge its angle. For each: its limits, where the
 // recordings have it (0.5, 2, 50, 98 and 99.5 % of the frames) and how many frames lie more than 2 and 5 degrees past
 // each end. Then how often a joint lies more than 5 degrees past its limits as nbCheckJoint takes it, the swing within
 // the ellipse of the four limits, per bone and per bank. Only reads the banks; prints, returns 0 if all of them load.
@@ -135,6 +136,11 @@ int main( int argc, char** argv )
 				}
 				b3Quat q = b3NormalizeQuat(
 					b3MulQuat( b3MulQuat( b3Conjugate( def->jointFrame ), rotations[i] ), def->jointFrame ) );
+				b3Quat c = def->limitCenter;
+				if ( def->joint == nb_ballJoint && ( c.v.x != 0.0f || c.v.y != 0.0f || c.v.z != 0.0f ) )
+				{
+					q = b3NormalizeQuat( b3InvMulQuat( b3NormalizeQuat( c ), q ) );
+				}
 				q = q.s < 0.0f ? b3NegateQuat( q ) : q;
 				float twist = b3GetTwistAngle( q ) * DEGREE;
 				armAngle[i] = twist;

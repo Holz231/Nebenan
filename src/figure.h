@@ -133,6 +133,16 @@ typedef struct nbBone
 	// Those limits hold the swing after the twist, see nbBoneDef::swingAfterTwist
 	bool swingAfterTwist;
 
+	// The rotation of the joint its limits lie about, see nbBoneDef::limitCenter, and whether there is one: the limits as
+	// Box3D keeps them above hold the rotation turned back by it, see nbLimitJointRotation
+	b3Quat limitCenter;
+	bool hasLimitCenter;
+
+	// For the gait, which turns joints from rest: one over the tangent of a quarter of how far the bone swings from rest
+	// straight about +x, -x, +y and -y of its joint frame until its limits stop it. Without a center of the limits the
+	// same as swingInverseTans, else where the cone about the center crosses those axes, see nbAxisSwing.
+	float axisInverseTans[4];
+
 	// Scales the torque limit, the stiffness and the damping ratio of the motors for this joint, the damping ratio once
 	// more while the figure catches itself, see nbBoneDef::catchDamping, the share of the stiffness the joint keeps after
 	// a hit, see nbBoneDef::hitStiffness, and the rotational inertia added to the turn of its bone against its parent, see
@@ -1273,6 +1283,8 @@ typedef struct nbCheckBone
 	bool swingLimits;
 	float swingTans[4];
 	bool swingAfterTwist;
+	b3Quat limitCenter;
+	bool hasLimitCenter;
 	const b3HullData* hull;
 	b3Capsule capsule;
 } nbCheckBone;

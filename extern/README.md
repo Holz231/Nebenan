@@ -873,13 +873,39 @@ statt 22 µs, eine stehende 1,5 statt 1,7 µs. Was die Abfragen finden, bleibt g
 Formen weg. Aufnahmen speichern die Gruppe, Hauptversion 10. Gebaut für Runde 85 der [Roadmap](../docs/Roadmap.md),
 siehe „Abfragen ohne die eigene Figur“ in [`docs/Optimierungen.md`](../docs/Optimierungen.md).
 
+**Schwung nach der Drehung.** Ein Kugelgelenk zerlegt seine Drehung in einen Schwung mal einer Drehung um die z-Achse
+von Rahmen B, und die Grenzen aus „Kegel mit eigener Grenze je Richtung“ halten den Schwung in der xy-Ebene von Rahmen A.
+Ein Handgelenk dreht aber erst mit dem Unterarm und knickt dann ab. Mit `b3SphericalJointDef::swingAfterTwist` ist die
+Drehung des Gelenks eine Drehung um die z-Achse von Rahmen A mal einem Schwung, und die Grenze hält diesen Schwung in der
+Ebene, die die Drehung mitgenommen hat (`b3GetOrderedSwingLimitSeparation` in `src/spherical_joint.c`). Winkel und
+Grenze der Drehung bleiben dieselben. `b3SphericalJoint_IsSwingAfterTwist` liest es. Aufnahmen speichern es mit dem
+Gelenk, Hauptversion 11. Ohne `swingAfterTwist` rechnen Kugelgelenke bis aufs Bit wie zuvor. Nebenan setzt es an den
+Händen, deren Ellbogen Scharniere ohne die Drehung des Unterarms sind. Gebaut am 13. Dezember 2026, siehe „Drehung im
+Unterarm“ in [`tools/protomotions/README.md`](../tools/protomotions/README.md); hier nachgetragen am 15. Dezember.
+
+**Grenzen um eine Mitte.** Die Grenzen eines Kugelgelenks lagen um seine Ruhelage, Rahmen B gleich Rahmen A. Eine Hüfte
+spreizt das Bein aber gebeugt weiter ab als gestreckt: Wer im Schneidersitz sitzt, hat den Oberschenkel 90° gebeugt und
+60° abgespreizt, gestreckt kommt ein Mensch auf 45 bis 50°. Eine Ellipse um die Ruhelage, die das eine zulässt, lässt
+auch das andere zu, und schräg zwischen zwei Achsen las das Gelenk einen Oberschenkel, der nicht verdreht war, als
+verdreht. Mit `b3SphericalJointDef::limitCenter` liegen Kegel, Schwunggrenzen und Grenzen der Drehung um eine Drehung
+von Rahmen B gegen Rahmen A: Sie halten die Drehung des Gelenks, um diese Mitte zurückgedreht
+(`b3GetSphericalLimitRotation` in `src/spherical_joint.c`), und drücken um die Achsen von Rahmen A mal der Mitte. Feder,
+Ziel und Motor bleiben bei Rahmen A. `b3SphericalJoint_GetTwistAngle` liest die Drehung ab der Mitte,
+`b3SphericalJoint_GetLimitCenter` liest die Mitte, die Debug-Zeichnung zeigt den Kegel um sie. Aufnahmen speichern sie
+mit dem Gelenk, Hauptversion 12. Eine Mitte ohne Vektoranteil ist keine, so die Einheit des Standards, und Kugelgelenke
+ohne Mitte rechnen bis aufs Bit wie zuvor. `B3_HAS_LIMIT_CENTER` zeigt die Ergänzung an. Nebenan legt den Kegel der
+Hüfte um den 70° nach vorn gebeugten Oberschenkel. Gebaut am 15. Dezember 2026, siehe „Hüfte um eine Mitte“ in der
+[Roadmap](../docs/Roadmap.md).
+
 Die erste, die zweite, die vierte bis achte, die zehnte, die dreizehnte bis einunddreißigste, die dreiunddreißigste bis
 fünfunddreißigste, die neununddreißigste bis dreiundvierzigste, die fünfundvierzigste bis siebenundvierzigste, die
 neunundvierzigste bis neunundfünfzigste, die sechsundsechzigste und die siebenundsechzigste ändern an den Ergebnissen
 nichts, die einundsechzigste nur an Federn mit einer Grenze, die nur die Figuren setzen, die zweiundsechzigste nur in
 Welten mit wachen Gelenken, wo große Inseln jetzt in Gebieten rechnen, die dreiundsechzigste, weil Kontakte durch das
 Erstarren eines Körpers ihre Stöße und Trennachsen behalten, die vierundsechzigste nur an Kugelgelenken mit einer Grenze
-je Richtung, die nur die Figuren setzen, die fünfundsechzigste nur an Gelenken mit Armature, die nur die Figuren setzen.
+je Richtung, die nur die Figuren setzen, die fünfundsechzigste nur an Gelenken mit Armature, die nur die Figuren setzen,
+die achtundsechzigste nur an Kugelgelenken mit dem Schwung nach der Drehung und die neunundsechzigste nur an
+Kugelgelenken mit einer Mitte ihrer Grenzen, die beide nur die Figuren setzen.
 Die dritte und die neunte ändern sie in den letzten Bits, dafür hängen sie nicht mehr davon ab, in welcher Reihenfolge
 Formen in die Bäume kommen. Die elfte ändert sie, weil Kontakte zu anderen Zeitpunkten entstehen, die zwölfte, weil sie
 weniger Punkte bekommen, die zweiunddreißigste, weil die Kontakte eines Knotens gebündelt gegen Kopien rechnen statt

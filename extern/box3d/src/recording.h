@@ -54,7 +54,8 @@ typedef struct b3World b3World;
 // Major version 9 widened the revolute and spherical joint defs with the armature, added for Nebenan.
 // Major version 10 widened the query filter with the collision group it leaves out, added for Nebenan.
 // Major version 11 widened the spherical joint def with the swing limit that takes the twist first, added for Nebenan.
-#define B3_REC_VERSION_MAJOR 11
+// Major version 12 widened the spherical joint def with the center of its limits, added for Nebenan.
+#define B3_REC_VERSION_MAJOR 12
 
 // Minor tracks op-stream additions that keep the 48 byte header shape.
 // Minor version 7 made the contact body sim locators persistent

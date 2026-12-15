@@ -92,9 +92,10 @@ b3SphericalJointDef b3DefaultSphericalJointDef( void )
 	b3SphericalJointDef def = { 0 };
 	def.base = b3DefaultJointDef();
 
-	// Added for Nebenan: no limit
+	// Added for Nebenan: no limit, and the limits about rest
 	def.maxSpringTorque = FLT_MAX;
 	def.targetRotation = b3Quat_identity;
+	def.limitCenter = b3Quat_identity;
 	return def;
 }
 
@@ -674,6 +675,14 @@ b3JointId b3CreateSphericalJoint( b3WorldId worldId, const b3SphericalJointDef* 
 	// Added for Nebenan: the cone limit with its own angle in each direction
 	joint->sphericalJoint.enableSwingLimit = def->enableSwingLimit;
 	joint->sphericalJoint.swingAfterTwist = def->swingAfterTwist;
+
+	// Added for Nebenan: the rotation the limits lie about, see b3SphericalJointDef::limitCenter
+	{
+		b3Quat center = def->limitCenter;
+		bool has = center.v.x != 0.0f || center.v.y != 0.0f || center.v.z != 0.0f;
+		joint->sphericalJoint.hasLimitCenter = has;
+		joint->sphericalJoint.limitCenter = has ? b3NormalizeQuat( center ) : b3Quat_identity;
+	}
 	{
 		const float most = 0.95f * B3_PI;
 		const float least = 0.01f;
@@ -1472,6 +1481,8 @@ float b3Joint_GetAngularSeparation( b3JointId jointId )
 		{
 			b3SphericalJoint* sphericalJoint = &base->sphericalJoint;
 			float sum = 0.0f;
+			// Added for Nebenan: the limits about their center, see b3SphericalJointDef::limitCenter
+			relQ = b3GetSphericalLimitRotation( sphericalJoint, relQ );
 			if ( sphericalJoint->enableSwingLimit )
 			{
 				// Added for Nebenan

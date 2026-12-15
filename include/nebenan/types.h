@@ -1094,6 +1094,14 @@ typedef struct nbBoneDef
 	/// itself. The humanoid of the library has it on at the hands, whose elbows are hinges without the turn of a forearm.
 	bool swingAfterTwist;
 
+	/// Ball: the rotation of the joint, joint frame B against joint frame A, that its limits lie about, see
+	/// b3SphericalJointDef::limitCenter: the swing limits and the twist limit hold the rotation turned back by it. A cone
+	/// about a pose away from rest reaches farther there than one about rest: the hip of the humanoid has its cone about
+	/// the thigh bent 70 degrees forward, so the bent leg spreads 71 degrees, as a person sitting cross-legged does, and
+	/// the straight one 51. Identity by default, the limits about rest. A quaternion without a vector part, zero
+	/// included, is no center.
+	b3Quat limitCenter;
+
 	/// Scales the torque limit of the motors for this joint, 1 by default: strong legs, a weak neck
 	float strength;
 

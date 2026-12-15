@@ -1677,6 +1677,12 @@ B3_API float b3TanQuarter( float radians );
 /// Added for Nebenan: the cone limit with its own angle in each direction, see b3SphericalJointDef::enableSwingLimit
 #define B3_HAS_SWING_LIMITS 1
 
+/// The rotation the limits lie about, see b3SphericalJointDef::limitCenter, identity without one. Added for Nebenan.
+B3_API b3Quat b3SphericalJoint_GetLimitCenter( b3JointId jointId );
+
+/// Added for Nebenan: the limits about a center, see b3SphericalJointDef::limitCenter
+#define B3_HAS_LIMIT_CENTER 1
+
 /// Enable/disable the spherical joint limit
 B3_API void b3SphericalJoint_EnableTwistLimit( b3JointId jointId, bool enableLimit );
 
@@ -1692,7 +1698,8 @@ B3_API float b3SphericalJoint_GetUpperTwistLimit( b3JointId jointId );
 /// Set the spherical joint limits in radians
 B3_API void b3SphericalJoint_SetTwistLimits( b3JointId jointId, float lowerLimitRadians, float upperLimitRadians );
 
-/// Get the spherical joint current twist angle in radians.
+/// Get the spherical joint current twist angle in radians. With a center of the limits the twist from there, as the
+/// limit takes it, see b3SphericalJointDef::limitCenter.
 B3_API float b3SphericalJoint_GetTwistAngle( b3JointId jointId );
 
 /// Enable/disable the spherical joint spring

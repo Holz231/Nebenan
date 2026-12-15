@@ -288,7 +288,16 @@ typedef struct b3SphericalJoint
 	bool enableTwistLimit;
 	bool enableSwingLimit;
 	bool swingAfterTwist; // Added for Nebenan, see b3SphericalJointDef::swingAfterTwist
+
+	// Added for Nebenan: the rotation the limits lie about, see b3SphericalJointDef::limitCenter, and whether there is
+	// one, so a joint without one costs the solver a single test and solves as before, to the bit
+	b3Quat limitCenter;
+	bool hasLimitCenter;
 } b3SphericalJoint;
+
+// Added for Nebenan: the rotation of joint frame B against joint frame A that the limits of a spherical joint hold, see
+// b3SphericalJointDef::limitCenter
+b3Quat b3GetSphericalLimitRotation( const b3SphericalJoint* joint, b3Quat relQ );
 
 typedef struct b3WeldJoint
 {

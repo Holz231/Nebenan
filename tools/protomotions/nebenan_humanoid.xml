@@ -74,8 +74,8 @@
         </body>
       </body>
       <body name="thigh_left" pos="0.000000 0.090000 -0.030000" quat="0.0000000 1.0000000 0.0000000 0.0000000">
-        <joint name="thigh_left_x" type="hinge" axis="1 0 0" range="-0.436332 0.785398" actuatorfrcrange="-300.000 300.000"/>
-        <joint name="thigh_left_y" type="hinge" axis="0 1 0" range="-0.349066 2.356194" actuatorfrcrange="-300.000 300.000"/>
+        <joint name="thigh_left_x" type="hinge" axis="1 0 0" range="-0.785398 1.265364" actuatorfrcrange="-300.000 300.000"/>
+        <joint name="thigh_left_y" type="hinge" axis="0 1 0" range="-0.348441 2.444086" actuatorfrcrange="-300.000 300.000"/>
         <joint name="thigh_left_z" type="hinge" axis="0 0 1" range="-0.785398 0.698132" actuatorfrcrange="-300.000 300.000"/>
         <geom name="thigh_left" type="capsule" fromto="0.000000 0.000000 0.070000 0.000000 0.000000 0.380000" size="0.070000" mass="7.500000" friction="0.600"/>
         <body name="shin_left" pos="0.000000 0.000000 0.450000" quat="1.0000000 0.0000000 0.0000000 0.0000000">
@@ -90,8 +90,8 @@
         </body>
       </body>
       <body name="thigh_right" pos="0.000000 -0.090000 -0.030000" quat="0.0000000 1.0000000 0.0000000 0.0000000">
-        <joint name="thigh_right_x" type="hinge" axis="1 0 0" range="-0.785398 0.436332" actuatorfrcrange="-300.000 300.000"/>
-        <joint name="thigh_right_y" type="hinge" axis="0 1 0" range="-0.349066 2.356194" actuatorfrcrange="-300.000 300.000"/>
+        <joint name="thigh_right_x" type="hinge" axis="1 0 0" range="-1.265364 0.785398" actuatorfrcrange="-300.000 300.000"/>
+        <joint name="thigh_right_y" type="hinge" axis="0 1 0" range="-0.348441 2.444086" actuatorfrcrange="-300.000 300.000"/>
         <joint name="thigh_right_z" type="hinge" axis="0 0 1" range="-0.698132 0.785398" actuatorfrcrange="-300.000 300.000"/>
         <geom name="thigh_right" type="capsule" fromto="0.000000 0.000000 0.070000 0.000000 0.000000 0.380000" size="0.070000" mass="7.500000" friction="0.600"/>
         <body name="shin_right" pos="0.000000 0.000000 0.450000" quat="1.0000000 0.0000000 0.0000000 0.0000000">

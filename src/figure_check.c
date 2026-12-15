@@ -26,6 +26,13 @@
 #define NB_CHECK_SWING_LIMITS 0
 #endif
 
+// And so are the limits about a center, see NB_LIMIT_CENTER in figure.c
+#if defined( B3_HAS_LIMIT_CENTER )
+#define NB_CHECK_LIMIT_CENTER 1
+#else
+#define NB_CHECK_LIMIT_CENTER 0
+#endif
+
 // A hinge counts as turning about its own axis while it is turned less than this about any other, in radians, half a
 // degree: two bones solved for a target in single precision and a pose mixed from clips leave a hinge tenths of a
 // degree off its axis, which no limit of Box3D holds back and nobody sees
@@ -37,6 +44,12 @@ nbJointCheck nbCheckJointRotation( const nbCheckBone* bone, b3Quat relative )
 	if ( bone->joint == nb_fixedJoint )
 	{
 		return check;
+	}
+
+	// The limits hold the rotation turned back by their center, see nbBoneDef::limitCenter
+	if ( bone->hasLimitCenter )
+	{
+		relative = b3NormalizeQuat( b3InvMulQuat( bone->limitCenter, relative ) );
 	}
 
 	// The twist about z, as the twist limit of a ball joint and the limit of a hinge take it
@@ -245,6 +258,12 @@ static nbCheckBone nbCheckBoneOf( const nbBoneDef* def )
 	bool swingLimits =
 		def->lowerSwingX != 0.0f || def->upperSwingX != 0.0f || def->lowerSwingY != 0.0f || def->upperSwingY != 0.0f;
 	float coneAngle = def->coneAngle;
+	bone.limitCenter = b3Quat_identity;
+#if NB_CHECK_LIMIT_CENTER
+	b3Quat center = def->limitCenter;
+	bone.hasLimitCenter = def->joint == nb_ballJoint && ( center.v.x != 0.0f || center.v.y != 0.0f || center.v.z != 0.0f );
+	bone.limitCenter = bone.hasLimitCenter ? b3NormalizeQuat( center ) : b3Quat_identity;
+#endif
 #if NB_CHECK_SWING_LIMITS
 	if ( swingLimits )
 	{
@@ -453,6 +472,11 @@ nbPoseCheck nbFigure_CheckPose( nbFigureId figureId, float* past, int capacity )
 		check->lowerAngle = b3SphericalJoint_GetLowerTwistLimit( bone->jointId );
 		check->upperAngle = b3SphericalJoint_GetUpperTwistLimit( bone->jointId );
 		check->coneAngle = b3SphericalJoint_GetConeLimit( bone->jointId );
+#if NB_CHECK_LIMIT_CENTER
+		check->limitCenter = b3SphericalJoint_GetLimitCenter( bone->jointId );
+		check->hasLimitCenter =
+			check->limitCenter.v.x != 0.0f || check->limitCenter.v.y != 0.0f || check->limitCenter.v.z != 0.0f;
+#endif
 #if NB_CHECK_SWING_LIMITS
 		if ( b3SphericalJoint_IsSwingLimitEnabled( bone->jointId ) )
 		{

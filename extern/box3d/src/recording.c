@@ -339,8 +339,8 @@ _Static_assert( sizeof( void* ) != 8 || sizeof( b3PrismaticJointDef ) == 152,
 _Static_assert( sizeof( void* ) != 8 || sizeof( b3RevoluteJointDef ) == 160,
 				"b3RevoluteJointDef changed: update b3RecW_REVOLUTEJOINTDEF and its reader together" );
 // Added for Nebenan: 208 with the cone limit with its own angle in each direction, 184 before. The armature fits in the
-// padding.
-_Static_assert( sizeof( void* ) != 8 || sizeof( b3SphericalJointDef ) == 208,
+// padding. 232 with the center of the limits.
+_Static_assert( sizeof( void* ) != 8 || sizeof( b3SphericalJointDef ) == 232,
 				"b3SphericalJointDef changed: update b3RecW_SPHERICALJOINTDEF and its reader together" );
 _Static_assert( sizeof( void* ) != 8 || sizeof( b3WeldJointDef ) == 128,
 				"b3WeldJointDef changed: update b3RecW_WELDJOINTDEF and its reader together" );
@@ -527,6 +527,7 @@ void b3RecW_SPHERICALJOINTDEF( b3RecBuffer* buf, b3SphericalJointDef v )
 	b3RecW_F32( buf, v.lowerSwingY );
 	b3RecW_F32( buf, v.upperSwingY );
 	b3RecW_BOOL( buf, v.swingAfterTwist ); // Added for Nebenan
+	b3RecW_QUAT( buf, v.limitCenter );	   // Added for Nebenan
 	b3RecW_BOOL( buf, v.enableMotor );
 	b3RecW_F32( buf, v.maxMotorTorque );
 	b3RecW_VEC3( buf, v.motorVelocity );

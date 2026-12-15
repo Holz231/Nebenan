@@ -2702,11 +2702,12 @@ Winkel für Winkel um die drei Achsen aufgeteilt: Bei 77_18, über 90° gebeugt,
 Bildern, die Brust drehte sich um 103° in einem Bild und fiel 13 cm.
 
 **Was übrig ist (gemessen, noch nicht behoben):**
-- **Oberschenkel, 18,8 % der Bilder, bis 79°:** an der seitlichen Schwenkung (Abspreizen). In diesen Bildern steht der
-  Oberschenkel im Median 94° von unten, also waagrecht, zeigt 53° zur Seite, und das Knie ist 125° gebeugt: tiefe
-  Hocke oder Knien mit den Knien nach außen, wie Menschen beim Aufstehen sitzen. Die Grenze der Hüfte ist eine Ellipse
-  aus 135° nach vorn und 45° zur Seite und lässt in dieser schrägen Richtung nur etwa 55° zu. Kein Fehler der
-  Aufnahme, sondern die Form der Grenze.
+- **Oberschenkel, 18,8 % der Bilder, bis 79°: behoben am 15. Dezember 2026.** An der seitlichen Schwenkung
+  (Abspreizen): Der Oberschenkel stand im Median 94° von unten, also waagrecht, zeigte 53° zur Seite, und das Knie war
+  125° gebeugt, tiefe Hocke oder Knien mit den Knien nach außen. Die Grenze der Hüfte war eine Ellipse um die Ruhelage
+  und ließ ein 90° gebeugtes Bein nur 23° abspreizen. Seitdem liegt sie um den 70° gebeugten Oberschenkel und lässt
+  dort 71° zu (siehe „Hüfte um eine Mitte“ in `docs/Roadmap.md`); eine Hüfte liegt in 2,7 statt 21,2 % der Bilder mehr
+  als 5° über ihrer Grenze, nur noch weiter zur Seite als 72,5° von der Mitte.
 - **Oberarm, 1,3 %, bis 28° verdreht, und Ellbogen, 0,9 %, bis 13° überstreckt.** Bis zum 15. Dezember 2026 waren es
   Oberarm 4,0 % (bis 114°) und Hand 2,3 % (bis 89°), fast nur bei gestrecktem Ellbogen (im Median 12° gebeugt, sonst
   59°) und fast nur am rechten Arm von 140_*: Gestreckt sagt die Aufnahme nicht, wie sich der Oberarm um sich selbst
@@ -2721,11 +2722,15 @@ Bildern, die Brust drehte sich um 103° in einem Bild und fiel 13 cm.
   dem Gewicht darauf bis etwa 160°; seitdem beugt es die Figur bis 160° (Bibliothek und Trainingsmodell, das
   `export_mjcf.c` daraus gleich schreibt). Netze, die schon gelernt sind, bleiben gültig: Ihre Datei bringt die
   Spanne jedes Gelenks mit, nach der sie ihre Ausgabe verteilen.
-- **Fuß, 12,9 %, bis 45°, fast nur zur Seite gekippt** (die Sohle kippt nach innen oder außen, erlaubt sind 25°). Zwei
-  Gruppen: im Liegen und Sitzen mit fast gestrecktem Knie (35° im Median, Becken 0,2 bis 0,3 m) kippt die Sohle um 32°
-  im Median, bis 51°; beim Knien (Knie 128 bis 147°) um 25 bis 55° zur anderen Seite. CMU legt das in den Fuß selbst,
-  sein Knie ist wie unseres ein Scharnier, die Umrechnung verschiebt da nichts. Ob ein Fuß so weit kippen kann, ist
-  hier nicht gemessen; Lehrbücher nennen etwa 30 bis 35° nach innen und 15 bis 20° nach außen.
+- **Fuß, 12,9 %, die Fußspitze zu weit gedreht.** Bis zum 15. Dezember 2026 stand hier, die Sohle kippe zur Seite;
+  das war falsch gelesen. Über der Grenze liegt die Schwenkung um die y-Achse des Fußgelenks, und die dreht die
+  Fußspitze nach innen und außen (erlaubt 25° jeweils); das Kippen der Sohle ist die Drehung um die Längsachse und liegt
+  fast immer in ihrer Grenze (30° nach innen, 20° nach außen). Die Fußspitze dreht in 10,5 % der Bilder zu weit nach
+  außen, in einem halben Prozent bis 42°, und in 3,2 % zu weit nach innen, bis 54°, im Liegen und Sitzen mit fast
+  gestrecktem Knie (35° im Median, Becken 0,2 bis 0,3 m) und beim Knien (Knie 128 bis 147°). Die Figur hat im Knie ein
+  Scharnier wie CMU; die Drehung des Unterschenkels, die ein Mensch bei gebeugtem Knie hat, nimmt ihr Fußgelenk. Bei
+  gestrecktem Knie kann sich ein Bein aber nur in der Hüfte um sich selbst drehen; das legt die Umrechnung noch nicht
+  dorthin. Wird als Nächstes untersucht.
 
 **Aufstehen nach dieser Bank (E11, R2):** `nbFigure_SetGetUp( figure, bank, tracker )` lässt eine gesteuerte Figur,
 die liegt, nach der Bank aufstehen: das Bild, das zur Lage passt, durchgespielt bis zum Ende, danach wieder die Bank
@@ -3160,7 +3165,10 @@ Arbeitsordner zuerst leert; `~/nb-t8` steht für den Ordner dieses Repos:
    bis 160° (f3c3ff7) unterscheidet es sich vom alten in den Grenzen beider Knie; mit dem alten lernte das Netz Knie
    bis 140°, die Bibliothek ließe 160° zu. Hier eingespielt am 15. Dezember 2026, das alte liegt als
    `~/nebenan_humanoid_vor_knie.xml`; Checkpoints von vorher (Training 6, 7 und das angehaltene 8) brauchen es beim
-   Export.
+   Export. Seit der Hüfte um eine Mitte (15. Dezember 2026, siehe „Hüfte um eine Mitte“ in `docs/Roadmap.md`)
+   unterscheidet es sich auch in beiden Hüften: 20° nach hinten bis 140° nach vorn und 72,5° nach außen bis 45° nach
+   innen statt bis 135° nach vorn und 45° nach außen bis 25° nach innen. Hier eingespielt am selben Tag, das Modell
+   davor liegt als `~/nebenan_humanoid_vor_huefte.xml`.
 2. Die Aufnahmen von CMU umrechnen (siehe „Die Aufnahmen von CMU auf der Figur“; die ASF-Dateien liegen neben den
    AMC-Dateien). Hier geschehen am 15. Dezember 2026, mit Rumpf und Hals verteilt; die Bank zum Aufstehen
    kommt mit `--bank` dazu.

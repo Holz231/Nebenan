@@ -47,6 +47,14 @@
 #define NB_SWING_LIMITS 0
 #endif
 
+// The limits of a ball joint about a center are an addition to Box3D, see extern/README.md. Without it they lie about
+// rest, see nbBoneDef::limitCenter.
+#if defined( B3_HAS_LIMIT_CENTER )
+#define NB_LIMIT_CENTER 1
+#else
+#define NB_LIMIT_CENTER 0
+#endif
+
 // The armature of joints is an addition to Box3D, see extern/README.md. Without it the joints have none, and a light bone
 // between two stiff springs shakes.
 #if defined( B3_HAS_JOINT_ARMATURE )
@@ -530,6 +538,7 @@ nbBoneDef nbDefaultBoneDef( void )
 	def.friction = 0.0f;
 	def.joint = nb_ballJoint;
 	def.jointFrame = b3Quat_identity;
+	def.limitCenter = b3Quat_identity;
 	def.lowerAngle = -0.5f;
 	def.upperAngle = 0.5f;
 	def.coneAngle = 0.5f;
@@ -673,9 +682,12 @@ static void nbSetLimits( nbBoneDef* def, float lowerX, float upperX, float lower
 	def->upperAngle = upperTwist * degree;
 }
 
-// The same joint on the other side of the body: its swing about the y axis and its twist turn the other way round
+// The same joint on the other side of the body: its swing about the y axis and its twist turn the other way round, and
+// so does the center of its limits
 static void nbMirrorLimits( nbBoneDef* def )
 {
+	def->limitCenter.v.y = -def->limitCenter.v.y;
+	def->limitCenter.v.z = -def->limitCenter.v.z;
 	float lowerY = def->lowerSwingY;
 	def->lowerSwingY = -def->upperSwingY;
 	def->upperSwingY = -lowerY;
@@ -887,11 +899,31 @@ float nbMakeHumanoidBones( float height, float mass, nbBoneDef* bones, int capac
 							  0.44f * s, 0.06f * s, 3.5f * m, nb_hingeJoint, zToX, -2.79f, 0.087f, 0.0f, 1.5f );
 		bones[shin].damping = 3.0f;
 
-		// The hip turns the leg 40 degrees in and 45 out, the knee bends 160 degrees and stretches 5 past straight. A
-		// person bends the knee by about 140 degrees with its own muscles and by up to 160 kneeling on its heels, with its
-		// weight on it: the recordings of CMU to get up after kneel so in 114 of 3920 frames, up to 158 degrees with the
-		// pelvis 0.3 to 0.5 m above the ground. Until 15 December 2026 the knee stopped at 140
-		nbSetLimits( bones + thigh, -20.0f, 135.0f, -45.0f, 25.0f, -45.0f, 40.0f );
+		// The knee bends 160 degrees and stretches 5 past straight. A person bends the knee by about 140 degrees with its
+		// own muscles and by up to 160 kneeling on its heels, with its weight on it: the recordings of CMU to get up after
+		// kneel so in 114 of 3920 frames, up to 158 degrees with the pelvis 0.3 to 0.5 m above the ground. Until 15
+		// December 2026 the knee stopped at 140.
+		//
+		// The cone of the hip lies about the thigh bent 70 degrees forward, see nbBoneDef::limitCenter: from there it
+		// swings 70 degrees on forward and 90 back, 72.5 out and 45 in, and the leg turns 40 degrees in and 45 out about
+		// itself. From the stand that is 140 degrees forward and 20 back, the straight leg spread 51 degrees and drawn in
+		// 24, the leg bent 90 degrees spread 71 and drawn in 43, as a person sitting cross-legged or with crossed legs
+		// does; a person bends the hip by 120 to 140 degrees, stretches it by 10 to 20 and spreads it by 45 to 50. Until 15
+		// December 2026 the cone lay about rest, 135 forward, 20 back, 45 out and 25 in: the thigh of a person kneeling or
+		// sitting on the ground, bent forward 90 degrees and spread 47, lay 31 degrees past its edge, and the joint read it
+		// turned 47 degrees outward, past the 45, where it is not turned at all. The recordings of CMU to get up, the bank
+		// getup.nbbank, took a hip past the cone or the twist in 23.2 % of their frames, now in 3.9 %; the banks of the 36
+		// styles of 100STYLE in 0.75 %, now in 0.81 %, nearly all of those with the thigh 17 to 39 degrees back. A cone
+		// reaching 27.5 degrees back took the styles in 0.17 %, but the leg of a step to catch a hit went back with it:
+		// 60 N s in front of the right shoulder set the right foot 0.53 m behind the pelvis instead of 0.37, the pelvis
+		// sank to 0.80 m, and the figure, held in that split, went down after 8 s instead of standing after 1.5 s, see
+		// FigureTwistTest. The twist from the center is that of a person where a pose is bent near 70 degrees; the
+		// straight leg spread 45 degrees reads 32 degrees turned in where it is not turned, so it turns only 8 more in and
+		// 77 out, a pose neither bank comes near: of their frames 0.004 % lie past the twist. Measured with the joint
+		// rotations of both banks against the limits as Box3D takes them, by scratch tools of 15 December 2026, see
+		// docs/Roadmap.md.
+		nbSetLimits( bones + thigh, -90.0f, 70.0f, -72.5f, 45.0f, -45.0f, 40.0f );
+		bones[thigh].limitCenter = b3MakeQuatFromAxisAngle( b3Vec3_axisX, 70.0f * B3_PI / 180.0f );
 
 		// A box with a flat sole 6 cm under the ankle, 27 cm long and 10 cm wide like the foot of a person of 1.8 m, 15
 		// percent of the height: the heel lies 6.5 cm behind the ankle and the toes 20.5 cm ahead of it. Until round 103 it
@@ -1182,7 +1214,7 @@ static b3Quat nbTwistOf( b3Quat q )
 // The same for either order of the joint, see nbBoneDef::swingAfterTwist. With the twist first the rotation is t s,
 // which is t (s t) t^-1: the limits of the swing after the twist hold s as those of the swing before it would, so the
 // rotation s t goes through them and comes back turned by its own twist, which the limits may have moved.
-static bool nbLimitJointRotation( const nbBone* bone, b3Quat* relative )
+static bool nbLimitOrderedRotation( const nbBone* bone, b3Quat* relative )
 {
 	if ( bone->swingAfterTwist == false )
 	{
@@ -1199,6 +1231,54 @@ static bool nbLimitJointRotation( const nbBone* bone, b3Quat* relative )
 	return true;
 }
 
+// And about the center of the limits, see nbBoneDef::limitCenter: the rotation turned back by the center goes through
+// them and comes back turned by it again
+static bool nbLimitJointRotation( const nbBone* bone, b3Quat* relative )
+{
+	if ( bone->hasLimitCenter == false )
+	{
+		return nbLimitOrderedRotation( bone, relative );
+	}
+	b3Quat turned = b3NormalizeQuat( b3InvMulQuat( bone->limitCenter, *relative ) );
+	if ( nbLimitOrderedRotation( bone, &turned ) == false )
+	{
+		return false;
+	}
+	*relative = b3NormalizeQuat( b3MulQuat( bone->limitCenter, turned ) );
+	return true;
+}
+
+// How far a bone with limits about a center, see nbBoneDef::limitCenter, swings from rest straight about an axis of its
+// joint frame until the cone stops it, for the gait, see nbBone::axisInverseTans: of the swings that lie inside the cone
+// along that axis the farthest, halving the step 24 times from a quarter turn, from 0.01 to 0.95 pi as Box3D keeps the
+// limits. Rest lies inside the cones of the library.
+static float nbAxisSwing( b3Quat center, const float inverseTans[4], b3Vec3 axis )
+{
+	float inside = 0.01f;
+	float step = 0.5f * B3_PI;
+	for ( int i = 0; i < 24; ++i, step *= 0.5f )
+	{
+		float angle = inside + step;
+		if ( angle > 0.95f * B3_PI )
+		{
+			continue;
+		}
+		b3Quat q = b3NormalizeQuat( b3InvMulQuat( center, b3MakeQuatFromAxisAngle( axis, angle ) ) );
+		q = q.s < 0.0f ? b3NegateQuat( q ) : q;
+		float w = sqrtf( q.s * q.s + q.v.z * q.v.z );
+		float invScalar = 1.0f / ( w * ( 1.0f + w ) + FLT_MIN );
+		float tangentX = ( q.s * q.v.x - q.v.z * q.v.y ) * invScalar;
+		float tangentY = ( q.v.z * q.v.x + q.s * q.v.y ) * invScalar;
+		float ex = tangentX * ( tangentX >= 0.0f ? inverseTans[0] : inverseTans[1] );
+		float ey = tangentY * ( tangentY >= 0.0f ? inverseTans[2] : inverseTans[3] );
+		if ( ex * ex + ey * ey <= 1.0f )
+		{
+			inside = angle;
+		}
+	}
+	return inside;
+}
+
 float nbSwingLimit( const nbBone* bone, float axisX, float axisY )
 {
 	if ( bone->swingLimits == false )
@@ -1206,9 +1286,10 @@ float nbSwingLimit( const nbBone* bone, float axisX, float axisY )
 		return 2.0f * b3Atan2( bone->coneHalf.sine, bone->coneHalf.cosine );
 	}
 
-	// The axis reaches the quarter of the ellipse where the tangent of a quarter of the angle is one over its scale
-	float ex = axisX * ( axisX >= 0.0f ? bone->swingInverseTans[0] : bone->swingInverseTans[1] );
-	float ey = axisY * ( axisY >= 0.0f ? bone->swingInverseTans[2] : bone->swingInverseTans[3] );
+	// The axis reaches the quarter of the ellipse where the tangent of a quarter of the angle is one over its scale. From
+	// rest: with a center of the limits the ellipse through where its cone crosses the axes, see nbBone::axisInverseTans.
+	float ex = axisX * ( axisX >= 0.0f ? bone->axisInverseTans[0] : bone->axisInverseTans[1] );
+	float ey = axisY * ( axisY >= 0.0f ? bone->axisInverseTans[2] : bone->axisInverseTans[3] );
 	return 4.0f * b3Atan2( 1.0f, sqrtf( ex * ex + ey * ey ) );
 }
 
@@ -4001,11 +4082,11 @@ static void nbReachAnkle( const nbFigure* f, int thigh, b3Transform pelvis, b3Ve
 		float planarGround = sqrtf( onGround.y * onGround.y + onGround.z * onGround.z );
 		*hipHeld = -1.0f - ( planarGround > 1.0e-6f ? b3ClampFloat( -onGround.z / planarGround, 0.0f, 1.0f ) : 0.0f );
 	}
-	if ( along >= 0.0f && thighBone->swingLimits && thighBone->swingInverseTans[1] > 0.0f )
+	if ( along >= 0.0f && thighBone->swingLimits && thighBone->axisInverseTans[1] > 0.0f )
 	{
 		// Sine and cosine of the limit from the tangent of a quarter of it
 		b3Quat restFrame = b3MulQuat( pelvis.q, thighBone->rest.q );
-		float quarter = 1.0f / thighBone->swingInverseTans[1];
+		float quarter = 1.0f / thighBone->axisInverseTans[1];
 		float half = 2.0f * quarter / ( 1.0f - quarter * quarter );
 		float limitCos = ( 1.0f - half * half ) / ( 1.0f + half * half );
 		float limitSin = 2.0f * half / ( 1.0f + half * half );
@@ -4544,7 +4625,7 @@ static float nbRollForHip( const nbFigure* f, int thigh, b3Transform pelvis, b3V
 	float thighLength = b3Length( f->bones[thigh + 1].rest.p );
 	float shinLength = b3Length( footBone->rest.p );
 	b3Quat restFrame = b3MulQuat( pelvis.q, thighBone->rest.q );
-	float quarter = 1.0f / thighBone->swingInverseTans[1];
+	float quarter = 1.0f / thighBone->axisInverseTans[1];
 	float half = 2.0f * quarter / ( 1.0f - quarter * quarter );
 	float limitCos = ( 1.0f - half * half ) / ( 1.0f + half * half );
 	float limitSin = 2.0f * half / ( 1.0f + half * half );
@@ -4679,7 +4760,7 @@ static float nbRollForAnkle( const nbFigure* f, int thigh, b3Transform pelvis, b
 	float thighLength = b3Length( f->bones[thigh + 1].rest.p );
 	float shinLength = b3Length( footBone->rest.p );
 	b3Quat restFrame = b3MulQuat( pelvis.q, thighBone->rest.q );
-	float quarter = 1.0f / footBone->swingInverseTans[0];
+	float quarter = 1.0f / footBone->axisInverseTans[0];
 	float half = 2.0f * quarter / ( 1.0f - quarter * quarter );
 	float limitCos = ( 1.0f - half * half ) / ( 1.0f + half * half );
 	float limitSin = 2.0f * half / ( 1.0f + half * half );
@@ -5019,8 +5100,8 @@ static float nbLowerSteered( nbFigure* f, b3Transform root, const int* thighs, b
 		bool hipRolled = false;
 		float ankleMore = 0.0f;
 		const nbBone* ankleBone = f->bones + thighs[k] + 2;
-		bool hipLimited = f->bones[thighs[k]].swingLimits && f->bones[thighs[k]].swingInverseTans[1] > 0.0f;
-		bool ankleLimited = ankleBone->swingLimits && ankleBone->swingInverseTans[0] > 0.0f;
+		bool hipLimited = f->bones[thighs[k]].swingLimits && f->bones[thighs[k]].axisInverseTans[1] > 0.0f;
+		bool ankleLimited = ankleBone->swingLimits && ankleBone->axisInverseTans[0] > 0.0f;
 		bool rolls = f->stanceOwn == false || f->def.steering.stanceWalkSpeed <= 0.0f;
 		if ( side > 0.0f && behind[k] && f->footSwings[k] == false && rolls && ( hipLimited || ankleLimited ) )
 		{
@@ -5082,9 +5163,9 @@ static float nbLowerSteered( nbFigure* f, b3Transform root, const int* thighs, b
 				// thigh as far back as the hip lets it, see nbRollForHip
 				const nbBone* thighBone = f->bones + thighs[k];
 				if ( side > 0.0f && f->legTurn == 0.0f && rolls && thighBone->swingLimits &&
-					 b3MinFloat( f->runTurn, f->gaitRun ) >= NB_HIP_LOSE_RUN && thighBone->swingInverseTans[1] > 0.0f )
+					 b3MinFloat( f->runTurn, f->gaitRun ) >= NB_HIP_LOSE_RUN && thighBone->axisInverseTans[1] > 0.0f )
 				{
-					float quarter = 1.0f / thighBone->swingInverseTans[1];
+					float quarter = 1.0f / thighBone->axisInverseTans[1];
 					float half = 2.0f * quarter / ( 1.0f - quarter * quarter );
 					float limitCos = ( 1.0f - half * half ) / ( 1.0f + half * half );
 					float limitSin = 2.0f * half / ( 1.0f + half * half );
@@ -6642,7 +6723,7 @@ static float nbSwingRoom( const nbBone* bone, b3Quat pose, bool aboutY, bool pos
 	float w = sqrtf( q.s * q.s + q.v.z * q.v.z );
 	float invScalar = 1.0f / ( w * ( 1.0f + w ) + FLT_MIN );
 	float tangent = aboutY ? ( q.v.z * q.v.x + q.s * q.v.y ) * invScalar : ( q.s * q.v.x - q.v.z * q.v.y ) * invScalar;
-	float inverse = bone->swingInverseTans[( aboutY ? 2 : 0 ) + ( positive ? 0 : 1 )];
+	float inverse = bone->axisInverseTans[( aboutY ? 2 : 0 ) + ( positive ? 0 : 1 )];
 	float limit = inverse > 0.0f ? nbQuarterAngle( 1.0f / inverse ) : 0.0f;
 	float angle = nbQuarterAngle( tangent );
 	return b3MaxFloat( ( positive ? limit - angle : limit + angle ) - keep, 0.0f );
@@ -6659,7 +6740,7 @@ static bool nbSwingRoomy( const nbBone* bone, b3Quat pose, int limit, float angl
 	{
 		return true;
 	}
-	float inverse = bone->swingInverseTans[limit];
+	float inverse = bone->axisInverseTans[limit];
 	float spare = ( ( inverse > 0.0f ? nbQuarterAngle( 1.0f / inverse ) : 0.0f ) - keep - angle ) * ( 1.0f / 2.1f );
 	float turned = pose.v.x * pose.v.x + pose.v.y * pose.v.y + pose.v.z * pose.v.z;
 	return spare > 0.0f && turned <= 0.25f && turned <= spare * spare;
@@ -13024,9 +13105,12 @@ nbFigureId nbCreateFigure( nbWorldId worldId, const nbFigureDef* def )
 		for ( int k = 0; k < 4; ++k )
 		{
 			bone->swingInverseTans[k] = 0.0f;
+			bone->axisInverseTans[k] = 0.0f;
 		}
 		bone->swingInside = 0.0f;
 		bone->swingAfterTwist = false;
+		bone->limitCenter = b3Quat_identity;
+		bone->hasLimitCenter = false;
 		bone->strength = boneDef->strength;
 		bone->brace = 1.0f;
 		bone->stiffness = b3MaxFloat( 0.0f, boneDef->stiffness );
@@ -13210,6 +13294,9 @@ nbFigureId nbCreateFigure( nbWorldId worldId, const nbFigureDef* def )
 				jointDef.upperSwingY = boneDef->upperSwingY;
 				jointDef.swingAfterTwist = swingLimits && boneDef->swingAfterTwist;
 #endif
+#if NB_LIMIT_CENTER
+				jointDef.limitCenter = boneDef->limitCenter;
+#endif
 				jointDef.enableTwistLimit = true;
 				jointDef.lowerTwistAngle = boneDef->lowerAngle;
 				jointDef.upperTwistAngle = boneDef->upperAngle;
@@ -13220,6 +13307,11 @@ nbFigureId nbCreateFigure( nbWorldId worldId, const nbFigureDef* def )
 				bone->lowerHalf = b3ComputeCosSin( 0.5f * b3SphericalJoint_GetLowerTwistLimit( bone->jointId ) );
 				bone->upperHalf = b3ComputeCosSin( 0.5f * b3SphericalJoint_GetUpperTwistLimit( bone->jointId ) );
 				bone->coneHalf = b3ComputeCosSin( 0.5f * b3SphericalJoint_GetConeLimit( bone->jointId ) );
+#if NB_LIMIT_CENTER
+				bone->limitCenter = b3SphericalJoint_GetLimitCenter( bone->jointId );
+				bone->hasLimitCenter =
+					bone->limitCenter.v.x != 0.0f || bone->limitCenter.v.y != 0.0f || bone->limitCenter.v.z != 0.0f;
+#endif
 #if NB_SWING_LIMITS
 				if ( swingLimits )
 				{
@@ -13239,6 +13331,16 @@ nbFigureId nbCreateFigure( nbWorldId worldId, const nbFigureDef* def )
 					// sin(a / 2) = 2 t / (1 + t^2) for t = tan(a / 4)
 					float sine = 2.0f * least / ( 1.0f + least * least );
 					bone->swingInside = sine * sine;
+
+					// From rest along the axes, see nbBone::axisInverseTans
+					const b3Vec3 axes[4] = { b3Vec3_axisX, { -1.0f, 0.0f, 0.0f }, b3Vec3_axisY, { 0.0f, -1.0f, 0.0f } };
+					for ( int k = 0; k < 4; ++k )
+					{
+						bone->axisInverseTans[k] =
+							bone->hasLimitCenter
+								? 1.0f / b3TanQuarter( nbAxisSwing( bone->limitCenter, bone->swingInverseTans, axes[k] ) )
+								: bone->swingInverseTans[k];
+					}
 				}
 #endif
 				break;

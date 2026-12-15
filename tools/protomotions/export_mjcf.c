@@ -10,7 +10,9 @@
 // _z, as ProtoMotions has the joints of its human bodies and takes their three angles for one rotation. Each has the
 // range the library has about that axis: the axes of the joint frames of the humanoid lie along those of its bones,
 // so two of the three are its swing in two directions and one its twist. That is wider than the library: between the
-// directions the library limits the swing by a quarter of an ellipse, and three ranges are a box around it. Every
+// directions the library limits the swing by a quarter of an ellipse, and three ranges are a box around it. Limits about
+// a center, see nbBoneDef::limitCenter, lie about the swing of the center: of the hip from 20 degrees back to 140
+// forward, 72.5 out and 45 in, as far as the cone reaches about the thigh bent 70 degrees forward. Every
 // joint has a motor of the most torque its motors have in the library,
 // nbFigureMotors::maxTorque times nbBoneDef::strength, as the gear of a motor with a control from -1 to 1, and the
 // same as the range of the force of its actuators, actuatorfrcrange, which is where ProtoMotions reads it.
@@ -19,6 +21,7 @@
 // library is (z, x, y) in the file, and every frame is turned the same way.
 #include "nebenan/nebenan.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -112,11 +115,18 @@ static void Body( const nbBoneDef* bones, int count, int index, int depth, float
 	{
 		bool cone =
 			bone->lowerSwingX == 0.0f && bone->upperSwingX == 0.0f && bone->lowerSwingY == 0.0f && bone->upperSwingY == 0.0f;
-		// the ranges about the axes of the joint frame: the swing about x and y, the twist about z
-		const float lower[3] = { cone ? -bone->coneAngle : bone->lowerSwingX, cone ? -bone->coneAngle : bone->lowerSwingY,
-								 bone->lowerAngle };
-		const float upper[3] = { cone ? bone->coneAngle : bone->upperSwingX, cone ? bone->coneAngle : bone->upperSwingY,
-								 bone->upperAngle };
+		// the ranges about the axes of the joint frame: the swing about x and y, the twist about z, about the center of the
+		// limits: its swing about x and y as the rotation vector has it, see nbBoneDef::limitCenter
+		b3Quat c = bone->limitCenter;
+		float sine = sqrtf( c.v.x * c.v.x + c.v.y * c.v.y + c.v.z * c.v.z );
+		float sign = c.s < 0.0f ? -1.0f : 1.0f;
+		float turn = sine > 0.0f ? 2.0f * atan2f( sine, sign * c.s ) / sine * sign : 0.0f;
+		float centerX = turn * c.v.x;
+		float centerY = turn * c.v.y;
+		const float lower[3] = { cone ? -bone->coneAngle : centerX + bone->lowerSwingX,
+								 cone ? -bone->coneAngle : centerY + bone->lowerSwingY, bone->lowerAngle };
+		const float upper[3] = { cone ? bone->coneAngle : centerX + bone->upperSwingX,
+								 cone ? bone->coneAngle : centerY + bone->upperSwingY, bone->upperAngle };
 		const b3Vec3 units[3] = { { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0.0f, 0.0f, 1.0f } };
 		const char* suffixes[3] = { "_x", "_y", "_z" };
 		for ( int k = 0; k < 3; ++k )

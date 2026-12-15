@@ -457,7 +457,7 @@ static uint32_t RunTrackScenario( int threadCount )
 
 // The made-up network of MakeTrackNet drives a figure that stood with heading 0.4 toward its standing pose for two
 // seconds, in the same bits with one thread and with four, on every platform. Round 249.
-#define NB_EXPECTED_TRACK_HASH 0x851d9092u
+#define NB_EXPECTED_TRACK_HASH 0x05ea30f6u
 
 static int TrackFigureTest( void )
 {
@@ -526,7 +526,7 @@ static int TrackGroundTest( void )
 // see TrackCatchAimTest: as many catches as far apart, the ghost as close to the pose. That changed it from 0xae376ff2.
 // Since 15 December 2026 a body caught leaning more than 75 degrees over is measured against the aim from before the
 // catch, see TrackCatchLeanTest: as many catches as far apart, the ghost as close. That changed it from 0xe244f7cf.
-#define NB_EXPECTED_TRACK_CATCH_HASH 0x961f85a5u
+#define NB_EXPECTED_TRACK_CATCH_HASH 0x41024a53u
 
 // A bank of one motion of frames at 30 frames a second in the rest pose, both feet down, its root standing for the
 // first frames given and then going ahead along +z, faster by 2 m/s every second up to speed, in the format of
@@ -1268,7 +1268,7 @@ static int TrackCatchAimTest( void )
 // 0.24 instead of 0.56 m, which the ghost goes after, see nbTrackPullWeight. That changed it from 0xb03fcac9. Since 15
 // December 2026 a figure that falls out of the network gets the armature of its joints back, see TrackLeaveTest. That
 // changed it from 0x5086a2c9.
-#define NB_EXPECTED_TRACK_ANIMATION_HASH 0xb227d37bu
+#define NB_EXPECTED_TRACK_ANIMATION_HASH 0xd618a1ecu
 
 // A figure that follows its animation falls where a bone stays past half a meter for 0.3 s, at once where a bone goes
 // past 0.75 m or its anchor bone past half a meter, and the time starts again where the bone comes back. The bones of
@@ -1748,7 +1748,7 @@ static int TrackAnimationTest( void )
 // TrackCatchAimTest, as many falls and as many times tracking again. That changed it from 0x81f7eae2. Since 15 December
 // 2026 a figure that falls out of the network gets the armature of its joints back and its bones may sleep, see
 // TrackLeaveTest, as many falls and as many times tracking again. That changed it from 0xb7e1ddbb.
-#define NB_EXPECTED_TRACK_MANY_HASH 0x934a091bu
+#define NB_EXPECTED_TRACK_MANY_HASH 0x45096872u
 
 static uint32_t RunTrackManyScenario( int threadCount, int* fellCount, int* trackedAgain )
 {

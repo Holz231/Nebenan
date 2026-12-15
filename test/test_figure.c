@@ -321,6 +321,86 @@ static int SwingLimitTest( void )
 	return 0;
 }
 
+// The limits about a center, see b3SphericalJointDef::limitCenter, as the hip of the humanoid has them: a rod on a
+// spherical joint whose cone of 20 degrees all round and twist of 10 each way lie about the rod swung 70 degrees about
+// +x. Let go at rest, 70 degrees from the center, the limits push it into that cone: after a second it lies within a
+// degree of its edge, swung at least 48 degrees about +x, and the joint reads its twist from the center. Spun about 16
+// axes it never lies more than a degree past the edge of the cone about the center. Without a center the joint keeps
+// identity and holds the cone about rest as before.
+static int LimitCenterTest( void )
+{
+#if defined( B3_HAS_LIMIT_CENTER )
+	const float edge = 20.0f * B3_PI / 180.0f;
+	float limits[4] = { b3TanQuarter( edge ), b3TanQuarter( edge ), b3TanQuarter( edge ), b3TanQuarter( edge ) };
+	b3Quat center = b3MakeQuatFromAxisAngle( b3Vec3_axisX, 70.0f * B3_PI / 180.0f );
+	float worst = 0.0f;
+	for ( int k = -1; k < 16; ++k )
+	{
+		b3WorldDef worldDef = b3DefaultWorldDef();
+		worldDef.gravity = b3Vec3_zero;
+		b3WorldId worldId = b3CreateWorld( &worldDef );
+		b3BodyDef anchorDef = b3DefaultBodyDef();
+		b3BodyId anchor = b3CreateBody( worldId, &anchorDef );
+		b3BodyDef bodyDef = b3DefaultBodyDef();
+		bodyDef.type = b3_dynamicBody;
+		b3BodyId rod = b3CreateBody( worldId, &bodyDef );
+		b3ShapeDef shapeDef = b3DefaultShapeDef();
+		b3Capsule capsule = { { 0.0f, 0.0f, 0.05f }, { 0.0f, 0.0f, 0.3f }, 0.05f };
+		b3CreateCapsuleShape( rod, &shapeDef, &capsule );
+
+		b3SphericalJointDef jointDef = b3DefaultSphericalJointDef();
+		ENSURE( jointDef.limitCenter.s == 1.0f && jointDef.limitCenter.v.x == 0.0f );
+		jointDef.base.bodyIdA = anchor;
+		jointDef.base.bodyIdB = rod;
+		jointDef.enableSwingLimit = true;
+		jointDef.lowerSwingX = -edge;
+		jointDef.upperSwingX = edge;
+		jointDef.lowerSwingY = -edge;
+		jointDef.upperSwingY = edge;
+		jointDef.enableTwistLimit = true;
+		jointDef.lowerTwistAngle = -0.17f;
+		jointDef.upperTwistAngle = 0.17f;
+		jointDef.limitCenter = center;
+		b3JointId joint = b3CreateSphericalJoint( worldId, &jointDef );
+		b3Quat kept = b3SphericalJoint_GetLimitCenter( joint );
+		ENSURE_SMALL( kept.v.x - center.v.x, 1.0e-6f );
+		ENSURE_SMALL( kept.s - center.s, 1.0e-6f );
+
+		if ( k >= 0 )
+		{
+			// Start at the center and spin
+			b3Body_SetTransform( rod, b3Vec3_zero, center );
+			float phi = 2.0f * B3_PI * (float)k / 16.0f;
+			b3Body_SetAngularVelocity( rod, b3RotateVector( center, (b3Vec3){ 8.0f * cosf( phi ), 8.0f * sinf( phi ), 0.0f } ) );
+		}
+		float beyond = 0.0f;
+		for ( int i = 0; i < 240; ++i )
+		{
+			b3World_Step( worldId, 1.0f / 60.0f, 4 );
+			b3Quat q = b3InvMulQuat( center, b3Body_GetRotation( rod ) );
+			if ( k < 0 && i < 60 )
+			{
+				continue;
+			}
+			beyond = b3MaxFloat( beyond, -b3GetSwingLimitSeparation( q, limits, NULL ) );
+		}
+		ENSURE( beyond < 1.0f * B3_PI / 180.0f );
+		if ( k < 0 )
+		{
+			// Pushed in from rest: swung forward to the edge of the cone, its twist from the center within its limits
+			b3Quat q = b3Body_GetRotation( rod );
+			ENSURE( b3GetSwingAngle( q ) > 48.0f * B3_PI / 180.0f );
+			ENSURE( b3AbsFloat( b3SphericalJoint_GetTwistAngle( joint ) ) < 0.17f + 0.02f );
+		}
+		worst = b3MaxFloat( worst, beyond );
+		b3DestroyWorld( worldId );
+	}
+	printf( "  about a center swung 70 degrees: pushed in from rest and spun about 16 axes, at most %.2f degrees past\n",
+			worst * 180.0f / B3_PI );
+#endif
+	return 0;
+}
+
 // The swing limit with the twist first, see b3SphericalJointDef::swingAfterTwist, as the hand of the humanoid has it.
 // Its separation is that of the swing turned back by the twist, t^-1 (t s) t = s t, with the swing first. Its normal is
 // the axis in frame A along which a turn takes the joint past the edge the fastest: near the edge the separation falls by
@@ -1335,7 +1415,7 @@ static uint32_t MuscleCatch( int threadCount, float impulse )
 }
 
 // The throw of 90 N s on a figure with muscles ends in the same bits with one thread and with four, on every platform
-#define NB_EXPECTED_MUSCLE_HASH 0x8ff4b2edu
+#define NB_EXPECTED_MUSCLE_HASH 0x7cbb09d3u
 
 // The muscles, see nbFigureMotors::muscles and nbUpdateMuscles. A figure with muscles hit while it stands catches itself
 // with the strength the balance asks for at once: every joint of its trunk and its legs at the full torque of the motors,
@@ -1477,6 +1557,8 @@ static float JointPastLimits( nbFigureId figure, int bone )
 		float limits[4] = { b3TanQuarter( upperX ), b3TanQuarter( -lowerX ), b3TanQuarter( upperY ), b3TanQuarter( -lowerY ) };
 		b3Quat frameA = b3MulQuat( b3Body_GetRotation( b3Joint_GetBodyA( joint ) ), b3Joint_GetLocalFrameA( joint ).q );
 		b3Quat frameB = b3MulQuat( b3Body_GetRotation( b3Joint_GetBodyB( joint ) ), b3Joint_GetLocalFrameB( joint ).q );
+		// about the center of the limits, see b3SphericalJointDef::limitCenter
+		frameA = b3MulQuat( frameA, b3SphericalJoint_GetLimitCenter( joint ) );
 		past = b3MaxFloat( past, -b3GetSwingLimitSeparation( b3InvMulQuat( frameA, frameB ), limits, NULL ) );
 	}
 	return past;
@@ -5498,7 +5580,11 @@ static b3Quat TurnJoint( const nbBoneDef* bone, b3Vec3 axis, float angle )
 
 // nbCheckJoint says how far a rotation takes a joint past the limits of its bone, round 234. On the humanoid, whose
 // joints move as far as a person's: at rest every joint lies within them. The left hip turns 40 degrees in and 45 out,
-// so a thigh turned 60 degrees lies 20 past the one and 15 past the other, the right hip the other way round. A knee
+// so a thigh turned 60 degrees lies 20 past the one and 15 past the other, the right hip the other way round. Its cone
+// lies about the thigh bent 70 degrees forward, see nbBoneDef::limitCenter: the thigh bent 90 degrees and spread 60,
+// as a person sits cross-legged, lies within it, and so does the thigh bent 90 and spread 47, which the cone about rest
+// before 15 December 2026 held 31 degrees past its edge; spread 60 standing it lies past the side of the cone, and
+// swung 35 degrees straight back 15 past its 20, the right hip the same. A knee
 // bends 139.8 degrees: bent 150, it lies 10.2 past, and turned 20 degrees about the shin it is off its hinge by that
 // less the half degree a hinge is free. The left ankle lifts the toes 40 degrees and turns them 10 out: 50 up lies 10
 // past, 30 out 20 past, and on the right, which turns them 15 out to the other side, 15. Between two directions the
@@ -5530,6 +5616,26 @@ static int PoseCheckJointTest( void )
 	nbJointCheck mirrored = nbCheckJoint( other, TurnJoint( other, b3Vec3_axisZ, 60.0f * degree ) );
 	ENSURE_SMALL( mirrored.twist - 15.0f * degree, near );
 	ENSURE( mirrored.twistLimit == nb_limitUpperAngle );
+
+	// The cone of the hip about the thigh bent forward: bent 90 and spread 60 or 47 within it, standing spread 60 past
+	// its side, 35 degrees back past its 20 by 15. A person spreads the thigh to its side, about -y on the left and
+	// +y on the right, as the ISB measures the angles: bent about x, then spread about the axis that turned to.
+	for ( int side = 0; side < 2; ++side )
+	{
+		const nbBoneDef* hip = side == 0 ? thigh : other;
+		float out = side == 0 ? -1.0f : 1.0f;
+		b3Quat bent = TurnJoint( hip, b3Vec3_axisX, 90.0f * degree );
+		nbJointCheck sitting = nbCheckJoint( hip, b3MulQuat( bent, TurnJoint( hip, b3Vec3_axisY, out * 60.0f * degree ) ) );
+		nbJointCheck kneeling = nbCheckJoint( hip, b3MulQuat( bent, TurnJoint( hip, b3Vec3_axisY, out * 47.0f * degree ) ) );
+		nbJointCheck spread = nbCheckJoint( hip, TurnJoint( hip, b3Vec3_axisY, out * 60.0f * degree ) );
+		nbJointCheck back = nbCheckJoint( hip, TurnJoint( hip, b3Vec3_axisX, -35.0f * degree ) );
+		ENSURE( sitting.swing < 0.0f && sitting.twist < 0.0f && sitting.swingLimit == nb_limitNone );
+		ENSURE( kneeling.swing < 0.0f && kneeling.twist < 0.0f );
+		ENSURE( spread.swing > 2.0f * degree && spread.swing < 12.0f * degree );
+		ENSURE( spread.swingLimit == ( side == 0 ? nb_limitLowerSwingY : nb_limitUpperSwingY ) );
+		ENSURE_SMALL( back.swing - 15.0f * degree, near );
+		ENSURE( back.swingLimit == nb_limitLowerSwingX );
+	}
 
 	const nbBoneDef* shin = bones + nb_humanoidShinLeft;
 	nbJointCheck bent = nbCheckJoint( shin, TurnJoint( shin, b3Vec3_axisZ, -170.0f * degree ) );
@@ -12815,11 +12921,11 @@ static int ThinBoardTest( void )
 }
 
 // The hash of the figure scenario on every platform, see RunFigureScenario
-#define NB_EXPECTED_FIGURE_HASH 0x301d7513u
+#define NB_EXPECTED_FIGURE_HASH 0x11709dd8u
 
 // See RunFollowScenario. Round 202: the knees of the punch that plays bend to where its pose has them, see nbKneeSide
 // in figure.c, which is ahead to the last bit but one.
-#define NB_EXPECTED_FOLLOW_HASH 0x7a3c7ef9u
+#define NB_EXPECTED_FOLLOW_HASH 0xeef10ac4u
 
 // See RunSteerScenario. Since round 97 the figure that walks sideways sets its foot before the side of the stairs, 45
 // cm high where it meets them, instead of on top of it. Since round 99 a swing that hurries keeps its aim before it
@@ -12844,7 +12950,7 @@ static int ThinBoardTest( void )
 // their joints, see nbSwingRoom and nbLeanShared. Round 238: a foot on the ground rolls over its toes for its hip, see
 // nbRollForHip. Round 239: and for its ankle, see nbRollForAnkle. Round 252: the trunk turns by what each joint has
 // room for, see nbTurnTrunk.
-#define NB_EXPECTED_STEER_HASH 0xbc47572au
+#define NB_EXPECTED_STEER_HASH 0x79ea19e8u
 
 // See RunGaitClipScenario. Since round 99 as for RunSteerScenario. Since round 100 the figure that is told to turn on
 // the spot while it still walks, not facing where it moves, keeps its legs where they face as its heading turns, and
@@ -12862,7 +12968,7 @@ static int ThinBoardTest( void )
 // nbMakeHumanoidGaitClip, so the clips of this scenario are others; the legs after them stay as the gait has them, to
 // the bit, see nbTurnLegAsClips; RunSteerScenario stays. Round 252: the trunk turns by what each joint has room for,
 // see nbTurnTrunk.
-#define NB_EXPECTED_GAIT_CLIP_HASH 0x4ab7883cu
+#define NB_EXPECTED_GAIT_CLIP_HASH 0x68fda55cu
 
 static int FigureFollowDeterminismTest( void )
 {
@@ -12924,6 +13030,7 @@ int FigureTest( void )
 	RUN_TEST( ParallelJointTorqueTest );
 	RUN_TEST( SwingLimitTest );
 	RUN_TEST( SwingAfterTwistTest );
+	RUN_TEST( LimitCenterTest );
 	RUN_TEST( ArmatureTest );
 	RUN_TEST( HumanoidClipTest );
 	RUN_TEST( FigureStandTest );

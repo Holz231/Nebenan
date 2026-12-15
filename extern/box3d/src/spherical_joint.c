@@ -175,6 +175,23 @@ float b3GetOrderedSwingLimitSeparation( b3Quat relQ, const float limits[4], bool
 	return separation;
 }
 
+// Added for Nebenan: the rotation the limits hold and frame A turned to their center, see b3SphericalJointDef::limitCenter
+b3Quat b3GetSphericalLimitRotation( const b3SphericalJoint* joint, b3Quat relQ )
+{
+	return joint->hasLimitCenter ? b3InvMulQuat( joint->limitCenter, relQ ) : relQ;
+}
+
+static b3Quat b3SphericalLimitFrame( const b3SphericalJoint* joint, b3Quat quatA )
+{
+	return joint->hasLimitCenter ? b3MulQuat( quatA, joint->limitCenter ) : quatA;
+}
+
+b3Quat b3SphericalJoint_GetLimitCenter( b3JointId jointId )
+{
+	b3JointSim* base = b3GetJointSimCheckType( jointId, b3_sphericalJoint );
+	return base->sphericalJoint.limitCenter;
+}
+
 bool b3SphericalJoint_IsSwingAfterTwist( b3JointId jointId )
 {
 	b3JointSim* base = b3GetJointSimCheckType( jointId, b3_sphericalJoint );
@@ -233,7 +250,8 @@ float b3SphericalJoint_GetTwistAngle( b3JointId jointId )
 	b3WorldTransform transformA = b3GetBodyTransform( world, base->bodyIdA );
 	b3WorldTransform transformB = b3GetBodyTransform( world, base->bodyIdB );
 
-	b3Quat quatA = b3MulQuat( transformA.q, base->localFrameA.q );
+	// Added for Nebenan: from the center of the limits, see b3SphericalJointDef::limitCenter
+	b3Quat quatA = b3SphericalLimitFrame( &base->sphericalJoint, b3MulQuat( transformA.q, base->localFrameA.q ) );
 	b3Quat quatB = b3MulQuat( transformB.q, base->localFrameB.q );
 
 	if ( b3DotQuat( quatA, quatB ) < 0.0f )
@@ -446,7 +464,9 @@ b3Vec3 b3GetSphericalJointTorque( b3World* world, b3JointSim* base )
 {
 	b3WorldTransform xfA = b3GetBodyTransform( world, base->bodyIdA );
 	b3WorldTransform xfB = b3GetBodyTransform( world, base->bodyIdB );
-	b3Quat qA = b3MulQuat( xfA.q, base->localFrameA.q );
+	b3SphericalJoint* joint = &base->sphericalJoint;
+	// Added for Nebenan: frame A turned to the center of the limits, see b3SphericalJointDef::limitCenter
+	b3Quat qA = b3SphericalLimitFrame( joint, b3MulQuat( xfA.q, base->localFrameA.q ) );
 	b3Quat qB = b3MulQuat( xfB.q, base->localFrameB.q );
 
 	// Cone axis is the z-axis of body A.
@@ -454,7 +474,6 @@ b3Vec3 b3GetSphericalJointTorque( b3World* world, b3JointSim* base )
 	b3Vec3 twistAxis = b3RotateVector( qB, b3Vec3_axisZ );
 	b3Vec3 swingAxis = b3Normalize( b3Cross( coneAxis, twistAxis ) );
 
-	b3SphericalJoint* joint = &base->sphericalJoint;
 	if ( joint->enableSwingLimit )
 	{
 		// Added for Nebenan: the cone with its own angle in each direction pushes about its normal
@@ -517,8 +536,11 @@ void b3PrepareSphericalJoint( b3JointSim* base, b3StepContext* context, int doma
 
 	joint->deltaCenter = b3SubPos( bodySimB->center, bodySimA->center );
 
+	// Added for Nebenan: the limits take frame A turned to their center, see b3SphericalJointDef::limitCenter
+	b3Quat limitA = b3SphericalLimitFrame( joint, joint->frameA.q );
+
 	// Cone axis is the z-axis of body A.
-	b3Vec3 coneAxis = b3RotateVector( joint->frameA.q, b3Vec3_axisZ );
+	b3Vec3 coneAxis = b3RotateVector( limitA, b3Vec3_axisZ );
 
 	// Twist axis is the z-axis of body B.
 	b3Vec3 twistAxis = b3RotateVector( joint->frameB.q, b3Vec3_axisZ );
@@ -527,9 +549,9 @@ void b3PrepareSphericalJoint( b3JointSim* base, b3StepContext* context, int doma
 	{
 		// Added for Nebenan: the cone with its own angle in each direction pushes about its outward normal at the swing
 		b3Vec3 normal;
-		b3GetOrderedSwingLimitSeparation( b3InvMulQuat( joint->frameA.q, joint->frameB.q ), joint->swingTans,
-										  joint->swingAfterTwist, &normal );
-		b3Vec3 swingAxis = b3RotateVector( joint->frameA.q, normal );
+		b3GetOrderedSwingLimitSeparation( b3InvMulQuat( limitA, joint->frameB.q ), joint->swingTans, joint->swingAfterTwist,
+										  &normal );
+		b3Vec3 swingAxis = b3RotateVector( limitA, normal );
 		float k = b3Dot( swingAxis, b3MulMV( invInertiaSum, swingAxis ) );
 		joint->swingMass = k > 0.0f ? 1.0f / k : 0.0f;
 		joint->swingAxis = swingAxis;
@@ -545,7 +567,7 @@ void b3PrepareSphericalJoint( b3JointSim* base, b3StepContext* context, int doma
 
 	if ( joint->enableTwistLimit )
 	{
-		b3Quat relQ = b3InvMulQuat( joint->frameA.q, joint->frameB.q );
+		b3Quat relQ = b3InvMulQuat( limitA, joint->frameB.q );
 		float tanThetaOver2 = sqrtf( ( relQ.v.x * relQ.v.x + relQ.v.y * relQ.v.y ) / ( relQ.v.z * relQ.v.z + relQ.s * relQ.s ) );
 
 		// todo verify this Jacobian using a finite difference, unit test?
@@ -779,9 +801,12 @@ void b3SolveSphericalJoint( b3JointSim* base, b3StepContext* context, bool useBi
 		}
 	}
 
+	// Added for Nebenan: the limits hold the rotation turned back by their center, see b3SphericalJointDef::limitCenter
+	b3Quat limitQ = b3GetSphericalLimitRotation( joint, relQ );
+
 	if ( joint->enableTwistLimit && fixedRotation == false )
 	{
-		float twistAngle = b3GetTwistAngle( relQ );
+		float twistAngle = b3GetTwistAngle( limitQ );
 
 		// todo does an updated twist axis help?
 
@@ -858,8 +883,8 @@ void b3SolveSphericalJoint( b3JointSim* base, b3StepContext* context, bool useBi
 	{
 		// Added for Nebenan: the cone with its own angle in each direction measures how far inside the swing lies
 		float swingAngle = joint->enableSwingLimit
-							   ? -b3GetOrderedSwingLimitSeparation( relQ, joint->swingTans, joint->swingAfterTwist, NULL )
-							   : b3GetSwingAngle( relQ );
+							   ? -b3GetOrderedSwingLimitSeparation( limitQ, joint->swingTans, joint->swingAfterTwist, NULL )
+							   : b3GetSwingAngle( limitQ );
 		float coneAngle = joint->enableSwingLimit ? 0.0f : joint->coneAngle;
 
 		// todo does an updated swing axis help?
@@ -979,6 +1004,9 @@ void b3DrawSphericalJoint( b3DebugDraw* draw, b3JointSim* base, b3WorldTransform
 
 	b3SphericalJoint* joint = &base->sphericalJoint;
 	enum { kSliceCount = 16 };
+
+	// Added for Nebenan: the limits are drawn about their center, see b3SphericalJointDef::limitCenter
+	frameA.q = b3SphericalLimitFrame( joint, frameA.q );
 
 	// Twist limit
 	if ( joint->enableTwistLimit )
