@@ -73,6 +73,12 @@ Jeder Push baut die Demo automatisch mit GitHub Actions.
    Profiler Tracy `nebenan-demo-windows-tracy`, siehe „Mit Tracy messen“.
 3. ZIP entpacken und `nebenan_demo.exe` starten.
 
+**Mit Netz und Stilen:** Das Netz und die Bänke der Stile sind zu groß für das Repository. Sie liegen im Release
+[Daten für die Demo (15. Dezember 2026)](https://github.com/Holz231/Nebenan/releases/tag/demo-daten-2026-12-15),
+210 MB, mit dem Netz von Training 6, 36 Stilen und der Bank zum Aufstehen. Das ZIP in den Ordner der Demo entpacken,
+sodass `net-t6` und `banks` neben `nebenan_demo.exe` liegen, und so starten:
+`nebenan_demo.exe --scene 7 --network --track net-t6 --banks banks --bank Neutral`.
+
 Das ist ein Release-Build. Die EXE ist nicht signiert. Wenn Windows SmartScreen warnt: **Weitere
 Informationen**, dann **Trotzdem ausführen**. Sie braucht keine Installation und kein
 Visual-C++-Redistributable. GitHub löscht Artefakte nach 90 Tagen. Mit **Run workflow** auf der Workflow-Seite
@@ -4328,7 +4334,12 @@ Nebenan steht unter der MIT-Lizenz (SPDX-Kennung in jeder Quelldatei). Verwendet
 - [100STYLE](https://zenodo.org/records/8127870), ein Datensatz von Ian Mason, Sebastian Starke und Taku Komura, [CC BY
   4.0](https://creativecommons.org/licenses/by/4.0/): Daraus sind `demo/style_walk.h` und `demo/style_run.h`
   umgerechnet, je ein Zyklus des neutralen Stils auf den 19 Knochen der Figur; was geändert ist, steht im Kopf der
-  Dateien und in `tools/mannequin/LICENSE.txt`
+  Dateien und in `tools/mannequin/LICENSE.txt`. Im Release „Daten für die Demo“ liegen außerdem das Netz und die 36
+  Bänke der Stile, daraus umgerechnet und trainiert, ebenfalls unter CC BY 4.0
+- die [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu), frei für alle Zwecke, auch in verkauften
+  Produkten, nur die Daten selbst nicht weiterzuverkaufen: Daraus ist die Bank zum Aufstehen `getup.nbbank` im Release
+  „Daten für die Demo“ umgerechnet. The data used in this project was obtained from mocap.cs.cmu.edu. The database was
+  created with funding from NSF EIA-0196217.
 
 Die Lizenztexte liegen in `extern` neben dem Quellcode der Bibliotheken und dem Demo-Download im Ordner
 `lizenzen` bei, der von Tracy nur in `nebenan-demo-windows-tracy`.
