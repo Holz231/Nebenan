@@ -19285,7 +19285,7 @@ lagen in 55 und 57 % der Bilder über ihren Grenzen, weil CMU die Beugung im unt
 
 ### Training 8 von vorn, und E11 als Nächstes (15. Dezember 2026)
 
-**Entscheidung des Nutzers** (so in der Cloud eingetragen, hier nicht nachgeprüft): Training 8 beginnt ganz von vorn,
+**Entscheidung des Nutzers** (in der Cloud-Sitzung, im Verlauf nachgelesen): Training 8 beginnt ganz von vorn,
 mit allen Änderungen, als `nebenan_mimic_t8c`: 100STYLE
 und die Bewegungen nach den Bänken, gespiegelt; die geweiteten Gelenkgrenzen; die Stöße von CrowdDNA als echte Kräfte;
 die Aufnahmen von CMU (Stolpern, Ausrutschen, ein Sturz, Aufstehen). Der alte Stand bis Epoche 405 bleibt in

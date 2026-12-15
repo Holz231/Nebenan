@@ -3148,7 +3148,7 @@ kommt.
 der Messung der Handgelenke unten; der Stand liegt in `results/nebenan_mimic_t8`.
 
 **Neustart von vorn (15. Dezember 2026): mit allen Änderungen, den Stößen von CrowdDNA und den Aufnahmen von CMU.**
-In der Cloud als Wunsch des Nutzers eingetragen; hier nicht nachgeprüft, und gestartet wird nur auf sein Wort. Der
+Entschieden vom Nutzer in der Cloud-Sitzung, dort im Verlauf nachgelesen; gestartet wird nur auf sein Wort. Der
 Befehl weiter unten nimmt `~/nebenan_t8.pt`, die Bewegungen ohne CrowdDNA: Damit lernte das Netz nur Gehen und Rennen,
 keinen Stoß. So geht es stattdessen, unter neuen Namen (8d), weil `~/nebenan_t8c.pt` und `~/nebenan_t8c.pushes.json`
 schon da sind (CrowdDNA ohne CMU, die Stöße am 14. Dezember auf den ersten Knochen umgeschrieben) und das Skript seinen
