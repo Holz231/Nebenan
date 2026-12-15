@@ -48,13 +48,6 @@ static uint64_t nbHeap_Pop( uint64_t* heap, int* count )
 	return top;
 }
 
-static uint32_t nbFloatBits( float value )
-{
-	uint32_t bits;
-	memcpy( &bits, &value, sizeof( bits ) );
-	return bits;
-}
-
 static float nbBitsToFloat( uint32_t bits )
 {
 	float value;

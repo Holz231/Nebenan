@@ -190,13 +190,15 @@ typedef struct nbTrack
 	// Following the animation of the figure instead of a motion, see nbFigure_TrackAnimation: its poses at the last
 	// decisions, oldest first, the oldest the one the bones go after, see NB_TRACK_LEAD and nbTrackKeep, of each the
 	// seconds it came after the one before, how far the ghost went after the bones in them, see nbTrackPulled, and the
-	// height of the ground under it; where the last decision sent every bone, how far the bone farthest from there was
+	// height of the ground under it, and which feet of the animation stood on the ground in it, see
+	// nbFigure_GetFeetDown; where the last decision sent every bone, how far the bone farthest from there was
 	// at the decision after, and where the anchor bone was from there, see nbTrackDrift
 	bool animation;
 	b3WorldTransform* ahead;
 	float aheadTime[NB_TRACK_LEAD + 1];
 	b3Vec3 aheadPulled[NB_TRACK_LEAD + 1];
 	float aheadGround[NB_TRACK_LEAD + 1];
+	bool aheadDown[NB_TRACK_LEAD + 1][2];
 	int aheadCount;
 	b3WorldTransform* aimed;
 	bool hasAimed;
@@ -1452,6 +1454,8 @@ void nbTrackKeep( nbFigure* f )
 			track->aheadTime[k] = track->aheadTime[k + 1];
 			track->aheadPulled[k] = track->aheadPulled[k + 1];
 			track->aheadGround[k] = track->aheadGround[k + 1];
+			track->aheadDown[k][0] = track->aheadDown[k + 1][0];
+			track->aheadDown[k][1] = track->aheadDown[k + 1][1];
 		}
 		track->aheadCount = NB_TRACK_LEAD;
 	}
@@ -1460,6 +1464,7 @@ void nbTrackKeep( nbFigure* f )
 	track->aheadTime[at] = track->moved;
 	track->aheadPulled[at] = track->pulledWay;
 	track->aheadGround[at] = (float)f->frame.p.y;
+	nbFigureFeetDown( f, track->aheadDown[at] );
 	// After a catch the network goes for the pose the animation took from the body at once, not for the poses it had
 	// kept from before, which the body was thrown away from. The bones are measured against that pose in this decision
 	// already, not against where the network sent them before the catch, see NB_TRACK_FAR: measured against the old
@@ -1474,6 +1479,8 @@ void nbTrackKeep( nbFigure* f )
 			memcpy( (char*)track->ahead + (size_t)k * row, f->targets, row );
 			track->aheadPulled[k] = b3Vec3_zero;
 			track->aheadGround[k] = track->aheadGround[at];
+			track->aheadDown[k][0] = track->aheadDown[at][0];
+			track->aheadDown[k][1] = track->aheadDown[at][1];
 		}
 		if ( track->animation && track->hasAimed && nbTrackCaughtUpright( f ) )
 		{
@@ -1516,6 +1523,21 @@ void nbTrackDecideNow( nbFigure* f )
 float nbTrackPeriod( const nbFigure* f )
 {
 	return f->track == NULL ? 0.0f : 1.0f / f->track->tracker->controlHz;
+}
+
+// Which feet stood on the ground in the pose of the animation the bones go after now, the oldest kept, see
+// nbFigure_GetFeetDown: the animation runs NB_TRACK_LEAD decisions ahead of them. False where the figure does not
+// follow its animation.
+bool nbTrackFeetDown( const nbFigure* f, bool* feet )
+{
+	const nbTrack* track = f->track;
+	if ( track == NULL || track->animation == false || track->aheadCount == 0 )
+	{
+		return false;
+	}
+	feet[0] = track->aheadDown[0][0];
+	feet[1] = track->aheadDown[0][1];
+	return true;
 }
 
 bool nbTracksAnimation( const nbFigure* f )

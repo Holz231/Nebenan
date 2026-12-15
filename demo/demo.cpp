@@ -2757,6 +2757,12 @@ static void ApplyPlayerBank( App& app )
 	}
 	if ( app.playerBank < 0 || app.playerBank >= (int)app.bankNames.size() )
 	{
+		// Driven by the network the figure keeps its bank, see nbFigure_SetMotionBank, and so does the menu
+		if ( nbFigure_GetState( app.player ) == nb_figureTracked && app.bank != nullptr )
+		{
+			app.playerBank = app.bankLoaded;
+			return;
+		}
 		nbFigure_SetMotionBank( app.player, nullptr );
 		return;
 	}

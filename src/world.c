@@ -2101,13 +2101,6 @@ static float nbAnchorDistance( const nbDestructible* destructible, const nbChunk
 	return distance > 0.0f ? distance : 0.0f;
 }
 
-static uint32_t nbFloatKey( float value )
-{
-	uint32_t bits;
-	memcpy( &bits, &value, sizeof( bits ) );
-	return bits;
-}
-
 static void nbSiftDown( uint64_t* heap, int count, int index )
 {
 	uint64_t key = heap[index];
@@ -2180,7 +2173,7 @@ static void nbSplitStaticActor( nbWorld* world, int actorIndex, nbImpactResult* 
 
 		seedChunk->searchStamp = stamp;
 		seedChunk->scratch = -1;
-		heap[heapCount++] = ( (uint64_t)nbFloatKey( nbAnchorDistance( destructible, seedChunk ) ) << 32 ) | (uint32_t)seed;
+		heap[heapCount++] = ( (uint64_t)nbFloatBits( nbAnchorDistance( destructible, seedChunk ) ) << 32 ) | (uint32_t)seed;
 
 		while ( heapCount > 0 && supported == false )
 		{
@@ -2218,7 +2211,8 @@ static void nbSplitStaticActor( nbWorld* world, int actorIndex, nbImpactResult* 
 
 				otherChunk->searchStamp = stamp;
 				otherChunk->scratch = -1;
-				heap[heapCount] = ( (uint64_t)nbFloatKey( nbAnchorDistance( destructible, otherChunk ) ) << 32 ) | (uint32_t)other;
+				uint32_t distanceKey = nbFloatBits( nbAnchorDistance( destructible, otherChunk ) );
+				heap[heapCount] = ( (uint64_t)distanceKey << 32 ) | (uint32_t)other;
 				nbSiftUp( heap, heapCount );
 				heapCount += 1;
 			}
@@ -2822,7 +2816,7 @@ static int nbCheckSupport( nbWorld* world, int actorIndex, float gravity, b3Vec3
 				{
 					distance[j] = next;
 					previous[j] = i;
-					heap[heapCount] = ( (uint64_t)nbFloatKey( next ) << 32 ) | (uint32_t)j;
+					heap[heapCount] = ( (uint64_t)nbFloatBits( next ) << 32 ) | (uint32_t)j;
 					nbSiftUp( heap, heapCount );
 					heapCount += 1;
 				}

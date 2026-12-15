@@ -19209,6 +19209,38 @@ sobald die Figur ruhig steht (`nbFigure_StopTracking`). Mit dem Netz bietet das 
 und beginnt mit dem neutralen Stil. Die linke Maustaste schießt auch mit Spielfigur (bisher F), K tritt, und nur ohne
 Netz.
 
+### Durchsicht der Hauptlinie (15. Dezember 2026, `active-ragdoll-264`)
+
+Die Hauptlinie auf dem Stand 146d967 durchgesehen, nach Doppeltem, Altlasten und Stellen, die sich in die Quere kommen.
+Zusätzlich ein Build mit allen Warnungen.
+
+**Behoben:**
+- **Füße am Boden um zwei Entscheidungen versetzt.** Bei einer Figur im Netz gab `nbFigure_GetFeetDown` die Füße der
+  Animation von jetzt zurück, die Knochen folgen aber der Pose von `NB_TRACK_LEAD` (2) Entscheidungen vorher, etwa
+  67 ms früher. Astras Hinweis vom 14. Dezember. Jetzt merkt sich jede Pose, die das Netz ansteuert, ihre Füße
+  (`aheadDown`), und die Funktion gibt die der ältesten zurück. An der Physik ändert das nichts: Mit dem Netz von
+  Training 6 auf ArmsBySide und CrossOver (Saat 457, 4 × 20 s) enden die Knochen bitgleich wie vorher, Stürze,
+  Abstände und Rucke sind gleich. Nur die Messung in `nebenan_match_check` ändert sich: Stehende Füße rutschten nach
+  einem Wechsel im Mittel 0,29 und 0,35 statt 0,44 und 0,49 m/s, im 95. Perzentil 1,6 statt 2,3 und 2,2 m/s, sonst 1,2 statt 1,7 und
+  2,0 m/s. Ein Drittel des gemessenen Rutschens unter dem Netz war also ein Fehler der Messung; die Zahlen in „R5,
+  nachgezeichnet“ und in den Abschnitten davor sind mit dem alten Stand gemessen.
+- **Doku von `nbFigure_StopTracking`** sagt jetzt, dass keine Figur von allein in die Animation geht und die Figuren
+  des Projekts im Netz bleiben (Entscheidung vom 14. Dezember). Vorher empfahl sie, nur wichtige Figuren ins Netz zu
+  geben.
+- **Demo:** Wählt das Menü den berechneten Gang, während das Netz führt, zeigt es wieder die Bank, die die Figur
+  behält (`nbFigure_SetMotionBank` nimmt sie unter dem Netz nicht weg).
+- **Doppelter Code zusammengelegt:** `nbEase` in `nbSmooth` (gleicher Code in `figure_balance.c`), `nbAtomicStore`
+  (`scheduler.c`) in `nbAtomicStoreInt` (`core.h`), `nbFloatBits` (`fracture.c`) und `nbFloatKey` (`world.c`) in ein
+  `nbFloatBits` in `core.h`. Alle Unit-Tests grün.
+
+**Offen, zu messen auf dem PC:** `nbTrackFollowTurn` und `nbTrackReachTarget` wirken hinter jedem Netz, auch hinter
+dem residualen von Training 8. Eingestellt wurden sie an Training 5 und 6, im Training gab es sie nie, und an den
+Armen wirken beide zugleich (0,75 und 0,8). Mit dem fertigen Netz von Training 8 mit und ohne beide messen.
+
+**Geprüft und in Ordnung:** keine Debug-Ausgaben, Umgebungsvariablen oder TODO-Reste in der Bibliothek; die Skripte
+`eval2xx.py` sind alle in der Doku genannt; die 44 verdeckten Variablen (`-Wshadow`) sind gewollt lokale Blöcke; die
+Demo gibt keine Bank frei, die eine Figur noch benutzt.
+
 ### Weitere Gelenkgrenzen am 13. Dezember 2026
 
 Zu F94. Fußgelenk 25 Grad nach innen und außen statt 15 und 10, Kopf 30 zur Seite statt 20, Hals 35 nach vorn statt 25

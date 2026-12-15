@@ -13517,6 +13517,18 @@ void nbFigure_GetFeetDown( nbFigureId figureId, bool* feet )
 	{
 		return;
 	}
+	// Driven by the network the bones go after the pose of the animation NB_TRACK_LEAD decisions before, and so do its
+	// feet here: the feet of the animation now were about 67 ms ahead of the bones, lifted where the foot of the body
+	// still pressed on the ground, and set down where it still swung.
+	if ( nbTrackFeetDown( f, feet ) == false )
+	{
+		nbFigureFeetDown( f, feet );
+	}
+}
+
+// Which feet of the animation of a steered humanoid stand on the ground now, see nbFigure_GetFeetDown
+void nbFigureFeetDown( const nbFigure* f, bool* feet )
+{
 	if ( f->bank != NULL && f->playing == false )
 	{
 		nbBankFeet( f->bank, f->matchTime, feet );

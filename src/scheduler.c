@@ -91,15 +91,6 @@ static int nbAtomicLoad( int* value )
 #endif
 }
 
-static void nbAtomicStore( int* value, int desired )
-{
-#if defined( _MSC_VER ) && !defined( __clang__ )
-	(void)_InterlockedExchange( (volatile long*)value, desired );
-#else
-	__atomic_store_n( value, desired, __ATOMIC_SEQ_CST );
-#endif
-}
-
 static bool nbAtomicCompareExchange( int* value, int expected, int desired )
 {
 #if defined( _MSC_VER ) && !defined( __clang__ )
@@ -210,7 +201,7 @@ static void nbRunClaimed( nbScheduler* scheduler, nbSchedulerTask* task )
 {
 	nbAtomicFetchAddInt( &scheduler->pendingCount, -1 );
 	task->callback( task->context );
-	nbAtomicStore( &task->state, nb_taskDone );
+	nbAtomicStoreInt( &task->state, nb_taskDone );
 }
 
 // Take a pending task and run it: one that is not in the background, else, if allowed, the oldest one in the background.
@@ -385,7 +376,7 @@ void nbDestroyScheduler( nbScheduler* scheduler )
 	}
 
 	nbMutexLock( &scheduler->mutex );
-	nbAtomicStore( &scheduler->shutdown, 1 );
+	nbAtomicStoreInt( &scheduler->shutdown, 1 );
 	nbConditionBroadcast( &scheduler->workAvailable );
 	nbMutexUnlock( &scheduler->mutex );
 
@@ -420,9 +411,9 @@ static void* nbEnqueue( nbScheduler* scheduler, b3TaskCallback* task, void* task
 		slot->callback = task;
 		slot->context = taskContext;
 		slot->background = background;
-		nbAtomicStore( &slot->sequence, nbAtomicFetchAddInt( &scheduler->sequence, 1 ) );
+		nbAtomicStoreInt( &slot->sequence, nbAtomicFetchAddInt( &scheduler->sequence, 1 ) );
 		nbAtomicFetchAddInt( &scheduler->pendingCount, 1 );
-		nbAtomicStore( &slot->state, background ? nb_taskPendingBackground : nb_taskPending );
+		nbAtomicStoreInt( &slot->state, background ? nb_taskPendingBackground : nb_taskPending );
 
 		// Wake a thread if one sleeps, see nbWorkerLoop
 		if ( nbAtomicLoad( &scheduler->sleeperCount ) > 0 )
@@ -483,7 +474,7 @@ void nbSchedulerFinishTask( void* userTask, void* userContext )
 		}
 	}
 
-	nbAtomicStore( &target->state, nb_taskFree );
+	nbAtomicStoreInt( &target->state, nb_taskFree );
 	if ( background )
 	{
 		nbAtomicFetchAddInt( &scheduler->backgroundCount, -1 );

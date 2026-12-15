@@ -570,8 +570,9 @@ NB_API void nbFigure_SetMotionBank( nbFigureId figureId, const nbMotionBank* ban
 /// Whether the left and the right foot of a standing steered humanoid stand on the ground now: walking after a bank of
 /// motions as the frame it plays has them, see nbFigure_SetMotionBank, else as its gait sets them down and lifts them.
 /// For the sound of a step, or to measure how far a foot that stands slides. A figure that tracks its animation, see
-/// nbFigure_TrackAnimation, tells those of its animation. False for both where the figure is no steered humanoid or
-/// neither stands animated nor tracks.
+/// nbFigure_TrackAnimation, tells those of the pose of its animation its bones go after now, which is two decisions of
+/// the network older than the animation itself. False for both where the figure is no steered humanoid or neither
+/// stands animated nor tracks.
 NB_API void nbFigure_GetFeetDown( nbFigureId figureId, bool* feet );
 
 /// Apply a hit: an impulse at a point of a bone, once per hit id, see nbHitDef. The bones of a standing figure hit with at
@@ -776,9 +777,10 @@ NB_API bool nbFigure_TrackAnimation( nbFigureId figureId, const nbTracker* track
 /// nbFigure_PressHit, as a strike of another figure in that update. Out of the network, here or by a fall, its joints
 /// have the armature they have without it again and its bones may sleep. nbFigure_TrackAnimation gives it back to the
 /// network: with the network of training 6 about one takeover in 1600 ended in a fall, and the faster the figure went
-/// the farther it strayed at first. A game lets the network drive only the figures where it counts, near the camera,
-/// hit or on debris, and animates the others: 16 figures after a bank took 0.28 ms a step of the world animated and
-/// 4.1 ms driven by the network.
+/// the farther it strayed at first. No figure goes back to its animation by itself: the figures of the project stay in
+/// the network, on the user's word of 14 December 2026, and this is for a game that wants to animate figures far from
+/// the camera, where it can afford no network for them: 16 figures after a bank took 0.28 ms a step of the world
+/// animated and 4.1 ms driven by the network.
 /// @return false where the figure does not follow its animation after a bank, plays a clip, is not calm, or has a hit
 /// pressed on it, then it goes on as it was; ask again in a later update
 NB_API bool nbFigure_StopTracking( nbFigureId figureId );

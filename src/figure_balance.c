@@ -429,6 +429,7 @@
 //----------------------------------------------------------------------------------------------------------------------
 // Small geometry
 
+// From 0 to 1 and level at both ends
 static float nbSmooth( float x )
 {
 	x = b3ClampFloat( x, 0.0f, 1.0f );
@@ -2020,12 +2021,6 @@ static void nbTurnTrunkBack( const nbFigure* f, const nbBalancer* b, float turn,
 // the pose of the clip, the elbow straightening. Pulled toward a target far ahead, as before, an arm turned more than
 // twice as fast and braked three times as hard.
 
-// From 0 to 1 and level at both ends
-static float nbEase( float x )
-{
-	x = b3ClampFloat( x, 0.0f, 1.0f );
-	return x * x * ( 3.0f - 2.0f * x );
-}
 
 // An arm that a body of another pushes or holds goes slack at once, as long as the push lasts and a little after, and
 // then tenses again over the regain time, see NB_HOLD_FORCE. So a stick lifts the arm of a figure that catches itself
@@ -2044,7 +2039,7 @@ static void nbHoldArms( const nbFigure* f, nbBalancer* b, float timeStep )
 // the loose strength otherwise, less as far as it is slack, eased
 static void nbDriveArm( nbFigure* f, const nbBalancer* b, int k )
 {
-	float slack = nbEase( b->armSlack[k] );
+	float slack = nbSmooth( b->armSlack[k] );
 	for ( int i = nb_upperArms[k]; i <= nb_upperArms[k] + 2; ++i )
 	{
 		float strength = i == nb_upperArms[k] && b->armSwing[k] == nb_armSwingsOut ? 1.0f : NB_LOOSE_ARMS;
@@ -2112,7 +2107,7 @@ static void nbRowArms( nbFigure* f, nbBalancer* b, float timeStep, b3Quat* pose 
 			// Out along the ramp, the elbow bending with it, the forearm and the hand loose
 			b->armTime[k] += timeStep;
 			float out = b->armTime[k] / NB_SWING_TIME;
-			float eased = nbEase( out );
+			float eased = nbSmooth( out );
 			b3Quat turn = b3MakeQuatFromAxisAngle( b->armAxis[k], b->armAngle[k] * eased );
 			pose[arm] = b3NormalizeQuat( b3MulQuat( turn, b->armFrom[k] ) );
 			pose[arm + 1] = b3MulQuat( b3MakeQuatFromAxisAngle( b3Vec3_axisX, NB_SWING_ELBOW * eased ), pose[arm + 1] );
@@ -2129,7 +2124,7 @@ static void nbRowArms( nbFigure* f, nbBalancer* b, float timeStep, b3Quat* pose 
 			b->armTime[k] += b->stepping ? 0.0f : timeStep;
 			b->armHold[k] += timeStep;
 			float way = b->armTime[k] / NB_SWING_BACK;
-			float back = b3MaxFloat( nbEase( way ), NB_SWING_DROOP * b3MinFloat( b->armHold[k], 1.0f ) );
+			float back = b3MaxFloat( nbSmooth( way ), NB_SWING_DROOP * b3MinFloat( b->armHold[k], 1.0f ) );
 			b3Quat target = nbHalfwayAt( b->armFrom[k], pose[arm], back );
 			pose[arm + 1] = b3MulQuat( b3MakeQuatFromAxisAngle( b3Vec3_axisX, NB_SWING_ELBOW * ( 1.0f - back ) ), pose[arm + 1] );
 

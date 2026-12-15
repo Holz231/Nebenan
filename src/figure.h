@@ -1069,6 +1069,8 @@ bool nbTrackShownOf( nbFigureId figureId, int bone, b3WorldTransform* transform,
 void nbTrackDecideNow( nbFigure* f );
 float nbTrackPeriod( const nbFigure* f );
 bool nbTracksAnimation( const nbFigure* f );
+bool nbTrackFeetDown( const nbFigure* f, bool* feet );
+void nbFigureFeetDown( const nbFigure* f, bool* feet );
 b3Vec3 nbTrackDrift( const nbFigure* f );
 
 // The ghost of a figure that follows its animation went this fast over its update to go after the bones, on top of its

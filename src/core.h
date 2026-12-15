@@ -113,6 +113,14 @@ static inline void nbAtomicStoreInt( int* value, int desired )
 #endif
 }
 
+// The bits of a float: for floats not below zero in the order of the floats, the key of a heap of distances
+static inline uint32_t nbFloatBits( float value )
+{
+	uint32_t bits;
+	memcpy( &bits, &value, sizeof( bits ) );
+	return bits;
+}
+
 // A number of its own for the calling thread, never zero, see nbWorld_Step
 int nbGetThreadToken( void );
 
