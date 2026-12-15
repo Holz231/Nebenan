@@ -609,6 +609,13 @@ struct App
 	// never the IK, see nbFigure_TrackAnimation. On the user's word of 14 December 2026, to compare the two. The buttons
 	// of the gamepad the frame before, whether the bank is taken off for the control from before, and how often it went
 	// over to that control.
+	// The bank the figure of the player gets up after when it fell, see nbFigure_SetGetUp, E11 in the roadmap:
+	// getup.nbbank in the folder of the banks, as tools/protomotions/export_cmu.py --bank writes it from the recordings
+	// of CMU, loaded once when first asked for; whether the player gets up after it, and whether the file was looked
+	// for. Without a network for now: the networks so far never learnt to get up, see the README of tools/protomotions.
+	nbMotionBank* getUpBank = nullptr;
+	bool playerGetUpBank = true;
+	bool getUpLooked = false;
 	bool playerBefore = false;
 	unsigned padButtonsBefore = 0;
 	bool playerBankOff = false;
@@ -2579,6 +2586,7 @@ static void AddRamp( App& app, float x0, float x1, float z, float angle, float h
 static void ApplyPlayerGaitClips( App& app );
 static std::vector<unsigned char> ReadWholeFile( const std::string& path );
 static void ApplyPlayerBank( App& app );
+static void ApplyPlayerGetUp( App& app );
 static int DefaultBank( const App& app );
 static bool PlayerMayKick( const App& app );
 
@@ -2667,6 +2675,7 @@ static void BuildPlayerScene( App& app )
 			app.playerBank = DefaultBank( app );
 		}
 		ApplyPlayerBank( app );
+		ApplyPlayerGetUp( app );
 	}
 	app.playerFalls = 0;
 	app.playerTracked = false;
@@ -2716,7 +2725,8 @@ static void FindBanks( App& app )
 	std::error_code error;
 	for ( const auto& entry : std::filesystem::directory_iterator( SystemPath( app.bankFolder ), error ) )
 	{
-		if ( entry.path().extension() == ".nbbank" )
+		// The bank to get up after is no style to walk after, see ApplyPlayerGetUp
+		if ( entry.path().extension() == ".nbbank" && entry.path().stem() != "getup" )
 		{
 			app.bankNames.push_back( SystemText( entry.path().stem() ) );
 		}
@@ -2787,6 +2797,23 @@ static void ApplyPlayerBank( App& app )
 		return;
 	}
 	nbFigure_SetMotionBank( app.player, app.bank );
+}
+
+// The player gets up after the bank to get up after when it fell, or with the clips of the library, see
+// nbFigure_SetGetUp: the file is read once, and stays for the figures of later scenes
+static void ApplyPlayerGetUp( App& app )
+{
+	if ( nbFigure_IsValid( app.player ) == false )
+	{
+		return;
+	}
+	if ( app.playerGetUpBank && app.getUpLooked == false )
+	{
+		app.getUpLooked = true;
+		std::vector<unsigned char> file = ReadWholeFile( app.bankFolder + "getup.nbbank" );
+		app.getUpBank = file.empty() ? nullptr : nbCreateMotionBank( file.data(), file.size() );
+	}
+	nbFigure_SetGetUp( app.player, app.playerGetUpBank ? app.getUpBank : nullptr, nullptr );
 }
 
 // The scene of the learned network, F99 in the roadmap: one figure follows a motion of its training as the network
@@ -4421,6 +4448,21 @@ static void DrawUi( App& app )
 				{
 					ImGui::SetTooltip( "Die Spielfigur geht nach Aufnahmen dieses Stils statt nach dem berechneten Gang\n"
 									   "(nbFigure_SetMotionBank). Die Dateien liegen im Ordner banks neben der Demo." );
+				}
+				const char* getUpLabel = app.getUpLooked && app.getUpBank == nullptr
+											 ? "Aufstehen nach Aufnahmen (keine getup.nbbank)"
+											 : "Aufstehen nach Aufnahmen";
+				if ( ImGui::Checkbox( getUpLabel, &app.playerGetUpBank ) )
+				{
+					ApplyPlayerGetUp( app );
+				}
+				if ( ImGui::IsItemHovered() )
+				{
+					ImGui::SetTooltip( "Liegt die Spielfigur nach einem Sturz still, steht sie nach Aufnahmen von CMU auf:\n"
+									   "das Bild, das zur Lage passt, bis zum Stand, dann wieder nach ihrem Stil\n"
+									   "(nbFigure_SetGetUp). Braucht einen Stil (Bank) und banks/getup.nbbank, geschrieben\n"
+									   "von tools/protomotions/export_cmu.py --bank. Ohne Netz: das hat Aufstehen noch\n"
+									   "nicht gelernt." );
 				}
 			}
 			if ( ImGui::Checkbox( "Netz führt", &app.playerNetwork ) )

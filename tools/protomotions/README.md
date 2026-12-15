@@ -2686,6 +2686,11 @@ die liegt, nach der Bank aufstehen: das Bild, das zur Lage passt, durchgespielt 
 zum Gehen. Mit dem Netz von Training 6 klappt es nie (es hat Aufstehen nicht gelernt); ohne Netz, kinematisch, 8 von 8.
 Bis ein Netz das Aufstehen gelernt hat (R3), ohne Netz aufrufen: `nbFigure_SetGetUp( figure, bank, NULL )`.
 
+**In der Demo:** `getup.nbbank` in den Ordner `banks` neben der Demo legen, zu den Bänken der Stile. Die Demo nimmt
+sie nicht als Stil, sondern gibt sie der Spielfigur zum Aufstehen, ohne Netz; im Menü unter dem Stil schaltet
+„Aufstehen nach Aufnahmen“ es ab und an. Fehlt die Datei, steht dort „(keine getup.nbbank)“, und die Figur steht mit den
+Clips der Bibliothek auf. Es braucht einen Stil (Bank): Nach dem berechneten Gang steht sie wie bisher auf.
+
 **Namensnennung:** Die Seite von CMU bittet darum: Die Daten stammen aus der CMU Graphics Lab Motion Capture Database
 (mocap.cs.cmu.edu), aufgebaut mit Mitteln von NSF EIA-0196217.
 
