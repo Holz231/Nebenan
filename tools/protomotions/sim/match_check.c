@@ -3,6 +3,8 @@
 //   nebenan_match_check [--track TRACKER] [--bank FILE] [--toggle ON OFF] [--push ACROSS UP SPIN [SOONEST LATEST]]
 //                       program [walk [run]]
 //   nebenan_match_check [--track TRACKER] [--bank FILE] [--toggle ON OFF] [--push ...] random COUNT SECONDS [SEED]
+//   with --corrections FOLLOW REACH after --bank (and --getup) the corrections behind the network on (1) or off (0),
+//   see nbFigure_SetTrackCorrections; both on without
 //   nebenan_match_check [--track TRACKER] [--bank FILE] [--toggle ON OFF] [--push ...] pad COUNT SECONDS [SEED]
 //   nebenan_match_check [--track TRACKER] [--bank FILE] cost FIGURES SECONDS [SEED [THREADS]]
 //   nebenan_match_check --bank FILE raw
@@ -154,6 +156,8 @@ static nbTracker* tracker = NULL;
 // With --push: how hard, and the pushes of one run, drawn anew from the same seed for every run
 #define PUSH_FELL 2.0f
 static bool pushing = false;
+// --corrections FOLLOW REACH: the corrections behind the network on (1) or off (0), see nbFigure_SetTrackCorrections
+static bool followOn = true, reachOn = true;
 static float pushAcross = 0.0f, pushUp = 0.0f, pushSpin = 0.0f, pushSoonest = 2.0f, pushLatest = 5.0f;
 static uint32_t pushSeed = 1u, pushState;
 static float pushClock, pushNext, pushedAt;
@@ -211,6 +215,7 @@ static int CreateScene( Scene* s, int count, int threads )
 		figureDef.steered = true;
 		figureDef.position = b3ToPos( ( b3Vec3 ){ 6.0f * (float)( i % 8 ), 0.0f, 6.0f * (float)( i / 8 ) } );
 		s->figures[i] = nbCreateFigure( s->world, &figureDef );
+		nbFigure_SetTrackCorrections( s->figures[i], followOn, reachOn );
 		if ( nbFigure_IsValid( s->figures[i] ) == false )
 		{
 			return 0;
@@ -1404,6 +1409,12 @@ int main( int argc, char** argv )
 			return 1;
 		}
 		a += 2;
+	}
+	if ( a + 2 < argc && strcmp( argv[a], "--corrections" ) == 0 )
+	{
+		followOn = atoi( argv[a + 1] ) != 0;
+		reachOn = atoi( argv[a + 2] ) != 0;
+		a += 3;
 	}
 	if ( a + 2 < argc && strcmp( argv[a], "--toggle" ) == 0 )
 	{

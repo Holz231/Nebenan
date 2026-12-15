@@ -3003,6 +3003,26 @@ des Netzes keinen Zugriff zweier Threads auf dieselben Daten.
   genauso.
 - **Nicht gebaut:** Die Netze mehrerer Figuren in einer gemeinsamen Matrixrechnung zu bündeln (D1 der Roadmap).
 
+## Training 8c messen: mit und ohne die Korrekturen hinter dem Netz (15. Dezember 2026)
+
+Die Bibliothek legt zwei Korrekturen auf die Ziele des Netzes, wenn es einer Animation folgt: das Mitdrehen
+(`nbTrackFollowTurn`, Rumpf ein wenig, Arme stärker zur Animation) und das Nachgreifen (`nbTrackReachTarget`, Arme und
+Beine so, dass Hand und Fuß näher an die Animation kommen). Eingestellt wurden sie an den Netzen von Training 5 und 6,
+im Training gab es sie nie. Ob sie dem residualen Netz von Training 8c helfen oder schaden, zeigt `nebenan_match_check
+--corrections FOLLOW REACH` (1 an, 0 aus; nach `--bank`), in der Bibliothek `nbFigure_SetTrackCorrections`. Ohne die
+Option ist alles wie vorher, auf das Bit.
+
+Probelauf hier mit dem Netz von Training 6 (ArmsBySide, 6 × 20 s zufällig, Saat 703): keine Stürze in allen vier
+Fällen; die Knochen im Mittel 0,128 m daneben mit beiden, 0,142 ohne beide, 0,138 nur mit dem Mitdrehen, 0,131 nur
+mit dem Nachgreifen. Für Training 8c auf dem PC, mit dem gewählten Checkpoint als `tracker.bin`, auf frischen Saaten:
+
+```
+for c in "1 1" "0 0" "1 0" "0 1"; do for b in ~/v8/banks/*.nbbank; do
+  build-sim/bin/nebenan_match_check --track tracker.bin --bank "$b" --corrections $c random 8 30 811 | grep '^all'
+done | sed 's/.*falls \([0-9]*\), error \([0-9.]*\).*/\1 \2/' |
+  awk -v c="$c" '{ f += $1; e += $2; n += 1 } END { printf "%s: %d falls, error %.3f m\n", c, f, e / n }'; done
+```
+
 ## Training 9: aufstehen aus echten Lagen (E11 R3, vorbereitet am 15. Dezember 2026)
 
 **Wozu:** Im Spiel liegt eine gestürzte Figur nie genau wie im ersten Bild einer Aufnahme vom Aufstehen. R2

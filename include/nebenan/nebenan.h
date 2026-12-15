@@ -787,6 +787,15 @@ NB_API bool nbFigure_TrackMotion( nbFigureId figureId, const nbTracker* tracker,
 /// it fell; then the figure goes on as it was
 NB_API bool nbFigure_TrackAnimation( nbFigureId figureId, const nbTracker* tracker );
 
+/// Whether the two corrections the library lays on the targets of the network behind it while it follows an animation
+/// are on, both by default: follow turns the joints of the trunk a little and those of the arms more toward how the
+/// animation has them where the bones stray, see NB_TRACK_FOLLOW_TRUNK in figure_track.c; reach turns the joints of
+/// arms and legs so the hand or foot comes closer to where the animation has it, see nbTrackReachTurn. They were set for
+/// the networks of trainings 5 and 6, which never met them in their training; a network trained since, as training 8
+/// with corrections on the animation, may follow better without them. To measure that, and to turn them off where it
+/// does. Takes effect at the next decision.
+NB_API void nbFigure_SetTrackCorrections( nbFigureId figureId, bool follow, bool reach );
+
 /// A figure that follows its animation after a bank of motions, see nbFigure_TrackAnimation and nbFigure_SetMotionBank,
 /// goes back to that animation where it is calm, F103 E4 in the roadmap: where at every decision for half a second every
 /// bone and the anchor bone were within 0.2 m of where the decision before sent them. At its next update, after the step

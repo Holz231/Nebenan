@@ -618,6 +618,10 @@ typedef struct nbFigure
 	// The bank a fallen figure gets up after and the network that drives it meanwhile, see nbFigure_SetGetUp, E11 in
 	// the roadmap; while it plays a motion of that bank through to its end, without looking for another frame, the bank
 	// it walks after again then
+	// Whether the follow turn and the reach of the targets behind the network are left out, see
+	// nbFigure_SetTrackCorrections: both on by default
+	bool trackFollowOff;
+	bool trackReachOff;
 	const nbMotionBank* getUpBank;
 	const nbTracker* getUpTracker;
 	const nbMotionBank* walkBank;

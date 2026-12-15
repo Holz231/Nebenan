@@ -13613,6 +13613,17 @@ void nbFigure_SetMotionBank( nbFigureId figureId, const nbMotionBank* bank )
 	f->matchCaught = 0.0f;
 }
 
+void nbFigure_SetTrackCorrections( nbFigureId figureId, bool follow, bool reach )
+{
+	nbFigure* f = nbGetFigureFromId( figureId, NULL );
+	if ( f == NULL )
+	{
+		return;
+	}
+	f->trackFollowOff = follow == false;
+	f->trackReachOff = reach == false;
+}
+
 void nbFigure_SetGetUp( nbFigureId figureId, const nbMotionBank* bank, const nbTracker* tracker )
 {
 	nbFigure* f = nbGetFigureFromId( figureId, NULL );

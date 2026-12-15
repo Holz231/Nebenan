@@ -19246,7 +19246,9 @@ Zusätzlich ein Build mit allen Warnungen.
   `Write` und `CreateScene`, fünf davon verschieden. Dieselbe Saat gibt in beiden andere Bewegungen, die Runden
   verglichen aber immer in einem Werkzeug. `gait_check` misst den berechneten Gang und fällt vermutlich mit R8.
 
-**Offen, zu messen auf dem PC:** `nbTrackFollowTurn` und `nbTrackReachTarget` wirken hinter jedem Netz, auch hinter
+**Der Schalter dafür ist gebaut** (15. Dezember 2026): `nbFigure_SetTrackCorrections` und `nebenan_match_check
+--corrections FOLLOW REACH`; ohne ihn alles bitgleich wie vorher, Anleitung im README von `tools/protomotions` unter
+„Training 8c messen“. **Offen, zu messen auf dem PC:** `nbTrackFollowTurn` und `nbTrackReachTarget` wirken hinter jedem Netz, auch hinter
 dem residualen von Training 8. Eingestellt wurden sie an Training 5 und 6, im Training gab es sie nie, und an den
 Armen wirken beide zugleich (0,75 und 0,8). Mit dem fertigen Netz von Training 8 mit und ohne beide messen.
 

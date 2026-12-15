@@ -957,14 +957,17 @@ static void nbTrackApply( nbFigure* f, const nbTrack* track, const float* target
 			b3NormalizeQuat( b3MulQuat( b3MulQuat( b3Conjugate( track->frameA[i] ), across ), track->frameB[i] ) );
 		if ( track->animation )
 		{
-			float share = track->follow * nbTrackFollowShare( i );
+			float share = f->trackFollowOff ? 0.0f : track->follow * nbTrackFollowShare( i );
 			if ( share > 0.0f )
 			{
 				b3Quat turn = nbTrackFollowTurn( nbTrackJointRotation( track, track->bodies, bone->parent, i ),
 												 nbTrackJointRotation( track, track->motion, bone->parent, i ), share );
 				target = b3NormalizeQuat( b3MulQuat( turn, target ) );
 			}
-			target = nbTrackReachTarget( f, track, i, target );
+			if ( f->trackReachOff == false )
+			{
+				target = nbTrackReachTarget( f, track, i, target );
+			}
 		}
 		if ( dofs == 1 )
 		{

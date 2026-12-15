@@ -786,7 +786,7 @@ static int TrackStopTest( void )
 // Without a bank it is not taken: it would walk after the gait of the library, whose feet the old foot system places,
 // and the network follows animations only. With unbank the game takes its bank away as the network takes it, which
 // it keeps. Returns a hash of where its bones are at every decision, 0 if something is off.
-static uint32_t RunTrackAnimationScenario( int threadCount, bool unbank )
+static uint32_t RunTrackAnimationScenario( int threadCount, bool unbank, bool plain )
 {
 	TrackNet net;
 	MakeTrackNet( &net );
@@ -799,6 +799,10 @@ static uint32_t RunTrackAnimationScenario( int threadCount, bool unbank )
 	CreateTrackScene( &scene, threadCount, true );
 	bool refused = nbFigure_TrackAnimation( scene.figure, tracker ) == false;
 	nbFigure_SetMotionBank( scene.figure, bank );
+	if ( plain )
+	{
+		nbFigure_SetTrackCorrections( scene.figure, false, false );
+	}
 
 	// a step animated first, so that its animation is a step ahead of its bones
 	nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
@@ -1674,15 +1678,20 @@ static int TrackAheadTest( void )
 
 static int TrackAnimationTest( void )
 {
-	uint32_t one = RunTrackAnimationScenario( 1, false );
-	uint32_t again = RunTrackAnimationScenario( 1, false );
-	uint32_t four = RunTrackAnimationScenario( 4, false );
-	uint32_t unbanked = RunTrackAnimationScenario( 1, true );
-	printf( "  track animation hash: 0x%08x\n", one );
+	uint32_t one = RunTrackAnimationScenario( 1, false, false );
+	uint32_t again = RunTrackAnimationScenario( 1, false, false );
+	uint32_t four = RunTrackAnimationScenario( 4, false, false );
+	uint32_t unbanked = RunTrackAnimationScenario( 1, true, false );
+	// Without the corrections behind the network, see nbFigure_SetTrackCorrections, the bones go elsewhere, alike with
+	// four threads
+	uint32_t plain = RunTrackAnimationScenario( 1, false, true );
+	uint32_t plainFour = RunTrackAnimationScenario( 4, false, true );
+	printf( "  track animation hash: 0x%08x, without the corrections 0x%08x\n", one, plain );
 	ENSURE( one != 0u );
 	ENSURE( one == again );
 	ENSURE( one == four );
 	ENSURE( one == unbanked );
+	ENSURE( plain != 0u && plain != one && plain == plainFour );
 	ENSURE( one == NB_EXPECTED_TRACK_ANIMATION_HASH );
 	return 0;
 }
