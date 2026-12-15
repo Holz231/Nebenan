@@ -18158,7 +18158,9 @@ Bibliothek geprüft, ob er dort ansetzen kann; gemessen ist noch keiner, außer 
   Stolpern mit Schritten ab oder richtet sich vom Boden physikalisch auf und findet dann in die Animation zurück. Bei
   uns hieße das ein eigenes Training mit Starts aus gestürzten und strauchelnden Lagen und den Aufsteh-Clips der
   Bibliothek als Ziel, und in der Bibliothek ein Weg, eine liegende Figur wieder dem Netz zu übergeben. Notiert am 12.
-  Dezember 2026 auf Wunsch des Nutzers; für ein späteres Training, nicht vor Training 8.
+  Dezember 2026 auf Wunsch des Nutzers; für ein späteres Training, nicht vor Training 8. **Begonnen am 15. Dezember
+  2026,** in vier Runden, siehe „Training 8 von vorn, und E11 als Nächstes“; als Vorlage die Aufnahmen von CMU statt
+  der Aufsteh-Clips der Bibliothek.
 - **E12, Bewegungen durch die Physik verbessern (nach PARC).** PARC (Xu, Shi, Yin, Peng, SIGGRAPH 2025, Code unter BSD-3
   und MIT, auf Isaac Gym) erweitert einen kleinen Satz Bewegungen in Runden: Ein Generator erzeugt neue Bewegungen, etwa
   für Gelände, das in den Aufnahmen fehlt; ein mit RL trainierter Tracker folgt ihnen in der Physik und korrigiert dabei
@@ -19276,6 +19278,51 @@ Aufstehen) als 15 saubere Stücke, mit dem ganzen Körper auf dem Boden und ohne
 Gelenk verlor; `training8.sh` nimmt sie mit `CMU=<Ordner>` dazu. Geprüft bis zur gepackten Datei für ProtoMotions,
 Zahlen im README unter „Die Aufnahmen von CMU auf der Figur“. Noch nicht im Training: 156 s gegen 31,3 h, und Aufstehen
 braucht im Spiel eine Animation, der das Netz folgt, die die Bank nicht hat. Das kommt mit E11.
+
+### Training 8 von vorn, und E11 als Nächstes (15. Dezember 2026)
+
+**Entscheidung des Nutzers:** Training 8 beginnt ganz von vorn, mit allen Änderungen, als `nebenan_mimic_t8c`: 100STYLE
+und die Bewegungen nach den Bänken, gespiegelt; die geweiteten Gelenkgrenzen; die Stöße von CrowdDNA als echte Kräfte;
+die Aufnahmen von CMU (Stolpern, Ausrutschen, ein Sturz, Aufstehen). Der alte Stand bis Epoche 405 bleibt in
+`results/nebenan_mimic_t8`. Die Anleitung steht im README von `tools/protomotions` unter Training 8, „Neustart von
+vorn“: Simulator aus diesem Stand bauen, CMU mit `export_cmu.py` umrechnen, die Bewegungen mit
+`CROWD=~/data/crowddna/motions_e16 CMU=~/data/cmu/motions OUT=~/nebenan_t8c.pt bash tools/protomotions/training8.sh`
+schreiben, mit `--motion-file ~/nebenan_t8c.pt --experiment-name nebenan_mimic_t8c` trainieren und in der gespeicherten
+Konfiguration prüfen, dass `recorded_pushes` auf `~/nebenan_t8c.pushes.json` zeigt. Berichtigt am selben Tag: Ohne
+`OUT=` hätte `training8.sh` `~/nebenan_t8.pt` überschrieben, und das Training hätte die Stöße nicht gefunden.
+
+**Was das Netz von Ragdoll und Aufstehen weiß:** nichts, und es hat dadurch auch nichts Falsches gelernt. Im Training
+bricht ProtoMotions eine Übung ab, sobald die Figur mehr als 0,5 m von der Vorlage ist (`TERMINATE` in
+`mimic_match8.py`), und startet neu; einen Ragdoll gibt es dort nicht, und in den Bewegungen ist bis Training 8 kein
+Sturz und kein Aufstehen. Im Spiel fällt eine Figur, die zu weit weg ist, als Ragdoll ohne Netz und steht mit den
+Aufsteh-Clips der Bibliothek auf, kinematisch; erst danach übernimmt das Netz wieder. Es ist eine Lücke, die E11
+schließt. Zwei Stellen, an denen das Spiel dem Netz etwas zeigt, das es im Training nie sah, bleiben zu messen: das
+Auffangen (E2), das die Animation zur Pose des Körpers springen lässt, und die Korrekturen hinter dem Netz
+(`nbTrackFollowTurn`, `nbTrackReachTarget`).
+
+**E11, der Plan** (auf Wunsch des Nutzers, nach Training 8c als Warmstart; die Figur bleibt im Netz, Entscheidung vom
+14. Dezember):
+- **R1, eine Bank zum Aufstehen.** Die Aufsteh-Aufnahmen von CMU (140_01 bis 140_04, 140_08, 140_09, 77_16 bis 77_18,
+  gespiegelt) als Datei im Format der Bänke (`NBBANK01`), geschrieben von `export_cmu.py`, geladen mit
+  `nbCreateMotionBank`. Wie die Bänke von 100STYLE entsteht sie auf dem PC und kommt nicht ins Repo. Die Aufsteh-Clips
+  der Bibliothek sind von Hand gesetzte Posen, kinematisch abgespielt; einem Menschen beim Aufstehen kann ein Netz
+  folgen, ihnen nicht unbedingt.
+- **R2, Aufstehen im Netz, in der Bibliothek.** Liegt eine Figur, die das Netz führte, als Ragdoll still, sucht die
+  Bibliothek in der Bank zum Aufstehen das Bild, das zur Lage passt (Bauch, Rücken, Seite, die Haltung der Glieder),
+  legt es an Ort und Richtung des Körpers und gibt die Figur dem Netz zurück, das der Aufnahme folgt; steht sie, geht
+  die Animation über in die Bank zum Gehen. Ohne Bank zum Aufstehen oder ohne Netz bleibt es beim heutigen Aufstehen.
+  Mit Regel und frischen Saaten; messbar sind die Mechanik und dass alles bitgleich bleibt, ob das Netz es schafft, erst
+  mit R3.
+- **R3, Training 9: aufstehen aus echten Lagen.** Im Spiel liegt der Körper nie genau wie im ersten Bild einer Aufnahme.
+  Darum Bewegungen, die aus Lagen beginnen, wie sie die Ragdoll der Bibliothek wirklich einnimmt (in Box3D fallen
+  lassen, liegen lassen), in einer halben Sekunde in das passende Bild der Bank zum Aufstehen übergehen und dann der
+  Aufnahme folgen; dazu das Rauschen beim Start, das ProtoMotions mitbringt. Warmstart von Training 8c. ProtoMotions hat
+  auch Starts aus gefallenen Lagen (`RecoveryResetConfig`), aber ohne eine Vorlage, die aus dieser Lage kommt; für das
+  Folgen von Bewegungen nutzt es kein Experiment.
+- **R4, Abfangen statt Fallen.** Heute fällt eine Figur, sobald ein Knochen eine Weile mehr als 0,5 m von der Animation
+  ist. Mit dem Netz von Training 8c (Stöße von CrowdDNA) messen, wie oft das Auffangen (E2) reicht, und ob eine weitere
+  Grenze im Spiel und im Training (wie PHC: ein Ziel, das die Figur aus ihrer Lage erreichen kann) die Stürze senkt,
+  ohne dass die Figur sichtbar schief weitergeht.
 
 ### Weitere Gelenkgrenzen am 13. Dezember 2026
 
