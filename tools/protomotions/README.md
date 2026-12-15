@@ -2952,6 +2952,20 @@ kommt.
 **Angehalten auf Wunsch des Nutzers am 13. Dezember 2026 um etwa 03:00, bei Epoche 405** (letzter Stand 02:49), während
 der Messung der Handgelenke unten; der Stand liegt in `results/nebenan_mimic_t8`.
 
+**Beim Neustart (15. Dezember 2026): mit den Stößen von CrowdDNA.** Der Befehl unten nimmt `~/nebenan_t8.pt`, die
+Bewegungen ohne CrowdDNA: Damit lernt das Netz nur Gehen und Rennen aus 100STYLE und nach den Bänken, keinen Stoß. Für
+den Neustart die Bewegungen mit `CROWD` schreiben und `~/nebenan_t8c.pt` nehmen, siehe „Die Stöße von CrowdDNA im
+Training“ unten:
+
+```
+cd ~/Nebenan && CROWD=~/data/crowddna/motions_e16 bash tools/protomotions/training8.sh
+```
+
+Im Befehl zum Training dann `--motion-file ~/nebenan_t8c.pt`. `mimic_match8.py` findet die Stöße selbst, wenn
+`~/nebenan_t8c.pushes.json` daneben liegt (`recorded_pushes`); fehlt die Datei, trainiert es ohne Stöße und meldet
+nichts. Zur Kontrolle nach dem Start: In der gespeicherten Konfiguration im Ordner des Ergebnisses steht unter
+`recorded_pushes` der Pfad dieser Datei; leer heißt ohne Stöße.
+
 Code, Probelauf und Prüfungen vom 12. Dezember 2026, während Training 7 lief. Zwei Änderungen
 gegenüber `mimic_match7.py`, beide für genaueres Folgen:
 

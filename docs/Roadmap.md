@@ -19252,6 +19252,20 @@ Armen wirken beide zugleich (0,75 und 0,8). Mit dem fertigen Netz von Training 8
 `eval2xx.py` sind alle in der Doku genannt; die 44 verdeckten Variablen (`-Wshadow`) sind gewollt lokale Blöcke; die
 Demo gibt keine Bank frei, die eine Figur noch benutzt.
 
+### Stöße und Taumeln: gelernt, nicht abgespielt (15. Dezember 2026)
+
+**Festgehalten auf Wunsch des Nutzers:**
+- **Training 8 bekommt die Stöße von CrowdDNA (E16) nur mit `CROWD`.** Die Bewegungen werden mit
+  `CROWD=~/data/crowddna/motions_e16 bash tools/protomotions/training8.sh` geschrieben, das Training läuft auf
+  `~/nebenan_t8c.pt` mit `~/nebenan_t8c.pushes.json` daneben. Ohne das lernt es nur Gehen und Rennen aus 100STYLE und
+  nach den Bänken. Der Befehl, wie er bis heute im README stand, nahm `~/nebenan_t8.pt`, also ohne Stöße; der Abschnitt
+  Training 8 sagt jetzt, wie neu zu starten ist.
+- **Die Aufnahmen von Stößen kommen nicht in die Bank.** Aus der Bank wählt die Steuerung, was die Figur tut; dort
+  bleibt 100STYLE. Taumeln, Stemmen und Abfangen werden nicht als Animation abgespielt: Trifft etwas die Figur im Spiel,
+  antwortet das Netz, wie es mit den Stößen der Aufnahmen gelernt hat, und das Taumeln entsteht aus Netz und Physik. So
+  bleibt jede Reaktion eine auf den echten Treffer, mit seiner Richtung, Stärke und Stelle, und nicht die einer
+  Aufnahme, die zufällig passt.
+
 ### Weitere Gelenkgrenzen am 13. Dezember 2026
 
 Zu F94. Fußgelenk 25 Grad nach innen und außen statt 15 und 10, Kopf 30 zur Seite statt 20, Hals 35 nach vorn statt 25
