@@ -1489,6 +1489,19 @@ static unsigned char* TrackPhysicsNet( const TrackNet* net, const float physics[
 	return data;
 }
 
+// The made-up network as a file of version 3 that learnt in the world and with the figure of physics, see
+// TrackPhysicsNet, for the tests of the bank. Free the bytes.
+unsigned char* MakeTestTrackerFileIn( const float physics[5], size_t* size );
+
+unsigned char* MakeTestTrackerFileIn( const float physics[5], size_t* size )
+{
+	TrackNet net;
+	MakeTrackNet( &net );
+	unsigned char* data = TrackPhysicsNet( &net, physics, size );
+	free( net.data );
+	return data;
+}
+
 // A file of version 3 or 4 says the world and the figure its network learnt in, and a figure tracks with it only in such
 // a world at such a size and mass, each within a percent: not at 30 steps a second, on the moon, 10 % taller or heavier
 static int TrackerPhysicsTest( void )

@@ -1082,6 +1082,9 @@ bool nbTrackShownOf( nbFigureId figureId, int bone, b3WorldTransform* transform,
 void nbTrackDecideNow( nbFigure* f );
 float nbTrackPeriod( const nbFigure* f );
 bool nbTracksAnimation( const nbFigure* f );
+
+// The network that drives the figure, after its animation or a motion; null where none does
+const nbTracker* nbTrackDrivingTracker( const nbFigure* f );
 bool nbTrackFeetDown( const nbFigure* f, bool* feet );
 void nbFigureFeetDown( const nbFigure* f, bool* feet );
 b3Vec3 nbTrackDrift( const nbFigure* f );

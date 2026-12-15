@@ -527,57 +527,78 @@ static void MakeGetUpBankFile( BankFile* file )
 	}
 }
 
-// A steered figure knocked down that gets up after a bank to get up after, see nbFigure_SetGetUp, E11: it never goes
-// through the get-up clips of the library (nb_figureGettingUp), stands again with its pelvis high, walks after its bank
-// afterwards, steered at 1 m/s for two seconds two seconds after it got up, and its bones end alike to the bit in a
-// second run and with four threads. Without the bank it gets up with the clips as before. It gets up facing as it lay,
-// so the walk goes as far but not along +z: the distance over the ground counts.
+// A steered figure knocked down that gets up after a bank to get up after, see nbFigure_SetGetUp, E11: without a network
+// it gets up kinematic as a figure that gets up (nb_figureGettingUp, nbFigureInfo::getUpAfterBank), never through the
+// get-up clips of the library, stands again with its pelvis high, walks after its bank afterwards, steered at 1 m/s
+// for two seconds two seconds after it stood, and its bones end alike to the bit in a second run and with four
+// threads. Without the bank it gets up with the clips as before. It gets up facing as it lay, so the walk goes as far
+// but not along +z: the distance over the ground counts.
 #define NB_EXPECTED_GETUP_HASH 0x617b8864u
 
 unsigned char* MakeTestTrackerFile( size_t* size );
+unsigned char* MakeTestTrackerFileIn( const float physics[5], size_t* size );
 
-// Where the figure stood animated again, after the bank to get up after or the clips, what nbFigure_CheckTracker said
-// of the made-up network of test_track.c, and after the bank whether nbFigure_TrackAnimation took it: getting up
-// after recordings without a network it does not, until it stands
-static uint32_t RunGetUpScenario( int threadCount, bool afterBank, int* sawClips, float* high, float* ahead, int* getUps,
-								  nbTrackFit* fit, bool* took )
+static nbFigure* GetUpFigureOf( nbWorldId world, nbFigureId figure )
 {
-	size_t probeSize;
-	unsigned char* probeFile = MakeTestTrackerFile( &probeSize );
-	nbTracker* probe = nbCreateTracker( probeFile, probeSize );
-	free( probeFile );
-	*fit = nb_trackFits;
-	*took = false;
+	return nbGetWorldFromId( world )->figures.data + ( figure.index1 - 1 );
+}
+
+// A steered humanoid of 1.8 m on a floor, walking after the bank of MakeBankFile, the bank to get up after of
+// MakeGetUpBankFile beside it, not given; the made-up network of test_track.c twice and once as learnt in another
+// gravity, which takes no figure here
+typedef struct GetUpScene
+{
+	nbTaskSystem* pool;
+	b3WorldId physics;
+	nbWorldId world;
+	nbFigureId figure;
+	nbMotionBank* bank;
+	nbMotionBank* getUp;
+	nbTracker* probe;
+	nbTracker* other;
+	nbTracker* misfit;
+} GetUpScene;
+
+static void MakeGetUpScene( GetUpScene* s, int threadCount )
+{
+	size_t size;
+	unsigned char* data = MakeTestTrackerFile( &size );
+	s->probe = nbCreateTracker( data, size );
+	s->other = nbCreateTracker( data, size );
+	free( data );
+	float weaker[5] = { 60.0f, 4.0f, 5.0f, 0.0f, 0.0f };
+	data = MakeTestTrackerFileIn( weaker, &size );
+	s->misfit = nbCreateTracker( data, size );
+	free( data );
 	BankFile file;
 	MakeBankFile( &file );
-	nbMotionBank* bank = nbCreateMotionBank( file.data, file.size );
+	s->bank = nbCreateMotionBank( file.data, file.size );
 	free( file.data );
-	BankFile getUpFile;
-	MakeGetUpBankFile( &getUpFile );
-	nbMotionBank* getUp = nbCreateMotionBank( getUpFile.data, getUpFile.size );
-	free( getUpFile.data );
+	MakeGetUpBankFile( &file );
+	s->getUp = nbCreateMotionBank( file.data, file.size );
+	free( file.data );
 
 	b3WorldDef worldDef = b3DefaultWorldDef();
-	nbTaskSystem* pool = NULL;
+	s->pool = NULL;
 	if ( threadCount > 1 )
 	{
-		pool = nbCreateTaskSystem( threadCount - 1 );
+		s->pool = nbCreateTaskSystem( threadCount - 1 );
 		worldDef.workerCount = (uint32_t)threadCount;
 		worldDef.enqueueTask = nbEnqueueTask;
 		worldDef.finishTask = nbFinishTask;
-		worldDef.userTaskContext = pool;
+		worldDef.userTaskContext = s->pool;
 	}
-	b3WorldId physics = b3CreateWorld( &worldDef );
+	s->physics = b3CreateWorld( &worldDef );
 	b3BodyDef bodyDef = b3DefaultBodyDef();
 	bodyDef.position = ( b3Vec3 ){ 0.0f, -1.0f, 0.0f };
 	b3BoxHull box = b3MakeBoxHull( 50.0f, 1.0f, 50.0f );
 	b3ShapeDef shapeDef = b3DefaultShapeDef();
-	b3CreateHullShape( b3CreateBody( physics, &bodyDef ), &shapeDef, &box.base );
+	b3CreateHullShape( b3CreateBody( s->physics, &bodyDef ), &shapeDef, &box.base );
 	nbWorldDef def = nbDefaultWorldDef();
-	def.physicsWorld = physics;
+	def.physicsWorld = s->physics;
 	def.workerCount = threadCount;
-	def.taskSystem = pool;
-	nbWorldId world = nbCreateWorld( &def );
+	def.taskSystem = s->pool;
+	s->world = nbCreateWorld( &def );
 
 	nbBoneDef bones[BANK_BONES];
 	float stand = nbMakeHumanoidBones( 1.8f, 74.0f, bones, BANK_BONES );
@@ -588,95 +609,159 @@ static uint32_t RunGetUpScenario( int threadCount, bool afterBank, int* sawClips
 	figureDef.rig = &rig;
 	figureDef.standHeight = stand;
 	figureDef.steered = true;
-	nbFigureId figure = nbCreateFigure( world, &figureDef );
-	nbFigure_SetMotionBank( figure, bank );
+	s->figure = nbCreateFigure( s->world, &figureDef );
+	nbFigure_SetMotionBank( s->figure, s->bank );
+}
+
+static void DestroyGetUpScene( GetUpScene* s )
+{
+	nbDestroyWorld( s->world );
+	b3DestroyWorld( s->physics );
+	if ( s->pool != NULL )
+	{
+		nbDestroyTaskSystem( s->pool );
+	}
+	if ( s->getUp != NULL )
+	{
+		nbDestroyMotionBank( s->getUp );
+	}
+	nbDestroyMotionBank( s->bank );
+	nbDestroyTracker( s->misfit );
+	nbDestroyTracker( s->other );
+	nbDestroyTracker( s->probe );
+}
+
+// One step of the scene at 60 Hz, the figure steered
+static void StepGetUpScene( GetUpScene* s, const nbSteer* steer )
+{
+	nbFigure_Steer( s->figure, steer );
+	nbWorld_Step( s->world, 1.0f / 60.0f, 4 );
+}
+
+// The scene steps until the figure, knocked down at step 60, gets up, at most 1500 steps: true once it gets up after
+// the bank (or with the clips, where after is false) in its first update. Where it gets up after the bank the figure
+// itself says, not its state, which was another until 15 December 2026.
+static bool StepUntilGettingUp( GetUpScene* s, bool after )
+{
+	nbSteer still = { { 0.0f, 0.0f, 0.0f }, 0.0f, true, false };
+	for ( int step = 0; step < 1500; ++step )
+	{
+		if ( step == 60 )
+		{
+			nbFigure_Knockdown( s->figure );
+		}
+		StepGetUpScene( s, &still );
+		bool through = GetUpFigureOf( s->world, s->figure )->matchThrough;
+		if ( step > 60 && ( after ? through : nbFigure_GetState( s->figure ) == nb_figureGettingUp ) )
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+// Where the figure stood animated again, after the bank to get up after or the clips; in its first update getting up
+// after the bank what nbFigure_CheckTracker said of the made-up network of test_track.c and whether
+// nbFigure_TrackAnimation took it: getting up after recordings without a network it does not, until it stands; after
+// the clips what nbFigure_CheckTracker said where it stood
+static uint32_t RunGetUpScenario( int threadCount, bool afterBank, int* sawClips, int* sawBank, float* high, float* ahead,
+								  int* getUps, nbTrackFit* fit, bool* took )
+{
+	GetUpScene s;
+	MakeGetUpScene( &s, threadCount );
 	if ( afterBank )
 	{
-		nbFigure_SetGetUp( figure, getUp, NULL );
+		nbFigure_SetGetUp( s.figure, s.getUp, NULL );
 	}
+	*fit = nb_trackFits;
+	*took = false;
 
 	nbSteer still = { { 0.0f, 0.0f, 0.0f }, 0.0f, true, false };
 	nbSteer walk = { { 0.0f, 0.0f, 1.0f }, 0.0f, true, false };
 	*sawClips = 0;
+	*sawBank = 0;
 	*high = 0.0f;
-	bool fell = false, up = false;
+	bool fell = false, up = false, asked = false;
 	int upAt = -1;
 	b3Pos from = b3Pos_zero;
 	for ( int step = 0; step < 1500; ++step )
 	{
 		if ( step == 60 )
 		{
-			nbFigure_Knockdown( figure );
+			nbFigure_Knockdown( s.figure );
 		}
-		nbFigureState state = nbFigure_GetState( figure );
-		fell = fell || state == nb_figureRagdoll;
-		*sawClips = *sawClips || state == nb_figureGettingUp;
-		if ( fell && up == false && state == nb_figureAnimated )
+		nbFigureInfo info = nbFigure_GetInfo( s.figure );
+		fell = fell || info.state == nb_figureRagdoll;
+		bool gettingUp = info.state == nb_figureGettingUp;
+		*sawClips = *sawClips || ( gettingUp && info.getUpAfterBank == false );
+		*sawBank = *sawBank || ( gettingUp && info.getUpAfterBank );
+		if ( gettingUp && info.getUpAfterBank && asked == false )
+		{
+			asked = true;
+			*fit = nbFigure_CheckTracker( s.figure, s.probe );
+			*took = nbFigure_TrackAnimation( s.figure, s.probe );
+		}
+		if ( fell && up == false && info.state == nb_figureAnimated )
 		{
 			up = true;
 			upAt = step;
-			*fit = nbFigure_CheckTracker( figure, probe );
-			*took = afterBank && nbFigure_TrackAnimation( figure, probe );
+			if ( afterBank == false )
+			{
+				*fit = nbFigure_CheckTracker( s.figure, s.probe );
+			}
 		}
-		// Two seconds after it got up it is steered ahead for two seconds
-		bool walking = up && step >= upAt + 360;
-		if ( up && step == upAt + 360 )
+		// Two seconds after it stood it is steered ahead for two seconds
+		bool walking = up && step >= upAt + 120;
+		if ( up && step == upAt + 120 )
 		{
-			from = b3Body_GetPosition( nbFigure_GetBody( figure, 0 ) );
+			from = b3Body_GetPosition( nbFigure_GetBody( s.figure, 0 ) );
 		}
-		nbFigure_Steer( figure, walking ? &walk : &still );
-		nbWorld_Step( world, 1.0f / 60.0f, 4 );
-		if ( up && step < upAt + 360 )
+		StepGetUpScene( &s, walking ? &walk : &still );
+		if ( up && step < upAt + 120 )
 		{
-			*high = b3MaxFloat( *high, (float)b3Body_GetPosition( nbFigure_GetBody( figure, 0 ) ).y );
+			*high = b3MaxFloat( *high, (float)b3Body_GetPosition( nbFigure_GetBody( s.figure, 0 ) ).y );
 		}
-		if ( up && step == upAt + 480 )
+		if ( up && step == upAt + 240 )
 		{
 			break;
 		}
 	}
-	b3Pos to = b3Body_GetPosition( nbFigure_GetBody( figure, 0 ) );
+	b3Pos to = b3Body_GetPosition( nbFigure_GetBody( s.figure, 0 ) );
 	*ahead = up ? sqrtf( (float)( ( to.x - from.x ) * ( to.x - from.x ) + ( to.z - from.z ) * ( to.z - from.z ) ) ) : 0.0f;
-	*getUps = nbFigure_GetInfo( figure ).getUpCount;
+	*getUps = nbFigure_GetInfo( s.figure ).getUpCount;
 
 	uint32_t hash = 2166136261u;
 	for ( int i = 0; i < BANK_BONES; ++i )
 	{
-		b3WorldTransform t = b3Body_GetTransform( nbFigure_GetBody( figure, i ) );
+		b3WorldTransform t = b3Body_GetTransform( nbFigure_GetBody( s.figure, i ) );
 		const unsigned char* bytes = (const unsigned char*)&t;
 		for ( size_t k = 0; k < sizeof( t ); ++k )
 		{
 			hash = ( hash ^ bytes[k] ) * 16777619u;
 		}
 	}
-	nbDestroyWorld( world );
-	b3DestroyWorld( physics );
-	if ( pool != NULL )
-	{
-		nbDestroyTaskSystem( pool );
-	}
-	nbDestroyMotionBank( getUp );
-	nbDestroyMotionBank( bank );
-	nbDestroyTracker( probe );
+	DestroyGetUpScene( &s );
 	return hash;
 }
 
 static int GetUpAfterBankTest( void )
 {
-	int clips, clipsAgain, clipsFour, clipsBefore;
+	int clips, clipsAgain, clipsFour, clipsBefore, bank, bankAgain, bankFour, bankBefore;
 	float high, highAgain, highFour, highBefore, ahead, aheadAgain, aheadFour, aheadBefore;
 	int ups, upsAgain, upsFour, upsBefore;
 	nbTrackFit fit, fitAgain, fitFour, fitBefore;
 	bool took, tookAgain, tookFour, tookBefore;
-	uint32_t one = RunGetUpScenario( 1, true, &clips, &high, &ahead, &ups, &fit, &took );
-	uint32_t second = RunGetUpScenario( 1, true, &clipsAgain, &highAgain, &aheadAgain, &upsAgain, &fitAgain, &tookAgain );
-	uint32_t threads = RunGetUpScenario( 4, true, &clipsFour, &highFour, &aheadFour, &upsFour, &fitFour, &tookFour );
-	uint32_t before = RunGetUpScenario( 1, false, &clipsBefore, &highBefore, &aheadBefore, &upsBefore, &fitBefore,
-										&tookBefore );
+	uint32_t one = RunGetUpScenario( 1, true, &clips, &bank, &high, &ahead, &ups, &fit, &took );
+	uint32_t second = RunGetUpScenario( 1, true, &clipsAgain, &bankAgain, &highAgain, &aheadAgain, &upsAgain, &fitAgain,
+										&tookAgain );
+	uint32_t threads = RunGetUpScenario( 4, true, &clipsFour, &bankFour, &highFour, &aheadFour, &upsFour, &fitFour,
+										 &tookFour );
+	uint32_t before = RunGetUpScenario( 1, false, &clipsBefore, &bankBefore, &highBefore, &aheadBefore, &upsBefore,
+										&fitBefore, &tookBefore );
 	printf( "  get-up hash: 0x%08x; after the bank the pelvis got %.2f m high, then it walked %.2f m; with the clips "
 			"%.2f m and %.2f m over the ground\n",
 			one, (double)high, (double)ahead, (double)highBefore, (double)aheadBefore );
-	ENSURE( clips == 0 && clipsBefore == 1 );
+	ENSURE( clips == 0 && bank == 1 && clipsBefore == 1 && bankBefore == 0 );
 	ENSURE( ups == 1 && upsBefore == 1 );
 	// getting up after the bank without a network the network does not take it; standing after the clips it would
 	ENSURE( fit == nb_trackNotStanding && took == false && fitBefore == nb_trackFits );
@@ -686,6 +771,173 @@ static int GetUpAfterBankTest( void )
 	ENSURE( one == threads );
 	ENSURE( one != before );
 	ENSURE( one == NB_EXPECTED_GETUP_HASH );
+	return 0;
+}
+
+// A figure the network drove, that fell and got up, after the clips or after the bank to get up after, tells the feet of
+// its animation where it stands again, see nbFigure_GetFeetDown, not those of the last decision of the network before it
+// fell: the track stays with it until it is given a network again. Walking 10 s after it stood, the feet it told differ
+// from those of its animation in no update.
+static int RunGetUpFeet( bool afterBank, int* compared, int* changes )
+{
+	GetUpScene s;
+	MakeGetUpScene( &s, 1 );
+	if ( afterBank )
+	{
+		nbFigure_SetGetUp( s.figure, s.getUp, NULL );
+	}
+	nbSteer still = { { 0.0f, 0.0f, 0.0f }, 0.0f, true, false };
+	nbSteer walk = { { 0.0f, 0.0f, 1.0f }, 0.0f, true, false };
+	bool fell = false, up = false;
+	int wrong = 0;
+	*compared = 0;
+	*changes = 0;
+	bool last[2] = { false, false };
+	for ( int step = 0; step < 2400 && *compared < 600; ++step )
+	{
+		if ( step == 10 )
+		{
+			nbFigure_TrackAnimation( s.figure, s.probe );
+		}
+		if ( step == 60 && nbFigure_GetState( s.figure ) != nb_figureRagdoll )
+		{
+			nbFigure_Knockdown( s.figure );
+		}
+		nbFigureState state = nbFigure_GetState( s.figure );
+		fell = fell || state == nb_figureRagdoll;
+		up = up || ( fell && state == nb_figureAnimated );
+		StepGetUpScene( &s, up ? &walk : &still );
+		if ( up && nbFigure_GetState( s.figure ) == nb_figureAnimated )
+		{
+			bool told[2], animation[2];
+			nbFigure_GetFeetDown( s.figure, told );
+			nbFigureFeetDown( GetUpFigureOf( s.world, s.figure ), animation );
+			*compared += 1;
+			wrong += told[0] != animation[0] || told[1] != animation[1] ? 1 : 0;
+			*changes += animation[0] != last[0] || animation[1] != last[1] ? 1 : 0;
+			last[0] = animation[0];
+			last[1] = animation[1];
+		}
+	}
+	DestroyGetUpScene( &s );
+	return wrong;
+}
+
+static int GetUpFeetTest( void )
+{
+	int compared, changes, comparedBank, changesBank;
+	int wrong = RunGetUpFeet( false, &compared, &changes );
+	int wrongBank = RunGetUpFeet( true, &comparedBank, &changesBank );
+	printf( "  after a fall out of the network the feet told wrong in %d of %d updates (the animation set them down or "
+			"lifted them %d times), after the bank to get up after in %d of %d (%d times)\n",
+			wrong, compared, changes, wrongBank, comparedBank, changesBank );
+	ENSURE( compared == 600 && comparedBank == 600 && changes >= 10 && changesBank >= 10 );
+	ENSURE( wrong == 0 && wrongBank == 0 );
+	return 0;
+}
+
+// What a hit does 30 updates into getting up, of a share of nbFigureDef::knockdownImpulse on the chest: the state in
+// the update after
+static nbFigureState RunGetUpHit( bool afterBank, float share )
+{
+	GetUpScene s;
+	MakeGetUpScene( &s, 1 );
+	if ( afterBank )
+	{
+		nbFigure_SetGetUp( s.figure, s.getUp, NULL );
+	}
+	nbFigureState after = nb_figureAnimated;
+	if ( StepUntilGettingUp( &s, afterBank ) )
+	{
+		nbSteer still = { { 0.0f, 0.0f, 0.0f }, 0.0f, true, false };
+		for ( int k = 0; k < 30; ++k )
+		{
+			StepGetUpScene( &s, &still );
+		}
+		float knock = nbDefaultFigureDef().knockdownImpulse;
+		b3Pos at = b3Body_GetPosition( nbFigure_GetBody( s.figure, nb_humanoidChest ) );
+		nbHitDef hit = { 0u, nb_humanoidChest, { share * knock, 0.0f, 0.0f }, at };
+		nbFigure_ApplyHit( s.figure, &hit );
+		StepGetUpScene( &s, &still );
+		after = nbFigure_GetState( s.figure );
+	}
+	DestroyGetUpScene( &s );
+	return after;
+}
+
+// A figure that gets up kinematic after the bank to get up after takes a hit as one that gets up after the clips: from
+// a quarter of nbFigureDef::knockdownImpulse it falls, below that it goes on getting up. Until 15 December 2026 it took
+// it as one that stands: a hit of 30 N s pushed it on, lying, and made it step.
+static int GetUpHitTest( void )
+{
+	nbFigureState soft = RunGetUpHit( true, 0.2f ), softClips = RunGetUpHit( false, 0.2f );
+	nbFigureState hard = RunGetUpHit( true, 0.6f ), hardClips = RunGetUpHit( false, 0.6f );
+	printf( "  10 N s while it gets up: after the bank state %d, after the clips %d; 30 N s: %d and %d\n", (int)soft,
+			(int)softClips, (int)hard, (int)hardClips );
+	ENSURE( soft == nb_figureGettingUp && softClips == nb_figureGettingUp );
+	ENSURE( hard == nb_figureRagdoll && hardClips == nb_figureRagdoll );
+	return 0;
+}
+
+// The bank to get up after, or the network that drives the figure as it gets up, taken away while it gets up: it falls,
+// so that neither is read again, and gets up again with the clips; the bank freed after that. A network that does not
+// take the figure, learnt in another gravity, leaves it getting up kinematic, and then no other network takes it either
+// until it stands. While the network of nbFigure_SetGetUp drives it up, nbFigure_CheckTracker says of another network
+// that it drives it, and it does not go back to its animation. No figure for an id that is none.
+static int GetUpTakenTest( void )
+{
+	nbSteer still = { { 0.0f, 0.0f, 0.0f }, 0.0f, true, false };
+
+	// Kinematic, the bank taken away
+	GetUpScene s;
+	MakeGetUpScene( &s, 1 );
+	nbFigure_SetGetUp( s.figure, s.getUp, NULL );
+	ENSURE( StepUntilGettingUp( &s, true ) );
+	for ( int k = 0; k < 30; ++k )
+	{
+		StepGetUpScene( &s, &still );
+	}
+	nbFigure_SetGetUp( s.figure, NULL, NULL );
+	nbFigure* f = GetUpFigureOf( s.world, s.figure );
+	ENSURE( nbFigure_GetState( s.figure ) == nb_figureRagdoll && f->matchThrough == false && f->bank == s.bank );
+	nbDestroyMotionBank( s.getUp );
+	s.getUp = NULL;
+	bool clips = false, stood = false;
+	for ( int step = 0; step < 1500 && stood == false; ++step )
+	{
+		StepGetUpScene( &s, &still );
+		nbFigureInfo info = nbFigure_GetInfo( s.figure );
+		clips = clips || ( info.state == nb_figureGettingUp && info.getUpAfterBank == false );
+		stood = clips && info.state == nb_figureAnimated;
+	}
+	ENSURE( clips && stood );
+	nbFigureId none = { 0 };
+	ENSURE( nbFigure_CheckTracker( none, s.probe ) == nb_trackNoFigure );
+	DestroyGetUpScene( &s );
+
+	// Driven by its network, the network taken away
+	MakeGetUpScene( &s, 1 );
+	nbFigure_SetGetUp( s.figure, s.getUp, s.probe );
+	ENSURE( StepUntilGettingUp( &s, true ) );
+	ENSURE( nbFigure_GetState( s.figure ) == nb_figureTracked );
+	nbTrackFit same = nbFigure_CheckTracker( s.figure, s.probe ), other = nbFigure_CheckTracker( s.figure, s.other );
+	bool stopped = nbFigure_StopTracking( s.figure );
+	nbFigure_SetGetUp( s.figure, s.getUp, NULL );
+	nbFigureState taken = nbFigure_GetState( s.figure );
+	ENSURE( same == nb_trackFits && other == nb_trackDriven && stopped == false && taken == nb_figureRagdoll );
+	DestroyGetUpScene( &s );
+
+	// A network that does not take it
+	MakeGetUpScene( &s, 1 );
+	nbFigure_SetGetUp( s.figure, s.getUp, s.misfit );
+	ENSURE( StepUntilGettingUp( &s, true ) );
+	nbFigureState misfit = nbFigure_GetState( s.figure );
+	nbTrackFit fit = nbFigure_CheckTracker( s.figure, s.probe );
+	bool took = nbFigure_TrackAnimation( s.figure, s.probe );
+	printf( "  getting up with a network that does not fit: state %d, the made-up network fits %d, took it %d\n",
+			(int)misfit, (int)fit, (int)took );
+	ENSURE( misfit == nb_figureGettingUp && fit == nb_trackNotStanding && took == false );
+	DestroyGetUpScene( &s );
 	return 0;
 }
 
@@ -700,5 +952,8 @@ int BankTest( void )
 	RUN_TEST( MatchEaseTest );
 	RUN_TEST( MatchSteeredTest );
 	RUN_TEST( GetUpAfterBankTest );
+	RUN_TEST( GetUpFeetTest );
+	RUN_TEST( GetUpHitTest );
+	RUN_TEST( GetUpTakenTest );
 	return 0;
 }

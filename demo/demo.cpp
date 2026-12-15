@@ -4095,6 +4095,12 @@ static void DrawPlayerNetworkStatus( const App& app )
 									 "anders.",
 								(double)info.mass );
 			break;
+		case nb_trackNoFigure:
+			ImGui::TextColored( wait, "Keine Spielfigur." );
+			break;
+		case nb_trackDriven:
+			ImGui::TextColored( wait, "Ein anderes Netz führt die Spielfigur." );
+			break;
 	}
 	// The library says the first reason only; without a network it does not get to the missing bank
 	if ( app.trackFit == nb_trackNeedsBank || app.bankNames.empty() )
@@ -5110,6 +5116,10 @@ static const char* FigureStateName( const nbFigureInfo& info )
 	}
 	if ( info.state == nb_figureGettingUp )
 	{
+		if ( info.getUpAfterBank )
+		{
+			return "steht auf nach Aufnahmen, ohne Netz";
+		}
 		if ( info.shifting )
 		{
 			return "rückt, um aufzustehen";

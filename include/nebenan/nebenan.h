@@ -579,20 +579,25 @@ NB_API void nbFigure_SetMotionBank( nbFigureId figureId, const nbMotionBank* ban
 /// lie nearest how the body lies, in the first half of each motion, puts that frame on the ground under the pelvis,
 /// facing as the pelvis faces, and plays its motion through to the end, the pose it lies in fading into it over half a
 /// second; then it walks after its bank, see nbFigure_SetMotionBank, from the frame that fits its body. With a network
-/// the network drives the bones after that animation, see nbFigure_TrackAnimation; without, they follow it
-/// kinematically, and nbFigure_TrackAnimation does not take the figure until it stands. Needs a bank to walk after; a
-/// figure that has to move to find room, or plays a clip, gets up with the
-/// clips of the library as before. tools/protomotions/export_cmu.py --bank writes such a bank from the recordings of
-/// getting up of CMU. The bank and the network must outlive the figure or be taken away first; null for both gets up
-/// as before.
+/// the network drives the bones after that animation, see nbFigure_TrackAnimation, and drives the figure on after it
+/// stands, as if it was given by nbFigure_TrackAnimation, until nbFigure_StopTracking or a fall. Without a network, or
+/// with one that does not take the figure, see nbFigure_CheckTracker, the bones follow the animation kinematically and
+/// the figure gets up as after the clips, nb_figureGettingUp: a hit of a quarter of nbFigureDef::knockdownImpulse or
+/// what presses on it with a quarter of nbFigureDef::crushForce makes it fall, it follows no other figure, a clip the
+/// game plays meanwhile it does not play, and nbFigure_TrackAnimation does not take it until it stands, see
+/// nbFigureInfo::getUpAfterBank. Needs a bank to walk after; a figure that has to move to find room, or plays a clip,
+/// gets up with the clips of the library as before. tools/protomotions/export_cmu.py --bank writes such a bank from the
+/// recordings of getting up of CMU. The bank and the network must outlive the figure or be taken away first: taken away
+/// here while the figure gets up after them, it falls and gets up again after what it is given; a network that drives
+/// it after it stood goes with nbFigure_StopTracking. Null for both gets up as before.
 NB_API void nbFigure_SetGetUp( nbFigureId figureId, const nbMotionBank* bank, const nbTracker* tracker );
 
 /// Whether the left and the right foot of a standing steered humanoid stand on the ground now: walking after a bank of
 /// motions as the frame it plays has them, see nbFigure_SetMotionBank, else as its gait sets them down and lifts them.
 /// For the sound of a step, or to measure how far a foot that stands slides. A figure that tracks its animation, see
 /// nbFigure_TrackAnimation, tells those of the pose of its animation its bones go after now, which is two decisions of
-/// the network older than the animation itself. False for both where the figure is no steered humanoid or neither
-/// stands animated nor tracks.
+/// the network older than the animation itself; one that fell out of the network and stands again tells those of its
+/// animation. False for both where the figure is no steered humanoid or neither stands animated nor tracks.
 NB_API void nbFigure_GetFeetDown( nbFigureId figureId, bool* feet );
 
 /// Apply a hit: an impulse at a point of a bone, once per hit id, see nbHitDef. The bones of a standing figure hit with at
@@ -787,9 +792,9 @@ NB_API bool nbFigure_TrackMotion( nbFigureId figureId, const nbTracker* tracker,
 /// to the bit as it would alone. The bones of
 /// the figure must be those of nbMakeHumanoidBones and the up axis of the world y. A figure tracks until it falls, a
 /// knockdown, see nbFigure_Knockdown, or until it tracks a motion.
-/// @return false where the figure does not stand animated, is steered without a bank, gets up after recordings
-/// without a network, the network does not fit it or it fell; then the figure goes on as it was. nbFigure_CheckTracker
-/// says which.
+/// @return false where the figure does not stand animated, among them one that gets up after recordings, see
+/// nbFigure_SetGetUp, is steered without a bank, the network does not fit it or it fell; then the figure goes on as it
+/// was. nbFigure_CheckTracker says which.
 NB_API bool nbFigure_TrackAnimation( nbFigureId figureId, const nbTracker* tracker );
 
 /// Whether the two corrections the library lays on the targets of the network behind it while it follows an animation
@@ -802,8 +807,8 @@ NB_API bool nbFigure_TrackAnimation( nbFigureId figureId, const nbTracker* track
 NB_API void nbFigure_SetTrackCorrections( nbFigureId figureId, bool follow, bool reach );
 
 /// Whether nbFigure_TrackAnimation would take the figure with this network now, and if not the first reason why, in the
-/// order the library checks: for a game to say why a figure walks without its network, as the demo does. A figure the
-/// network drives already fits.
+/// order the library checks: for a game to say why a figure walks without its network, as the demo does. A figure this
+/// network drives already fits; one that another network drives does not, see nb_trackDriven.
 NB_API nbTrackFit nbFigure_CheckTracker( nbFigureId figureId, const nbTracker* tracker );
 
 /// A figure that follows its animation after a bank of motions, see nbFigure_TrackAnimation and nbFigure_SetMotionBank,
@@ -819,8 +824,8 @@ NB_API nbTrackFit nbFigure_CheckTracker( nbFigureId figureId, const nbTracker* t
 /// the network, on the user's word of 14 December 2026, and this is for a game that wants to animate figures far from
 /// the camera, where it can afford no network for them: 16 figures after a bank took 0.28 ms a step of the world
 /// animated and 4.1 ms driven by the network.
-/// @return false where the figure does not follow its animation after a bank, plays a clip, is not calm, or has a hit
-/// pressed on it, then it goes on as it was; ask again in a later update
+/// @return false where the figure does not follow its animation after a bank, plays a clip, gets up after recordings,
+/// see nbFigure_SetGetUp, is not calm, or has a hit pressed on it, then it goes on as it was; ask again in a later update
 NB_API bool nbFigure_StopTracking( nbFigureId figureId );
 
 /// How far the bone farthest from its place in the motion is from it now, in meters, zero for a figure that does not

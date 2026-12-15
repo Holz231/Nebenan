@@ -1569,8 +1569,12 @@ float nbTrackPeriod( const nbFigure* f )
 // follow its animation.
 bool nbTrackFeetDown( const nbFigure* f, bool* feet )
 {
+	// Only while the network drives it: the track stays with a figure that fell out of the network until it is given
+	// one again, see nbTrackStraying. Until 15 December 2026 a figure that fell and got up told the feet of its last
+	// decision before the fall: wrong in 279 of 600 updates walking after it got up with the clips, in 267 after the
+	// bank to get up after, see GetUpFeetTest.
 	const nbTrack* track = f->track;
-	if ( track == NULL || track->animation == false || track->aheadCount == 0 )
+	if ( nbTracksAnimation( f ) == false || track->aheadCount == 0 )
 	{
 		return false;
 	}
@@ -1582,6 +1586,11 @@ bool nbTrackFeetDown( const nbFigure* f, bool* feet )
 bool nbTracksAnimation( const nbFigure* f )
 {
 	return f->state == nb_figureTracked && f->track != NULL && f->track->animation;
+}
+
+const nbTracker* nbTrackDrivingTracker( const nbFigure* f )
+{
+	return f->state == nb_figureTracked && f->track != NULL ? f->track->tracker : NULL;
 }
 
 bool nbTrackDecidesIn( const nbFigure* f, float timeStep )

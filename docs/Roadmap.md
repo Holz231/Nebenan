@@ -19278,12 +19278,15 @@ Die Aufnahmen von CMU sind umgerechnet: `tools/mannequin/asf_amc.py` liest ihr F
 `tools/protomotions/export_cmu.py` schreibt 13 Aufnahmen (Stolpern, Ausrutschen, ein Sturz aus dem Stand, neunmal
 Aufstehen) als 15 saubere Stücke, mit dem ganzen Körper auf dem Boden und ohne die Stellen, an denen die Aufnahme ein
 Gelenk verlor; `training8.sh` nimmt sie mit `CMU=<Ordner>` dazu. Geprüft bis zur gepackten Datei für ProtoMotions,
-Zahlen im README unter „Die Aufnahmen von CMU auf der Figur“. Noch nicht im Training: 156 s gegen 31,3 h, und Aufstehen
-braucht im Spiel eine Animation, der das Netz folgt, die die Bank nicht hat. Das kommt mit E11.
+Zahlen im README unter „Die Aufnahmen von CMU auf der Figur“. Im Training bisher nicht; der Neustart von Training 8
+unten nimmt sie dazu, Aufstehen übt erst Training 9 (E11 R3). Am 15. Dezember 2026 hier nachgemessen: Bauch und Kopf
+lagen in 55 und 57 % der Bilder über ihren Grenzen, weil CMU die Beugung im unteren Rücken und im oberen Hals ablegt;
+`export_motion.spread` verteilt sie seitdem von unten auf Rumpf und Hals (3,0 und 0 %), Zahlen im README.
 
 ### Training 8 von vorn, und E11 als Nächstes (15. Dezember 2026)
 
-**Entscheidung des Nutzers:** Training 8 beginnt ganz von vorn, mit allen Änderungen, als `nebenan_mimic_t8c`: 100STYLE
+**Entscheidung des Nutzers** (so in der Cloud eingetragen, hier nicht nachgeprüft): Training 8 beginnt ganz von vorn,
+mit allen Änderungen, als `nebenan_mimic_t8c`: 100STYLE
 und die Bewegungen nach den Bänken, gespiegelt; die geweiteten Gelenkgrenzen; die Stöße von CrowdDNA als echte Kräfte;
 die Aufnahmen von CMU (Stolpern, Ausrutschen, ein Sturz, Aufstehen). Der alte Stand bis Epoche 405 bleibt in
 `results/nebenan_mimic_t8`. Die Anleitung steht im README von `tools/protomotions` unter Training 8, „Neustart von
@@ -19291,9 +19294,11 @@ vorn“: Simulator aus diesem Stand bauen, CMU mit `export_cmu.py` umrechnen, di
 `CROWD=~/data/crowddna/motions_e16 CMU=~/data/cmu/motions OUT=~/nebenan_t8c.pt bash tools/protomotions/training8.sh`
 schreiben, mit `--motion-file ~/nebenan_t8c.pt --experiment-name nebenan_mimic_t8c` trainieren und in der gespeicherten
 Konfiguration prüfen, dass `recorded_pushes` auf `~/nebenan_t8c.pushes.json` zeigt. Berichtigt am selben Tag: Ohne
-`OUT=` hätte `training8.sh` `~/nebenan_t8.pt` überschrieben, und das Training hätte die Stöße nicht gefunden.
+`OUT=` hätte `training8.sh` `~/nebenan_t8.pt` überschrieben, und das Training hätte die Stöße nicht gefunden. Berichtigt
+auf dem PC: `~/nebenan_t8c.pt` gibt es dort schon (CrowdDNA ohne CMU), und ohne `WORK=` leert das Skript `~/v8`; die
+Anleitung schreibt darum unter dem Namen 8d nach `~/v8d` und `~/nebenan_t8d.pt`.
 
-**Was das Netz von Ragdoll und Aufstehen weiß:** nichts, und es hat dadurch auch nichts Falsches gelernt. Im Training
+**Was das Netz von Ragdoll und Aufstehen weiß:** nichts; ob ihm das an anderer Stelle schadet, ist nicht gemessen. Im Training
 bricht ProtoMotions eine Übung ab, sobald die Figur mehr als 0,5 m von der Vorlage ist (`TERMINATE` in
 `mimic_match8.py`), und startet neu; einen Ragdoll gibt es dort nicht, und in den Bewegungen ist bis Training 8 kein
 Sturz und kein Aufstehen. Im Spiel fällt eine Figur, die zu weit weg ist, als Ragdoll ohne Netz und steht mit den
@@ -19338,8 +19343,8 @@ README von `tools/protomotions`.
   `training9.sh` macht das für 30 Stile mit je 20 Stürzen und legt die Bewegungen hinter die von Training 8c. Hier
   geprüft: 60 von 60 aufgestanden, das ganze Skript läuft durch. Training 9 selbst startet auf dem PC als Warmstart von
   8c (`shared_std.py`, weil neue Bewegungen dazukommen), Anleitung im README unter Training 9.
-- **R4, Abfangen statt Fallen.** Heute fällt eine Figur, sobald ein Knochen eine Weile mehr als 0,5 m von der Animation
-  ist. Mit dem Netz von Training 8c (Stöße von CrowdDNA) messen, wie oft das Auffangen (E2) reicht, und ob eine weitere
+- **R4, Abfangen statt Fallen.** Heute fällt eine Figur, sobald ein Knochen außer denen der Arme eine Weile mehr als
+  0,5 m von der Animation ist. Mit dem Netz von Training 8c (Stöße von CrowdDNA) messen, wie oft das Auffangen (E2) reicht, und ob eine weitere
   Grenze im Spiel und im Training (wie PHC: ein Ziel, das die Figur aus ihrer Lage erreichen kann) die Stürze senkt,
   ohne dass die Figur sichtbar schief weitergeht.
 
@@ -19362,6 +19367,35 @@ Szene sagte etwas.
   farbige Zeile, ob das Netz führt oder warum nicht. „Berechneter Gang (ohne Netz)“: Gangclips, Aufnahmen, 100STYLE,
   Kampfstand, Tritt. N oder Y wechselt, die Szene beginnt neu. Das Zurückgeben an den berechneten Gang mitten in der
   Szene (`nbFigure_StopTracking`, E4) zeigt die Demo nicht mehr; es bleibt in der Bibliothek.
+
+### Aufstehen nach Aufnahmen: Fehler behoben (15. Dezember 2026)
+
+Beim Gegenlesen der Commits aus der Cloud (`active-ragdoll-264`, übernommen) gefunden und hier gemessen; jeder Test
+scheitert ohne seine Änderung:
+
+- **Füße nach einem Sturz:** `nbFigure_GetFeetDown` meldete nach dem Aufstehen die Füße der letzten Entscheidung des
+  Netzes vor dem Sturz, weil die Spur an der Figur bleibt, bis sie wieder ein Netz bekommt: in 600 Updates Gehen danach
+  279-mal falsch nach den Clips, 267-mal nach der Bank. Jetzt sagt nur ein Netz, das die Figur führt, die Füße, sonst
+  ihre Animation: 0 falsch (`GetUpFeetTest`).
+- **Treffer beim Aufstehen nach der Bank:** Ohne Netz stand die Figur kinematisch auf und galt dabei als animiert: Ein
+  Treffer von 10 oder 30 N s an der Brust schob sie, sie fiel nicht, folgte anderen Figuren und nahm Schläge. Jetzt ist
+  sie dabei im Zustand „steht auf“ wie nach den Clips: 10 N s hält sie aus, 30 N s wirft sie um, in beiden Fällen
+  gleich (`GetUpHitTest`); `nbFigureInfo::getUpAfterBank` sagt, welches Aufstehen es ist.
+- **Bank weggenommen beim Aufstehen:** `nbFigure_SetGetUp( figure, NULL, NULL )` mitten im Aufstehen ließ die Figur die
+  alte Bank weiterspielen, auch wenn das Spiel sie danach freigab. Jetzt fällt sie als Ragdoll, die Bank zum Gehen ist
+  wieder ihre, und sie steht danach mit den Clips auf; ebenso, wenn das Netz weggenommen wird, das sie gerade aufrichtet
+  (`GetUpTakenTest`).
+- **Netz, das nicht passt:** Ein Netz zum Aufstehen, das mit anderer Schwerkraft gelernt hat, umging die Sperre, die
+  andere Netze während des Aufstehens abweist. Jetzt prüft `nbFigure_TrackAnimation` dasselbe wie
+  `nbFigure_CheckTracker`, in derselben Reihenfolge (`nbTrackAnimationFit`): Die Figur steht kinematisch auf, und kein
+  anderes Netz nimmt sie, bis sie steht.
+- **`nbFigure_CheckTracker`:** zwei neue Gründe am Ende von `nbTrackFit`, `nb_trackNoFigure` (keine Figur zu der ID)
+  und `nb_trackDriven` (ein anderes Netz führt die Figur); das Netz, das sie gerade führt, passt. Bis heute passte jedes
+  Netz zu einer Figur, die irgendein Netz führte. `nbFigure_StopTracking` gibt eine Figur, die ein Netz nach der Bank
+  aufrichtet, nicht an ihre Animation zurück.
+
+Alle 303 Unit-Tests bestehen unter Linux und unter Windows mit MinGW und MSVC; die 23 Prüfsummen sind auf allen dreien
+gleich und dieselben wie vor den Änderungen, auch die des Aufstehens (0x617b8864).
 
 ### Weitere Gelenkgrenzen am 13. Dezember 2026
 

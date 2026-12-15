@@ -12450,8 +12450,10 @@ static bool nbGetsUpAfterBank( const nbFigure* f, nbShift shift )
 // A lying figure starts to get up after the bank to get up after, E11 in the roadmap: its frame on the ground under its
 // pelvis, facing as the bank faces a root, its pelvis z axis laid flat or else its y axis, see nbBankSample; the frame
 // of the bank whose pose and root lie nearest it, see nbBankFindLying; and that motion played through from there, the
-// pose it lies in fading into it over NB_GETUP_FADE, see nbMatchStartThrough. Its bones are kinematic, or the network
-// of nbFigure_SetGetUp drives them after the animation. At the end of the motion it walks after its bank again.
+// pose it lies in fading into it over NB_GETUP_FADE, see nbMatchStartThrough. The network of nbFigure_SetGetUp drives
+// its bones after the animation; without one, or where the network does not take it, its bones are kinematic and it is
+// a figure that gets up, nb_figureGettingUp, as after the clips of the library, see nbUpdateGettingUp. At the end of the
+// motion it walks after its bank again.
 static bool nbStartGetUpAfterBank( nbWorld* world, nbFigure* f, b3Pos ground, b3Vec3 up )
 {
 	b3WorldTransform pelvis;
@@ -12499,6 +12501,15 @@ static bool nbStartGetUpAfterBank( nbWorld* world, nbFigure* f, b3Pos ground, b3
 	if ( f->getUpTracker != NULL )
 	{
 		nbTrackAnimationOf( world, f, f->getUpTracker );
+	}
+	// Until 15 December 2026 it got up kinematic as a figure that stands animated: a hit of 30 N s pushed it as one that
+	// stands, where getting up after the clips it fell, see nbTakeHit; near another figure it followed with dynamic bones,
+	// see nbUpdateFollowing; a clip the game played took it from lying at once; nbFigure_GetState said it stood
+	if ( f->state == nb_figureAnimated )
+	{
+		f->state = nb_figureGettingUp;
+		f->getUpTime = 0.0f;
+		f->shiftLeft = 0.0f;
 	}
 	return true;
 }
@@ -12673,6 +12684,32 @@ static void nbUpdateGettingUp( nbWorld* world, int index, nbFigure* f, float tim
 		return;
 	}
 
+	// Getting up after the bank to get up after, kinematic, see nbStartGetUpAfterBank: its motion plays as the bank of a
+	// standing figure plays, see nbUpdateAnimated, and at its end the figure stands and walks after its bank. A clip the
+	// game played while it got up it does not play, as after the clips of the library, see nbStand.
+	if ( f->matchThrough )
+	{
+		f->playing = false;
+		f->getUpTime += timeStep;
+		nbMatchAdvance( world, f, timeStep );
+		if ( nbMoveSteered( world, index, f, timeStep, up ) == false )
+		{
+			nbFall( world, f, false );
+			return;
+		}
+		nbComputePose( f, b3MulWorldTransforms( f->frame, f->root ), f->pose, f->targets );
+		nbDriveBodies( f, timeStep );
+		f->animatedStep = timeStep;
+		if ( f->matchThrough == false )
+		{
+			f->state = nb_figureAnimated;
+			f->stateTime = 0.0f;
+			f->playing = false;
+			f->clipTime = 0.0f;
+		}
+		return;
+	}
+
 	// Moving where it has room: the pose it lies in, the root moved and turned about up over the shift time
 	if ( f->shiftLeft > 0.0f )
 	{
@@ -12699,7 +12736,9 @@ static void nbStopTracked( nbWorld* world, nbFigure* f );
 // Whether a figure follows its animation after a bank, which it can go back to, see nbFigure_StopTracking
 static bool nbCanStopTracking( const nbFigure* f )
 {
-	return nbTracksAnimation( f ) && f->steered && f->bank != NULL && f->playing == false;
+	// Not while it gets up after the bank to get up after, see nbFigure_SetGetUp: its animation would go on from a frame
+	// of getting up that fits the body, which nothing looks for
+	return nbTracksAnimation( f ) && f->steered && f->bank != NULL && f->playing == false && f->matchThrough == false;
 }
 
 // The fewest figures whose networks decide in an update for the workers of the world to think them, F103 E5. A network
@@ -13403,7 +13442,10 @@ nbFigureInfo nbFigure_GetInfo( nbFigureId figureId )
 	info.onBack = f->onBack;
 	info.wait = f->state == nb_figureRagdoll ? f->wait : nb_waitNone;
 	info.getUpTime = f->state == nb_figureGettingUp ? f->getUpTime : 0.0f;
-	info.getUpBlend = f->state == nb_figureGettingUp ? b3ClampFloat( f->getUpTime / NB_GET_UP_BLEND, 0.0f, 1.0f ) : 0.0f;
+	info.getUpBlend = f->state == nb_figureGettingUp
+						  ? b3ClampFloat( f->getUpTime / ( f->matchThrough ? NB_GETUP_FADE : NB_GET_UP_BLEND ), 0.0f, 1.0f )
+						  : 0.0f;
+	info.getUpAfterBank = f->matchThrough;
 	info.flinch = b3RotateVector( f->frame.q, f->flinch );
 	info.stepping = ( f->state == nb_figureAnimated && f->balancing ) || nbBalanceStepping( f );
 	info.shifting = f->state == nb_figureGettingUp && f->shiftLeft > 0.0f;
@@ -13624,31 +13666,30 @@ void nbFigure_SetTrackCorrections( nbFigureId figureId, bool follow, bool reach 
 	f->trackReachOff = reach == false;
 }
 
-nbTrackFit nbFigure_CheckTracker( nbFigureId figureId, const nbTracker* tracker )
+// Whether the network takes the standing figure to drive after its animation, and if not the first reason, in this order;
+// nbTrackAnimationOf asks it, so nbFigure_CheckTracker says what nbFigure_TrackAnimation does. Until 15 December 2026
+// nbFigure_CheckTracker asked the bones before the world and nbFigure_TrackAnimation the world first.
+static nbTrackFit nbTrackAnimationFit( const nbWorld* world, const nbFigure* f, const nbTracker* tracker )
 {
-	nbWorld* world;
-	nbFigure* f = nbGetFigureFromId( figureId, &world );
 	if ( tracker == NULL )
 	{
 		return nb_trackNoNetwork;
-	}
-	if ( f == NULL )
-	{
-		return nb_trackNotStanding;
-	}
-	if ( f->state == nb_figureTracked )
-	{
-		return nb_trackFits;
 	}
 	if ( f->state != nb_figureAnimated )
 	{
 		return nb_trackNotStanding;
 	}
+	// A steered figure without a bank walks after the gait the library computes, whose legs the old foot system places:
+	// that is no animation the network follows, see nbUpdateAnimated. Measured on 14 December 2026, taken that way it
+	// ran nbSteerFeet and nbPlaceFeet in every update of its ghost and fell 4 times in 30 s of walking and running.
 	if ( f->steered && f->bank == NULL )
 	{
 		return nb_trackNeedsBank;
 	}
-	if ( f->matchThrough && f->getUpTracker == NULL )
+	// Getting up after recordings only the network given for it takes it, see nbFigure_SetGetUp: the networks so far
+	// never learnt to get up, and in the demo the network took such a figure at once, 15 December 2026. Kinematic it is a
+	// figure that gets up, see nbStartGetUpAfterBank, and not here.
+	if ( f->matchThrough && tracker != f->getUpTracker )
 	{
 		return nb_trackNotStanding;
 	}
@@ -13659,15 +13700,42 @@ nbTrackFit nbFigure_CheckTracker( nbFigureId figureId, const nbTracker* tracker 
 	return nbTrackWorldFit( world, f, tracker );
 }
 
+nbTrackFit nbFigure_CheckTracker( nbFigureId figureId, const nbTracker* tracker )
+{
+	nbWorld* world;
+	nbFigure* f = nbGetFigureFromId( figureId, &world );
+	if ( f == NULL )
+	{
+		return nb_trackNoFigure;
+	}
+	if ( f->state == nb_figureTracked && tracker != NULL )
+	{
+		// Driven by this network it fits, after its animation or a motion; another network drives it, see
+		// nb_trackDriven. Until 15 December 2026 any network fitted a figure that one drove.
+		return nbTrackDrivingTracker( f ) == tracker ? nb_trackFits : nb_trackDriven;
+	}
+	return nbTrackAnimationFit( world, f, tracker );
+}
+
 void nbFigure_SetGetUp( nbFigureId figureId, const nbMotionBank* bank, const nbTracker* tracker )
 {
-	nbFigure* f = nbGetFigureFromId( figureId, NULL );
+	nbWorld* world;
+	nbFigure* f = nbGetFigureFromId( figureId, &world );
 	if ( f == NULL || f->steered == false || f->boneCount != nb_humanoidBoneCount )
 	{
 		return;
 	}
+	tracker = bank != NULL ? tracker : NULL;
+	// Getting up after the bank, the bank it gets up after or the network that drives it taken away, it falls and gets
+	// up again after what it is given, so that neither is read after this. Until 15 December 2026 it went on getting up
+	// after the bank taken away, and a game that freed the bank then had the library read freed memory.
+	bool drivenByIt = f->getUpTracker != NULL && nbTracksAnimation( f ) && nbTrackDrivingTracker( f ) == f->getUpTracker;
+	if ( f->matchThrough && ( bank != f->getUpBank || ( drivenByIt && tracker != f->getUpTracker ) ) )
+	{
+		nbFall( world, f, false );
+	}
 	f->getUpBank = bank;
-	f->getUpTracker = bank != NULL ? tracker : NULL;
+	f->getUpTracker = tracker;
 }
 
 void nbFigure_GetFeetDown( nbFigureId figureId, bool* feet )
@@ -13879,20 +13947,7 @@ bool nbFigure_TrackAnimation( nbFigureId figureId, const nbTracker* tracker )
 
 static bool nbTrackAnimationOf( nbWorld* world, nbFigure* f, const nbTracker* tracker )
 {
-	if ( tracker == NULL || f->state != nb_figureAnimated || nbTrackFitsWorld( world, f, tracker ) == false )
-	{
-		return false;
-	}
-	// A steered figure without a bank walks after the gait the library computes, whose legs the old foot system places:
-	// that is no animation the network follows, see nbUpdateAnimated. Measured on 14 December 2026, taken that way it
-	// ran nbSteerFeet and nbPlaceFeet in every update of its ghost and fell 4 times in 30 s of walking and running.
-	if ( f->steered && f->bank == NULL )
-	{
-		return false;
-	}
-	// Getting up after recordings without a network it stays without one until it stands, see nbFigure_SetGetUp: the
-	// networks so far never learnt to get up, and in the demo the network took such a figure at once, 15 December 2026
-	if ( f->matchThrough && f->getUpTracker == NULL )
+	if ( nbTrackAnimationFit( world, f, tracker ) != nb_trackFits )
 	{
 		return false;
 	}

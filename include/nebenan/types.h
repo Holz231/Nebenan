@@ -1633,12 +1633,12 @@ typedef struct nbFigureDef
 /// Whether a network takes a figure to drive after its animation, see nbFigure_CheckTracker, and if not, why
 typedef enum nbTrackFit
 {
-	/// It takes it, or drives it already
+	/// It takes it, or drives it already, after its animation or a motion
 	nb_trackFits,
 	/// No network given
 	nb_trackNoNetwork,
 	/// The figure does not stand animated: it lies, falls, catches itself or gets up, with the clips of the library or
-	/// after recordings without a network, see nbFigure_SetGetUp
+	/// after recordings, see nbFigure_SetGetUp, where only the network given for that drives it
 	nb_trackNotStanding,
 	/// A steered figure without a bank of motions walks after the gait of the library, which the network does not
 	/// follow, see nbFigure_SetMotionBank
@@ -1653,7 +1653,11 @@ typedef enum nbTrackFit
 	/// The figure stands higher or lower than the one the network learnt with, see nbFigureDef::standHeight
 	nb_trackOtherHeight,
 	/// Its bones weigh more or less than those of the figure the network learnt with
-	nb_trackOtherMass
+	nb_trackOtherMass,
+	/// No figure has that id
+	nb_trackNoFigure,
+	/// Another network drives the figure, after its animation or a motion, see nbFigure_TrackMotion
+	nb_trackDriven
 } nbTrackFit;
 
 /// What the file of a network says of the world and the figure it learnt in, see nbTracker_GetInfo. Files of version 1
@@ -1808,6 +1812,10 @@ typedef struct nbFigureInfo
 	/// Seconds into the get-up clip, and how far it blended from the pose the ragdoll lay in, from 0 to 1
 	float getUpTime;
 	float getUpBlend;
+
+	/// It gets up after the bank to get up after, see nbFigure_SetGetUp, not after the clips of the library: kinematic as
+	/// nb_figureGettingUp, or driven by the network given for it as nb_figureTracked
+	bool getUpAfterBank;
 
 	/// The flinch of the trunk of a standing figure, as a rotation vector in radians
 	b3Vec3 flinch;
