@@ -4062,17 +4062,15 @@ static void DrawPlayerNetworkStatus( const App& app )
 			break;
 		case nb_trackNoNetwork:
 			ImGui::TextColored( bad, "Kein Netz: %stracker.bin fehlt oder lässt sich nicht lesen.\n"
-									 "Die Figur geht ohne Netz nach ihrem Stil. tracker.bin schreibt\n"
-									 "tools/protomotions/export_tracker.py, der Ordner geht auch mit --track.",
+									 "Die Figur geht ohne Netz. tracker.bin schreibt tools/protomotions/export_tracker.py,\n"
+									 "der Ordner geht auch mit --track.",
 								app.trackFolder.c_str() );
 			break;
 		case nb_trackNotStanding:
 			ImGui::TextColored( wait, "Die Figur fällt, liegt oder steht auf: Das Netz übernimmt, sobald sie steht." );
 			break;
 		case nb_trackNeedsBank:
-			ImGui::TextColored( bad, "Kein Stil: Das Netz folgt nur einer Bank, und im Ordner banks neben der Demo\n"
-									 "liegt keine. tools/protomotions/export_bank.py schreibt sie." );
-			break;
+			break; // below
 		case nb_trackOtherBones:
 			ImGui::TextColored( bad, "Das Netz passt nicht: Es lernte mit anderen Knochen oder Gelenken, als die Figur\n"
 									 "der Bibliothek hat. Ein Netz aus einem anderen Stand der Bibliothek?" );
@@ -4097,6 +4095,13 @@ static void DrawPlayerNetworkStatus( const App& app )
 									 "anders.",
 								(double)info.mass );
 			break;
+	}
+	// The library says the first reason only; without a network it does not get to the missing bank
+	if ( app.trackFit == nb_trackNeedsBank || app.bankNames.empty() )
+	{
+		ImGui::TextColored( bad, "Kein Stil: Im Ordner %s liegt keine Bank (.nbbank), und das Netz folgt nur einer.\n"
+								 "tools/protomotions/export_bank.py schreibt sie, der Ordner geht auch mit --banks.",
+							app.bankFolder.c_str() );
 	}
 	if ( app.tracker != nullptr )
 	{
