@@ -492,6 +492,13 @@ NB_API b3BodyId nbFigure_GetBody( nbFigureId figureId, int bone );
 /// The Box3D joint of a bone to its parent, null for the root.
 NB_API b3JointId nbFigure_GetJoint( nbFigureId figureId, int bone );
 
+/// The cycles per second of the spring of the joint of a bone that make it as stiff as a stiffness in newton meters per
+/// radian, with an armature of the joint in kilogram square meters, in the pose the figure has now: Box3D sets a joint
+/// spring against the rotational mass of its two bodies, taken here about the softest axis of the joint, as the
+/// library sets the springs of its figures. For a trainer that gives a figure the springs of the library, as the
+/// simulator of tools/protomotions does. Zero for the root, a fixed joint or no stiffness.
+NB_API float nbFigure_GetSpringHertz( nbFigureId figureId, int bone, float stiffness, float armature );
+
 /// What the figure does.
 NB_API nbFigureState nbFigure_GetState( nbFigureId figureId );
 

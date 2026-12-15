@@ -13282,6 +13282,19 @@ b3JointId nbFigure_GetJoint( nbFigureId figureId, int bone )
 	return f->bones[bone].jointId;
 }
 
+float nbFigure_GetSpringHertz( nbFigureId figureId, int bone, float stiffness, float armature )
+{
+	nbFigure* f = nbGetFigureFromId( figureId, NULL );
+	if ( f == NULL || bone < 1 || bone >= f->boneCount || f->bones[bone].joint == nb_fixedJoint )
+	{
+		return 0.0f;
+	}
+	const nbBone* b = f->bones + bone;
+	b3Quat frameB = b3MulQuat( b3Body_GetRotation( b->bodyId ), b->jointFrame );
+	return nbJointSpringHertz( f->bones[b->parent].bodyId, b->bodyId, frameB, b->joint == nb_hingeJoint, stiffness,
+							   armature );
+}
+
 nbFigureState nbFigure_GetState( nbFigureId figureId )
 {
 	nbFigure* f = nbGetFigureFromId( figureId, NULL );

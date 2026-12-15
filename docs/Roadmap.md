@@ -19233,6 +19233,17 @@ Zusätzlich ein Build mit allen Warnungen.
   (`scheduler.c`) in `nbAtomicStoreInt` (`core.h`), `nbFloatBits` (`fracture.c`) und `nbFloatKey` (`world.c`) in ein
   `nbFloatBits` in `core.h`. Alle Unit-Tests grün.
 
+**Zweite Runde, aufgeräumt:**
+- `nbCreateChunk` entfernt. Seit dem ersten Commit hat sie niemand aufgerufen; Chunks entstehen über
+  `nbCreateChunkWithHull`.
+- Die Federn des Trainings und der Bibliothek kommen aus einer Formel. `nbsim_hertz` im Simulator von
+  `tools/protomotions` war eine Kopie von `nbJointSpringHertz`; jetzt ruft er `nbFigure_GetSpringHertz` auf, neu in der
+  Schnittstelle. Geprüft: Für alle Knochen und vier Paare aus Steifigkeit und Armatur liefert der Simulator dieselben
+  84 Werte wie vorher, Bit für Bit. Ändert sich die Formel, lernt das Netz damit dieselben Federn, die es im Spiel hat.
+- Nicht zusammengelegt: `gait_check.c` und `match_check.c` haben eigene Fassungen von `Random`, `Corpus`, `Heading`,
+  `Write` und `CreateScene`, fünf davon verschieden. Dieselbe Saat gibt in beiden andere Bewegungen, die Runden
+  verglichen aber immer in einem Werkzeug. `gait_check` misst den berechneten Gang und fällt vermutlich mit R8.
+
 **Offen, zu messen auf dem PC:** `nbTrackFollowTurn` und `nbTrackReachTarget` wirken hinter jedem Netz, auch hinter
 dem residualen von Training 8. Eingestellt wurden sie an Training 5 und 6, im Training gab es sie nie, und an den
 Armen wirken beide zugleich (0,75 und 0,8). Mit dem fertigen Netz von Training 8 mit und ohne beide messen.

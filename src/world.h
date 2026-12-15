@@ -821,13 +821,8 @@ static inline void nbProfileLap( nbWorld* world, nbProfileStage stage, uint64_t*
 typedef void nbParallelFn( void* context, int item );
 void nbParallelFor( nbWorld* world, int itemCount, int minItems, nbParallelFn* fn, void* context );
 
-// Create a chunk from a shape and add it to an actor. Builds the Box3D hull right away.
-// Takes ownership of the shape. Returns NB_NULL_INDEX and destroys the shape if the hull is degenerate.
-int nbCreateChunk( nbWorld* world, int destructibleIndex, int actorIndex, nbShape* shape, int depth, uint8_t interiorMaterial,
-				   int materialIndex );
-
-// Same for a shape whose hull is built already, for example by a fracture worker. A shape without a hull, a sliver that
-// has no valid one, is dropped.
+// Create a chunk from a shape whose hull is built already, for example by a fracture worker, and add it to an actor.
+// Takes ownership of the shape. A shape without a hull, a sliver that has no valid one, is dropped: then NB_NULL_INDEX.
 int nbCreateChunkWithHull( nbWorld* world, int destructibleIndex, int actorIndex, nbShape* shape, int depth, uint8_t interiorMaterial,
 						   int materialIndex );
 

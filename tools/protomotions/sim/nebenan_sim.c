@@ -334,35 +334,15 @@ NBSIM_API int nbsim_create( int envCount, int worldCount, int gravity, float fri
 }
 
 // The cycles per second of the spring of the joint of a bone that make it as stiff as a stiffness in newton meters per
-// radian, with an armature in kilogram square meters: the rule of the library, nbJointSpringHertz, in the pose the
-// first figure has now. Box3D sets a spring against the rotational mass of the two bodies of its joint.
+// radian, with an armature in kilogram square meters: the rule of the library, nbFigure_GetSpringHertz, in the pose the
+// first figure has now, so that the network learns with the springs the library gives it.
 NBSIM_API float nbsim_hertz( int bone, float stiffness, float armature )
 {
-	if ( bone < 1 || bone >= N || stiffness <= 0.0f )
+	if ( bone < 1 || bone >= N )
 	{
 		return 0.0f;
 	}
-	const Env* env = s.envs;
-	b3BodyId parent = env->body[s.bones[bone].parent];
-	b3Matrix3 inverse =
-		b3AddMM( b3Body_GetWorldInverseRotationalInertia( parent ), b3Body_GetWorldInverseRotationalInertia( env->body[bone] ) );
-	b3Quat frame = b3MulQuat( b3Body_GetRotation( env->body[bone] ), s.bones[bone].jointFrame );
-	const b3Vec3 units[3] = { { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0.0f, 0.0f, 1.0f } };
-	float softest = 0.0f;
-	for ( int k = s.dofs[bone] == 1 ? 2 : 0; k < 3; ++k )
-	{
-		b3Vec3 axis = b3RotateVector( frame, units[k] );
-		softest = b3MaxFloat( softest, b3Dot( axis, b3MulMV( inverse, axis ) ) );
-	}
-	if ( softest <= 0.0f )
-	{
-		return 0.0f;
-	}
-	if ( armature > 0.0f )
-	{
-		softest = 1.0f / ( 1.0f / softest + armature );
-	}
-	return sqrtf( stiffness * softest ) / ( 2.0f * 3.14159265f );
+	return nbFigure_GetSpringHertz( s.envs[0].figure, bone, stiffness, armature );
 }
 
 // The spring of the joint of every bone, one value a bone, the first unused: its cycles per second, its damping ratio,

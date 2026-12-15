@@ -309,13 +309,6 @@ static void nbFreeChunk( nbWorld* world, int chunkIndex )
 	world->chunkCount -= 1;
 }
 
-int nbCreateChunk( nbWorld* world, int destructibleIndex, int actorIndex, nbShape* shape, int depth, uint8_t interiorMaterial,
-				   int materialIndex )
-{
-	nbShape_BuildHull( shape, &world->stats.hullFallbackCount );
-	return nbCreateChunkWithHull( world, destructibleIndex, actorIndex, shape, depth, interiorMaterial, materialIndex );
-}
-
 int nbCreateChunkWithHull( nbWorld* world, int destructibleIndex, int actorIndex, nbShape* shape, int depth,
 						   uint8_t interiorMaterial, int materialIndex )
 {
