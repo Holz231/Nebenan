@@ -19306,7 +19306,10 @@ Auffangen (E2), das die Animation zur Pose des Körpers springen lässt, und die
   gespiegelt) als Datei im Format der Bänke (`NBBANK01`), geschrieben von `export_cmu.py`, geladen mit
   `nbCreateMotionBank`. Wie die Bänke von 100STYLE entsteht sie auf dem PC und kommt nicht ins Repo. Die Aufsteh-Clips
   der Bibliothek sind von Hand gesetzte Posen, kinematisch abgespielt; einem Menschen beim Aufstehen kann ein Netz
-  folgen, ihnen nicht unbedingt.
+  folgen, ihnen nicht unbedingt. **Gebaut am 15. Dezember 2026** (`export_cmu.py --bank`): 20 Bewegungen, 130,7 s,
+lädt in der Bibliothek bitgleich. Befund: In 83 % der Bilder liegt ein Gelenk mehr als 5° über seiner Grenze, vor
+allem Bauch (bis 71°) und Kopf; die Figur darf den Rumpf weniger beugen als ein Mensch beim Aufstehen, siehe das
+README von `tools/protomotions`.
 - **R2, Aufstehen im Netz, in der Bibliothek.** Liegt eine Figur, die das Netz führte, als Ragdoll still, sucht die
   Bibliothek in der Bank zum Aufstehen das Bild, das zur Lage passt (Bauch, Rücken, Seite, die Haltung der Glieder),
   legt es an Ort und Richtung des Körpers und gibt die Figur dem Netz zurück, das der Aufnahme folgt; steht sie, geht

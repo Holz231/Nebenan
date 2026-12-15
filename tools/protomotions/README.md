@@ -2648,7 +2648,8 @@ und die doppelten 139_16 bis 139_18. Die Daten bleiben auf dem PC, nicht im Repo
   geschnitten und gepackt wie die anderen, ohne Stöße.
 
 ```
-python3 -I tools/protomotions/export_cmu.py --jobs=12 ~/data/cmu tools/protomotions/nebenan_humanoid.xml ~/data/cmu/motions
+python3 -I tools/protomotions/export_cmu.py --jobs=12 --bank=~/data/cmu/getup.nbbank ~/data/cmu \
+  tools/protomotions/nebenan_humanoid.xml ~/data/cmu/motions
 ```
 
 **Geprüft** (hier in der Cloud, mit denselben Dateien von mocap.cs.cmu.edu):
@@ -2669,6 +2670,15 @@ Stolpern und Ausrutschen. Das ist wenig: 156 s gegen 31,3 h im Bewegungsfile von
 daraus Aufstehen nur, wenn diese Bewegungen im Training öfter gezogen werden, und im Spiel braucht die Animation, der
 das Netz beim Aufstehen folgt, eine Quelle: Die Bank hat kein Aufstehen. Darum noch nicht im laufenden Training; erst
 wenn E11 (Aufstehen mit dem Netz) dran ist.
+
+**Die Bank zum Aufstehen (E11, R1):** Mit `--bank=<Datei>` schreibt `export_cmu.py` die Stücke vom Aufstehen dazu als
+Bank für die Bibliothek (`NBBANK01`, wie `export_bank.py`, geladen mit `nbCreateMotionBank`), jedes auch gespiegelt
+(`make_clip.mirror`; die gespiegelten Bilder geben die Knochen genau gespiegelt, 0,0 m daneben). Hier geprüft mit
+`nebenan_bank_check`: 20 Bewegungen, 3920 Bilder, 130,7 s, 1,75 MB, geladen in 8,7 ms, jedes Bild wie in der Datei und
+die Merkmale beim zweiten Laden gleich. **Befund:** In 83 % der Bilder liegt ein Gelenk mehr als 5° über seiner
+Grenze, vor allem der Bauch (55 % der Bilder, bis 71°) und der Kopf (57 %, bis 57°), die Oberschenkel in 21 %
+(bis 84°). Im Stehen (140_07) sind es 2°: Beim Aufstehen beugt der Mensch den Rumpf weiter, als die Figur darf. Ob das
+Netz dem trotzdem folgt oder die Grenzen von Bauch und Kopf weiter werden müssen, zeigt erst das Training (R3).
 
 **Namensnennung:** Die Seite von CMU bittet darum: Die Daten stammen aus der CMU Graphics Lab Motion Capture Database
 (mocap.cs.cmu.edu), aufgebaut mit Mitteln von NSF EIA-0196217.

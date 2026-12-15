@@ -1,6 +1,6 @@
-"""export_cmu.py [--jobs=n] cmu_dir model.xml out_dir: the recordings of stumbling, slipping, falling and getting up of
-the CMU motion capture database (mocap.cs.cmu.edu) on the model, E16 in the roadmap, as export_motion.py writes a
-motion: one out_dir/<trial>.npz each, read from cmu_dir/<trial>.amc and the ASF file of its subject beside it
+"""export_cmu.py [--jobs=n] [--bank=file] cmu_dir model.xml out_dir: the recordings of stumbling, slipping, falling
+and getting up of the CMU motion capture database (mocap.cs.cmu.edu) on the model, E16 in the roadmap, as
+export_motion.py writes a motion: one out_dir/<trial>.npz each, read from cmu_dir/<trial>.amc and the ASF file of its subject beside it
 (<subject>.asf), see tools/mannequin/asf_amc.py. Every frame has the lowest point of the whole body on the ground
 (make_clip.floor), as the figure lies, kneels and falls in them, but where the body of the file is in the air (TOUCH).
 Where the capture lost a joint, a bone the figure takes
@@ -9,6 +9,10 @@ back, 274 rad/s, 90_17 the left wrist at 156 rad/s, 140_03 the left foot at 56 r
 Such a frame and MARGIN around it are left out, and every stretch of at least SHORTEST seconds between them is written
 as <trial>_<n>.npz, counted from 0; a trial without one as <trial>.npz. Reads the files only, runs nothing from them;
 run with python3 -I, needs numpy.
+
+With --bank the stretches of getting up are also written as a bank of motions for the library (export_bank.py,
+nbCreateMotionBank), each also mirrored left for right (make_clip.mirror), as the figure lies on its left side as often
+as on its right: the bank to get up after, E11 in the roadmap.
 
 The data of CMU are free for any use, also in products that are sold, only not to be sold as data themselves; they
 stay on the computer of the user, not in the repo. Which trials and why, from what they show, see the README here:
@@ -26,6 +30,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, '..', 'mannequin'))
+import export_bank as eb  # noqa: E402
 import export_motion as em  # noqa: E402
 import make_clip as mc  # noqa: E402
 
@@ -37,6 +42,8 @@ TOUCH = 0.12
 GLITCH = 50.0
 MARGIN = 0.1
 SHORTEST = 1.0
+# The trials of getting up, for --bank
+GETTING_UP = ('140_', '77_')
 TRIALS = ['104_13', '91_59', '90_17', '90_18', '140_01', '140_02', '140_03', '140_04', '140_08', '140_09', '77_16',
           '77_17', '77_18']
 
@@ -82,12 +89,15 @@ def one(job):
     scene = em.scene_of(path)
     parts, fastest = stretches(scene)
     whole = len(parts) == 1 and parts[0][0] == 0.0 and parts[0][1] >= scene.duration - 1e-9
-    lines = []
+    lines, motions = [], []
     for n, (start, end) in enumerate(parts):
         name = trial if whole else '%s_%d' % (trial, n)
         part = scene if whole else mc.Window(scene, start, end)
-        lines.append(write(part, model, out_dir, name, start, end, fastest))
-    return '\n'.join(lines) if lines else '%s: no stretch of %.1f s without a glitch' % (trial, SHORTEST)
+        line, frames = write(part, model, out_dir, name, start, end, fastest)
+        lines.append(line)
+        if trial.startswith(GETTING_UP):
+            motions.append((name, frames))
+    return ('\n'.join(lines) if lines else '%s: no stretch of %.1f s without a glitch' % (trial, SHORTEST)), motions
 
 
 def touching(scene):
@@ -113,23 +123,33 @@ def write(scene, model, out_dir, name, start, end, fastest):
     lows = [mc.lowest_body(bones, *mc.pose(bones, f['rotations'], f['root_p'], f['root_q'])) for f in frames]
     heights = [f['root_p'][1] for f in frames]
     worst = int(np.argmax(past))
-    return '%s: %.2f to %.2f s of the file (fastest turn in it %.0f rad/s), %d frames, legs x %.3f, the pelvis ' \
+    return ('%s: %.2f to %.2f s of the file (fastest turn in it %.0f rad/s), %d frames, legs x %.3f, the pelvis ' \
         '%.2f to %.2f m high, the lowest point %.0f to %.0f mm about the ground, %d hinges past their range, the ' \
         'most %s by %.0f degrees' % (
             name, start, end, fastest, len(frames), scale, min(heights), max(heights), 1000.0 * min(lows),
-            1000.0 * max(lows), int(np.sum(past > 0.0)), hinges[worst][0], float(np.degrees(past[worst])))
+            1000.0 * max(lows), int(np.sum(past > 0.0)), hinges[worst][0], float(np.degrees(past[worst])))), frames
 
 
 def main():
     jobs = int(next((a.split('=')[1] for a in sys.argv if a.startswith('--jobs=')), '1'))
+    bank = next((a.split('=', 1)[1] for a in sys.argv if a.startswith('--bank=')), None)
     args = [a for a in sys.argv[1:] if not a.startswith('--')]
     if len(args) != 3:
-        sys.exit('export_cmu.py [--jobs=n] cmu_dir model.xml out_dir')
+        sys.exit('export_cmu.py [--jobs=n] [--bank=file] cmu_dir model.xml out_dir')
     os.makedirs(args[2], exist_ok=True)
     work = [(args[0], args[1], args[2], trial) for trial in TRIALS]
+    getting_up = []
     with ProcessPoolExecutor(max_workers=max(1, jobs)) as pool:
-        for line in pool.map(one, work):
+        for line, motions in pool.map(one, work):
             print(line, flush=True)
+            getting_up += motions
+    if bank:
+        bones = em.bones_of()
+        motions = []
+        for name, frames in getting_up:
+            for label, those in ((name, frames), (name + '_mirror', mc.mirror(frames, bones))):
+                motions.append((label, those, eb.stands(those, bones)))
+        print(eb.write(bank, motions, bones), flush=True)
 
 
 if __name__ == '__main__':

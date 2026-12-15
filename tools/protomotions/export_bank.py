@@ -95,6 +95,12 @@ def one(job):
         scene = mc.Window(mc.BvhScene(source), start / SOURCE_FPS, stop / SOURCE_FPS)
         frames = mc.retarget(scene, bones)[0]
         motions.append(('%s_%s' % (style, kind), frames, stands(frames, bones)))
+    return write(out, motions, bones)
+
+
+def write(out, motions, bones):
+    """The bank of motions, each its name, its frames as make_clip.retarget gives them and whether its feet stand, to
+    the file out, see the top of the file; returns a line about it"""
     head = b'NBBANK01' + struct.pack('<4i', 1, len(bones), len(motions), 0) + struct.pack('<f', float(mc.FPS))
     table = b''.join(struct.pack('<i', len(frames)) + name.encode('ascii')[:NAME_BYTES].ljust(NAME_BYTES, b'\0')
                      for name, frames, _ in motions)
