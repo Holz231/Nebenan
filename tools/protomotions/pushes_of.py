@@ -6,8 +6,8 @@ the motion in the packed file of ProtoMotions:
   start            when the push begins, in seconds from the start of the piece; below 0 where the piece begins in it
   rate, curve      the force of the pole from the start of the push to its end, rate samples a second, in newtons
   direction        where the pole pushes, a unit vector in the axes of the model, x ahead, y left, z up
-  bone, local      the body of the model it meets and the point of the end of the pole in the frame of that body, in
-                   meters in the axes of the model
+  bone, local      the body of the model the pole meets and the point where it meets it in the frame of that body, in
+                   meters in the axes of the model, see surface in export_crowddna.py
   scale, mass      the legs of the library by those of the person and the mass of the person in kilograms, for the
                    strength on the figure, see sim/nebenan/pushes.py
   trial, mirrored  the trial it comes from, and whether the piece is of its mirror image
@@ -41,8 +41,13 @@ def main():
             continue
         with open(path) as f:
             row = json.load(f)
-        if 'frame' not in row:
-            continue
+        if 'frame' not in row or 'at' not in row:
+            if str(row.get('bone', '')).startswith('failed'):
+                continue
+            # a push of an export before the pushes had their frame, 8298c15, or before they met the bone the pole meets:
+            # until 14 December 2026 the first skipped without a word, so that a training given those motions had no
+            # push at all
+            sys.exit('%s is of an older export_crowddna.py, write the motions again' % path)
         fps, first, frames = float(piece['fps']), int(piece['start']), int(piece['frames'])
         start = float(row['start']) - first / fps
         rate, curve = float(row['rate']), [float(v) for v in row['curve']]

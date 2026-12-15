@@ -764,7 +764,7 @@ NB_API bool nbFigure_TrackMotion( nbFigureId figureId, const nbTracker* tracker,
 /// the figure must be those of nbMakeHumanoidBones and the up axis of the world y. A figure tracks until it falls, a
 /// knockdown, see nbFigure_Knockdown, or until it tracks a motion.
 /// @return false where the figure does not stand animated, is steered without a bank, the network does not fit it or
-/// it fell
+/// it fell; then the figure goes on as it was
 NB_API bool nbFigure_TrackAnimation( nbFigureId figureId, const nbTracker* tracker );
 
 /// A figure that follows its animation after a bank of motions, see nbFigure_TrackAnimation and nbFigure_SetMotionBank,
@@ -772,8 +772,9 @@ NB_API bool nbFigure_TrackAnimation( nbFigureId figureId, const nbTracker* track
 /// bone and the anchor bone were within 0.2 m of where the decision before sent them. At its next update, after the step
 /// of the physics, its bones are kinematic again and follow the animation, which fades in from the pose and the
 /// velocities the bodies have over 0.6 s, and its capsule stands under its pelvis; hits are taken as by any animated
-/// figure. A knockdown before the update keeps it from going back, and so does a hit pressed on it that the step has
-/// not laid on, see nbFigure_PressHit, as a strike of another figure in that update. nbFigure_TrackAnimation gives it back to the
+/// figure. A knockdown before the update keeps it from going back, and so does a hit pressed on it after the ask, see
+/// nbFigure_PressHit, as a strike of another figure in that update. Out of the network, here or by a fall, its joints
+/// have the armature they have without it again and its bones may sleep. nbFigure_TrackAnimation gives it back to the
 /// network: with the network of training 6 about one takeover in 1600 ended in a fall, and the faster the figure went
 /// the farther it strayed at first. A game lets the network drive only the figures where it counts, near the camera,
 /// hit or on debris, and animates the others: 16 figures after a bank took 0.28 ms a step of the world animated and

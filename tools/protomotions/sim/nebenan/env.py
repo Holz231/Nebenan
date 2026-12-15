@@ -144,9 +144,9 @@ class Sim:
         if spots is not None:
             spots = np.ascontiguousarray(spots, np.float32)
             assert spots.shape == (len(ids), 2)
+        # it only presses the hits on the figures, see nbFigure_PressHit, and moves no body: nothing to read again
         self.lib.nbsim_hit(len(ids), ids.ctypes.data_as(INTS), bones.ctypes.data_as(INTS), floats(impulses),
                            None if spots is None else floats(spots), floats(points))
-        self.read(0.0)
         return points
 
     def force(self, envs, bones, forces, points):

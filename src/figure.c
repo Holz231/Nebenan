@@ -2804,6 +2804,13 @@ static void nbFall( nbWorld* world, nbFigure* f, bool stunned )
 	{
 		f->fellTracked = f->state == nb_figureTracked;
 	}
+	// Out of the network its joints have the armature they have without it, and the muscles below set their springs for
+	// it, and its bones sleep where they lie. Until 14 December 2026 they kept the armature of the training, 0.02 kg m^2
+	// on every joint where the hand has none, and never slept again.
+	if ( f->state == nb_figureTracked )
+	{
+		nbGiveBackJoints( f );
+	}
 	f->stopAsked = false;
 	nbEndFollowing( world, f, false );
 	f->pushed = false;
@@ -10458,6 +10465,31 @@ static void nbPressHit( nbFigure* f, int bone, b3Vec3 impulse, b3Pos point )
 	b->pressImpulse = b3Add( b->pressImpulse, impulse );
 	b->pressTurn = b3Add( b->pressTurn, b3Cross( lever, impulse ) );
 	f->pressed = true;
+	// Asked to go back to its animation, it stays in the network, see nbFigure_StopTracking: the step lays the hit on
+	// before the update, and the bones going kinematic in it would lose it. Until 14 December 2026 a hit of 300 N s in
+	// that window moved the pelvis 2 cm.
+	f->stopAsked = false;
+}
+
+void nbGiveBackJoints( nbFigure* f )
+{
+	for ( int i = 0; i < f->boneCount; ++i )
+	{
+		const nbBone* bone = f->bones + i;
+		b3Body_EnableSleep( bone->bodyId, true );
+		if ( i == 0 || b3Joint_IsValid( bone->jointId ) == false )
+		{
+			continue;
+		}
+		if ( bone->joint == nb_hingeJoint )
+		{
+			b3RevoluteJoint_SetArmature( bone->jointId, bone->armature );
+		}
+		else if ( bone->joint == nb_ballJoint )
+		{
+			b3SphericalJoint_SetArmature( bone->jointId, bone->armature );
+		}
+	}
 }
 
 // The hits pressed on the bones of a figure, as forces over the next step of timeStep seconds, see nbPressHit. Box3D lets
@@ -13642,6 +13674,12 @@ bool nbFigure_TrackMotion( nbFigureId figureId, const nbTracker* tracker, const 
 		b3Pos place = b3OffsetPos( motion->transforms[anchor].p, ( b3Vec3 ){ 0.0f, nbTrackerLift( tracker ), 0.0f } );
 		found = nbTrackGroundUnder( world, index, place, nbUpOf( world ), &ground );
 	}
+	// Refused, the figure goes on as it was: until 14 December 2026 a balancing figure given a motion without frames lost
+	// its upright hold
+	if ( nbTrackCanStart( f, tracker, motion ) == false )
+	{
+		return false;
+	}
 	nbLeaveForTracking( world, f );
 	if ( nbStartTracking( f, tracker, motion, ground, found ) == false )
 	{
@@ -13672,6 +13710,10 @@ bool nbFigure_TrackAnimation( nbFigureId figureId, const nbTracker* tracker )
 	float ground = 0.0f;
 	bool found = anchor < f->boneCount &&
 				 nbTrackGroundUnder( world, at, b3Body_GetPosition( f->bones[anchor].bodyId ), nbUpOf( world ), &ground );
+	if ( nbTrackCanStart( f, tracker, NULL ) == false )
+	{
+		return false;
+	}
 	nbLeaveForTracking( world, f );
 	if ( nbStartTrackingAnimation( f, tracker, ground, found ) == false )
 	{
@@ -13722,10 +13764,10 @@ static void nbStopTracked( nbWorld* world, nbFigure* f )
 	b3Vec3 offset = b3SubPos( b3Body_GetPosition( f->bones[0].bodyId ), f->frame.p );
 	f->frame.p = b3OffsetPos( f->frame.p, b3MulSub( offset, b3Dot( offset, up ), up ) );
 	nbTakeBodyPose( f );
+	nbGiveBackJoints( f );
 	for ( int i = 0; i < f->boneCount; ++i )
 	{
 		b3Body_SetType( f->bones[i].bodyId, b3_kinematicBody );
-		b3Body_EnableSleep( f->bones[i].bodyId, true );
 	}
 	nbSetDamping( f, 0.0f );
 	f->springs = false;

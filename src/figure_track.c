@@ -77,13 +77,30 @@
 // aim from before the catch, the foot mostly within 0.3 m of the pose caught. After hits of 80 N s at five places the
 // figure stands 2 s later after 1 to 10 percentage points more of them, confirmed on fresh seeds, and without hits it
 // falls as rarely. The feet or legs out of NB_TRACK_FAR, or NB_TRACK_FAR at 1.0 m, helped less or kept figures that
-// lie on the ground longer in the network; see tools/protomotions/README.md. So a catch starts the NB_TRACK_HOLD
+// lie on the ground longer in the network; see tools/protomotions/README.md. A body caught leaning far over is measured
+// against the aim from before, see NB_TRACK_CATCH_UPRIGHT. A catch starts the NB_TRACK_HOLD
 // seconds anew: a figure the animation catches again and again, its pelvis high, does not fall by that rule. Letting
 // them run on through a catch changed no measure by more than 0.2 percentage points after hits at five places, and
 // nothing without hits: the rule took 0 to 6 of 1100 to 2200 falls, NB_TRACK_FAR and the anchor the others.
 #define NB_TRACK_LOST 0.5f
 #define NB_TRACK_HOLD 0.3f
 #define NB_TRACK_FAR 0.75f
+
+// The decision after a catch measures the bones against the pose caught only where the head of the humanoid stands
+// within 75 degrees of straight above its pelvis, the cosine of that here; a body caught leaning farther over is
+// measured against the aim from before the catch, see nbTrackKeep. The catch takes the pose of the body itself, so
+// measured against it a falling body was never off, and the animation caught it every 0.1 s until its pelvis was low,
+// see NB_MATCH_CATCH_LOW: it fell late, low and fast. With the network of training 6 after hits of 80 N s at the center
+// of the chest, on the chest the way of the library and on the forearm (12 banks, as by a gamepad and at random, four
+// fresh seeds of 12 motions of 30 s), measured against the pose caught at any lean the upper body was down 0.26 to
+// 0.30 s after the fall began and the head came down first in 38 to 55 % of the falls; with the limit after 0.34 to
+// 0.45 s and in 26 to 34 %, the hands first more often. The figure fell after 0.5 fewer to 2.8 percentage points more
+// of the hits and stood as its animation 2 s later as often within 2.3 points, its head hit 0 to 0.2 m/s faster. Of the
+// bodies caught past 75 degrees 83 to 92 % fell within 1.5 s anyway. Limits of 30, 45 and 60 degrees, or measuring only
+// the first of the catches in a row against its pose, made it fall after up to 6 points more of the hits. Before 14
+// December 2026 every decision after a catch measured against the old aim, see NB_TRACK_FAR; see the README of
+// tools/protomotions.
+#define NB_TRACK_CATCH_UPRIGHT 0.258819073f
 
 // The ghost goes after the bones with its short half-life as the bone farthest from where it was sent gets from the
 // first of these to the second, in meters, see nbTrackPullWeight and NB_TRACK_PULL in figure_steer.c
@@ -1293,11 +1310,20 @@ static void nbTrackSprings( nbFigure* f, nbTrack* track )
 	}
 }
 
+bool nbTrackCanStart( const nbFigure* f, const nbTracker* tracker, const nbTrackMotion* motion )
+{
+	if ( motion != NULL && ( motion->transforms == NULL || motion->velocities == NULL || motion->angularVelocities == NULL ||
+							 motion->frameCount < 1 || motion->frameRate <= 0.0f ) )
+	{
+		return false;
+	}
+	return nbTrackFits( f, tracker );
+}
+
 bool nbStartTracking( nbFigure* f, const nbTracker* tracker, const nbTrackMotion* motion, float ground, bool found )
 {
 	const nbTracker* t = tracker;
-	if ( motion->transforms == NULL || motion->velocities == NULL || motion->angularVelocities == NULL ||
-		 motion->frameCount < 1 || motion->frameRate <= 0.0f || nbTrackFits( f, t ) == false )
+	if ( nbTrackCanStart( f, t, motion ) == false )
 	{
 		return false;
 	}
@@ -1397,6 +1423,19 @@ void nbTrackAnimationMoved( nbFigure* f, float timeStep )
 	track->pulled = b3Vec3_zero;
 }
 
+// Whether the head of a humanoid stands within 75 degrees of straight above its pelvis, see NB_TRACK_CATCH_UPRIGHT; a
+// figure of other bones counts as upright. The up axis of a world with tracked figures is y.
+static bool nbTrackCaughtUpright( const nbFigure* f )
+{
+	if ( f->boneCount != nb_humanoidBoneCount )
+	{
+		return true;
+	}
+	b3Vec3 d = b3SubPos( b3Body_GetPosition( f->bones[nb_humanoidHead].bodyId ),
+						 b3Body_GetPosition( f->bones[nb_humanoidPelvis].bodyId ) );
+	return d.y >= NB_TRACK_CATCH_UPRIGHT * b3Length( d );
+}
+
 void nbTrackKeep( nbFigure* f )
 {
 	nbTrack* track = f->track;
@@ -1425,7 +1464,8 @@ void nbTrackKeep( nbFigure* f )
 	// kept from before, which the body was thrown away from. The bones are measured against that pose in this decision
 	// already, not against where the network sent them before the catch, see NB_TRACK_FAR: measured against the old
 	// aim, the decision right after a catch dropped a figure that the animation had just caught, which was most falls
-	// of a figure that stood upright after a hit.
+	// of a figure that stood upright after a hit. A body caught leaning far over is measured against the old aim, see
+	// NB_TRACK_CATCH_UPRIGHT.
 	if ( track->caught )
 	{
 		track->caught = false;
@@ -1435,7 +1475,7 @@ void nbTrackKeep( nbFigure* f )
 			track->aheadPulled[k] = b3Vec3_zero;
 			track->aheadGround[k] = track->aheadGround[at];
 		}
-		if ( track->animation && track->hasAimed )
+		if ( track->animation && track->hasAimed && nbTrackCaughtUpright( f ) )
 		{
 			memcpy( track->aimed, f->targets, row );
 		}
@@ -1546,8 +1586,10 @@ bool nbTrackCalm( const nbFigure* f )
 
 bool nbTrackStraying( const nbFigure* f )
 {
-	const nbTrack* track = f->track;
-	return track != NULL && track->animation && track->error > NB_TRACK_LOST;
+	// Only while the network drives it: a figure that fell keeps its track until it tracks again or goes back to its
+	// animation, its error that of the decision before the fall. Until 14 December 2026 the animation of a figure that
+	// got up and was not given to the network again caught it every 0.1 s, standing or walking.
+	return nbTracksAnimation( f ) && f->track->error > NB_TRACK_LOST;
 }
 
 void nbTrackCaught( nbFigure* f )

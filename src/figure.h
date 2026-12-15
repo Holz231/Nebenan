@@ -972,11 +972,16 @@ void nbUpdateFigures( nbWorld* world, float timeStep );
 void nbLayHits( nbWorld* world, float timeStep );
 // The hits pressed on a figure that no step laid on yet go, for bones placed anew, see nbFigure_DropHits
 void nbDropHits( nbFigure* f );
+// The armature the joints of a figure have without the network, and its bones may sleep again, see nbTrackSprings
+void nbGiveBackJoints( nbFigure* f );
 
 // A figure driven by a learned network, figure_track.c: start to follow a motion, placed in its first frame with its
 // bones dynamic, false where the figure, the network and the motion do not fit; let the network see when its time has
 // come, in every update of a tracked figure, see nbUpdateTracked; how far the bone farthest from the motion is from it;
 // free what tracking took, as the figure goes
+// Whether a figure can start to track the motion with the network, or its animation for a null motion: the motion has
+// frames and the bones of the figure are those the network learnt on
+bool nbTrackCanStart( const nbFigure* f, const nbTracker* tracker, const nbTrackMotion* motion );
 bool nbStartTracking( nbFigure* f, const nbTracker* tracker, const nbTrackMotion* motion, float ground, bool found );
 // Whether the network decides in the next update of timeStep seconds; its anchor bone and how high above the motion it
 // starts a figure; the height of the ground under the anchor bone for the next decision, found or not

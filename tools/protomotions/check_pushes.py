@@ -4,7 +4,7 @@ tools/protomotions/sim on the path (it puts it there).
 
 1. Impulse: RecordedPushes, stepped over every piece at 30 decisions a second, gives each push the impulse of its
    recording times scale times the mass of the figure over that of the person, in its direction.
-2. Place: a figure put into the pose of the frame of the peak has the point of its bone where the end of the pole was,
+2. Place: a figure put into the pose of the frame of the peak has the point of its bone where the pole met the body,
    for the motion and its mirror image.
 3. Strength and direction: count pieces and their mirror images, followed from 0.5 s before the push to 1.2 s after its
    start by the springs alone (every joint pulled toward the motion one decision ahead, the springs of the training,
@@ -145,12 +145,12 @@ def main():
         sim.reset([i], root[None], rot[None], np.zeros((1, 3)), np.zeros((1, 3)), dofs[None], np.zeros((1, len(dofs))))
         bone = body_names.index(table[n]['bone'])
         point = sim.body_pos[i, bone] + rotate(sim.body_rot[i, bone][None], np.array(table[n]['local'])[None])[0]
-        tip = np.array(row['tip'], np.float64)
+        at = np.array(row['at'], np.float64)
         if table[n]['mirrored']:
-            tip[1] = -tip[1]
-        places.append(float(np.linalg.norm(point - tip)))
+            at[1] = -at[1]
+        places.append(float(np.linalg.norm(point - at)))
     places = np.array(places)
-    print('2. place: in the pose of the peak the point of the bone lies from the end of the pole %.4f m in the mean, '
+    print('2. place: in the pose of the peak the point of the bone lies from where the pole met it %.4f m in the mean, '
           '%.4f m at most (%d trials, %d mirror images)' % (places.mean(), places.max(), len(chosen), len(chosen)))
 
     before, after = 0.5, 1.2

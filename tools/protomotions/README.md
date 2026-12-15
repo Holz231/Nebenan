@@ -2143,8 +2143,11 @@ herausgeschnitten, weil die Kameras vorher oder nachher Bilder falsch hatten. Ab
 
 - **Ein Stoß dauert** im Median 0,56 s (die Kraft über 5 % ihrer Spitze). Danach steht die Person im Median nach 0,56 s
   wieder ruhig, in 95 % nach 1,62 s, höchstens nach 3,08 s.
-- **Getroffen** werden die Oberarme (rechts 476, links 471), die Brust (224), selten das Becken (10) und die untere
-  Brust (1), in 1,33 bis 1,58 m Höhe auf die Figur gerechnet.
+- **Getroffen** wird die Brust (958), seltener ein Oberarm (links 93, rechts 72) und die untere Brust (57), je einmal
+  Hals und Kopf; das Ende der Stange ist dabei in 1,33 bis 1,58 m Höhe auf die Figur gerechnet. Getroffen ist der erste
+  Knochen, den die Stange von ihrem Ende aus trifft, mit den echten Formen der Bibliothek. Bis zum 15. Dezember 2026
+  galt der Knochen, dessen Kapsel dem Ende der Stange am nächsten lag: die Oberarme 947-mal, die Brust 224-mal, siehe
+  „Gegengelesen: das Netz verlassen, die Stöße im Training“.
 - **Die Richtung,** in die die Stange drückt, gegen die Blickrichtung zu Beginn, nach links positiv: im Median 88° beim
   Winkel 0, 43° bei 45, −3° bei 90, −48° bei 135 und −89° bei 180. Sie passt also zur Beschriftung.
 
@@ -2462,6 +2465,164 @@ Kein klarer Gewinn, am Unterarm eher schlechter. Ohne Treffer fiel die Figur in 
 (`nbTrackFollowWeight`) zählt die Arme mit Absicht mit: Es dreht Rumpf und Arme nur dann zur Animation, wenn der ganze
 Körper nahe an ihr ist.
 
+## Gegengelesen: das Netz verlassen, die Stöße im Training (15. Dezember 2026)
+
+Drei unabhängige Prüfer lasen, was am 14. Dezember noch niemand gegengelesen hatte:
+- wie eine Figur das Netz verlässt und wieder bekommt: Sturz, Aufstehen, Clips, `nbFigure_StopTracking`, die Demo;
+- E5 und F3: die Netze auf allen Kernen und das frühere Schauen der Bank;
+- E16 und die Treffer im Training.
+
+Jeder Befund ist am Code oder mit einer eigenen Messung nachgeprüft.
+
+**In der Bibliothek, alle behoben.** Für jeden gibt es einen Test in `test/test_track.c`. Ohne seine Abhilfe scheitert
+jeder dieser Tests:
+- **Aufgefangen, ohne im Netz zu sein.** `nbTrackStraying` sah nur den letzten Abstand, nicht ob die Figur noch im
+  Netz ist. Eine Figur fiel aus dem Netz, stand auf und ging nicht wieder ans Netz. Sie behielt den Abstand von über
+  0,5 m aus ihrer letzten Entscheidung, und die Animation fing sie alle 0,1 s auf: im Stehen 30-mal in 3 s, im Gehen
+  40-mal in 4 s. **Behoben:** Aufgefangen wird nur eine Figur, die ihrer Animation im Netz folgt. `TrackLeaveTest`
+  zählt 0 statt 30.
+- **Die Gelenke nach dem Netz.** Das Netz gibt den Gelenken die Zusatzträgheit des Trainings (Armatur 0,02) und hält die
+  Knochen wach. Nur `nbFigure_StopTracking` gab beides zurück. Nach einem Sturz aus dem Netz behielten die Gelenke die
+  Armatur, und die Knochen schliefen nie wieder. **Behoben:** `nbGiveBackJoints` gibt auf beiden Wegen die Armatur der
+  Bibliothek zurück und lässt Schlaf zu.
+  - Gemessen mit dem Netz von Training 6, 12 Stilen und Treffern von 80 N·s auf zwei Saaten: Die Stürze bleiben gleich
+    (Brust 27,0 / 24,1 statt 27,8 / 23,9 %, Unterarm 25,5 / 21,7 statt 24,5 / 20,3 %, Kopf zuerst gleich oft).
+  - Ohne Treffer enden alle 48 Läufe Bit für Bit gleich.
+  - Die Prüfwerte von `TrackAnimationTest` (jetzt 0xb227d37b), `TrackManyTest` (0x934a091b) und `TrackStopTest`
+    (0x229c30dc) ändern sich, weil darin Figuren aus dem Netz fallen. Ohne das Zurückgeben beim Sturz sind die alten
+    Werte wieder genau da.
+- **Ein Schlag nach der Bitte, das Netz zu verlassen.** Die Sperre vom 14. Dezember galt nur für einen Treffer, der schon
+  vor `nbFigure_StopTracking` gedrückt war. Kam der Schlag danach im selben Update, wurden die Knochen kinematisch und
+  nahmen ihn nicht: Bei 300 N·s bewegte sich das Becken 2 cm. **Behoben:** Ein gedrückter Treffer nimmt die Bitte
+  zurück, und die Figur bleibt im Netz. `TrackStopHitTest`: Das Becken geht jetzt 2,4 m.
+- **Abgelehnt und doch verändert.** `nbFigure_TrackMotion` und `nbFigure_TrackAnimation` holten die Figur erst aus ihrem
+  Zustand und prüften danach, ob Netz und Bewegung passen. Eine Figur, die sich gerade fing, ließ so ihren aufrechten
+  Halt los, auch wenn der Aufruf dann nein sagte. **Behoben:** `nbTrackCanStart` prüft alles vorher. Abgelehnt läuft die
+  Figur Bit für Bit weiter wie ohne den Aufruf (`TrackRefusedTest`).
+- **Ein Clip nach der Bank.** Eine Figur ging nach einer Bank und spielte dann einen Clip. Ihre Kapsel bekam weiter das
+  Tempo, das die Bank zuletzt wollte: Nach 2 m/s ging sie in einem Clip von 2 s 4,0 m weit. **Behoben:** Sie spielt
+  den Clip wie ohne Bank, 0,13 m (ohne Bank 0,07 m; `BankClipTest`).
+- **Die Demo.**
+  - Ließ sich eine neue Bank nicht laden, während das Netz die Figur führte, zeigte die Demo auf freigegebenen
+    Speicher. Jetzt behält sie die alte Bank.
+  - N während eines Tritts wechselt erst nach dem Tritt zum Netz.
+
+Die alte Fuß-IK: Auch dieser Prüfer fand keinen Weg, auf dem sie unter dem Netz läuft.
+
+Linux, MinGW und MSVC geben dieselben Werte.
+
+**E5 und F3: kein Fehler.** Mit 1, 3, 8 und 16 Threads derselbe Prüfwert 0x6335ecb7. Der Prüfer fand zwei
+Beschleunigungen, die die Bits gleich lassen (`docs/Optimierungen.md`, nicht gebaut):
+- den Rechenschritt des Netzes mit AVX2, beim Start gewählt, ohne FMA: etwa 30 % schneller;
+- vier Figuren eines Trackers gebündelt: etwa 25 %, beides zusammen 44 %.
+
+Die Suchen der Bank (92 bis 103 µs, bis 290 µs) häufen sich alle 0,15 s. Auf Blöcke verteilt, blieben sie bitgleich.
+
+**Im Training, alle behoben:**
+- **Stoßdateien einer alten Umrechnung wurden still übergangen.** `pushes_of.py` übersprang jede Zeile ohne `frame`.
+  Mit `CROWD=~/data/crowddna/motions` (Umrechnung von 8298c15, ohne `frame`) bekam das Training keinen einzigen Stoß und
+  keinen Fehler. **Behoben:** Es bricht mit einer Meldung ab. Mit den Daten von heute schreibt es dieselbe Datei wie
+  vorher, Byte für Byte.
+- **Der falsche Knochen für die Stöße.** `surface()` in `export_crowddna.py` nahm jeden Knochen als Kapsel von Anfang
+  bis Ende und wählte den, dessen Kapsel dem Ende der Stange am nächsten lag. Becken, Bauch, Rippen, Brust und Kopf sind
+  aber abgerundete Quader, die Füße Quader. So bekam meist ein Oberarm den Stoß (947 von 1182), wo die Stange zuerst die
+  Brust traf (766 davon). **Behoben:** Der Stoß sitzt dort, wo die Stange von ihrem Ende aus zuerst die echte Form eines
+  Knochens trifft. Gesucht wird in Schritten, jeweils so weit, wie die nächste Form entfernt liegt.
+  - Jetzt: Brust 958, Oberarme 165, untere Brust 57, Hals und Kopf je 1.
+  - In 10 Versuchen geht die Stange auf 0,6 m an der Figur vorbei. Dort bleibt es beim nächsten Knochen
+    (`met`: no).
+  - Das Ende der Stange liegt im Median 0,18 m vor dieser Stelle, in 9 von 10 Versuchen bis 0,22 m. Die Person war
+    breiter als die Figur.
+  - Die 1182 Bewegungen sind Byte für Byte gleich geblieben. `check_pushes.py` findet die Stelle bis 2,6 mm.
+  - `~/nebenan_t8c.pushes.json` ist neu geschrieben: dieselben 2428 Stücke und Kräfte, aber 1694 mit einem anderen
+    Knochen.
+  - Die alten Dateien liegen als `~/data/crowddna/motions_e16_capsules` und `~/nebenan_t8c.pushes_capsules.json`.
+- **Die Reibung wechselte bei jeder Bewertung.** ProtoMotions sichert für eine Bewertung den Zustand aller Figuren und
+  setzt sie danach mit `reset_envs` zurück. Dabei zog `simulator.py` für jede Figur eine neue Reibung, mitten in ihrer
+  Episode. **Behoben:** Die Faktoren gehen mit dem Zustand (`save_backend_state`, `restore_backend_state`). Im Probelauf
+  stimmt die Reibung jeder Form nach dem Zurückholen genau, obwohl das Zurücksetzen andere zog.
+- **Nach jedem Treffer las der Simulator alle Figuren neu.** Das war unnötig, denn `nbsim_hit` drückt die Treffer nur
+  und bewegt keinen Körper. Bei 1024 Figuren kostete das ein Neulesen von 6,8 ms, bei einem Schritt von 38 ms auf dem
+  ausgelasteten Rechner (der Prüfer maß ohne Last 1,1 von 9,3 ms). Bei so vielen Figuren trifft fast jeder Schritt
+  eine. **Weggelassen.** `test_sim.py` besteht wie vorher.
+
+Nicht geändert: Ein Treffer, der vor einer Bewertung gedrückt war, verfällt mit dem Zurücksetzen, wie jeder Treffer
+über ein Zurücksetzen. `RecordedPushes` merkt sich beim ersten Schritt, welche Bewegung welchen Stoß hat. Das stimmt
+nur, solange das Bewegungsfile nicht in Teilen geladen wird.
+
+**Eine neue Messgröße: „wie ihre Animation“.** Nach einem Treffer zählte bisher „aufrecht nach 2 s“: der Kopf
+höchstens 25° neben senkrecht über dem Becken, das Becken über 0,7 m. Rund 12 % der Figuren waren danach weder
+aufrecht noch gefallen, vor allem in den Stilen Old, Crouched und Drunk. Von diesen stehen 95 % so, wie es ihre
+Animation will. Neu gezählt wird deshalb „wie ihre Animation“: die Neigung höchstens 15° anders als die des Geists, das
+Becken höchstens 0,15 m unter seinem. Damit stehen nach 2 s 71 / 74 % statt 61 / 62 % (Brust / Unterarm). Frühere
+Vergleiche bleiben gültig, denn sie maßen alle Fassungen mit derselben Regel.
+
+## Stürze nach dem Auffangen: wieder früh und mit den Händen (15. Dezember 2026): gefunden und behoben
+
+Beim Gegenlesen fiel auf: Eine Figur, die aus dem Netz fällt, schlägt heute härter auf als nach E3. Die Ursache ist eine
+Änderung vom 14. Dezember (85512d8, „Die Sofort-Regel nach dem Auffangen“). Gefunden durch Bisektion, gemessen mit dem
+Netz von Training 6, 12 Stilen, wie mit einem Gamepad und zufällig gesteuert, Saaten 31, 67, 149 und 151. Getroffen
+wurde mitten auf die Brust mit 80 N·s:
+
+| Stand | gefallen | Kopf zuerst | Oberkörper unten nach |
+|---|---|---|---|
+| 5907b77 und 272b80d | 36,6 / 30,5 % | 27,5 / 22,7 % | 0,54 / 0,53 s |
+| a5d451b | 36,5 / 30,4 % | 30,7 / 22,8 % | 0,53 s |
+| 85512d8 und aac9801 | 29,8 / 27,4 % | 50,3 / 39,9 % | 0,27 / 0,28 s |
+
+„Oberkörper unten nach“ zählt ab dem Moment, in dem die Figur das Netz verlässt.
+
+**Die Ursache.** Das Auffangen (E2) nimmt die Pose des Körpers selbst. Seit 85512d8 misst die Entscheidung nach einem
+Auffangen gegen diese Pose. Ein fallender Körper liegt dann nie daneben. Die Animation fing ihn alle 0,1 s wieder auf,
+bis sein Becken unter 0,6 m war. Erst dann fiel er, spät, tief und schnell, und E3 hatte keine Zeit mehr für die Hände.
+Über alle Läufe fielen von den Körpern, die mit mehr als 75° Neigung aufgefangen wurden, 83 bis 92 % innerhalb von
+1,5 s ohnehin, von den aufrechten (bis 15°) 7 bis 28 %.
+
+**Behoben.** Nach einem Auffangen misst die Entscheidung nur noch dann gegen die aufgefangene Pose, wenn der Kopf
+höchstens 75° neben senkrecht über dem Becken steht (`NB_TRACK_CATCH_UPRIGHT`). Weiter geneigt gilt wieder das Ziel von
+vor dem Auffangen. Gesucht auf den vier Saaten oben, bestätigt auf den frischen Saaten 191, 193, 197 und 199. Die
+Werte sind „gamepad / zufällig“:
+
+| Treffer | Grenze | gefallen | wie ihre Animation nach 2 s | Kopf zuerst | Hände zuerst | Oberkörper unten nach | Kopf trifft mit |
+|---|---|---|---|---|---|---|---|
+| Brustmitte | keine | 31,6 / 25,1 % | 63,9 / 72,0 % | 53,1 / 39,2 % | 50,9 / 41,8 % | 0,26 / 0,30 s | 3,84 / 3,85 m/s |
+| Brustmitte | 75° | 31,1 / 27,9 % | 65,7 / 69,7 % | 34,1 / 26,9 % | 72,4 / 54,7 % | 0,43 / 0,44 s | 4,02 / 3,92 m/s |
+| Brust, wie die Bibliothek | keine | 28,9 / 22,4 % | 67,0 / 74,6 % | 55,2 / 41,4 % | 51,4 / 40,1 % | 0,26 / 0,29 s | 3,78 / 3,88 m/s |
+| Brust, wie die Bibliothek | 75° | 30,6 / 24,0 % | 66,1 / 74,0 % | 33,7 / 26,5 % | 69,6 / 54,3 % | 0,43 / 0,45 s | 3,97 / 3,99 m/s |
+| Unterarm | keine | 24,1 / 21,2 % | 70,9 / 75,4 % | 42,3 / 38,3 % | 53,0 / 50,3 % | 0,29 / 0,27 s | 3,72 / 3,67 m/s |
+| Unterarm | 75° | 25,9 / 22,1 % | 70,2 / 75,3 % | 31,4 / 28,9 % | 62,9 / 59,0 % | 0,36 / 0,34 s | 3,78 / 3,68 m/s |
+
+- Die Figur fällt nach 0,5 Punkten weniger bis 2,8 Punkten mehr der Treffer.
+- 2 s danach steht sie so oft wie ihre Animation, auf 2,3 Punkte genau.
+- Der Kopf kommt viel seltener zuerst auf, die Hände öfter. Der Oberkörper braucht 0,1 bis 0,2 s länger bis zum Boden.
+- Dafür trifft der Kopf, wenn er trifft, bis zu 0,2 m/s schneller.
+- Auf ganz den Stand von E3 kommt die Grenze nicht: Dort fiel die Figur öfter, dafür noch seltener mit dem Kopf zuerst.
+
+**Andere Grenzen, gemessen und nicht gebaut.** Auf den Saaten der Suche, Brustmitte:
+
+| Variante | gefallen | wie ihre Animation | Kopf zuerst | Oberkörper unten nach |
+|---|---|---|---|---|
+| keine Grenze | 29,8 / 27,4 % | 66,5 / 69,9 % | 50,3 / 39,9 % | 0,27 / 0,28 s |
+| 30° | 35,2 / 31,0 % | 61,6 / 67,0 % | 28,8 / 24,3 % | 0,55 / 0,52 s |
+| 45° | 36,4 / 29,8 % | 60,8 / 68,7 % | 30,8 / 24,5 % | 0,51 / 0,51 s |
+| 60° | 33,9 / 30,4 % | 63,5 / 67,6 % | 28,7 / 23,8 % | 0,48 / 0,48 s |
+| **75°** | 32,1 / 27,3 % | 64,8 / 70,7 % | 31,0 / 25,0 % | 0,43 / 0,42 s |
+| nur das erste Auffangen einer Reihe, Abstand 0,2 s | 36,0 / 32,1 % | 61,2 / 66,2 % | 30,0 / 19,8 % | 0,56 / 0,53 s |
+| dasselbe, Abstand 0,5 s | 37,1 / 31,9 % | 60,2 / 66,3 % | 31,3 / 23,4 % | 0,55 / 0,53 s |
+
+Je enger die Grenze, desto besser fällt die Figur, aber desto öfter fällt sie. 75° behält fast alles, was 85512d8 beim
+Stehen gewonnen hat.
+
+**Geprüft:**
+- Ohne Treffer enden alle 48 Läufe (12 Stile, beide Steuerungen, Saaten 31 und 67) Bit für Bit gleich.
+- Neuer Test `TrackCatchLeanTest`, mit der Netz-Attrappe der Tests: Nach Treffern von 60, 90 und 120 N·s fällt die Figur
+  mit dem Becken 0,94, 0,92 und 0,78 m hoch, ohne die Grenze 0,56, 0,63 und 0,60 m. Ohne die Grenze scheitert der Test.
+- Der Prüfwert von `TrackCatchTest` ändert sich (jetzt 0x961f85a5). In `TrackLeaveTest` fällt die Figur in Schritt 73
+  statt 81. Alle anderen Prüfwerte bleiben.
+- Linux, MinGW und MSVC geben dieselben Werte.
+
+Mess-Build: `tools/measure/catch_lean.patch`.
+
 ## Die Stöße von CrowdDNA im Training (E16, 14. Dezember 2026): eingebaut
 
 Eine Figur, die im Training eine Aufnahme von CrowdDNA nachmacht, wird gestoßen wie der Mensch in der Aufnahme: zur
@@ -2470,8 +2631,8 @@ Stange auflag. Das Netz soll so lernen, sich gegen einen Stoß zu stemmen und si
 ohne den Stoß müsste es die Bewegung der Aufnahme mit den eigenen Füßen erzeugen.
 
 **Der Weg:**
-- `export_crowddna.py` schreibt in jede `NAME.push.json` jetzt auch das Bild der Spitze, wo das Ende der Stange war
-  (in der Welt und im Rahmen des Knochens), die Masse der Person (aus `Anonymous_Anat_Info.csv` des Datensatzes) und den
+- `export_crowddna.py` schreibt in jede `NAME.push.json` jetzt auch das Bild der Spitze, wo das Ende der Stange war,
+  wo die Stange den Knochen trifft (in der Welt und im Rahmen des Knochens, seit dem 15. Dezember 2026), die Masse der Person (aus `Anonymous_Anat_Info.csv` des Datensatzes) und den
   Verlauf der Kraft mit 200 Werten je Sekunde. Die Bewegungen bleiben Byte für Byte, wie sie waren (1182 geprüft).
 - `cut_motions.py` schreibt `pieces.csv` dazu: aus welcher Bewegung jedes Stück kommt und ab welchem Bild.
 - `pushes_of.py` schreibt für jedes Stück mit einem Stoß, wann er darin beginnt und alles, was der Simulator braucht.
@@ -2496,15 +2657,15 @@ die der Person (48 bis 101 kg, Median 68).
 | Was | Ergebnis |
 |---|---|
 | Impuls jedes der 2428 Stöße, in Schritten von 1/30 s angelegt | genau der der Aufnahme, bis 5e-5 N s |
-| Stelle am Knochen in der Pose der Spitze gegen das Ende der Stange | 2,4 mm im Mittel, 1,1 cm höchstens (die Pose ist das nächste Bild, bis 1/60 s daneben) |
+| Stelle am Knochen in der Pose der Spitze gegen die Stelle, wo die Stange ihn trifft | 0,2 mm im Mittel, 2,6 mm höchstens (bis zum 15. Dezember 2026 gegen das Ende der Stange: 2,4 mm, 1,1 cm) |
 | `test_sim.py`: Kraft 6 Schritte auf einen Knochen, ohne Schwerkraft | Schwung = Kraft mal Zeit, bis 2e-6 N s; die Figuren ohne Kraft Bit für Bit wie in einer Welt ohne |
 | Probelauf der Trainingsumgebung (CPU, 64 Figuren, 300 Schritte, ganzes Bewegungsfile) | Stöße zur richtigen Zeit, mit der Kraft einer eigenen Nachrechnung (0,000 N daneben) |
 | Die Aufnahmen selbst: Schwerpunkt der Figur in der Pose der Bewegung, vom Beginn bis zum Ende des Stoßes | wird um 0,23 m/s schneller in Stoßrichtung (Median), der Stoß allein gäbe 0,35 m/s |
 
 Die letzte Zeile heißt: Der Stoß erklärt die Bewegung der Aufnahme in Richtung und Größe; den Rest, ein Drittel, hat
 der Mensch mit den Füßen abgefangen. Wird die Figur nur von den Federn zur Bewegung gezogen, ohne Netz, schiebt der volle
-Stoß das Becken 0,39 m weit statt 0,10 m wie in der Aufnahme, und 19 von 120 fallen (ohne Stoß 4, halb so stark 6,
-doppelt 60): Die Federn allein stemmen sich nicht dagegen. Das soll das Netz lernen.
+Stoß das Becken 0,39 m weit statt 0,10 m wie in der Aufnahme, und 20 von 120 fallen (ohne Stoß 4, halb so stark 6,
+doppelt 61; mit den Knochen bis zum 15. Dezember 19 und 60): Die Federn allein stemmen sich nicht dagegen. Das soll das Netz lernen.
 
 **Das Bewegungsfile mit CrowdDNA:** `~/nebenan_t8c.pt` mit `~/nebenan_t8c.pushes.json`, die Teile von
 `~/nebenan_t8b.pt` (100STYLE und die Aufnahmen nach den Bänken) und dazu 2432 Stücke von CrowdDNA, 12002 Bewegungen,
@@ -3131,7 +3292,8 @@ nicht der Bibliothek.
   Offen: wie es in der Demo aussieht, wenn die Figur nach einem Treffer schief weitergeht, und ob ein Netz, das mit
   dem Auffangen lernt, noch mehr auffängt.
 - **Den Sturz kommen sehen** (F103 E3): zum Teil gebaut am 13. Dezember 2026, siehe „Den Sturz kommen sehen“: Eine
-  geführte Figur fällt in ihrer ersten Sekunde mit voller Kraft, der Kopf kommt seltener zuerst auf. Offen: Der Kopf
+  geführte Figur fällt in ihrer ersten Sekunde mit voller Kraft, der Kopf kommt seltener zuerst auf. Vom 14. bis 15.
+  Dezember hob das Maß gegen die aufgefangene Pose das wieder auf, siehe „Stürze nach dem Auffangen“. Offen: Der Kopf
   kommt mit 4 m/s auf, die Arme stützen wenig ab, und das Netz tritt nach Treffern hastig und kurz; dagegen hilft wohl
   nur eine Strafe für schnell wechselnde Ausgaben im Training.
 - **Zurück in die Animation** (F103 E4): gebaut am 13. Dezember 2026, siehe „Zurück in die Animation“:

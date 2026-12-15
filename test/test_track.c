@@ -508,7 +508,9 @@ static int TrackGroundTest( void )
 
 // Since 14 December 2026 the bones are measured against the pose the animation caught in the decision after a catch,
 // see TrackCatchAimTest: as many catches as far apart, the ghost as close to the pose. That changed it from 0xae376ff2.
-#define NB_EXPECTED_TRACK_CATCH_HASH 0xe244f7cfu
+// Since 15 December 2026 a body caught leaning more than 75 degrees over is measured against the aim from before the
+// catch, see TrackCatchLeanTest: as many catches as far apart, the ghost as close. That changed it from 0xe244f7cf.
+#define NB_EXPECTED_TRACK_CATCH_HASH 0x961f85a5u
 
 // A bank of one motion of frames at 30 frames a second in the rest pose, both feet down, its root standing for the
 // first frames given and then going ahead along +z, faster by 2 m/s every second up to speed, in the format of
@@ -639,7 +641,9 @@ static int TrackCatchTest( void )
 	return 0;
 }
 
-#define NB_EXPECTED_TRACK_STOP_HASH 0xb7a6c542u
+// Since 15 December 2026 a figure that falls out of the network gets the armature of its joints back and its bones may
+// sleep, see TrackLeaveTest. That changed it from 0xb7a6c542.
+#define NB_EXPECTED_TRACK_STOP_HASH 0x229c30dcu
 
 // The largest step of a bone between two sets of transforms, in meters
 static float TrackMost( const b3WorldTransform* a, const b3WorldTransform* b )
@@ -1228,6 +1232,9 @@ static int TrackCatchAimTest( void )
 	return 0;
 }
 
+// How far a bone of a figure may be turned from its animation against the root in TrackResidualTest, in radians
+#define RESIDUAL_STANDS 0.02f
+
 // The made-up network of MakeTrackNet drives a steered figure toward its animation as it is steered to walk until it
 // falls, and it gets up, in the same bits with one thread and with four, on every platform. Round 251. Round 252: the
 // trunk of the animation turns by what each joint has room for, see nbTurnTrunk. December 2026: hands and feet turn
@@ -1238,11 +1245,10 @@ static int TrackCatchAimTest( void )
 // after the gait of the library, whose feet the old foot system places. That changed it from 0xbbaafe48. Since the same
 // day the bones are measured against the pose the animation caught in the decision after a catch, see TrackCatchAimTest:
 // the figure falls in the same step after three catches, but right after its first catch the farthest bone measures
-// 0.24 instead of 0.56 m, which the ghost goes after, see nbTrackPullWeight. That changed it from 0xb03fcac9.
-// How far a bone of a figure may be turned from its animation against the root in TrackResidualTest, in radians
-#define RESIDUAL_STANDS 0.02f
-
-#define NB_EXPECTED_TRACK_ANIMATION_HASH 0x5086a2c9u
+// 0.24 instead of 0.56 m, which the ghost goes after, see nbTrackPullWeight. That changed it from 0xb03fcac9. Since 15
+// December 2026 a figure that falls out of the network gets the armature of its joints back, see TrackLeaveTest. That
+// changed it from 0x5086a2c9.
+#define NB_EXPECTED_TRACK_ANIMATION_HASH 0xb227d37bu
 
 // A figure that follows its animation falls where a bone stays past half a meter for 0.3 s, at once where a bone goes
 // past 0.75 m or its anchor bone past half a meter, and the time starts again where the bone comes back. The bones of
@@ -1691,8 +1697,10 @@ static int TrackAnimationTest( void )
 // figure fall, see NB_TRACK_LOST, which changed it from 0x4834b78b; the figures fall and track again as often.
 #define TRACK_MANY 6
 // Since the same day the bones are measured against the pose the animation caught in the decision after a catch, see
-// TrackCatchAimTest, as many falls and as many times tracking again. That changed it from 0x81f7eae2.
-#define NB_EXPECTED_TRACK_MANY_HASH 0xb7e1ddbbu
+// TrackCatchAimTest, as many falls and as many times tracking again. That changed it from 0x81f7eae2. Since 15 December
+// 2026 a figure that falls out of the network gets the armature of its joints back and its bones may sleep, see
+// TrackLeaveTest, as many falls and as many times tracking again. That changed it from 0xb7e1ddbb.
+#define NB_EXPECTED_TRACK_MANY_HASH 0x934a091bu
 
 static uint32_t RunTrackManyScenario( int threadCount, int* fellCount, int* trackedAgain )
 {
@@ -1806,6 +1814,293 @@ static int TrackManyTest( void )
 	return 0;
 }
 
+// The armature of the joint of a bone as Box3D has it, see nbBoneDef::armature
+static float TrackJointArmature( nbFigureId figure, int bone )
+{
+	b3JointId joint = nbFigure_GetJoint( figure, bone );
+	if ( bone == 0 || b3Joint_IsValid( joint ) == false )
+	{
+		return 0.0f;
+	}
+	b3JointType type = b3Joint_GetType( joint );
+	return type == b3_revoluteJoint ? b3RevoluteJoint_GetArmature( joint )
+		   : type == b3_sphericalJoint ? b3SphericalJoint_GetArmature( joint )
+									   : 0.0f;
+}
+
+// A figure that fell out of the network has the armature on its joints it had before the network and its bones may sleep,
+// and got up it stands animated without its animation catching it: until 14 December 2026 its joints kept the armature
+// of the training, its bones never slept, and the animation caught it every 0.1 s after the error of its last decision
+static int TrackLeaveTest( void )
+{
+	TrackNet net;
+	MakeTrackNet( &net );
+	nbTracker* tracker = nbCreateTracker( net.data, net.size );
+	size_t size;
+	unsigned char* data = MakeStandBank( &size );
+	nbMotionBank* bank = nbCreateMotionBank( data, size );
+	free( data );
+	TrackScene scene;
+	CreateTrackScene( &scene, 1, true );
+	nbFigure_SetMotionBank( scene.figure, bank );
+	nbSteer stand = { b3Vec3_zero, 0.4f, true, false };
+	for ( int step = 0; step < 6; ++step )
+	{
+		nbFigure_Steer( scene.figure, &stand );
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+	}
+	float before[TRACK_BONES];
+	for ( int i = 0; i < TRACK_BONES; ++i )
+	{
+		before[i] = TrackJointArmature( scene.figure, i );
+	}
+	bool tracked = nbFigure_TrackAnimation( scene.figure, tracker );
+	float hand = TrackJointArmature( scene.figure, nb_humanoidHandLeft );
+	int fellAt = -1, stoodAt = -1, catches = 0, caught = -1;
+	bool armatureBack = false, sleeps = false;
+	float lastError = 0.0f;
+	for ( int step = 0; tracked && step < 60 * 40; ++step )
+	{
+		nbFigure_Steer( scene.figure, &stand );
+		if ( step == 600 && fellAt < 0 )
+		{
+			nbFigure_Knockdown( scene.figure );
+		}
+		int stateBefore = nbFigure_GetState( scene.figure );
+		if ( stateBefore == nb_figureTracked )
+		{
+			lastError = nbFigure_GetTrackError( scene.figure );
+		}
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		int state = nbFigure_GetState( scene.figure );
+		if ( fellAt < 0 && state == nb_figureRagdoll )
+		{
+			fellAt = step;
+			armatureBack = true;
+			for ( int i = 1; i < TRACK_BONES; ++i )
+			{
+				armatureBack = armatureBack && TrackJointArmature( scene.figure, i ) == before[i];
+			}
+			sleeps = b3Body_IsSleepEnabled( nbFigure_GetBody( scene.figure, 0 ) );
+		}
+		if ( fellAt >= 0 && stoodAt < 0 && state == nb_figureAnimated )
+		{
+			stoodAt = step;
+			catches = nbFigure_GetInfo( scene.figure ).matchCatches;
+		}
+		if ( stoodAt >= 0 && step == stoodAt + 180 )
+		{
+			caught = nbFigure_GetInfo( scene.figure ).matchCatches - catches;
+			break;
+		}
+	}
+	printf( "  left the network: hand armature %.4f before, %.4f in the network; fell at step %d after an error of %.3f m, armature as "
+			"before %d, sleep %d; stood at step %d, caught %d times in the 3 s after\n",
+			(double)before[nb_humanoidHandLeft], (double)hand, fellAt, (double)lastError, armatureBack, sleeps, stoodAt, caught );
+	DestroyTrackScene( &scene );
+	nbDestroyTracker( tracker );
+	nbDestroyMotionBank( bank );
+	free( net.data );
+	ENSURE( tracked && hand != before[nb_humanoidHandLeft] );
+	ENSURE( fellAt >= 0 && armatureBack && sleeps );
+	ENSURE( stoodAt >= 0 && caught == 0 );
+	return 0;
+}
+
+// A calm figure asked to go back to its animation, hit hard before the next step: it stays in the network and takes the
+// hit, as nbFigure_StopTracking says. Until 14 December 2026 the step laid the hit on and the update made its bones
+// kinematic, the pelvis moved 2 cm.
+static int TrackStopHitTest( void )
+{
+	HitStepRun run;
+	bool fine = StartHitStepRun( &run );
+	int asked = -1;
+	for ( int step = 0; fine && step < 300; ++step )
+	{
+		if ( nbFigure_StopTracking( run.scene.figure ) )
+		{
+			asked = step;
+			break;
+		}
+		StepHitStepRun( &run, 0 );
+	}
+	int after = -1;
+	float most = 0.0f;
+	if ( asked >= 0 )
+	{
+		b3Pos start = b3Body_GetPosition( nbFigure_GetBody( run.scene.figure, 0 ) );
+		b3Pos at = b3Body_GetWorldCenter( nbFigure_GetBody( run.scene.figure, nb_humanoidChest ) );
+		nbHitDef hit = { 0, nb_humanoidChest, { 0.0f, 0.0f, 300.0f }, at };
+		nbFigure_ApplyHit( run.scene.figure, &hit );
+		StepHitStepRun( &run, 0 );
+		after = nbFigure_GetState( run.scene.figure );
+		for ( int step = 0; step < 120; ++step )
+		{
+			most = b3MaxFloat( most, b3Length( b3SubPos( b3Body_GetPosition( nbFigure_GetBody( run.scene.figure, 0 ) ), start ) ) );
+			StepHitStepRun( &run, 0 );
+		}
+	}
+	printf( "  asked to go back at step %d, hit with 300 N s: state after the step %d (tracked %d), the pelvis moved up to %.2f m\n",
+			asked, after, nb_figureTracked, (double)most );
+	EndHitStepRun( &run );
+	ENSURE( fine && asked >= 0 );
+	ENSURE( after == nb_figureTracked && most > 0.5f );
+	return 0;
+}
+
+// A figure that catches itself after a hit, given a motion without frames to track or not: refused, it goes on to the
+// bit as without the call. Until 14 December 2026 it lost its upright hold first.
+static uint32_t RunTrackRefusedScenario( bool ask, int* stateAfterHit, bool* refused )
+{
+	TrackNet net;
+	MakeTrackNet( &net );
+	nbTracker* tracker = nbCreateTracker( net.data, net.size );
+	TrackScene scene;
+	CreateTrackScene( &scene, 1, false );
+	for ( int step = 0; step < 6; ++step )
+	{
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+	}
+	b3Pos at = b3Body_GetWorldCenter( nbFigure_GetBody( scene.figure, nb_humanoidChest ) );
+	nbHitDef hit = { 0, nb_humanoidChest, { 0.0f, 0.0f, 60.0f }, at };
+	nbFigure_ApplyHit( scene.figure, &hit );
+	*stateAfterHit = nbFigure_GetState( scene.figure );
+	*refused = true;
+	if ( ask )
+	{
+		b3WorldTransform stand[TRACK_BONES];
+		nbFigure_GetBoneTransforms( scene.figure, stand, TRACK_BONES );
+		b3Vec3 zero[TRACK_BONES] = { 0 };
+		nbTrackMotion empty = { stand, zero, zero, 0, 30.0f, 0.0f };
+		*refused = nbFigure_TrackMotion( scene.figure, tracker, &empty ) == false;
+	}
+	uint32_t hash = 2166136261u;
+	for ( int step = 0; step < 120; ++step )
+	{
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		b3WorldTransform bones[TRACK_BONES];
+		nbFigure_GetBoneTransforms( scene.figure, bones, TRACK_BONES );
+		hash = TrackHash( hash, bones, sizeof( bones ) );
+	}
+	DestroyTrackScene( &scene );
+	nbDestroyTracker( tracker );
+	free( net.data );
+	return hash;
+}
+
+static int TrackRefusedTest( void )
+{
+	int state, stateAsked;
+	bool refused, refusedAsked;
+	uint32_t plain = RunTrackRefusedScenario( false, &state, &refused );
+	uint32_t asked = RunTrackRefusedScenario( true, &stateAsked, &refusedAsked );
+	printf( "  refused a motion without frames while it catches itself (state %d, balancing %d): refused %d, 0x%08x as without "
+			"the call 0x%08x\n",
+			stateAsked, nb_figureBalancing, refusedAsked, asked, plain );
+	ENSURE( state == nb_figureBalancing && stateAsked == nb_figureBalancing && refusedAsked );
+	ENSURE( asked == plain );
+	return 0;
+}
+
+// A figure walking after a bank plays a clip: it plays it as without the bank, standing where it stood. Until 14 December
+// 2026 its capsule went on as fast as the bank had last sent it, 4 m in a clip of 2 s after walking at 2 m/s.
+static float RunBankClipScenario( bool withBank )
+{
+	size_t size;
+	unsigned char* data = MakeMoveBank( &size, 180, 0, 2.0f );
+	nbMotionBank* bank = nbCreateMotionBank( data, size );
+	free( data );
+	TrackScene scene;
+	CreateTrackScene( &scene, 1, true );
+	if ( withBank )
+	{
+		nbFigure_SetMotionBank( scene.figure, bank );
+	}
+	nbSteer go = { { 1.5f * sinf( 0.4f ), 0.0f, 1.5f * cosf( 0.4f ) }, 0.4f, true, false };
+	for ( int step = 0; step < 90; ++step )
+	{
+		nbFigure_Steer( scene.figure, &go );
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+	}
+	static nbKeyframe keyframes[NB_HUMANOID_CLIP_KEYFRAMES];
+	static b3Quat rotations[NB_HUMANOID_CLIP_KEYFRAMES * TRACK_BONES];
+	nbClipDef clip;
+	nbMakeHumanoidClip( nb_clipIdle, 1.8f, keyframes, rotations, NB_HUMANOID_CLIP_KEYFRAMES, &clip );
+	clip.loop = true;
+	b3WorldTransform before = nbFigure_GetFrame( scene.figure );
+	nbFigure_PlayClip( scene.figure, &clip, 1.0f );
+	for ( int step = 0; step < 120; ++step )
+	{
+		nbFigure_Steer( scene.figure, &go );
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+	}
+	float moved = b3Length( b3SubPos( nbFigure_GetFrame( scene.figure ).p, before.p ) );
+	DestroyTrackScene( &scene );
+	nbDestroyMotionBank( bank );
+	return moved;
+}
+
+// A figure that stands after a bank and follows its animation with a network that corrects nothing, hit on the chest
+// with the given impulse in N s so that it topples: how often the animation caught it, the step it fell at and how high
+// its pelvis was then
+static void RunCatchLeanScenario( float impulse, int* catches, int* fellAt, float* pelvisAtFall )
+{
+	HitStepRun run;
+	bool fine = StartHitStepRun( &run );
+	int first = nbFigure_GetInfo( run.scene.figure ).matchCatches;
+	*fellAt = -1;
+	*pelvisAtFall = -1.0f;
+	for ( int step = 0; fine && step < 240; ++step )
+	{
+		if ( step == 20 )
+		{
+			b3BodyId chest = nbFigure_GetBody( run.scene.figure, nb_humanoidChest );
+			nbHitDef hit = { 1, nb_humanoidChest, { 0.0f, 0.0f, impulse }, b3Body_GetWorldCenter( chest ) };
+			nbFigure_ApplyHit( run.scene.figure, &hit );
+		}
+		StepHitStepRun( &run, 0 );
+		if ( nbFigure_GetState( run.scene.figure ) != nb_figureTracked )
+		{
+			*fellAt = step;
+			*pelvisAtFall = (float)b3Body_GetPosition( nbFigure_GetBody( run.scene.figure, 0 ) ).y;
+			break;
+		}
+	}
+	*catches = nbFigure_GetInfo( run.scene.figure ).matchCatches - first;
+	EndHitStepRun( &run );
+}
+
+// A body the animation catches leaning far over is measured against the aim from before the catch, see
+// NB_TRACK_CATCH_UPRIGHT in figure_track.c, so it falls while its pelvis is still high. Until 15 December 2026 the
+// decision after every catch measured against the pose caught, which is the pose of the body: the animation caught it
+// every 0.1 s, and it fell with its pelvis 0.56, 0.63 and 0.60 m high after these hits, at steps 63, 47 and 43.
+static int TrackCatchLeanTest( void )
+{
+	const float impulses[] = { 60.0f, 90.0f, 120.0f };
+	bool high = true;
+	for ( int k = 0; k < 3; ++k )
+	{
+		int catches, fellAt;
+		float pelvis;
+		RunCatchLeanScenario( impulses[k], &catches, &fellAt, &pelvis );
+		printf( "  a hit of %.0f N s on the chest: caught %d times, fell at step %d with the pelvis %.3f m high\n",
+				(double)impulses[k], catches, fellAt, (double)pelvis );
+		high = high && fellAt >= 0 && pelvis > 0.7f;
+	}
+	ENSURE( high );
+	return 0;
+}
+
+
+static int BankClipTest( void )
+{
+	float withBank = RunBankClipScenario( true ), without = RunBankClipScenario( false );
+	printf( "  a clip of 2 s after walking at 2 m/s: the figure moved %.3f m with a bank, %.3f m without\n", (double)withBank,
+			(double)without );
+	ENSURE( withBank < 0.2f && without < 0.2f );
+	return 0;
+}
+
 int TrackTest( void );
 
 int TrackTest( void )
@@ -1822,6 +2117,11 @@ int TrackTest( void )
 	RUN_TEST( TrackLostTest );
 	RUN_TEST( TrackHitTest );
 	RUN_TEST( TrackHitStepTest );
+	RUN_TEST( TrackLeaveTest );
+	RUN_TEST( TrackStopHitTest );
+	RUN_TEST( TrackRefusedTest );
+	RUN_TEST( BankClipTest );
+	RUN_TEST( TrackCatchLeanTest );
 	RUN_TEST( TrackLostArmsTest );
 	RUN_TEST( TrackCatchAimTest );
 	RUN_TEST( TrackReachTest );

@@ -952,7 +952,9 @@ bool nbMoveSteered( nbWorld* world, int index, nbFigure* f, float timeStep, b3Ve
 	// Walking after a bank of motions it goes as the root of the recording goes, see figure_match.c, and as the ghost of a
 	// figure that tracks its animation also a share of the way to where its anchor bone was at the last decision, over
 	// the ground, see NB_TRACK_PULL
-	if ( f->bank != NULL )
+	// A clip the game plays it plays as without the bank: until 14 December 2026 its capsule went on as fast as the bank
+	// had last sent it, 4 m in a clip of 2 s after walking at 2 m/s.
+	if ( f->bank != NULL && f->playing == false )
 	{
 		flat = b3MulSub( f->matchVelocity, b3Dot( f->matchVelocity, up ), up );
 		if ( nbTracksAnimation( f ) && timeStep > 0.0f )

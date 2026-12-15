@@ -18277,6 +18277,22 @@ Bibliothek geprüft, ob er dort ansetzen kann; gemessen ist noch keiner, außer 
   0,35: Den Rest fängt der Mensch mit den Füßen ab, das soll das Netz lernen. `training8.sh` nimmt CrowdDNA mit
   `CROWD`, `~/nebenan_t8c.pt` ist so geschrieben (12002 Bewegungen); `mimic_match8.py` findet die Stöße daneben.
   Zahlen im README unter „Die Stöße von CrowdDNA im Training“.
+  **Gegengelesen in der Nacht zum 15. Dezember 2026:**
+  - Ein Stoß sitzt jetzt am ersten Knochen, den die Stange trifft, mit den echten Formen: meist die Brust (958 von
+    1182) statt eines Oberarms (vorher 947).
+  - Die Reibung bleibt über eine Bewertung erhalten.
+  - Stoßdateien einer alten Umrechnung brechen mit einer Meldung ab.
+  - Nach einem Treffer liest der Simulator nicht mehr alle Figuren neu.
+  - In der Bibliothek: Eine Figur, die aus dem Netz fiel, bekommt ihre Gelenke zurück und wird nicht mehr alle 0,1 s
+    aufgefangen. Ein Schlag nach `nbFigure_StopTracking` geht nicht mehr verloren. Ein abgelehntes
+    `nbFigure_TrackMotion` ändert nichts mehr. Ein Clip nach der Bank steht.
+
+  Siehe README „Gegengelesen: das Netz verlassen, die Stöße im Training“.
+  **Stürze nach dem Auffangen, behoben am 15. Dezember 2026:** Seit dem Maß gegen die aufgefangene Pose (85512d8) fing
+  die Animation einen fallenden Körper alle 0,1 s wieder auf. Er fiel erst mit dem Becken unter 0,6 m, mit dem Kopf
+  zuerst nach 40 bis 55 statt 23 bis 31 % der Treffer. Jetzt gilt das Maß nur bis 75° Neigung des Kopfes über dem
+  Becken. Damit fällt der Kopf nach 26 bis 34 % zuerst, und die Figur steht fast so oft wie mit dem Maß. Siehe README
+  „Stürze nach dem Auffangen“.
 
 #### Paket F: Feinschliff der Steuerung über die Bank
 
@@ -18930,7 +18946,8 @@ Reihenfolge.
   - viele Tests samt ihren Prüfsummen.
 - **Wann ein Spiel zwischen Animation und Netz wechselt (E4).** `nbFigure_StopTracking` ist gebaut, aber die Regel,
   wann gewechselt wird, fehlt noch. Beim Wechsel rutschen außerdem die Füße.
-- **Stürze (E3):** Der Kopf schlägt noch mit 4 m/s auf, die Arme stützen wenig ab.
+- **Stürze (E3):** Der Kopf schlägt noch mit 4 m/s auf, die Arme stützen wenig ab. Seit dem 15. Dezember kommen die
+  Hände wieder öfter zuerst auf, siehe README „Stürze nach dem Auffangen“.
 - **Arme im Körper:** Die Bänke der Stile OnPhoneLeft und Old verlangen Posen, in denen sich Arm und Körper
   überschneiden.
 - **Gelenkgrenzen in den Aufnahmen:** Vor allem die Drehung des Fußgelenks liegt oft außerhalb des Bereichs.
@@ -18945,8 +18962,9 @@ Reihenfolge.
   dauert aber immer noch 4,2 ms, und das Netz ist der größte Posten.
 
 **Inhalte, die Aufnahmen brauchen**
-- **Stolpern, Stöße und Stürze (E16):** CrowdDNA ist auf die Figur umgerechnet, 1182 Bewegungen mit ihren Stößen; es
-  fehlt der Stoß als Kraft im Simulator, damit sie ins Training können. CMU ist noch nicht umgerechnet.
+- **Stolpern, Stöße und Stürze (E16):** CrowdDNA ist auf die Figur umgerechnet, 1182 Bewegungen mit ihren Stößen, und
+  seit dem 14. Dezember stößt der Trainings-Simulator wie die Aufnahme. Seit dem 15. Dezember trifft der Stoß den
+  Knochen, den die Stange trifft. CMU ist noch nicht umgerechnet.
 - Weiter in die Zukunft:
   - Kampfstand (F90);
   - Aufstehen mit dem Netz (E11);

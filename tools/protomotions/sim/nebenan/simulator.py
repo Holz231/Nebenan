@@ -159,6 +159,8 @@ class NebenanSimulator(Simulator):
             ground = dict(friction=float(self.terrain.sim_config.static_friction), vertices=vertices,
                           triangles=np.asarray(self.terrain.triangles).astype(np.int32))
         self._sim = Sim(library_path(params.library), self.num_envs, worlds=max(1, min(worlds, self.num_envs)), **ground)
+        # the factor on the friction of the library each figure has now, see friction_range
+        self._friction_factor = np.ones(self.num_envs, np.float32)
         info = self.robot_config.kinematic_info
         counts = [len(axes) for axes in info.hinge_axes_map.values()]
         mine = [self._sim.bone_dofs(bone) for bone in range(1, self._sim.bodies)]
@@ -278,7 +280,23 @@ class NebenanSimulator(Simulator):
         low_high = self.config.sim.friction_range
         if low_high is not None:
             low, high = float(low_high[0]), float(low_high[1])
-            self._sim.set_friction(ids, low + (high - low) * torch.rand(len(ids)).numpy())
+            self._friction_factor[ids] = low + (high - low) * torch.rand(len(ids)).numpy()
+            self._sim.set_friction(ids, self._friction_factor[ids])
+
+    # An evaluation of ProtoMotions saves the state of every figure, resets them all and puts them back after it with
+    # reset_envs, which draws their friction again. The factors go with the state, so that a figure goes on after an
+    # evaluation with the friction it had before: until 14 December 2026 every figure in training got another in the
+    # middle of its episode at every evaluation.
+
+    def save_backend_state(self):
+        return {"friction_factor": torch.from_numpy(self._friction_factor.copy())}
+
+    def restore_backend_state(self, state) -> None:
+        if set(state) != {"friction_factor"}:
+            raise ValueError("not a state of the simulator nebenan: %s" % sorted(state))
+        self._friction_factor[:] = state["friction_factor"].numpy()
+        if self.config.sim.friction_range is not None:
+            self._sim.set_friction(np.arange(self.num_envs), self._friction_factor)
 
     def _apply_root_velocity_impulse(self, linear_velocity, angular_velocity, env_ids) -> None:
         self._sim.push(env_ids.detach().cpu().numpy(), linear_velocity.detach().cpu().numpy(),

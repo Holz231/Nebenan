@@ -19,8 +19,10 @@ pushes.csv in out_dir has a row per trial, the times in seconds from the start o
   toward           where the pole points at the peak on the ground, in degrees in the frame of the person at the start
                    of the trial: 0 ahead, 90 to the left. See pole_of
   x, y, z          the same as a unit vector in the axes of the model, x ahead, y left, z up, as the motion is
-  bone             the bone of the library nearest to the end of the pole at the peak, as the motion poses it, and how
-  distance         far that end lies from the surface of the bone, in meters
+  bone             the bone of the library the pole meets at the peak, as the motion poses it: the first shape along the
+                   pole from its end, see surface
+  distance         how far the end of the pole lies from where it meets that bone, in meters
+  met              yes, or no where the pole passes the body within REACH: then the bone nearest to the end of the pole
   height           how high that end is, in meters, in the size of the library
   scale            the legs of the library by those of the person
   swapped          the pairs of markers whose names left and right the file mixed up, see markers.py
@@ -29,7 +31,8 @@ pushes.csv in out_dir has a row per trial, the times in seconds from the start o
   frame            the frame of the motion nearest to the peak, at 30 per second
   tip              where the end of the pole is at the peak, in meters in the world of the motion, in the axes of the
                    model, as root_pos has it
-  local            the same in the frame of the bone, in the axes of the model, as its body lies in the motion
+  at               where the pole meets the bone, the same way; the end of the pole where it met none
+  local            that point in the frame of the bone, in the axes of the model, as its body lies in the motion
   mass             the mass of the person in kilograms, from Anonymous_Anat_Info.csv of the dataset
   rate, curve      the force of the pole from start to end, rate samples a second, in newtons, filtered by the dataset
 A trial that cannot be made is a row with its reason. Reads the files only, runs nothing from them. Run with python3 -I,
@@ -62,12 +65,15 @@ AFTER = 1.0
 LEAST = 10.0
 # The three markers on the pole, in meters from the one at the end that pushes: the medians over the peaks of all trials
 POLE = {'tip': 0.0, 'middle': 0.455, 'far': 1.091}
+# How far along the pole, from its end, it may meet a bone, in meters: the end lies 0.18 m from the body in the median at
+# the peak, 0.23 m in nine of ten trials, as the size of the library makes the person thinner than they are
+REACH = 0.6
 # The pole is seen whole where the distances of its markers lie this near those of POLE, in meters: at the peak in 1225
 # of the 1257 trials whose force the sensor recorded; in the other 32 one marker lies off the pole, in 13 of them all
 # through the series S15_NI
 FIT = 0.01
 COLUMNS = ('trial', 'first', 'last', 'level', 'angle', 'start', 'peak', 'end', 'impulse', 'force', 'toward', 'x', 'y',
-           'z', 'bone', 'distance', 'height', 'scale', 'swapped', 'past', 'most')
+           'z', 'bone', 'distance', 'met', 'height', 'scale', 'swapped', 'past', 'most')
 
 
 def series(root):
@@ -85,17 +91,41 @@ def calibrate(paths):
         return str(e)
 
 
-def surface(bones, poses, tip):
-    """The bone whose capsule, from start to end with its radius, lies nearest to a point, and how far the point lies
-    from its surface"""
-    best = (1e9, '')
+def distance(bone, x):
+    """How far a point x in the frame of a bone lies from the surface of its shape, below 0 inside: the capsule from
+    start to end with its radius, the box, or the box with its edges rounded by its radius as the library rounds them
+    (the hull of the library lies within a millimeter of it)"""
+    if bone['shape'] == 0:
+        a, e = np.array(bone['start']), np.array(bone['end'])
+        t = np.clip(np.dot(x - a, e - a) / max(np.dot(e - a, e - a), 1e-12), 0.0, 1.0)
+        return float(np.linalg.norm(x - (a + t * (e - a))) - bone['radius'])
+    half = np.array(bone['half'])
+    r = 0.0 if bone['shape'] == 1 else min(max(bone['radius'], 0.0), 0.95 * float(half.min()))
+    q = np.abs(x - np.array(bone['center'])) - (half - r)
+    return float(np.linalg.norm(np.maximum(q, 0.0)) + min(float(q.max()), 0.0) - r)
+
+
+def nearest(bones, poses, x):
+    """How far a point in the world lies from the nearest shape of a bone, and which bone that is"""
     p, q = poses
-    for i, bone in enumerate(bones):
-        a = p[i] + mc.qrot(q[i], np.array(bone['start']))
-        b = p[i] + mc.qrot(q[i], np.array(bone['end']))
-        t = np.clip(np.dot(tip - a, b - a) / max(np.dot(b - a, b - a), 1e-12), 0.0, 1.0)
-        best = min(best, (float(np.linalg.norm(tip - (a + t * (b - a))) - bone['radius']), bone['name']))
-    return best[1], best[0]
+    return min((distance(bone, mc.qrot(mc.qconj(q[i]), x - p[i])), i) for i, bone in enumerate(bones))
+
+
+def surface(bones, poses, tip, pole):
+    """Where the pole meets the body: from its end along the pole to the first point on the shape of a bone, stepping
+    each time as far as the nearest shape lies. Gives the index of the bone, that point in the world, how far along the
+    pole it lies and True; where the pole passes the body within REACH, the bone nearest to the end of the pole, the end
+    itself, how far it lies from that bone and False. Until 14 December 2026 every bone counted as a capsule from start
+    to end and the bone nearest to the end of the pole was taken: of the 1182 pushes 947 went to an upper arm, though the
+    pole met the chest first in 766 of them."""
+    along = 0.0
+    while along <= REACH:
+        gap, i = nearest(bones, poses, tip + along * pole)
+        if gap < 1e-4:
+            return i, tip + along * pole, along, True
+        along += max(gap, 1e-4)
+    gap, i = nearest(bones, poses, tip)
+    return i, tip, gap, False
 
 
 def pole_of(m, top):
@@ -163,10 +193,10 @@ def one(job):
         lift = frames[0]['root_p'][1] - scene.world(0.0)[0][0][1] * scale
         tip = end_of_pole * scale + np.array([0.0, lift, 0.0])
         posed = mc.pose(bones, frames[k]['rotations'], frames[k]['root_p'], frames[k]['root_q'])
-        bone, distance = surface(bones, posed, tip)
-        index = [b['name'] for b in bones].index(bone)
+        index, at, distance, met = surface(bones, posed, tip, mc.unit(pole))
+        bone = bones[index]['name']
         p, q = posed
-        local = mc.qrot(np.array([-q[index][0], -q[index][1], -q[index][2], q[index][3]]), tip - p[index])
+        local = mc.qrot(mc.qconj(q[index]), at - p[index])
         axes = em.turn(pole)
         row.update({'first': str(first), 'last': str(last),
                     'start': '%.3f' % (start / scene.rate), 'peak': '%.3f' % (top / scene.rate),
@@ -174,10 +204,11 @@ def one(job):
                     'impulse': '%.2f' % (np.clip(force[start:end + 1], 0.0, None).sum() / scene.rate),
                     'force': '%.1f' % force[top], 'toward': '%.0f' % toward,
                     'x': '%.3f' % axes[0], 'y': '%.3f' % axes[1], 'z': '%.3f' % axes[2], 'bone': bone,
-                    'distance': '%.3f' % distance, 'height': '%.3f' % tip[1], 'scale': '%.3f' % scale,
+                    'distance': '%.3f' % distance, 'met': 'yes' if met else 'no', 'height': '%.3f' % tip[1], 'scale': '%.3f' % scale,
                     'swapped': ' '.join(scene.swapped), 'past': str(int(np.sum(past > 0.0))),
                     'most': '%.1f' % float(np.degrees(past.max())),
                     'frame': k, 'tip': [round(float(v), 4) for v in em.turn(tip)],
+                    'at': [round(float(v), 4) for v in em.turn(at)],
                     'local': [round(float(v), 4) for v in em.turn(local)], 'mass': mass, 'rate': float(scene.rate),
                     'curve': [round(float(v), 2) for v in force[start:end + 1]]})
         line = '%s: %.1f s, %s N s, toward %s deg, at the %s, %s hinges past their range' % (

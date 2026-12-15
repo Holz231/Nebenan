@@ -2764,6 +2764,13 @@ static void ApplyPlayerBank( App& app )
 	{
 		std::vector<unsigned char> file = ReadWholeFile( app.bankFolder + app.bankNames[app.playerBank] + ".nbbank" );
 		nbMotionBank* bank = file.empty() ? nullptr : nbCreateMotionBank( file.data(), file.size() );
+		// A file that does not load leaves the figure the bank it has: driven by the network it keeps it anyway, see
+		// nbFigure_SetMotionBank, and freeing it under the figure would leave the library reading freed memory
+		if ( bank == nullptr && app.bank != nullptr )
+		{
+			app.playerBank = app.bankLoaded;
+			return;
+		}
 		nbFigure_SetMotionBank( app.player, bank );
 		if ( app.bank != nullptr )
 		{
@@ -3844,8 +3851,9 @@ static void UpdatePlayer( App& app, float dt )
 			nbFigure_SetMotionBank( app.player, nullptr );
 			app.playerBankOff = true;
 		}
-		else if ( app.playerBefore == false )
+		else if ( app.playerBefore == false && app.playerKicks == false )
 		{
+			// After a kick: the network never learnt one, see PlayerMayKick
 			if ( app.playerBankOff )
 			{
 				ApplyPlayerBank( app );
