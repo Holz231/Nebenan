@@ -19330,7 +19330,12 @@ README von `tools/protomotions`.
   lassen, liegen lassen), in einer halben Sekunde in das passende Bild der Bank zum Aufstehen übergehen und dann der
   Aufnahme folgen; dazu das Rauschen beim Start, das ProtoMotions mitbringt. Warmstart von Training 8c. ProtoMotions hat
   auch Starts aus gefallenen Lagen (`RecoveryResetConfig`), aber ohne eine Vorlage, die aus dieser Lage kommt; für das
-  Folgen von Bewegungen nutzt es kein Experiment.
+  Folgen von Bewegungen nutzt es kein Experiment. **Vorbereitet am 15. Dezember 2026:** `nebenan_match_check getup`
+  nimmt Stürze der Figur in der Bibliothek auf (gehen oder rennen in zufälliger Richtung, umgeworfen, meist mit einem
+  Treffer aus zufälliger Richtung) und wie sie ohne Netz nach R2 aufsteht, aus der Lage der Ragdoll bis zum Stehen;
+  `training9.sh` macht das für 30 Stile mit je 20 Stürzen und legt die Bewegungen hinter die von Training 8c. Hier
+  geprüft: 60 von 60 aufgestanden, das ganze Skript läuft durch. Training 9 selbst startet auf dem PC als Warmstart von
+  8c (`shared_std.py`, weil neue Bewegungen dazukommen), Anleitung im README unter Training 9.
 - **R4, Abfangen statt Fallen.** Heute fällt eine Figur, sobald ein Knochen eine Weile mehr als 0,5 m von der Animation
   ist. Mit dem Netz von Training 8c (Stöße von CrowdDNA) messen, wie oft das Auffangen (E2) reicht, und ob eine weitere
   Grenze im Spiel und im Training (wie PHC: ein Ziel, das die Figur aus ihrer Lage erreichen kann) die Stürze senkt,

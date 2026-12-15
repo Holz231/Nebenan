@@ -7,6 +7,7 @@
 //   nebenan_match_check [--track TRACKER] [--bank FILE] cost FIGURES SECONDS [SEED [THREADS]]
 //   nebenan_match_check --bank FILE raw
 //   nebenan_match_check --bank FILE corpus DIR COUNT SECONDS [SEED [hard|pad]]
+//   nebenan_match_check --bank FILE --getup FILE getup DIR COUNT [SEED]
 // The first steers the figure through the program of nebenan_gait_check, stand, walk, run, stop, walk backward, rest,
 // to the side, pause, a bend and an end, at the speeds given, by default 0.8 m/s walking and 1.4 running. The second
 // steers it COUNT times SECONDS long at random, the same for the same SEED: it stands, turns on the spot, walks and
@@ -22,40 +23,44 @@
 // when the velocity of its pelvis first came a quarter of the way to the one steered, see ANSWER_SHARE, and when it
 // first went over to another frame of its bank, in the mean, median and 95th percentile over the parts. It runs the
 // program again and with four threads: every bone has to end where it ended, to the bit.
-// The third steers FIGURES figures at random for SECONDS and tells how long a step of the world takes, in the mean and
-// the slowest step in a hundred, with --track all of them driven by the network, on THREADS threads, one by default,
-// and a hash of where the bones of all figures ended: the same with any number of threads, F103 E5. The fourth tells
-// how fast a foot that stands slides in the recordings of the bank themselves, the measure for the figure. The fifth,
-// for training 5 (F101 R6): COUNT motions of SECONDS each, steered at random as in the second, the same for the same
-// SEED, recorded as DIR/library_bank_000.bin and on in the format of nebenan_gait_check --corpus (NBMOTION): every bone
-// at every step of 1/60 s, its place, rotation, the velocity of its origin and its angular velocity. With hard, for
-// training 6, the parts last 0.6 to 2.5 s and come where the figure fell after the banks: a turn of 120 to 180 degrees
-// while running in three of ten, one of 60 to 120 in one of ten, a short stand to start from in two, a walk or run in any
-// direction in two and the side or back with the heading held in two. With pad, for training 7, as a player with a
-// gamepad steers it, the parts of the second form pad.
-// With --track the network of the file export_tracker.py writes drives the bones of the figure toward its animation,
-// see nbFigure_TrackAnimation, F101 R4: it tells how often the network lost the bones and the figure fell, and how far
-// the bones were from where the decision before sent them; a fallen figure gets up and is tracked again.
-// With --track and --push the figure gets a push every SOONEST to LATEST seconds, by default 2 to 5, while the network
-// drives it, as a training gives them (training 6, mimic_match6.py: 0.3 0.1 0.3; training 7, mimic_match7.py: 0.5 0.1
-// 0.5 1.5 4): the whole figure gets a velocity of up to ACROSS m/s along each axis over the ground and up to UP m/s up
-// or down, and turns about its root at up to SPIN rad/s about each axis, the same as nbsim_push gives it in training.
-// It tells how many pushes landed and how often the figure fell within 2 s of one. The pushes are the same for the
-// same SEED, and the same for every run of the program.
-// With --bank, round 263 (R5): how fast a foot the animation has down slid in the 0.25 s after the figure went over
-// to another frame of its bank and elsewhere; with --track also how fast a foot slipped over the ground at the points
-// it pressed on it with in Box3D, whatever the animation has, the slide the eye sees, without the way of a foot that
-// rolls over its toes.
-// With --track and --toggle, F103 E4, the figure follows its animation with the network for ON seconds, is then asked
-// every update to go back to its animation, see nbFigure_StopTracking, stays animated for OFF seconds and is taken by
-// the network again. It tells how often it went back, how long it was asked before it was calm (median and 95th
+// The sixth, for training 9 (E11 R3 in the roadmap): COUNT falls of the figure, each after it walked or ran 1 to 3 s in
+// a direction and at a speed at random and knocked down, in three of four with a hit from a direction at random on a
+// bone at random as it goes down, and how it gets up after the bank of --getup, see nbFigure_SetGetUp, without a
+// network: from the pose it lies in, which the ragdoll of the library took, fading into the frame of the bank nearest
+// it, the motion of that frame through to its end, and a second of standing after the bank of --bank. That animation is
+// what a network follows in a game after a fall; recorded as DIR/library_getup_000.bin and on, as the fifth records,
+// from the update it begins to get up. A fall that wakes up standing, or gets up with the clips of the library, is not
+// written. The third steers FIGURES figures at random for SECONDS and tells how long a step of the world takes, in the
+// mean and the slowest step in a hundred, with --track all of them driven by the network, on THREADS threads, one by
+// default, and a hash of where the bones of all figures ended: the same with any number of threads, F103 E5. The fourth
+// tells how fast a foot that stands slides in the recordings of the bank themselves, the measure for the figure. The
+// fifth, for training 5 (F101 R6): COUNT motions of SECONDS each, steered at random as in the second, the same for the
+// same SEED, recorded as DIR/library_bank_000.bin and on in the format of nebenan_gait_check --corpus (NBMOTION): every
+// bone at every step of 1/60 s, its place, rotation, the velocity of its origin and its angular velocity. With hard,
+// for training 6, the parts last 0.6 to 2.5 s and come where the figure fell after the banks: a turn of 120 to 180
+// degrees while running in three of ten, one of 60 to 120 in one of ten, a short stand to start from in two, a walk or
+// run in any direction in two and the side or back with the heading held in two. With pad, for training 7, as a player
+// with a gamepad steers it, the parts of the second form pad. With --track the network of the file export_tracker.py
+// writes drives the bones of the figure toward its animation, see nbFigure_TrackAnimation, F101 R4: it tells how often
+// the network lost the bones and the figure fell, and how far the bones were from where the decision before sent them;
+// a fallen figure gets up and is tracked again. With --track and --push the figure gets a push every SOONEST to LATEST
+// seconds, by default 2 to 5, while the network drives it, as a training gives them (training 6, mimic_match6.py: 0.3
+// 0.1 0.3; training 7, mimic_match7.py: 0.5 0.1 0.5 1.5 4): the whole figure gets a velocity of up to ACROSS m/s along
+// each axis over the ground and up to UP m/s up or down, and turns about its root at up to SPIN rad/s about each axis,
+// the same as nbsim_push gives it in training. It tells how many pushes landed and how often the figure fell within 2 s
+// of one. The pushes are the same for the same SEED, and the same for every run of the program. With --bank, round 263
+// (R5): how fast a foot the animation has down slid in the 0.25 s after the figure went over to another frame of its
+// bank and elsewhere; with --track also how fast a foot slipped over the ground at the points it pressed on it with in
+// Box3D, whatever the animation has, the slide the eye sees, without the way of a foot that rolls over its toes. With
+// --track and --toggle, F103 E4, the figure follows its animation with the network for ON seconds, is then asked every
+// update to go back to its animation, see nbFigure_StopTracking, stays animated for OFF seconds and is taken by the
+// network again. It tells how often it went back, how long it was asked before it was calm (median and 95th
 // percentile), how often it fell within 2 s of the network taking it, and of the network taking it while its pelvis
 // went faster than 1.5 m/s, how soon after it at the soonest (-1 without a fall), the share of updates it was animated,
-// and the
-// jolts, see ToggleWatch: the largest change of the velocity of a bone between two updates, in m/s squared, the most
-// of it in the 40 updates after it went back, after the network took it, and in windows as long elsewhere, as median,
-// 95th percentile and most of the windows, for all bones and for the pelvis; and how fast a standing foot slid in the
-// windows after it went back.
+// and the jolts, see ToggleWatch: the largest change of the velocity of a bone between two updates, in m/s squared, the
+// most of it in the 40 updates after it went back, after the network took it, and in windows as long elsewhere, as
+// median, 95th percentile and most of the windows, for all bones and for the pelvis; and how fast a standing foot slid
+// in the windows after it went back.
 #define _CRT_SECURE_NO_WARNINGS
 #include "nebenan/nebenan.h"
 
@@ -141,6 +146,7 @@ static Part program[] = {
 #define PROGRAM_COUNT ( (int)( sizeof( program ) / sizeof( program[0] ) ) )
 
 static nbMotionBank* bank = NULL;
+static nbMotionBank* getUpBank = NULL;
 
 // With --track the network that drives the bones toward the animation, see nbFigure_TrackAnimation
 static nbTracker* tracker = NULL;
@@ -1150,6 +1156,128 @@ static int Corpus( const char* dir, int count, float seconds, uint32_t seed, boo
 	return written == count ? 0 : 1;
 }
 
+// The sixth form: the longest a recording of getting up may last, how long the figure has to have stood with its pelvis
+// above STOOD_SHARE of how high it was before the fall for it to end, and how low the pelvis has to be where it begins
+// to get up: one that woke up standing is no getting up
+#define GETUP_LONGEST 15.0f
+#define GETUP_STOOD 1.0f
+#define STOOD_SHARE 0.85f
+#define GETUP_LOW 0.5f
+
+static int GetUpCorpus( const char* dir, int count, uint32_t seed )
+{
+	int most = (int)( GETUP_LONGEST * RATE );
+	float* frames = malloc( sizeof( float ) * (size_t)( most + 1 ) * BONES * BODY );
+	const int bones[6] = { nb_humanoidChest, nb_humanoidPelvis, nb_humanoidHead, nb_humanoidThighLeft,
+						   nb_humanoidThighRight, nb_humanoidUpperArmLeft };
+	int written = 0;
+	for ( int m = 0; m < count; ++m )
+	{
+		Scene s;
+		if ( CreateScene( &s, 1, 1 ) == 0 )
+		{
+			printf( "the figure could not be made\n" );
+			free( frames );
+			return 1;
+		}
+		nbFigureId f = s.figures[0];
+		nbFigure_SetGetUp( f, getUpBank, NULL );
+		// Every draw in a statement of its own, so the order is the same everywhere
+		float way = Uniform( &seed, -B3_PI, B3_PI );
+		float speed = Uniform( &seed, 0.0f, 4.0f );
+		float before = Uniform( &seed, 1.0f, 3.0f );
+		uint32_t kind = Random( &seed ) % 4;
+		float from = Uniform( &seed, -B3_PI, B3_PI );
+		float impulse = Uniform( &seed, 60.0f, 200.0f );
+		int bone = bones[Random( &seed ) % 6];
+		b3CosSin go = b3ComputeCosSin( way );
+		b3CosSin hit = b3ComputeCosSin( from );
+		float stand = 0.0f;
+		int knockAt = (int)( before * RATE );
+		bool down = false, up = false, refell = false;
+		int frame = 0;
+		float stood = 0.0f, low = 0.0f;
+		int limit = knockAt + (int)( 10.0f * RATE ) + most;
+		for ( int step = 0; step < limit; ++step )
+		{
+			nbSteer steer = { { speed * go.sine, 0.0f, speed * go.cosine }, 0.0f, true, false };
+			nbSteer still = { b3Vec3_zero, 0.0f, false, false };
+			nbFigure_Steer( f, step < knockAt ? &steer : &still );
+			if ( step == knockAt )
+			{
+				stand = (float)b3Body_GetPosition( nbFigure_GetBody( f, nb_humanoidPelvis ) ).y;
+				if ( kind == 0 )
+				{
+					nbFigure_Knockdown( f );
+				}
+				else
+				{
+					b3Pos at = b3Body_GetPosition( nbFigure_GetBody( f, bone ) );
+					b3Vec3 push = { impulse * hit.sine, 0.1f * impulse, impulse * hit.cosine };
+					nbHitDef def = { (uint32_t)( m + 1 ), bone, push, at };
+					nbFigure_ApplyHit( f, &def );
+					// It falls with the velocities the hit gave its bones, even where it would have caught itself
+					nbFigure_Knockdown( f );
+				}
+			}
+			nbWorld_Step( s.world, 1.0f / RATE, 4 );
+			nbFigureState state = nbFigure_GetState( f );
+			down = down || state == nb_figureRagdoll;
+			if ( down && up == false && state == nb_figureAnimated )
+			{
+				up = true;
+				low = (float)b3Body_GetPosition( nbFigure_GetBody( f, nb_humanoidPelvis ) ).y;
+				if ( low > GETUP_LOW )
+				{
+					break;
+				}
+			}
+			if ( up && state != nb_figureAnimated )
+			{
+				refell = true;
+				break;
+			}
+			if ( up )
+			{
+				Record( f, frames + (size_t)frame * BONES * BODY );
+				frame += 1;
+				float pelvis = (float)b3Body_GetPosition( nbFigure_GetBody( f, nb_humanoidPelvis ) ).y;
+				stood = pelvis > STOOD_SHARE * stand ? stood + 1.0f / RATE : 0.0f;
+				if ( stood >= GETUP_STOOD || frame > most )
+				{
+					break;
+				}
+			}
+		}
+		char path[1024];
+		snprintf( path, sizeof( path ), "%s/library_getup_%03d.bin", dir, m );
+		bool good = up && low <= GETUP_LOW && refell == false && stood >= GETUP_STOOD;
+		if ( good && Write( path, frames, frame ) )
+		{
+			written += 1;
+		}
+		char how[64] = "knocked down";
+		if ( kind != 0 )
+		{
+			snprintf( how, sizeof( how ), "hit with %.0f N s on bone %d", (double)impulse, bone );
+		}
+		printf( "%s: %s, %s at %.1f m/s; %d frames, the pelvis %.2f m high at the start, %s\n", path,
+				good ? "written" : "left out", how, (double)speed, frame, (double)low,
+				down == false	 ? "did not fall"
+				: up == false	 ? "did not get up"
+				: low > GETUP_LOW ? "woke up standing"
+				: refell		 ? "fell again"
+				: stood >= GETUP_STOOD ? "stood up"
+									   : "did not stand" );
+		DestroyScene( &s );
+	}
+	free( frames );
+	printf( "%d of %d falls written\n", written, count );
+	nbDestroyMotionBank( getUpBank );
+	nbDestroyMotionBank( bank );
+	return 0;
+}
+
 // How fast a foot that stands slides in the recordings of the bank themselves, played frame by frame on the bones of
 // the humanoid of 1.8 m: the measure the figure that walks after the bank is held to
 static int Raw( void )
@@ -1254,6 +1382,29 @@ int main( int argc, char** argv )
 		}
 		a += 2;
 	}
+	if ( a + 1 < argc && strcmp( argv[a], "--getup" ) == 0 )
+	{
+		FILE* file = fopen( argv[a + 1], "rb" );
+		if ( file == NULL )
+		{
+			printf( "no file %s\n", argv[a + 1] );
+			return 1;
+		}
+		fseek( file, 0, SEEK_END );
+		long size = ftell( file );
+		fseek( file, 0, SEEK_SET );
+		unsigned char* bytes = malloc( (size_t)size );
+		size_t got = fread( bytes, 1, (size_t)size, file );
+		fclose( file );
+		getUpBank = got == (size_t)size ? nbCreateMotionBank( bytes, (size_t)size ) : NULL;
+		free( bytes );
+		if ( getUpBank == NULL )
+		{
+			printf( "the library does not take %s\n", argv[a + 1] );
+			return 1;
+		}
+		a += 2;
+	}
 	if ( a + 2 < argc && strcmp( argv[a], "--toggle" ) == 0 )
 	{
 		toggleOn = (float)atof( argv[a + 1] );
@@ -1291,7 +1442,7 @@ int main( int argc, char** argv )
 		printf( "nebenan_match_check [--track TRACKER] [--bank FILE] [--toggle ON OFF] [--push ACROSS UP SPIN [SOONEST LATEST]] "
 				"program [walk [run]] | random COUNT SECONDS [SEED] | pad COUNT SECONDS [SEED] | cost FIGURES SECONDS [SEED [THREADS]] | "
 				"raw | "
-				"corpus DIR COUNT SECONDS [SEED [hard|pad]]\n" );
+				"corpus DIR COUNT SECONDS [SEED [hard|pad]] | getup DIR COUNT [SEED] (with --getup FILE)\n" );
 		return 1;
 	}
 
@@ -1302,6 +1453,10 @@ int main( int argc, char** argv )
 		int result = Raw();
 		nbDestroyMotionBank( bank );
 		return result;
+	}
+	if ( strcmp( argv[a], "getup" ) == 0 && a + 2 < argc && bank != NULL && getUpBank != NULL && tracker == NULL )
+	{
+		return GetUpCorpus( argv[a + 1], atoi( argv[a + 2] ), a + 3 < argc ? (uint32_t)atoi( argv[a + 3] ) : 1u );
 	}
 	if ( strcmp( argv[a], "corpus" ) == 0 && a + 3 < argc && bank != NULL && tracker == NULL )
 	{

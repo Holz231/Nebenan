@@ -51,6 +51,7 @@ ist hier nicht gelaufen.
 | `training7.sh` | schreibt die Bewegungen von Training 7: die Aufnahmen von Training 5 und je Stil 4 Bewegungen nach seiner Bank zufällig gesteuert, 4 mit schweren Wechseln und 4 wie mit einem Gamepad, mit der Bibliothek von `tracker-fresh-ghost`, in Stücken von 10 s |
 | `vary_npz.py` | spiegelt die Bewegungen eines Ordners links gegen rechts (`--mirror`) und schneidet sie auf Wunsch in Stücke; vom Agenten der Runden (Runde 258), braucht nur numpy |
 | `training8.sh` | schreibt die Bewegungen von Training 8: die von Training 7 neu, ohne die kaputte Stelle von `LimpLeft_BR`, mit den Kontakten der Füße an der Sohle und jede auch gespiegelt |
+| `training9.sh` | schreibt die Bewegungen von Training 9 (E11 R3): die von Training 8c und dazu je Stil 20 Stürze der Figur in der Bibliothek, aufgestanden nach der Bank zum Aufstehen aus der Lage, die die Ragdoll einnahm (`nebenan_match_check getup`), gespiegelt und geschnitten |
 | `mimic_match7.py` | das Experiment von Training 7: `mimic_match6.py` mit dem Ende einer Übung erst bei 0,75 m und kräftigeren Stößen |
 | `mimic_match8.py` | das Experiment von Training 8: `mimic_match7.py` mit Korrekturen auf die Animation statt ganzer Gelenkwinkel und einer Belohnung für Hände und Füße; vorbereitet, noch nicht trainiert |
 | `sim/nebenan/residual.py` | die Korrektur-Aktion für ProtoMotions: die Steuerung, die dem Simulator die Haltung der Bewegung einen Schritt voraus gibt, und die Aktion ohne den Versatz der Gelenke |
@@ -2996,6 +2997,50 @@ des Netzes keinen Zugriff zweier Threads auf dieselben Daten.
   rechnen wie der Hauptthread (Rundung, Denormale), sonst ist das Ergebnis nicht mehr bitgleich. Das gilt für Box3D
   genauso.
 - **Nicht gebaut:** Die Netze mehrerer Figuren in einer gemeinsamen Matrixrechnung zu bündeln (D1 der Roadmap).
+
+## Training 9: aufstehen aus echten Lagen (E11 R3, vorbereitet am 15. Dezember 2026)
+
+**Wozu:** Im Spiel liegt eine gestürzte Figur nie genau wie im ersten Bild einer Aufnahme vom Aufstehen. R2
+(`nbFigure_SetGetUp`) sucht das Bild der Bank zum Aufstehen, das am nächsten liegt, und blendet aus der echten Lage in
+einer halben Sekunde hinein. Diesen Weg, aus der Lage, die die Ragdoll der Bibliothek einnahm, in die Aufnahme und bis
+zum Stehen, hat kein Netz je geübt; das Netz von Training 6 schaffte es in 0 von 8 Stürzen. Training 9 übt genau ihn.
+
+**Die Bewegungen:** `nebenan_match_check --bank STIL --getup BANK getup DIR ANZAHL SAAT` lässt die Figur 1 bis 3 s in
+eine zufällige Richtung gehen oder rennen (bis 4 m/s), wirft sie um, in drei von vier Fällen mit einem Treffer von
+60 bis 200 N s aus einer zufälligen Richtung auf einen zufälligen Knochen, und nimmt auf, wie sie ohne Netz nach der
+Bank zum Aufstehen aufsteht, vom ersten Update des Aufstehens bis sie eine Sekunde steht. Das ist die Animation, der ein
+Netz im Spiel nach einem Sturz folgt. `training9.sh` macht das für die 30 Stile mit je 20 Stürzen (Saaten 601 bis 630),
+rechnet die Aufnahmen auf das Modell um (`export_gait.py`), spiegelt, schneidet, packt und legt sie hinter die
+Bewegungen von Training 8c.
+
+**Hier geprüft** (mit der Bank von CMU und den Bänken der 30 Stile): 60 von 60 Stürzen aufgestanden und aufgenommen; die
+Aufnahmen beginnen flach in der Lage der Ragdoll (Becken meist 0,11 m hoch), gehen in einer halben Sekunde in die
+Aufnahme über und enden stehend; 4,1 bis 5,6 s lang. `export_gait.py` stellt die Knochen aus dem Geschriebenen wieder
+auf: in 13 von 60 Aufnahmen liegen sie in einzelnen Bildern mehr als 1 cm daneben, höchstens 2,2 cm, beim schnellen
+Überblenden aus der Lage (Box3D dreht einen kinematischen Körper nicht ganz genau so weit). Das ganze Skript lief hier
+mit 2 Stürzen je Stil von Anfang bis Ende durch: 60 Stürze, 120 Bewegungen mit den Spiegelbildern, 556 s.
+
+**Auf dem PC, wenn Training 8c gut genug ist:**
+
+1. Die Bank zum Aufstehen schreiben, falls noch nicht geschehen (siehe „Die Aufnahmen von CMU auf der Figur“):
+   `python3 -I tools/protomotions/export_cmu.py --jobs=12 --bank=~/data/cmu/getup.nbbank ~/data/cmu \
+   tools/protomotions/nebenan_humanoid.xml ~/data/cmu/motions`
+2. Die Bewegungen schreiben (mit 20 Stürzen je Stil etwa 600 Stürze, rund 2 × 46 min Aufnahme):
+
+   ```
+   cd ~/Nebenan && BANKS=~/v8/banks GETUP=~/data/cmu/getup.nbbank BASE=~/nebenan_t8c.pt OUT=~/nebenan_t9.pt \
+     bash tools/protomotions/training9.sh
+   ```
+
+3. Den Checkpoint von 8c für den Warmstart bereit machen: Er hat Erkundung je Bewegung, und mit den neuen Bewegungen
+   weist ProtoMotions die Zeilen ab. `shared_std.py` macht daraus eine gemeinsame:
+   `python -I ~/Nebenan/tools/protomotions/shared_std.py results/nebenan_mimic_t8c/last.ckpt ~/t9_start.ckpt`
+4. Trainieren wie Training 8, mit `--motion-file ~/nebenan_t9.pt --experiment-name nebenan_mimic_t9 --checkpoint
+   ~/t9_start.ckpt`. `~/nebenan_t9.pushes.json` liegt daneben, die Stöße von CrowdDNA bleiben an.
+
+**Offen:** Ob das Netz Bauch und Kopf so weit beugen kann, wie die Aufnahmen von CMU es verlangen (siehe den Befund
+bei der Bank zum Aufstehen). Und ob die Stürze im Training oft genug gezogen werden: rund 1,5 h gegen 31 h; wenn
+nicht, bekommen sie ein höheres Gewicht.
 
 ## Training 8: Korrekturen auf die Animation, Hände und Füße
 
