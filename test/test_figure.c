@@ -2954,8 +2954,9 @@ static int FigureKnockdownTest( void )
 // Under a slab low over it, a knocked down figure waits for room and does not touch the slab. Once the slab is gone it
 // gets up. A hit while it gets up breaks it off, and it gets up again later. Since the ankle turns the toes 25 degrees
 // either way (13 December 2026), the figure that goes limp sinks onto its knees, the head on the ground and the pelvis
-// 0.44 m high, and tips flat only after 3.5 s, where it lay flat after 1.2 s before: so it waits 6 s, not 2.5, before it
-// may get up.
+// 0.44 m high, and tipped flat only after 3.5 s, where it lay flat after 1.2 s before: so it waits 6 s, not 2.5, before
+// it may get up. Since the knee bends 160 degrees (15 December 2026) it sits down on its heels instead, the knees bent
+// by 156 degrees, the head on the ground and the pelvis 0.36 m high, and stays so until it gets up.
 static int FigureGetUpRoomTest( void )
 {
 	FigureScene scene;
@@ -2969,9 +2970,9 @@ static int FigureGetUpRoomTest( void )
 	nbFigure_Knockdown( figure );
 	ENSURE( nbFigure_GetState( figure ) == nb_figureRagdoll );
 
-	// Until it lies flat, before it may get up
+	// Until it lies on the ground, flat or on its heels, before it may get up
 	int fall = 0;
-	while ( ( BonePosition( figure, nb_humanoidPelvis ).y > 0.25f || BonePosition( figure, nb_humanoidHead ).y > 0.25f ) &&
+	while ( ( BonePosition( figure, nb_humanoidPelvis ).y > 0.4f || BonePosition( figure, nb_humanoidHead ).y > 0.25f ) &&
 			fall < 240 )
 	{
 		StepFigures( &scene, 1 );
@@ -5531,10 +5532,10 @@ static int PoseCheckJointTest( void )
 	ENSURE( mirrored.twistLimit == nb_limitUpperAngle );
 
 	const nbBoneDef* shin = bones + nb_humanoidShinLeft;
-	nbJointCheck bent = nbCheckJoint( shin, TurnJoint( shin, b3Vec3_axisZ, -150.0f * degree ) );
+	nbJointCheck bent = nbCheckJoint( shin, TurnJoint( shin, b3Vec3_axisZ, -170.0f * degree ) );
 	nbJointCheck straight = nbCheckJoint( shin, TurnJoint( shin, b3Vec3_axisZ, -90.0f * degree ) );
 	nbJointCheck off = nbCheckJoint( shin, TurnJoint( shin, b3Vec3_axisX, 20.0f * degree ) );
-	ENSURE_SMALL( bent.twist - ( 150.0f * degree - 2.44f ), near );
+	ENSURE_SMALL( bent.twist - ( 170.0f * degree - 2.79f ), near );
 	ENSURE( bent.twistLimit == nb_limitLowerAngle && bent.swingLimit == nb_limitNone );
 	ENSURE( straight.twist < 0.0f && straight.swing < 0.0f );
 	ENSURE_SMALL( off.swing - 19.5f * degree, near );
@@ -12754,7 +12755,7 @@ static int FigureWallDebrisTest( void )
 
 // The throw through the wall of boards ends in the same bits with one thread and with four, on every platform, in the
 // second fracture pattern, which the figure breaks through
-#define NB_EXPECTED_WALL_HASH 0x6840203fu
+#define NB_EXPECTED_WALL_HASH 0xd6c3e7fdu
 
 static int FigureWallDeterminismTest( void )
 {
@@ -12814,7 +12815,7 @@ static int ThinBoardTest( void )
 }
 
 // The hash of the figure scenario on every platform, see RunFigureScenario
-#define NB_EXPECTED_FIGURE_HASH 0xe139aea0u
+#define NB_EXPECTED_FIGURE_HASH 0x301d7513u
 
 // See RunFollowScenario. Round 202: the knees of the punch that plays bend to where its pose has them, see nbKneeSide
 // in figure.c, which is ahead to the last bit but one.

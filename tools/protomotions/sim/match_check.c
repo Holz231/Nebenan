@@ -1228,7 +1228,12 @@ static int GetUpCorpus( const char* dir, int count, uint32_t seed )
 			nbWorld_Step( s.world, 1.0f / RATE, 4 );
 			nbFigureState state = nbFigure_GetState( f );
 			down = down || state == nb_figureRagdoll;
-			if ( down && up == false && state == nb_figureAnimated )
+			// Getting up after the bank, or animated once it stands. Since 15 December 2026 the figure is getting up while
+			// it follows the bank to get up after, where before it counted as animated: without the first this recorded
+			// from where it stood again, and left out 7 of 8 falls as woken up standing
+			bool upright = state == nb_figureAnimated ||
+						   ( state == nb_figureGettingUp && nbFigure_GetInfo( f ).getUpAfterBank );
+			if ( down && up == false && upright )
 			{
 				up = true;
 				low = (float)b3Body_GetPosition( nbFigure_GetBody( f, nb_humanoidPelvis ) ).y;
@@ -1237,7 +1242,7 @@ static int GetUpCorpus( const char* dir, int count, uint32_t seed )
 					break;
 				}
 			}
-			if ( up && state != nb_figureAnimated )
+			if ( up && upright == false )
 			{
 				refell = true;
 				break;

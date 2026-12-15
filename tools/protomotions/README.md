@@ -2716,8 +2716,16 @@ Bildern, die Brust drehte sich um 103° in einem Bild und fiel 13 cm.
   wie in der Aufnahme, die Arme drehen sich nicht schneller als vorher (in 62 und 57 statt 69 und 68 von 2335 Bildern
   um mehr als 15°), und die Bänke von 100STYLE bleiben Byte für Byte gleich. Was bleibt, ist bei gebeugtem Ellbogen
   (71° im Median), also so in der Aufnahme, und gestreckte Arme, die leicht zur anderen Seite beugen.
-- **Knie, 2,9 %, bis 18° über 140°:** Knien auf den Fersen braucht bis 158°.
-- **Fuß, 12,9 %, bis 45°:** Fußspitzen beim Knien nach innen und außen gedreht.
+- **Knie: behoben am 15. Dezember 2026.** 2,9 % der Bilder lagen bis 18° über 140°, alle beim Knien auf den Fersen
+  (Knie 145 bis 158° gebeugt, Becken 0,3 bis 0,5 m hoch). Menschen beugen das Knie mit eigener Kraft um etwa 140°, mit
+  dem Gewicht darauf bis etwa 160°; seitdem beugt es die Figur bis 160° (Bibliothek und Trainingsmodell, das
+  `export_mjcf.c` daraus gleich schreibt). Netze, die schon gelernt sind, bleiben gültig: Ihre Datei bringt die
+  Spanne jedes Gelenks mit, nach der sie ihre Ausgabe verteilen.
+- **Fuß, 12,9 %, bis 45°, fast nur zur Seite gekippt** (die Sohle kippt nach innen oder außen, erlaubt sind 25°). Zwei
+  Gruppen: im Liegen und Sitzen mit fast gestrecktem Knie (35° im Median, Becken 0,2 bis 0,3 m) kippt die Sohle um 32°
+  im Median, bis 51°; beim Knien (Knie 128 bis 147°) um 25 bis 55° zur anderen Seite. CMU legt das in den Fuß selbst,
+  sein Knie ist wie unseres ein Scharnier, die Umrechnung verschiebt da nichts. Ob ein Fuß so weit kippen kann, ist
+  hier nicht gemessen; Lehrbücher nennen etwa 30 bis 35° nach innen und 15 bis 20° nach außen.
 
 **Aufstehen nach dieser Bank (E11, R2):** `nbFigure_SetGetUp( figure, bank, tracker )` lässt eine gesteuerte Figur,
 die liegt, nach der Bank aufstehen: das Bild, das zur Lage passt, durchgespielt bis zum Ende, danach wieder die Bank
@@ -3054,7 +3062,9 @@ Option ist alles wie vorher, auf das Bit.
 
 Probelauf hier mit dem Netz von Training 6 (ArmsBySide, 6 × 20 s zufällig, Saat 703): keine Stürze in allen vier
 Fällen; die Knochen im Mittel 0,128 m daneben mit beiden, 0,142 ohne beide, 0,138 nur mit dem Mitdrehen, 0,131 nur
-mit dem Nachgreifen. Für Training 8c auf dem PC, mit dem gewählten Checkpoint als `tracker.bin`, auf frischen Saaten:
+mit dem Nachgreifen. Auf dem PC nachgemessen am 15. Dezember 2026, mit dem Netz der Demo und dem Stand nach dem Knie
+bis 160°: 0,119, 0,130, 0,127 und 0,123 m, keine Stürze; dieselbe Reihenfolge, alles rund 0,01 m näher. Für
+Training 8c auf dem PC, mit dem gewählten Checkpoint als `tracker.bin`, auf frischen Saaten:
 
 ```
 for c in "1 1" "0 0" "1 0" "0 1"; do for b in ~/v8/banks/*.nbbank; do
@@ -3068,7 +3078,14 @@ done | sed 's/.*falls \([0-9]*\), error \([0-9.]*\).*/\1 \2/' |
 **Wozu:** Im Spiel liegt eine gestürzte Figur nie genau wie im ersten Bild einer Aufnahme vom Aufstehen. R2
 (`nbFigure_SetGetUp`) sucht das Bild der Bank zum Aufstehen, das am nächsten liegt, und blendet aus der echten Lage in
 einer halben Sekunde hinein. Diesen Weg, aus der Lage, die die Ragdoll der Bibliothek einnahm, in die Aufnahme und bis
-zum Stehen, hat kein Netz je geübt; das Netz von Training 6 schaffte es in 0 von 8 Stürzen. Training 9 übt genau ihn.
+zum Stehen, hat kein Netz je geübt; das Netz von Training 6 schaffte es in 0 von 8 Stürzen (in der Cloud gemessen,
+mit einem Werkzeug, das nicht im Repo liegt; hier nicht nachgemessen). Training 9 übt genau ihn.
+
+**Berichtigt am 15. Dezember 2026:** Seit die Figur beim Aufstehen nach der Bank im Zustand `nb_figureGettingUp` ist
+und nicht mehr als animiert zählt, begann `getup` die Aufnahme erst, wenn sie schon wieder stand, und ließ 7 von 8
+Stürzen als „woke up standing“ weg (Saat 9151, Neutral, die Bank von CMU). Es beginnt jetzt mit dem Aufstehen nach der
+Bank (`nbFigureInfo::getUpAfterBank`): 8 von 8 geschrieben, alle aufgestanden, das Becken zu Beginn 0,11 bis 0,18 m
+hoch.
 
 **Die Bewegungen:** `nebenan_match_check --bank STIL --getup BANK getup DIR ANZAHL SAAT` lässt die Figur 1 bis 3 s in
 eine zufällige Richtung gehen oder rennen (bis 4 m/s), wirft sie um, in drei von vier Fällen mit einem Treffer von

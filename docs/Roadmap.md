@@ -19331,6 +19331,8 @@ README von `tools/protomotions`.
   Threads). Mit der Bank von CMU, der Neutral-Bank und acht Stürzen beim Gehen und Rennen: ohne Netz 8 von 8
   aufgestanden, das Becken nach 2,8 bis 4,1 s über 0,85 m, kein neuer Sturz; mit dem Netz von Training 6, das Aufstehen
   nie gelernt hat, 0 von 8, nach jedem Versuch wieder Ragdoll (101-mal in 8 × 25 s); beides mit vier Threads bitgleich.
+  Auf dem PC nachgemessen: ohne Netz 8 von 8 aufgestanden (Saat 9151, mit der Bank nach dem Verteilen von Rumpf und Hals
+  und dem Knie bis 160°); den Teil mit dem Netz nicht, sein Werkzeug liegt nicht im Repo.
   Bis R3 ein Netz zum Aufstehen trainiert hat, ruft ein Spiel `nbFigure_SetGetUp` ohne Netz auf.
 - **R3, Training 9: aufstehen aus echten Lagen.** Im Spiel liegt der Körper nie genau wie im ersten Bild einer Aufnahme.
   Darum Bewegungen, die aus Lagen beginnen, wie sie die Ragdoll der Bibliothek wirklich einnimmt (in Box3D fallen
@@ -19396,6 +19398,32 @@ scheitert ohne seine Änderung:
 
 Alle 303 Unit-Tests bestehen unter Linux und unter Windows mit MinGW und MSVC; die 23 Prüfsummen sind auf allen dreien
 gleich und dieselben wie vor den Änderungen, auch die des Aufstehens (0x617b8864).
+
+### Knie bis 160° (15. Dezember 2026)
+
+Die Bank zum Aufstehen nach CMU kniete in 114 von 3920 Bildern auf den Fersen, das Knie bis 158° gebeugt, das Becken
+0,3 bis 0,5 m hoch; die Bibliothek ließ 140° zu. Menschen beugen das Knie mit eigener Kraft um etwa 140°, mit dem
+Gewicht darauf bis etwa 160°. Seitdem beugt es die Figur bis 160°, im Trainingsmodell ebenso (`export_mjcf.c` schreibt es
+aus der Bibliothek, gleich der Datei im Repo). Fertige Netze bleiben gültig: Ihre Datei bringt die Spanne jedes Gelenks
+mit. In der Bank zum Aufstehen liegt kein Knie mehr über seiner Grenze; die Bänke von 100STYLE beugten nie über 140°.
+
+Was sich ändert: Eine Figur, die schlaff wird (`nbFigure_Knockdown` ohne Richtung), sackt jetzt auf die Fersen, die Knie
+156° gebeugt, der Kopf am Boden, das Becken 0,36 m hoch, und bleibt so, bis sie aufsteht; vorher kniete sie mit 141°,
+das Becken 0,44 m hoch, und kippte nach 3,5 s flach. Das Aufstehen danach dauert gleich lang (aufrecht nach 10,0 s in
+beiden Fällen). `FigureGetUpRoomTest` wartet darum, bis Becken unter 0,4 m und Kopf unter 0,25 m liegen. Zwei Prüfsummen
+ändern sich (`figure`, `wall`: Stürze gehen tiefer in die Knie), alle 303 Tests bestehen unter Linux und Windows
+(MinGW, MSVC) mit denselben 23 Prüfsummen.
+
+Noch offen, gemessen und nicht geändert:
+
+- **Hüfte.** In 18,8 % der Bilder der Bank zum Aufstehen liegt der Oberschenkel bis 79° außerhalb, immer schräg nach
+  vorn und außen: waagrecht, 53° zur Seite, das Knie 125° gebeugt (tiefe Hocke, Sitzen mit den Knien nach außen). Die
+  Grenze ist in jedem Viertel eine Ellipse durch 135° nach vorn und 45° zur Seite und lässt schräg dazwischen nur etwa
+  55° zu. Mit dieser Form und diesen Achsen ginge es nur, wenn das Abspreizen bis etwa 83° reichte, auch mit gestrecktem
+  Bein; das kann kein Mensch. Wege: die Mitte des Kegels nach vorn und außen drehen, oder in Box3D eine andere Form der
+  Grenze. Beides ändert jeden Sturz und braucht eigene Messungen.
+- **Füße.** 12,9 % der Bilder kippen die Sohle bis 45° zur Seite (erlaubt 25°), im Liegen und beim Knien; so steht es
+  in den Aufnahmen. Ob ein Fuß das kann, ist nicht gemessen.
 
 ### Weitere Gelenkgrenzen am 13. Dezember 2026
 

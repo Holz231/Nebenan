@@ -884,10 +884,13 @@ float nbMakeHumanoidBones( float height, float mass, nbBoneDef* bones, int capac
 					down, 0.45f * s, 0.07f * s, 7.5f * m, nb_ballJoint, zToY, 0.0f, 0.0f, 0.0f, 2.0f );
 		bones[thigh].damping = 3.0f;
 		bones[shin] = nbLimb( side == 0 ? "shin left" : "shin right", thigh, (b3Vec3){ 0.0f, 0.45f * s, 0.0f }, identity,
-							  0.44f * s, 0.06f * s, 3.5f * m, nb_hingeJoint, zToX, -2.44f, 0.087f, 0.0f, 1.5f );
+							  0.44f * s, 0.06f * s, 3.5f * m, nb_hingeJoint, zToX, -2.79f, 0.087f, 0.0f, 1.5f );
 		bones[shin].damping = 3.0f;
 
-		// The hip turns the leg 40 degrees in and 45 out, the knee bends 140 degrees and stretches 5 past straight
+		// The hip turns the leg 40 degrees in and 45 out, the knee bends 160 degrees and stretches 5 past straight. A
+		// person bends the knee by about 140 degrees with its own muscles and by up to 160 kneeling on its heels, with its
+		// weight on it: the recordings of CMU to get up after kneel so in 114 of 3920 frames, up to 158 degrees with the
+		// pelvis 0.3 to 0.5 m above the ground. Until 15 December 2026 the knee stopped at 140
 		nbSetLimits( bones + thigh, -20.0f, 135.0f, -45.0f, 25.0f, -45.0f, 40.0f );
 
 		// A box with a flat sole 6 cm under the ankle, 27 cm long and 10 cm wide like the foot of a person of 1.8 m, 15
