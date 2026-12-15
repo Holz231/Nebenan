@@ -73,11 +73,12 @@ Jeder Push baut die Demo automatisch mit GitHub Actions.
    Profiler Tracy `nebenan-demo-windows-tracy`, siehe „Mit Tracy messen“.
 3. ZIP entpacken und `nebenan_demo.exe` starten.
 
-**Mit Netz und Stilen:** Das Netz und die Bänke der Stile sind zu groß für das Repository. Sie liegen im Release
-[Daten für die Demo (15. Dezember 2026)](https://github.com/Holz231/Nebenan/releases/tag/demo-daten-2026-12-15),
-210 MB, mit dem Netz von Training 6, 36 Stilen und der Bank zum Aufstehen. Das ZIP in den Ordner der Demo entpacken,
-sodass `net-t6` und `banks` neben `nebenan_demo.exe` liegen, und so starten:
-`nebenan_demo.exe --scene 7 --network --track net-t6 --banks banks --bank Neutral`.
+**Mit Netz und Stilen, alles in einer Zip:** Das Netz und die Bänke der Stile sind zu groß für das Repository. Das
+Release [Demo mit Netz und Stilen (15. Dezember 2026)](https://github.com/Holz231/Nebenan/releases/tag/demo-daten-2026-12-15)
+hat eine Zip (212 MB) mit der Demo dieses Zweigs (Stand bbf767f), dem Netz von Training 6, 36 Stilen, der Bank zum
+Aufstehen und den Lizenztexten. Entpacken und `Demo starten.cmd` doppelklicken; das startet
+`nebenan_demo.exe --scene 7 --network --track net-t6 --banks banks --bank Neutral`. Eine neuere Demo aus der Action
+läuft mit denselben Daten: ihre `nebenan_demo.exe` über die aus der Zip legen.
 
 Das ist ein Release-Build. Die EXE ist nicht signiert. Wenn Windows SmartScreen warnt: **Weitere
 Informationen**, dann **Trotzdem ausführen**. Sie braucht keine Installation und kein
