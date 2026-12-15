@@ -706,6 +706,29 @@ int nbTracker_GetInputCount( const nbTracker* tracker )
 	return tracker == NULL ? 0 : tracker->inputs;
 }
 
+nbTrackerInfo nbTracker_GetInfo( const nbTracker* tracker )
+{
+	nbTrackerInfo info;
+	memset( &info, 0, sizeof( info ) );
+	if ( tracker == NULL )
+	{
+		return info;
+	}
+	info.dofCount = tracker->dofs;
+	info.inputCount = tracker->inputs;
+	info.residual = tracker->residual;
+	info.physics = tracker->physics;
+	if ( tracker->physics )
+	{
+		info.stepRate = tracker->stepRate;
+		info.subSteps = (int)tracker->subSteps;
+		info.gravity = tracker->gravity;
+		info.standHeight = tracker->standHeight;
+		info.mass = tracker->mass;
+	}
+	return info;
+}
+
 void nbTracker_Act( const nbTracker* tracker, const float* bodies, const float* motion, float groundHeight, const float* previous,
 					float* observation, float* action, float* targets )
 {
@@ -1209,30 +1232,43 @@ static bool nbTrackFits( const nbFigure* f, const nbTracker* t )
 // answer of the bodies to its springs at that step and that gravity, and the steps the bones of its size and mass take:
 // elsewhere it decides for another body. Until 13 December 2026 the file did not say, and a figure of another size, a
 // world at 30 steps a second or on the moon tracked with any network, see the README of tools/protomotions.
-bool nbTrackFitsWorld( const nbWorld* world, const nbFigure* f, const nbTracker* t )
+nbTrackFit nbTrackWorldFit( const nbWorld* world, const nbFigure* f, const nbTracker* t )
 {
 	if ( t->physics == false )
 	{
-		return true;
+		return nb_trackFits;
 	}
 	float stepRate = world->def.stepRate;
 	if ( b3AbsFloat( stepRate - t->stepRate ) > 0.01f * t->stepRate || (float)nbGetSubStepCount( stepRate ) != t->subSteps )
 	{
-		return false;
+		return nb_trackOtherStepRate;
 	}
 	b3Vec3 gravity = b3World_GetGravity( world->physicsWorld );
 	b3Vec3 off = { gravity.x, gravity.y + t->gravity, gravity.z };
 	if ( b3Length( off ) > 0.01f * t->gravity )
 	{
-		return false;
+		return nb_trackOtherGravity;
 	}
 	float mass = 0.0f;
 	for ( int i = 0; i < f->boneCount; ++i )
 	{
 		mass += f->bones[i].mass;
 	}
-	return b3AbsFloat( f->def.standHeight - t->standHeight ) <= 0.01f * t->standHeight &&
-		   b3AbsFloat( mass - t->mass ) <= 0.01f * t->mass;
+	if ( b3AbsFloat( f->def.standHeight - t->standHeight ) > 0.01f * t->standHeight )
+	{
+		return nb_trackOtherHeight;
+	}
+	return b3AbsFloat( mass - t->mass ) <= 0.01f * t->mass ? nb_trackFits : nb_trackOtherMass;
+}
+
+bool nbTrackFitsWorld( const nbWorld* world, const nbFigure* f, const nbTracker* t )
+{
+	return nbTrackWorldFit( world, f, t ) == nb_trackFits;
+}
+
+bool nbTrackFitsBones( const nbFigure* f, const nbTracker* t )
+{
+	return nbTrackFits( f, t );
 }
 
 // What any tracking takes: where the coordinates of every joint begin, the frames of the joints and room for a decision

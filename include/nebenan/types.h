@@ -1630,6 +1630,53 @@ typedef struct nbFigureDef
 	int internalValue;
 } nbFigureDef;
 
+/// Whether a network takes a figure to drive after its animation, see nbFigure_CheckTracker, and if not, why
+typedef enum nbTrackFit
+{
+	/// It takes it, or drives it already
+	nb_trackFits,
+	/// No network given
+	nb_trackNoNetwork,
+	/// The figure does not stand animated: it lies, falls, catches itself or gets up, with the clips of the library or
+	/// after recordings without a network, see nbFigure_SetGetUp
+	nb_trackNotStanding,
+	/// A steered figure without a bank of motions walks after the gait of the library, which the network does not
+	/// follow, see nbFigure_SetMotionBank
+	nb_trackNeedsBank,
+	/// The network drives other bones or other joints than the figure has
+	nb_trackOtherBones,
+	/// The world steps another number of times a second, or with other substeps, than the network learnt in, see
+	/// nbWorldDef::stepRate and nbTrackerInfo
+	nb_trackOtherStepRate,
+	/// Gravity pulls another way or harder or weaker than where the network learnt
+	nb_trackOtherGravity,
+	/// The figure stands higher or lower than the one the network learnt with, see nbFigureDef::standHeight
+	nb_trackOtherHeight,
+	/// Its bones weigh more or less than those of the figure the network learnt with
+	nb_trackOtherMass
+} nbTrackFit;
+
+/// What the file of a network says of the world and the figure it learnt in, see nbTracker_GetInfo. Files of version 1
+/// and 2 say nothing, physics is false and the rest zero: such a network takes any world and any size.
+typedef struct nbTrackerInfo
+{
+	/// How many coordinates of joints it drives and how many numbers it sees
+	int dofCount;
+	int inputCount;
+
+	/// Whether it turns every joint on from where the animation has it (versions 2 and 4), else where it goes
+	bool residual;
+
+	/// Whether the file says the world and figure, and those: steps a second and substeps of a step, gravity down in
+	/// meters per second squared, the stand height of the figure and the mass of all its bones in kilograms
+	bool physics;
+	float stepRate;
+	int subSteps;
+	float gravity;
+	float standHeight;
+	float mass;
+} nbTrackerInfo;
+
 /// What a figure does, see nbFigure_GetState
 typedef enum nbFigureState
 {

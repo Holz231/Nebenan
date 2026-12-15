@@ -534,8 +534,20 @@ static void MakeGetUpBankFile( BankFile* file )
 // so the walk goes as far but not along +z: the distance over the ground counts.
 #define NB_EXPECTED_GETUP_HASH 0x617b8864u
 
-static uint32_t RunGetUpScenario( int threadCount, bool afterBank, int* sawClips, float* high, float* ahead, int* getUps )
+unsigned char* MakeTestTrackerFile( size_t* size );
+
+// Where the figure stood animated again, after the bank to get up after or the clips, what nbFigure_CheckTracker said
+// of the made-up network of test_track.c, and after the bank whether nbFigure_TrackAnimation took it: getting up
+// after recordings without a network it does not, until it stands
+static uint32_t RunGetUpScenario( int threadCount, bool afterBank, int* sawClips, float* high, float* ahead, int* getUps,
+								  nbTrackFit* fit, bool* took )
 {
+	size_t probeSize;
+	unsigned char* probeFile = MakeTestTrackerFile( &probeSize );
+	nbTracker* probe = nbCreateTracker( probeFile, probeSize );
+	free( probeFile );
+	*fit = nb_trackFits;
+	*took = false;
 	BankFile file;
 	MakeBankFile( &file );
 	nbMotionBank* bank = nbCreateMotionBank( file.data, file.size );
@@ -603,6 +615,8 @@ static uint32_t RunGetUpScenario( int threadCount, bool afterBank, int* sawClips
 		{
 			up = true;
 			upAt = step;
+			*fit = nbFigure_CheckTracker( figure, probe );
+			*took = afterBank && nbFigure_TrackAnimation( figure, probe );
 		}
 		// Two seconds after it got up it is steered ahead for two seconds
 		bool walking = up && step >= upAt + 360;
@@ -643,6 +657,7 @@ static uint32_t RunGetUpScenario( int threadCount, bool afterBank, int* sawClips
 	}
 	nbDestroyMotionBank( getUp );
 	nbDestroyMotionBank( bank );
+	nbDestroyTracker( probe );
 	return hash;
 }
 
@@ -651,15 +666,20 @@ static int GetUpAfterBankTest( void )
 	int clips, clipsAgain, clipsFour, clipsBefore;
 	float high, highAgain, highFour, highBefore, ahead, aheadAgain, aheadFour, aheadBefore;
 	int ups, upsAgain, upsFour, upsBefore;
-	uint32_t one = RunGetUpScenario( 1, true, &clips, &high, &ahead, &ups );
-	uint32_t second = RunGetUpScenario( 1, true, &clipsAgain, &highAgain, &aheadAgain, &upsAgain );
-	uint32_t threads = RunGetUpScenario( 4, true, &clipsFour, &highFour, &aheadFour, &upsFour );
-	uint32_t before = RunGetUpScenario( 1, false, &clipsBefore, &highBefore, &aheadBefore, &upsBefore );
+	nbTrackFit fit, fitAgain, fitFour, fitBefore;
+	bool took, tookAgain, tookFour, tookBefore;
+	uint32_t one = RunGetUpScenario( 1, true, &clips, &high, &ahead, &ups, &fit, &took );
+	uint32_t second = RunGetUpScenario( 1, true, &clipsAgain, &highAgain, &aheadAgain, &upsAgain, &fitAgain, &tookAgain );
+	uint32_t threads = RunGetUpScenario( 4, true, &clipsFour, &highFour, &aheadFour, &upsFour, &fitFour, &tookFour );
+	uint32_t before = RunGetUpScenario( 1, false, &clipsBefore, &highBefore, &aheadBefore, &upsBefore, &fitBefore,
+										&tookBefore );
 	printf( "  get-up hash: 0x%08x; after the bank the pelvis got %.2f m high, then it walked %.2f m; with the clips "
 			"%.2f m and %.2f m over the ground\n",
 			one, (double)high, (double)ahead, (double)highBefore, (double)aheadBefore );
 	ENSURE( clips == 0 && clipsBefore == 1 );
 	ENSURE( ups == 1 && upsBefore == 1 );
+	// getting up after the bank without a network the network does not take it; standing after the clips it would
+	ENSURE( fit == nb_trackNotStanding && took == false && fitBefore == nb_trackFits );
 	ENSURE( high > 0.8f );
 	ENSURE( ahead > 1.0f && ahead < 2.2f );
 	ENSURE( one == second );

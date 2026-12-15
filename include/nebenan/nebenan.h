@@ -580,7 +580,8 @@ NB_API void nbFigure_SetMotionBank( nbFigureId figureId, const nbMotionBank* ban
 /// facing as the pelvis faces, and plays its motion through to the end, the pose it lies in fading into it over half a
 /// second; then it walks after its bank, see nbFigure_SetMotionBank, from the frame that fits its body. With a network
 /// the network drives the bones after that animation, see nbFigure_TrackAnimation; without, they follow it
-/// kinematically. Needs a bank to walk after; a figure that has to move to find room, or plays a clip, gets up with the
+/// kinematically, and nbFigure_TrackAnimation does not take the figure until it stands. Needs a bank to walk after; a
+/// figure that has to move to find room, or plays a clip, gets up with the
 /// clips of the library as before. tools/protomotions/export_cmu.py --bank writes such a bank from the recordings of
 /// getting up of CMU. The bank and the network must outlive the figure or be taken away first; null for both gets up
 /// as before.
@@ -736,6 +737,9 @@ NB_API bool nbMotionBank_GetFeatures( const nbMotionBank* bank, int frame, float
 NB_API int nbTracker_GetDofCount( const nbTracker* tracker );
 NB_API int nbTracker_GetInputCount( const nbTracker* tracker );
 
+/// What the file of a network says of itself and of the world and figure it learnt in, zero for none
+NB_API nbTrackerInfo nbTracker_GetInfo( const nbTracker* tracker );
+
 /// One decision of the network as its trainer has it, for checking the library against ProtoMotions: of every body its
 /// place, rotation as x y z w, velocity and angular velocity, thirteen numbers a body, and the same of the motion one
 /// decision ahead, in the axes of the trainer, x ahead, y left and z up, with the height of the ground under the body,
@@ -783,8 +787,9 @@ NB_API bool nbFigure_TrackMotion( nbFigureId figureId, const nbTracker* tracker,
 /// to the bit as it would alone. The bones of
 /// the figure must be those of nbMakeHumanoidBones and the up axis of the world y. A figure tracks until it falls, a
 /// knockdown, see nbFigure_Knockdown, or until it tracks a motion.
-/// @return false where the figure does not stand animated, is steered without a bank, the network does not fit it or
-/// it fell; then the figure goes on as it was
+/// @return false where the figure does not stand animated, is steered without a bank, gets up after recordings
+/// without a network, the network does not fit it or it fell; then the figure goes on as it was. nbFigure_CheckTracker
+/// says which.
 NB_API bool nbFigure_TrackAnimation( nbFigureId figureId, const nbTracker* tracker );
 
 /// Whether the two corrections the library lays on the targets of the network behind it while it follows an animation
@@ -795,6 +800,11 @@ NB_API bool nbFigure_TrackAnimation( nbFigureId figureId, const nbTracker* track
 /// 8 with corrections on the animation, may follow better without them. To measure that, and to turn them off where it
 /// does. Takes effect at the next decision.
 NB_API void nbFigure_SetTrackCorrections( nbFigureId figureId, bool follow, bool reach );
+
+/// Whether nbFigure_TrackAnimation would take the figure with this network now, and if not the first reason why, in the
+/// order the library checks: for a game to say why a figure walks without its network, as the demo does. A figure the
+/// network drives already fits.
+NB_API nbTrackFit nbFigure_CheckTracker( nbFigureId figureId, const nbTracker* tracker );
 
 /// A figure that follows its animation after a bank of motions, see nbFigure_TrackAnimation and nbFigure_SetMotionBank,
 /// goes back to that animation where it is calm, F103 E4 in the roadmap: where at every decision for half a second every

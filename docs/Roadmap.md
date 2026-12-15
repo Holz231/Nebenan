@@ -19343,6 +19343,26 @@ README von `tools/protomotions`.
   Grenze im Spiel und im Training (wie PHC: ein Ziel, das die Figur aus ihrer Lage erreichen kann) die Stürze senkt,
   ohne dass die Figur sichtbar schief weitergeht.
 
+### Demo: Netz und berechneter Gang getrennt (15. Dezember 2026)
+
+Auf das Wort des Nutzers: Das Menü der Spielfigur war verwirrend, und die Figur lief und balancierte ohne Netz, auch
+wenn „Netz führt“ an war. Ursache: Die Demo bot das Netz jedes Bild an (`nbFigure_TrackAnimation`), und wenn es nicht passte
+(kein `tracker.bin`, keine Bank, ein Netz mit anderem Physiktakt, anderer Schwerkraft, Größe oder Masse), lehnte die
+Bibliothek still ab; die Figur ging nach ihrer Bank oder dem berechneten Gang weiter, und nur eine Zeile beim Start der
+Szene sagte etwas.
+
+- **Bibliothek:** `nbFigure_CheckTracker` sagt, ob ein Netz die Figur jetzt nimmt, und wenn nicht, den ersten Grund
+  (`nbTrackFit`); `nbTracker_GetInfo` gibt, was die Datei des Netzes über sich sagt (Gelenkachsen, Eingaben, ob es die
+  Animation korrigiert, Physiktakt, Teilschritte, Schwerkraft, Standhöhe, Masse). Getestet in `TrackerFileTest` und
+  `TrackerPhysicsTest`: jeder der fünf Gründe kommt, wo er soll.
+- **Ein Fehler dabei:** Stand eine Figur ohne Netz nach Aufnahmen auf (`nbFigure_SetGetUp( figure, bank, NULL )`),
+  nahm `nbFigure_TrackAnimation` sie trotzdem sofort, und in der Demo führte so doch das Netz, das Aufstehen nie gelernt
+  hat. Jetzt nimmt es sie erst, wenn sie steht; geprüft in `GetUpAfterBankTest`, die Prüfsumme bleibt gleich.
+- **Demo:** Oben unter „Spielfigur“ zwei Modi. „Netz (ProtoMotions)“: Stil (Bank), Aufstehen nach Aufnahmen und eine
+  farbige Zeile, ob das Netz führt oder warum nicht. „Berechneter Gang (ohne Netz)“: Gangclips, Aufnahmen, 100STYLE,
+  Kampfstand, Tritt. N oder Y wechselt, die Szene beginnt neu. Das Zurückgeben an den berechneten Gang mitten in der
+  Szene (`nbFigure_StopTracking`, E4) zeigt die Demo nicht mehr; es bleibt in der Bibliothek.
+
 ### Weitere Gelenkgrenzen am 13. Dezember 2026
 
 Zu F94. Fußgelenk 25 Grad nach innen und außen statt 15 und 10, Kopf 30 zur Seite statt 20, Hals 35 nach vorn statt 25

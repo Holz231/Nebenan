@@ -602,13 +602,6 @@ struct App
 	int bankLoaded = -1;
 	int playerFalls = 0;
 	bool playerTracked = false;
-	// With N, the button Y of a gamepad or the button of the menu the figure of the player goes over to the control from
-	// before the network: the network gives it back where it is calm, see nbFigure_StopTracking, and it walks after the
-	// gait of the library with its clips, its feet placed by the IK of the library, as without the network and without
-	// a bank. The next press gives it to the network again, after its bank; the network follows animations only and
-	// never the IK, see nbFigure_TrackAnimation. On the user's word of 14 December 2026, to compare the two. The buttons
-	// of the gamepad the frame before, whether the bank is taken off for the control from before, and how often it went
-	// over to that control.
 	// The bank the figure of the player gets up after when it fell, see nbFigure_SetGetUp, E11 in the roadmap:
 	// getup.nbbank in the folder of the banks, as tools/protomotions/export_cmu.py --bank writes it from the recordings
 	// of CMU, loaded once when first asked for; whether the player gets up after it, and whether the file was looked
@@ -616,10 +609,12 @@ struct App
 	nbMotionBank* getUpBank = nullptr;
 	bool playerGetUpBank = true;
 	bool getUpLooked = false;
-	bool playerBefore = false;
+	// The buttons of the gamepad the frame before; Y switches the mode of the player as N does, see playerNetwork
 	unsigned padButtonsBefore = 0;
-	bool playerBankOff = false;
-	int playerStops = 0;
+	bool switchPlayerMode = false;
+	// Why the network does not drive the figure of the player now, asked of the library every frame it does not, see
+	// nbFigure_CheckTracker; nb_trackFits while it does
+	nbTrackFit trackFit = nb_trackFits;
 	bool gamepad = false;
 	b3Vec3 trackPelvis = b3Vec3_zero;
 	bool trackFollow = false;
@@ -641,7 +636,10 @@ struct App
 	bool playerStyleWalk = true;
 	// Whether the network of tracker.bin in trackFolder drives the figure of the player, see nbFigure_TrackAnimation: the
 	// keys steer its animation as before, which runs as a ghost a decision ahead of the bones, and the network moves the
-	// bones after it. Standing again after a fall it follows its animation again. Round 251, F99 in the roadmap.
+	// bones after it. Standing again after a fall it follows its animation again. Round 251, F99 in the roadmap. Since
+	// 15 December 2026 one of two modes of the player, apart in the menu on the user's word: the network with a style
+	// (bank) and the get-up after recordings, or the computed gait of the library with its clips, stances and kick and
+	// no network. N or Y switches between them, and the scene starts again.
 	bool playerNetwork = false;
 	// With playerGaitClips, it walks after the clip of normal_walk.h and runs after the gait of the library recorded
 	bool playerNormalWalk = false;
@@ -2636,13 +2634,15 @@ static void BuildPlayerScene( App& app )
 	// walks it from the stance of its own gait and steps back into the stance of the clip as it stops
 	static const nbClipDef fightIdle = { fightIdleKeyframes, FIGHTIDLE_KEYFRAMES, nb_humanoidBoneCount, true, true };
 	static const nbClipDef aggroIdle = { aggroIdleKeyframes, AGGROIDLE_KEYFRAMES, nb_humanoidBoneCount, true, true };
-	if ( app.playerStance > 0 )
+	// The stances and the clips of the gait belong to the mode of the computed gait: the network follows its bank only
+	int stance = app.playerNetwork ? 0 : app.playerStance;
+	if ( stance > 0 )
 	{
-		def.clips[nb_clipIdle] = app.playerStance == 1 ? &fightIdle : &aggroIdle;
+		def.clips[nb_clipIdle] = stance == 1 ? &fightIdle : &aggroIdle;
 	}
 #if defined( NEBENAN_PRIVATE_IDLE )
 	static const nbClipDef privateIdle = { privateIdleKeyframes, PRIVATEIDLE_KEYFRAMES, nb_humanoidBoneCount, true, true };
-	if ( app.playerStance == 3 )
+	if ( stance == 3 )
 	{
 		def.clips[nb_clipIdle] = &privateIdle;
 	}
@@ -2656,7 +2656,7 @@ static void BuildPlayerScene( App& app )
 	// In a stance of its own it walks in that stance up to PlayerStanceLimit, see nbFigureSteering::stanceWalkSpeed. With
 	// the recorded gait the stance is its idle animation only: it walks after the recording at any speed, and the
 	// library keeps its legs within the limits of hip and ankle as it leaves the stance and steps back into it.
-	if ( app.playerStance > 0 )
+	if ( stance > 0 )
 	{
 		bool recorded = app.playerRecordedGait || app.playerStyleWalk;
 		def.steering.stanceWalkSpeed = app.playerGaitClips && recorded ? 0.0f : PlayerStanceLimit;
@@ -2665,7 +2665,7 @@ static void BuildPlayerScene( App& app )
 	if ( nbFigure_IsValid( app.player ) )
 	{
 		AddFigureVisual( app, app.player );
-		if ( app.playerGaitClips )
+		if ( app.playerGaitClips && app.playerNetwork == false )
 		{
 			ApplyPlayerGaitClips( app );
 		}
@@ -2679,31 +2679,15 @@ static void BuildPlayerScene( App& app )
 	}
 	app.playerFalls = 0;
 	app.playerTracked = false;
-	app.playerBefore = false;
-	app.playerBankOff = false;
-	app.playerStops = 0;
+	app.trackFit = app.playerNetwork ? nb_trackNoNetwork : nb_trackFits;
 	if ( app.playerNetwork && nbFigure_IsValid( app.player ) )
 	{
 		std::vector<unsigned char> network = ReadWholeFile( app.trackFolder + "tracker.bin" );
 		app.tracker = network.empty() ? nullptr : nbCreateTracker( network.data(), network.size() );
-		if ( app.tracker == nullptr )
+		app.trackFit = nbFigure_CheckTracker( app.player, app.tracker );
+		if ( app.trackFit == nb_trackFits )
 		{
-			app.trackMessage = "Kein Netz in " + app.trackFolder + ":\ntracker.bin schreibt tools/protomotions/export_tracker.py,\n"
-								"der Ordner geht auch mit --track";
-		}
-		else if ( app.playerBank < 0 )
-		{
-			app.trackMessage = "Das Netz braucht einen Stil (Bank) im Ordner banks neben der Demo:\n"
-							   "ohne Bank liefe die Figur nach dem berechneten Gang mit IK";
-		}
-		else if ( nbFigure_TrackAnimation( app.player, app.tracker ) == false )
-		{
-			app.trackMessage = "Das Netz passt nicht zur Figur der Bibliothek";
-		}
-		else
-		{
-			app.trackMessage = "Das Netz führt die Spielfigur ihrer Animation nach. Rennen höchstens mit 3 m/s,\n"
-							   "so schnell lief der Gang, auf dem es lernte.";
+			nbFigure_TrackAnimation( app.player, app.tracker );
 		}
 	}
 	app.playerPivot = { 0.0f, 1.56f, 5.0f };
@@ -2734,14 +2718,11 @@ static void FindBanks( App& app )
 	std::sort( app.bankNames.begin(), app.bankNames.end() );
 }
 
-// Whether the figure of the player may kick: not while the network drives it or is to drive it again
+// Whether the figure of the player may kick: in the mode of the computed gait only, the network never learnt a kick
 static bool PlayerMayKick( const App& app )
 {
-	if ( nbFigure_IsValid( app.player ) == false || nbFigure_GetState( app.player ) == nb_figureTracked )
-	{
-		return false;
-	}
-	return app.tracker == nullptr || app.playerBefore;
+	return app.playerNetwork == false && nbFigure_IsValid( app.player ) &&
+		   nbFigure_GetState( app.player ) != nb_figureTracked;
 }
 
 // The bank of the neutral style, or the first one there is, -1 without banks
@@ -2765,7 +2746,7 @@ static void ApplyPlayerBank( App& app )
 	{
 		return;
 	}
-	if ( app.playerBank < 0 || app.playerBank >= (int)app.bankNames.size() )
+	if ( app.playerNetwork == false || app.playerBank < 0 || app.playerBank >= (int)app.bankNames.size() )
 	{
 		// Driven by the network the figure keeps its bank, see nbFigure_SetMotionBank, and so does the menu
 		if ( nbFigure_GetState( app.player ) == nb_figureTracked && app.bank != nullptr )
@@ -2813,7 +2794,7 @@ static void ApplyPlayerGetUp( App& app )
 		std::vector<unsigned char> file = ReadWholeFile( app.bankFolder + "getup.nbbank" );
 		app.getUpBank = file.empty() ? nullptr : nbCreateMotionBank( file.data(), file.size() );
 	}
-	nbFigure_SetGetUp( app.player, app.playerGetUpBank ? app.getUpBank : nullptr, nullptr );
+	nbFigure_SetGetUp( app.player, app.playerNetwork && app.playerGetUpBank ? app.getUpBank : nullptr, nullptr );
 }
 
 // The scene of the learned network, F99 in the roadmap: one figure follows a motion of its training as the network
@@ -3812,9 +3793,9 @@ static void UpdatePlayer( App& app, float dt )
 		}
 		// In the stance of a fighter it walks at the speed of its steps there; out of an idle clip of demo/private as out
 		// of that of the library
-		bool fighter = app.playerStance == 1 || app.playerStance == 2;
+		bool fighter = app.playerNetwork == false && ( app.playerStance == 1 || app.playerStance == 2 );
 		speed = app.keys[SAPP_KEYCODE_LEFT_SHIFT] ? PlayerRunSpeed : fighter ? PlayerStanceSpeed : PlayerWalkSpeed;
-		if ( app.tracker != nullptr )
+		if ( app.playerNetwork )
 		{
 			speed = b3MinFloat( speed, PlayerNetworkRunSpeed );
 		}
@@ -3832,7 +3813,7 @@ static void UpdatePlayer( App& app, float dt )
 	unsigned buttons = app.gamepad ? pad.buttons : 0u;
 	if ( ( buttons & 0x8000u ) != 0u && ( app.padButtonsBefore & 0x8000u ) == 0u )
 	{
-		app.playerBefore = !app.playerBefore;
+		app.switchPlayerMode = true;
 	}
 	app.padButtonsBefore = buttons;
 	if ( app.gamepad )
@@ -3866,32 +3847,18 @@ static void UpdatePlayer( App& app, float dt )
 	nbFigure_Steer( app.player, &steer );
 
 	// Standing again after a fall, the network drives it again; a fall is counted where it stops driving and the figure
-	// did not go back to its animation. Switched with N to the control from before, the network gives it back where it
-	// is calm, asked every frame until it does, see nbFigure_StopTracking; then its bank is taken off, so it walks after
-	// the gait of the library with the foot IK, until the next press gives it its bank and the network again
+	// did not go back to its animation. In the mode of the network the demo hands the figure to it wherever it does not
+	// drive it, and asks the library why where it does not take it, for the menu, see nbFigure_CheckTracker
 	int state = nbFigure_GetState( app.player );
 	bool tracked = state == nb_figureTracked;
 	app.playerFalls += app.playerTracked && tracked == false && state != nb_figureAnimated ? 1 : 0;
 	app.playerTracked = tracked;
-	if ( app.tracker != nullptr && tracked && app.playerBefore )
+	app.trackFit = nb_trackFits;
+	if ( app.playerNetwork && tracked == false )
 	{
-		app.playerStops += nbFigure_StopTracking( app.player ) ? 1 : 0;
-	}
-	if ( app.tracker != nullptr && state == nb_figureAnimated )
-	{
-		if ( app.playerBefore && app.playerBankOff == false )
+		app.trackFit = nbFigure_CheckTracker( app.player, app.tracker );
+		if ( app.trackFit == nb_trackFits )
 		{
-			nbFigure_SetMotionBank( app.player, nullptr );
-			app.playerBankOff = true;
-		}
-		else if ( app.playerBefore == false && app.playerKicks == false )
-		{
-			// After a kick: the network never learnt one, see PlayerMayKick
-			if ( app.playerBankOff )
-			{
-				ApplyPlayerBank( app );
-				app.playerBankOff = false;
-			}
 			nbFigure_TrackAnimation( app.player, app.tracker );
 		}
 	}
@@ -4079,6 +4046,66 @@ static std::string BuildReport( const App& app )
 
 static void StopComparison( App& app );
 
+// In the mode of the network: whether it drives the figure of the player, and if not why, as the library says, see
+// nbFigure_CheckTracker, with the numbers the file of the network gives, see nbTracker_GetInfo
+static void DrawPlayerNetworkStatus( const App& app )
+{
+	const ImVec4 good = ImVec4( 0.35f, 0.85f, 0.4f, 1.0f );
+	const ImVec4 wait = ImVec4( 0.95f, 0.8f, 0.3f, 1.0f );
+	const ImVec4 bad = ImVec4( 1.0f, 0.4f, 0.3f, 1.0f );
+	nbTrackerInfo info = nbTracker_GetInfo( app.tracker );
+	int subSteps = nbGetSubStepCount( app.stepRate );
+	switch ( app.trackFit )
+	{
+		case nb_trackFits:
+			ImGui::TextColored( good, "Das Netz führt die Spielfigur." );
+			break;
+		case nb_trackNoNetwork:
+			ImGui::TextColored( bad, "Kein Netz: %stracker.bin fehlt oder lässt sich nicht lesen.\n"
+									 "Die Figur geht ohne Netz nach ihrem Stil. tracker.bin schreibt\n"
+									 "tools/protomotions/export_tracker.py, der Ordner geht auch mit --track.",
+								app.trackFolder.c_str() );
+			break;
+		case nb_trackNotStanding:
+			ImGui::TextColored( wait, "Die Figur fällt, liegt oder steht auf: Das Netz übernimmt, sobald sie steht." );
+			break;
+		case nb_trackNeedsBank:
+			ImGui::TextColored( bad, "Kein Stil: Das Netz folgt nur einer Bank, und im Ordner banks neben der Demo\n"
+									 "liegt keine. tools/protomotions/export_bank.py schreibt sie." );
+			break;
+		case nb_trackOtherBones:
+			ImGui::TextColored( bad, "Das Netz passt nicht: Es lernte mit anderen Knochen oder Gelenken, als die Figur\n"
+									 "der Bibliothek hat. Ein Netz aus einem anderen Stand der Bibliothek?" );
+			break;
+		case nb_trackOtherStepRate:
+			ImGui::TextColored( bad, "Das Netz passt nicht: Es lernte mit %.0f Hz und %d Teilschritten, die Welt rechnet\n"
+									 "mit %.0f Hz und %d. Den Physiktakt im Menü auf %.0f Hz stellen.",
+								(double)info.stepRate, info.subSteps, (double)app.stepRate, subSteps, (double)info.stepRate );
+			break;
+		case nb_trackOtherGravity:
+			ImGui::TextColored( bad, "Das Netz passt nicht: Es lernte mit einer Schwerkraft von %.2f m/s², die Welt hat\n"
+									 "eine andere.",
+								(double)info.gravity );
+			break;
+		case nb_trackOtherHeight:
+			ImGui::TextColored( bad, "Das Netz passt nicht: Es lernte mit einer Figur von %.2f m Standhöhe, die Spielfigur\n"
+									 "ist anders groß.",
+								(double)info.standHeight );
+			break;
+		case nb_trackOtherMass:
+			ImGui::TextColored( bad, "Das Netz passt nicht: Es lernte mit einer Figur von %.1f kg, die Spielfigur wiegt\n"
+									 "anders.",
+								(double)info.mass );
+			break;
+	}
+	if ( app.tracker != nullptr )
+	{
+		ImGui::Text( "Netz: %d Gelenkachsen, %s; Stürze: %d, fernster Knochen: %.0f cm", info.dofCount,
+					 info.residual ? "korrigiert die Animation" : "gibt die Ziele selbst", app.playerFalls,
+					 100.0 * (double)nbFigure_GetTrackError( app.player ) );
+	}
+}
+
 static void DrawUi( App& app )
 {
 	float dpi = sapp_dpi_scale();
@@ -4105,29 +4132,15 @@ static void DrawUi( App& app )
 	{
 		LoadScene( app, app.scene );
 	}
-	if ( app.scene == SceneTrack || ( app.scene == ScenePlayer && app.playerNetwork ) )
+	if ( app.scene == SceneTrack )
 	{
 		ImGui::TextUnformatted( app.trackMessage.c_str() );
 	}
 	if ( app.scene == ScenePlayer && nbFigure_IsValid( app.player ) )
 	{
-		if ( app.tracker != nullptr )
-		{
-			ImGui::Text( "Stürze im Netz: %d, fernster Knochen: %.0f cm, %d Mal zur Steuerung von vorher", app.playerFalls,
-						 100.0 * (double)nbFigure_GetTrackError( app.player ), app.playerStops );
-			bool tracked = nbFigure_GetState( app.player ) == nb_figureTracked;
-			const char* how = app.playerBefore == false ? ( tracked ? "Jetzt: Netz (ProtoMotions) nach der Bank, ohne IK"
-																	: "Jetzt: Netz, übernimmt gleich wieder" )
-							  : tracked ? "Wechsel zur Steuerung von vorher, sobald die Figur ruhig steht"
-										: "Jetzt: Steuerung von vorher, berechneter Gang mit Fuß-IK, ohne Netz";
-			ImGui::TextUnformatted( how );
-			if ( ImGui::Button( app.playerBefore ? "Zum Netz (N, Y am Gamepad)" : "Zur Steuerung von vorher (N, Y am Gamepad)" ) )
-			{
-				app.playerBefore = !app.playerBefore;
-			}
-		}
 		ImGui::TextUnformatted( app.gamepad ? "Gamepad: linker Stick steuert, rechter dreht die Kamera"
 										   : "Kein Gamepad gefunden (XInput). Tasten: WASD, Umschalt rennt, Q/E Kamera" );
+		ImGui::TextUnformatted( "N (Y am Gamepad) wechselt zwischen Netz und berechnetem Gang" );
 	}
 	if ( app.scene == SceneCity )
 	{
@@ -4346,184 +4359,205 @@ static void DrawUi( App& app )
 		}
 		if ( app.scene == ScenePlayer )
 		{
-			ImGui::SameLine();
-			if ( ImGui::Checkbox( "Gang nach Clips", &app.playerGaitClips ) )
+			// Two modes, apart on the user's word of 15 December 2026, see playerNetwork
+			ImGui::SeparatorText( "Spielfigur" );
+			if ( ImGui::RadioButton( "Netz (ProtoMotions)", app.playerNetwork ) && app.playerNetwork == false )
 			{
-				// The figure is made again: in a stance of its own it walks in that stance or not, see MakeFigures
-				app.rebuildFigures = true;
-			}
-			if ( ImGui::IsItemHovered() )
-			{
-				ImGui::SetTooltip( "Die Spielfigur geht und rennt nach Clips ihres Gangs, F85: Rumpf, Arme, Kopf und Becken\n"
-								   "aus den Clips, im Takt ihrer Schritte, die Füße setzt weiter die Bibliothek, Treffer wie\n"
-								   "immer. Ohne \"Aufnahmen\" und \"100STYLE\" sind die Clips der Gang der Bibliothek,\n"
-								   "aufgezeichnet mit nbMakeHumanoidGaitClip, so sieht sie damit aus wie ohne. Ein Spiel\n"
-								   "gibt hier seine Clips." );
-			}
-			ImGui::SameLine();
-			ImGui::BeginDisabled( app.playerGaitClips == false );
-			if ( ImGui::Checkbox( "Aufnahmen", &app.playerRecordedGait ) )
-			{
-				app.rebuildFigures = true;
-			}
-			ImGui::EndDisabled();
-			if ( ImGui::IsItemHovered( ImGuiHoveredFlags_AllowWhenDisabled ) )
-			{
-				ImGui::SetTooltip( "Gehen und Rennen nach zwei Aufnahmen eines Menschen (eigenes Material des Projekts,\n"
-								   "je ein Doppelschritt mit 1,2 und 3,0 m/s, umgerechnet mit make_clip.py --gait --still):\n"
-								   "Rumpf, Arme und Kopf aus den Clips, von der Bibliothek in die Grenzen der Gelenke\n"
-								   "eingepasst; Becken und Beine setzt die Bibliothek. Der Stand ist dann nur Stand-Animation." );
-			}
-			ImGui::SameLine();
-			ImGui::BeginDisabled( app.playerGaitClips == false || app.playerRecordedGait );
-			if ( ImGui::Checkbox( "100STYLE", &app.playerStyleWalk ) )
-			{
-				app.rebuildFigures = true;
-			}
-			ImGui::EndDisabled();
-			if ( ImGui::IsItemHovered( ImGuiHoveredFlags_AllowWhenDisabled ) )
-			{
-				ImGui::SetTooltip( "Gehen nach einem Clip aus dem Datensatz 100STYLE (Ian Mason, Sebastian Starke, Taku Komura,\n"
-								   "CC BY 4.0): ein Doppelschritt des neutralen Stils mit 0,94 m/s, umgerechnet mit\n"
-								   "tools/mannequin/make_clip.py. Rumpf, Arme und Kopf aus dem Clip, das Bein eines\n"
-								   "schwingenden Fußes, wie der Clip es führt. Rennen nach dem aufgezeichneten Gang der\n"
-								   "Bibliothek. Der Stand ist dann nur Stand-Animation. Ohne Wirkung mit \"Aufnahmen\"." );
-			}
-			ImGui::SameLine();
-			ImGui::BeginDisabled( app.playerGaitClips == false );
-			if ( ImGui::Checkbox( "Arme im Clip vorn", &app.playerClipArms ) )
-			{
-				ApplyPlayerGaitClips( app );
-			}
-			ImGui::EndDisabled();
-			if ( ImGui::IsItemHovered( ImGuiHoveredFlags_AllowWhenDisabled ) )
-			{
-				ImGui::SetTooltip( "Die Clips der Bibliothek mit den Oberarmen in jedem Schlüsselbild 60° nach vorn gedreht:\n"
-								   "Die Figur folgt ihren Clips, die Beine und Füße bleiben, wie die Bibliothek sie setzt.\n"
-								   "Ohne Wirkung mit \"Aufnahmen\"." );
-			}
-			ImGui::SameLine();
-			ImGui::BeginDisabled( app.playerGaitClips == false );
-			if ( ImGui::Checkbox( "Normaler Gang", &app.playerNormalWalk ) )
-			{
-				ApplyPlayerGaitClips( app );
-			}
-			ImGui::EndDisabled();
-			if ( ImGui::IsItemHovered( ImGuiHoveredFlags_AllowWhenDisabled ) )
-			{
-				ImGui::SetTooltip(
-					"Gehen nach einem eigenen Clip, einem ruhigen Gang mit 0,62 m/s (eigenes Material des\n"
-					"Projekts, ein Doppelschritt, umgerechnet mit tools/mannequin/make_clip.py --gait). Schneller\n"
-					"tritt die Figur öfter; rennen tut sie nach dem aufgezeichneten Gang der Bibliothek." );
-			}
-#if defined( NEBENAN_PRIVATE_IDLE )
-			const char* stances = "Bibliothek\0Kampfstand\0Aggro\0Privat\0";
-#else
-			const char* stances = "Bibliothek\0Kampfstand\0Aggro\0";
-#endif
-			{
-				// The bank the player walks after, or its gait
-				const char* now = app.playerBank >= 0 && app.playerBank < (int)app.bankNames.size()
-									  ? app.bankNames[app.playerBank].c_str()
-									  : "berechneter Gang";
-				if ( ImGui::BeginCombo( "Stil (Bank)", now ) )
-				{
-					// The network follows a bank only: the computed gait is the control from before, see N
-					for ( int i = app.playerNetwork ? 0 : -1; i < (int)app.bankNames.size(); ++i )
-					{
-						const char* name = i < 0 ? "berechneter Gang" : app.bankNames[i].c_str();
-						if ( ImGui::Selectable( name, i == app.playerBank ) )
-						{
-							app.playerBank = i;
-							// Under the control from before the bank waits until the network takes the figure again
-							if ( app.playerBankOff == false )
-							{
-								ApplyPlayerBank( app );
-							}
-						}
-					}
-					ImGui::EndCombo();
-				}
-				if ( ImGui::IsItemHovered() )
-				{
-					ImGui::SetTooltip( "Die Spielfigur geht nach Aufnahmen dieses Stils statt nach dem berechneten Gang\n"
-									   "(nbFigure_SetMotionBank). Die Dateien liegen im Ordner banks neben der Demo." );
-				}
-				const char* getUpLabel = app.getUpLooked && app.getUpBank == nullptr
-											 ? "Aufstehen nach Aufnahmen (keine getup.nbbank)"
-											 : "Aufstehen nach Aufnahmen";
-				if ( ImGui::Checkbox( getUpLabel, &app.playerGetUpBank ) )
-				{
-					ApplyPlayerGetUp( app );
-				}
-				if ( ImGui::IsItemHovered() )
-				{
-					ImGui::SetTooltip( "Liegt die Spielfigur nach einem Sturz still, steht sie nach Aufnahmen von CMU auf:\n"
-									   "das Bild, das zur Lage passt, bis zum Stand, dann wieder nach ihrem Stil\n"
-									   "(nbFigure_SetGetUp). Braucht einen Stil (Bank) und banks/getup.nbbank, geschrieben\n"
-									   "von tools/protomotions/export_cmu.py --bank. Ohne Netz: das hat Aufstehen noch\n"
-									   "nicht gelernt." );
-				}
-			}
-			if ( ImGui::Checkbox( "Netz führt", &app.playerNetwork ) )
-			{
-				// The scene starts again, with the network or without
-				LoadScene( app, app.scene );
+				app.switchPlayerMode = true;
 			}
 			if ( ImGui::IsItemHovered() )
 			{
 				ImGui::SetTooltip( "Ein Netz, mit ProtoMotions gelernt, führt die Spielfigur, F99: Die Tasten steuern ihre\n"
-								   "Animation wie sonst, die eine Entscheidung vor dem Körper herläuft, und das Netz bewegt\n"
-								   "die Knochen als Ragdoll mit den Federn der Gelenke hinterher. Was sie trifft, wirft sie\n"
-								   "wirklich; nach einem Sturz steht sie auf und das Netz übernimmt wieder. tracker.bin\n"
-								   "schreibt tools/protomotions/export_tracker.py in den Ordner protomotions neben der Demo." );
+								   "Animation nach einem Stil (Bank), die eine Entscheidung vor dem Körper herläuft, und das\n"
+								   "Netz bewegt die Knochen als Ragdoll mit den Federn der Gelenke hinterher. Was sie trifft,\n"
+								   "wirft sie wirklich. tracker.bin schreibt tools/protomotions/export_tracker.py in den\n"
+								   "Ordner protomotions neben der Demo. N oder Y am Gamepad wechselt." );
 			}
 			ImGui::SameLine();
-			ImGui::SetNextItemWidth( 130.0f );
-			if ( ImGui::Combo( "Stand", &app.playerStance, stances ) )
+			if ( ImGui::RadioButton( "Berechneter Gang (ohne Netz)", app.playerNetwork == false ) && app.playerNetwork )
 			{
-				app.rebuildFigures = true;
+				app.switchPlayerMode = true;
 			}
 			if ( ImGui::IsItemHovered() )
 			{
-				ImGui::SetTooltip( "Die Stand-Animation der Spielfigur. Bibliothek: der Stand der Bibliothek. Kampfstand:\n"
-								   "ein Fuß zurück (Quaternius, CC0, umgerechnet mit tools/mannequin/make_clip.py). Aggro:\n"
-								   "ein tiefer, seitlicher Kampfstand (eigenes Material des Projekts). Sie geht daraus los wie\n"
-								   "aus dem Stand der Bibliothek, behält den Oberkörper der Animation und tritt beim Anhalten\n"
-								   "wieder in den Stand. Mit \"Gang nach Clips\" geht sie aus dem Stand in den Gang der Clips\n"
-								   "und tritt beim Anhalten wieder hinein." );
+				ImGui::SetTooltip( "Der Gang, den die Bibliothek berechnet, mit Clips, Kampfstand, Tritt und der Fuß-IK, ohne\n"
+								   "Netz: so lief die Figur vor dem Netz. N oder Y am Gamepad wechselt." );
 			}
-			ImGui::SameLine();
-			ImGui::BeginDisabled( PlayerMayKick( app ) == false );
-			if ( ImGui::Button( "Tritt (K)" ) )
+			if ( app.playerNetwork )
 			{
-				app.playerKickAsked = true;
+				DrawPlayerNetworkStatus( app );
+				{
+					// The style the network follows
+					const char* now = app.playerBank >= 0 && app.playerBank < (int)app.bankNames.size()
+										  ? app.bankNames[app.playerBank].c_str()
+										  : "keine Bank gefunden";
+					if ( ImGui::BeginCombo( "Stil (Bank)", now ) )
+					{
+						// The network follows a bank only: the computed gait is the other mode, see playerNetwork
+						for ( int i = 0; i < (int)app.bankNames.size(); ++i )
+						{
+							if ( ImGui::Selectable( app.bankNames[i].c_str(), i == app.playerBank ) )
+							{
+								app.playerBank = i;
+								ApplyPlayerBank( app );
+							}
+						}
+						ImGui::EndCombo();
+					}
+					if ( ImGui::IsItemHovered() )
+					{
+						ImGui::SetTooltip( "Die Animation, der das Netz folgt: Aufnahmen dieses Stils (nbFigure_SetMotionBank).\n"
+										   "Die Dateien liegen im Ordner banks neben der Demo, geschrieben von\n"
+										   "tools/protomotions/export_bank.py." );
+					}
+					const char* getUpLabel = app.getUpLooked && app.getUpBank == nullptr
+												 ? "Aufstehen nach Aufnahmen (keine getup.nbbank)"
+												 : "Aufstehen nach Aufnahmen";
+					if ( ImGui::Checkbox( getUpLabel, &app.playerGetUpBank ) )
+					{
+						ApplyPlayerGetUp( app );
+					}
+					if ( ImGui::IsItemHovered() )
+					{
+						ImGui::SetTooltip( "Liegt die Spielfigur nach einem Sturz still, steht sie nach Aufnahmen von CMU auf:\n"
+										   "das Bild, das zur Lage passt, bis zum Stand, dann wieder nach ihrem Stil\n"
+										   "(nbFigure_SetGetUp). Braucht einen Stil (Bank) und banks/getup.nbbank, geschrieben\n"
+										   "von tools/protomotions/export_cmu.py --bank. Das Aufstehen selbst noch ohne Netz:\n"
+										   "es kommt mit Training 9." );
+					}
+				}
 			}
-			ImGui::EndDisabled();
-			if ( ImGui::IsItemHovered( ImGuiHoveredFlags_AllowWhenDisabled ) )
+			else
 			{
-				ImGui::SetTooltip( "Die Spielfigur spielt einen hohen Tritt ab, 2,2 s, mit tools/mannequin/make_clip.py aus\n"
-								   "einer BVH-Datei umgerechnet (demo/kick.h). Nur ohne Netz (N: Steuerung von vorher): das\n"
-								   "Netz hat keinen Tritt gelernt, mit ihm kam der Fuß 0,38 statt 1,53 m hoch und die Figur\n"
-								   "fiel. Die Bibliothek\n"
-								   "spielt den Clip einmal und blendet danach zurück in den Stand. Trifft der rechte Fuß dabei\n"
-								   "eine andere Figur, bekommt sie einen Treffer (nbFigure_Strike). Er trifft, wer 0,9 bis\n"
-								   "1,3 m vor ihr steht, geradeaus oder links davon; rechts geht der Fuß vorbei." );
+				if ( ImGui::Checkbox( "Gang nach Clips", &app.playerGaitClips ) )
+				{
+					// The figure is made again: in a stance of its own it walks in that stance or not, see MakeFigures
+					app.rebuildFigures = true;
+				}
+				if ( ImGui::IsItemHovered() )
+				{
+					ImGui::SetTooltip( "Die Spielfigur geht und rennt nach Clips ihres Gangs, F85: Rumpf, Arme, Kopf und Becken\n"
+									   "aus den Clips, im Takt ihrer Schritte, die Füße setzt weiter die Bibliothek, Treffer "
+									   "wie\n"
+									   "immer. Ohne \"Aufnahmen\" und \"100STYLE\" sind die Clips der Gang der Bibliothek,\n"
+									   "aufgezeichnet mit nbMakeHumanoidGaitClip, so sieht sie damit aus wie ohne. Ein Spiel\n"
+									   "gibt hier seine Clips." );
+				}
+				ImGui::SameLine();
+				ImGui::BeginDisabled( app.playerGaitClips == false );
+				if ( ImGui::Checkbox( "Aufnahmen", &app.playerRecordedGait ) )
+				{
+					app.rebuildFigures = true;
+				}
+				ImGui::EndDisabled();
+				if ( ImGui::IsItemHovered( ImGuiHoveredFlags_AllowWhenDisabled ) )
+				{
+					ImGui::SetTooltip( "Gehen und Rennen nach zwei Aufnahmen eines Menschen (eigenes Material des Projekts,\n"
+									   "je ein Doppelschritt mit 1,2 und 3,0 m/s, umgerechnet mit make_clip.py --gait --still):\n"
+									   "Rumpf, Arme und Kopf aus den Clips, von der Bibliothek in die Grenzen der Gelenke\n"
+									   "eingepasst; Becken und Beine setzt die Bibliothek. Der Stand ist dann nur "
+									   "Stand-Animation." );
+				}
+				ImGui::SameLine();
+				ImGui::BeginDisabled( app.playerGaitClips == false || app.playerRecordedGait );
+				if ( ImGui::Checkbox( "100STYLE", &app.playerStyleWalk ) )
+				{
+					app.rebuildFigures = true;
+				}
+				ImGui::EndDisabled();
+				if ( ImGui::IsItemHovered( ImGuiHoveredFlags_AllowWhenDisabled ) )
+				{
+					ImGui::SetTooltip( "Gehen nach einem Clip aus dem Datensatz 100STYLE (Ian Mason, Sebastian Starke, Taku "
+					                   "Komura,\n"
+									   "CC BY 4.0): ein Doppelschritt des neutralen Stils mit 0,94 m/s, umgerechnet mit\n"
+									   "tools/mannequin/make_clip.py. Rumpf, Arme und Kopf aus dem Clip, das Bein eines\n"
+									   "schwingenden Fußes, wie der Clip es führt. Rennen nach dem aufgezeichneten Gang der\n"
+									   "Bibliothek. Der Stand ist dann nur Stand-Animation. Ohne Wirkung mit \"Aufnahmen\"." );
+				}
+				ImGui::SameLine();
+				ImGui::BeginDisabled( app.playerGaitClips == false );
+				if ( ImGui::Checkbox( "Arme im Clip vorn", &app.playerClipArms ) )
+				{
+					ApplyPlayerGaitClips( app );
+				}
+				ImGui::EndDisabled();
+				if ( ImGui::IsItemHovered( ImGuiHoveredFlags_AllowWhenDisabled ) )
+				{
+					ImGui::SetTooltip( "Die Clips der Bibliothek mit den Oberarmen in jedem Schlüsselbild 60° nach vorn "
+					                   "gedreht:\n"
+									   "Die Figur folgt ihren Clips, die Beine und Füße bleiben, wie die Bibliothek sie setzt.\n"
+									   "Ohne Wirkung mit \"Aufnahmen\"." );
+				}
+				ImGui::SameLine();
+				ImGui::BeginDisabled( app.playerGaitClips == false );
+				if ( ImGui::Checkbox( "Normaler Gang", &app.playerNormalWalk ) )
+				{
+					ApplyPlayerGaitClips( app );
+				}
+				ImGui::EndDisabled();
+				if ( ImGui::IsItemHovered( ImGuiHoveredFlags_AllowWhenDisabled ) )
+				{
+					ImGui::SetTooltip(
+						"Gehen nach einem eigenen Clip, einem ruhigen Gang mit 0,62 m/s (eigenes Material des\n"
+						"Projekts, ein Doppelschritt, umgerechnet mit tools/mannequin/make_clip.py --gait). Schneller\n"
+						"tritt die Figur öfter; rennen tut sie nach dem aufgezeichneten Gang der Bibliothek." );
+				}
+#if defined( NEBENAN_PRIVATE_IDLE )
+				const char* stances = "Bibliothek\0Kampfstand\0Aggro\0Privat\0";
+#else
+				const char* stances = "Bibliothek\0Kampfstand\0Aggro\0";
+#endif
+				ImGui::SetNextItemWidth( 130.0f );
+				if ( ImGui::Combo( "Stand", &app.playerStance, stances ) )
+				{
+					app.rebuildFigures = true;
+				}
+				if ( ImGui::IsItemHovered() )
+				{
+					ImGui::SetTooltip( "Die Stand-Animation der Spielfigur. Bibliothek: der Stand der Bibliothek. Kampfstand:\n"
+									   "ein Fuß zurück (Quaternius, CC0, umgerechnet mit tools/mannequin/make_clip.py). Aggro:\n"
+									   "ein tiefer, seitlicher Kampfstand (eigenes Material des Projekts). Sie geht daraus los "
+									   "wie\n"
+									   "aus dem Stand der Bibliothek, behält den Oberkörper der Animation und tritt beim "
+									   "Anhalten\n"
+									   "wieder in den Stand. Mit \"Gang nach Clips\" geht sie aus dem Stand in den Gang der "
+									   "Clips\n"
+									   "und tritt beim Anhalten wieder hinein." );
+				}
+				ImGui::SameLine();
+				ImGui::BeginDisabled( PlayerMayKick( app ) == false );
+				if ( ImGui::Button( "Tritt (K)" ) )
+				{
+					app.playerKickAsked = true;
+				}
+				ImGui::EndDisabled();
+				if ( ImGui::IsItemHovered( ImGuiHoveredFlags_AllowWhenDisabled ) )
+				{
+					ImGui::SetTooltip( "Die Spielfigur spielt einen hohen Tritt ab, 2,2 s, mit tools/mannequin/make_clip.py aus\n"
+									   "einer BVH-Datei umgerechnet (demo/kick.h). Nur mit dem berechneten Gang: das\n"
+									   "Netz hat keinen Tritt gelernt, mit ihm kam der Fuß 0,38 statt 1,53 m hoch und die Figur\n"
+									   "fiel. Die Bibliothek\n"
+									   "spielt den Clip einmal und blendet danach zurück in den Stand. Trifft der rechte Fuß "
+									   "dabei\n"
+									   "eine andere Figur, bekommt sie einen Treffer (nbFigure_Strike). Er trifft, wer 0,9 bis\n"
+									   "1,3 m vor ihr steht, geradeaus oder links davon; rechts geht der Fuß vorbei." );
+				}
+				ImGui::SliderFloat( "Tempo des Tritts", &app.playerKickSpeed, 0.5f, 3.0f, "%.1f-fach" );
+				if ( ImGui::IsItemHovered() )
+				{
+					ImGui::SetTooltip( "Wie schnell der Clip des Tritts abläuft (nbFigure_PlayClip): 1 ist das Tempo der "
+					                   "Aufnahme,\n"
+									   "4,5 s; mit 2 dauert er 2,2 s. Gilt ab dem nächsten Tritt." );
+				}
+				ImGui::SliderFloat( "Wucht des Tritts", &app.playerKickImpulse, 10.0f, 150.0f, "%.0f N s" );
+				if ( ImGui::IsItemHovered() )
+				{
+					ImGui::SetTooltip( "Der Impuls, den ein Treffer des Tritts überträgt (nbStrikeDef::impulse). Unter 50 N s "
+					                   "zuckt\n"
+									   "die Getroffene und bleibt stehen, ab 50 fängt sie sich mit Schritten oder fällt: bei 60\n"
+									   "taumelt sie meist knapp 2 s und steht wieder, darüber fällt sie öfter." );
+				}
 			}
-			ImGui::SliderFloat( "Tempo des Tritts", &app.playerKickSpeed, 0.5f, 3.0f, "%.1f-fach" );
-			if ( ImGui::IsItemHovered() )
-			{
-				ImGui::SetTooltip( "Wie schnell der Clip des Tritts abläuft (nbFigure_PlayClip): 1 ist das Tempo der Aufnahme,\n"
-								   "4,5 s; mit 2 dauert er 2,2 s. Gilt ab dem nächsten Tritt." );
-			}
-			ImGui::SliderFloat( "Wucht des Tritts", &app.playerKickImpulse, 10.0f, 150.0f, "%.0f N s" );
-			if ( ImGui::IsItemHovered() )
-			{
-				ImGui::SetTooltip( "Der Impuls, den ein Treffer des Tritts überträgt (nbStrikeDef::impulse). Unter 50 N s zuckt\n"
-								   "die Getroffene und bleibt stehen, ab 50 fängt sie sich mit Schritten oder fällt: bei 60\n"
-								   "taumelt sie meist knapp 2 s und steht wieder, darüber fällt sie öfter." );
-			}
-			ImGui::SameLine();
 			ImGui::Checkbox( "Blick zur Kamera", &app.playerFacesCamera );
 			if ( ImGui::IsItemHovered() )
 			{
@@ -6392,6 +6426,17 @@ static void OnFrame()
 		graphicsTime = b3GetMilliseconds( graphicsTicks );
 	}
 
+	// The other mode of the player, from N, Y or the menu: the scene starts again, here where no step runs
+	if ( app.switchPlayerMode )
+	{
+		app.switchPlayerMode = false;
+		if ( app.scene == ScenePlayer )
+		{
+			app.playerNetwork = !app.playerNetwork;
+			LoadScene( app, app.scene );
+		}
+	}
+
 	// New colors for the figures from the menu, here where no step runs that could move their bodies
 	if ( app.rebuildFigures )
 	{
@@ -6610,8 +6655,8 @@ static void OnEvent( const sapp_event* event )
 			}
 			else if ( event->key_code == SAPP_KEYCODE_N )
 			{
-				// The figure of the player goes over to the control from before the network, or to the network again
-				app.playerBefore = !app.playerBefore;
+				// The player goes over from the network to the computed gait or back, see playerNetwork
+				app.switchPlayerMode = true;
 			}
 			else if ( event->key_code == SAPP_KEYCODE_K )
 			{

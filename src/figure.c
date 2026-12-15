@@ -13624,6 +13624,41 @@ void nbFigure_SetTrackCorrections( nbFigureId figureId, bool follow, bool reach 
 	f->trackReachOff = reach == false;
 }
 
+nbTrackFit nbFigure_CheckTracker( nbFigureId figureId, const nbTracker* tracker )
+{
+	nbWorld* world;
+	nbFigure* f = nbGetFigureFromId( figureId, &world );
+	if ( tracker == NULL )
+	{
+		return nb_trackNoNetwork;
+	}
+	if ( f == NULL )
+	{
+		return nb_trackNotStanding;
+	}
+	if ( f->state == nb_figureTracked )
+	{
+		return nb_trackFits;
+	}
+	if ( f->state != nb_figureAnimated )
+	{
+		return nb_trackNotStanding;
+	}
+	if ( f->steered && f->bank == NULL )
+	{
+		return nb_trackNeedsBank;
+	}
+	if ( f->matchThrough && f->getUpTracker == NULL )
+	{
+		return nb_trackNotStanding;
+	}
+	if ( nbTrackFitsBones( f, tracker ) == false )
+	{
+		return nb_trackOtherBones;
+	}
+	return nbTrackWorldFit( world, f, tracker );
+}
+
 void nbFigure_SetGetUp( nbFigureId figureId, const nbMotionBank* bank, const nbTracker* tracker )
 {
 	nbFigure* f = nbGetFigureFromId( figureId, NULL );
@@ -13852,6 +13887,12 @@ static bool nbTrackAnimationOf( nbWorld* world, nbFigure* f, const nbTracker* tr
 	// that is no animation the network follows, see nbUpdateAnimated. Measured on 14 December 2026, taken that way it
 	// ran nbSteerFeet and nbPlaceFeet in every update of its ghost and fell 4 times in 30 s of walking and running.
 	if ( f->steered && f->bank == NULL )
+	{
+		return false;
+	}
+	// Getting up after recordings without a network it stays without one until it stands, see nbFigure_SetGetUp: the
+	// networks so far never learnt to get up, and in the demo the network took such a figure at once, 15 December 2026
+	if ( f->matchThrough && f->getUpTracker == NULL )
 	{
 		return false;
 	}

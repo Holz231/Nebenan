@@ -538,7 +538,7 @@ Figur als Ragdoll, steht auf wie jede Figur und ist danach wieder animiert; ein 
 `nbFigure_TrackAnimation`. Ebenso fällt sie, wenn der Geist seinen Boden verliert. Steuern (`nbFigure_Steer`), Clips
 (`nbFigure_PlayClip`) und Gangclips (`nbFigure_SetGaitClips`) wirken auf den Geist wie sonst auf die Figur.
 
-Die Demo zeigt es in der Szene „Spielfigur“ mit „Netz führt“ oder `--network`: Die Tasten steuern die Figur wie
+Die Demo zeigt es in der Szene „Spielfigur“ mit „Netz (ProtoMotions)“ oder `--network`: Die Tasten steuern die Figur wie
 sonst, das Netz bewegt ihre Knochen. `tracker.bin` liegt dafür im Ordner `protomotions` neben `nebenan_demo`. Rennen
 geht dort höchstens mit 3 m/s, so schnell lief der Gang, auf dem das Netz gelernt hat.
 
@@ -2684,7 +2684,9 @@ Netz dem trotzdem folgt oder die Grenzen von Bauch und Kopf weiter werden müsse
 **Aufstehen nach dieser Bank (E11, R2):** `nbFigure_SetGetUp( figure, bank, tracker )` lässt eine gesteuerte Figur,
 die liegt, nach der Bank aufstehen: das Bild, das zur Lage passt, durchgespielt bis zum Ende, danach wieder die Bank
 zum Gehen. Mit dem Netz von Training 6 klappt es nie (es hat Aufstehen nicht gelernt); ohne Netz, kinematisch, 8 von 8.
-Bis ein Netz das Aufstehen gelernt hat (R3), ohne Netz aufrufen: `nbFigure_SetGetUp( figure, bank, NULL )`.
+Bis ein Netz das Aufstehen gelernt hat (R3), ohne Netz aufrufen: `nbFigure_SetGetUp( figure, bank, NULL )`. Dann
+nimmt auch `nbFigure_TrackAnimation` die Figur erst, wenn sie steht. Bis zum 15. Dezember 2026 tat es das sofort, und
+die Demo, die das Netz jedes Bild anbietet, gab so das Aufstehen doch dem Netz.
 
 **In der Demo:** `getup.nbbank` in den Ordner `banks` neben der Demo legen, zu den Bänken der Stile. Die Demo nimmt
 sie nicht als Stil, sondern gibt sie der Spielfigur zum Aufstehen, ohne Netz; im Menü unter dem Stil schaltet
@@ -3491,13 +3493,19 @@ nebenan_demo --scene 7 --network --track NETZORDNER --banks BANKORDNER --bank Ne
 ```
 
 `NETZORDNER` enthält `tracker.bin` aus `export_tracker.py` oder `average_trackers.py`, `BANKORDNER` die `.nbbank` aus
-`export_bank.py`. Im Menü wählt „Stil (Bank)“ die Bank, „Netz führt“ schaltet das Netz ein, die Anzeige zählt die
-Stürze und zeigt, wie weit der fernste Knochen danebenliegt. Steuerung: WASD, Umschalt rennt, Q/E dreht die Kamera, die
+`export_bank.py`. Die Spielfigur hat seit dem 15. Dezember 2026 zwei getrennte Modi, oben unter „Spielfigur“: „Netz
+(ProtoMotions)“ mit „Stil (Bank)“ und dem Aufstehen nach Aufnahmen, oder „Berechneter Gang (ohne Netz)“ mit Gangclips,
+Kampfstand und Tritt. Im Modus des Netzes sagt eine farbige Zeile, ob das Netz die Figur führt, und wenn nicht, warum:
+kein `tracker.bin`, keine Bank, oder ein Netz, das mit anderem Physiktakt, anderer Schwerkraft, Größe oder Masse
+gelernt hat, mit den Zahlen aus der Datei (`nbFigure_CheckTracker`, `nbTracker_GetInfo`). Vorher lief die Figur in
+solchen Fällen still ohne Netz weiter. Darunter zählt die Anzeige die Stürze und zeigt, wie weit der fernste Knochen
+danebenliegt. Steuerung: WASD, Umschalt rennt, Q/E dreht die Kamera, die
 rechte Maustaste schaltet das Umsehen mit der Maus; ein Gamepad mit XInput unter Windows, der linke Stick steuert die
 Figur, so schnell, wie er gedrückt ist, der rechte die Kamera (`demo/gamepad.c`). Treffer mit der Maus stoßen eine
-geführte Figur an, siehe „Treffer“ oben. Mit N oder dem Knopf Y des Gamepads geht die Figur zurück in ihre Animation,
-sobald sie ruhig ist, und beim nächsten Druck übernimmt das Netz wieder (`nbFigure_StopTracking`, F103 E4); die Anzeige
-sagt, wer gerade führt.
+geführte Figur an, siehe „Treffer“ oben. N oder der Knopf Y des Gamepads wechselt zwischen den beiden Modi, die Szene
+beginnt dann neu. Bis zum 15. Dezember 2026 gab N die Figur mitten in der Szene an den berechneten Gang zurück
+(`nbFigure_StopTracking`, F103 E4); das bleibt in der Bibliothek, die Demo zeigt es nicht mehr, weil die Figur seit
+dem 14. Dezember immer im Netz bleibt.
 
 Unter Windows ohne Visual Studio gebaut mit GCC von WinLibs (MinGW-w64, mit CMake und Ninja):
 

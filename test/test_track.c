@@ -122,6 +122,17 @@ static void MakeTrackNet( TrackNet* net )
 	}
 }
 
+// The file of the made-up network for the tests of the bank, see test_bank.c. Free the bytes.
+unsigned char* MakeTestTrackerFile( size_t* size );
+
+unsigned char* MakeTestTrackerFile( size_t* size )
+{
+	TrackNet net;
+	MakeTrackNet( &net );
+	*size = net.size;
+	return net.data;
+}
+
 // The file is taken whole and only as it is meant
 static int TrackerFileTest( void )
 {
@@ -131,6 +142,11 @@ static int TrackerFileTest( void )
 	ENSURE( tracker != NULL );
 	ENSURE( nbTracker_GetDofCount( tracker ) == net.dofs );
 	ENSURE( nbTracker_GetInputCount( tracker ) == net.inputs );
+	nbTrackerInfo info = nbTracker_GetInfo( tracker );
+	ENSURE( info.dofCount == net.dofs && info.inputCount == net.inputs );
+	ENSURE( info.residual == false && info.physics == false && info.stepRate == 0.0f && info.mass == 0.0f );
+	nbTrackerInfo none = nbTracker_GetInfo( NULL );
+	ENSURE( none.dofCount == 0 && none.physics == false );
 	nbDestroyTracker( tracker );
 	nbDestroyTracker( NULL );
 
@@ -1497,6 +1513,9 @@ static int TrackerPhysicsTest( void )
 	nbTracker* tracker = nbCreateTracker( data, size );
 	ENSURE( tracker != NULL );
 	ENSURE( nbTracker_GetDofCount( tracker ) == net.dofs );
+	nbTrackerInfo info = nbTracker_GetInfo( tracker );
+	ENSURE( info.physics && info.stepRate == 60.0f && info.subSteps == 4 && info.gravity == 10.0f );
+	ENSURE( info.standHeight == stand && info.mass == mass && info.residual == false );
 	// a file of version 3 without the five numbers, and one with gravity zero, are none
 	ENSURE( nbCreateTracker( data, size - 5 * sizeof( float ) ) == NULL );
 	int version = 3;
@@ -1525,22 +1544,29 @@ static int TrackerPhysicsTest( void )
 	}
 	nbTrackMotion motion = { transforms, velocities, velocities, frames, 30.0f, 0.0f };
 
-	bool fine = true;
+	// nbFigure_CheckTracker says why, in the order of the five numbers
+	const nbTrackFit why[5] = { nb_trackOtherStepRate, nb_trackOtherStepRate, nb_trackOtherGravity, nb_trackOtherHeight,
+								nb_trackOtherMass };
+	bool fine = nbFigure_CheckTracker( scene.figure, NULL ) == nb_trackNoNetwork &&
+				nbFigure_CheckTracker( scene.figure, tracker ) == nb_trackFits;
 	for ( int k = 0; k < 5; ++k )
 	{
 		unsigned char* other = TrackPhysicsNet( &net, off[k], &size );
 		nbTracker* t = nbCreateTracker( other, size );
-		fine = fine && t != NULL && nbFigure_TrackMotion( scene.figure, t, &motion ) == false &&
+		fine = fine && t != NULL && nbFigure_CheckTracker( scene.figure, t ) == why[k] &&
+			   nbFigure_TrackMotion( scene.figure, t, &motion ) == false &&
 			   nbFigure_TrackAnimation( scene.figure, t ) == false && nbFigure_GetState( scene.figure ) == nb_figureAnimated;
 		nbDestroyTracker( t );
 		free( other );
 	}
 	// the world at another rate does not fit the network either, at its own it does
 	nbWorld_SetStepRate( scene.world, 30.0f );
-	fine = fine && nbFigure_TrackMotion( scene.figure, tracker, &motion ) == false;
+	fine = fine && nbFigure_CheckTracker( scene.figure, tracker ) == nb_trackOtherStepRate &&
+		   nbFigure_TrackMotion( scene.figure, tracker, &motion ) == false;
 	nbWorld_SetStepRate( scene.world, 60.0f );
 	fine = fine && nbFigure_GetState( scene.figure ) == nb_figureAnimated &&
-		   nbFigure_TrackMotion( scene.figure, tracker, &motion ) && nbFigure_GetState( scene.figure ) == nb_figureTracked;
+		   nbFigure_TrackMotion( scene.figure, tracker, &motion ) && nbFigure_GetState( scene.figure ) == nb_figureTracked &&
+		   nbFigure_CheckTracker( scene.figure, tracker ) == nb_trackFits;
 	printf( "  a network of version 3 for 60 steps of 4 substeps a second, gravity 10, %.3f m and %.1f kg: tracks %s, "
 			"refused at 30 steps, 2 substeps, on the moon, 10 %% taller and heavier %s\n",
 			stand, mass, fine ? "where it fits" : "wrong", fine ? "" : "not all" );

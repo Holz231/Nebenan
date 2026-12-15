@@ -1007,6 +1007,8 @@ float nbTrackerLift( const nbTracker* tracker );
 void nbTrackSetGround( nbFigure* f, float height, bool found );
 // Whether the world and the figure are those the network learnt in, where its file says, see figure_track.c
 bool nbTrackFitsWorld( const nbWorld* world, const nbFigure* f, const nbTracker* t );
+nbTrackFit nbTrackWorldFit( const nbWorld* world, const nbFigure* f, const nbTracker* t );
+bool nbTrackFitsBones( const nbFigure* f, const nbTracker* t );
 // The time of a tracked figure goes on. True where its network decides in this update: it has seen the bodies and the
 // motion and has yet to think, nbTrackThink, which reads and writes only what is the figure's own and its network, on
 // any thread, and then to send the joints where it gave out, nbTrackAct. See nbUpdateFigures, F103 E5.
