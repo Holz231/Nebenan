@@ -7,7 +7,7 @@
 # after a fall. Mirrored, cut into pieces of 10 s, packed and laid behind the motions of training 8c; the pushes of
 # CrowdDNA are copied beside the new file, as their pieces keep their names. From Ubuntu (WSL2); paths from the
 # environment:
-#   NEBENAN    this repo, with nebenan_match_check built in build-sim (default ~/Nebenan)
+#   NEBENAN    this repo, with nebenan_match_check built in build-sim (default the repo this script lies in)
 #   PROTO      ProtoMotions with its .venv (default ~/ProtoMotions)
 #   BANKS      the banks of the 30 styles, as training8.sh wrote them (default ~/v8/banks)
 #   GETUP      the bank to get up after, export_cmu.py --bank (default ~/data/cmu/getup.nbbank)
@@ -16,7 +16,7 @@
 #   OUT        the file for --motion-file (default ~/nebenan_t9.pt)
 #   FALLS      falls per style (default 20)
 set -euo pipefail
-NEBENAN=${NEBENAN:-~/Nebenan}
+NEBENAN=${NEBENAN:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}
 PROTO=${PROTO:-~/ProtoMotions}
 BANKS=${BANKS:-~/v8/banks}
 GETUP=${GETUP:-~/data/cmu/getup.nbbank}
@@ -40,7 +40,7 @@ done | xargs -P 14 -L 1 bash -c '
 	"$CHECK" --bank "$BANKS/$0.nbbank" --getup "$GETUP" getup "$V/tmp/$0" "$FALLS" "$1" > "$V/tmp/$0.log"
 	for f in "$V/tmp/$0"/library_getup_*.bin; do mv "$f" "$V/bin/${0}_$(basename "$f" | sed s/library_//)"; done'
 echo "bins: $(ls "$V/bin" | wc -l)"
-cat "$V"/tmp/*.log | grep -c 'stood up' | sed 's/^/stood up: /'
+cat "$V"/tmp/*.log | { grep -c 'stood up' || true; } | sed 's/^/stood up: /'
 
 echo "== 2. on the model, mirrored and cut $(date +%H:%M)"
 cd "$PROTO"

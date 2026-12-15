@@ -6,7 +6,7 @@
 # 501 to 530), as for training 7; every motion also mirrored left for right (vary_npz.py --mirror), all of them cut
 # into pieces of 10 s that overlap by 1 s (cut_motions.py), packed for ProtoMotions with the contacts of the feet by
 # their soles (to_proto.py) and laid in one file. From Ubuntu (WSL2); paths from the environment:
-#   NEBENAN    this repo, with nebenan_match_check built in build-sim (default ~/Nebenan)
+#   NEBENAN    this repo, with nebenan_match_check built in build-sim (default the repo this script lies in)
 #   PROTO      ProtoMotions with its .venv (default ~/ProtoMotions)
 #   STYLE100   the styles of 100STYLE (default ~/100STYLE/100STYLE)
 #   WORK       where everything on the way goes, emptied first (default ~/v8)
@@ -18,7 +18,7 @@
 #   CMU        the motions of stumbling, slipping, falling and getting up of CMU as export_cmu.py wrote them (E16 in the
 #              roadmap): mirrored, cut and packed as the others, after them, without pushes. Empty for none (default)
 set -euo pipefail
-NEBENAN=${NEBENAN:-~/Nebenan}
+NEBENAN=${NEBENAN:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}
 PROTO=${PROTO:-~/ProtoMotions}
 STYLE100=${STYLE100:-~/100STYLE/100STYLE}
 V=${WORK:-~/v8}

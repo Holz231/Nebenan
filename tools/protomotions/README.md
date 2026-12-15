@@ -2649,37 +2649,68 @@ und die doppelten 139_16 bis 139_18. Die Daten bleiben auf dem PC, nicht im Repo
   geschnitten und gepackt wie die anderen, ohne Stöße.
 
 ```
-python3 -I tools/protomotions/export_cmu.py --jobs=12 --bank=~/data/cmu/getup.nbbank ~/data/cmu \
-  tools/protomotions/nebenan_humanoid.xml ~/data/cmu/motions
+~/ProtoMotions/.venv/bin/python -I tools/protomotions/export_cmu.py --jobs=12 --bank=$HOME/data/cmu/getup.nbbank \
+  ~/data/cmu tools/protomotions/nebenan_humanoid.xml ~/data/cmu/motions
 ```
+
+Mit `python3 -I` des Systems geht es nicht: Dem fehlt numpy (hier nachgeprüft am 15. Dezember 2026). `--bank=~/...`
+schreibt in einen Ordner namens `~`, weil die Shell die Tilde nach `=` nicht ersetzt; darum `$HOME`.
 
 **Geprüft** (hier in der Cloud, mit denselben Dateien von mocap.cs.cmu.edu):
 
 | Was | Ergebnis |
 |---|---|
 | Richtung von Ober- und Unterarm, Ober- und Unterschenkel gegen die Aufnahme | gleich, 0,0° |
-| Rumpf und Hals gegen die Aufnahme | 1 bis 3° im Median, höchstens 15° |
+| Rumpf und Hals gegen die Aufnahme | Brust und Kopf in der Welt gleich, 0,0°; Bauch bis Hals verteilt, siehe „Rumpf und Hals verteilt“ |
 | Fuß gegen den der Aufnahme | in jedem Bild derselbe feste Winkel (14 bis 22°, die Neigung des Fußes im Skelett von CMU) |
-| Aufstehen (140, 77): tiefster Punkt des Körpers über dem Boden | −26 bis +30 mm |
-| Sturz aus dem Stand (90_18) | −64 bis +116 mm |
-| Ausrutschen (90_17, bis 3,39 s und ab 3,63 s am Boden) | −29 mm, in der Luft bis 341 mm |
+| Aufstehen (140, 77): tiefster Punkt des Körpers über dem Boden | −21 bis +44 mm (hier gemessen, 15. Dezember 2026) |
+| Sturz aus dem Stand (90_18) | −71 bis +101 mm |
+| Ausrutschen (90_17, bis 3,39 s und ab 3,63 s am Boden) | −29 mm, in der Luft bis 318 mm |
 | Stolpern (104_13 bis 3,29 s, 91_59) | −27 bis +95 mm |
 | Spiegeln, Schneiden, Packen (`vary_npz.py`, `cut_motions.py`, `to_proto.py`, `motion_lib.py`) | 15 Stücke, gespiegelt 30 Bewegungen, 155,7 s, ohne Fehler |
 
 **Was es bringt und was nicht:** Aufstehen gibt es jetzt neunmal, dazu einen Sturz aus dem Stand und kurze Stücke von
 Stolpern und Ausrutschen. Das ist wenig: 156 s gegen 31,3 h im Bewegungsfile von Training 8 mit CrowdDNA. Ein Netz lernt
 daraus Aufstehen nur, wenn diese Bewegungen im Training öfter gezogen werden, und im Spiel braucht die Animation, der
-das Netz beim Aufstehen folgt, eine Quelle: Die Bank hat kein Aufstehen. Darum noch nicht im laufenden Training; erst
-wenn E11 (Aufstehen mit dem Netz) dran ist.
+das Netz beim Aufstehen folgt, eine Quelle: die Bank zum Aufstehen unten. Der Neustart von Training 8 unter „Training 8“
+nimmt sie mit `CMU=` dazu, damit das Netz die Lagen am Boden schon sieht; Aufstehen selbst übt erst Training 9 (E11).
 
 **Die Bank zum Aufstehen (E11, R1):** Mit `--bank=<Datei>` schreibt `export_cmu.py` die Stücke vom Aufstehen dazu als
 Bank für die Bibliothek (`NBBANK01`, wie `export_bank.py`, geladen mit `nbCreateMotionBank`), jedes auch gespiegelt
 (`make_clip.mirror`; die gespiegelten Bilder geben die Knochen genau gespiegelt, 0,0 m daneben). Hier geprüft mit
 `nebenan_bank_check`: 20 Bewegungen, 3920 Bilder, 130,7 s, 1,75 MB, geladen in 8,7 ms, jedes Bild wie in der Datei und
-die Merkmale beim zweiten Laden gleich. **Befund:** In 83 % der Bilder liegt ein Gelenk mehr als 5° über seiner
-Grenze, vor allem der Bauch (55 % der Bilder, bis 71°) und der Kopf (57 %, bis 57°), die Oberschenkel in 21 %
-(bis 84°). Im Stehen (140_07) sind es 2°: Beim Aufstehen beugt der Mensch den Rumpf weiter, als die Figur darf. Ob das
-Netz dem trotzdem folgt oder die Grenzen von Bauch und Kopf weiter werden müssen, zeigt erst das Training (R3).
+die Merkmale beim zweiten Laden gleich. **Befund bis zum 15. Dezember 2026:** In 83 % der Bilder lag ein Gelenk mehr
+als 5° über seiner Grenze, vor allem der Bauch (55 % der Bilder, bis 71°) und der Kopf (57 %, bis 57°), die
+Oberschenkel in 21 % (bis 84°). Die Ursachen, je Gelenk gemessen, stehen im nächsten Absatz; seitdem sind es 42,6 %.
+
+**Rumpf und Hals verteilt (15. Dezember 2026, hier gemessen):** Bauch und Kopf lagen nicht über ihren Grenzen, weil der
+Mensch sich weiter beugt als die Figur darf, sondern weil das Skelett von CMU die Beugung anders auf seine Gelenke legt:
+Der untere Rücken (`lowerback`) nimmt fast die ganze Beugung der Wirbelsäule, und der Kopf der Figur nahm die des
+oberen Halses (`upperneck`) mit. Die ganze Beugung vom Becken bis zur Brust blieb in allen Aufnahmen bis auf 77_18
+(bis 97° nach vorn) in dem, was die vier Knochen des Rumpfs zusammen dürfen (−30 bis +75°), die vom Hals zum Kopf in
+−45 bis +55°. `export_motion.spread` (von `export_cmu.py` für Rumpf und Hals benutzt) lässt Brust und Kopf in der
+Welt, wie die Aufnahme sie hat, und dreht die Knochen dazwischen um dieselbe Achse wie die ganze Kette: von unten an
+jeden so weit, wie seine Gelenke um diese Achse dürfen, den nächsten um den Rest. Danach, mit den Grenzen der
+Bibliothek gemessen (`nbCheckJoint`): Bauch 3,0 % der Bilder (bis 8°), Rippen 1,7 % (bis 9°), Hals 2,1 % (bis 13°),
+Kopf 0 %. Die Hände liegen im Median 7,4 und 5,8 cm von den Handgelenken der Aufnahme (auf die Figur skaliert), vorher
+5,4 und 4,5 cm.
+
+Verworfen: dieselbe Beugung nach den Bereichen der Knochen aufgeteilt statt von unten aufgefüllt. Die Grenzen hielten
+ebenso, aber die Brust lag höher und weiter hinten, die Hände 10,5 und 8,7 cm von denen der Aufnahme. Ebenso verworfen,
+Winkel für Winkel um die drei Achsen aufgeteilt: Bei 77_18, über 90° gebeugt, wechselte die Zerlegung zwischen zwei
+Bildern, die Brust drehte sich um 103° in einem Bild und fiel 13 cm.
+
+**Was übrig ist (gemessen, noch nicht behoben):**
+- **Oberschenkel, 18,8 % der Bilder, bis 79°:** an der seitlichen Schwenkung (Abspreizen). In diesen Bildern steht der
+  Oberschenkel im Median 94° von unten, also waagrecht, zeigt 53° zur Seite, und das Knie ist 125° gebeugt: tiefe
+  Hocke oder Knien mit den Knien nach außen, wie Menschen beim Aufstehen sitzen. Die Grenze der Hüfte ist eine Ellipse
+  aus 135° nach vorn und 45° zur Seite und lässt in dieser schrägen Richtung nur etwa 55° zu. Kein Fehler der
+  Aufnahme, sondern die Form der Grenze.
+- **Oberarm, 4,0 %, bis 114° verdreht, und Hand, 2,3 %, bis 89°:** fast nur bei gestrecktem Ellbogen (im Median 12°
+  gebeugt, sonst 59°), fast nur der rechte Arm von 140_*. Gestreckt sagt die Aufnahme nicht, wohin der Ellbogen zeigt;
+  CMU legt die Verdrehung dann in die Schulter, das Handgelenk dreht sie zurück.
+- **Knie, 2,9 %, bis 18° über 140°:** Knien auf den Fersen braucht bis 158°.
+- **Fuß, 12,9 %, bis 45°:** Fußspitzen beim Knien nach innen und außen gedreht.
 
 **Aufstehen nach dieser Bank (E11, R2):** `nbFigure_SetGetUp( figure, bank, tracker )` lässt eine gesteuerte Figur,
 die liegt, nach der Bank aufstehen: das Bild, das zur Lage passt, durchgespielt bis zum Ende, danach wieder die Bank
@@ -3049,25 +3080,28 @@ mit 2 Stürzen je Stil von Anfang bis Ende durch: 60 Stürze, 120 Bewegungen mit
 
 **Auf dem PC, wenn Training 8c gut genug ist:**
 
-1. Die Bank zum Aufstehen schreiben, falls noch nicht geschehen (siehe „Die Aufnahmen von CMU auf der Figur“):
-   `python3 -I tools/protomotions/export_cmu.py --jobs=12 --bank=~/data/cmu/getup.nbbank ~/data/cmu \
-   tools/protomotions/nebenan_humanoid.xml ~/data/cmu/motions`
+Die Pfade unten setzen den Neustart von Training 8 unter „Training 8“ voraus (Bewegungen in `~/nebenan_t8d.pt`, Bänke
+in `~/v8d/banks`, Ergebnis `nebenan_mimic_t8d`); `~/nb-t8` steht für den Ordner dieses Repos.
+
+1. Die Bank zum Aufstehen schreiben, falls noch nicht geschehen (siehe „Die Aufnahmen von CMU auf der Figur“).
 2. Die Bewegungen schreiben (mit 20 Stürzen je Stil etwa 600 Stürze, rund 2 × 46 min Aufnahme):
 
    ```
-   cd ~/Nebenan && BANKS=~/v8/banks GETUP=~/data/cmu/getup.nbbank BASE=~/nebenan_t8c.pt OUT=~/nebenan_t9.pt \
-     bash tools/protomotions/training9.sh
+   BANKS=~/v8d/banks GETUP=~/data/cmu/getup.nbbank BASE=~/nebenan_t8d.pt OUT=~/nebenan_t9.pt \
+     bash ~/nb-t8/tools/protomotions/training9.sh
    ```
 
-3. Den Checkpoint von 8c für den Warmstart bereit machen: Er hat Erkundung je Bewegung, und mit den neuen Bewegungen
-   weist ProtoMotions die Zeilen ab. `shared_std.py` macht daraus eine gemeinsame:
-   `python -I ~/Nebenan/tools/protomotions/shared_std.py results/nebenan_mimic_t8c/last.ckpt ~/t9_start.ckpt`
+3. Den Checkpoint von 8d für den Warmstart bereit machen: Er hat Erkundung je Bewegung, und mit den neuen Bewegungen
+   weist ProtoMotions die Zeilen ab. `shared_std.py` macht daraus eine gemeinsame (im Ordner von ProtoMotions):
+   `.venv/bin/python -I ~/nb-t8/tools/protomotions/shared_std.py results/nebenan_mimic_t8d/last.ckpt ~/t9_start.ckpt`
 4. Trainieren wie Training 8, mit `--motion-file ~/nebenan_t9.pt --experiment-name nebenan_mimic_t9 --checkpoint
    ~/t9_start.ckpt`. `~/nebenan_t9.pushes.json` liegt daneben, die Stöße von CrowdDNA bleiben an.
 
-**Offen:** Ob das Netz Bauch und Kopf so weit beugen kann, wie die Aufnahmen von CMU es verlangen (siehe den Befund
-bei der Bank zum Aufstehen). Und ob die Stürze im Training oft genug gezogen werden: rund 1,5 h gegen 31 h; wenn
-nicht, bekommen sie ein höheres Gewicht.
+**Offen:** Ob das Netz Bauch und Kopf so weit beugen kann, wie die Aufnahmen von CMU es verlangen; seit dem 15. Dezember
+2026 liegen Rumpf und Hals der Bank in ihren Grenzen, Hüfte, Knie, Füße und gestreckte Arme noch nicht (siehe den
+Befund bei der Bank zum Aufstehen). Ob die Stürze im Training oft genug gezogen werden: rund 1,5 h gegen 31 h; wenn
+nicht, bekommen sie ein höheres Gewicht. Und ob die Auswertung mit den zusätzlichen Bewegungen noch in die 12 GB der
+Grafikkarte passt: nicht gemessen (Training 8 belegte 8,4 GB).
 
 ## Training 8: Korrekturen auf die Animation, Hände und Füße
 
@@ -3090,31 +3124,29 @@ kommt.
 der Messung der Handgelenke unten; der Stand liegt in `results/nebenan_mimic_t8`.
 
 **Neustart von vorn (15. Dezember 2026): mit allen Änderungen, den Stößen von CrowdDNA und den Aufnahmen von CMU.**
-Auf Wunsch des Nutzers beginnt Training 8 noch einmal ganz von vorn. Der Befehl weiter unten nimmt `~/nebenan_t8.pt`,
-die Bewegungen ohne CrowdDNA: Damit lernte das Netz nur Gehen und Rennen, keinen Stoß. So geht es stattdessen:
+In der Cloud als Wunsch des Nutzers eingetragen; hier nicht nachgeprüft, und gestartet wird nur auf sein Wort. Der
+Befehl weiter unten nimmt `~/nebenan_t8.pt`, die Bewegungen ohne CrowdDNA: Damit lernte das Netz nur Gehen und Rennen,
+keinen Stoß. So geht es stattdessen, unter neuen Namen (8d), weil `~/nebenan_t8c.pt` und `~/nebenan_t8c.pushes.json`
+schon da sind (CrowdDNA ohne CMU, die Stöße am 14. Dezember auf den ersten Knochen umgeschrieben) und das Skript seinen
+Arbeitsordner zuerst leert; `~/nb-t8` steht für den Ordner dieses Repos:
 
-1. Den Stand holen, auf dem alles steht (`active-ragdoll-264`, oder die Hauptlinie, sobald er dort ist), und den
-   Simulator daraus in einen eigenen Ordner bauen, wie unten beschrieben (`~/nebenan_train8/libnebenan_sim.so`).
+1. Den Simulator aus dem Stand, auf dem alles steht, in einen eigenen Ordner bauen, wie unten beschrieben
+   (`~/nebenan_train8/libnebenan_sim.so`).
 2. Die Aufnahmen von CMU umrechnen (siehe „Die Aufnahmen von CMU auf der Figur“; die ASF-Dateien liegen neben den
-   AMC-Dateien):
-
-   ```
-   cd ~/Nebenan && python3 -I tools/protomotions/export_cmu.py --jobs=12 ~/data/cmu \
-     tools/protomotions/nebenan_humanoid.xml ~/data/cmu/motions
-   ```
-
+   AMC-Dateien). Hier geschehen am 15. Dezember 2026, mit Rumpf und Hals verteilt; die Bank zum Aufstehen
+   kommt mit `--bank` dazu.
 3. Die Bewegungen schreiben. `OUT` muss gesetzt sein, sonst überschreibt das Skript `~/nebenan_t8.pt`, und die Stöße
-   landen in `~/nebenan_t8.pushes.json`:
+   landen in `~/nebenan_t8.pushes.json`; `WORK` auch, sonst leert es `~/v8`:
 
    ```
-   cd ~/Nebenan && CROWD=~/data/crowddna/motions_e16 CMU=~/data/cmu/motions OUT=~/nebenan_t8c.pt \
-     bash tools/protomotions/training8.sh
+   CROWD=~/data/crowddna/motions_e16 CMU=~/data/cmu/motions WORK=~/v8d OUT=~/nebenan_t8d.pt \
+     bash ~/nb-t8/tools/protomotions/training8.sh
    ```
 
-4. Das Training wie unten starten, aber mit `--motion-file ~/nebenan_t8c.pt` und einem neuen Namen,
-   `--experiment-name nebenan_mimic_t8c`, damit der angehaltene Stand in `results/nebenan_mimic_t8` bleibt.
+4. Das Training wie unten starten, aber mit `--motion-file ~/nebenan_t8d.pt` und einem neuen Namen,
+   `--experiment-name nebenan_mimic_t8d`, damit der angehaltene Stand in `results/nebenan_mimic_t8` bleibt.
 
-`mimic_match8.py` findet die Stöße selbst, wenn `~/nebenan_t8c.pushes.json` neben dem Bewegungsfile liegt
+`mimic_match8.py` findet die Stöße selbst, wenn `~/nebenan_t8d.pushes.json` neben dem Bewegungsfile liegt
 (`recorded_pushes`); fehlt die Datei, trainiert es ohne Stöße und meldet nichts. Zur Kontrolle nach dem Start: In der
 gespeicherten Konfiguration im Ordner des Ergebnisses steht unter `recorded_pushes` der Pfad dieser Datei; leer heißt
 ohne Stöße. Die Aufnahmen von CMU sind 156 s gegen 31,3 h; Aufstehen lernt das Netz damit kaum, aber es sieht die Lagen

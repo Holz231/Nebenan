@@ -5,10 +5,12 @@ export_motion.py writes a motion: one out_dir/<trial>.npz each, read from cmu_di
 (make_clip.floor), as the figure lies, kneels and falls in them, but where the body of the file is in the air (TOUCH).
 Where the capture lost a joint, a bone the figure takes
 turns faster than GLITCH between two frames of the file: 104_13 flips the left foot by 170 degrees within 50 ms and
-back, 274 rad/s, 90_17 the left wrist at 156 rad/s, 140_03 the left foot at 56 rad/s; every other trial stays below 42.
+back, 274 rad/s, 90_17 the left wrist at 156 rad/s, 140_03 the left foot at 56 rad/s, 91_59 the right foot at 52; every
+other trial stays at 42 or below.
 Such a frame and MARGIN around it are left out, and every stretch of at least SHORTEST seconds between them is written
 as <trial>_<n>.npz, counted from 0; a trial without one as <trial>.npz. Reads the files only, runs nothing from them;
-run with python3 -I, needs numpy.
+run with the Python of ProtoMotions and -I, it needs numpy. The bones of the trunk and of neck and head are spread over
+the chain as the model lets them bend, see CHAINS.
 
 With --bank the stretches of getting up are also written as a bank of motions for the library (export_bank.py,
 nbCreateMotionBank), each also mirrored left for right (make_clip.mirror), as the figure lies on its left side as often
@@ -42,6 +44,8 @@ TOUCH = 0.12
 GLITCH = 50.0
 MARGIN = 0.1
 SHORTEST = 1.0
+# The bones of the trunk, belly to chest, and neck and head: spread as the model lets them bend, see export_motion.spread
+CHAINS = ((1, 2, 3, 4), (5, 6))
 # The trials of getting up, for --bank
 GETTING_UP = ('140_', '77_')
 TRIALS = ['104_13', '91_59', '90_17', '90_18', '140_01', '140_02', '140_03', '140_04', '140_08', '140_09', '77_16',
@@ -118,7 +122,7 @@ def touching(scene):
 def write(scene, model, out_dir, name, start, end, fastest):
     """Writes one stretch and returns a line about it"""
     frames, scale, hinges, qpos, past = em.export(scene, model, os.path.join(out_dir, name + '.npz'), on_floor=True,
-                                                  support=touching(scene))
+                                                  support=touching(scene), chains=CHAINS)
     bones = em.bones_of()
     lows = [mc.lowest_body(bones, *mc.pose(bones, f['rotations'], f['root_p'], f['root_q'])) for f in frames]
     heights = [f['root_p'][1] for f in frames]

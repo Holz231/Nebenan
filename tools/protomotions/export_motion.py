@@ -82,6 +82,54 @@ def angles(rotation, hinges):
     return other if beyond(other) < beyond(first) else first
 
 
+def spread(frames, bodies, chains):
+    """Spreads how each chain of bones, one after the other and at rest without a turn against each other, is turned
+    from its first to its last over its bones, from the first on: the last bone stays turned in the world as the file
+    has it, and every bone turns about the same axis as the whole chain, the first as far as its hinges let it about
+    that axis, the next by what is left as far as its hinges let it, and so on; past what all of them let it, each by
+    its share of the angle. For a file whose skeleton bends its back in other joints than the figure does: in CMU the
+    lower back takes most of the bend of the spine, and the head that of the upper neck, so that 55 % of the frames to
+    get up took the belly and 57 % the head more than 5 degrees past their range, while the whole bend from the pelvis
+    to the chest stayed within that of the four bones of the trunk.
+
+    Measured on the 13 trials of export_cmu.py, 2433 frames, 15 December 2026: past their range by more than 5 degrees
+    afterwards only the ribs, in 0.6 % of the frames, and neck in 0.1 %. Filled from the first bone on, the bend stays
+    as low as the file has it: the hands lie 7.4 and 5.8 cm from the wrists of the file in the median, scaled to the
+    figure, instead of 5.4 and 4.5 without the spread; spread over the bones by their ranges, 10.5 and 8.7, as the
+    chest lay higher and further back. Every bone turns about one axis, so the spread changes as smoothly as the chain:
+    spread angle by angle about the three hinges instead, the chest of 77_18, bent forward by 97 degrees, turned by
+    103 degrees within a frame where the two ways to give those angles changed places."""
+    for chain in chains:
+        hinges = [bodies[i][1] for i in chain]
+        if any(len(hs) != 3 for hs in hinges) or any(
+                not np.allclose(hs[k][1], np.eye(3)[k]) for hs in hinges for k in range(3)):
+            raise ValueError('a chain to spread is of bones with hinges about x, y and z of the model')
+        low = np.array([[hs[k][2][0] for k in range(3)] for hs in hinges])
+        high = np.array([[hs[k][2][1] for k in range(3)] for hs in hinges])
+        for f in frames:
+            total = np.array([0.0, 0.0, 0.0, 1.0])
+            for i in chain:
+                total = mc.unit(mc.qmul(total, f['rotations'][i]))
+            if total[3] < 0.0:
+                total = -total
+            axis = turn(total[:3])
+            length = float(np.linalg.norm(axis))
+            if length < 1e-9:
+                continue
+            axis = axis / length
+            angle = 2.0 * float(np.arctan2(length, total[3]))
+            # how far each bone turns about the axis before one of its hinges reaches its range
+            reach = np.array([min((high[n, k] if axis[k] >= 0.0 else -low[n, k]) / abs(axis[k])
+                                  for k in range(3) if abs(axis[k]) > 1e-6) for n in range(len(chain))])
+            left, done = angle, np.array([0.0, 0.0, 0.0, 1.0])
+            for n, i in enumerate(chain[:-1]):
+                take = min(left, reach[n]) if angle <= reach.sum() else angle * reach[n] / reach.sum()
+                left -= take
+                f['rotations'][i] = mc.unit(mc.qpow(total, take / angle))
+                done = mc.unit(mc.qmul(done, f['rotations'][i]))
+            f['rotations'][chain[-1]] = mc.unit(mc.qmul(mc.qconj(done), total))
+
+
 def bones_of():
     """The bones of the library, as tools/mannequin/dump_bones.c writes them"""
     return json.load(open(os.path.join(HERE, '..', 'mannequin', 'bones.json')))['bones']
@@ -99,18 +147,19 @@ def scene_of(path, calibration=None):
     return mc.BvhScene(path)
 
 
-def export(scene, model, out, on_floor=False, support=None):
-    """The motion of a scene on the model, written to out, see the top of the file. Returns the frames of
-    make_clip.retarget, the length of the legs of the library by that of the file, the hinges of the model and their
-    angles per frame, and how far each lies past its range at most"""
+def export(scene, model, out, on_floor=False, support=None, chains=()):
+    """The motion of a scene on the model, written to out, see the top of the file. With chains the bones of each
+    spread over it, see spread. Returns the frames of make_clip.retarget, the length of the legs of the library by that
+    of the file, the hinges of the model and their angles per frame, and how far each lies past its range at most"""
     bones = bones_of()
     frames, scale, _, _ = mc.retarget(scene, bones)
-    if on_floor:
-        mc.floor(frames, bones, support=support(frames) if support else None)
     bodies = model_joints(model)
     names = [b['name'].replace(' ', '_') for b in bones]
     if [b[0] for b in bodies] != names:
         raise ValueError('the model does not have the bodies of bones.json in their order')
+    spread(frames, bodies, chains)
+    if on_floor:
+        mc.floor(frames, bones, support=support(frames) if support else None)
     hinges = [h for _, hs in bodies for h in hs]
     root_pos, root_quat, local, qpos = [], [], [], []
     for f in frames:
