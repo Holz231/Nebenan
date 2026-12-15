@@ -19257,9 +19257,11 @@ Demo gibt keine Bank frei, die eine Figur noch benutzt.
 **Festgehalten auf Wunsch des Nutzers:**
 - **Training 8 bekommt die Stöße von CrowdDNA (E16) nur mit `CROWD`.** Die Bewegungen werden mit
   `CROWD=~/data/crowddna/motions_e16 bash tools/protomotions/training8.sh` geschrieben, das Training läuft auf
-  `~/nebenan_t8c.pt` mit `~/nebenan_t8c.pushes.json` daneben. Ohne das lernt es nur Gehen und Rennen aus 100STYLE und
-  nach den Bänken. Der Befehl, wie er bis heute im README stand, nahm `~/nebenan_t8.pt`, also ohne Stöße; der Abschnitt
-  Training 8 sagt jetzt, wie neu zu starten ist.
+  `~/nebenan_t8c.pt` mit `~/nebenan_t8c.pushes.json` daneben (dafür `OUT=~/nebenan_t8c.pt` setzen). Ohne das lernt es
+  nur Gehen und Rennen aus 100STYLE und nach den Bänken. Der Befehl, wie er bis heute im README stand, nahm
+  `~/nebenan_t8.pt`, also ohne Stöße; der Abschnitt Training 8 sagt jetzt, wie neu zu starten ist. **Entscheidung des
+  Nutzers am selben Tag:** Training 8 beginnt noch einmal ganz von vorn, mit allen Änderungen, CrowdDNA und CMU, als
+  `nebenan_mimic_t8c`.
 - **Die Aufnahmen von Stößen kommen nicht in die Bank.** Aus der Bank wählt die Steuerung, was die Figur tut; dort
   bleibt 100STYLE. Taumeln, Stemmen und Abfangen werden nicht als Animation abgespielt: Trifft etwas die Figur im Spiel,
   antwortet das Netz, wie es mit den Stößen der Aufnahmen gelernt hat, und das Taumeln entsteht aus Netz und Physik. So

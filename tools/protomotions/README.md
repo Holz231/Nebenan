@@ -3002,19 +3002,36 @@ kommt.
 **Angehalten auf Wunsch des Nutzers am 13. Dezember 2026 um etwa 03:00, bei Epoche 405** (letzter Stand 02:49), während
 der Messung der Handgelenke unten; der Stand liegt in `results/nebenan_mimic_t8`.
 
-**Beim Neustart (15. Dezember 2026): mit den Stößen von CrowdDNA.** Der Befehl unten nimmt `~/nebenan_t8.pt`, die
-Bewegungen ohne CrowdDNA: Damit lernt das Netz nur Gehen und Rennen aus 100STYLE und nach den Bänken, keinen Stoß. Für
-den Neustart die Bewegungen mit `CROWD` schreiben und `~/nebenan_t8c.pt` nehmen, siehe „Die Stöße von CrowdDNA im
-Training“ unten:
+**Neustart von vorn (15. Dezember 2026): mit allen Änderungen, den Stößen von CrowdDNA und den Aufnahmen von CMU.**
+Auf Wunsch des Nutzers beginnt Training 8 noch einmal ganz von vorn. Der Befehl weiter unten nimmt `~/nebenan_t8.pt`,
+die Bewegungen ohne CrowdDNA: Damit lernte das Netz nur Gehen und Rennen, keinen Stoß. So geht es stattdessen:
 
-```
-cd ~/Nebenan && CROWD=~/data/crowddna/motions_e16 bash tools/protomotions/training8.sh
-```
+1. Den Stand holen, auf dem alles steht (`active-ragdoll-264`, oder die Hauptlinie, sobald er dort ist), und den
+   Simulator daraus in einen eigenen Ordner bauen, wie unten beschrieben (`~/nebenan_train8/libnebenan_sim.so`).
+2. Die Aufnahmen von CMU umrechnen (siehe „Die Aufnahmen von CMU auf der Figur“; die ASF-Dateien liegen neben den
+   AMC-Dateien):
 
-Im Befehl zum Training dann `--motion-file ~/nebenan_t8c.pt`. `mimic_match8.py` findet die Stöße selbst, wenn
-`~/nebenan_t8c.pushes.json` daneben liegt (`recorded_pushes`); fehlt die Datei, trainiert es ohne Stöße und meldet
-nichts. Zur Kontrolle nach dem Start: In der gespeicherten Konfiguration im Ordner des Ergebnisses steht unter
-`recorded_pushes` der Pfad dieser Datei; leer heißt ohne Stöße.
+   ```
+   cd ~/Nebenan && python3 -I tools/protomotions/export_cmu.py --jobs=12 ~/data/cmu \
+     tools/protomotions/nebenan_humanoid.xml ~/data/cmu/motions
+   ```
+
+3. Die Bewegungen schreiben. `OUT` muss gesetzt sein, sonst überschreibt das Skript `~/nebenan_t8.pt`, und die Stöße
+   landen in `~/nebenan_t8.pushes.json`:
+
+   ```
+   cd ~/Nebenan && CROWD=~/data/crowddna/motions_e16 CMU=~/data/cmu/motions OUT=~/nebenan_t8c.pt \
+     bash tools/protomotions/training8.sh
+   ```
+
+4. Das Training wie unten starten, aber mit `--motion-file ~/nebenan_t8c.pt` und einem neuen Namen,
+   `--experiment-name nebenan_mimic_t8c`, damit der angehaltene Stand in `results/nebenan_mimic_t8` bleibt.
+
+`mimic_match8.py` findet die Stöße selbst, wenn `~/nebenan_t8c.pushes.json` neben dem Bewegungsfile liegt
+(`recorded_pushes`); fehlt die Datei, trainiert es ohne Stöße und meldet nichts. Zur Kontrolle nach dem Start: In der
+gespeicherten Konfiguration im Ordner des Ergebnisses steht unter `recorded_pushes` der Pfad dieser Datei; leer heißt
+ohne Stöße. Die Aufnahmen von CMU sind 156 s gegen 31,3 h; Aufstehen lernt das Netz damit kaum, aber es sieht die Lagen
+am Boden schon einmal, bevor E11 darauf aufbaut.
 
 Code, Probelauf und Prüfungen vom 12. Dezember 2026, während Training 7 lief. Zwei Änderungen
 gegenüber `mimic_match7.py`, beide für genaueres Folgen:
