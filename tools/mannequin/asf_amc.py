@@ -106,6 +106,11 @@ class Asf:
 class AmcScene:
     """The motion of an AMC file on the skeleton of its ASF file, as make_clip.BvhScene has a BVH file"""
 
+    # Where an arm is straight, the recording cannot tell how its upper arm turns about itself and puts that turn into
+    # the shoulder, the wrist turning it back: the arms take the plane of the elbow from the hand, see
+    # make_clip.limb_aheads
+    arms_by_hand = True
+
     def __init__(self, asf_path, amc_path, rate=120.0):
         self.asf = asf = Asf(asf_path)
         self.js = {}

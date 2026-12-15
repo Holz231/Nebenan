@@ -287,6 +287,7 @@ class Window:
         self.scene, self.start = scene, start
         self.duration = min(end, scene.duration) - start
         self.name, self.js = scene.name, scene.js
+        self.arms_by_hand = getattr(scene, 'arms_by_hand', False)
         if self.duration <= 0.0:
             raise ValueError('--from must be before --to and within the motion')
 
@@ -383,7 +384,7 @@ def lowest_body(bones, p, q):
     return low
 
 
-def limb_aheads(poses, joint, name, limb, keep=False):
+def limb_aheads(poses, joint, name, limb, keep=False, by_hand=False):
     """Where the lower bone of a limb bends to in every frame, across the upper bone, from the places of the joints of
     the file and the bones as they turn with the file before the limbs.
 
@@ -420,7 +421,15 @@ def limb_aheads(poses, joint, name, limb, keep=False):
     hinge past its range. Kept, 26 and 26 degrees and 448 motions; a foot turns against its shin by more than 20
     degrees at the start in 181 and 134 motions instead of 318 and 172. In 300 of them a thigh turns by 22.2 degrees
     within 1/30 s at most instead of 32.8, and the ankles lie as near those of the file as before. The arms, kept the
-    same way, change by under a degree, so they keep their hinge."""
+    same way, change by under a degree, so they keep their hinge.
+
+    With by_hand an arm takes all this not from its upper bone as it turns with the file but from its hand, turned back
+    by the bend of the wrist: the hinge is the mean turn of the hand against the plane of the bend where it is bent, and
+    nearly straight the elbow bends in the plane the hand gives it so, and bent it bends where it bends: by STRAIGHT[1]
+    or more to the side of that plane, from BENT on to either side. For files that cannot tell how the upper arm turns
+    about itself while the arm is straight: in the recordings of CMU to get up the upper arm then lay up to 114 degrees
+    past the twist of its shoulder and the hand up to 89 past that of its wrist, in 4.0 and 2.3 % of the frames, with the
+    elbow bent by 12 degrees in the median there and by 59 elsewhere; see arms_by_hand in asf_amc.py."""
     upper, lower, to, sign = limb
     count = len(poses)
     alongs, sides, bends, wases, twists = [], [], [], [], np.zeros(count)
@@ -428,7 +437,13 @@ def limb_aheads(poses, joint, name, limb, keep=False):
         along = unit(p[joint[lower]] - p[joint[upper]])
         below = unit(p[name[to]] - p[joint[lower]])
         side = sign * (below - np.dot(below, along) * along)
-        was = qrot(world[upper], np.array([0.0, 0.0, 1.0]))
+        if by_hand:
+            # the hand turned back by the bend of the wrist and of the elbow onto the upper bone
+            hand = world[lower + 1]
+            back = qmul(arc(qrot(hand, np.array([0.0, 1.0, 0.0])), along), hand)
+            was = qrot(back, np.array([0.0, 0.0, 1.0]))
+        else:
+            was = qrot(world[upper], np.array([0.0, 0.0, 1.0]))
         was = unit(was - np.dot(was, along) * along)
         twists[k] = np.arctan2(np.dot(np.cross(was, side), along), np.dot(was, side))
         alongs.append(along)
@@ -453,6 +468,13 @@ def limb_aheads(poses, joint, name, limb, keep=False):
         lies = float(np.dot(own, plane))
         bent_now = smooth((bend - STRAIGHT[0]) / (STRAIGHT[1] - STRAIGHT[0]))
         strong = smooth((bend - STRAIGHT[1]) / (BENT - STRAIGHT[1]))
+        if by_hand:
+            # The hand turns against the forearm as a person turns the forearm, so the plane it gives tells little where
+            # the arm is bent: there the arm bends where it bends, from BENT on also to the other side of that plane
+            share = bent_now * (1.0 if lies >= 0.0 else strong)
+            aheads.append(unit(share * own + (1.0 - share) * plane))
+            shares.append(share)
+            continue
         if lies >= 0.0:
             share = bent_now * max(smooth((lies - ACROSS[0]) / (ACROSS[1] - ACROSS[0])), strong * smooth(lies / ACROSS[0]))
         else:
@@ -540,7 +562,9 @@ def retarget(scene, bones):
         world[3] = unit(slerp(world[2], world[4], 0.5))
         poses.append((p, world))
     keep = getattr(scene, 'keep_knees', False)
-    aheads = [limb_aheads(poses, joint, scene.name, limb, keep and limb[3] < 0.0) for limb in limbs]
+    by_hand = getattr(scene, 'arms_by_hand', False)
+    aheads = [limb_aheads(poses, joint, scene.name, limb, keep and limb[3] < 0.0, by_hand and limb[3] > 0.0)
+              for limb in limbs]
 
     frames = []
     for k, (p, world) in enumerate(poses):

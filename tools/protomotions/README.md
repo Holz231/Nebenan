@@ -2681,7 +2681,8 @@ Bank für die Bibliothek (`NBBANK01`, wie `export_bank.py`, geladen mit `nbCreat
 `nebenan_bank_check`: 20 Bewegungen, 3920 Bilder, 130,7 s, 1,75 MB, geladen in 8,7 ms, jedes Bild wie in der Datei und
 die Merkmale beim zweiten Laden gleich. **Befund bis zum 15. Dezember 2026:** In 83 % der Bilder lag ein Gelenk mehr
 als 5° über seiner Grenze, vor allem der Bauch (55 % der Bilder, bis 71°) und der Kopf (57 %, bis 57°), die
-Oberschenkel in 21 % (bis 84°). Die Ursachen, je Gelenk gemessen, stehen im nächsten Absatz; seitdem sind es 42,6 %.
+Oberschenkel in 21 % (bis 84°). Die Ursachen, je Gelenk gemessen, stehen im nächsten Absatz; seitdem sind es 42,6 %,
+fast alle an Hüfte und Füßen.
 
 **Rumpf und Hals verteilt (15. Dezember 2026, hier gemessen):** Bauch und Kopf lagen nicht über ihren Grenzen, weil der
 Mensch sich weiter beugt als die Figur darf, sondern weil das Skelett von CMU die Beugung anders auf seine Gelenke legt:
@@ -2706,9 +2707,15 @@ Bildern, die Brust drehte sich um 103° in einem Bild und fiel 13 cm.
   Hocke oder Knien mit den Knien nach außen, wie Menschen beim Aufstehen sitzen. Die Grenze der Hüfte ist eine Ellipse
   aus 135° nach vorn und 45° zur Seite und lässt in dieser schrägen Richtung nur etwa 55° zu. Kein Fehler der
   Aufnahme, sondern die Form der Grenze.
-- **Oberarm, 4,0 %, bis 114° verdreht, und Hand, 2,3 %, bis 89°:** fast nur bei gestrecktem Ellbogen (im Median 12°
-  gebeugt, sonst 59°), fast nur der rechte Arm von 140_*. Gestreckt sagt die Aufnahme nicht, wohin der Ellbogen zeigt;
-  CMU legt die Verdrehung dann in die Schulter, das Handgelenk dreht sie zurück.
+- **Oberarm, 1,3 %, bis 28° verdreht, und Ellbogen, 0,9 %, bis 13° überstreckt.** Bis zum 15. Dezember 2026 waren es
+  Oberarm 4,0 % (bis 114°) und Hand 2,3 % (bis 89°), fast nur bei gestrecktem Ellbogen (im Median 12° gebeugt, sonst
+  59°) und fast nur am rechten Arm von 140_*: Gestreckt sagt die Aufnahme nicht, wie sich der Oberarm um sich selbst
+  dreht, CMU legt die Drehung dann in die Schulter, und das Handgelenk dreht sie zurück. Seitdem nehmen die Arme von CMU
+  die Ebene des Ellbogens aus der Hand (`arms_by_hand` in `asf_amc.py`, `make_clip.limb_aheads`): gestreckt die Ebene,
+  die die Hand mit ihrer mittleren Drehung gegen den Unterarm gibt; gebeugt, wohin der Arm beugt. Die Hand liegt dabei
+  wie in der Aufnahme, die Arme drehen sich nicht schneller als vorher (in 62 und 57 statt 69 und 68 von 2335 Bildern
+  um mehr als 15°), und die Bänke von 100STYLE bleiben Byte für Byte gleich. Was bleibt, ist bei gebeugtem Ellbogen
+  (71° im Median), also so in der Aufnahme, und gestreckte Arme, die leicht zur anderen Seite beugen.
 - **Knie, 2,9 %, bis 18° über 140°:** Knien auf den Fersen braucht bis 158°.
 - **Fuß, 12,9 %, bis 45°:** Fußspitzen beim Knien nach innen und außen gedreht.
 
