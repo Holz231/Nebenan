@@ -3155,7 +3155,12 @@ schon da sind (CrowdDNA ohne CMU, die Stöße am 14. Dezember auf den ersten Kno
 Arbeitsordner zuerst leert; `~/nb-t8` steht für den Ordner dieses Repos:
 
 1. Den Simulator aus dem Stand, auf dem alles steht, in einen eigenen Ordner bauen, wie unten beschrieben
-   (`~/nebenan_train8/libnebenan_sim.so`).
+   (`~/nebenan_train8/libnebenan_sim.so`), und das Modell der Figur nach ProtoMotions legen:
+   `cp ~/nb-t8/tools/protomotions/nebenan_humanoid.xml ~/ProtoMotions/protomotions/data/assets/mjcf/`. Seit dem Knie
+   bis 160° (f3c3ff7) unterscheidet es sich vom alten in den Grenzen beider Knie; mit dem alten lernte das Netz Knie
+   bis 140°, die Bibliothek ließe 160° zu. Hier eingespielt am 15. Dezember 2026, das alte liegt als
+   `~/nebenan_humanoid_vor_knie.xml`; Checkpoints von vorher (Training 6, 7 und das angehaltene 8) brauchen es beim
+   Export.
 2. Die Aufnahmen von CMU umrechnen (siehe „Die Aufnahmen von CMU auf der Figur“; die ASF-Dateien liegen neben den
    AMC-Dateien). Hier geschehen am 15. Dezember 2026, mit Rumpf und Hals verteilt; die Bank zum Aufstehen
    kommt mit `--bank` dazu.
