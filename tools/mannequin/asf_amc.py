@@ -110,6 +110,9 @@ class AmcScene:
     # the shoulder, the wrist turning it back: the arms take the plane of the elbow from the hand, see
     # make_clip.limb_aheads
     arms_by_hand = True
+    # So a straight leg: lying on the back, a person lets the whole leg roll outward, and the recording puts that roll
+    # into the foot, its knee being a hinge; the legs take the plane of the knee from the foot, see make_clip.limb_aheads
+    legs_by_foot = True
 
     def __init__(self, asf_path, amc_path, rate=120.0):
         self.asf = asf = Asf(asf_path)

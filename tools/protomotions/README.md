@@ -2728,9 +2728,37 @@ Bildern, die Brust drehte sich um 103° in einem Bild und fiel 13 cm.
   fast immer in ihrer Grenze (30° nach innen, 20° nach außen). Die Fußspitze dreht in 10,5 % der Bilder zu weit nach
   außen, in einem halben Prozent bis 42°, und in 3,2 % zu weit nach innen, bis 54°, im Liegen und Sitzen mit fast
   gestrecktem Knie (35° im Median, Becken 0,2 bis 0,3 m) und beim Knien (Knie 128 bis 147°). Die Figur hat im Knie ein
-  Scharnier wie CMU; die Drehung des Unterschenkels, die ein Mensch bei gebeugtem Knie hat, nimmt ihr Fußgelenk. Bei
-  gestrecktem Knie kann sich ein Bein aber nur in der Hüfte um sich selbst drehen; das legt die Umrechnung noch nicht
-  dorthin. Wird als Nächstes untersucht.
+  Scharnier wie CMU; die Drehung des Unterschenkels, die ein Mensch bei gebeugtem Knie hat, nimmt ihr Fußgelenk.
+
+  **Gestreckte Beine, behoben am 15. Dezember 2026.** War das Knie weniger als 5° gebeugt, lag jede Fußspitze über ihrer
+  Grenze (16 von 16 Füßen in den Bildern der Bank), 40° nach außen gedreht: Wer auf dem Rücken liegt, lässt das ganze
+  Bein nach außen fallen, und CMU legt diese Drehung in den Fuß, weil sein Knie ein Scharnier ist. Ein gestrecktes Bein
+  dreht sich aber nur in der Hüfte. Seitdem nehmen die Beine von CMU die Ebene des Knies aus dem Fuß (`legs_by_foot` in
+  `asf_amc.py`, `make_clip.limb_aheads`): aus der Achse, um die das Fußgelenk beugt, die das Heben und Senken der Zehen
+  nicht dreht; gestreckt liegt das Knie in der Ebene, in die die Zehen zeigen, wie in der Ruhelage. Ab 15° Beugung beugt
+  das Knie, wo es beugt, wie vorher. Jetzt liegt kein Fuß eines gestreckten Beins mehr über der Grenze (0 von 18); die
+  Knie bleiben, wo sie waren (bis 0,02 cm), die Knöchel ebenso ab 15° Beugung und darunter bis 3,1 cm daneben, und die
+  Oberschenkel drehen sich nicht schneller als vorher (3 von 3 912 Bildern um mehr als 15°, wie vorher). 100STYLE und
+  CrowdDNA nehmen das nicht, nur die Szenen von CMU (`AmcScene`) setzen `legs_by_foot`.
+
+  **Was bleibt, 12,6 statt 12,9 %, liegt bei gebeugtem Knie** (Anteil der Füße mehr als 5° über der Grenze, nach der
+  Beugung des Knies):
+
+  | Knie gebeugt | Füße | davon über der Grenze | die Fußspitze, im Median |
+  | --- | --- | --- | --- |
+  | 0 bis 5° | 18 | 0 (vorher 16) | |
+  | 5 bis 15° | 94 | 88 | 38° nach außen |
+  | 15 bis 60° | 3 174 | 566 | 33° nach außen (25 bis 42°) |
+  | 60 bis 130° | 3 882 | 82 | 39° nach innen (bis 67°), |
+  | 130 bis 170° | 672 | 252 | beide zusammen |
+
+  Liegend mit leicht gebeugtem Knie zeigt die Fußspitze 33° nach außen gegen die Ebene, in der das Knie beugt, kniend
+  und hockend mehr als 60° gebeugt meist nach innen, 39° im Median. Ein Mensch dreht den Unterschenkel bei gebeugtem Knie im Knie, bei 90° etwa 30 bis 40° nach außen und
+  20 bis 30° nach innen, gestreckt kaum ([Physiotutors, Knee Passive Range of Motion](https://www.physiotutors.com/wiki/knee-passive-range-of-motion/));
+  bei der Figur muss das Fußgelenk das mit seinen 25° in jede Richtung mitnehmen. Gemessen, nicht geändert: Drehte die
+  Fußspitze 30, 35, 40, 45 oder 50° in jede Richtung, lägen 8,6, 6,7, 5,3, 4,2 und 3,3 % der Füße der Bank mehr als 5°
+  darüber; in der Bank des Stils Neutral bei 40° 0,04 statt 0,92 %. Ein weiteres Fußgelenk ließe aber auch ein
+  gestrecktes Bein den Fuß so weit drehen, was kein Mensch kann; ein Knie, das sich dreht, wäre ein Umbau der Figur.
 
 **Aufstehen nach dieser Bank (E11, R2):** `nbFigure_SetGetUp( figure, bank, tracker )` lässt eine gesteuerte Figur,
 die liegt, nach der Bank aufstehen: das Bild, das zur Lage passt, durchgespielt bis zum Ende, danach wieder die Bank

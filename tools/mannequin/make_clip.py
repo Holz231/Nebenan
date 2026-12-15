@@ -288,6 +288,7 @@ class Window:
         self.duration = min(end, scene.duration) - start
         self.name, self.js = scene.name, scene.js
         self.arms_by_hand = getattr(scene, 'arms_by_hand', False)
+        self.legs_by_foot = getattr(scene, 'legs_by_foot', False)
         if self.duration <= 0.0:
             raise ValueError('--from must be before --to and within the motion')
 
@@ -384,7 +385,7 @@ def lowest_body(bones, p, q):
     return low
 
 
-def limb_aheads(poses, joint, name, limb, keep=False, by_hand=False):
+def limb_aheads(poses, joint, name, limb, keep=False, by_hand=False, by_foot=0.0):
     """Where the lower bone of a limb bends to in every frame, across the upper bone, from the places of the joints of
     the file and the bones as they turn with the file before the limbs.
 
@@ -429,7 +430,15 @@ def limb_aheads(poses, joint, name, limb, keep=False, by_hand=False):
     or more to the side of that plane, from BENT on to either side. For files that cannot tell how the upper arm turns
     about itself while the arm is straight: in the recordings of CMU to get up the upper arm then lay up to 114 degrees
     past the twist of its shoulder and the hand up to 89 past that of its wrist, in 4.0 and 2.3 % of the frames, with the
-    elbow bent by 12 degrees in the median there and by 59 elsewhere; see arms_by_hand in asf_amc.py."""
+    elbow bent by 12 degrees in the median there and by 59 elsewhere; see arms_by_hand in asf_amc.py.
+
+    With by_foot, the sign that turns the axis across the foot into the plane of the knee at rest, a leg takes all this
+    not from its thigh as it turns with the file but from its foot: the plane of the axis the ankle bends about, across
+    the foot, which bending the ankle up or down does not turn, and the hinge lies in that plane, as a knee points where
+    its toes point at rest. Bent, the knee bends where it bends, as without. For files whose knee is a hinge and whose
+    foot turns about the shin: in the recordings of CMU to get up every foot of a leg bent by less than 15 degrees lay
+    past the limits of its ankle, the toes turned out by 40 degrees in the median, as a person lying on the back lets
+    the whole leg roll outward; see legs_by_foot in asf_amc.py."""
     upper, lower, to, sign = limb
     count = len(poses)
     alongs, sides, bends, wases, twists = [], [], [], [], np.zeros(count)
@@ -442,6 +451,9 @@ def limb_aheads(poses, joint, name, limb, keep=False, by_hand=False):
             hand = world[lower + 1]
             back = qmul(arc(qrot(hand, np.array([0.0, 1.0, 0.0])), along), hand)
             was = qrot(back, np.array([0.0, 0.0, 1.0]))
+        elif by_foot:
+            # across the axis the ankle bends about, the x axis of the foot
+            was = by_foot * np.cross(along, qrot(world[lower + 1], np.array([1.0, 0.0, 0.0])))
         else:
             was = qrot(world[upper], np.array([0.0, 0.0, 1.0]))
         was = unit(was - np.dot(was, along) * along)
@@ -451,7 +463,7 @@ def limb_aheads(poses, joint, name, limb, keep=False, by_hand=False):
         bends.append(float(np.linalg.norm(side)))
         wases.append(was)
     bent = np.array(bends) >= BENT
-    hinge = float(np.angle(np.mean(np.exp(1j * twists[bent])))) if bent.any() and not keep else 0.0
+    hinge = float(np.angle(np.mean(np.exp(1j * twists[bent])))) if bent.any() and not keep and not by_foot else 0.0
     def smooth(x):
         x = min(1.0, max(0.0, x))
         return x * x * (3.0 - 2.0 * x)
@@ -468,9 +480,10 @@ def limb_aheads(poses, joint, name, limb, keep=False, by_hand=False):
         lies = float(np.dot(own, plane))
         bent_now = smooth((bend - STRAIGHT[0]) / (STRAIGHT[1] - STRAIGHT[0]))
         strong = smooth((bend - STRAIGHT[1]) / (BENT - STRAIGHT[1]))
-        if by_hand:
+        if by_hand or by_foot:
             # The hand turns against the forearm as a person turns the forearm, so the plane it gives tells little where
-            # the arm is bent: there the arm bends where it bends, from BENT on also to the other side of that plane
+            # the arm is bent: there the arm bends where it bends, from BENT on also to the other side of that plane. So
+            # the foot, which turns against the shin as the knee of a person turns once it is bent
             share = bent_now * (1.0 if lies >= 0.0 else strong)
             aheads.append(unit(share * own + (1.0 - share) * plane))
             shares.append(share)
@@ -563,7 +576,16 @@ def retarget(scene, bones):
         poses.append((p, world))
     keep = getattr(scene, 'keep_knees', False)
     by_hand = getattr(scene, 'arms_by_hand', False)
-    aheads = [limb_aheads(poses, joint, scene.name, limb, keep and limb[3] < 0.0, by_hand and limb[3] > 0.0)
+    by_foot = getattr(scene, 'legs_by_foot', False)
+
+    def foot_sign(limb):
+        # which way across the foot lies the plane of the knee at rest: its thigh turned forward
+        upper, lower = limb[0], limb[1]
+        along = qrot(rest_world[upper], np.array([0.0, 1.0, 0.0]))
+        across = np.cross(along, qrot(rest_world[lower + 1], np.array([1.0, 0.0, 0.0])))
+        return 1.0 if np.dot(across, qrot(rest_world[upper], np.array([0.0, 0.0, 1.0]))) > 0.0 else -1.0
+    aheads = [limb_aheads(poses, joint, scene.name, limb, keep and limb[3] < 0.0, by_hand and limb[3] > 0.0,
+                          foot_sign(limb) if by_foot and limb[3] < 0.0 else 0.0)
               for limb in limbs]
 
     frames = []

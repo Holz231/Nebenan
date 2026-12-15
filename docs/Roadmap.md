@@ -19488,8 +19488,11 @@ Noch offen, gemessen und nicht geändert:
 - **Füße.** 12,9 % der Bilder drehen die Fußspitze über die 25° des Fußgelenks hinaus, in 10,5 % nach außen (in einem
   halben Prozent bis 42°), in 3,2 % nach innen (bis 54°), im Liegen und beim Knien. Bis zum 15. Dezember stand hier,
   die Sohle kippe zur Seite; das stimmte nicht, die Sohle liegt fast immer in ihrer Grenze. Das Knie der Figur ist ein
-  Scharnier, die Drehung des Beins um sich selbst kann bei gestrecktem Knie nur aus der Hüfte kommen, und die Umrechnung
-  legt sie bisher in den Fuß. Wird als Nächstes untersucht.
+  Scharnier, die Drehung des Beins um sich selbst kann bei gestrecktem Knie nur aus der Hüfte kommen. Seit dem 15.
+  Dezember legt die Umrechnung sie dort hin (`legs_by_foot`), für gestreckte Beine lag vorher jeder Fuß über der Grenze,
+  jetzt keiner. Was bleibt (12,6 %), liegt bei gebeugtem Knie, wo ein Mensch den Unterschenkel im Knie dreht und die
+  Figur nicht; Zahlen und gemessene Grenzen von 30 bis 50° unter „Fuß“ in `tools/protomotions/README.md`. Offen: das
+  Fußgelenk weiter drehen lassen oder ein Knie, das sich dreht.
 
 ### Weitere Gelenkgrenzen am 13. Dezember 2026
 
