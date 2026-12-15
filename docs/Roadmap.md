@@ -19248,9 +19248,9 @@ Zusätzlich ein Build mit allen Warnungen.
 
 **Der Schalter dafür ist gebaut** (15. Dezember 2026): `nbFigure_SetTrackCorrections` und `nebenan_match_check
 --corrections FOLLOW REACH`; ohne ihn alles bitgleich wie vorher, Anleitung im README von `tools/protomotions` unter
-„Training 8c messen“. **Offen, zu messen auf dem PC:** `nbTrackFollowTurn` und `nbTrackReachTarget` wirken hinter jedem Netz, auch hinter
-dem residualen von Training 8. Eingestellt wurden sie an Training 5 und 6, im Training gab es sie nie, und an den
-Armen wirken beide zugleich (0,75 und 0,8). Mit dem fertigen Netz von Training 8 mit und ohne beide messen.
+„Training 8c messen“. **Offen, zu messen auf dem PC:** `nbTrackFollowTurn` und `nbTrackReachTarget` wirken hinter jedem
+Netz, auch hinter dem residualen von Training 8. Eingestellt wurden sie an Training 5 und 6, im Training gab es sie nie,
+und an den Armen wirken beide zugleich (0,75 und 0,8). Mit dem fertigen Netz von Training 8 mit und ohne beide messen.
 
 **Geprüft und in Ordnung:** keine Debug-Ausgaben, Umgebungsvariablen oder TODO-Reste in der Bibliothek; die Skripte
 `eval2xx.py` sind alle in der Doku genannt; die 44 verdeckten Variablen (`-Wshadow`) sind gewollt lokale Blöcke; die
