@@ -97,12 +97,15 @@ schriftliche Anfragen (KIT, SNU).
 - Zucken und Decken vor einer Bedrohung.
 - Über eine niedrige Wand fallen, eine Treppe hinunterrollen, sich einrollen, sich winden.
 
-**3. Braucht eine Eingabe an das Netz.** Aufnahmen allein reichen nicht, das Netz muss wissen, wohin. Jede Eingabe
-heißt ein neues Training, mit Aufnahmen, in denen der Ort des Ziels bekannt ist. So wie das Netz für Gelände eine
-Höhenkarte um die Figur bekommen soll (F97).
-- Einen Treffer kommen sehen und sich vorher wappnen: Richtung und Zeit bis zum Treffer. CrowdDNA hat Versuche mit (NI)
-  und ohne (SI) Sicht und Gehör auf den Stoß, das Netz erfährt heute aber nicht, welche.
-- Sich mit der Hand an einer Wand abstützen, etwas greifen: wo Wand oder Ziel sind (E14).
+**3. Braucht eine Angabe aus dem Spiel.** Aufnahmen allein reichen nicht, jemand muss wissen, wann oder wohin.
+- Einen Treffer kommen sehen und sich vorher wappnen: Richtung und Zeit bis zum Treffer. Das kann die Bank bekommen,
+  als ein Merkmal mehr in ihrer Suche: Sie wählt dann eine Aufnahme, in der sich ein Mensch wappnet, und das Netz folgt
+  ihr wie jeder anderen. Dafür braucht es diese Aufnahmen (Weg 2), aber kein neues Netz. CrowdDNA hat Versuche mit (NI)
+  und ohne (SI) Sicht und Gehör auf den Stoß; welche, weiß heute weder die Bank noch das Netz.
+- Sich mit der Hand an einer Wand abstützen, etwas greifen: Hier muss die Hand genau an einen Ort, den keine Aufnahme
+  kennt (E14). Das kann nur das Netz selbst, wenn es den Ort als Eingabe bekommt. Jede neue Eingabe heißt ein neues
+  Training, mit Aufnahmen, in denen der Ort bekannt ist, so wie das Netz für Gelände eine Höhenkarte um die Figur
+  bekommen soll (F97).
 - Den Kopf zu etwas drehen.
 Der andere Weg wäre, die Animation, der das Netz folgt, in der Bibliothek zu ändern: den Kopf zum Ziel drehen, die
 Hand an die Wand legen. Das ist eine Änderung der Vorlage wie eine IK; ob sie gewollt ist, entscheidet der Nutzer.
