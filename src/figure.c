@@ -945,15 +945,25 @@ float nbMakeHumanoidBones( float height, float mass, nbBoneDef* bones, int capac
 		footDef.strength = 0.8f;
 		footDef.damping = 3.0f;
 
-		// The ankle lowers the toes 50 degrees and lifts them 40, as far as under the weight of the body in a lunge: the
-		// 20 to 30 of the neutral zero method are measured without it, and with 25 the figure caught itself from a
-		// seventh fewer hits. It turns the toes 25 degrees in and out and tilts the sole 30 in and 20 out. The knee is a
-		// hinge: the turn of the shin about its length, which a person has in the knee, 10 to 15 degrees either way with
-		// it bent, the foot takes here. Until 13 December 2026 the ankle turned the toes 15 in and 10 out, and the 704 384
-		// frames of the banks of the 36 styles of 100STYLE took it more than 5 degrees past that in 8.5 % of them on the
-		// left and 16.3 % on the right, from 2 to 98 % of them between 22 out and 19 in, to 29 and 26 in the last half
-		// percent; tools/protomotions/sim/limit_check.c measures it.
-		nbSetLimits( &footDef, -50.0f, 40.0f, -25.0f, 25.0f, -30.0f, 20.0f );
+		// The ankle lowers the toes 50 degrees and lifts them 40, as far as under the weight of the body in a lunge:
+		// the 20 to 30 of the neutral zero method are measured without it, and with 25 the figure caught itself from a
+		// seventh fewer hits. It turns the toes 40 degrees in and out and tilts the sole 30 in and 20 out. The knee is
+		// a hinge: the turn of the shin about its length, which a person has in the knee, about 30 to 40 degrees out
+		// and 20 to 30 in with it bent by 90 degrees and next to none with it straight, the foot takes here. Until 13
+		// December 2026 the ankle turned the toes 15 in and 10 out, and the 704 384 frames of the banks of the 36
+		// styles of 100STYLE took it more than 5 degrees past that in 8.5 % of them on the left and 16.3 % on the
+		// right, from 2 to 98 % of them between 22 out and 19 in, to 29 and 26 in the last half percent. Until 16
+		// December 2026 it turned them 25 either way: a foot lay more than 5 degrees past that in 12.6 % of the 3 920
+		// frames of the bank to get up of CMU, lying with the knee bent 15 to 60 degrees the toes turned out by 33 in
+		// the median and kneeling and squatting in by 39, and in 0.7 and 1.5 % of the frames of the 36 styles, left and
+		// right; with 40 in 5.3 %, 0.07 and 0.12 %. A straight leg may turn its foot that far now too, which a person
+		// cannot. With the network of training 6, which learned with an ankle of 10 and 15 degrees, weak pushes threw
+		// the figure down as seldom as before, after none of 3 444, it got up after all of 72 falls, and strong pushes
+		// threw it down after 303 of 23 194 pushes instead of 258 of 23 273, more often in 89 runs and less in 64;
+		// likely not chance, more often in 10 of the 14 seeds, less in 2, and the same in the 8 seeds added after the
+		// first 6, 167 instead of 139; a guess, not measured: the network learned with a foot its limits held at 10 and
+		// 15 degrees, and training 8 learns with 40. tools/protomotions/sim/limit_check.c measures it.
+		nbSetLimits( &footDef, -50.0f, 40.0f, -40.0f, 40.0f, -30.0f, 20.0f );
 		bones[foot] = footDef;
 
 		if ( side == 1 )
@@ -3762,7 +3772,8 @@ static b3Vec3 nbKneeSide( const nbFigure* f, const b3Transform* transforms, int 
 
 // How much of the turn of a foot that stands turned from where the legs of a steered figure face its ankle takes,
 // radians to either side, 20 degrees. The hip takes the rest, see nbKneeWithFoot. Until 13 December 2026 it was 10, as
-// far as the foot of the humanoid turned its toes out then; it turns them 25 now. Over the tests, the thighs and shins
+// far as the foot of the humanoid turned its toes out then; it turned them 25 from then and 40 since 16 December 2026,
+// and the measurements here are of 25. Over the tests, the thighs and shins
 // of the two legs lay in each other through 24 turns by 90 degrees at a walk 38 mm at 10 degrees, 24 at 15, 9 at 20 and
 // 8 at 25, see SteerLegsApartTest; a joint of a figure that keeps its heading and goes to its left lay 0.6 and 2.1
 // degrees past its limits walking and running at 10, 1.0 and 3.7 at 15, 3.1 and 5.8 at 20 and 5.2 and 7.9 at 25, the

@@ -19399,6 +19399,48 @@ scheitert ohne seine Änderung:
 Alle 303 Unit-Tests bestehen unter Linux und unter Windows mit MinGW und MSVC; die 23 Prüfsummen sind auf allen dreien
 gleich und dieselben wie vor den Änderungen, auch die des Aufstehens (0x617b8864).
 
+### Fußspitze bis 40° (16. Dezember 2026)
+
+Auf Wunsch des Nutzers dreht das Fußgelenk die Fußspitze jetzt 40° statt 25° nach innen und außen, in der Bibliothek
+(`nbMakeHumanoidBones`) und im Trainingsmodell (`foot_left_x` und `foot_right_x` in `nebenan_humanoid.xml`, das
+`export_mjcf.c` daraus schreibt). Das Knie der Figur ist ein Scharnier. Ein Mensch dreht den Unterschenkel bei gebeugtem
+Knie im Knie, bei 90° etwa 30 bis 40° nach außen und 20 bis 30° nach innen, gestreckt kaum
+([Physiotutors, Knee Passive Range of Motion](https://www.physiotutors.com/wiki/knee-passive-range-of-motion/)); bei
+der Figur muss das ihr Fuß übernehmen. In der Bank zum Aufstehen nach CMU zeigte die Fußspitze liegend mit leicht
+gebeugtem Knie 33° nach außen, kniend und hockend 39° nach innen, beides im Median, über den 25° von damals.
+
+Anteil der Bilder mit einem Gelenk mehr als 5° über seiner Grenze, gemessen mit `tools/protomotions/sim/limit_check.c`:
+
+| Bank | Gelenk | 25° | 40° |
+| --- | --- | --- | --- |
+| Aufstehen nach CMU, 3 920 Bilder | ein Fuß | 12,6 % | 5,3 % |
+| | irgendein Gelenk | 29,1 % | 19,3 % |
+| 36 Stile von 100STYLE, 704 335 Bilder | linker Fuß | 0,71 % | 0,07 % |
+| | rechter Fuß | 1,46 % | 0,12 % |
+| | irgendein Gelenk | 4,7 % | 2,9 % |
+
+Was am Fuß bleibt, sind vor allem Zehen, die mehr als 40° angehoben sind (2,3 % der Bilder der Bank zum Aufstehen, bis
+55°), und kniend Fußspitzen, die mehr als 40° nach innen zeigen (1,9 %, bis 55°). Der Preis: Auch ein gestrecktes Bein
+kann jetzt den Fuß 40° drehen, was kein Mensch kann. Ein Knie, das sich dreht, wäre richtiger, aber ein Umbau der Figur.
+
+Die Bewegungen für das Training ändern sich nicht: Mit dem alten und dem neuen Modell umgerechnet haben die 2 350 Bilder
+von CMU und 58 686 Bilder von 100STYLE (Neutral, Zombie, Crouched) Bild für Bild dieselben Gelenkwinkel. Beim Neustart
+von Training 8 kommt nur das neue Modell nach ProtoMotions (Schritt 1 des Rezepts in `tools/protomotions/README.md`).
+
+Mit dem Netz von Training 6, das noch mit einem Fußgelenk von 10 und 15° gelernt hat, in den Bänken von 12 Stilen, mit
+dem Gamepad und zufällig gesteuert: Bei schwachen Stößen (bis 0,5 m/s quer) fiel die Figur wie vorher nie, nach 0 von 3
+444 Stößen; nach allen 72 Stürzen stand sie mit der Bank zum Aufstehen wieder auf, wie vorher; bei starken Stößen (je
+Achse gleichverteilt bis 1,2 m/s quer, 0,2 m/s hinauf und 1,0 rad/s Drehung, alle 1,5 bis 4 s; 14 Saaten, je 24 Läufe)
+fiel sie nach 303 von 23 194 Stößen statt nach 258 von 23 273; in 89 Läufen fiel sie öfter, in 64 seltener, in 183
+gleich oft. Das ist wohl kein Zufall: In 10 der 14 Saaten fiel sie öfter, in 2 seltener und in 2 gleich oft, und die 8
+Saaten, die nach den ersten 6 dazukamen, zeigen dasselbe (167 statt 139). Vermutung, nicht gemessen: Das Netz lernte mit
+einem Fuß, den seine Grenze bei 10 und 15° festhielt, und rechnet nicht damit, dass er weiter dreht. Training 8 lernt
+mit 40°.
+
+Tests: alle 304 bestehen unter Linux und unter Windows mit MinGW und MSVC, mit denselben Prüfsummen. Elf Prüfsummen
+ändern sich, weil die Füße der Figur in diesen Tests jetzt weiter drehen dürfen; `PoseCheckJointTest` prüft die neue
+Grenze (60° nach außen liegt 20° darüber, halb zwischen oben und innen 50° 10° über der Ellipse).
+
 ### Hüfte um eine Mitte (15. Dezember 2026)
 
 Die Hüfte begrenzte den Oberschenkel mit einem Kegel um die Ruhelage: 135° nach vorn, 20° zurück, 45° nach außen und
@@ -19491,8 +19533,9 @@ Noch offen, gemessen und nicht geändert:
   Scharnier, die Drehung des Beins um sich selbst kann bei gestrecktem Knie nur aus der Hüfte kommen. Seit dem 15.
   Dezember legt die Umrechnung sie dort hin (`legs_by_foot`), für gestreckte Beine lag vorher jeder Fuß über der Grenze,
   jetzt keiner. Was bleibt (12,6 %), liegt bei gebeugtem Knie, wo ein Mensch den Unterschenkel im Knie dreht und die
-  Figur nicht; Zahlen und gemessene Grenzen von 30 bis 50° unter „Fuß“ in `tools/protomotions/README.md`. Offen: das
-  Fußgelenk weiter drehen lassen oder ein Knie, das sich dreht.
+  Figur nicht; Zahlen und gemessene Grenzen von 30 bis 50° unter „Fuß“ in `tools/protomotions/README.md`. Seit dem 16.
+  Dezember dreht das Fußgelenk die Fußspitze 40° in jede Richtung, siehe „Fußspitze bis 40°“ oben; 5,3 % bleiben. Ein
+  Knie, das sich dreht, bleibt offen.
 
 ### Weitere Gelenkgrenzen am 13. Dezember 2026
 

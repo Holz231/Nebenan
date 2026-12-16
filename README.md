@@ -2490,7 +2490,9 @@ zurück und 34° zur Seite und drehen sie 40°, Hals und Kopf neigen sich zusamm
 70°. Das Handgelenk beugt die Hand 60° zur Handfläche und 55° zurück, 25° zum Daumen und 35° zum kleinen Finger. Nur das
 Sprunggelenk geht weiter als nach dem Lehrbuch, 40° hinauf und 50° hinab, so weit, wie ein Mensch die Zehen unter seinem
 Gewicht im Ausfallschritt hebt: Mit den 25° der Neutral-Null-Methode, ohne Gewicht gemessen, fing sich die Figur nach
-einem Siebtel weniger Treffern. Ein Treffer von 90 N s von hinten auf den rechten Unterarm schwingt den Arm so 162°
+einem Siebtel weniger Treffern. Seit dem 16. Dezember 2026 dreht es die Fußspitze 40° nach innen und außen, weiter als
+das Lehrbuch: Das Knie der Figur ist ein Scharnier, und die Drehung des Unterschenkels, die ein Mensch bei gebeugtem
+Knie im Knie hat, nimmt ihr Fuß. Ein Treffer von 90 N s von hinten auf den rechten Unterarm schwingt den Arm so 162°
 hoch, über den Kopf, statt 89°, einer von vorn 51° zurück statt 90°. Box3D hält die Grenzen weich: Gleich nach dem
 Treffer schwingt die Hand, die 6 N s davon auf 0,8 kg nimmt, bis 35° über ihre Grenzen, vom fünften Schritt an liegt
 kein Gelenk mehr als 7,7° darüber. An 4 464 Treffern auf Brust und Bauch fängt sich die Figur 3 617-mal statt 3 623-mal,

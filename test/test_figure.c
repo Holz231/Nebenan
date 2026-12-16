@@ -1415,7 +1415,7 @@ static uint32_t MuscleCatch( int threadCount, float impulse )
 }
 
 // The throw of 90 N s on a figure with muscles ends in the same bits with one thread and with four, on every platform
-#define NB_EXPECTED_MUSCLE_HASH 0x7cbb09d3u
+#define NB_EXPECTED_MUSCLE_HASH 0xa182c5eeu
 
 // The muscles, see nbFigureMotors::muscles and nbUpdateMuscles. A figure with muscles hit while it stands catches itself
 // with the strength the balance asks for at once: every joint of its trunk and its legs at the full torque of the motors,
@@ -5586,8 +5586,8 @@ static b3Quat TurnJoint( const nbBoneDef* bone, b3Vec3 axis, float angle )
 // before 15 December 2026 held 31 degrees past its edge; spread 60 standing it lies past the side of the cone, and
 // swung 35 degrees straight back 15 past its 20, the right hip the same. A knee
 // bends 139.8 degrees: bent 150, it lies 10.2 past, and turned 20 degrees about the shin it is off its hinge by that
-// less the half degree a hinge is free. The left ankle lifts the toes 40 degrees and turns them 10 out: 50 up lies 10
-// past, 30 out 20 past, and on the right, which turns them 15 out to the other side, 15. Between two directions the
+// less the half degree a hinge is free. The left ankle lifts the toes 40 degrees and turns them 40 out: 50 up lies 10
+// past, 60 out 20 past, and on the right the same to the other side. Between two directions the
 // limit is a quarter of an ellipse, and a swing is measured along its own axis. A bone with a round cone of 0.5 rad
 // swung 0.7 lies 0.2 past it, and the root, on no joint, lies within whatever it is turned. The angles agree within
 // half a degree: they are taken with the arc tangent of Box3D against the limits as Box3D keeps them, and it keeps the
@@ -5649,7 +5649,7 @@ static int PoseCheckJointTest( void )
 
 	const nbBoneDef* foot = bones + nb_humanoidFootLeft;
 	nbJointCheck up = nbCheckJoint( foot, TurnJoint( foot, b3Vec3_axisX, 50.0f * degree ) );
-	nbJointCheck toesOut = nbCheckJoint( foot, TurnJoint( foot, b3Vec3_axisY, -45.0f * degree ) );
+	nbJointCheck toesOut = nbCheckJoint( foot, TurnJoint( foot, b3Vec3_axisY, -60.0f * degree ) );
 	nbJointCheck within = nbCheckJoint( foot, TurnJoint( foot, b3Vec3_axisX, 30.0f * degree ) );
 	ENSURE_SMALL( up.swing - 10.0f * degree, near );
 	ENSURE( up.swingLimit == nb_limitUpperSwingX && up.twist < 0.0f );
@@ -5658,17 +5658,19 @@ static int PoseCheckJointTest( void )
 	ENSURE_SMALL( within.swing + 10.0f * degree, near );
 	ENSURE( within.swingLimit == nb_limitNone );
 	const nbBoneDef* otherFoot = bones + nb_humanoidFootRight;
-	nbJointCheck otherOut = nbCheckJoint( otherFoot, TurnJoint( otherFoot, b3Vec3_axisY, 45.0f * degree ) );
+	nbJointCheck otherOut = nbCheckJoint( otherFoot, TurnJoint( otherFoot, b3Vec3_axisY, 60.0f * degree ) );
 	ENSURE_SMALL( otherOut.swing - 20.0f * degree, near );
 	ENSURE( otherOut.swingLimit == nb_limitUpperSwingY );
 
-	// Halfway between up and in, where the ellipse through 40 and 25 degrees lies at 30: 20 within, 40 past by 10
+	// Halfway between up and in, where the ellipse through 40 and 40 degrees lies at 40: 20 within, 50 past by 10. The
+	// two limits being alike, either of them may name it
 	b3Vec3 between = b3Normalize( (b3Vec3){ 1.0f, 1.0f, 0.0f } );
 	nbJointCheck inside = nbCheckJoint( foot, TurnJoint( foot, between, 20.0f * degree ) );
-	nbJointCheck beyond = nbCheckJoint( foot, TurnJoint( foot, between, 40.0f * degree ) );
+	nbJointCheck beyond = nbCheckJoint( foot, TurnJoint( foot, between, 50.0f * degree ) );
 	ENSURE( inside.swing < 0.0f && inside.swingLimit == nb_limitNone );
-	ENSURE( beyond.swing > 0.0f && beyond.swing < 15.0f * degree && beyond.swingLimit == nb_limitUpperSwingY );
-	ENSURE_SMALL( ( beyond.swing - inside.swing ) - 20.0f * degree, near );
+	ENSURE( beyond.swing > 5.0f * degree && beyond.swing < 15.0f * degree );
+	ENSURE( beyond.swingLimit == nb_limitUpperSwingX || beyond.swingLimit == nb_limitUpperSwingY );
+	ENSURE_SMALL( ( beyond.swing - inside.swing ) - 30.0f * degree, near );
 
 	nbBoneDef round = nbDefaultBoneDef();
 	round.parent = 0;
@@ -5684,7 +5686,7 @@ static int PoseCheckJointTest( void )
 	nbJointCheck none = nbCheckJoint( NULL, b3Quat_identity );
 	ENSURE( none.twist == 0.0f && none.swing == 0.0f );
 	printf( "  a thigh turned 60 degrees lies %.1f and %.1f degrees past the limits of its hip, a knee bent 150 %.1f, a foot "
-			"lifted 50 %.1f and turned out 30 %.1f, and halfway between up and in a swing of 30 lies %.1f past the ellipse\n",
+			"lifted 50 %.1f and turned out 60 %.1f, and halfway between up and in a swing of 50 lies %.1f past the ellipse\n",
 			in.twist / degree, out.twist / degree, bent.twist / degree, up.swing / degree, toesOut.swing / degree,
 			beyond.swing / degree );
 	return 0;
@@ -12861,7 +12863,7 @@ static int FigureWallDebrisTest( void )
 
 // The throw through the wall of boards ends in the same bits with one thread and with four, on every platform, in the
 // second fracture pattern, which the figure breaks through
-#define NB_EXPECTED_WALL_HASH 0xd6c3e7fdu
+#define NB_EXPECTED_WALL_HASH 0xf3b364ccu
 
 static int FigureWallDeterminismTest( void )
 {
@@ -12921,11 +12923,11 @@ static int ThinBoardTest( void )
 }
 
 // The hash of the figure scenario on every platform, see RunFigureScenario
-#define NB_EXPECTED_FIGURE_HASH 0x11709dd8u
+#define NB_EXPECTED_FIGURE_HASH 0x828d903bu
 
 // See RunFollowScenario. Round 202: the knees of the punch that plays bend to where its pose has them, see nbKneeSide
 // in figure.c, which is ahead to the last bit but one.
-#define NB_EXPECTED_FOLLOW_HASH 0xeef10ac4u
+#define NB_EXPECTED_FOLLOW_HASH 0xa4dc3a2fu
 
 // See RunSteerScenario. Since round 97 the figure that walks sideways sets its foot before the side of the stairs, 45
 // cm high where it meets them, instead of on top of it. Since round 99 a swing that hurries keeps its aim before it
@@ -12950,7 +12952,7 @@ static int ThinBoardTest( void )
 // their joints, see nbSwingRoom and nbLeanShared. Round 238: a foot on the ground rolls over its toes for its hip, see
 // nbRollForHip. Round 239: and for its ankle, see nbRollForAnkle. Round 252: the trunk turns by what each joint has
 // room for, see nbTurnTrunk.
-#define NB_EXPECTED_STEER_HASH 0x79ea19e8u
+#define NB_EXPECTED_STEER_HASH 0x840d0aedu
 
 // See RunGaitClipScenario. Since round 99 as for RunSteerScenario. Since round 100 the figure that is told to turn on
 // the spot while it still walks, not facing where it moves, keeps its legs where they face as its heading turns, and
@@ -12968,7 +12970,7 @@ static int ThinBoardTest( void )
 // nbMakeHumanoidGaitClip, so the clips of this scenario are others; the legs after them stay as the gait has them, to
 // the bit, see nbTurnLegAsClips; RunSteerScenario stays. Round 252: the trunk turns by what each joint has room for,
 // see nbTurnTrunk.
-#define NB_EXPECTED_GAIT_CLIP_HASH 0x68fda55cu
+#define NB_EXPECTED_GAIT_CLIP_HASH 0x12f577a3u
 
 static int FigureFollowDeterminismTest( void )
 {

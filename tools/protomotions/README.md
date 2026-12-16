@@ -2722,13 +2722,14 @@ Bildern, die Brust drehte sich um 103° in einem Bild und fiel 13 cm.
   dem Gewicht darauf bis etwa 160°; seitdem beugt es die Figur bis 160° (Bibliothek und Trainingsmodell, das
   `export_mjcf.c` daraus gleich schreibt). Netze, die schon gelernt sind, bleiben gültig: Ihre Datei bringt die
   Spanne jedes Gelenks mit, nach der sie ihre Ausgabe verteilen.
-- **Fuß, 12,9 %, die Fußspitze zu weit gedreht.** Bis zum 15. Dezember 2026 stand hier, die Sohle kippe zur Seite;
-  das war falsch gelesen. Über der Grenze liegt die Schwenkung um die y-Achse des Fußgelenks, und die dreht die
-  Fußspitze nach innen und außen (erlaubt 25° jeweils); das Kippen der Sohle ist die Drehung um die Längsachse und liegt
-  fast immer in ihrer Grenze (30° nach innen, 20° nach außen). Die Fußspitze dreht in 10,5 % der Bilder zu weit nach
-  außen, in einem halben Prozent bis 42°, und in 3,2 % zu weit nach innen, bis 54°, im Liegen und Sitzen mit fast
-  gestrecktem Knie (35° im Median, Becken 0,2 bis 0,3 m) und beim Knien (Knie 128 bis 147°). Die Figur hat im Knie ein
-  Scharnier wie CMU; die Drehung des Unterschenkels, die ein Mensch bei gebeugtem Knie hat, nimmt ihr Fußgelenk.
+- **Fuß, 12,9 %, die Fußspitze zu weit gedreht; seit dem 16. Dezember 2026 5,3 %.** Bis zum 15. Dezember 2026 stand
+  hier, die Sohle kippe zur Seite; das war falsch gelesen. Über der Grenze liegt die Schwenkung um die y-Achse des
+  Fußgelenks, und die dreht die Fußspitze nach innen und außen (erlaubt 25° jeweils); das Kippen der Sohle ist die
+  Drehung um die Längsachse und liegt fast immer in ihrer Grenze (30° nach innen, 20° nach außen). Die Fußspitze dreht
+  in 10,5 % der Bilder zu weit nach außen, in einem halben Prozent bis 42°, und in 3,2 % zu weit nach innen, bis 54°, im
+  Liegen und Sitzen mit fast gestrecktem Knie (35° im Median, Becken 0,2 bis 0,3 m) und beim Knien (Knie 128 bis 147°).
+  Die Figur hat im Knie ein Scharnier wie CMU; die Drehung des Unterschenkels, die ein Mensch bei gebeugtem Knie hat,
+  nimmt ihr Fußgelenk.
 
   **Gestreckte Beine, behoben am 15. Dezember 2026.** War das Knie weniger als 5° gebeugt, lag jede Fußspitze über ihrer
   Grenze (16 von 16 Füßen in den Bildern der Bank), 40° nach außen gedreht: Wer auf dem Rücken liegt, lässt das ganze
@@ -2753,12 +2754,22 @@ Bildern, die Brust drehte sich um 103° in einem Bild und fiel 13 cm.
   | 130 bis 170° | 672 | 252 | beide zusammen |
 
   Liegend mit leicht gebeugtem Knie zeigt die Fußspitze 33° nach außen gegen die Ebene, in der das Knie beugt, kniend
-  und hockend mehr als 60° gebeugt meist nach innen, 39° im Median. Ein Mensch dreht den Unterschenkel bei gebeugtem Knie im Knie, bei 90° etwa 30 bis 40° nach außen und
-  20 bis 30° nach innen, gestreckt kaum ([Physiotutors, Knee Passive Range of Motion](https://www.physiotutors.com/wiki/knee-passive-range-of-motion/));
-  bei der Figur muss das Fußgelenk das mit seinen 25° in jede Richtung mitnehmen. Gemessen, nicht geändert: Drehte die
-  Fußspitze 30, 35, 40, 45 oder 50° in jede Richtung, lägen 8,6, 6,7, 5,3, 4,2 und 3,3 % der Füße der Bank mehr als 5°
-  darüber; in der Bank des Stils Neutral bei 40° 0,04 statt 0,92 %. Ein weiteres Fußgelenk ließe aber auch ein
-  gestrecktes Bein den Fuß so weit drehen, was kein Mensch kann; ein Knie, das sich dreht, wäre ein Umbau der Figur.
+  und hockend mehr als 60° gebeugt meist nach innen, 39° im Median. Ein Mensch dreht den Unterschenkel bei gebeugtem
+  Knie im Knie, bei 90° etwa 30 bis 40° nach außen und 20 bis 30° nach innen, gestreckt kaum ([Physiotutors, Knee
+  Passive Range of Motion](https://www.physiotutors.com/wiki/knee-passive-range-of-motion/)); bei der Figur muss das
+  Fußgelenk das mitnehmen, und mit 25° in jede Richtung reichte es nicht. Gemessen: Drehte die Fußspitze 30, 35, 40, 45
+  oder 50° in jede Richtung, lägen 8,6, 6,7, 5,3, 4,2 und 3,3 % der Füße der Bank mehr als 5° darüber; in der Bank des
+  Stils Neutral bei 40° 0,04 statt 0,92 %. Ein weiteres Fußgelenk lässt aber auch ein gestrecktes Bein den Fuß so weit
+  drehen, was kein Mensch kann; ein Knie, das sich dreht, wäre ein Umbau der Figur.
+
+  **Fußspitze bis 40°, seit dem 16. Dezember 2026** (auf Wunsch des Nutzers, in Bibliothek und Trainingsmodell, siehe
+  „Fußspitze bis 40°“ in `docs/Roadmap.md`): Jetzt liegt ein Fuß in 5,3 statt 12,6 % der Bilder der Bank zum Aufstehen
+  mehr als 5° über seiner Grenze, irgendein Gelenk in 19,3 statt 29,1 %; in den Bänken der 36 Stile der linke Fuß in
+  0,07 statt 0,71 % und der rechte in 0,12 statt 1,46 %, irgendein Gelenk in 2,9 statt 4,7 %. Was am Fuß bleibt, sind
+  vor allem Zehen, die mehr als 40° angehoben sind (2,3 % der Bilder, bis 55°), und kniend Fußspitzen, die mehr als 40°
+  nach innen zeigen (1,9 %, bis 55°). Die Bewegungen für das Training ändern sich nicht: Mit dem alten und dem neuen
+  Modell umgerechnet haben die 2 350 Bilder von CMU und 58 686 von 100STYLE (Neutral, Zombie, Crouched) Bild für Bild
+  dieselben Gelenkwinkel.
 
 **Aufstehen nach dieser Bank (E11, R2):** `nbFigure_SetGetUp( figure, bank, tracker )` lässt eine gesteuerte Figur,
 die liegt, nach der Bank aufstehen: das Bild, das zur Lage passt, durchgespielt bis zum Ende, danach wieder die Bank
@@ -3196,7 +3207,10 @@ Arbeitsordner zuerst leert; `~/nb-t8` steht für den Ordner dieses Repos:
    Export. Seit der Hüfte um eine Mitte (15. Dezember 2026, siehe „Hüfte um eine Mitte“ in `docs/Roadmap.md`)
    unterscheidet es sich auch in beiden Hüften: 20° nach hinten bis 140° nach vorn und 72,5° nach außen bis 45° nach
    innen statt bis 135° nach vorn und 45° nach außen bis 25° nach innen. Hier eingespielt am selben Tag, das Modell
-   davor liegt als `~/nebenan_humanoid_vor_huefte.xml`.
+   davor liegt als `~/nebenan_humanoid_vor_huefte.xml`. Seit der Fußspitze bis 40° (16. Dezember 2026) unterscheidet es
+   sich auch in beiden Füßen: Die Fußspitze dreht 40° statt 25° nach innen und außen (`foot_left_x`, `foot_right_x`).
+   Hier eingespielt am selben Tag, das Modell davor liegt als `~/nebenan_humanoid_vor_fuss40.xml`. Die Bewegungen für
+   das Training bleiben gleich, die Umrechnung gibt mit beiden Modellen dieselben Gelenkwinkel.
 2. Die Aufnahmen von CMU umrechnen (siehe „Die Aufnahmen von CMU auf der Figur“; die ASF-Dateien liegen neben den
    AMC-Dateien). Hier geschehen am 15. Dezember 2026, mit Rumpf und Hals verteilt; die Bank zum Aufstehen
    kommt mit `--bank` dazu.
