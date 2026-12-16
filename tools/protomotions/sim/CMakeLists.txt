@@ -10,6 +10,12 @@ set_target_properties(nebenan_sim PROPERTIES
 	C_EXTENSIONS YES
 	C_VISIBILITY_PRESET hidden
 )
+if(MINGW)
+	# The runtime of MinGW in the DLL, so that it needs only DLLs of Windows: Python has not looked on PATH for the DLLs
+	# a DLL needs since 3.8, so ctypes could not load one that needs libgcc_s_seh-1.dll and, without -static,
+	# libwinpthread-1.dll from the folder of MinGW, found 16 December 2026
+	target_link_options(nebenan_sim PRIVATE -static)
+endif()
 
 add_executable(nebenan_sim_check sim_check.c)
 target_link_libraries(nebenan_sim_check PRIVATE nebenan_sim)

@@ -19636,7 +19636,9 @@ Bewegungen von Elated sind Bit für Bit die der Daten von 8d. Ergebnis:
   liegen: Oberarm über 15° je 1/30 s in 7,2 % der gespielten Zeit, in den Bildern der Bank in 4,2 %. Das Überblenden
   glättet das insgesamt: wie gespielt in 4,3 %; über 20° je 1/30 s in 1,4 % statt 1,9 % der Bilder der Bank.
 - Die Arme werden also im Ganzen nicht schneller, aber ein Sprung zu einem Bild, dessen Arm weit weg ist, gibt eine
-  kurze Spitze. Die Suche der Bank vergleicht die Arme kaum; Elated hebt die Arme unabhängig von den Beinen.
+  kurze Spitze. Die Suche der Bank vergleicht die Arme nicht: Ihre 27 Merkmale sind der Weg und die Blickrichtung in
+  1/3, 2/3 und 1 s, Ort und Geschwindigkeit der Füße und die Geschwindigkeit des Beckens (`nbBankFeatures` in
+  `src/motion_bank.c`).
 - Offen: ob das Überblenden eines großen Versatzes der Arme länger als 0,25 s dauern soll. Nicht geändert.
 
 **Zweite Durchsicht von 02fe4bd** (ein frischer Prüfer, jede Angabe nachgemessen):
@@ -19646,7 +19648,8 @@ Bewegungen von Elated sind Bit für Bit die der Daten von 8d. Ergebnis:
   91-mal an, 13 Drehungen mit einem Quadrat unter der kleinsten normalen Zahl. Jetzt fallen Schulter und Ellbogen
   einzeln unter 1e-5 rad weg, und `nbArmsOutApply` nimmt eine Schulterdrehung unter 1e-12 als keine. Über alle 36 Bänke
   ohne die Arme und die Bank zum Aufstehen: kein Halt im Debug-Build, mit FTZ und DAZ Bit für Bit gleich (37 von 37),
-  Debug gleich Release (37 von 37).
+  Debug gleich Release (37 von 37). Gegenprobe: Der Code von f6fbcbd im selben Debug-Build hält bei ArmsBehindBack an
+  (`__builtin_trap`, Exit 132), der Build prüft also wirklich.
 - Was das ändert, gegen 02fe4bd: 26 der 36 Bänke Bit für Bit gleich. ArmsBehindBack: Arme in 8,4 % der Bilder anders,
   über 1° in 0,16 %, bis 18°, weil die Suche woanders endet; noch in einem Knochen 2373 statt 2378 Arme, von Bild zu Bild
   gleich glatt (4,6 und 8,4°). ArmsFolded bis 0,73°, March bis 0,15°, die übrigen sieben unter 0,005°. Kein anderer
@@ -19663,11 +19666,35 @@ Bewegungen von Elated sind Bit für Bit die der Daten von 8d. Ergebnis:
   (24,7 mm). Mit dem alten Zählen schlägt der Test fehl (1 statt 2). In `LimitCenterTest` haben Anker und Stab
   verschiedene Gelenkrahmen; mit vertauschten Rahmen im Getter liest er 130° statt 30° Schwung, in der Trennung 237°
   statt 10°, beide schlagen fehl.
+- **Stöße beim Fortsetzen eines Trainings,** vom Prüfer offen gelassen: Die Konfiguration, die ProtoMotions speichert
+  und beim Fortsetzen wieder baut (`resolved_configs.json`), enthält den Pfad der Stöße (`recorded_pushes`) neben
+  Treffern, Reibung und Korrektur-Netz, mit `--create-config-only` unter einem eigenen Namen nachgesehen. Fehlt die Datei
+  dann, bricht der erste Schritt ab (`RecordedPushes` öffnet sie); Stöße zu Stücken, die es nicht mehr gibt, ordnet sie
+  nach Namen zu und lässt sie liegen.
+- **Die Python-Werkzeuge unter Windows,** vom Prüfer offen gelassen, nachgeholt: `export_100style.py` und
+  `export_bank.py` für Elated und ArmsBehindBack unter Windows (Python 3.14, numpy 2.4.6), mit der DLL von MinGW und von
+  MSVC.
+  - **Fehler gefunden:** Mit MinGW gebaut lud Python die DLL nicht („Could not find module … or one of its
+    dependencies“). Sie brauchte `libgcc_s_seh-1.dll` und `libwinpthread-1.dll` aus dem Ordner von MinGW, und Python
+    sucht die DLLs einer DLL seit 3.8 nicht mehr auf PATH. Jetzt linkt `sim/CMakeLists.txt` sie mit MinGW `-static`; die
+    DLL braucht nur noch `KERNEL32.dll` und `msvcrt.dll`. Die DLL von MSVC (die der CI) war nicht betroffen.
+  - MinGW und MSVC geben Bit für Bit dieselben 16 Bewegungen und Bänke.
+  - Gegen Ubuntu (Python 3.12, numpy 2.5.5) nicht Bit für Bit: Die float64-Rechnungen des Python-Teils liegen bis
+    2,4e-14 auseinander, `local_rot` auch nach dem Runden auf float32. Die Bibliothek selbst rechnet gleich: Die 37 Bänke
+    ohne die Arme, unter Windows mit `nebenan_arms_check` aus dem Körper gedreht, sind mit MinGW und mit MSVC Byte für
+    Byte die von Ubuntu. Am Ende liegen die Bänke von Windows höchstens im letzten Bit neben denen von Ubuntu: Becken
+    gleich, die übrigen Knochen unter 0,0001°, die Arme in 61 % der Bilder anders, aber unter 0,005°. Daten für ein
+    Training bleiben damit auf einem System zu schreiben, wie bisher unter Ubuntu.
 - Nicht geändert: `nbHumanoidArmsOut` prüft die Ergebnisse von `nbAlloc` nicht. Das ist die Regel der ganzen Bibliothek
   (83 Aufrufe); `nbAlloc` selbst prüft mit `NB_ASSERT`.
 - Alle 305 Tests bestehen unter Linux, MinGW und MSVC mit denselben 24 Prüfsummen.
-- Die Daten von 8d sind damit veraltet (zehn Bänke, und `export_motion.py` dreht alle Bewegungen mit diesem Code aus dem
-  Körper) und werden neu geschrieben.
+- Die Daten von 8d waren damit veraltet (zehn Bänke, und `export_motion.py` dreht alle Bewegungen mit diesem Code aus
+  dem Körper) und sind mit 82b574f neu geschrieben (`training8.sh`, 19:58 bis 20:28): wieder 12 032 Stücke, 31,3 h,
+  2428 mit Stoß, CrowdDNA 1182 Bewegungen, CMU 15. Die 36 Bänke sind Byte für Byte die von `nebenan_arms_check` und die
+  der Prüfung des Abschneidens oben. Alle Zahlen endlich, Quaternionen höchstens 3,6e-7 neben der Länge 1, ein Gelenk
+  mehr als 5° über seiner Grenze in 2,9 % der Bilder der Bänke, wie vorher. Die Bank zum Aufstehen: ein Arm über 2 cm
+  im Körper in 0,0 % statt 11,2 % der Bilder. Hände über 0,3 m in einem Bild: dieselben 80 Stücke, bis 0,46 m. Die Datei
+  von 02fe4bd liegt als `~/nebenan_t8d_02fe4bd.pt` daneben.
 
 ### Fußspitze bis 40° (16. Dezember 2026)
 

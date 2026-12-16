@@ -336,8 +336,9 @@ cmake -S . -B build-sim -DNEBENAN_PROTOMOTIONS_SIM=ON -DNEBENAN_TESTS=OFF -DNEBE
 cmake --build build-sim --config Release --target nebenan_sim nebenan_sim_check
 ```
 
-Das gibt `build-sim/bin/libnebenan_sim.so` unter Linux und `build-sim\bin\Release\nebenan_sim.dll` unter Windows, und
-daneben `nebenan_sim_check`, das die Bibliothek ohne Python prüft. Die Datei gehört neben `sim/run.py`, oder ihr Pfad
+Das gibt `build-sim/bin/libnebenan_sim.so` unter Linux und `build-sim\bin\Release\nebenan_sim.dll` unter Windows (mit
+MinGW `build-sim\bin\libnebenan_sim.dll`, seit dem 16. Dezember 2026 mit der Laufzeit von MinGW darin, sonst fand
+Python sie nicht), und daneben `nebenan_sim_check`, das die Bibliothek ohne Python prüft. Die Datei gehört neben `sim/run.py`, oder ihr Pfad
 in die Variable `NEBENAN_SIM_LIBRARY`. Für Windows liegt die fertige DLL im Demo-Download der CI, im Ordner
 `protomotions`.
 
