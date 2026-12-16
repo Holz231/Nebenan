@@ -68,9 +68,13 @@ def main():
                 else:
                     jobs.append((source, args[1], out, first, last))
     print('%d motions to make, %d there already, %d without their file' % (len(jobs), kept, missing))
+    failed = 0
     with ThreadPoolExecutor(max_workers=int(options.get('--jobs', 1))) as pool:
         for line in pool.map(one, jobs):
             print(line, flush=True)
+            failed += ': failed, ' in line
+    if failed:
+        sys.exit('%d of %d motions failed' % (failed, len(jobs)))
 
 
 if __name__ == '__main__':

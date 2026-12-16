@@ -144,8 +144,11 @@ def sim_library():
     built in build-sim of this repo"""
     global _library
     if _library is None:
-        name = 'nebenan_sim.dll' if os.name == 'nt' else 'libnebenan_sim.so'
-        path = os.environ.get('NEBENAN_SIM_LIBRARY') or os.path.join(HERE, '..', '..', 'build-sim', 'bin', name)
+        # Ninja with MSVC, MinGW, and Visual Studio, which puts it in a folder of the configuration
+        names = ['nebenan_sim.dll', 'libnebenan_sim.dll', os.path.join('Release', 'nebenan_sim.dll')] \
+            if os.name == 'nt' else ['libnebenan_sim.so']
+        built = [os.path.join(HERE, '..', '..', 'build-sim', 'bin', name) for name in names]
+        path = os.environ.get('NEBENAN_SIM_LIBRARY') or next((p for p in built if os.path.exists(p)), built[0])
         if not os.path.exists(path):
             raise FileNotFoundError('%s is not built: cmake -S . -B build-sim -DNEBENAN_PROTOMOTIONS_SIM=ON '
                                     '-DNEBENAN_TESTS=OFF -DNEBENAN_BENCHMARK=OFF -DNEBENAN_DEMO=OFF and '
@@ -175,6 +178,8 @@ def arms_out(frames, tolerance=ARMS_TOLERANCE):
     result = np.zeros(4, dtype=np.float32)
     sim_library().nbsim_arms_out(data.ctypes.data_as(ctypes.POINTER(ctypes.c_float)), len(frames),
                                  ctypes.c_float(tolerance), result.ctypes.data_as(ctypes.POINTER(ctypes.c_float)))
+    if result[3] < 0.0:
+        raise MemoryError('nbsim_arms_out found no memory for %d frames' % len(frames))
     for f, now, before in zip(frames, data, was):
         for i in ARM_BONES:
             if not np.array_equal(now[i], before[i]):

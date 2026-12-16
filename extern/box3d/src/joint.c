@@ -1481,8 +1481,15 @@ float b3Joint_GetAngularSeparation( b3JointId jointId )
 		{
 			b3SphericalJoint* sphericalJoint = &base->sphericalJoint;
 			float sum = 0.0f;
-			// Added for Nebenan: the limits about their center, see b3SphericalJointDef::limitCenter
-			relQ = b3GetSphericalLimitRotation( sphericalJoint, relQ );
+			// Added for Nebenan: between the joint frames, as the solver limits it, not between the bodies, and about
+			// the center of the limits, see b3SphericalJointDef::limitCenter
+			b3Quat quatA = b3MulQuat( xfA.q, base->localFrameA.q );
+			b3Quat quatB = b3MulQuat( xfB.q, base->localFrameB.q );
+			relQ = b3GetSphericalLimitRotation( sphericalJoint, b3InvMulQuat( quatA, quatB ) );
+			if ( relQ.s < 0.0f )
+			{
+				relQ = b3NegateQuat( relQ );
+			}
 			if ( sphericalJoint->enableSwingLimit )
 			{
 				// Added for Nebenan

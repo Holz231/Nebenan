@@ -9,8 +9,9 @@
 #   NEBENAN    this repo, with nebenan_match_check built in build-sim (default the repo this script lies in)
 #   PROTO      ProtoMotions with its .venv (default ~/ProtoMotions)
 #   STYLE100   the styles of 100STYLE (default ~/100STYLE/100STYLE)
-#   WORK       where everything on the way goes, emptied first (default ~/v8)
-#   OUT        the file for --motion-file (default ~/nebenan_t8.pt)
+#   WORK       where everything on the way goes, emptied first; required, so that no folder is emptied by mistake
+#   OUT        the file for --motion-file; required, so that no motion file is overwritten by mistake. Beside it goes
+#              OUT without .pt plus .sources, the kinds of motions in it, which mimic_match8.py reads
 #   CROWD      the motions of CrowdDNA as export_crowddna.py wrote them, each with its .push.json (E16 in the roadmap):
 #              mirrored and cut as the others, packed after them, and the pushes of their pieces written beside OUT as
 #              OUT without .pt plus .pushes.json (pushes_of.py), which mimic_match8.py finds there and lays on in the
@@ -21,8 +22,8 @@ set -euo pipefail
 NEBENAN=${NEBENAN:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}
 PROTO=${PROTO:-~/ProtoMotions}
 STYLE100=${STYLE100:-~/100STYLE/100STYLE}
-V=${WORK:-~/v8}
-OUT=${OUT:-~/nebenan_t8.pt}
+V=${WORK:?set WORK, the folder for everything on the way, emptied first}
+OUT=${OUT:?set OUT, the motion file to write}
 CROWD=${CROWD:-}
 CMU=${CMU:-}
 KINDS="style bank"
@@ -37,13 +38,14 @@ cd "$NEBENAN"
 
 echo "== 1. 100STYLE, 30 styles $(date +%H:%M)"
 $PY -I tools/protomotions/export_100style.py --jobs=12 --styles=$STYLES30 "$STYLE100" \
-	tools/protomotions/nebenan_humanoid.xml "$V/style_npz" > "$V/export_100style.log" 2>&1
+	tools/protomotions/nebenan_humanoid.xml "$V/style_npz" > "$V/export_100style.log" 2>&1 ||
+	{ grep failed "$V/export_100style.log" | head; tail -2 "$V/export_100style.log"; exit 1; }
 tail -2 "$V/export_100style.log"
 echo "npz: $(ls "$V/style_npz" | wc -l)"
 
 echo "== 2. banks, 36 styles $(date +%H:%M)"
 $PY -I tools/protomotions/export_bank.py --jobs=12 --styles=$STYLES30,$UNSEEN "$STYLE100" "$V/banks" \
-	> "$V/export_bank.log" 2>&1
+	> "$V/export_bank.log" 2>&1 || { tail -5 "$V/export_bank.log"; exit 1; }
 echo "banks: $(ls "$V/banks" | wc -l)"
 
 echo "== 3. motions after the banks, 30 styles x 4 x 60 s at random, hard and with a gamepad $(date +%H:%M)"
@@ -55,40 +57,55 @@ for s in ${STYLES30//,/ }; do
 	echo "$s $((501 + i)) pad"
 	i=$((i + 1))
 done | xargs -P 14 -L 1 bash -c '
+	set -euo pipefail
 	tag=$0_$2
 	mkdir -p "$V/tmp/$tag"
 	mode=$2
 	[ "$mode" = random ] && mode=
 	"$CHECK" --bank "$BANKS/$0.nbbank" corpus "$V/tmp/$tag" 4 60 "$1" $mode > "$V/tmp/$tag.log"
 	for f in "$V/tmp/$tag"/library_bank_*.bin; do mv "$f" "$V/bin/${0}_${2}_$(basename "$f" | sed s/library_bank_//)"; done'
-echo "bins: $(ls "$V/bin" | wc -l)"
+bins=$(ls "$V/bin" | wc -l)
+echo "bins: $bins"
+[ "$bins" -eq $((12 * $(echo ${STYLES30//,/ } | wc -w))) ] || { echo "expected 4 motions per style and mode"; exit 1; }
 cat "$V"/tmp/*.log | awk '/left its animation/ { n += 1 } END { print "motions that left their animation: " n + 0 }'
 
 echo "== 4. mirror and cut $(date +%H:%M)"
 cd "$PROTO"
 source .venv/bin/activate
 MJCF=protomotions/data/assets/mjcf/nebenan_humanoid.xml
-python -I "$NEBENAN/tools/protomotions/export_gait.py" $MJCF "$V/bin" "$V/bank_npz" > "$V/export_gait.log" 2>&1
+python -I "$NEBENAN/tools/protomotions/export_gait.py" --jobs=12 $MJCF "$V/bin" "$V/bank_npz" \
+	> "$V/export_gait.log" 2>&1 || { tail -5 "$V/export_gait.log"; exit 1; }
 tail -1 "$V/export_gait.log"
 [ -n "$CROWD" ] && ln -s "$CROWD" "$V/crowd_npz"
 [ -n "$CMU" ] && ln -s "$CMU" "$V/cmu_npz"
+# The kinds at once, each in its own log; one that fails stops the script
+pids=""
 for kind in $KINDS; do
-	python -I "$NEBENAN/tools/protomotions/vary_npz.py" --mirror $MJCF "$V/${kind}_npz" "$V/${kind}_both"
-	python -I "$NEBENAN/tools/protomotions/cut_motions.py" "$V/${kind}_both" "$V/${kind}_cut"
+	( python -I "$NEBENAN/tools/protomotions/vary_npz.py" --mirror $MJCF "$V/${kind}_npz" "$V/${kind}_both" &&
+		python -I "$NEBENAN/tools/protomotions/cut_motions.py" "$V/${kind}_both" "$V/${kind}_cut" ) \
+		> "$V/cut_$kind.log" 2>&1 &
+	pids="$pids $!"
 done
+for pid in $pids; do wait $pid || { tail -3 "$V"/cut_*.log; exit 1; }; done
+for kind in $KINDS; do tail -1 "$V/cut_$kind.log"; done
 if [ -n "$CROWD" ]; then
 	python -I "$NEBENAN/tools/protomotions/pushes_of.py" "$CROWD" "$V/crowd_cut" "$V/crowd.pushes.json"
 fi
 
 echo "== 5. pack $(date +%H:%M)"
+pids=""
 for kind in $KINDS; do
 	python "$NEBENAN/tools/protomotions/to_proto.py" $MJCF "$V/${kind}_cut" "$V/${kind}_motions" \
 		> "$V/to_proto_$kind.log" 2>&1 &
+	pids="$pids $!"
 done
-wait
+for pid in $pids; do wait $pid || { tail -3 "$V"/to_proto_*.log; exit 1; }; done
 packed=""
 for kind in $KINDS; do
 	tail -1 "$V/to_proto_$kind.log"
+	pieces=$(ls "$V/${kind}_cut" | grep -c '\.npz$' || true)
+	made=$(ls "$V/${kind}_motions" | grep -c '\.motion$' || true)
+	[ "$pieces" -gt 0 ] && [ "$pieces" -eq "$made" ] || { echo "$kind: $made motion files of $pieces pieces"; exit 1; }
 	python protomotions/components/motion_lib.py --motion-path "$V/${kind}_motions" --output-file "$V/$kind.pt" \
 		--device cpu > "$V/motion_lib_$kind.log" 2>&1
 	packed="$packed $V/$kind.pt"
@@ -98,4 +115,5 @@ tail -1 "$V/merge.log"
 if [ -n "$CROWD" ]; then
 	cp "$V/crowd.pushes.json" "${OUT%.pt}.pushes.json"
 fi
+echo $KINDS > "${OUT%.pt}.sources"
 echo "== done $(date +%H:%M)"

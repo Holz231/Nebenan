@@ -1,12 +1,13 @@
-"""export_gait.py model.xml in_dir out_dir: the motions of the gait of the library, as sim/gait_check.c records them
+"""export_gait.py [--jobs=n] model.xml in_dir out_dir: the motions of the gait of the library, as sim/gait_check.c records them
 (NBMOTION, every bone in the world at 60 frames a second), as motions for to_proto.py, in the format export_motion.py
 writes for a BVH file: at 30 frames a second, the place and rotation of the root, and the rotation of every body
 against its parent with the rest pose of the library taken out, in the axes of the model, x ahead and z up. Every .bin
 of in_dir becomes a .npz of the same name in out_dir; then to_proto.py makes motion files of ProtoMotions of them, as
 for 100STYLE, see README.md. Checks every frame: the bones posed again from what is written lie where the file has
-them. Run with python3 -I, needs numpy."""
+them. With --jobs, that many motions at once. Run with python3 -I, needs numpy."""
 import os
 import sys
+from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 
@@ -83,20 +84,27 @@ def convert(path, bones, bodies, out):
     return off, len(raw)
 
 
+def one(job):
+    return convert(*job)
+
+
 def main():
-    if len(sys.argv) != 4:
-        sys.exit('export_gait.py model.xml in_dir out_dir')
+    jobs = int(next((a.split('=')[1] for a in sys.argv if a.startswith('--jobs=')), '1'))
+    args = [a for a in sys.argv[1:] if not a.startswith('--')]
+    if len(args) != 3:
+        sys.exit('export_gait.py [--jobs=n] model.xml in_dir out_dir')
     bones = __import__('json').load(open(os.path.join(HERE, '..', 'mannequin', 'bones.json')))['bones']
-    bodies = em.model_joints(sys.argv[1])
+    bodies = em.model_joints(args[0])
     if [b[0] for b in bodies] != [b['name'].replace(' ', '_') for b in bones]:
         sys.exit('the model does not have the bodies of bones.json in their order')
-    os.makedirs(sys.argv[3], exist_ok=True)
-    paths = sorted(p for p in os.listdir(sys.argv[2]) if p.endswith('.bin'))
+    os.makedirs(args[2], exist_ok=True)
+    paths = sorted(p for p in os.listdir(args[1]) if p.endswith('.bin'))
+    work = [(os.path.join(args[1], name), bones, bodies, os.path.join(args[2], os.path.splitext(name)[0] + '.npz'))
+            for name in paths]
     off, frames = 0, 0
-    for name in paths:
-        o, f = convert(os.path.join(sys.argv[2], name), bones, bodies,
-                       os.path.join(sys.argv[3], os.path.splitext(name)[0] + '.npz'))
-        off, frames = off + o, frames + f
+    with ProcessPoolExecutor(max_workers=max(1, jobs)) as pool:
+        for o, f in pool.map(one, work):
+            off, frames = off + o, frames + f
     print('%d motions, %d frames, the bones posed again more than %g m beside the files in %d' % (
         len(paths), frames, OFF, off))
     if off > 0.005 * frames:

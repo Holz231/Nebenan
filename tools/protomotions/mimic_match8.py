@@ -61,11 +61,13 @@ motion_lib_config = _mimic.motion_lib_config
 apply_inference_overrides = _mimic.apply_inference_overrides
 
 # As in mimic_match.py: the evaluation plays every motion at 30 decisions a second and counts it lost where any body but
-# those of the arms (FALL_BODIES) is more than 0.5 m from where the motion has it. For up to 11 s, not 60: the motions are pieces of 10 s (cut_motions.py),
-# and the evaluation keeps of every motion a buffer of this many steps for each thing it measures; with the 9568
-# pieces of training8.sh and 60 s it asked for 3.7 GB more than the 12 GB of the card had (13 December 2026), with the
-# 4784 of training 7 it just fit. A longer motion would be played for its first 11 s only.
-EVAL_STEPS = 11 * 30
+# those of the arms (FALL_BODIES) is more than 0.5 m from where the motion has it. For up to 10 s and a step, not 60: the
+# motions are pieces of 10 s (cut_motions.py), 300 frames at most in the motions of training 8d (16 December 2026), and
+# the evaluation keeps of every motion a buffer of this many steps for each thing it measures; with the 9568 pieces of
+# training8.sh and 60 s it asked for 3.7 GB more than the 12 GB of the card had (13 December 2026), with the 4784 of
+# training 7 it just fit. Until 16 December 2026 11 s, for the about 12 000 pieces of 8d 9 % more than needed. A longer
+# motion would be played for its first 10 s only.
+EVAL_STEPS = 10 * 30 + 1
 LOST = 0.5
 
 # Where an episode of the training ends: a body this far from where the motion has it, in meters. Training 7 let it go to
@@ -155,8 +157,16 @@ def configure_robot_and_simulator(robot_cfg, simulator_cfg, args):
 
 
 def recorded_pushes(motion_file):
-    """The pushes of recordings beside the motion file, see the docstring, or empty"""
+    """The pushes of recordings beside the motion file, see the docstring, or empty. Where training8.sh wrote the kinds
+    of the motions beside it (.sources) and they hold the motions of CrowdDNA, the pushes have to be there too: without
+    them the figure would follow the stumbles of the recordings unpushed."""
     if not motion_file:
         return ''
-    path = os.path.splitext(str(motion_file))[0] + '.pushes.json'
-    return path if os.path.exists(path) else ''
+    stem = os.path.splitext(str(motion_file))[0]
+    path = stem + '.pushes.json'
+    if os.path.exists(path):
+        return path
+    if os.path.exists(stem + '.sources') and 'crowd' in open(stem + '.sources').read().split():
+        raise FileNotFoundError('%s holds the motions of CrowdDNA, but their pushes %s are missing' % (motion_file, path))
+    print('pushes of recordings: none, no %s' % path)
+    return ''

@@ -624,6 +624,11 @@ NBSIM_API void nbsim_arms_out( float* rotations, int poseCount, float tolerance,
 	rig.bones = bones;
 	rig.boneCount = N;
 	b3Quat* poses = malloc( sizeof( b3Quat ) * N * (size_t)poseCount );
+	if ( poses == NULL )
+	{
+		result[3] = -1.0f;
+		return;
+	}
 	for ( int k = 0; k < N * poseCount; ++k )
 	{
 		const float* r = rotations + 4 * k;

@@ -726,8 +726,9 @@ float nbMakeHumanoidBones( float height, float mass, nbBoneDef* bones, int capac
 	// bone and a limit in each of four directions, see nbBoneDef::lowerSwingX. On a limb that hangs, and on the spine,
 	// the neck and the foot, a swing about +x bends it forward, flexion, the toes up, and one about +y moves it toward
 	// -x, inward on the left, so the right side takes the limits mirrored. Its twist turns its front toward -x. The
-	// shoulder lifts the arm 160 degrees forward and out, 40 back and in, the hip the leg 135 forward, so the figure
-	// can kneel, crawl and get up, 20 back, 45 out and 25 in.
+	// shoulder lifts the arm 160 degrees forward and out, 40 back and in, the hip the leg 140 forward, so the figure
+	// can kneel, crawl and get up, 20 back, and standing 51 out and 24 in, about a cone around the thigh bent 70 degrees
+	// forward, see the thigh below.
 	b3Quat down = b3MakeQuatFromAxisAngle( b3Vec3_axisZ, B3_PI );
 	b3Quat zToY = b3MakeQuatFromAxisAngle( b3Vec3_axisX, -0.5f * B3_PI );
 	b3Quat zToX = b3MakeQuatFromAxisAngle( b3Vec3_axisY, 0.5f * B3_PI );

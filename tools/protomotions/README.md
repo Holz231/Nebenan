@@ -3222,22 +3222,51 @@ Arbeitsordner zuerst leert; `~/nb-t8` steht für den Ordner dieses Repos:
    CrowdDNA mit `export_crowddna.py --jobs=12 ~/data/crowddna/unpacked/Push-Recovery-OpenSource
    tools/protomotions/nebenan_humanoid.xml ~/data/crowddna/motions_e16` in einen leeren Ordner; beide brauchen dafür
    die Sim-Bibliothek in `build-sim`.
-3. Die Bewegungen schreiben. `OUT` muss gesetzt sein, sonst überschreibt das Skript `~/nebenan_t8.pt`, und die Stöße
-   landen in `~/nebenan_t8.pushes.json`; `WORK` auch, sonst leert es `~/v8`:
+3. Die Bewegungen schreiben. `WORK` und `OUT` müssen gesetzt sein, ohne sie bricht das Skript seit dem 16. Dezember 2026
+   ab; bis dahin leerte es dann `~/v8` und überschrieb `~/nebenan_t8.pt`. Neben `OUT` schreibt es die Stöße
+   (`~/nebenan_t8d.pushes.json`) und welche Arten von Bewegungen in der Datei sind (`~/nebenan_t8d.sources`):
 
    ```
    CROWD=~/data/crowddna/motions_e16 CMU=~/data/cmu/motions WORK=~/v8d OUT=~/nebenan_t8d.pt \
      bash ~/nb-t8/tools/protomotions/training8.sh
    ```
 
-4. Das Training wie unten starten, aber mit `--motion-file ~/nebenan_t8d.pt` und einem neuen Namen,
-   `--experiment-name nebenan_mimic_t8d`, damit der angehaltene Stand in `results/nebenan_mimic_t8` bleibt.
+4. Das Training starten, mit `--motion-file ~/nebenan_t8d.pt` und einem neuen Namen, damit der angehaltene Stand in
+   `results/nebenan_mimic_t8` bleibt:
+
+   ```
+   cd ~/ProtoMotions && source .venv/bin/activate
+   NEBENAN_SIM_LIBRARY=~/nebenan_train8/libnebenan_sim.so python ~/nb-t8/tools/protomotions/sim/run.py \
+     protomotions/train_agent.py --robot-name nebenan --simulator nebenan \
+     --experiment-path ~/nb-t8/tools/protomotions/mimic_match8.py --experiment-name nebenan_mimic_t8d \
+     --motion-file ~/nebenan_t8d.pt --num-envs 1024 --batch-size 4096 --headless true
+   ```
+
+   Das Experiment und das Python-Paket `nebenan` des Simulators liest ProtoMotions bei jedem Start, auch beim
+   Fortsetzen, aus diesem Ordner: Solange das Training läuft, hier nichts an `tools/protomotions` ändern oder es aus
+   einem eigenen Arbeitsordner auf seinem Commit starten (`git worktree add`). Der Befehl weiter unten zeigt noch auf
+   `~/Nebenan`, eine alte Kopie ohne `mimic_match8.py`.
 
 `mimic_match8.py` findet die Stöße selbst, wenn `~/nebenan_t8d.pushes.json` neben dem Bewegungsfile liegt
-(`recorded_pushes`); fehlt die Datei, trainiert es ohne Stöße und meldet nichts. Zur Kontrolle nach dem Start: In der
-gespeicherten Konfiguration im Ordner des Ergebnisses steht unter `recorded_pushes` der Pfad dieser Datei; leer heißt
-ohne Stöße. Die Aufnahmen von CMU sind 156 s gegen 31,3 h; Aufstehen lernt das Netz damit kaum, aber es sieht die Lagen
-am Boden schon einmal, bevor E11 darauf aufbaut.
+(`recorded_pushes`). Fehlt sie, bricht es seit dem 16. Dezember 2026 ab, wenn `~/nebenan_t8d.sources` CrowdDNA nennt,
+und schreibt sonst `pushes of recordings: none` ins Log; bis dahin trainierte es dann ohne Stöße und meldete nichts. Zur
+Kontrolle nach dem Start: Im Log steht `pushes of recordings: N of M motions`, und in der gespeicherten Konfiguration
+unter `recorded_pushes` der Pfad der Datei.
+
+Zwei Dinge nach der ersten Auswertung (Epoche 200) ansehen, beide vor dem Start nicht messbar:
+
+- **Wie viel die Stücke von CMU bekommen.** Die Aufnahmen von CMU sind 156 s gegen 31,3 h; nach Sekunden lernt das Netz
+  Aufstehen damit kaum. Aber die Auswertung von ProtoMotions zieht jede Bewegung, die sie nicht schafft, wieder mit
+  vollem Gewicht, jede geschaffte mit 0,82 je Auswertung (`mimic_evaluator.py`): In den letzten Auswertungen von
+  Training 6 scheiterten nur 19 bis 31 Bewegungen, und die bekamen zusammen etwa 95 % der Ziehungen. Scheitern die 30
+  Stücke von CMU dauerhaft, bekämen sie so rund die Hälfte. In 19,3 % der Bilder der Bank zum Aufstehen liegt ein
+  Gelenk mehr als 5° über seinen Grenzen in der Bibliothek (`nebenan_limit_check`, 16. Dezember 2026), am meisten Füße,
+  Bauch und Hüfte; dorthin kann die Figur nicht, ob die Stücke deshalb scheitern, ist nicht gemessen. Also in
+  `results/nebenan_mimic_t8d/failed_motions_epoch_*.txt` nach den Namen von CMU (`104_`, `140_`, `77_`, `90_`, `91_`)
+  sehen.
+- **Ob der Speicher der Grafikkarte reicht.** Die Auswertung hält je Bewegung einen Puffer für jeden Schritt; es sind
+  rund 12 000 Stücke statt 9568, und bei Training 8 belegte das Training schon 11,9 von 12 GB. Die Puffer sind seit dem
+  16. Dezember 2026 301 Schritte lang statt 330 (das längste Stück hat 300 Bilder), 9 % weniger.
 
 Code, Probelauf und Prüfungen vom 12. Dezember 2026, während Training 7 lief. Zwei Änderungen
 gegenüber `mimic_match7.py`, beide für genaueres Folgen:
@@ -3562,7 +3591,8 @@ Unterarme beim Schreiben der Bänke aus dem Körper zu schieben, ist nicht versu
 `export_motion.py` und `export_bank.py` drehen die Arme jeder Bewegung mit `nbHumanoidArmsOut` aus dem Körper (über
 `nbsim_arms_out` der Sim-Bibliothek, die dafür in `build-sim` gebaut sein muss, oder wo `NEBENAN_SIM_LIBRARY` hinzeigt).
 Mit einem Arm über 2 cm im Körper danach 0,01 % statt 13,1 % der Bilder aller Bänke; Zahlen und Messung mit dem Netz in
-`docs/Roadmap.md` unter „Arme aus dem Körper“.
+`docs/Roadmap.md` unter „Arme aus dem Körper“, die Durchsicht vom selben Abend (winzige Drehungen, doppelt so schnell)
+darunter.
 
 **Warum `Drunk` fällt.** Die zufällige Steuerung und das Gamepad verlangen Rennen mit 2 bis 2,5 m/s, aber nur die Bank
 von `Angry` hält so ein Tempo; die anderen Stile rennen mit 1 bis 1,5 m/s. Die Suche landet dann immer wieder bei den

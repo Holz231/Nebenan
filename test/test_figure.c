@@ -326,7 +326,10 @@ static int SwingLimitTest( void )
 // +x. Let go at rest, 70 degrees from the center, the limits push it into that cone: after a second it lies within a
 // degree of its edge, swung at least 48 degrees about +x, and the joint reads its twist from the center. Spun about 16
 // axes it never lies more than a degree past the edge of the cone about the center. Without a center the joint keeps
-// identity and holds the cone about rest as before.
+// identity and holds the cone about rest as before. With its joint frames turned a quarter about z and the rod posed 30
+// degrees about y from the center, the joint reads 30 degrees of swing and lies 10 past the cone: until 16 December 2026
+// b3SphericalJoint_GetConeAngle read the swing from rest and b3Joint_GetAngularSeparation the rotation between the
+// bodies, not the joint frames.
 static int LimitCenterTest( void )
 {
 #if defined( B3_HAS_LIMIT_CENTER )
@@ -397,6 +400,48 @@ static int LimitCenterTest( void )
 	}
 	printf( "  about a center swung 70 degrees: pushed in from rest and spun about 16 axes, at most %.2f degrees past\n",
 			worst * 180.0f / B3_PI );
+
+	{
+		b3WorldDef worldDef = b3DefaultWorldDef();
+		worldDef.gravity = b3Vec3_zero;
+		b3WorldId worldId = b3CreateWorld( &worldDef );
+		b3BodyDef anchorDef = b3DefaultBodyDef();
+		b3BodyId anchor = b3CreateBody( worldId, &anchorDef );
+		b3BodyDef bodyDef = b3DefaultBodyDef();
+		bodyDef.type = b3_dynamicBody;
+		b3BodyId rod = b3CreateBody( worldId, &bodyDef );
+		b3ShapeDef shapeDef = b3DefaultShapeDef();
+		b3Capsule capsule = { { 0.0f, 0.0f, 0.05f }, { 0.0f, 0.0f, 0.3f }, 0.05f };
+		b3CreateCapsuleShape( rod, &shapeDef, &capsule );
+		b3Quat frame = b3MakeQuatFromAxisAngle( b3Vec3_axisZ, 0.5f * B3_PI );
+		b3SphericalJointDef jointDef = b3DefaultSphericalJointDef();
+		jointDef.base.bodyIdA = anchor;
+		jointDef.base.bodyIdB = rod;
+		jointDef.base.localFrameA.q = frame;
+		jointDef.base.localFrameB.q = frame;
+		jointDef.enableSwingLimit = true;
+		jointDef.lowerSwingX = -edge;
+		jointDef.upperSwingX = edge;
+		jointDef.lowerSwingY = -edge;
+		jointDef.upperSwingY = edge;
+		jointDef.enableTwistLimit = true;
+		jointDef.lowerTwistAngle = -0.17f;
+		jointDef.upperTwistAngle = 0.17f;
+		jointDef.limitCenter = center;
+		b3JointId joint = b3CreateSphericalJoint( worldId, &jointDef );
+		// Frame B in frame A: the center, then 30 degrees about y
+		b3Quat relative = b3MulQuat( center, b3MakeQuatFromAxisAngle( b3Vec3_axisY, 30.0f * B3_PI / 180.0f ) );
+		b3Body_SetTransform( rod, b3Vec3_zero, b3MulQuat( b3MulQuat( frame, relative ), b3Conjugate( frame ) ) );
+		float cone = b3SphericalJoint_GetConeAngle( joint );
+		float twist = b3SphericalJoint_GetTwistAngle( joint );
+		float separation = b3Joint_GetAngularSeparation( joint );
+		printf( "  joint frames turned, 30 degrees from the center: swing %.2f, twist %.2f, past the limits %.2f degrees\n",
+				cone * 180.0f / B3_PI, twist * 180.0f / B3_PI, separation * 180.0f / B3_PI );
+		ENSURE_SMALL( cone - 30.0f * B3_PI / 180.0f, 0.5f * B3_PI / 180.0f );
+		ENSURE_SMALL( twist, 0.5f * B3_PI / 180.0f );
+		ENSURE_SMALL( separation - 10.0f * B3_PI / 180.0f, 1.0f * B3_PI / 180.0f );
+		b3DestroyWorld( worldId );
+	}
 #endif
 	return 0;
 }
@@ -5965,13 +6010,24 @@ static int TrunkTurnLimitsTest( void )
 	return 0;
 }
 
-// nbHumanoidArmsOut turns the arms of a series of poses out of the body, 16 December 2026. Over 40 poses the left arm
-// turns in and its elbow bends until, from the twentieth on, the forearm lies across the belly 75 mm deep, as in
-// PoseCheckBonesTest. Afterwards no pose has two bones more than the tolerance and a millimeter in each other, no joint
-// past its limits, the hand keeps its rotation against the forearm, every other bone and the whole right arm stay as
-// they are, bit for bit, and the arm turns from pose to pose not much more than the poses do. The turns are the same on
-// every platform, see the hash. A rig with other bones and no poses change nothing.
-#define NB_EXPECTED_ARMS_OUT_HASH 0x46726f53u
+// nbHumanoidArmsOut turns the arms of a series of poses out of the body, 16 December 2026. Over 160 poses the left arm
+// turns in and its elbow bends until, from the twentieth to the fortieth pose, the forearm lies across the belly 75 mm
+// deep, as in PoseCheckBonesTest, and back to rest by the sixtieth; the right arm does the same from the fiftieth to the
+// hundred and tenth. Afterwards no pose has two bones more than the tolerance and a millimeter in each other, no joint
+// past its limits, the hands keep their rotation against the forearms, every other bone stays as it is, bit for bit,
+// and the arms turn from pose to pose not much more than the poses do. The last 30 poses, 20 and more after the right
+// arm came back to rest, stay as they were, bit for bit: until 16 December 2026 an arm kept a turn of 1e-20 radians
+// there, see NB_ARMS_OUT_LEAST, and a build with the asserts of Box3D stopped. A single pose is turned out too. The
+// turns are the same on every platform, see the hash: the poses are made with the sine and cosine of Box3D, not those
+// of the C library. A rig with other bones and no poses change nothing.
+#define NB_EXPECTED_ARMS_OUT_HASH 0xec93db94u
+
+// A rotation of a bone about an axis of its joint frame, with the sine and cosine of Box3D
+static b3Quat TurnArm( const nbBoneDef* bone, b3Vec3 axis, float angle )
+{
+	b3Quat turn = b3MakeQuatFromAxisAngle( axis, angle );
+	return b3NormalizeQuat( b3MulQuat( b3MulQuat( bone->jointFrame, turn ), b3Conjugate( bone->jointFrame ) ) );
+}
 
 // The angle between two rotations, in radians
 static float Turned( b3Quat a, b3Quat b )
@@ -5990,31 +6046,41 @@ static int ArmsOutTest( void )
 	const float degree = B3_PI / 180.0f;
 	enum
 	{
-		poseCount = 40
+		poseCount = 160,
+		restAtEnd = 30
 	};
 	static b3Quat poses[poseCount * nb_humanoidBoneCount];
 	static b3Quat recorded[poseCount * nb_humanoidBoneCount];
-	const nbBoneDef* arm = bones + nb_humanoidUpperArmLeft;
-	const nbBoneDef* forearm = bones + nb_humanoidForearmLeft;
 	for ( int j = 0; j < poseCount; ++j )
 	{
-		float t = j < 20 ? (float)j / 19.0f : 1.0f;
 		b3Quat* pose = poses + j * nb_humanoidBoneCount;
 		for ( int i = 0; i < nb_humanoidBoneCount; ++i )
 		{
 			pose[i] = b3Quat_identity;
 		}
-		pose[nb_humanoidUpperArmLeft] = TurnJoint( arm, b3Vec3_axisZ, t * 80.0f * degree );
-		pose[nb_humanoidForearmLeft] = TurnJoint( forearm, b3Vec3_axisZ, t * 90.0f * degree );
-		pose[nb_humanoidHandLeft] = TurnJoint( bones + nb_humanoidHandLeft, b3Vec3_axisX, t * 20.0f * degree );
+		for ( int side = 0; side < 2; ++side )
+		{
+			// In over 20 poses, across the belly for 20, out over 20. The right upper arm turns the other way about the
+			// z axis of its joint frame to lay its forearm across the belly as deep
+			int k = j - ( side == 0 ? 0 : 50 );
+			float t = k <= 0 ? 0.0f : k < 20 ? (float)k / 19.0f : k < 40 ? 1.0f : k < 60 ? (float)( 59 - k ) / 19.0f : 0.0f;
+			int arm = side == 0 ? nb_humanoidUpperArmLeft : nb_humanoidUpperArmRight;
+			pose[arm] = TurnArm( bones + arm, b3Vec3_axisZ, t * ( side == 0 ? 80.0f : -80.0f ) * degree );
+			pose[arm + 1] = TurnArm( bones + arm + 1, b3Vec3_axisZ, t * 90.0f * degree );
+			pose[arm + 2] = TurnArm( bones + arm + 2, b3Vec3_axisX, t * 20.0f * degree );
+		}
 	}
 	memcpy( recorded, poses, sizeof( poses ) );
-	nbPoseCheck before = nbCheckPose( &rig, poses + 30 * nb_humanoidBoneCount, NULL, 0 );
-	ENSURE( before.bone == -1 && before.depth > 0.07f );
+	for ( int side = 0; side < 2; ++side )
+	{
+		nbPoseCheck before = nbCheckPose( &rig, poses + ( side == 0 ? 30 : 80 ) * nb_humanoidBoneCount, NULL, 0 );
+		ENSURE( before.bone == -1 && before.depth > 0.07f );
+		ENSURE( before.boneA == nb_humanoidBelly || before.boneB == nb_humanoidBelly );
+	}
 
 	const float tolerance = 0.005f;
 	nbArmsOutResult result = nbHumanoidArmsOut( &rig, poses, poseCount, tolerance );
-	ENSURE( result.armsTurned > 20 && result.armsStillIn == 0 );
+	ENSURE( result.armsTurned > 40 && result.armsStillIn == 0 );
 	ENSURE( result.mostTurn > 0.1f && result.mostTurn < 1.5f && result.sumTurn > 0.0f );
 	float mostStep = 0.0f, recordedStep = 0.0f, deepest = 0.0f;
 	for ( int j = 0; j < poseCount; ++j )
@@ -6027,15 +6093,17 @@ static int ArmsOutTest( void )
 		deepest = b3MaxFloat( deepest, check.depth );
 		for ( int i = 0; i < nb_humanoidBoneCount; ++i )
 		{
-			if ( i != nb_humanoidUpperArmLeft && i != nb_humanoidForearmLeft )
+			bool turns = i == nb_humanoidUpperArmLeft || i == nb_humanoidForearmLeft || i == nb_humanoidUpperArmRight ||
+						 i == nb_humanoidForearmRight;
+			if ( turns == false || j >= poseCount - restAtEnd )
 			{
 				ENSURE( memcmp( pose + i, was + i, sizeof( b3Quat ) ) == 0 );
 			}
-		}
-		for ( int i = nb_humanoidUpperArmLeft; j > 0 && i <= nb_humanoidForearmLeft; ++i )
-		{
-			mostStep = b3MaxFloat( mostStep, Turned( pose[i - nb_humanoidBoneCount], pose[i] ) );
-			recordedStep = b3MaxFloat( recordedStep, Turned( was[i - nb_humanoidBoneCount], was[i] ) );
+			if ( turns && j > 0 )
+			{
+				mostStep = b3MaxFloat( mostStep, Turned( pose[i - nb_humanoidBoneCount], pose[i] ) );
+				recordedStep = b3MaxFloat( recordedStep, Turned( was[i - nb_humanoidBoneCount], was[i] ) );
+			}
 		}
 	}
 	ENSURE( mostStep < 2.0f * recordedStep );
@@ -6046,10 +6114,17 @@ static int ArmsOutTest( void )
 	{
 		hash = ( hash ^ bytes[b] ) * 16777619u;
 	}
-	printf( "  the forearm across the belly: arms turned in %d poses, by %.1f degrees at most, the deepest bones after "
-			"%.1f mm, the arm turning %.1f degrees from pose to pose at most against %.1f, hash 0x%08x\n",
+	printf( "  the forearms across the belly: arms turned in %d poses and sides, by %.1f degrees at most, the deepest bones "
+			"after %.1f mm, the arms turning %.1f degrees from pose to pose at most against %.1f, hash 0x%08x\n",
 			result.armsTurned, result.mostTurn / degree, 1000.0f * deepest, mostStep / degree, recordedStep / degree, hash );
 	ENSURE( hash == NB_EXPECTED_ARMS_OUT_HASH );
+
+	memcpy( poses, recorded, sizeof( poses ) );
+	b3Quat* alone = poses + 30 * nb_humanoidBoneCount;
+	nbArmsOutResult single = nbHumanoidArmsOut( &rig, alone, 1, tolerance );
+	nbPoseCheck after = nbCheckPose( &rig, alone, NULL, 0 );
+	ENSURE( single.armsTurned == 1 && single.armsStillIn == 0 );
+	ENSURE( after.bone == -1 && after.depth <= tolerance + 0.001f );
 
 	nbRigDef fewer = rig;
 	fewer.boneCount = nb_humanoidBoneCount - 1;

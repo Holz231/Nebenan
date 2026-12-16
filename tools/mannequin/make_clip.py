@@ -484,7 +484,13 @@ def limb_aheads(poses, joint, name, limb, keep=False, by_hand=False, by_foot=0.0
             # The hand turns against the forearm as a person turns the forearm, so the plane it gives tells little where
             # the arm is bent: there the arm bends where it bends, from BENT on also to the other side of that plane. So
             # the foot, which turns against the shin as the knee of a person turns once it is bent
-            share = bent_now * (1.0 if lies >= 0.0 else strong)
+            # Within ACROSS[0] across the plane, as on its side: until 16 December 2026 the share went from bent_now to
+            # bent_now * strong where the bend crossed the plane, and the plane turned by up to 74 degrees in a frame
+            # where neither the bend nor the hand turned by 10, in a sweep of scratch tools; in the recordings of CMU 18
+            # frames of the arms lay there. Nearly opposite the plane, the bend goes from it to its own side through a
+            # quarter turn whatever the share does, fastest as here, where the share passes 0.5; no frame of CMU lies
+            # there with a share between 0.2 and 0.8.
+            share = bent_now * (1.0 if lies >= 0.0 else strong + (1.0 - strong) * smooth(1.0 + lies / ACROSS[0]))
             aheads.append(unit(share * own + (1.0 - share) * plane))
             shares.append(share)
             continue

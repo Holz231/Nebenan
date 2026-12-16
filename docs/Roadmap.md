@@ -19522,7 +19522,91 @@ der Figur folgt besser. Warum, ist nicht gemessen. Das Netz hat diese Haltungen 
 
 **Offen:** Ob das Netz den herausgedrehten Armen besser folgt, zeigt erst ein Training damit (Rezept 8d). Dafür sind
 CrowdDNA, CMU und die Bewegungen von Training 8d neu zu schreiben, siehe README von `tools/protomotions` unter
-„Neustart von vorn“. Füße, die ineinander stehen (Old), sind nicht angefasst.
+„Neustart von vorn“. Füße, die ineinander stehen (Old), sind nicht angefasst. Nachgeprüft und berichtigt in der
+„Durchsicht der Arme, der Daten von 8d und der Grenzen“ unten.
+
+### Durchsicht der Arme, der Daten von 8d und der Grenzen (16. Dezember 2026)
+
+Auf Wunsch des Nutzers („look for bugs, perfomance, optimisation etc“). Drei Prüfer lasen unabhängig voneinander
+`nbHumanoidArmsOut`, den Weg der Daten von Training 8d und die Änderungen an Grenzen und Modell dieser Woche. Jeder
+Befund ist hier nachgemessen, bevor er behoben wurde.
+
+**Winzige Drehungen der Arme.** Der erste Durchgang von `nbHumanoidArmsOut` zieht die Drehung des vorigen Bilds zu einem
+Viertel mit, das Glätten verteilt Drehungen auf die Nachbarbilder. So blieben Drehungen übrig, die nie ganz verschwanden:
+In der Bank Neutral bis hinunter zu 1e-20. Ein Debug-Build von `nebenan_arms_check` brach dort beim ersten von 5 081
+Achsen ab, die zu kurz waren, um sie auf Länge 1 zu bringen (`b3IsNormalized( axis )`); ein Release-Build rechnete mit
+subnormalen Zahlen, die je nach FTZ und DAZ des Prozessors anders ausfallen. Jetzt fällt eine Drehung, deren vier Zahlen
+zusammen unter 1e-5 rad liegen, nach jeder Suche und nach dem Glätten auf null (`NB_ARMS_OUT_LEAST`). Das bewegt die Arme
+von Neutral, OnPhoneLeft und ArmsFolded in 17,6, 4,2 und 1,4 % der Bilder um weniger als 0,005°, keinen anderen
+Knochen; die Messungen mit dem Netz oben gelten weiter. Die Zählung ändert sich deutlich: Neutral war in 16,8 % der
+Bilder mit im Mittel 0,7° gedreht, jetzt in 10,0 % mit 1,2°.
+
+**Schneller, Bit für Bit gleich.** Die Kosten einer Drehung sind die Tiefe in den Knochen (teuer) plus Strafen für die
+Größe der Drehung und den Sprung zum Nachbarbild (billig). Die Summe der billigen Teile ist schon eine untere Schranke:
+Rundende Addition ist monoton. Liegt sie über der besten bisher, entfällt die Tiefe. Bei Drehung null ohne Tiefe endet
+die Suche sofort (94 % der Suchen in Neutral, 39 % in OnPhoneLeft). Mit dem Abschneiden auf null ausgeschaltet sind die
+drei Bänke Bit für Bit wie vorher; `nebenan_arms_check` brauchte für sie 20,5 s statt 40,9 s.
+
+**Gezählt wurde zu früh.** „Noch in einem Knochen“ zählte nach dem ersten Arm, bevor der zweite gedreht war: Bei
+ArmsFolded 863 Bilder, nach beiden Armen gezählt 2.
+
+**`ArmsOutTest` neu.** 160 Haltungen, linker und rechter Arm jeweils hinein, quer über den Bauch und wieder heraus (75 mm
+tief, kein Gelenk über der Grenze). Geprüft: kein Gelenk weiter über, höchstens 1 mm tiefer als erlaubt, alle anderen
+Knochen und die letzten 30 Haltungen Bit für Bit gleich, Sprünge höchstens doppelt so groß wie aufgenommen, eine
+einzelne Haltung, null Haltungen, Prüfsumme 0xec93db94, gleich unter Linux, MinGW und MSVC, auch mit ASan und UBSan. Mit
+dem alten Code bricht der Test im Debug-Build ab und scheitert im Release-Build.
+
+**Zwei Getter von Box3D lasen die Grenzen falsch.** `b3SphericalJoint_GetConeAngle` las den Schwung aus der Ruhe statt
+aus der Mitte der Grenzen, `b3Joint_GetAngularSeparation` die Drehung zwischen den Körpern statt zwischen den Rahmen des
+Gelenks. Keiner der beiden wird aufgerufen; ein Spiel hätte an der Hüfte falsche Zahlen bekommen. Ein Stab, 30° von der
+Mitte, die Rahmen um z gedreht: vorher 72,8° Schwung und 110° über der Grenze, jetzt 30,2° und 9,9°
+(`LimitCenterTest`).
+
+**Das Modell für ProtoMotions** schreibt die Grenzen als Kasten um die Achsen. Der Kommentar in `export_mjcf.c` sagte,
+der Kasten liege um alles, was die Bibliothek zulässt. Gemessen liegen 12,2 % der erlaubten Drehungen der Schulter
+außerhalb, bis 94°, 13,9 % des Handgelenks, bis 28°, und 18,7 % der Hüfte, bis 26° Spreizung und 33° Drehung. ProtoMotions
+nimmt den Kasten nur für zufällige Ziele beim Zurückholen und seine weiteste Grenze als Maßstab der Ausgabe; nichts
+schneidet daran ab. Der Kommentar ist berichtigt; `export_mjcf` bricht jetzt ab, wenn eine Mitte eine Drehung um z hat
+oder bei einem reinen Kegel liegt, was es nicht schreiben kann und kein Knochen hat. Das Modell bleibt Byte für Byte
+gleich.
+
+**Ebene der Arme von CMU.** `make_clip.py` beugt Ellbogen und Knie in einer Ebene, die aus der Hand oder dem Fuß kommt,
+wenn die Aufnahme selbst kaum gebeugt ist. Wo die Beugung der Aufnahme auf die andere Seite dieser Ebene wechselte,
+sprang der Anteil von `bent_now` auf `bent_now * strong`. In einem Durchlauf von Testwinkeln drehte die Ebene dort um
+bis zu 74° in einem Bild, in dem weder Beugung noch Hand sich um 10° drehten. In den 13 Aufnahmen von CMU lagen 18 Bilder
+der Arme an dieser Stelle (84 auf der anderen Seite, 3 der Beine). Jetzt geht der Anteil über ACROSS[0] stetig über.
+Danach drehte sich in 6 Aufnahmen der rechte Arm nahe diesen Bildern langsamer, der Oberarm höchstens 39° statt 57° in
+einem Bild, kein Knochen schneller; die übrigen 7 Aufnahmen sind Bit für Bit gleich. Die 4 Sprünge über 20° in 4 700
+Bildern bleiben: Sie kommen von der Rampe `bent_now` bei 9 bis 11° Beugung, nicht vom Seitenwechsel. Liegt die Beugung
+fast genau gegenüber der Ebene, muss sie eine Vierteldrehung über ihre eigene Seite; kein Bild von CMU liegt dort mit
+einem Anteil zwischen 0,2 und 0,8.
+
+**Weg der Daten von 8d.** Geändert, jeweils mit Abbruch statt stillem Verlust:
+
+- `training8.sh`: `WORK` und `OUT` sind Pflicht (vorher leerte es ohne sie `~/v8` und überschrieb `~/nebenan_t8.pt`);
+  jeder Schritt bricht bei einem Fehler ab und zeigt das Log; es zählt die Bewegungen nach der Bank (12 je Stil) und die
+  Stücke vor und nach der Umwandlung; es schreibt neben `OUT` eine Datei `.sources` mit den Arten der Bewegungen.
+  `export_gait.py` rechnet mit `--jobs`, Spiegeln und Schneiden je Art gleichzeitig.
+- `export_100style.py` bricht ab, wenn eine Bewegung scheitert, statt sie wegzulassen.
+- `mimic_match8.py` bricht ab, wenn `.sources` CrowdDNA nennt, aber die Stöße fehlen; vorher trainierte es dann ohne Stöße.
+- Die Auswertung hält je Bewegung einen Puffer für 301 statt 330 Schritte; das längste Stück hat 300 Bilder.
+- `nbsim_arms_out` meldet einen fehlgeschlagenen Speicherzugriff, `export_motion.py` findet die Sim-Bibliothek auch unter
+  Windows.
+
+**Offen, gemessen, nicht geändert:**
+
+- Bewegungen nach der Bank (`export_gait.py`) spielen die Bank mit Überblendung; die Überblendung legt in 2,0 %
+  (HandsInPockets) und 2,6 % (ArmsFolded) der Bilder einen Arm wieder in den Körper. So spielt das Spiel die Bank auch;
+  das Training soll sehen, was das Spiel zeigt.
+- In 19,3 % der Bilder der Bank zum Aufstehen liegt ein Gelenk mehr als 5° über seinen Grenzen. Ob die Stücke von CMU
+  deshalb dauerhaft scheitern und die Auswertung sie übergewichtet, zeigt erst die erste Auswertung von 8d; siehe README
+  von `tools/protomotions`, „Neustart von vorn“.
+- Ob die rund 12 000 Stücke in den Speicher der Grafikkarte passen, ebenso.
+- `cut_motions` schneidet das letzte Stück einer Bewegung mit Überlapp; 13,9 % der Sekunden sind doppelt statt der
+  gedachten rund 10 %.
+
+Tests: alle 305 bestehen unter Linux und unter Windows mit MinGW und MSVC, mit denselben 24 Prüfsummen. Der Simulator des
+Trainings (`~/nebenan_train8`) ist neu gebaut, seine Prüfungen bestehen.
 
 ### Fußspitze bis 40° (16. Dezember 2026)
 

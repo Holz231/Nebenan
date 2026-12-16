@@ -56,13 +56,14 @@ float b3SphericalJoint_GetConeAngle( b3JointId jointId )
 	b3Quat quatA = b3MulQuat( transformA.q, base->localFrameA.q );
 	b3Quat quatB = b3MulQuat( transformB.q, base->localFrameB.q );
 
-	if ( b3DotQuat( quatA, quatB ) < 0.0f )
+	// Added for Nebenan: from the center of the limits, see b3SphericalJointDef::limitCenter, as the twist
+	b3Quat relQ = b3GetSphericalLimitRotation( &base->sphericalJoint, b3InvMulQuat( quatA, quatB ) );
+
+	if ( relQ.s < 0.0f )
 	{
 		// this keeps the swing angle in the range [0, pi]
-		quatB = b3NegateQuat( quatB );
+		relQ = b3NegateQuat( relQ );
 	}
-
-	b3Quat relQ = b3InvMulQuat( quatA, quatB );
 
 	return b3GetSwingAngle( relQ );
 }

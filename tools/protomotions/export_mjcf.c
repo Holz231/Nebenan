@@ -9,10 +9,15 @@
 // joint is three hinges in a row about the x, the y and the z axis of the body, named after the bone with _x, _y and
 // _z, as ProtoMotions has the joints of its human bodies and takes their three angles for one rotation. Each has the
 // range the library has about that axis: the axes of the joint frames of the humanoid lie along those of its bones,
-// so two of the three are its swing in two directions and one its twist. That is wider than the library: between the
-// directions the library limits the swing by a quarter of an ellipse, and three ranges are a box around it. Limits about
-// a center, see nbBoneDef::limitCenter, lie about the swing of the center: of the hip from 20 degrees back to 140
-// forward, 72.5 out and 45 in, as far as the cone reaches about the thigh bent 70 degrees forward. Every
+// so two of the three are its swing in two directions and one its twist. Between the directions the library limits the
+// swing by a quarter of an ellipse, and the three ranges are a box about the axes, not around all the library lets a
+// joint do: of the rotations within the limits of the library, sampled by a scratch tool on 16 December 2026, 12.2 %
+// of the shoulder lie outside the box, by up to 94 degrees, 13.9 % of the wrist by up to 28, and 18.7 % of the hip, by
+// up to 26 in its spread and 33 in its twist; of those in the box 58 to 79 % lie within the library. ProtoMotions takes
+// the box only for the targets of the recovery at random and its widest bound for the scale of the output, which
+// reaches every rotation of the library, and nothing clamps to it. Limits about a center, see nbBoneDef::limitCenter, lie
+// about the swing of the center: of the hip from 20 degrees back to 140 forward, 72.5 out and 45 in, as far as the cone
+// reaches about the thigh bent 70 degrees forward. Every
 // joint has a motor of the most torque its motors have in the library,
 // nbFigureMotors::maxTorque times nbBoneDef::strength, as the gear of a motor with a control from -1 to 1, and the
 // same as the range of the force of its actuators, actuatorfrcrange, which is where ProtoMotions reads it.
@@ -123,6 +128,13 @@ static void Body( const nbBoneDef* bones, int count, int index, int depth, float
 		float turn = sine > 0.0f ? 2.0f * atan2f( sine, sign * c.s ) / sine * sign : 0.0f;
 		float centerX = turn * c.v.x;
 		float centerY = turn * c.v.y;
+		// The ranges hold the swing of the center only: a center with a twist, or one about a cone alone, would need
+		// the twist range moved and the cone turned too, which no bone has yet
+		if ( fabsf( c.v.z ) > 1.0e-6f || ( cone && sine > 0.0f ) )
+		{
+			fprintf( stderr, "%s: a center of the limits with a twist, or about a cone alone, is not written yet\n", name );
+			exit( 1 );
+		}
 		const float lower[3] = { cone ? -bone->coneAngle : centerX + bone->lowerSwingX,
 								 cone ? -bone->coneAngle : centerY + bone->lowerSwingY, bone->lowerAngle };
 		const float upper[3] = { cone ? bone->coneAngle : centerX + bone->upperSwingX,
