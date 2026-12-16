@@ -1,0 +1,199 @@
+diff --git a/include/nebenan/nebenan.h b/include/nebenan/nebenan.h
+index 909b60d..daea3a3 100644
+--- a/include/nebenan/nebenan.h
++++ b/include/nebenan/nebenan.h
+@@ -656,6 +656,7 @@ NB_API int nbFigure_GetBoneTransforms( nbFigureId figureId, b3WorldTransform* tr
+ /// they are, with the limits of their joints and their shapes as Box3D keeps them. For tests and tools, and to see in a
+ /// game where a figure leaves what a body can do; it measures and changes nothing.
+ NB_API nbPoseCheck nbFigure_CheckPose( nbFigureId figureId, float* past, int capacity );
++NB_API float nbFigure_MeasureSwingY( nbFigureId figureId, int index, float halfY );
+ 
+ /// The skin of the humanoid of nbMakeHumanoidBones, to draw it without a mesh of one's own: a mannequin after a model
+ /// by Quaternius, in the public domain under CC0 1.0, see tools/mannequin, fitted to the bones of the humanoid at 1.8
+diff --git a/src/figure.c b/src/figure.c
+index 1f26ea5..3696f04 100644
+--- a/src/figure.c
++++ b/src/figure.c
+@@ -26,6 +26,7 @@
+ #include <stddef.h>
+ #include <stdint.h>
+ #include <string.h>
++#include <stdlib.h>
+ 
+ // Damping ratio of the joint constraints of a figure. Measured on the ragdoll of ragdoll-1: the knees and elbows then
+ // overshoot their limits by 0.1 rad at most under the weight of the body, with Box3D's 2 by up to 0.37 rad.
+@@ -963,7 +964,11 @@ float nbMakeHumanoidBones( float height, float mass, nbBoneDef* bones, int capac
+ 		// likely not chance, more often in 10 of the 14 seeds, less in 2, and the same in the 8 seeds added after the
+ 		// first 6, 167 instead of 139; a guess, not measured: the network learned with a foot its limits held at 10 and
+ 		// 15 degrees, and training 8 learns with 40. tools/protomotions/sim/limit_check.c measures it.
+-		nbSetLimits( &footDef, -50.0f, 40.0f, -40.0f, 40.0f, -30.0f, 20.0f );
++		{
++			const char* e = getenv( "NB_FOOT_SWINGY" );
++			float fy = e != NULL ? (float)atof( e ) : 40.0f;
++			nbSetLimits( &footDef, -50.0f, 40.0f, -fy, fy, -30.0f, 20.0f );
++		}
+ 		bones[foot] = footDef;
+ 
+ 		if ( side == 1 )
+diff --git a/src/figure_check.c b/src/figure_check.c
+index 4855dc5..d36a41a 100644
+--- a/src/figure_check.c
++++ b/src/figure_check.c
+@@ -498,3 +498,51 @@ nbPoseCheck nbFigure_CheckPose( nbFigureId figureId, float* past, int capacity )
+ 	nbFree( bones, sizeof( nbCheckBone ) * (size_t)count );
+ 	return check;
+ }
++
++// Measurement only: how far the joint of a bone lies past a cone with the swing limits of its joint about x and halfY
++// either way about y, in radians
++float nbFigure_MeasureSwingY( nbFigureId figureId, int index, float halfY )
++{
++	const nbFigure* f = NULL;
++	if ( figureId.index1 >= 1 && figureId.world0 < NB_MAX_WORLDS )
++	{
++		nbWorld* world = nbGetWorld( figureId.world0 );
++		if ( world->inUse && figureId.index1 <= world->figures.count )
++		{
++			f = world->figures.data + ( figureId.index1 - 1 );
++			f = f->isFree || f->generation != figureId.generation ? NULL : f;
++		}
++	}
++	if ( f == NULL || index < 1 || index >= f->boneCount || f->bones[index].joint != nb_ballJoint )
++	{
++		return 0.0f;
++	}
++	const nbBone* bone = f->bones + index;
++	b3WorldTransform root = b3Body_GetTransform( f->bones[0].bodyId );
++	b3Transform tp = b3InvMulWorldTransforms( root, b3Body_GetTransform( f->bones[bone->parent].bodyId ) );
++	b3Transform tb = b3InvMulWorldTransforms( root, b3Body_GetTransform( bone->bodyId ) );
++	b3Quat frameA = b3MulQuat( tp.q, b3Joint_GetLocalFrameA( bone->jointId ).q );
++	b3Quat frameB = b3MulQuat( tb.q, b3Joint_GetLocalFrameB( bone->jointId ).q );
++	b3Quat joint = b3NormalizeQuat( b3InvMulQuat( frameA, frameB ) );
++	nbCheckBone check = { 0 };
++	check.parent = bone->parent;
++	check.joint = bone->joint;
++	check.lowerAngle = b3SphericalJoint_GetLowerTwistLimit( bone->jointId );
++	check.upperAngle = b3SphericalJoint_GetUpperTwistLimit( bone->jointId );
++	check.coneAngle = b3SphericalJoint_GetConeLimit( bone->jointId );
++#if NB_CHECK_LIMIT_CENTER
++	check.limitCenter = b3SphericalJoint_GetLimitCenter( bone->jointId );
++	check.hasLimitCenter = check.limitCenter.v.x != 0.0f || check.limitCenter.v.y != 0.0f || check.limitCenter.v.z != 0.0f;
++#endif
++#if NB_CHECK_SWING_LIMITS
++	float lowerX, upperX, lowerY, upperY;
++	b3SphericalJoint_GetSwingLimits( bone->jointId, &lowerX, &upperX, &lowerY, &upperY );
++	check.swingLimits = true;
++	check.swingTans[0] = b3TanQuarter( upperX );
++	check.swingTans[1] = b3TanQuarter( -lowerX );
++	check.swingTans[2] = b3TanQuarter( halfY );
++	check.swingTans[3] = b3TanQuarter( halfY );
++	check.swingAfterTwist = b3SphericalJoint_IsSwingAfterTwist( bone->jointId );
++#endif
++	return nbCheckJointRotation( &check, joint ).swing;
++}
+diff --git a/tools/protomotions/sim/match_check.c b/tools/protomotions/sim/match_check.c
+index 811921d..ce74ae4 100644
+--- a/tools/protomotions/sim/match_check.c
++++ b/tools/protomotions/sim/match_check.c
+@@ -317,6 +317,21 @@ static float Wrap( float a )
+ 
+ static uint32_t Random( uint32_t* state );
+ static float Uniform( uint32_t* state, float low, float high );
++static uint32_t Hash( Scene* s );
++// Measurement: every push of the watched figure, the hash of the scene before it, how far a foot went past a cone
++// of 25 degrees in and out after it, and whether the figure fell after it
++static bool recOn, recOpen;
++static int recIndex, recFell, recUpdates, recPast;
++static uint32_t recHash;
++static float recFoot;
++static void RecFlush( void )
++{
++	if ( recOn && recOpen )
++	{
++		printf( "pushrec %d 0x%08x %.2f %d\n", recIndex, recHash, (double)recFoot, recFell );
++	}
++	recOpen = false;
++}
+ 
+ // --toggle ON OFF, F103 E4: the first figure follows its animation with the network ON seconds, then is asked to go
+ // back to it every update until it does, see nbFigure_StopTracking, stays animated OFF seconds and follows it with the
+@@ -596,6 +611,12 @@ static void RunPart( Scene* s, const Part* part, Watch* w, float start )
+ 				pushNext = pushClock + Uniform( &pushState, pushSoonest, pushLatest );
+ 				if ( wasTracked )
+ 				{
++					RecFlush();
++					recHash = Hash( s );
++					recIndex += 1;
++					recFoot = -90.0f;
++					recFell = 0;
++					recOpen = true;
+ 					Push( f );
+ 					pushedAt = pushClock;
+ 					w->pushes += 1;
+@@ -636,6 +657,22 @@ static void RunPart( Scene* s, const Part* part, Watch* w, float start )
+ 		{
+ 			w->falls += 1;
+ 			w->pushFalls += pushing && pushedAt >= 0.0f && pushClock - pushedAt <= PUSH_FELL ? 1 : 0;
++			if ( pushing && pushedAt >= 0.0f && pushClock - pushedAt <= PUSH_FELL )
++			{
++				recFell = 1;
++				RecFlush();
++			}
++		}
++		if ( recOn && state == nb_figureTracked )
++		{
++			float past = fmaxf( nbFigure_MeasureSwingY( f, nb_humanoidFootLeft, 0.436332f ),
++								 nbFigure_MeasureSwingY( f, nb_humanoidFootRight, 0.436332f ) ) * 57.29578f;
++			recUpdates += 1;
++			recPast += past > 0.0f ? 1 : 0;
++			if ( recOpen && pushClock - pushedAt <= PUSH_FELL )
++			{
++				recFoot = fmaxf( recFoot, past );
++			}
+ 		}
+ 		if ( state == nb_figureTracked )
+ 		{
+@@ -892,6 +929,10 @@ static int Run( const Part* parts, int count, int threads, uint32_t* hash, bool
+ 	pushClock = 0.0f;
+ 	pushNext = Uniform( &pushState, pushSoonest, pushLatest );
+ 	pushedAt = -1.0f;
++	recOn = report && getenv( "NB_PUSHREC" ) != NULL;
++	recOpen = false;
++	recIndex = 0;
++	recUpdates = recPast = 0;
+ 	for ( int p = 0; p < count; ++p )
+ 	{
+ 		Watch w = { 0 };
+@@ -1006,6 +1047,12 @@ static int Run( const Part* parts, int count, int threads, uint32_t* hash, bool
+ 	free( switchTouch );
+ 	free( otherTouch );
+ 	free( all.slides );
++	RecFlush();
++	if ( recOn )
++	{
++		printf( "footrun %d %d\n", recPast, recUpdates );
++	}
++	recOn = false;
+ 	*hash = Hash( &s );
+ 	DestroyScene( &s );
+ 	return 1;
+@@ -1594,12 +1641,17 @@ int main( int argc, char** argv )
+ 	}
+ 
+ 	uint32_t one, again, four;
+-	if ( Run( parts, count, 1, &one, true ) == 0 || Run( parts, count, 1, &again, false ) == 0 ||
+-		 Run( parts, count, 4, &four, false ) == 0 )
++	bool once = getenv( "NB_ONCE" ) != NULL;
++	if ( Run( parts, count, 1, &one, true ) == 0 ||
++		 ( once == false && ( Run( parts, count, 1, &again, false ) == 0 || Run( parts, count, 4, &four, false ) == 0 ) ) )
+ 	{
+ 		printf( "the figure could not be made\n" );
+ 		return 1;
+ 	}
++	if ( once )
++	{
++		again = four = one;
++	}
+ 	printf( "bones at the end 0x%08x, again 0x%08x, with four threads 0x%08x: %s\n", one, again, four,
+ 			one == again && one == four ? "the same" : "NOT the same" );
+ 	nbDestroyMotionBank( bank );

@@ -2769,7 +2769,11 @@ Bildern, die Brust drehte sich um 103° in einem Bild und fiel 13 cm.
   vor allem Zehen, die mehr als 40° angehoben sind (2,3 % der Bilder, bis 55°), und kniend Fußspitzen, die mehr als 40°
   nach innen zeigen (1,9 %, bis 55°). Die Bewegungen für das Training ändern sich nicht: Mit dem alten und dem neuen
   Modell umgerechnet haben die 2 350 Bilder von CMU und 58 686 von 100STYLE (Neutral, Zombie, Crouched) Bild für Bild
-  dieselben Gelenkwinkel.
+  dieselben Gelenkwinkel. Mit dem Netz von Training 6 fällt die Figur nach starken Stößen öfter, umso öfter, je weiter
+  der Fuß drehen darf: 0,94 Stürze je 100 Stöße bei 25°, 1,04 bei 30° und 35°, 1,11 bei 40° (28 Saaten, kein Zufall),
+  fast alle nach Stößen, die einen Fuß weiter als die alten 25° drehten. Ob Training 8, das mit 40° lernt, das behebt,
+  ist offen; die Messung steht in „Fußspitze bis 40°“ in `docs/Roadmap.md`, das Werkzeug in `tools/measure`
+  (`foot_limit.patch`).
 
 **Aufstehen nach dieser Bank (E11, R2):** `nbFigure_SetGetUp( figure, bank, tracker )` lässt eine gesteuerte Figur,
 die liegt, nach der Bank aufstehen: das Bild, das zur Lage passt, durchgespielt bis zum Ende, danach wieder die Bank

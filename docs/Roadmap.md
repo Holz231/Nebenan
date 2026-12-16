@@ -19429,13 +19429,41 @@ von Training 8 kommt nur das neue Modell nach ProtoMotions (Schritt 1 des Rezept
 
 Mit dem Netz von Training 6, das noch mit einem Fußgelenk von 10 und 15° gelernt hat, in den Bänken von 12 Stilen, mit
 dem Gamepad und zufällig gesteuert: Bei schwachen Stößen (bis 0,5 m/s quer) fiel die Figur wie vorher nie, nach 0 von 3
-444 Stößen; nach allen 72 Stürzen stand sie mit der Bank zum Aufstehen wieder auf, wie vorher; bei starken Stößen (je
-Achse gleichverteilt bis 1,2 m/s quer, 0,2 m/s hinauf und 1,0 rad/s Drehung, alle 1,5 bis 4 s; 14 Saaten, je 24 Läufe)
-fiel sie nach 303 von 23 194 Stößen statt nach 258 von 23 273; in 89 Läufen fiel sie öfter, in 64 seltener, in 183
-gleich oft. Das ist wohl kein Zufall: In 10 der 14 Saaten fiel sie öfter, in 2 seltener und in 2 gleich oft, und die 8
-Saaten, die nach den ersten 6 dazukamen, zeigen dasselbe (167 statt 139). Vermutung, nicht gemessen: Das Netz lernte mit
-einem Fuß, den seine Grenze bei 10 und 15° festhielt, und rechnet nicht damit, dass er weiter dreht. Training 8 lernt
-mit 40°.
+444 Stößen; nach allen 72 Stürzen stand sie mit der Bank zum Aufstehen wieder auf, wie vorher.
+
+Bei starken Stößen (je Achse gleichverteilt bis 1,2 m/s quer, 0,2 m/s hinauf und 1,0 rad/s Drehung, alle 1,5 bis 4 s)
+fällt sie öfter, und zwar umso öfter, je weiter der Fuß drehen darf. Gemessen am 16. Dezember 2026 mit dem Mess-Build
+`tools/measure/foot_limit.patch` (die Grenze über `NB_FOOT_SWINGY` umschaltbar, sonst Bit für Bit wie ac42f15) und
+`tools/measure/foot_limit.sh`, 28 Saaten, je 24 Läufe; der Vorzeichentest zählt die Läufe, die sich unterscheiden:
+
+| Grenze | Stürze nach einem Stoß | je 100 Stöße | Läufe öfter / seltener als bei 25° | Zufall |
+| --- | --- | --- | --- | --- |
+| 25° | 435 von 46 485 | 0,94 | | |
+| 30° | 482 von 46 432 | 1,04 | 131 / 99 | p = 0,04 |
+| 35° | 482 von 46 407 | 1,04 | 141 / 100 | p = 0,01 |
+| 40° | 514 von 46 347 | 1,11 | 149 / 103 | p = 0,004 |
+
+Bei 40° fiel die Figur in 20 der 28 Saaten öfter und in 4 seltener, in 11 der 12 Stile öfter, mit dem Gamepad und
+zufällig gesteuert. Die ersten 14 Saaten geben genau die Zahlen der ersten Messung (258 und 303).
+
+Woher die Stürze kommen: Der Mess-Build schreibt bei jedem Stoß auf, wie weit ein Fuß in den 2 s danach über einen Kegel
+von 25° hinausging. Box3D hält die Grenze weich, auch bei 25° geht ein Fuß nach starken Stößen bis gut 10° darüber. Bei
+40° kamen 489 der 514 Stürze nach Stößen, nach denen ein Fuß mehr als 5° über 25° hinaus drehte (bei 25°: 176 der 435);
+blieb er innerhalb von 25°, fiel die Figur bei jeder Grenze fast nie (3 bis 9 von rund 28 000 Stößen). Beide Stände
+rechnen bitgleich, bis ein Fuß zum ersten Mal über 25° geht. So lässt sich derselbe Stoß aus derselben Lage vergleichen:
+In 1 597 solchen Paaren fiel die Figur 5-mal nur mit 40°, einmal nur mit 25° und 12-mal in beiden. Das ist für sich zu
+wenig, zeigt aber in dieselbe Richtung.
+
+Nicht gemessen ist, ob es am Netz liegt, das nie einen so weit gedrehten Fuß erlebt hat, oder daran, dass ein so weit
+gedrehter Fuß schlechter trägt. Training 8 lernt mit 40°; mit seinem Netz lässt sich die Messung wiederholen. Was die
+Zwischenwerte an Bewegungen abdecken, Anteil der Bilder mit einem Gelenk mehr als 5° über seiner Grenze:
+
+| Grenze | Aufstehen, ein Fuß | Aufstehen, irgendein Gelenk | Stile, linker / rechter Fuß | Stile, irgendein Gelenk |
+| --- | --- | --- | --- | --- |
+| 25° | 12,6 % | 29,1 % | 0,71 / 1,46 % | 4,7 % |
+| 30° | 8,6 % | 23,4 % | 0,28 / 0,55 % | 3,5 % |
+| 35° | 6,7 % | 20,4 % | 0,13 / 0,23 % | 3,0 % |
+| 40° | 5,3 % | 19,3 % | 0,07 / 0,12 % | 2,9 % |
 
 Tests: alle 304 bestehen unter Linux und unter Windows mit MinGW und MSVC, mit denselben Prüfsummen. Elf Prüfsummen
 ändern sich, weil die Füße der Figur in diesen Tests jetzt weiter drehen dürfen; `PoseCheckJointTest` prüft die neue

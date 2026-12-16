@@ -959,10 +959,12 @@ float nbMakeHumanoidBones( float height, float mass, nbBoneDef* bones, int capac
 		// right; with 40 in 5.3 %, 0.07 and 0.12 %. A straight leg may turn its foot that far now too, which a person
 		// cannot. With the network of training 6, which learned with an ankle of 10 and 15 degrees, weak pushes threw
 		// the figure down as seldom as before, after none of 3 444, it got up after all of 72 falls, and strong pushes
-		// threw it down after 303 of 23 194 pushes instead of 258 of 23 273, more often in 89 runs and less in 64;
-		// likely not chance, more often in 10 of the 14 seeds, less in 2, and the same in the 8 seeds added after the
-		// first 6, 167 instead of 139; a guess, not measured: the network learned with a foot its limits held at 10 and
-		// 15 degrees, and training 8 learns with 40. tools/protomotions/sim/limit_check.c measures it.
+		// threw it down the more often the farther the foot may turn: over 28 seeds after 0.94 pushes in a hundred
+		// with 25 degrees, 1.04 with 30 and 35 and 1.11 with 40, more often in 149 runs and less in 103, not chance.
+		// With 40, 489 of the 514 falls came after pushes that turned a foot more than 5 degrees past 25. Whether the
+		// network, which never had a foot turned that far, or the foot itself is to blame is not measured; training 8
+		// learns with 40. tools/protomotions/sim/limit_check.c measures the frames, tools/measure/foot_limit.patch the
+		// pushes.
 		nbSetLimits( &footDef, -50.0f, 40.0f, -40.0f, 40.0f, -30.0f, 20.0f );
 		bones[foot] = footDef;
 
