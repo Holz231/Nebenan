@@ -19219,6 +19219,17 @@ sobald die Figur ruhig steht (`nbFigure_StopTracking`). Mit dem Netz bietet das 
 und beginnt mit dem neutralen Stil. Die linke Maustaste schießt auch mit Spielfigur (bisher F), K tritt, und nur ohne
 Netz.
 
+**Kopf und Hände zu einem Ziel, Entscheidung des Nutzers vom 16. Dezember 2026:** Schaut die Figur zu etwas hin, kommt
+das als Eingabe ins Netz („schau dorthin“), nicht als IK an der Animation, der das Netz folgt. Das Netz dreht dann den
+Kopf selbst und gleicht aus, was das für den Körper heißt. Dasselbe gilt später für eine Hand an einer Wand oder an
+etwas zum Greifen. Zwei Wege sind möglich, beide mit einem neuen Training nach Training 8d:
+- Im eigenen Rezept: Das Netz bekommt im Training eine zufällige Blickrichtung als Eingabe. Für Kopf und Hals zählt
+  dann der Blick statt der Aufnahme, für den übrigen Körper weiter die Aufnahme. Dafür braucht es keine neuen
+  Aufnahmen.
+- MaskedMimic aus ProtoMotions (F98, liegt in der Kopie auf dem PC): ein Netz, das nur Teilziele bekommt, etwa Blick
+  oder Hand, und den Rest physikalisch ergänzt, gelernt aus dem fertigen Tracker. Es deckt Kopf und Hände zugleich ab,
+  ist aber ein größeres Netz; was es je Figur in der Bibliothek kostet, ist nicht gemessen.
+
 ### Durchsicht der Hauptlinie (15. Dezember 2026, `active-ragdoll-264`)
 
 Die Hauptlinie auf dem Stand 146d967 durchgesehen, nach Doppeltem, Altlasten und Stellen, die sich in die Quere kommen.
