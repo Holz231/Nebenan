@@ -19465,6 +19465,12 @@ Zwischenwerte an Bewegungen abdecken, Anteil der Bilder mit einem Gelenk mehr al
 | 35° | 6,7 % | 20,4 % | 0,13 / 0,23 % | 3,0 % |
 | 40° | 5,3 % | 19,3 % | 0,07 / 0,12 % | 2,9 % |
 
+Entschieden am 16. Dezember 2026: Die 40° bleiben. Die Mehrstürze kommen von einem Netz, das mit 10 und 15° gelernt
+hat; Training 8 lernt mit 40°. Mit 25° läge ein Fuß in jedem achten Bild der Bank zum Aufstehen mehr als 5° über
+seiner Grenze, und das Netz lernte, Bewegungen nachzumachen, die der Körper nicht kann. 30° und 35° kosten schon gut die
+Hälfte der Mehrstürze und decken weniger ab. Nach Training 8 wird mit `tools/measure/foot_limit.sh` und seinem Netz
+nachgemessen; fällt die Figur dann bei 40° noch öfter als bei 25°, liegt es am Fuß und nicht am Netz.
+
 Tests: alle 304 bestehen unter Linux und unter Windows mit MinGW und MSVC, mit denselben Prüfsummen. Elf Prüfsummen
 ändern sich, weil die Füße der Figur in diesen Tests jetzt weiter drehen dürfen; `PoseCheckJointTest` prüft die neue
 Grenze (60° nach außen liegt 20° darüber, halb zwischen oben und innen 50° 10° über der Ellipse).
