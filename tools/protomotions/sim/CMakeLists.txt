@@ -46,11 +46,17 @@ add_executable(nebenan_hand_check hand_check.c)
 target_link_libraries(nebenan_hand_check PRIVATE nebenan::nebenan)
 set_target_properties(nebenan_hand_check PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS YES)
 
+# How deep the bones of the banks lie in each other, and the arms turned out of the body, see nbHumanoidArmsOut:
+#   nebenan_arms_check [--out DIR] file.nbbank ...
+add_executable(nebenan_arms_check arms_check.c)
+target_link_libraries(nebenan_arms_check PRIVATE nebenan::nebenan)
+set_target_properties(nebenan_arms_check PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS YES)
+
 add_executable(nebenan_match_check match_check.c)
 target_link_libraries(nebenan_match_check PRIVATE nebenan::nebenan)
 set_target_properties(nebenan_match_check PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS YES)
 
-foreach(target nebenan_sim nebenan_sim_check nebenan_track_check nebenan_gait_check nebenan_bank_check nebenan_match_check nebenan_limit_check nebenan_hand_check)
+foreach(target nebenan_sim nebenan_sim_check nebenan_track_check nebenan_gait_check nebenan_bank_check nebenan_match_check nebenan_limit_check nebenan_hand_check nebenan_arms_check)
 	# The sums of floats as they are written, as in the library: no a * b + c in one rounding, where a processor has it
 	if(MSVC)
 		target_compile_options(${target} PRIVATE /W4 /wd4201 /fp:precise)

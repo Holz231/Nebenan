@@ -18,6 +18,7 @@
 
 #include <float.h>
 #include <math.h>
+#include <string.h>
 
 // The cone with its own limit in each of four directions is an addition to Box3D, see NB_SWING_LIMITS in figure.c
 #if defined( B3_HAS_SWING_LIMITS )
@@ -497,4 +498,348 @@ nbPoseCheck nbFigure_CheckPose( nbFigureId figureId, float* past, int capacity )
 	nbFree( joints, sizeof( b3Quat ) * (size_t)count );
 	nbFree( bones, sizeof( nbCheckBone ) * (size_t)count );
 	return check;
+}
+
+// nbHumanoidArmsOut, see nebenan.h. Measured with tools/protomotions/sim/arms_check.c on the 36 banks of 100STYLE and
+// the bank to get up, 708 255 frames, 16 December 2026: before, 20.0 % of the frames had two bones 2 cm and more in each
+// other, deeper than at rest, and 13.1 % an arm among them, in 95.5 % of those of OnPhoneLeft, where the left forearm lay
+// in the chest, 98.9 % of ArmsFolded, in the other arm, 99.1 % of HandsInPockets, in the thighs, and 85.2 % of Akimbo,
+// in the pelvis; after, 0.01 % with an arm, the arms turned by 17 degrees in the mean in OnPhoneLeft and 25 in
+// ArmsFolded, at most 77, and no joint farther past its limits than before. The arms turn from frame to frame as
+// smoothly as recorded, 6.9 degrees in a hundredth of the frames as recorded in OnPhoneLeft, only ArmsFolded more, 3.3
+// against 2.1. With the network of training 6, which learned from the banks with the arms in the body, the figure
+// followed OnPhoneLeft 4 % closer, in all of 56 runs, with as many falls under pushes, 75 against 79, but ArmsFolded
+// 8 % farther, in all of 56, its arms farther and the rest of it closer; see "Arme aus dem Körper" in the roadmap.
+
+// The pairs of an arm and the bones it may not lie in, each with how deep the two lie in each other at rest
+typedef struct nbArmsOutPair
+{
+	int arm;
+	int other;
+	float rest;
+} nbArmsOutPair;
+
+typedef struct nbArmsOutBody
+{
+	const nbBoneDef* defs;
+	nbCheckBone bones[nb_humanoidBoneCount];
+	b3HullData* hulls[nb_humanoidBoneCount];
+	b3Transform rest[nb_humanoidBoneCount];
+	nbArmsOutPair pairs[2][3 * nb_humanoidBoneCount];
+	int pairCount[2];
+	b3Vec3 hinge[2];
+	float tolerance;
+} nbArmsOutBody;
+
+// The two steps of the search for the turn of an arm: the first from each pose alone, the second around the turns
+// smoothed over the poses
+#define NB_ARMS_OUT_FIRST_STEP 0.16f
+#define NB_ARMS_OUT_SECOND_STEP 0.04f
+#define NB_ARMS_OUT_LAST_STEP 0.002f
+#define NB_ARMS_OUT_PULL 0.5f
+#define NB_ARMS_OUT_SECOND_PULL 4.0f
+
+// How much a meter of an arm in a bone weighs against a radian of turn
+#define NB_ARMS_OUT_DEPTH_WEIGHT 2000.0f
+
+// After the smoothing, each of the four numbers of a turn changes from one pose to the next by this many radians at no
+// cost, and beyond it by the square of the rest times NB_ARMS_OUT_RATE_WEIGHT: about 3 degrees a frame at 30 frames a
+// second. Without it, in ArmsBehindBack, whose left shoulder the recording holds up to 6 degrees past its limits so
+// that it may turn no farther that way, the elbow alone turned 60 degrees whenever the forearm lay a little deeper in
+// the belly than the tolerance and back once it did not, from one frame to the next.
+#define NB_ARMS_OUT_RATE 0.05f
+#define NB_ARMS_OUT_RATE_WEIGHT 1000.0f
+
+// The turns are smoothed with this many passes of 1 2 1 over the poses: a bell 4 poses wide, as the square root of
+// passes over 2
+#define NB_ARMS_OUT_SMOOTH_PASSES 32
+
+static int nbArmFirst( int side )
+{
+	return side == 0 ? nb_humanoidUpperArmLeft : nb_humanoidUpperArmRight;
+}
+
+static void nbArmsOutTransforms( const nbArmsOutBody* body, const b3Quat* rotations, b3Transform* transforms )
+{
+	transforms[0] = b3Transform_identity;
+	for ( int i = 1; i < nb_humanoidBoneCount; ++i )
+	{
+		const nbBoneDef* def = body->defs + i;
+		b3Transform local = { def->restTransform.p, b3NormalizeQuat( b3MulQuat( def->restTransform.q, b3NormalizeQuat( rotations[i] ) ) ) };
+		transforms[i] = b3MulTransforms( transforms[def->parent], local );
+	}
+}
+
+// How far the arm of a side lies in the bones it may not, past the tolerance, summed over the pairs, and in deepest
+// the deepest pair, both in meters
+static float nbArmsOutDepth( const nbArmsOutBody* body, int side, const b3Quat* rotations, float* deepest )
+{
+	b3Transform transforms[nb_humanoidBoneCount];
+	nbArmsOutTransforms( body, rotations, transforms );
+	b3AABB boxes[nb_humanoidBoneCount];
+	for ( int i = 0; i < nb_humanoidBoneCount; ++i )
+	{
+		boxes[i] = nbBoneBox( body->bones + i, transforms[i] );
+	}
+	float sum = 0.0f;
+	float most = 0.0f;
+	for ( int k = 0; k < body->pairCount[side]; ++k )
+	{
+		const nbArmsOutPair* pair = body->pairs[side] + k;
+		if ( b3AABB_Overlaps( boxes[pair->arm], boxes[pair->other] ) == false )
+		{
+			continue;
+		}
+		float depth = nbBonesDepth( body->bones + pair->arm, body->bones + pair->other, transforms[pair->arm],
+									transforms[pair->other] ) -
+					  pair->rest;
+		most = b3MaxFloat( most, depth );
+		sum += b3MaxFloat( depth - body->tolerance, 0.0f );
+	}
+	if ( deepest != NULL )
+	{
+		*deepest = most;
+	}
+	return sum;
+}
+
+// How far the joint of a bone lies past its limits for a rotation against its rest pose, zero within them
+static float nbArmsOutPast( const nbArmsOutBody* body, int bone, b3Quat rotation )
+{
+	nbJointCheck check = nbCheckJointRotation( body->bones + bone, nbCheckJointOf( body->defs + bone, rotation ) );
+	return b3MaxFloat( b3MaxFloat( check.twist, check.swing ), 0.0f );
+}
+
+// A pose with the turn of an arm: turn[0] to turn[2] the upper arm turned about an axis in its own frame by its length,
+// turn[3] the elbow about its hinge. The hand keeps its rotation against the forearm. No turn leaves the pose as it is.
+static void nbArmsOutApply( const nbArmsOutBody* body, int side, const b3Quat* rotations, const float* turn, b3Quat* out )
+{
+	memcpy( out, rotations, sizeof( b3Quat ) * nb_humanoidBoneCount );
+	int arm = nbArmFirst( side );
+	b3Vec3 v = { turn[0], turn[1], turn[2] };
+	float angle = b3Length( v );
+	if ( angle > 0.0f )
+	{
+		b3Quat q = b3MakeQuatFromAxisAngle( b3MulSV( 1.0f / angle, v ), angle );
+		out[arm] = b3NormalizeQuat( b3MulQuat( rotations[arm], q ) );
+	}
+	if ( turn[3] != 0.0f )
+	{
+		b3Quat q = b3MakeQuatFromAxisAngle( body->hinge[side], turn[3] );
+		out[arm + 1] = b3NormalizeQuat( b3MulQuat( rotations[arm + 1], q ) );
+	}
+}
+
+// What a turn of an arm costs: how deep the arm lies in bones past the tolerance, how far it turns, how far from the
+// turn it is pulled to, and, unless previous is null, how much faster than NB_ARMS_OUT_RATE it changes from the turn of
+// the pose before. A shoulder or an elbow farther past its limits than in the pose, given in limits, is never taken.
+static float nbArmsOutCost( const nbArmsOutBody* body, int side, const b3Quat* rotations, const float* turn,
+							const float* pull, float pullWeight, const float* previous, const float* limits )
+{
+	b3Quat posed[nb_humanoidBoneCount];
+	nbArmsOutApply( body, side, rotations, turn, posed );
+	int arm = nbArmFirst( side );
+	if ( nbArmsOutPast( body, arm, posed[arm] ) > limits[0] || nbArmsOutPast( body, arm + 1, posed[arm + 1] ) > limits[1] )
+	{
+		return FLT_MAX;
+	}
+	float cost = NB_ARMS_OUT_DEPTH_WEIGHT * nbArmsOutDepth( body, side, posed, NULL );
+	for ( int i = 0; i < 4; ++i )
+	{
+		cost += turn[i] * turn[i] + pullWeight * ( turn[i] - pull[i] ) * ( turn[i] - pull[i] );
+		if ( previous != NULL )
+		{
+			float faster = b3MaxFloat( b3AbsFloat( turn[i] - previous[i] ) - NB_ARMS_OUT_RATE, 0.0f );
+			cost += NB_ARMS_OUT_RATE_WEIGHT * faster * faster;
+		}
+	}
+	return cost;
+}
+
+// The turn of an arm that costs least, searched along each of its four numbers from the best of the turn it is pulled
+// to, three, two and one quarter of it and no turn, with steps from first down to NB_ARMS_OUT_LAST_STEP, each halved once
+// none of them helps. The quarters keep the arm near the turn it is pulled to where that turn takes a joint past its
+// limits: from no turn alone, ArmsBehindBack turned its arms 55 degrees from one frame to the next in a thousandth of
+// its frames, against 8 as recorded.
+static void nbArmsOutSearch( const nbArmsOutBody* body, int side, const b3Quat* rotations, const float* pull,
+							 float pullWeight, const float* previous, float first, float* turn )
+{
+	int arm = nbArmFirst( side );
+	float limits[2] = { nbArmsOutPast( body, arm, rotations[arm] ) + 1.0e-6f,
+						nbArmsOutPast( body, arm + 1, rotations[arm + 1] ) + 1.0e-6f };
+	float none[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+	float best = nbArmsOutCost( body, side, rotations, none, pull, pullWeight, previous, limits );
+	memcpy( turn, none, sizeof( none ) );
+	if ( previous != NULL )
+	{
+		float cost = nbArmsOutCost( body, side, rotations, previous, pull, pullWeight, previous, limits );
+		if ( cost < best )
+		{
+			best = cost;
+			memcpy( turn, previous, sizeof( float ) * 4 );
+		}
+	}
+	for ( int quarters = 4; quarters >= 1; --quarters )
+	{
+		float scale = 0.25f * (float)quarters;
+		float part[4] = { scale * pull[0], scale * pull[1], scale * pull[2], scale * pull[3] };
+		float cost = nbArmsOutCost( body, side, rotations, part, pull, pullWeight, previous, limits );
+		if ( cost < best )
+		{
+			best = cost;
+			memcpy( turn, part, sizeof( part ) );
+		}
+	}
+	for ( float step = first; step > NB_ARMS_OUT_LAST_STEP; step *= 0.5f )
+	{
+		bool better = true;
+		while ( better )
+		{
+			better = false;
+			for ( int i = 0; i < 4; ++i )
+			{
+				for ( int sign = -1; sign <= 1; sign += 2 )
+				{
+					float trial[4];
+					memcpy( trial, turn, sizeof( trial ) );
+					trial[i] += (float)sign * step;
+					float cost = nbArmsOutCost( body, side, rotations, trial, pull, pullWeight, previous, limits );
+					if ( cost < best )
+					{
+						best = cost;
+						memcpy( turn, trial, sizeof( trial ) );
+						better = true;
+					}
+				}
+			}
+		}
+	}
+}
+
+nbArmsOutResult nbHumanoidArmsOut( const nbRigDef* rig, b3Quat* rotations, int poseCount, float tolerance )
+{
+	nbArmsOutResult result = { 0, 0.0f, 0.0f, 0 };
+	if ( rig == NULL || rig->bones == NULL || rig->boneCount != nb_humanoidBoneCount || rotations == NULL || poseCount <= 0 )
+	{
+		return result;
+	}
+
+	nbArmsOutBody* body = nbAlloc( sizeof( nbArmsOutBody ) );
+	body->defs = rig->bones;
+	body->tolerance = b3MaxFloat( tolerance, 0.0f );
+	for ( int i = 0; i < nb_humanoidBoneCount; ++i )
+	{
+		const nbBoneDef* def = rig->bones + i;
+		body->bones[i] = nbCheckBoneOf( def );
+		body->hulls[i] = def->shape == nb_capsuleBone ? NULL : nbCreateBoneHull( def );
+		body->bones[i].hull = body->hulls[i];
+		body->rest[i] = i == 0 || def->parent < 0 ? b3Transform_identity : b3MulTransforms( body->rest[def->parent], def->restTransform );
+	}
+	for ( int side = 0; side < 2; ++side )
+	{
+		int first = nbArmFirst( side );
+		body->pairCount[side] = 0;
+		for ( int arm = first; arm < first + 3; ++arm )
+		{
+			for ( int other = 0; other < nb_humanoidBoneCount; ++other )
+			{
+				if ( ( other >= first && other < first + 3 ) || rig->bones[arm].parent == other || rig->bones[other].parent == arm )
+				{
+					continue;
+				}
+				float rest = nbBonesDepth( body->bones + arm, body->bones + other, body->rest[arm], body->rest[other] );
+				body->pairs[side][body->pairCount[side]++] = (nbArmsOutPair){ arm, other, rest };
+			}
+		}
+		// The hinge of the elbow, z of its joint frame, in the frame of the forearm, see nbCheckJointOf
+		body->hinge[side] = b3RotateVector( rig->bones[first + 1].jointFrame, b3Vec3_axisZ );
+	}
+
+	// First each pose alone, started from the turn of the pose before and pulled a little toward it, then the turns
+	// smoothed over the poses, and every pose whose smoothed turns leave an arm in the body, a joint past its limits or
+	// change faster than NB_ARMS_OUT_RATE from the turn the pose before ended with searched again around them
+	float* turns = nbAlloc( sizeof( float ) * 8 * (size_t)poseCount );
+	float* smooth = nbAlloc( sizeof( float ) * 8 * (size_t)poseCount );
+	for ( int j = 0; j < poseCount; ++j )
+	{
+		b3Quat pose[nb_humanoidBoneCount];
+		memcpy( pose, rotations + (size_t)j * nb_humanoidBoneCount, sizeof( pose ) );
+		for ( int side = 0; side < 2; ++side )
+		{
+			float* turn = turns + 8 * j + 4 * side;
+			const float none[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+			const float* before = j > 0 ? turns + 8 * ( j - 1 ) + 4 * side : none;
+			nbArmsOutSearch( body, side, pose, before, NB_ARMS_OUT_PULL, NULL, NB_ARMS_OUT_FIRST_STEP, turn );
+			b3Quat posed[nb_humanoidBoneCount];
+			nbArmsOutApply( body, side, pose, turn, posed );
+			memcpy( pose, posed, sizeof( pose ) );
+		}
+	}
+	for ( int pass = 0; pass < NB_ARMS_OUT_SMOOTH_PASSES; ++pass )
+	{
+		for ( int j = 0; j < poseCount; ++j )
+		{
+			const float* a = turns + 8 * ( j > 0 ? j - 1 : 0 );
+			const float* b = turns + 8 * j;
+			const float* c = turns + 8 * ( j + 1 < poseCount ? j + 1 : poseCount - 1 );
+			for ( int i = 0; i < 8; ++i )
+			{
+				smooth[8 * j + i] = 0.25f * ( a[i] + 2.0f * b[i] + c[i] );
+			}
+		}
+		float* swap = turns;
+		turns = smooth;
+		smooth = swap;
+	}
+	for ( int j = 0; j < poseCount; ++j )
+	{
+		b3Quat* pose = rotations + (size_t)j * nb_humanoidBoneCount;
+		for ( int side = 0; side < 2; ++side )
+		{
+			int arm = nbArmFirst( side );
+			float* turn = turns + 8 * j + 4 * side;
+			b3Quat posed[nb_humanoidBoneCount];
+			nbArmsOutApply( body, side, pose, turn, posed );
+			float depth = nbArmsOutDepth( body, side, posed, NULL );
+			bool past = nbArmsOutPast( body, arm, posed[arm] ) > nbArmsOutPast( body, arm, pose[arm] ) + 1.0e-6f ||
+						nbArmsOutPast( body, arm + 1, posed[arm + 1] ) > nbArmsOutPast( body, arm + 1, pose[arm + 1] ) + 1.0e-6f;
+			const float* previous = j > 0 ? turns + 8 * ( j - 1 ) + 4 * side : NULL;
+			bool faster = false;
+			for ( int i = 0; previous != NULL && i < 4; ++i )
+			{
+				faster = faster || b3AbsFloat( turn[i] - previous[i] ) > NB_ARMS_OUT_RATE;
+			}
+			if ( depth > 0.0f || past || faster )
+			{
+				float around[4];
+				memcpy( around, turn, sizeof( around ) );
+				nbArmsOutSearch( body, side, pose, around, NB_ARMS_OUT_SECOND_PULL, previous, NB_ARMS_OUT_SECOND_STEP, turn );
+				nbArmsOutApply( body, side, pose, turn, posed );
+			}
+			float length = sqrtf( turn[0] * turn[0] + turn[1] * turn[1] + turn[2] * turn[2] + turn[3] * turn[3] );
+			if ( length > 0.0f )
+			{
+				pose[arm] = posed[arm];
+				pose[arm + 1] = posed[arm + 1];
+				result.armsTurned += 1;
+				result.mostTurn = b3MaxFloat( result.mostTurn, length );
+				result.sumTurn += length;
+			}
+			float deepest = 0.0f;
+			nbArmsOutDepth( body, side, pose, &deepest );
+			result.armsStillIn += deepest > body->tolerance + 0.001f ? 1 : 0;
+		}
+	}
+
+	for ( int i = 0; i < nb_humanoidBoneCount; ++i )
+	{
+		if ( body->hulls[i] != NULL )
+		{
+			b3DestroyHull( body->hulls[i] );
+		}
+	}
+	nbFree( smooth, sizeof( float ) * 8 * (size_t)poseCount );
+	nbFree( turns, sizeof( float ) * 8 * (size_t)poseCount );
+	nbFree( body, sizeof( nbArmsOutBody ) );
+	return result;
 }

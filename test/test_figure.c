@@ -5965,6 +5965,103 @@ static int TrunkTurnLimitsTest( void )
 	return 0;
 }
 
+// nbHumanoidArmsOut turns the arms of a series of poses out of the body, 16 December 2026. Over 40 poses the left arm
+// turns in and its elbow bends until, from the twentieth on, the forearm lies across the belly 75 mm deep, as in
+// PoseCheckBonesTest. Afterwards no pose has two bones more than the tolerance and a millimeter in each other, no joint
+// past its limits, the hand keeps its rotation against the forearm, every other bone and the whole right arm stay as
+// they are, bit for bit, and the arm turns from pose to pose not much more than the poses do. The turns are the same on
+// every platform, see the hash. A rig with other bones and no poses change nothing.
+#define NB_EXPECTED_ARMS_OUT_HASH 0x46726f53u
+
+// The angle between two rotations, in radians
+static float Turned( b3Quat a, b3Quat b )
+{
+	float dot = b3AbsFloat( a.v.x * b.v.x + a.v.y * b.v.y + a.v.z * b.v.z + a.s * b.s );
+	return 2.0f * acosf( b3MinFloat( dot, 1.0f ) );
+}
+
+static int ArmsOutTest( void )
+{
+	nbBoneDef bones[nb_humanoidBoneCount];
+	nbMakeHumanoidBones( 1.8f, 74.0f, bones, nb_humanoidBoneCount );
+	nbRigDef rig = nbDefaultRigDef();
+	rig.bones = bones;
+	rig.boneCount = nb_humanoidBoneCount;
+	const float degree = B3_PI / 180.0f;
+	enum
+	{
+		poseCount = 40
+	};
+	static b3Quat poses[poseCount * nb_humanoidBoneCount];
+	static b3Quat recorded[poseCount * nb_humanoidBoneCount];
+	const nbBoneDef* arm = bones + nb_humanoidUpperArmLeft;
+	const nbBoneDef* forearm = bones + nb_humanoidForearmLeft;
+	for ( int j = 0; j < poseCount; ++j )
+	{
+		float t = j < 20 ? (float)j / 19.0f : 1.0f;
+		b3Quat* pose = poses + j * nb_humanoidBoneCount;
+		for ( int i = 0; i < nb_humanoidBoneCount; ++i )
+		{
+			pose[i] = b3Quat_identity;
+		}
+		pose[nb_humanoidUpperArmLeft] = TurnJoint( arm, b3Vec3_axisZ, t * 80.0f * degree );
+		pose[nb_humanoidForearmLeft] = TurnJoint( forearm, b3Vec3_axisZ, t * 90.0f * degree );
+		pose[nb_humanoidHandLeft] = TurnJoint( bones + nb_humanoidHandLeft, b3Vec3_axisX, t * 20.0f * degree );
+	}
+	memcpy( recorded, poses, sizeof( poses ) );
+	nbPoseCheck before = nbCheckPose( &rig, poses + 30 * nb_humanoidBoneCount, NULL, 0 );
+	ENSURE( before.bone == -1 && before.depth > 0.07f );
+
+	const float tolerance = 0.005f;
+	nbArmsOutResult result = nbHumanoidArmsOut( &rig, poses, poseCount, tolerance );
+	ENSURE( result.armsTurned > 20 && result.armsStillIn == 0 );
+	ENSURE( result.mostTurn > 0.1f && result.mostTurn < 1.5f && result.sumTurn > 0.0f );
+	float mostStep = 0.0f, recordedStep = 0.0f, deepest = 0.0f;
+	for ( int j = 0; j < poseCount; ++j )
+	{
+		const b3Quat* pose = poses + j * nb_humanoidBoneCount;
+		const b3Quat* was = recorded + j * nb_humanoidBoneCount;
+		nbPoseCheck check = nbCheckPose( &rig, pose, NULL, 0 );
+		ENSURE( check.bone == -1 );
+		ENSURE( check.depth <= tolerance + 0.001f );
+		deepest = b3MaxFloat( deepest, check.depth );
+		for ( int i = 0; i < nb_humanoidBoneCount; ++i )
+		{
+			if ( i != nb_humanoidUpperArmLeft && i != nb_humanoidForearmLeft )
+			{
+				ENSURE( memcmp( pose + i, was + i, sizeof( b3Quat ) ) == 0 );
+			}
+		}
+		for ( int i = nb_humanoidUpperArmLeft; j > 0 && i <= nb_humanoidForearmLeft; ++i )
+		{
+			mostStep = b3MaxFloat( mostStep, Turned( pose[i - nb_humanoidBoneCount], pose[i] ) );
+			recordedStep = b3MaxFloat( recordedStep, Turned( was[i - nb_humanoidBoneCount], was[i] ) );
+		}
+	}
+	ENSURE( mostStep < 2.0f * recordedStep );
+
+	uint32_t hash = 2166136261u;
+	const uint8_t* bytes = (const uint8_t*)poses;
+	for ( size_t b = 0; b < sizeof( poses ); ++b )
+	{
+		hash = ( hash ^ bytes[b] ) * 16777619u;
+	}
+	printf( "  the forearm across the belly: arms turned in %d poses, by %.1f degrees at most, the deepest bones after "
+			"%.1f mm, the arm turning %.1f degrees from pose to pose at most against %.1f, hash 0x%08x\n",
+			result.armsTurned, result.mostTurn / degree, 1000.0f * deepest, mostStep / degree, recordedStep / degree, hash );
+	ENSURE( hash == NB_EXPECTED_ARMS_OUT_HASH );
+
+	nbRigDef fewer = rig;
+	fewer.boneCount = nb_humanoidBoneCount - 1;
+	memcpy( poses, recorded, sizeof( poses ) );
+	nbArmsOutResult none = nbHumanoidArmsOut( &fewer, poses, poseCount, tolerance );
+	nbArmsOutResult empty = nbHumanoidArmsOut( &rig, poses, 0, tolerance );
+	ENSURE( none.armsTurned == 0 && empty.armsTurned == 0 && none.sumTurn == 0.0f );
+	ENSURE( memcmp( poses, recorded, sizeof( poses ) ) == 0 );
+	return 0;
+}
+
+
 // nbFigure_CheckPose checks the pose a figure has, round 234, after the rule of the user that every movement must be
 // humanly possible. A steered humanoid that stands lies within every limit, no bones in each other, and the check of
 // the figure agrees with nbCheckPose for the rotations its bones have. Facing where it goes, it walks at 1.4 m/s with
@@ -13099,6 +13196,7 @@ int FigureTest( void )
 	RUN_TEST( PoseCheckJointTest );
 	RUN_TEST( PoseCheckBonesTest );
 	RUN_TEST( PoseCheckClipTest );
+	RUN_TEST( ArmsOutTest );
 	RUN_TEST( FigurePoseCheckTest );
 	RUN_TEST( TrunkTurnLimitsTest );
 	RUN_TEST( SteerKneeOverFootTest );

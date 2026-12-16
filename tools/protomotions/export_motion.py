@@ -6,7 +6,8 @@ the place of the root and the rotation of every body against its parent, as Prot
 Reads the files only, runs nothing from them.
 
 The motion goes onto the 19 bones as make_clip.py does it, at 30 frames per second, with --from and --to only that part
-of it in seconds, and is written in the axes of the model, x ahead and z up. With --floor the lowest point of the whole
+of it in seconds, its arms turned out of the body of the figure, see arms_out, and is written in the axes of the model,
+x ahead and z up. With --floor the lowest point of the whole
 body stands on the ground in every frame, for a motion that lies, kneels or falls, see make_clip.floor; without, the
 soles stand on it on average. In out.npz:
   fps         frames per second
@@ -22,6 +23,7 @@ soles stand on it on average. In out.npz:
   past        [hinges], the most each hinge lies past its range in the motion, in radians, 0 within it
 With --check and the directory MuJoCo is installed in, see check_mjcf.py, the model takes qpos frame by frame, and the
 most its bodies lie beside the bones as make_clip.py has them is printed. Run with python3 -I, needs numpy."""
+import ctypes
 import json
 import os
 import sys
@@ -32,6 +34,13 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', 'mannequin'))
 import make_clip as mc  # noqa: E402
+
+# The arms of a motion turn out of the body of the figure where they lie deeper than this in a bone, in meters, see
+# arms_out
+ARMS_TOLERANCE = 0.005
+# The arm bones, upper arm, forearm and hand, left and right, see nbHumanoidBone
+ARM_BONES = (7, 8, 9, 10, 11, 12)
+_library = None
 
 
 def turn(v):
@@ -130,6 +139,49 @@ def spread(frames, bodies, chains):
             f['rotations'][chain[-1]] = mc.unit(mc.qmul(mc.qconj(done), total))
 
 
+def sim_library():
+    """The simulator of the library as a shared library, see sim/CMakeLists.txt: where NEBENAN_SIM_LIBRARY says, or as
+    built in build-sim of this repo"""
+    global _library
+    if _library is None:
+        name = 'nebenan_sim.dll' if os.name == 'nt' else 'libnebenan_sim.so'
+        path = os.environ.get('NEBENAN_SIM_LIBRARY') or os.path.join(HERE, '..', '..', 'build-sim', 'bin', name)
+        if not os.path.exists(path):
+            raise FileNotFoundError('%s is not built: cmake -S . -B build-sim -DNEBENAN_PROTOMOTIONS_SIM=ON '
+                                    '-DNEBENAN_TESTS=OFF -DNEBENAN_BENCHMARK=OFF -DNEBENAN_DEMO=OFF and '
+                                    'cmake --build build-sim --target nebenan_sim, or set NEBENAN_SIM_LIBRARY' % path)
+        _library = ctypes.CDLL(os.path.abspath(path))
+        _library.nbsim_arms_out.argtypes = [ctypes.POINTER(ctypes.c_float), ctypes.c_int, ctypes.c_float,
+                                            ctypes.POINTER(ctypes.c_float)]
+        _library.nbsim_arms_out.restype = None
+    return _library
+
+
+def arms_out(frames, tolerance=ARMS_TOLERANCE):
+    """Turns the arms of the frames of make_clip.retarget, one motion, out of the body of the figure, in place, as the
+    library does it, nbHumanoidArmsOut: where an upper arm, forearm or hand lies deeper than the tolerance in a bone of
+    the figure that no joint joins it to, the shoulder and the elbow turn as little as they can, never farther past the
+    limits of their joints, smoothed over the frames. A recorded person has a thinner body and arms than the bones of the
+    figure, and a hand that lay on the body, in a pocket or on the other arm leaves the arm in a bone, where the figure
+    collides and cannot follow. Only the upper arms and forearms the library turned change, every other number stays
+    as it was. Returns the arms turned, counted per frame and side, the most and the sum of their turns in radians, and
+    the arms still in a bone, see nbArmsOutResult. Measured on 16 December 2026, see the roadmap."""
+    if not frames:
+        return 0, 0.0, 0.0, 0
+    data = np.array([[list(r) for r in f['rotations']] for f in frames], dtype=np.float32)
+    if data.shape[1:] != (19, 4):
+        raise ValueError('the frames are not of the 19 bones of the library')
+    was = data.copy()
+    result = np.zeros(4, dtype=np.float32)
+    sim_library().nbsim_arms_out(data.ctypes.data_as(ctypes.POINTER(ctypes.c_float)), len(frames),
+                                 ctypes.c_float(tolerance), result.ctypes.data_as(ctypes.POINTER(ctypes.c_float)))
+    for f, now, before in zip(frames, data, was):
+        for i in ARM_BONES:
+            if not np.array_equal(now[i], before[i]):
+                f['rotations'][i] = np.array(now[i], dtype=float)
+    return int(result[0]), float(result[1]), float(result[2]), int(result[3])
+
+
 def bones_of():
     """The bones of the library, as tools/mannequin/dump_bones.c writes them"""
     return json.load(open(os.path.join(HERE, '..', 'mannequin', 'bones.json')))['bones']
@@ -158,6 +210,7 @@ def export(scene, model, out, on_floor=False, support=None, chains=()):
     if [b[0] for b in bodies] != names:
         raise ValueError('the model does not have the bodies of bones.json in their order')
     spread(frames, bodies, chains)
+    arms_out(frames)
     if on_floor:
         mc.floor(frames, bones, support=support(frames) if support else None)
     hinges = [h for _, hs in bodies for h in hs]

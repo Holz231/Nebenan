@@ -2633,7 +2633,11 @@ die Knochen dynamisch sind, und mit den Formen der Physik: Was hier durchfällt,
 die in so einer Haltung zum Ragdoll wird, drücken ihre Gelenke und Kontakte sofort heraus. Was Knochen schon in der
 Ruhelage ineinander liegen, zählt nicht. Die Winkel stimmen auf ein halbes Grad: Box3D rechnet Arkustangens, Kosinus und
 Sinus selbst, damit jede Plattform dieselben Bits liefert, und hält die Grenze von 40 Grad eines Fußgelenks bei 40,4.
-Die Funktionen messen nur, sie ändern keine Haltung. Ein Spiel prüft damit eigene Clips und Stände, bevor eine Figur sie
+Die Funktionen messen nur, sie ändern keine Haltung. Eine ändert sie: `nbHumanoidArmsOut` dreht die Arme einer
+Folge von Haltungen der Figur aus ihrem Körper, wo eine Aufnahme eines schmaleren Menschen sie in Brust, Becken,
+Oberschenkel oder den anderen Arm legt, mit Schulter und Ellbogen so wenig wie möglich, nie weiter über eine Grenze und
+über die Bilder geglättet. Die Werkzeuge für die Bänke und die Trainingsdaten rufen sie für jede Bewegung auf, siehe
+„Arme aus dem Körper“ in `docs/Roadmap.md`. Ein Spiel prüft damit eigene Clips und Stände, bevor eine Figur sie
 spielt: Ein Clip, der von einem anderen Skelett umgerechnet ist, dreht oft ein Gelenk weiter, als sein Knochen kann.
 Anlass ist die Regel des Projekts, dass jede Bewegung einer Figur menschenmöglich sein muss, und die erste Messung
 damit. Die Figur der Bibliothek besteht im Stand, im Gehen mit Blick in Laufrichtung und in ihren Clips für Stand,

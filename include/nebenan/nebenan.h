@@ -449,6 +449,20 @@ NB_API nbPoseCheck nbCheckPose( const nbRigDef* rig, const b3Quat* rotations, fl
 /// figure plays it as it is.
 NB_API nbPoseCheck nbCheckClip( const nbRigDef* rig, const nbClipDef* clip, float* past, int capacity );
 
+/// Turn the arms of a series of poses of the humanoid of nbMakeHumanoidBones out of its body, as recordings of people
+/// need: the bones of the figure are as thick as those of men of its height and weight, and a person with a thinner
+/// body, or a hand that lay on it, leaves the arms in the trunk, the head, a thigh or the other arm, where the bones of
+/// a figure collide and cannot follow. In every pose where an upper arm, forearm or hand lies more than tolerance, in
+/// meters, deeper than at rest in a bone that no joint joins it to, the shoulder turns about any axis and the elbow
+/// about its hinge as little as they can for it not to, never farther past the limits of their joints than in the
+/// pose; the hand keeps its rotation against the forearm, the rest of the body stays as it is. The left arm turns
+/// first and the right one against it. The poses follow each other as the frames of one motion: the turns are smoothed
+/// over them and searched again where the smoothing left an arm in the body. Rotations holds poseCount poses of
+/// rig->boneCount rotations against the rest pose, the root's unused, as nbCheckPose takes one, and is changed in place;
+/// the rig must be the humanoid with nb_humanoidBoneCount bones. Deterministic. For the banks and motions a network
+/// learns from, see tools/protomotions/export_motion.py.
+NB_API nbArmsOutResult nbHumanoidArmsOut( const nbRigDef* rig, b3Quat* rotations, int poseCount, float tolerance );
+
 /// The gait of the library for the humanoid of nbMakeHumanoidBones of this height at this speed straight ahead on level
 /// ground, recorded as a clip of its gait, see nbGaitClipDef: the pose its gait goes for in every update of one cycle,
 /// 60 keyframes a second up to capacity, and their rotations, the bones of each keyframe one after the other, with the

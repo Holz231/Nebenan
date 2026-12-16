@@ -1321,6 +1321,20 @@ typedef struct nbPoseCheck
 	int depthKeyframe;
 } nbPoseCheck;
 
+/// What nbHumanoidArmsOut did to a series of poses
+typedef struct nbArmsOutResult
+{
+	/// The arms it turned, counted once per pose and side, and how far: the turn of the shoulder and of the elbow
+	/// together, the square root of the sum of their squares in radians, the most of them and their sum
+	int armsTurned;
+	float mostTurn;
+	float sumTurn;
+
+	/// The arms that still lie in a bone more than a millimeter deeper than the tolerance, counted once per pose and
+	/// side: where the limits of the shoulder and the elbow let them out no farther
+	int armsStillIn;
+} nbArmsOutResult;
+
 /// The clips of a figure, see nbFigureDef::clips and nbMakeHumanoidClip
 typedef enum nbFigureClip
 {

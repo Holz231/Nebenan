@@ -1,7 +1,7 @@
 """export_bank.py [--styles=A,B,...] [--jobs=n] dir out_dir: every style of the 100STYLE dataset as a bank of motions
 for the library, nbCreateMotionBank, F101 in the roadmap: <Style>.nbbank in out_dir, with every motion of the style
-cut as export_100style.py cuts it (Frame_Cuts.csv) and put onto the bones of the library as make_clip.py does, the same
-motion the network of training 4 learned. dir holds the dataset as its zip unpacks. A bank that is there already is not
+cut as export_100style.py cuts it (Frame_Cuts.csv) and put onto the bones of the library as make_clip.py does, its arms
+turned out of the body of the figure as export_motion.arms_out does it, the same motion the network learns. dir holds the dataset as its zip unpacks. A bank that is there already is not
 made again. With --styles only those styles, with --jobs that many at a time. Reads the files only, runs nothing from
 them. Run with python3 -I, needs numpy.
 
@@ -30,6 +30,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', 'mannequin'))
 import make_clip as mc  # noqa: E402
 sys.path.insert(0, HERE)
+import export_motion as em  # noqa: E402
 from skip_frames import pieces  # noqa: E402
 
 # The frames a second of the BVH files of the dataset, as Frame_Cuts.csv counts them
@@ -94,6 +95,7 @@ def one(job):
     for kind, source, start, stop in kinds:
         scene = mc.Window(mc.BvhScene(source), start / SOURCE_FPS, stop / SOURCE_FPS)
         frames = mc.retarget(scene, bones)[0]
+        em.arms_out(frames)
         motions.append(('%s_%s' % (style, kind), frames, stands(frames, bones)))
     return write(out, motions, bones)
 

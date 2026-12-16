@@ -18959,7 +18959,7 @@ Reihenfolge.
 - **Stürze (E3):** Der Kopf schlägt noch mit 4 m/s auf, die Arme stützen wenig ab. Seit dem 15. Dezember kommen die
   Hände wieder öfter zuerst auf, siehe README „Stürze nach dem Auffangen“.
 - **Arme im Körper:** Die Bänke der Stile OnPhoneLeft und Old verlangen Posen, in denen sich Arm und Körper
-  überschneiden.
+  überschneiden. **Gebaut am 16. Dezember 2026,** siehe „Arme aus dem Körper“.
 - **Gelenkgrenzen in den Aufnahmen:** Vor allem die Drehung des Fußgelenks liegt oft außerhalb des Bereichs.
 
 **Steuerung über die Bank (Paket F)**
@@ -19423,6 +19423,106 @@ scheitert ohne seine Änderung:
 
 Alle 303 Unit-Tests bestehen unter Linux und unter Windows mit MinGW und MSVC; die 23 Prüfsummen sind auf allen dreien
 gleich und dieselben wie vor den Änderungen, auch die des Aufstehens (0x617b8864).
+
+### Arme aus dem Körper (16. Dezember 2026)
+
+Auf Wunsch des Nutzers („weitermachen“ mit den offenen Punkten oben, „Arme im Körper“). Die Aufnahmen legen die Arme
+der Figur oft in ihren Körper. Die Knochen der Figur sind so dick wie die von Männern ihrer Größe und ihres Gewichts
+(ANSUR II), die aufgenommenen Menschen sind schmaler. Wo eine Hand auf dem Körper, in der Hosentasche oder auf dem
+anderen Arm lag, liegt der Arm der Figur deshalb in einem Knochen. Dort stoßen die Knochen der Figur zusammen, und sie
+kann der Animation nicht folgen.
+
+**Gemessen** mit `nebenan_arms_check` (neu, `tools/protomotions/sim/arms_check.c`) über die 36 Bänke von 100STYLE und
+die Bank zum Aufstehen, 708 255 Bilder: In 20,0 % der Bilder lagen zwei Knochen mehr als 2 cm tiefer ineinander als in
+Ruhe, in 13,1 % mit einem Arm. Am häufigsten:
+
+| Stil | Bilder mit einem Arm über 2 cm | wo |
+|---|---|---|
+| HandsInPockets | 99,1 % | Hände in den Oberschenkeln |
+| ArmsFolded | 98,9 % | Hand im anderen Unterarm |
+| OnPhoneLeft | 95,5 % | linker Unterarm in der Brust, Hand im Kopf |
+| Akimbo | 85,2 % | Hände im Becken |
+| ArmsBehindBack | 25,0 % | Hände ineinander, Oberarm in den Rippen |
+
+**Gebaut:** `nbHumanoidArmsOut` in der Bibliothek (`src/figure_check.c`):
+
+- Liegt ein Oberarm, Unterarm oder eine Hand mehr als 5 mm tiefer als in Ruhe in einem Knochen, mit dem kein Gelenk
+  ihn verbindet, drehen sich Schulter (in jede Richtung) und Ellbogen (um sein Scharnier) so wenig wie möglich heraus.
+- Kein Gelenk kommt dabei weiter über seine Grenze, als es in der Aufnahme schon war. Das ist ein Verbot, keine
+  Strafe, nach der Regel, dass keine Grenze nachgibt.
+- Die Hand behält ihre Drehung gegen den Unterarm, der übrige Körper bleibt Bit für Bit, wie er war.
+- Die Drehungen werden über die Bilder einer Bewegung geglättet. Danach darf sich jede ihrer vier Zahlen um etwa 3° je
+  Bild ändern, ohne dass es etwas kostet; schneller wird teuer.
+
+`export_motion.py` und `export_bank.py` rufen die Funktion über die Sim-Bibliothek auf (`nbsim_arms_out`). Damit
+bekommen alle Bänke und alle Trainingsdaten die herausgedrehten Arme: 100STYLE, die Bewegungen nach den Bänken, CMU und
+CrowdDNA. Die Bänke von `export_bank.py` sind Bit für Bit die von `nebenan_arms_check --out`. Neuer Unit-Test
+`ArmsOutTest` mit Prüfsumme, gleich unter Linux (GCC), MinGW und MSVC; alle Unit-Tests bestehen auf allen dreien.
+
+**Danach**, dieselben 708 255 Bilder:
+
+- Mit einem Arm über 2 cm: 0,01 % statt 13,1 %. Die übrigen 7,3 % mit mehr als 2 cm sind Füße und Unterschenkel
+  aneinander (Old 23 % der Bilder) und der Kopf in der Brust (Aufstehen 12,6 %).
+- Kein Gelenk liegt öfter über seiner Grenze: 2,9 % der Bilder mehr als 5° darüber, wie vorher; beim Aufstehen 19,3 %,
+  wie vorher.
+- Gedreht im Mittel: 17° bei OnPhoneLeft, 25° bei ArmsFolded (höchstens 77°), 8° bei HandsInPockets, sonst unter 7°.
+- Von Bild zu Bild drehen sich die Arme fast so ruhig wie aufgenommen. Im schlimmsten Hundertstel der Bilder:
+  OnPhoneLeft 6,9° wie aufgenommen, HandsInPockets 4,0° wie aufgenommen, ArmsFolded 3,3° statt 2,1°,
+  ArmsBehindBack 4,6° statt 4,5°.
+- In ArmsBehindBack bleiben 0,4 % der Bilder mit einem Arm über 2 cm. Die linke Schulter steht dort in der Aufnahme
+  schon bis 6° über ihrer Grenze und darf nicht weiter.
+
+**Mit dem Netz** von Training 6, das mit den Armen im Körper gelernt hat, je Stil 56 Läufe (28 Saaten, Gamepad und
+zufällig, 6 × 30 s), alte Bank gegen neue, gepaart:
+
+| Stil | Läufe | Stürze vorher → nachher (je Lauf mehr / weniger) | Abstand zur Animation | näher in | ein Gelenk mehr als 5° über der Grenze |
+|---|---|---|---|---|---|
+| Akimbo | 56 | 0 → 0 (0 / 0) | 0,128 → 0,127 m | 30 von 56 (p = 0,689) | 44,6 → 35,2 % |
+| ArmsBehindBack | 56 | 0 → 0 (0 / 0) | 0,192 → 0,184 m | 16 von 56 (p = 0,002) | 70,9 → 65,1 % |
+| ArmsFolded | 56 | 0 → 2 (2 / 0) | 0,146 → 0,158 m | 0 von 56 (p = 0,000) | 93,6 → 33,0 % |
+| HandsInPockets | 56 | 1 → 0 (0 / 1) | 0,142 → 0,136 m | 55 von 56 (p = 0,000) | 49,0 → 42,3 % |
+| Neutral | 56 | 0 → 0 (0 / 0) | 0,119 → 0,119 m | 6 von 56 (p = 0,000) | 25,9 → 25,8 % |
+| OnPhoneLeft | 56 | 0 → 0 (0 / 0) | 0,171 → 0,165 m | 56 von 56 (p = 0,000) | 40,5 → 37,9 % |
+| ArmsFolded, starke Stöße | 56 | 45 → 57 (19 / 12); nach einem Stoß 44 von 3844 → 57 von 3855 | 0,174 → 0,185 m | 0 von 56 (p = 0,000) | 81,6 → 40,0 % |
+| OnPhoneLeft, starke Stöße | 56 | 79 → 75 (17 / 15); nach einem Stoß 78 von 3823 → 72 von 3815 | 0,200 → 0,194 m | 52 von 56 (p = 0,000) | 45,3 → 43,3 % |
+
+Alle Läufe enden bitgleich, beim zweiten Mal und mit vier Threads. `p` ist der Vorzeichentest über die gepaarten Läufe.
+Unter starken Stößen (`--push 1.2 0.2 1.0 1.5 4`) fiel ArmsFolded in 19 Läufen öfter und in 12 seltener, p = 0,28;
+OnPhoneLeft in 17 öfter und 15 seltener, p = 0,86: beides nicht mehr als Zufall. Bei Neutral sind 7 % der Bilder
+berührt; die Figur liegt dort im Mittel gleich weit weg, in 50 von 56 Läufen um weniger als 1 mm weiter. Bei
+ArmsBehindBack liegt sie im Mittel näher, aber in 40 von 56 Läufen etwas weiter; den Mittelwert machen die 16 Läufe mit
+großem Gewinn.
+
+**Wo ArmsFolded verliert,** gemessen mit einer Kopie von `nebenan_match_check`, die bei jedem Update den Abstand der
+Knochen zur Pose zählt, die die Figur ansteuert (`nbFigure_GetTargetTransforms`), Arme (Oberarm, Unterarm, Hand) und
+übriger Körper getrennt, 16 ruhige Läufe je Stil (Saaten 31 bis 293, Gamepad und zufällig); die Kopie gibt dieselben
+Abstände wie das Werkzeug selbst:
+
+| Stil | Arme | übriger Körper |
+|---|---|---|
+| ArmsFolded | 0,180 → 0,191 m, in 16 von 16 weiter | 0,176 → 0,172 m, in 16 von 16 näher |
+| OnPhoneLeft | 0,180 → 0,178 m, in 16 von 16 näher | 0,179 → 0,178 m, in 15 von 16 näher |
+
+Bei ArmsFolded folgt das Netz von Training 6 den herausgedrehten Armen schlechter als den Armen im Körper; der Rest
+der Figur folgt besser. Warum, ist nicht gemessen. Das Netz hat diese Haltungen nie gesehen.
+
+**Versucht und geändert:**
+
+- Ohne die Grenze der Geschwindigkeit drehte bei ArmsBehindBack der Ellbogen im schlimmsten Tausendstel der Bilder 55°
+  von einem Bild zum nächsten, aufgenommen 8°. Die Schulter durfte nicht weiter (siehe oben), und der Ellbogen sprang
+  zwischen 0° und 60°, je nachdem, ob der Unterarm gerade knapp tiefer als 5 mm im Bauch lag. Mit der Grenze 8,4°; bei
+  ArmsFolded 5,1° statt 11,0°.
+- Die Suche beim größten erlaubten Teil der geglätteten Drehung anfangen zu lassen, half allein nicht (54°). Es bleibt
+  als zusätzlicher Startpunkt drin.
+- Ein erster Versuch im Messprogramm ließ Schulter und Ellbogen gegen eine Strafe etwas über ihre Grenze. Mit dem Netz
+  von Training 6 gemessen: OnPhoneLeft in allen 56 ruhigen Läufen 4 % näher an der Animation, unter starken Stößen 74
+  statt 79 Stürze (je Lauf 22-mal mehr, 21-mal weniger, also gleich); HandsInPockets in 55 von 56 Läufen näher;
+  ArmsFolded in allen 56 weiter weg (0,153 statt 0,146 m), aber nur noch in 34 % statt 94 % der Updates mit einem
+  Gelenk mehr als 5° über der Grenze. Die Bibliothek nimmt die Fassung ohne Nachgeben.
+
+**Offen:** Ob das Netz den herausgedrehten Armen besser folgt, zeigt erst ein Training damit (Rezept 8d). Dafür sind
+CrowdDNA, CMU und die Bewegungen von Training 8d neu zu schreiben, siehe README von `tools/protomotions` unter
+„Neustart von vorn“. Füße, die ineinander stehen (Old), sind nicht angefasst.
 
 ### Fußspitze bis 40° (16. Dezember 2026)
 
