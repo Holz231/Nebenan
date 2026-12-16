@@ -19645,16 +19645,16 @@ Bewegungen von Elated sind Bit für Bit die der Daten von 8d. Ergebnis:
   `src/motion_bank.c`).
 - Seither gebaut: Das Überblenden der Arme ist begrenzt, siehe den nächsten Absatz.
 
-**Das Überblenden der Arme begrenzt (`NB_MATCH_ARM_RATE`, `NB_MATCH_ARM_GROW`), gemessen am 16. Dezember 2026.**
-Springt die Bank, blendet ein Arm jetzt höchstens mit 350°/s in das neue Bild über: Aus der Ruhe dauert das
-Überblenden so lange, dass seine schnellste Stelle (135/64 · Versatz / Dauer, nach einem Viertel der Dauer) nicht
-darüber liegt. Wächst der Versatz beim Sprung noch, dauert es höchstens dreimal so lange, wie er bei seiner Geschwindigkeit
-zum eigenen Wachsen bräuchte, denn das Überblenden behält diese Geschwindigkeit und kehrt erst innerhalb seiner Dauer um.
-Rumpf, Kopf und Beine blenden wie bisher in 0,25 s.
+**Das Überblenden der Arme begrenzt (`NB_MATCH_ARM_RATE`, `NB_MATCH_ARM_GROW`), gemessen am 16. Dezember 2026.** Springt
+die Bank, blendet ein Arm jetzt höchstens mit 350°/s in das neue Bild über: Aus der Ruhe dauert das Überblenden so
+lange, dass seine schnellste Stelle (135/64 · Versatz / Dauer, nach einem Viertel der Dauer) nicht darüber liegt. Wächst
+der Versatz beim Sprung noch, dauert es höchstens dreimal so lange, wie er bei seiner Geschwindigkeit zum eigenen
+Wachsen bräuchte, denn das Überblenden behält diese Geschwindigkeit und kehrt erst innerhalb seiner Dauer um. Rumpf,
+Kopf und Beine blenden wie bisher in 0,25 s.
 
-- **Gemessen** an den 360 Bewegungen, die `training8.sh` nach den Bänken aufnimmt (30 Stile, je 4 × 60 s zufällig,
-  hart und wie mit Gamepad), jede Variante umschaltbar in einer Kopie von `nebenan_match_check`; ohne Grenze Bit für Bit
-  die Daten von 8d (360 von 360):
+- **Gemessen** an den 360 Bewegungen, die `training8.sh` nach den Bänken aufnimmt (30 Stile, je 4 × 60 s zufällig, hart
+  und wie mit Gamepad), jede Variante umschaltbar in einer Kopie von `nebenan_match_check`; ohne Grenze Bit für Bit die
+  Daten von 8d (360 von 360):
 
   | Variante | Hand über 0,3 m je 1/30 s gegen das Becken | Arm neben der Bank: 99 % / höchstens |
   |---|---|---|
@@ -19667,28 +19667,28 @@ Rumpf, Kopf und Beine blenden wie bisher in 0,25 s.
   | **350°/s, wachsend höchstens dreifach (gebaut)** | **8, bis 0,325 m** | **38° / 152°** |
 
   Mit der gebauten Variante dreht ein Oberarm in 0,51 % der Bilder mehr als 15° je 1/30 s (bisher 0,67 %, die Bänke
-  selbst 0,45 %), ein Unterarm in 1,68 % (2,21 %, Bänke 1,43 %), eine Hand in 0,56 % (0,73 %, Bänke 0,56 %). Rumpf und Beine sind in allen Varianten Bit für Bit
-  gleich. Warum die Obergrenze für wachsende Versätze nötig ist: Von den Armversätzen über 30° bei einem Sprung wachsen
-  in allen Stilen 57 % noch, im Median mit 84°/s; ohne Obergrenze lief ein Arm bis 261° von der Aufnahme weg, und bei
-  200°/s geriet Punch bis 557°.
+  selbst 0,45 %), ein Unterarm in 1,68 % (2,21 %, Bänke 1,43 %), eine Hand in 0,56 % (0,73 %, Bänke 0,56 %). Rumpf und
+  Beine sind in allen Varianten Bit für Bit gleich. Warum die Obergrenze für wachsende Versätze nötig ist: Von den
+  Armversätzen über 30° bei einem Sprung wachsen in allen Stilen 57 % noch, im Median mit 84°/s; ohne Obergrenze lief
+  ein Arm bis 261° von der Aufnahme weg, und bei 200°/s geriet Punch bis 557°.
 - **Mit dem Netz von Training 6** auf den 8d-Bänken, Elated, Punch, ShieldedLeft, ShieldedRight, Neutral und Angry, je
   28 Saaten, Gamepad und zufällig, 6 × 30 s, 336 Läufe je Variante: Stürze 2 statt 5 (Punch 3 → 2, Angry 2 → 0), das
   Auffangen 45- statt 51-mal (Elated 12 → 4, aber Punch mit Gamepad 3 → 11), der mittlere Abstand der Knochen zur
   Animation in allen zwölf Gruppen auf 1 mm gleich. Alle 672 Läufe enden mit vier Threads Bit für Bit gleich. Die Zahlen
   sind klein; schlechter folgt das Netz damit nicht.
 - **Test** `MatchArmsTest`: Eine erfundene Bank geht mit hängenden Armen und steht mit um eine Vierteldrehung gehobenen
-  Oberarmen. Die Figur geht eine Sekunde, wird angehalten und hebt die Oberarme mit höchstens 348°/s. Gegenprobe ohne die
-  Grenze: 751°/s, der Test schlägt an. Alle 306 Tests bestehen unter Linux, MinGW und MSVC, die 24 Zeilen mit Prüfsummen sind
-  auf allen dreien gleich; geändert hat sich keine, weil die erfundenen Bänke der übrigen Tests keine Arme bewegen. Mit Heap
-  voller Muster (`MALLOC_PERTURB_`, zwei Werte) und mit allen lokalen Variablen vorbelegt
+  Oberarmen. Die Figur geht eine Sekunde, wird angehalten und hebt die Oberarme mit höchstens 348°/s. Gegenprobe ohne
+  die Grenze: 751°/s, der Test schlägt an. Alle 306 Tests bestehen unter Linux, MinGW und MSVC, die 24 Zeilen mit
+  Prüfsummen sind auf allen dreien gleich; geändert hat sich keine, weil die erfundenen Bänke der übrigen Tests keine
+  Arme bewegen. Mit Heap voller Muster (`MALLOC_PERTURB_`, zwei Werte) und mit allen lokalen Variablen vorbelegt
   (`-ftrivial-auto-var-init=pattern`) kommen alle Prüfsummen (37 Zeilen) und der Armtest gleich heraus.
 - **Offen, nicht nachgestellt:** In den ersten beiden Läufen eines Prüf-Builds maß `MatchArmsTest` 695 und 685°/s. Die
   ausgegebene Zeit des Überblendens zeigt, dass die Figur dort in einem Weltschritt zwei Updates weiterlief und im
-  nächsten keines; die Bewegung selbst war richtig (je Update 342 bis 348°/s), und alle 36 Prüfsummen bis dahin waren die
-  späteren. In sieben späteren Läufen von drei weiteren Builds, auch unter derselben Last, kam es nicht wieder.
+  nächsten keines; die Bewegung selbst war richtig (je Update 342 bis 348°/s), und alle 36 Prüfsummen bis dahin waren
+  die späteren. In sieben späteren Läufen von drei weiteren Builds, auch unter derselben Last, kam es nicht wieder.
   Ausgeschlossen: nicht gesetzter Speicher (die Muster oben), ein Wandern des Arrays der Figuren (nachgesehen in jedem
-  Schritt), andere Schalter des Compilers (dieselben). Dieser Build war einmal mitten im Kompilieren abgebrochen und dann
-  fortgesetzt worden; ob es daran lag, ist nicht gemessen.
+  Schritt), andere Schalter des Compilers (dieselben). Dieser Build war einmal mitten im Kompilieren abgebrochen und
+  dann fortgesetzt worden; ob es daran lag, ist nicht gemessen.
 - **Die Daten von 8d neu geschrieben** (`training8.sh`, 21:31 bis 21:55): 12032 Bewegungen wie vorher; die 36 Bänke, die
   Stöße und die Liste der Quellen sind Bit für Bit die von 82b574f. Von den 360 Bewegungen nach den Bänken sind Rumpf
   und Beine in allen Bit für Bit gleich, 39 ganz. Eine Hand über 0,3 m je 1/30 s gegen das Becken: 195 → 8 (Elated 167 →
@@ -19718,9 +19718,10 @@ Rumpf, Kopf und Beine blenden wie bisher in 0,25 s.
   | nie langsamer, als die Bank den Knochen im Update davor dreht | 8 | 15 | 38° / 152° |
   | nie langsamer, als die Bank ihn in den 0,25 s danach dreht | 8 | 20 | 38° / 151° |
 
-  Keine Variante hilft Punch, ohne Elated zu schaden; die Grenze bleibt, wie sie ist. Ob das häufigere Auffangen bei Punch
-  mit Gamepad (3 → 11, oben) daher kommt, ist nicht gemessen. Die Varianten liefen in Kopien von `nebenan_match_check`
-  (`NB_ARM_FADE_BONES`, `NB_ARM_FADE_BANK`); mit nichts gesetzt Bit für Bit die Daten von 04cb504 (360 von 360).
+  Keine Variante hilft Punch, ohne Elated zu schaden; die Grenze bleibt, wie sie ist. Ob das häufigere Auffangen bei
+  Punch mit Gamepad (3 → 11, oben) daher kommt, ist nicht gemessen. Die Varianten liefen in Kopien von
+  `nebenan_match_check` (`NB_ARM_FADE_BONES`, `NB_ARM_FADE_BANK`); mit nichts gesetzt Bit für Bit die Daten von 04cb504
+  (360 von 360).
 
 **Zweite Durchsicht von 02fe4bd** (ein frischer Prüfer, jede Angabe nachgemessen):
 
