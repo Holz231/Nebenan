@@ -19619,10 +19619,14 @@ Trainings (`~/nebenan_train8`) ist neu gebaut, seine Prüfungen bestehen.
 - Die 36 Bänke sind Bit für Bit die, die `nebenan_arms_check --out` aus den Bänken ohne die Arme schreibt. Ein Arm über
   2 cm im Körper: höchstens 0,4 % der Bilder einer Bank (ArmsBehindBack), sonst 0,0 %; ein Gelenk mehr als 5° über
   seiner Grenze in 2,9 % der Bilder, wie vorher.
-- In 80 Stücken nach den Bänken bewegt sich eine Hand in einem Bild mehr als 0,3 m gegen das Becken, bis 0,42 m (alte
-  Daten von Training 8: 88, bis 0,48 m). Kein Sprung: Die Hand beschleunigt über fünf Bilder und bremst wieder (0,06,
-  0,33, 0,42, 0,34, 0,20 m), der Oberarm dreht 20 bis 27° je Bild. Es ist Elated, schon in seinen Aufnahmen bis 0,378 m
-  je Bild, dort aber in 0,04 % der Bilder über 0,3 m, nach der Bank in 0,41 %.
+- In 98 Stücken nach den Bänken bewegt sich ein Körper in einem Bild mehr als 0,3 m, fast immer eine Hand, bis 0,46 m,
+  gegen das Becken bis 0,42 m (alte Daten von Training 8: 118, bis 0,48 m). Kein Sprung: Die Hand beschleunigt über fünf
+  Bilder und bremst wieder (0,06, 0,33, 0,42, 0,34, 0,20 m), der Oberarm dreht 20 bis 27° je Bild. Es ist Elated: In
+  seinen Aufnahmen kommt eine Hand gegen das Becken höchstens 0,219 m je Bild weit, nie über 0,3 m; nach der Bank in
+  0,32 % der Bilder, bis 0,424 m. Korrigiert am 16. Dezember 2026: Zuerst stand hier 80 Stücke (Training 8: 88) und für
+  Elated „in seinen Aufnahmen bis 0,378 m, in 0,04 % der Bilder über 0,3 m, nach der Bank in 0,41 %“. Die Prüfskripte
+  erkannten die Bewegungen nach der Bank an `_rand_` im Namen, sie heißen aber `_random_`: Ein Drittel fehlte, und bei
+  Elated zählten die zufälligen als Aufnahmen.
 
 **Woher die schnellen Hände von Elated kommen, gemessen.** Eine Kopie von `nebenan_match_check` schreibt bei jedem Bild,
 wo die Bank spielt (`matchTime`), wann sie zuletzt sprang und wie groß das Überblenden der Arme noch ist; ihre 12
@@ -19685,21 +19689,38 @@ Rumpf, Kopf und Beine blenden wie bisher in 0,25 s.
   Ausgeschlossen: nicht gesetzter Speicher (die Muster oben), ein Wandern des Arrays der Figuren (nachgesehen in jedem
   Schritt), andere Schalter des Compilers (dieselben). Dieser Build war einmal mitten im Kompilieren abgebrochen und dann
   fortgesetzt worden; ob es daran lag, ist nicht gemessen.
-- **Die Daten von 8d neu geschrieben** (`training8.sh`, 21:31 bis 21:55): 12032 Bewegungen wie vorher; die 36 Bänke,
-  die Stöße und die Liste der Quellen sind Bit für Bit die von 82b574f. Von den 360 Bewegungen nach den Bänken sind Rumpf
-  und Beine in allen Bit für Bit gleich, 39 ganz. Eine Hand über 0,3 m je 1/30 s gegen das Becken: 195 → 8 (Elated
-  167 → 8, ShieldedLeft 20 → 0, ShieldedRight 8 → 0). Stücke von 10 s mit einem Körper über 0,3 m in einem Bild: 80 → 26,
-  der weiteste Schritt 0,460 → 0,393 m. Die Daten davor liegen als `~/nebenan_t8d_82b574f.pt` daneben. Der Simulator des
-  Trainings ruft die Bank nicht auf; seine Prüfung gibt mit und ohne die Grenze dasselbe aus. Er ist trotzdem auf den neuen
-  Stand gebracht, damit er dem Commit entspricht.
+- **Die Daten von 8d neu geschrieben** (`training8.sh`, 21:31 bis 21:55): 12032 Bewegungen wie vorher; die 36 Bänke, die
+  Stöße und die Liste der Quellen sind Bit für Bit die von 82b574f. Von den 360 Bewegungen nach den Bänken sind Rumpf
+  und Beine in allen Bit für Bit gleich, 39 ganz. Eine Hand über 0,3 m je 1/30 s gegen das Becken: 195 → 8 (Elated 167 →
+  8, ShieldedLeft 20 → 0, ShieldedRight 8 → 0). In den Stücken von 10 s: ein Körper über 0,3 m in einem Bild in 98 → 30
+  Stücken, der weiteste Schritt 0,460 → 0,393 m; bei Elated eine Hand über 0,3 m gegen das Becken in 0,32 → 0,02 % der
+  Bilder nach der Bank, in seinen Aufnahmen nie. Die Daten davor liegen als `~/nebenan_t8d_82b574f.pt` daneben. Der
+  Simulator des Trainings ruft die Bank nicht auf; seine Prüfung gibt mit und ohne die Grenze dasselbe aus. Er ist
+  trotzdem auf den neuen Stand gebracht, damit er dem Commit entspricht.
 - **Eine Nebenwirkung bei Punch, gemessen.** Drehungen eines Körpers über 60° in einem Bild (1/30 s) in den Stücken nach
-  den Bänken: 14 → 16. ShieldedLeft verliert alle (je Hand 4 → 0), Punch gewinnt welche (je Hand 1 → 6 Bilder). Das sind
-  zwei Stellen in `Punch_hard_001`, die Stücke überlappen und sind gespiegelt. An beiden springt die Bank mitten in einem
-  Schlag: Der Unterarm liegt 82 bzw. 131° neben dem neuen Bild, und der Versatz wächst noch, an der zweiten mit 515°/s.
-  Mit der Grenze dauert das Überblenden 0,48 bzw. 0,76 s. Der Unterarm geht erst auf 91 bzw. 146° und kehrt dann um,
-  während der Schlag der Bank weiterläuft; die Hand dreht 65,5 statt 55° bzw. 61 statt 26° in 1/30 s. Die Aufnahmen von
-  Punch selbst gehen bis 66°. Ob auch das häufigere Auffangen bei Punch mit Gamepad (3 → 11) daher kommt, ist nicht
-  gemessen. Nächster Schritt: die Grenze nicht unter das legen, was die Aufnahme an der Stelle selbst dreht.
+  den Bänken: 18 → 20. ShieldedLeft verliert alle (je Hand 5 → 0), Punch gewinnt welche (je Hand 2 → 8 Bilder). Je
+  Minute gespielt dreht bei Punch eine Hand oder ein Unterarm 0,29 → 0,71-mal über 60°, in den Aufnahmen von Punch
+  0,43-mal; über 45° 4,57 → 5,00-mal, in den Aufnahmen 5,48-mal. Zwei der Stellen sind angesehen, beide in
+  `Punch_hard_001`: Die Bank springt mitten in einem Schlag, der Unterarm liegt 82 bzw. 131° neben dem neuen Bild, und
+  der Versatz wächst noch, an der zweiten mit 515°/s. Mit der Grenze dauert das Überblenden 0,48 bzw. 0,76 s. Der
+  Unterarm geht erst auf 91 bzw. 146° und kehrt dann um, während der Schlag der Bank weiterläuft; die Hand dreht 65,5
+  statt 55° bzw. 61 statt 26° in 1/30 s. Den Unterarm schnell nachzuziehen hilft hier, aber Elated braucht die Grenze
+  auch am Unterarm. Gemessen über die 360 Bewegungen (Bilder eines Unterarms oder einer Hand über 60° je 1/30 s, bei 60
+  Bildern je Sekunde gezählt, daher andere Zahlen als oben):
+
+  | Variante | Hände über 0,3 m | Punch über 60° | Arm neben der Bank: 99 % / höchstens |
+  |---|---|---|---|
+  | ohne Grenze (bisher) | 195 | 9 (dazu ShieldedLeft 6, Drunk 1) | 28° / 137° |
+  | **alle sechs Armknochen (gebaut)** | **8** | **20** | **38° / 152°** |
+  | nur die Oberarme | 25 | 11 (dazu Drunk 1) | 30° / 137° |
+  | Ober- und Unterarme, nicht die Hände | 8 | 17 | 38° / 152° |
+  | wachsende Versätze höchstens zweifach statt dreifach | 14 | 14 | 37° / 152° |
+  | nie langsamer, als die Bank den Knochen im Update davor dreht | 8 | 15 | 38° / 152° |
+  | nie langsamer, als die Bank ihn in den 0,25 s danach dreht | 8 | 20 | 38° / 151° |
+
+  Keine Variante hilft Punch, ohne Elated zu schaden; die Grenze bleibt, wie sie ist. Ob das häufigere Auffangen bei Punch
+  mit Gamepad (3 → 11, oben) daher kommt, ist nicht gemessen. Die Varianten liefen in Kopien von `nebenan_match_check`
+  (`NB_ARM_FADE_BONES`, `NB_ARM_FADE_BANK`); mit nichts gesetzt Bit für Bit die Daten von 04cb504 (360 von 360).
 
 **Zweite Durchsicht von 02fe4bd** (ein frischer Prüfer, jede Angabe nachgemessen):
 
@@ -19749,12 +19770,12 @@ Rumpf, Kopf und Beine blenden wie bisher in 0,25 s.
   (83 Aufrufe); `nbAlloc` selbst prüft mit `NB_ASSERT`.
 - Alle 305 Tests bestehen unter Linux, MinGW und MSVC mit denselben 24 Prüfsummen.
 - Die Daten von 8d waren damit veraltet (zehn Bänke, und `export_motion.py` dreht alle Bewegungen mit diesem Code aus
-  dem Körper) und sind mit 82b574f neu geschrieben (`training8.sh`, 19:58 bis 20:28): wieder 12 032 Stücke, 31,3 h,
-  2428 mit Stoß, CrowdDNA 1182 Bewegungen, CMU 15. Die 36 Bänke sind Byte für Byte die von `nebenan_arms_check` und die
-  der Prüfung des Abschneidens oben. Alle Zahlen endlich, Quaternionen höchstens 3,6e-7 neben der Länge 1, ein Gelenk
-  mehr als 5° über seiner Grenze in 2,9 % der Bilder der Bänke, wie vorher. Die Bank zum Aufstehen: ein Arm über 2 cm
-  im Körper in 0,0 % statt 11,2 % der Bilder. Hände über 0,3 m in einem Bild: dieselben 80 Stücke, bis 0,46 m. Die Datei
-  von 02fe4bd liegt als `~/nebenan_t8d_02fe4bd.pt` daneben.
+  dem Körper) und sind mit 82b574f neu geschrieben (`training8.sh`, 19:58 bis 20:28): wieder 12 032 Stücke, 31,3 h, 2428
+  mit Stoß, CrowdDNA 1182 Bewegungen, CMU 15. Die 36 Bänke sind Byte für Byte die von `nebenan_arms_check` und die der
+  Prüfung des Abschneidens oben. Alle Zahlen endlich, Quaternionen höchstens 3,6e-7 neben der Länge 1, ein Gelenk mehr
+  als 5° über seiner Grenze in 2,9 % der Bilder der Bänke, wie vorher. Die Bank zum Aufstehen: ein Arm über 2 cm im
+  Körper in 0,0 % statt 11,2 % der Bilder. Ein Körper über 0,3 m in einem Bild: dieselben 98 Stücke (zuerst als 80
+  gezählt, siehe oben), bis 0,46 m. Die Datei von 02fe4bd liegt als `~/nebenan_t8d_02fe4bd.pt` daneben.
 
 ### Fußspitze bis 40° (16. Dezember 2026)
 
