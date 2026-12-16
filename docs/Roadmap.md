@@ -19622,8 +19622,52 @@ Trainings (`~/nebenan_train8`) ist neu gebaut, seine Prüfungen bestehen.
 - In 80 Stücken nach den Bänken bewegt sich eine Hand in einem Bild mehr als 0,3 m gegen das Becken, bis 0,42 m (alte
   Daten von Training 8: 88, bis 0,48 m). Kein Sprung: Die Hand beschleunigt über fünf Bilder und bremst wieder (0,06,
   0,33, 0,42, 0,34, 0,20 m), der Oberarm dreht 20 bis 27° je Bild. Es ist Elated, schon in seinen Aufnahmen bis 0,378 m
-  je Bild, dort aber in 0,04 % der Bilder über 0,3 m, nach der Bank in 0,41 %. Woher die Häufung kommt, ist nicht
-  gemessen.
+  je Bild, dort aber in 0,04 % der Bilder über 0,3 m, nach der Bank in 0,41 %.
+
+**Woher die schnellen Hände von Elated kommen, gemessen.** Eine Kopie von `nebenan_match_check` schreibt bei jedem Bild,
+wo die Bank spielt (`matchTime`), wann sie zuletzt sprang und wie groß das Überblenden der Arme noch ist; ihre 12
+Bewegungen von Elated sind Bit für Bit die der Daten von 8d. Ergebnis:
+
+- In allen 167 Bildern mit einer Hand über 0,3 m je 1/30 s gegen das Becken kommt die Geschwindigkeit vom Überblenden
+  nach einem Sprung in der Bank, in keinem von den Bildern der Bank. Der Oberarm dreht dort 22,4° je 1/30 s (Median),
+  die Bank an der Stelle nur 4,3°, das Überblenden 19,0°. Der Sprung liegt 0,10 s zurück; das Überblenden beginnt mit
+  dem Oberarm 48 bis 108° (Median 71°) neben dem neuen Bild und schließt das in 0,25 s (`NB_MATCH_FADE`).
+- Die Bank springt 3,9-mal je Minute. Sie spielt die schnellen Stellen von Elated öfter, als sie in den Aufnahmen
+  liegen: Oberarm über 15° je 1/30 s in 7,2 % der gespielten Zeit, in den Bildern der Bank in 4,2 %. Das Überblenden
+  glättet das insgesamt: wie gespielt in 4,3 %; über 20° je 1/30 s in 1,4 % statt 1,9 % der Bilder der Bank.
+- Die Arme werden also im Ganzen nicht schneller, aber ein Sprung zu einem Bild, dessen Arm weit weg ist, gibt eine
+  kurze Spitze. Die Suche der Bank vergleicht die Arme kaum; Elated hebt die Arme unabhängig von den Beinen.
+- Offen: ob das Überblenden eines großen Versatzes der Arme länger als 0,25 s dauern soll. Nicht geändert.
+
+**Zweite Durchsicht von 02fe4bd** (ein frischer Prüfer, jede Angabe nachgemessen):
+
+- **Winzige Drehungen, noch nicht ganz weg.** `nbArmsOutDropTiny` prüfte die Summe aller vier Zahlen. Trug der Ellbogen
+  die Drehung, blieb ein Schulterteil von 1e-20 stehen: ArmsBehindBack hielt einen Build mit den Asserts von Box3D noch
+  91-mal an, 13 Drehungen mit einem Quadrat unter der kleinsten normalen Zahl. Jetzt fallen Schulter und Ellbogen
+  einzeln unter 1e-5 rad weg, und `nbArmsOutApply` nimmt eine Schulterdrehung unter 1e-12 als keine. Über alle 36 Bänke
+  ohne die Arme und die Bank zum Aufstehen: kein Halt im Debug-Build, mit FTZ und DAZ Bit für Bit gleich (37 von 37),
+  Debug gleich Release (37 von 37).
+- Was das ändert, gegen 02fe4bd: 26 der 36 Bänke Bit für Bit gleich. ArmsBehindBack: Arme in 8,4 % der Bilder anders,
+  über 1° in 0,16 %, bis 18°, weil die Suche woanders endet; noch in einem Knochen 2373 statt 2378 Arme, von Bild zu Bild
+  gleich glatt (4,6 und 8,4°). ArmsFolded bis 0,73°, March bis 0,15°, die übrigen sieben unter 0,005°. Kein anderer
+  Knochen. In `ArmsOutTest` liegen die Unterarme von 26 Haltungen bis 0,06° anders, Prüfsumme `0xfe58fbd0`.
+- **Die Nachricht von 02fe4bd übertreibt:** „Arms move by under 0.005 degrees, nothing else“ galt für Neutral,
+  OnPhoneLeft und ArmsFolded, die der Kommentar nennt. ArmsBehindBack änderte sich damals bis 1,04°.
+- **`training8.sh`, Schritt 1:** Unter `set -e` brach die Fehlermeldung ab, wenn das Log keine Zeile `failed` hatte oder
+  sehr viele (grep 1, SIGPIPE 141); das Skript hielt trotzdem an. Jetzt `|| true`, beide Fälle ausprobiert.
+- **Fehlende Daten fielen still weg:** `export_100style.py` zählte Aufnahmen ohne Datei nur, `export_bank.py` übersprang
+  einen Stil ohne Aufnahme, unbekannte Stile fielen beide aus. Jetzt halten beide an, und `training8.sh` prüft, dass
+  jeder Stil Bewegungen und jede der 36 Bänke da ist; an einer Kopie von 100STYLE ohne Elated und mit einem erfundenen
+  Stil ausprobiert.
+- **Tests geschärft.** `ArmsOutTest` hat gekreuzte Arme: Der linke kommt frei, der rechte endet in ihm, beide zählen
+  (24,7 mm). Mit dem alten Zählen schlägt der Test fehl (1 statt 2). In `LimitCenterTest` haben Anker und Stab
+  verschiedene Gelenkrahmen; mit vertauschten Rahmen im Getter liest er 130° statt 30° Schwung, in der Trennung 237°
+  statt 10°, beide schlagen fehl.
+- Nicht geändert: `nbHumanoidArmsOut` prüft die Ergebnisse von `nbAlloc` nicht. Das ist die Regel der ganzen Bibliothek
+  (83 Aufrufe); `nbAlloc` selbst prüft mit `NB_ASSERT`.
+- Alle 305 Tests bestehen unter Linux, MinGW und MSVC mit denselben 24 Prüfsummen.
+- Die Daten von 8d sind damit veraltet (zehn Bänke, und `export_motion.py` dreht alle Bewegungen mit diesem Code aus dem
+  Körper) und werden neu geschrieben.
 
 ### Fußspitze bis 40° (16. Dezember 2026)
 

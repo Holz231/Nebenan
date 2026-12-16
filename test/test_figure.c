@@ -326,10 +326,12 @@ static int SwingLimitTest( void )
 // +x. Let go at rest, 70 degrees from the center, the limits push it into that cone: after a second it lies within a
 // degree of its edge, swung at least 48 degrees about +x, and the joint reads its twist from the center. Spun about 16
 // axes it never lies more than a degree past the edge of the cone about the center. Without a center the joint keeps
-// identity and holds the cone about rest as before. With its joint frames turned a quarter about z and the rod posed 30
-// degrees about y from the center, the joint reads 30 degrees of swing and lies 10 past the cone: until 16 December 2026
-// b3SphericalJoint_GetConeAngle read the swing from rest and b3Joint_GetAngularSeparation the rotation between the
-// bodies, not the joint frames.
+// identity and holds the cone about rest as before. With its joint frames turned, that of the anchor a quarter about z
+// and that of the rod 40 degrees about x, and the rod posed 30 degrees about y from the center, the joint reads 30
+// degrees of swing and lies 10 past the cone: until 16 December 2026 b3SphericalJoint_GetConeAngle read the swing from
+// rest and b3Joint_GetAngularSeparation the rotation between the bodies, not the joint frames. The frames differ so that
+// a getter that took one for the other would read otherwise, found by a review on 16 December 2026: with both the same,
+// swapped frames read the same.
 static int LimitCenterTest( void )
 {
 #if defined( B3_HAS_LIMIT_CENTER )
@@ -413,12 +415,13 @@ static int LimitCenterTest( void )
 		b3ShapeDef shapeDef = b3DefaultShapeDef();
 		b3Capsule capsule = { { 0.0f, 0.0f, 0.05f }, { 0.0f, 0.0f, 0.3f }, 0.05f };
 		b3CreateCapsuleShape( rod, &shapeDef, &capsule );
-		b3Quat frame = b3MakeQuatFromAxisAngle( b3Vec3_axisZ, 0.5f * B3_PI );
+		b3Quat frameA = b3MakeQuatFromAxisAngle( b3Vec3_axisZ, 0.5f * B3_PI );
+		b3Quat frameB = b3MakeQuatFromAxisAngle( b3Vec3_axisX, 40.0f * B3_PI / 180.0f );
 		b3SphericalJointDef jointDef = b3DefaultSphericalJointDef();
 		jointDef.base.bodyIdA = anchor;
 		jointDef.base.bodyIdB = rod;
-		jointDef.base.localFrameA.q = frame;
-		jointDef.base.localFrameB.q = frame;
+		jointDef.base.localFrameA.q = frameA;
+		jointDef.base.localFrameB.q = frameB;
 		jointDef.enableSwingLimit = true;
 		jointDef.lowerSwingX = -edge;
 		jointDef.upperSwingX = edge;
@@ -431,7 +434,7 @@ static int LimitCenterTest( void )
 		b3JointId joint = b3CreateSphericalJoint( worldId, &jointDef );
 		// Frame B in frame A: the center, then 30 degrees about y
 		b3Quat relative = b3MulQuat( center, b3MakeQuatFromAxisAngle( b3Vec3_axisY, 30.0f * B3_PI / 180.0f ) );
-		b3Body_SetTransform( rod, b3Vec3_zero, b3MulQuat( b3MulQuat( frame, relative ), b3Conjugate( frame ) ) );
+		b3Body_SetTransform( rod, b3Vec3_zero, b3NormalizeQuat( b3MulQuat( b3MulQuat( frameA, relative ), b3Conjugate( frameB ) ) ) );
 		float cone = b3SphericalJoint_GetConeAngle( joint );
 		float twist = b3SphericalJoint_GetTwistAngle( joint );
 		float separation = b3Joint_GetAngularSeparation( joint );
@@ -6019,8 +6022,10 @@ static int TrunkTurnLimitsTest( void )
 // arm came back to rest, stay as they were, bit for bit: until 16 December 2026 an arm kept a turn of 1e-20 radians
 // there, see NB_ARMS_OUT_LEAST, and a build with the asserts of Box3D stopped. A single pose is turned out too. The
 // turns are the same on every platform, see the hash: the poses are made with the sine and cosine of Box3D, not those
-// of the C library. A rig with other bones and no poses change nothing.
-#define NB_EXPECTED_ARMS_OUT_HASH 0xec93db94u
+// of the C library. A rig with other bones and no poses change nothing. Since the shoulder and the elbow drop on their
+// own, see NB_ARMS_OUT_LEAST, the forearms of 26 poses lie up to 0.06 degrees otherwise and the hash is 0xfe58fbd0
+// instead of 0xec93db94.
+#define NB_EXPECTED_ARMS_OUT_HASH 0xfe58fbd0u
 
 // A rotation of a bone about an axis of its joint frame, with the sine and cosine of Box3D
 static b3Quat TurnArm( const nbBoneDef* bone, b3Vec3 axis, float angle )
@@ -6125,6 +6130,29 @@ static int ArmsOutTest( void )
 	nbPoseCheck after = nbCheckPose( &rig, alone, NULL, 0 );
 	ENSURE( single.armsTurned == 1 && single.armsStillIn == 0 );
 	ENSURE( after.bone == -1 && after.depth <= tolerance + 0.001f );
+
+	// Crossed arms: the left arm, turned first, gets free, and the right one, turned after it, ends in it where its
+	// limits let it out no farther. The pair lies in each other, so both arms count as still in a bone. Counted right
+	// after its own turn, as until 16 December 2026, the left arm was free then and only one counted, found by a review.
+	b3Quat crossed[nb_humanoidBoneCount];
+	for ( int i = 0; i < nb_humanoidBoneCount; ++i )
+	{
+		crossed[i] = b3Quat_identity;
+	}
+	crossed[nb_humanoidUpperArmLeft] =
+		b3NormalizeQuat( b3MulQuat( TurnArm( bones + nb_humanoidUpperArmLeft, b3Vec3_axisZ, 40.0f * degree ),
+									TurnArm( bones + nb_humanoidUpperArmLeft, b3Vec3_axisY, 20.0f * degree ) ) );
+	crossed[nb_humanoidForearmLeft] = TurnArm( bones + nb_humanoidForearmLeft, b3Vec3_axisZ, 70.0f * degree );
+	crossed[nb_humanoidUpperArmRight] = TurnArm( bones + nb_humanoidUpperArmRight, b3Vec3_axisZ, -80.0f * degree );
+	crossed[nb_humanoidForearmRight] = TurnArm( bones + nb_humanoidForearmRight, b3Vec3_axisZ, 80.0f * degree );
+	nbArmsOutResult both = nbHumanoidArmsOut( &rig, crossed, 1, tolerance );
+	nbPoseCheck crossedAfter = nbCheckPose( &rig, crossed, NULL, 0 );
+	bool leftIn = crossedAfter.boneA >= nb_humanoidUpperArmLeft && crossedAfter.boneA <= nb_humanoidHandLeft;
+	bool rightIn = crossedAfter.boneB >= nb_humanoidUpperArmRight && crossedAfter.boneB <= nb_humanoidHandRight;
+	printf( "  crossed arms: still in a bone %d, bones %d and %d %.1f mm in each other\n", both.armsStillIn,
+			crossedAfter.boneA, crossedAfter.boneB, 1000.0f * crossedAfter.depth );
+	ENSURE( both.armsStillIn == 2 );
+	ENSURE( crossedAfter.depth > tolerance + 0.001f && leftIn && rightIn );
 
 	nbRigDef fewer = rig;
 	fewer.boneCount = nb_humanoidBoneCount - 1;

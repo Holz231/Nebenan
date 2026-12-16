@@ -68,6 +68,10 @@ def main():
                 else:
                     jobs.append((source, args[1], out, first, last))
     print('%d motions to make, %d there already, %d without their file' % (len(jobs), kept, missing))
+    # a style asked for but not in the cuts, or a recording missing, would leave the data smaller without a word
+    unknown = sorted(set(styles or []) - {r['STYLE_NAME'].strip() for r in csv.DictReader(open(cuts, encoding='utf-8', errors='replace'))})
+    if unknown or missing:
+        sys.exit('styles not in Frame_Cuts.csv: %s; motions without their file: %d' % (', '.join(unknown) or 'none', missing))
     failed = 0
     with ThreadPoolExecutor(max_workers=int(options.get('--jobs', 1))) as pool:
         for line in pool.map(one, jobs):

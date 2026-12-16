@@ -153,6 +153,12 @@ def main():
                     kinds.append((kind + letters, source, first, last))
         if kinds:
             jobs.append((style, kinds, out))
+        else:
+            # a style without a recording would be left out without a word
+            sys.exit('%s: no recording of this style found under %s' % (style, args[0]))
+    unknown = sorted(set(styles or []) - {r['STYLE_NAME'].strip() for r in csv.DictReader(open(cuts, encoding='utf-8', errors='replace'))})
+    if unknown:
+        sys.exit('styles not in Frame_Cuts.csv: %s' % ', '.join(unknown))
     print('%d banks to make' % len(jobs))
     with ProcessPoolExecutor(max_workers=int(options.get('--jobs', 1))) as pool:
         for line in pool.map(one, jobs):

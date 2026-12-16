@@ -562,8 +562,13 @@ typedef struct nbArmsOutBody
 // smallest normal float, so that a processor set to flush those to zero turned 68 arms of Neutral otherwise, and such
 // arms counted as turned and came out of renormalizing a few bits off where nothing had to change: 16.8 % of the arms
 // of Neutral by 0.7 degrees in the mean instead of 10.0 % by 1.2. Dropped, they move the arms of Neutral, OnPhoneLeft
-// and ArmsFolded by less than 0.005 degrees, in 17.6, 4.2 and 1.4 % of the frames, and no other bone.
+// and ArmsFolded by less than 0.005 degrees, in 17.6, 4.2 and 1.4 % of the frames, and no other bone. The shoulder and
+// the elbow drop on their own: dropped together, only where all four were tiny, a shoulder turn of 1e-20 stayed beside
+// an elbow that carried the turn, and ArmsBehindBack still stopped a build with the asserts 91 times, found by a review
+// on 16 December 2026. And nbArmsOutApply takes a shoulder turn under NB_ARMS_OUT_NONE as none, for the turns the
+// search only tries.
 #define NB_ARMS_OUT_LEAST 1.0e-5f
+#define NB_ARMS_OUT_NONE 1.0e-12f
 
 static int nbArmFirst( int side )
 {
@@ -572,9 +577,13 @@ static int nbArmFirst( int side )
 
 static void nbArmsOutDropTiny( float* turn )
 {
-	if ( b3AbsFloat( turn[0] ) + b3AbsFloat( turn[1] ) + b3AbsFloat( turn[2] ) + b3AbsFloat( turn[3] ) < NB_ARMS_OUT_LEAST )
+	if ( b3AbsFloat( turn[0] ) + b3AbsFloat( turn[1] ) + b3AbsFloat( turn[2] ) < NB_ARMS_OUT_LEAST )
 	{
-		turn[0] = turn[1] = turn[2] = turn[3] = 0.0f;
+		turn[0] = turn[1] = turn[2] = 0.0f;
+	}
+	if ( b3AbsFloat( turn[3] ) < NB_ARMS_OUT_LEAST )
+	{
+		turn[3] = 0.0f;
 	}
 }
 
@@ -637,7 +646,7 @@ static void nbArmsOutApply( const nbArmsOutBody* body, int side, const b3Quat* r
 	int arm = nbArmFirst( side );
 	b3Vec3 v = { turn[0], turn[1], turn[2] };
 	float angle = b3Length( v );
-	if ( angle > 0.0f )
+	if ( angle > NB_ARMS_OUT_NONE )
 	{
 		b3Quat q = b3MakeQuatFromAxisAngle( b3MulSV( 1.0f / angle, v ), angle );
 		out[arm] = b3NormalizeQuat( b3MulQuat( rotations[arm], q ) );

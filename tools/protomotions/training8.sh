@@ -39,14 +39,21 @@ cd "$NEBENAN"
 echo "== 1. 100STYLE, 30 styles $(date +%H:%M)"
 $PY -I tools/protomotions/export_100style.py --jobs=12 --styles=$STYLES30 "$STYLE100" \
 	tools/protomotions/nebenan_humanoid.xml "$V/style_npz" > "$V/export_100style.log" 2>&1 ||
-	{ grep failed "$V/export_100style.log" | head; tail -2 "$V/export_100style.log"; exit 1; }
+	{ grep failed "$V/export_100style.log" | head -20 || true; tail -2 "$V/export_100style.log"; exit 1; }
 tail -2 "$V/export_100style.log"
 echo "npz: $(ls "$V/style_npz" | wc -l)"
+# every style there with at least one motion; export_100style.py stops for one without its file already
+for s in ${STYLES30//,/ }; do
+	ls "$V/style_npz/${s}_"*.npz > /dev/null 2>&1 || { echo "no motion of $s"; exit 1; }
+done
 
 echo "== 2. banks, 36 styles $(date +%H:%M)"
 $PY -I tools/protomotions/export_bank.py --jobs=12 --styles=$STYLES30,$UNSEEN "$STYLE100" "$V/banks" \
 	> "$V/export_bank.log" 2>&1 || { tail -5 "$V/export_bank.log"; exit 1; }
 echo "banks: $(ls "$V/banks" | wc -l)"
+for s in ${STYLES30//,/ } ${UNSEEN//,/ }; do
+	[ -s "$V/banks/$s.nbbank" ] || { echo "no bank of $s"; exit 1; }
+done
 
 echo "== 3. motions after the banks, 30 styles x 4 x 60 s at random, hard and with a gamepad $(date +%H:%M)"
 export V BANKS="$V/banks" CHECK=$NEBENAN/build-sim/bin/nebenan_match_check
