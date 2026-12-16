@@ -19228,7 +19228,13 @@ etwas zum Greifen. Zwei Wege sind möglich, beide mit einem neuen Training nach 
   Aufnahmen.
 - MaskedMimic aus ProtoMotions (F98, liegt in der Kopie auf dem PC): ein Netz, das nur Teilziele bekommt, etwa Blick
   oder Hand, und den Rest physikalisch ergänzt, gelernt aus dem fertigen Tracker. Es deckt Kopf und Hände zugleich ab,
-  ist aber ein größeres Netz; was es je Figur in der Bibliothek kostet, ist nicht gemessen.
+  ist aber ein größeres Netz. Aus den Größen in `examples/experiments/masked_mimic/transformer.py` geschätzt, nicht
+  gemessen: Im Spiel rechnen der Teil, der aus den Teilzielen ein Ziel macht (ein Transformer mit 4 Schichten zu 512
+  über 11 Token), und ein Netz von 3 Schichten zu 1024, das die Gelenke stellt; das zweite ist halb so tief wie unser
+  Tracker (6 Schichten zu 1024, rund 6,1 Millionen Gewichte). Zusammen rund 12 Millionen Gewichte, aber etwa 15-mal so
+  viel Rechnung je Entscheidung (rund 100 statt 6 Millionen Multiplikationen), fast alles im Transformer. Die
+  Bibliothek rechnet bisher nur Netze aus Schichten wie dem Tracker; einen Transformer müsste sie erst bitgleich
+  rechnen lernen. Leichter ist MaskedMimic nur in dem, was es braucht: Teilziele statt einer ganzen Animation.
 
 ### Durchsicht der Hauptlinie (15. Dezember 2026, `active-ragdoll-264`)
 
