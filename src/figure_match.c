@@ -53,6 +53,29 @@
 // How long the offset of the pose fades after it went over to another frame, in seconds
 #define NB_MATCH_FADE 0.25f
 
+// How fast the offset of an arm fades at most after the bank went over to another frame, in radians a second, see
+// nbMatchFadeRotation: from rest it fades over a span long enough for that, but one that still grows over no more than
+// NB_MATCH_ARM_GROW times the time it would take to grow by itself, since the fade keeps how fast it goes and turns
+// back within the span. 16 December 2026: the search compares no arm. Hands went faster than 0.3 m in 1/30 s against
+// the pelvis 195 times in the 360 motions of 60 s training 8d plays after its banks, 167 times in Elated, there every
+// time within NB_MATCH_FADE of the bank going over to a frame whose arms lay 48 to 108 degrees from those it played; of
+// the arm offsets over 30 degrees at a jump, in all styles, 57 percent still grew, at 84 degrees a second in the
+// median. With this the hands went that fast 8 times, 0.325 m at the most where they went 0.425; upper arms turned more
+// than 15 degrees in 1/30 s in 0.51 percent of the frames where they did in 0.67 and the banks themselves in 0.45; the
+// arms lay up to 38 degrees from the bank in 99 percent of the frames where they did 28, and 152 at the most where they
+// did 137; trunk and legs the same to the bit. At 300 degrees a second and without the bound for growing offsets the
+// hands never went that fast, but an arm went 261 degrees from the bank; bounding only the offsets that shrink left 139
+// to 148 of the 195; at 200 degrees a second and NB_MATCH_ARM_GROW 2 an arm of Punch went 557 degrees from it. 250 to
+// 350 degrees a second and a bound of 2 or 3 gave 4 to 14. Followed by the network of training 6, six styles, 336 runs
+// of 3 minutes, steered as by a gamepad and at random: the figure fell 2 times where it fell 5, the animation caught
+// its body 45 times where it did 51, its bones as far from where they were sent within a millimeter.
+#define NB_MATCH_ARM_RATE ( 350.0f * B3_PI / 180.0f )
+#define NB_MATCH_ARM_GROW 3.0f
+
+// The fastest an offset that fades from rest goes, see nbMatchFade, against the offset over the span: 135/64, a quarter
+// of the way through the span
+#define NB_MATCH_FADE_PEAK 2.109375f
+
 // Back from a network, see nbMatchFromBody: how long the offsets fade, in seconds, and how far back the pose the bodies
 // had a moment before is taken from how fast they go. F103 E4, 13 December 2026: as the other offsets, along the axis
 // of the offset only and over NB_MATCH_FADE, a foot jolted 2 m/s in the second update; every component on its own and
@@ -265,9 +288,11 @@ static float nbMatchFade( float x0, float v0, float span, float t )
 }
 
 // One rotation that fades: how far the pose it had lies from the new one, and how fast that changed from the update
-// before the last, which it had where it was not fresh
+// before the last, which it had where it was not fresh. Where rate is not zero the offset fades no faster than that from
+// rest, over a longer span, but one that still grows over no more than NB_MATCH_ARM_GROW times the time it would take
+// to grow by itself at the speed it goes, see NB_MATCH_ARM_RATE.
 static void nbMatchFadeRotation( nbFigure* f, int slot, b3Quat had, b3Quat before, b3Quat now, b3Quat nowBefore, bool fresh,
-								 float timeStep, float fade )
+								 float timeStep, float fade, float rate )
 {
 	b3Vec3 offset = nbMatchLog( b3NormalizeQuat( b3MulQuat( had, b3Conjugate( now ) ) ) );
 	b3Vec3 earlier = fresh ? offset : nbMatchLog( b3NormalizeQuat( b3MulQuat( before, b3Conjugate( nowBefore ) ) ) );
@@ -275,6 +300,14 @@ static void nbMatchFadeRotation( nbFigure* f, int slot, b3Quat had, b3Quat befor
 	b3Vec3 axis = x0 > 1.0e-7f ? b3MulSV( 1.0f / x0, offset ) : b3Vec3_zero;
 	float v0 = timeStep > 0.0f ? b3Dot( b3Sub( offset, earlier ), axis ) / timeStep : 0.0f;
 	float span = fade;
+	if ( rate > 0.0f )
+	{
+		span = b3MaxFloat( fade, NB_MATCH_FADE_PEAK * x0 / rate );
+		if ( x0 * v0 > 0.0f )
+		{
+			span = b3MinFloat( span, b3MaxFloat( fade, NB_MATCH_ARM_GROW * x0 / v0 ) );
+		}
+	}
 	nbMatchFadeStart( x0, &v0, &span );
 	f->matchAxis[slot] = axis;
 	f->matchFrom[slot] = x0;
@@ -283,8 +316,10 @@ static void nbMatchFadeRotation( nbFigure* f, int slot, b3Quat had, b3Quat befor
 }
 
 // Go over to a frame: the offsets of the pose, root and height from the bank as they are now and how fast they went,
-// which fade from here, see nbMatchFade; that of the velocity of the capsule follows in the next update
-static void nbMatchJump( nbFigure* f, const nbMotionBank* bank, float time, bool fresh, float timeStep, float fade )
+// which fade from here, see nbMatchFade; that of the velocity of the capsule follows in the next update. Those of the
+// arms fade no faster than armRate where it is not zero, see NB_MATCH_ARM_RATE.
+static void nbMatchJump( nbFigure* f, const nbMotionBank* bank, float time, bool fresh, float timeStep, float fade,
+						 float armRate )
 {
 	float rate = nbMotionBank_GetInfo( bank ).frameRate;
 	b3Quat pose[nb_humanoidBoneCount], poseBefore[nb_humanoidBoneCount];
@@ -298,9 +333,11 @@ static void nbMatchJump( nbFigure* f, const nbMotionBank* bank, float time, bool
 	float scale = nbMatchScale( f );
 	for ( int i = 1; i < nb_humanoidBoneCount; ++i )
 	{
-		nbMatchFadeRotation( f, i, f->pose[i], f->matchBefore[i], pose[i], poseBefore[i], fresh, timeStep, fade );
+		bool arm = i >= nb_humanoidUpperArmLeft && i <= nb_humanoidHandRight;
+		nbMatchFadeRotation( f, i, f->pose[i], f->matchBefore[i], pose[i], poseBefore[i], fresh, timeStep, fade,
+							 arm ? armRate : 0.0f );
 	}
-	nbMatchFadeRotation( f, 0, f->root.q, f->matchBefore[0], root.q, rootBefore.q, fresh, timeStep, fade );
+	nbMatchFadeRotation( f, 0, f->root.q, f->matchBefore[0], root.q, rootBefore.q, fresh, timeStep, fade, 0.0f );
 	float x0 = f->root.p.y - root.p.y * scale;
 	float earlier = fresh ? x0 : f->matchHeightBefore - rootBefore.p.y * scale;
 	float v0 = timeStep > 0.0f ? ( x0 - earlier ) / timeStep : 0.0f;
@@ -350,7 +387,7 @@ void nbMatchFromBody( nbFigure* f )
 	b3Vec3 up = b3RotateVector( f->frame.q, b3Vec3_axisY );
 	f->matchHeightBefore = f->root.p.y - dt * b3Dot( velocity, up );
 	f->matchVelocity = b3MulSub( velocity, b3Dot( velocity, up ), up );
-	nbMatchJump( f, bank, f->matchTime, false, dt, NB_MATCH_STOP_FADE );
+	nbMatchJump( f, bank, f->matchTime, false, dt, NB_MATCH_STOP_FADE, 0.0f );
 
 	// The rotations again, every component on its own
 	float rate = nbMotionBank_GetInfo( bank ).frameRate;
@@ -386,7 +423,7 @@ void nbMatchStartThrough( const nbWorld* world, nbFigure* f, const nbMotionBank*
 	f->matchCaught = 0.0f;
 	f->matchClock = 0.0f;
 	// From the pose and root it has, at rest
-	nbMatchJump( f, bank, time, true, 0.0f, fade );
+	nbMatchJump( f, bank, time, true, 0.0f, fade, 0.0f );
 	// Not fresh in the update it starts in or the next, so it does not look for a frame of its own, see nbMatchAdvance
 	f->matchUpdate = world->figureUpdates;
 }
@@ -580,7 +617,7 @@ void nbMatchAdvance( const nbWorld* world, nbFigure* f, float timeStep )
 		if ( best >= 0 && stay == false )
 		{
 			// Caught, the pose fades from that of the body as where it starts
-			nbMatchJump( f, bank, (float)best, fresh || caught, timeStep, NB_MATCH_FADE );
+			nbMatchJump( f, bank, (float)best, fresh || caught, timeStep, NB_MATCH_FADE, NB_MATCH_ARM_RATE );
 			f->matchSwitches += fresh || caught ? 0 : 1;
 		}
 		if ( caught )

@@ -377,6 +377,97 @@ static int MatchEaseTest( void )
 	return 0;
 }
 
+// After a bank that walks at 1.5 m/s with its arms down and stands with its upper arms lifted a quarter turn, see
+// NB_MATCH_ARM_RATE in figure_match.c: steered ahead for a second and then nowhere, it goes over to standing, and its
+// upper arms lift no faster than 350 degrees a second, where over the 0.25 s of the rest of the pose they went 759. The
+// fastest an upper arm turned in an update of 1/60 s, in degrees a second, whether one went over to the lifted arms and
+// how far from them the left one ended, in degrees.
+static float RunMatchArmsScenario( bool* lifted, float* left )
+{
+	BankFile file;
+	MakeBankFileOf( &file, 90, 60, 1.5f, false );
+	// The upper arms of the standing motion lifted a quarter turn about the axis ahead, x y z w
+	float* rows = (float*)( file.data + 28 + 2 * 36 );
+	for ( int i = 90; i < 150; ++i )
+	{
+		float* row = rows + (size_t)i * BANK_WIDTH;
+		float* armLeft = row + 7 + 4 * ( nb_humanoidUpperArmLeft - 1 );
+		float* armRight = row + 7 + 4 * ( nb_humanoidUpperArmRight - 1 );
+		armLeft[2] = 0.70710678f;
+		armLeft[3] = 0.70710678f;
+		armRight[2] = -0.70710678f;
+		armRight[3] = 0.70710678f;
+	}
+	nbMotionBank* bank = nbCreateMotionBank( file.data, file.size );
+	free( file.data );
+
+	b3WorldDef worldDef = b3DefaultWorldDef();
+	b3WorldId physics = b3CreateWorld( &worldDef );
+	b3BodyDef bodyDef = b3DefaultBodyDef();
+	bodyDef.position = ( b3Vec3 ){ 0.0f, -1.0f, 0.0f };
+	b3BoxHull box = b3MakeBoxHull( 50.0f, 1.0f, 50.0f );
+	b3ShapeDef shapeDef = b3DefaultShapeDef();
+	b3CreateHullShape( b3CreateBody( physics, &bodyDef ), &shapeDef, &box.base );
+	nbWorldDef def = nbDefaultWorldDef();
+	def.physicsWorld = physics;
+	nbWorldId world = nbCreateWorld( &def );
+
+	nbBoneDef bones[BANK_BONES];
+	float stand = nbMakeHumanoidBones( 1.8f, 74.0f, bones, BANK_BONES );
+	nbRigDef rig = nbDefaultRigDef();
+	rig.bones = bones;
+	rig.boneCount = BANK_BONES;
+	nbFigureDef figureDef = nbDefaultFigureDef();
+	figureDef.rig = &rig;
+	figureDef.standHeight = stand;
+	figureDef.steered = true;
+	nbFigureId figure = nbCreateFigure( world, &figureDef );
+	nbFigure_SetMotionBank( figure, bank );
+	const nbFigure* f = nbGetWorldFromId( world )->figures.data + ( figure.index1 - 1 );
+
+	nbSteer walk = { { 0.0f, 0.0f, 1.5f }, 0.0f, false, false };
+	nbSteer still = { { 0.0f, 0.0f, 0.0f }, 0.0f, false, false };
+	b3Quat liftedLeft = { { 0.0f, 0.0f, 0.70710678f }, 0.70710678f };
+	float fastest = 0.0f;
+	*lifted = false;
+	for ( int step = 0; step < 240; ++step )
+	{
+		b3Quat before[2] = { f->pose[nb_humanoidUpperArmLeft], f->pose[nb_humanoidUpperArmRight] };
+		nbFigure_Steer( figure, step < 60 ? &walk : &still );
+		nbWorld_Step( world, 1.0f / 60.0f, 4 );
+		b3Quat after[2] = { f->pose[nb_humanoidUpperArmLeft], f->pose[nb_humanoidUpperArmRight] };
+		for ( int k = 0; k < 2; ++k )
+		{
+			float dot = fabsf( before[k].v.x * after[k].v.x + before[k].v.y * after[k].v.y +
+							   before[k].v.z * after[k].v.z + before[k].s * after[k].s );
+			float angle = 2.0f * acosf( fminf( dot, 1.0f ) ) * 180.0f / B3_PI;
+			fastest = fmaxf( fastest, 60.0f * angle );
+		}
+		*lifted = *lifted || f->bank != NULL && f->matchTime >= 90.0f;
+	}
+	b3Quat end = f->pose[nb_humanoidUpperArmLeft];
+	float dot = fabsf( end.v.x * liftedLeft.v.x + end.v.y * liftedLeft.v.y + end.v.z * liftedLeft.v.z + end.s * liftedLeft.s );
+	*left = 2.0f * acosf( fminf( dot, 1.0f ) ) * 180.0f / B3_PI;
+	nbDestroyWorld( world );
+	b3DestroyWorld( physics );
+	nbDestroyMotionBank( bank );
+	return fastest;
+}
+
+static int MatchArmsTest( void )
+{
+	bool lifted;
+	float left;
+	float fastest = RunMatchArmsScenario( &lifted, &left );
+	printf( "  upper arms lifted a quarter turn as it stood: at most %.0f degrees a second, the left one ends %.2f degrees "
+			"from the bank\n",
+			(double)fastest, (double)left );
+	ENSURE( lifted );
+	ENSURE( left < 0.5f );
+	ENSURE( fastest > 300.0f && fastest < 355.0f );
+	return 0;
+}
+
 // How long until a figure looks in its bank again, as the library keeps it
 static float MatchClock( nbWorldId world, nbFigureId figure )
 {
@@ -951,6 +1042,7 @@ int BankTest( void )
 	RUN_TEST( MatchFreshTest );
 	RUN_TEST( MatchEaseTest );
 	RUN_TEST( MatchSteeredTest );
+	RUN_TEST( MatchArmsTest );
 	RUN_TEST( GetUpAfterBankTest );
 	RUN_TEST( GetUpFeetTest );
 	RUN_TEST( GetUpHitTest );

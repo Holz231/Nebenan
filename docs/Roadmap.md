@@ -19639,7 +19639,67 @@ Bewegungen von Elated sind Bit für Bit die der Daten von 8d. Ergebnis:
   kurze Spitze. Die Suche der Bank vergleicht die Arme nicht: Ihre 27 Merkmale sind der Weg und die Blickrichtung in
   1/3, 2/3 und 1 s, Ort und Geschwindigkeit der Füße und die Geschwindigkeit des Beckens (`nbBankFeatures` in
   `src/motion_bank.c`).
-- Offen: ob das Überblenden eines großen Versatzes der Arme länger als 0,25 s dauern soll. Nicht geändert.
+- Seither gebaut: Das Überblenden der Arme ist begrenzt, siehe den nächsten Absatz.
+
+**Das Überblenden der Arme begrenzt (`NB_MATCH_ARM_RATE`, `NB_MATCH_ARM_GROW`), gemessen am 16. Dezember 2026.**
+Springt die Bank, blendet ein Arm jetzt höchstens mit 350°/s in das neue Bild über: Aus der Ruhe dauert das
+Überblenden so lange, dass seine schnellste Stelle (135/64 · Versatz / Dauer, nach einem Viertel der Dauer) nicht
+darüber liegt. Wächst der Versatz beim Sprung noch, dauert es höchstens dreimal so lange, wie er bei seiner Geschwindigkeit
+zum eigenen Wachsen bräuchte, denn das Überblenden behält diese Geschwindigkeit und kehrt erst innerhalb seiner Dauer um.
+Rumpf, Kopf und Beine blenden wie bisher in 0,25 s.
+
+- **Gemessen** an den 360 Bewegungen, die `training8.sh` nach den Bänken aufnimmt (30 Stile, je 4 × 60 s zufällig,
+  hart und wie mit Gamepad), jede Variante umschaltbar in einer Kopie von `nebenan_match_check`; ohne Grenze Bit für Bit
+  die Daten von 8d (360 von 360):
+
+  | Variante | Hand über 0,3 m je 1/30 s gegen das Becken | Arm neben der Bank: 99 % / höchstens |
+  |---|---|---|
+  | ohne Grenze (bisher) | 195-mal (Elated 167, ShieldedLeft 20, ShieldedRight 8), bis 0,425 m | 28° / 137° |
+  | 300°/s, auch für wachsende Versätze ohne Obergrenze | 0 | 43° / 261° |
+  | 300°/s, nur für Versätze, die schrumpfen | 143 (200 bis 400°/s: 139 bis 148) | 33° / 146° |
+  | 300°/s, wachsend höchstens einfach | 54 | 39° / 146° |
+  | 200°/s, wachsend höchstens zweifach | 22 (Punch 8) | 50° / 557° |
+  | 250 bis 350°/s, wachsend höchstens zwei- oder dreifach | 4 bis 14 | 37 bis 46° / 152 bis 168° |
+  | **350°/s, wachsend höchstens dreifach (gebaut)** | **8, bis 0,325 m** | **38° / 152°** |
+
+  Mit der gebauten Variante dreht ein Oberarm in 0,51 % der Bilder mehr als 15° je 1/30 s (bisher 0,67 %, die Bänke
+  selbst 0,45 %), ein Unterarm in 1,68 % (2,21 %, Bänke 1,43 %), eine Hand in 0,56 % (0,73 %, Bänke 0,56 %). Rumpf und Beine sind in allen Varianten Bit für Bit
+  gleich. Warum die Obergrenze für wachsende Versätze nötig ist: Von den Armversätzen über 30° bei einem Sprung wachsen
+  in allen Stilen 57 % noch, im Median mit 84°/s; ohne Obergrenze lief ein Arm bis 261° von der Aufnahme weg, und bei
+  200°/s geriet Punch bis 557°.
+- **Mit dem Netz von Training 6** auf den 8d-Bänken, Elated, Punch, ShieldedLeft, ShieldedRight, Neutral und Angry, je
+  28 Saaten, Gamepad und zufällig, 6 × 30 s, 336 Läufe je Variante: Stürze 2 statt 5 (Punch 3 → 2, Angry 2 → 0), das
+  Auffangen 45- statt 51-mal (Elated 12 → 4, aber Punch mit Gamepad 3 → 11), der mittlere Abstand der Knochen zur
+  Animation in allen zwölf Gruppen auf 1 mm gleich. Alle 672 Läufe enden mit vier Threads Bit für Bit gleich. Die Zahlen
+  sind klein; schlechter folgt das Netz damit nicht.
+- **Test** `MatchArmsTest`: Eine erfundene Bank geht mit hängenden Armen und steht mit um eine Vierteldrehung gehobenen
+  Oberarmen. Die Figur geht eine Sekunde, wird angehalten und hebt die Oberarme mit höchstens 348°/s. Gegenprobe ohne die
+  Grenze: 751°/s, der Test schlägt an. Alle 306 Tests bestehen unter Linux, MinGW und MSVC, die 24 Zeilen mit Prüfsummen sind
+  auf allen dreien gleich; geändert hat sich keine, weil die erfundenen Bänke der übrigen Tests keine Arme bewegen. Mit Heap
+  voller Muster (`MALLOC_PERTURB_`, zwei Werte) und mit allen lokalen Variablen vorbelegt
+  (`-ftrivial-auto-var-init=pattern`) kommen alle Prüfsummen (37 Zeilen) und der Armtest gleich heraus.
+- **Offen, nicht nachgestellt:** In den ersten beiden Läufen eines Prüf-Builds maß `MatchArmsTest` 695 und 685°/s. Die
+  ausgegebene Zeit des Überblendens zeigt, dass die Figur dort in einem Weltschritt zwei Updates weiterlief und im
+  nächsten keines; die Bewegung selbst war richtig (je Update 342 bis 348°/s), und alle 36 Prüfsummen bis dahin waren die
+  späteren. In sieben späteren Läufen von drei weiteren Builds, auch unter derselben Last, kam es nicht wieder.
+  Ausgeschlossen: nicht gesetzter Speicher (die Muster oben), ein Wandern des Arrays der Figuren (nachgesehen in jedem
+  Schritt), andere Schalter des Compilers (dieselben). Dieser Build war einmal mitten im Kompilieren abgebrochen und dann
+  fortgesetzt worden; ob es daran lag, ist nicht gemessen.
+- **Die Daten von 8d neu geschrieben** (`training8.sh`, 21:31 bis 21:55): 12032 Bewegungen wie vorher; die 36 Bänke,
+  die Stöße und die Liste der Quellen sind Bit für Bit die von 82b574f. Von den 360 Bewegungen nach den Bänken sind Rumpf
+  und Beine in allen Bit für Bit gleich, 39 ganz. Eine Hand über 0,3 m je 1/30 s gegen das Becken: 195 → 8 (Elated
+  167 → 8, ShieldedLeft 20 → 0, ShieldedRight 8 → 0). Stücke von 10 s mit einem Körper über 0,3 m in einem Bild: 80 → 26,
+  der weiteste Schritt 0,460 → 0,393 m. Die Daten davor liegen als `~/nebenan_t8d_82b574f.pt` daneben. Der Simulator des
+  Trainings ruft die Bank nicht auf; seine Prüfung gibt mit und ohne die Grenze dasselbe aus. Er ist trotzdem auf den neuen
+  Stand gebracht, damit er dem Commit entspricht.
+- **Eine Nebenwirkung bei Punch, gemessen.** Drehungen eines Körpers über 60° in einem Bild (1/30 s) in den Stücken nach
+  den Bänken: 14 → 16. ShieldedLeft verliert alle (je Hand 4 → 0), Punch gewinnt welche (je Hand 1 → 6 Bilder). Das sind
+  zwei Stellen in `Punch_hard_001`, die Stücke überlappen und sind gespiegelt. An beiden springt die Bank mitten in einem
+  Schlag: Der Unterarm liegt 82 bzw. 131° neben dem neuen Bild, und der Versatz wächst noch, an der zweiten mit 515°/s.
+  Mit der Grenze dauert das Überblenden 0,48 bzw. 0,76 s. Der Unterarm geht erst auf 91 bzw. 146° und kehrt dann um,
+  während der Schlag der Bank weiterläuft; die Hand dreht 65,5 statt 55° bzw. 61 statt 26° in 1/30 s. Die Aufnahmen von
+  Punch selbst gehen bis 66°. Ob auch das häufigere Auffangen bei Punch mit Gamepad (3 → 11) daher kommt, ist nicht
+  gemessen. Nächster Schritt: die Grenze nicht unter das legen, was die Aufnahme an der Stelle selbst dreht.
 
 **Zweite Durchsicht von 02fe4bd** (ein frischer Prüfer, jede Angabe nachgemessen):
 
