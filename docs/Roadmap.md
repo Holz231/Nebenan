@@ -19643,7 +19643,8 @@ Bewegungen von Elated sind Bit für Bit die der Daten von 8d. Ergebnis:
   kurze Spitze. Die Suche der Bank vergleicht die Arme nicht: Ihre 27 Merkmale sind der Weg und die Blickrichtung in
   1/3, 2/3 und 1 s, Ort und Geschwindigkeit der Füße und die Geschwindigkeit des Beckens (`nbBankFeatures` in
   `src/motion_bank.c`).
-- Seither gebaut: Das Überblenden der Arme ist begrenzt, siehe den nächsten Absatz.
+- Seither gebaut: Das Überblenden der Arme ist begrenzt, siehe den nächsten Absatz. Die Hände in die Suche zu nehmen ist
+  gemessen und verworfen, siehe den Absatz danach.
 
 **Das Überblenden der Arme begrenzt (`NB_MATCH_ARM_RATE`, `NB_MATCH_ARM_GROW`), gemessen am 16. Dezember 2026.** Springt
 die Bank, blendet ein Arm jetzt höchstens mit 350°/s in das neue Bild über: Aus der Ruhe dauert das Überblenden so
@@ -19722,6 +19723,56 @@ Kopf und Beine blenden wie bisher in 0,25 s.
   Punch mit Gamepad (3 → 11, oben) daher kommt, ist nicht gemessen. Die Varianten liefen in Kopien von
   `nebenan_match_check` (`NB_ARM_FADE_BONES`, `NB_ARM_FADE_BANK`); mit nichts gesetzt Bit für Bit die Daten von 04cb504
   (360 von 360).
+
+**Die Hände in der Suche der Bank, gemessen am 16. und 17. Dezember 2026 und verworfen.** Die Vermutung oben war, dass
+die großen Armsprünge daher kommen, dass die Suche die Arme nicht vergleicht. Versuch in einer Kopie der Bibliothek:
+sechs Merkmale mehr, wo der Kasten jeder Hand liegt, gesehen wie die Füße vom Becken über dem Boden; eine eigene Gruppe
+mit eigenem Gewicht; wahlweise dazu die Geschwindigkeit der Hände und andere Gewichte für Weg, Blick und Füße. Eine
+frische Suche nimmt die Hände aus den Knochen. Mit Gewicht 0 sind es Bit für Bit die Daten von 04cb504 (360 von 360).
+
+- **Ohne Netz**, die 360 Bewegungen nach den Bänken wie oben und 240 Läufe der Steuerung je Variante (30 Stile, 4
+  Saaten, Gamepad und zufällig, 6 × 30 s). Spalten: ein Arm über 60° neben dem neuen Bild bei einem Sprung der Bank;
+  Bilder von Punch mit einem Unterarm oder einer Hand über 60° je 1/30 s; eine Hand über 0,3 m je 1/30 s gegen das
+  Becken; wie weit Richtung und Tempo neben der Steuerung liegen; nach wie viel Zeit die Figur in 95 von 100 Fällen der
+  Steuerung folgt; wie schnell ein Standfuß in den 0,25 s nach einem Sprung rutscht (Median).
+
+  | Gewicht der Hände | Armsprung | Punch | Hand | daneben | Antwort | Fuß |
+  |---|---|---|---|---|---|---|
+  | 0 (heute) | 8,9 % | 20 | 8 | 6,60° / 0,232 m/s | 0,61 s | 0,32 m/s |
+  | 0,1 | 5,6 % | 10 | 11 | 6,95° / 0,239 m/s | 0,64 s | 0,35 m/s |
+  | 0,15 | 4,6 % | 4 | 14 | 7,06° / 0,244 m/s | 0,64 s | 0,35 m/s |
+  | 0,25 | 3,6 % | 1 | 2 | 7,16° / 0,252 m/s | 0,65 s | 0,36 m/s |
+  | 0,25, Füße 0,75 statt 0,5 | 3,7 % | 5 | 2 | 7,62° / 0,263 m/s | 0,68 s | 0,35 m/s |
+  | 0,25, Füße 1 | 4,0 % | 3 | 4 | 8,15° / 0,274 m/s | 0,73 s | 0,34 m/s |
+  | 0,25, Weg 4, Blick 2, Füße und Becken 0,75 | 4,1 % | 0 | 6 | 7,24° / 0,250 m/s | 0,64 s | 0,35 m/s |
+  | 0,5, Füße 1 | 2,5 % | 4 | 0 | 8,55° / 0,294 m/s | 0,80 s | 0,35 m/s |
+
+  Bei 0,25 springt ein Arm von Elated in 5,0 statt 21,6 % der Sprünge über 60°, von Punch in 15,1 statt 40,4 %; die Bank
+  springt 84- statt 97-mal je Minute. Eine erste Runde mit zwei Saaten gab mit Gewicht 1, ohne und mit der
+  Geschwindigkeit der Hände, 1,6 und 1,5 % Armsprünge, aber 7,95 und 8,54° statt 6,46° neben der Richtung. Die Suche
+  wird also ruhiger an den Armen und folgt dafür in jeder Variante dem Weg etwas schlechter.
+- **Mit dem Netz von Training 6** wie oben (6 Stile, Gamepad und zufällig, 6 × 30 s, 336 Läufe je Variante), erst auf
+  den 28 Saaten von oben, dann die beste Variante auf 28 frischen (2003 bis 2999). Stürze, Auffangen, je Stil Stürze /
+  Auffangen, Richtung daneben mit Gamepad / zufällig:
+
+  | Variante | Stürze | Auffangen | Elated | Punch | Angry | daneben |
+  |---|---|---|---|---|---|---|
+  | heute | 3 | 45 | 0 / 3 | 3 / 32 | 0 / 9 | 4,20 / 7,19° |
+  | 0,25 | 4 | 63 | 3 / 36 | 1 / 24 | 0 / 2 | 4,35 / 8,16° |
+  | 0,25, Weg 4, Blick 2, Füße und Becken 0,75 | 5 | 64 | 4 / 39 | 1 / 16 | 0 / 8 | 4,39 / 8,22° |
+  | 0,1 | 1 | 25 | 0 / 11 | 0 / 11 | 1 / 2 | 4,31 / 7,60° |
+  | heute, frische Saaten | 2 | 72 | 1 / 13 | 0 / 24 | 1 / 25 | 4,16 / 7,55° |
+  | 0,1, frische Saaten | 7 | 59 | 1 / 23 | 3 / 22 | 2 / 10 | 4,27 / 7,99° |
+
+  Über beide Sätze, 56 Saaten, mit 0,1: Stürze 5 → 8, Auffangen 117 → 84, Elated 16 → 34, Punch 56 → 33, Angry 34 → 12.
+  Die erste Runde sah besser aus (Stürze 3 → 1), die frischen Saaten nicht (2 → 7). Stürze und Auffangen schwanken von
+  Satz zu Satz stärker, als die Varianten sie verschieben; belegt ist nur, was in beiden Sätzen gleich ausging: Elated
+  wird öfter aufgefangen, und das Netz folgt der Steuerung 0,1 bis 1° schlechter. Der mittlere Abstand der Knochen zur
+  Animation ändert sich um höchstens 2,1 mm. Alle 2016 Läufe enden mit vier Threads Bit für Bit gleich.
+- **Verworfen.** Ein Vorteil mit dem Netz ist nicht belegt, die Kosten am Weg schon. Die Armsprünge bleiben der Grenze
+  des Überblendens überlassen. Warum Elated mit den Händen in der Suche öfter aufgefangen wird, ist nicht gemessen; es
+  sind keine Ketten in wenigen Läufen (bei 0,25 in 17 statt 2 von 56 Läufen, höchstens 8 in einer Bewegung). Die
+  Varianten liefen in Kopien von `nebenan_match_check` (`NB_MATCH_W_HANDS`, `NB_MATCH_W_HANDV`, `NB_MATCH_W_BASE`).
 
 **Zweite Durchsicht von 02fe4bd** (ein frischer Prüfer, jede Angabe nachgemessen):
 
