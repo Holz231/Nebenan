@@ -2093,6 +2093,14 @@ Neu in die Tabelle kommt nur der Nachtrag bei F88.
   damit nichts entschieden, die Bitgleichheit auf jeder Plattform und die Trümmer sprechen dagegen, und es wäre ein
   eigener großer Umbau.
 
+Fünfte Durchsicht am 16. Dezember 2026, auf Hinweis des Nutzers: [Open-Delirium-PlusPlus](https://github.com/lucsss86/Open-Delirium-PlusPlus),
+ein Fork von Delirium Physics, der ohne GTA IV läuft (Rust, GPL-3.0-only, nach eigener Angabe Teile der Schutzmodule aus
+späteren Rechnungen von NaturalMotion übernommen); dieselbe Grenze wie oben, nur Ideen, Quelltext nicht gelesen. Neu
+gegenüber [delirium-physics-Ideen.md](Referenz/delirium-physics-Ideen.md) sind nur zwei Ideen: einen Treffer kommen
+sehen und sich vorher abstützen, und sich mit der Hand an einer Wand abstützen. Weil die Figur im Netz bleibt
+(Entscheidung vom 14. Dezember 2026), kämen beide über Aufnahmen ins Training, nicht in den berechneten Gang; CrowdDNA
+hat schon Versuche mit (NI) und ohne (SI) Sicht und Gehör auf den Stoß, das Netz erfährt aber nicht, welche.
+
 Etwas kürzere Arme, Runde 44, auf Wunsch des Nutzers, der dabei auch daran erinnerte, dass die Balance noch nicht fertig
 ist. Oberarm und Unterarm des Menschen der Bibliothek sind 35 und 26 statt 37 und 27 cm lang, die Hand bleibt 17 cm,
 zusammen 78 statt 81 cm, die Massen bleiben. Mit der Stütze gegen die Welt, dem Standard, fängt die Figur fast genau wie
