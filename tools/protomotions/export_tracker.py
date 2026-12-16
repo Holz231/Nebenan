@@ -255,7 +255,13 @@ def check(env, agent, sim, net, frames, obs, shift, decisions, offset, scale, he
             moved = frames[k + 1].copy()
             moved[:, 0:3] += shift
             apart = np.abs(ahead - moved)
-            parts = [apart[:, 0:3].max(), apart[:, 3:7].max(), apart[:, 7:10].max(), apart[:, 10:13].max()]
+            # the rotations as the angle between them: q and -q are the same rotation, the slerp of ProtoMotions keeps
+            # the sign of the earlier frame where the file turns it, and its blend in float32 is up to 4.3e-5 off length
+            # 1, which as a dot of unit length would read as 1.07 degrees
+            a, b = ahead[:, 3:7].astype(np.float64), moved[:, 3:7].astype(np.float64)
+            dots = np.minimum(np.abs(np.sum(a * b, axis=-1)) / (np.linalg.norm(a, axis=-1) * np.linalg.norm(b, axis=-1)), 1.0)
+            turned = float(np.degrees(2.0 * np.arccos(dots)).max())
+            parts = [apart[:, 0:3].max(), turned, apart[:, 7:10].max(), apart[:, 10:13].max()]
             worst["motion"] = np.maximum(worst["motion"], parts)
         previous = mu[0].detach().cpu().float().numpy()
         obs, _, dones, _, _ = env.step(mu)
@@ -266,8 +272,8 @@ def check(env, agent, sim, net, frames, obs, shift, decisions, offset, scale, he
     print("  inputs %.3g, normalized %.3g, output %.3g, joint targets %.3g rad" % (
         worst["seen"], worst["normalized"], worst["action"], worst["targets"]))
     print("  the motion ProtoMotions shows the network against the file, moved by (%.3f, %.3f, %.4f) m: places %.3g "
-          "m, rotations %.3g, velocities %.3g m/s, angular velocities %.3g rad/s (rotations: the blending of two frames "
-          "that hardly differ, see motion_frames)" % (*shift, *worst["motion"]))
+          "m, rotations %.3g degrees, velocities %.3g m/s, angular velocities %.3g rad/s (rotations: the blending of two "
+          "frames that hardly differ, see motion_frames)" % (*shift, *worst["motion"]))
     print("  in ProtoMotions the figure %s" % (
         "stays within 0.5 m of the motion" if lost is None else "lies more than 0.5 m from the motion after %d "
         "decisions, %.2f s" % (lost, lost / hertz_rate)))

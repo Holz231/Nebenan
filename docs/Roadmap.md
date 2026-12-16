@@ -19608,6 +19608,23 @@ einem Anteil zwischen 0,2 und 0,8.
 Tests: alle 305 bestehen unter Linux und unter Windows mit MinGW und MSVC, mit denselben 24 Prüfsummen. Der Simulator des
 Trainings (`~/nebenan_train8`) ist neu gebaut, seine Prüfungen bestehen.
 
+**Die Daten von 8d, neu geschrieben** mit dem Code von 02fe4bd (`training8.sh`, 19:00 bis 19:31 auf 16 Kernen):
+
+- CrowdDNA: 1182 Bewegungen aus 1260 Versuchen (78 ohne Stoß in der Aufnahme, wie vorher); CMU: 15 Bewegungen und die
+  Bank zum Aufstehen, darin ein Arm über 2 cm im Körper in 0,0 % statt 11,2 % der Bilder.
+- `~/nebenan_t8d.pt`: 12 032 Stücke, 31,3 h, 4,7 GB: 4530 aus den Aufnahmen von 100STYLE, 5040 nach den Bänken, 2432 aus
+  CrowdDNA, 30 aus CMU. Alle Zahlen endlich, die Quaternionen höchstens 3,6e-7 neben der Länge 1.
+- `~/nebenan_t8d.pushes.json`: 2428 Stücke mit einem Stoß, wie `training8.sh` sie zählt (4 Stücke einer Aufnahme mit Stoß
+  enthalten ihn nicht). `~/nebenan_t8d.sources`: `style bank crowd cmu`.
+- Die 36 Bänke sind Bit für Bit die, die `nebenan_arms_check --out` aus den Bänken ohne die Arme schreibt. Ein Arm über
+  2 cm im Körper: höchstens 0,4 % der Bilder einer Bank (ArmsBehindBack), sonst 0,0 %; ein Gelenk mehr als 5° über
+  seiner Grenze in 2,9 % der Bilder, wie vorher.
+- In 80 Stücken nach den Bänken bewegt sich eine Hand in einem Bild mehr als 0,3 m gegen das Becken, bis 0,42 m (alte
+  Daten von Training 8: 88, bis 0,48 m). Kein Sprung: Die Hand beschleunigt über fünf Bilder und bremst wieder (0,06,
+  0,33, 0,42, 0,34, 0,20 m), der Oberarm dreht 20 bis 27° je Bild. Es ist Elated, schon in seinen Aufnahmen bis 0,378 m
+  je Bild, dort aber in 0,04 % der Bilder über 0,3 m, nach der Bank in 0,41 %. Woher die Häufung kommt, ist nicht
+  gemessen.
+
 ### Fußspitze bis 40° (16. Dezember 2026)
 
 Auf Wunsch des Nutzers dreht das Fußgelenk die Fußspitze jetzt 40° statt 25° nach innen und außen, in der Bibliothek

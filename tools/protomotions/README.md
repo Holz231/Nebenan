@@ -3236,16 +3236,17 @@ Arbeitsordner zuerst leert; `~/nb-t8` steht für den Ordner dieses Repos:
 
    ```
    cd ~/ProtoMotions && source .venv/bin/activate
-   NEBENAN_SIM_LIBRARY=~/nebenan_train8/libnebenan_sim.so python ~/nb-t8/tools/protomotions/sim/run.py \
+   NEBENAN_SIM_LIBRARY=~/nebenan_train8/libnebenan_sim.so python ~/Nebenan/tools/protomotions/sim/run.py \
      protomotions/train_agent.py --robot-name nebenan --simulator nebenan \
-     --experiment-path ~/nb-t8/tools/protomotions/mimic_match8.py --experiment-name nebenan_mimic_t8d \
+     --experiment-path ~/Nebenan/tools/protomotions/mimic_match8.py --experiment-name nebenan_mimic_t8d \
      --motion-file ~/nebenan_t8d.pt --num-envs 1024 --batch-size 4096 --headless true
    ```
 
    Das Experiment und das Python-Paket `nebenan` des Simulators liest ProtoMotions bei jedem Start, auch beim
    Fortsetzen, aus diesem Ordner: Solange das Training läuft, hier nichts an `tools/protomotions` ändern oder es aus
-   einem eigenen Arbeitsordner auf seinem Commit starten (`git worktree add`). Der Befehl weiter unten zeigt noch auf
-   `~/Nebenan`, eine alte Kopie ohne `mimic_match8.py`.
+   einem eigenen Arbeitsordner auf seinem Commit starten (`git worktree add`). `~/Nebenan` steht hier wie überall in
+   dieser Datei für dieses Repo auf dem Stand des Branchs `zusammen-2026-12-13`. Auf dem Rechner, auf dem Training 8
+   lief, ist das `~/nb-t8`; `~/Nebenan` ist dort eine alte Kopie vom 11. Dezember 2026 ohne `mimic_match8.py`.
 
 `mimic_match8.py` findet die Stöße selbst, wenn `~/nebenan_t8d.pushes.json` neben dem Bewegungsfile liegt
 (`recorded_pushes`). Fehlt sie, bricht es seit dem 16. Dezember 2026 ab, wenn `~/nebenan_t8d.sources` CrowdDNA nennt,
@@ -3360,6 +3361,18 @@ Geprüft an den neuen Dateien:
   Korrekturen bis 3,9e-7 rad genau. Die Figur von `nebenan_track_check` liegt über 45 Entscheidungen 0,2 bis 4,8 mm
   neben der in ProtoMotions (`--dump`), ein Netz der Version 1 (Training 7, Epoche 1000) 0,2 bis 7,0 mm; beide verlieren
   die Bewegung mit dem ungelernten Netz nach 1,80 und 1,78 s.
+- **Nachgemessen am 16. Dezember 2026,** nach Hüfte um eine Mitte, Knie bis 160°, Fuß bis 40° und den Armen aus dem
+  Körper, mit dem Simulator von 02fe4bd und dem Netz von Training 8 (Epoche 405, Version 4): Eingaben bis 4,3e-6,
+  Ausgabe bis 5,4e-7, Ziele der Gelenke bis 9,5e-7 rad, auf den Bewegungen 0 und 7 von `nebenan_100style_neutral.pt`.
+  Die Figuren liegen über 45 Entscheidungen 0,2 bis 18 mm auseinander. Das Netz von Training 7 gibt mit demselben
+  Simulator 0,2 bis 7,0 mm wie am 13. Dezember; die Umbauten haben also nichts auseinandergebracht. Beim Netz von
+  Training 8 springt der Abstand beim ersten Aufsetzen eines Fußes (Entscheidung 4, die Füße von 9,7 auf 6,2 cm über
+  dem Boden) von 0,24 auf 9,7 mm: Dort steht ein Fuß der einen Figur 0,7 mm tiefer, und ein Kontakt beginnt einen
+  Schritt früher. Die Figur von ProtoMotions steht 150 bis 200 m vom Ursprung, die der Bibliothek im Ursprung, also
+  rundet float32 verschieden. Der Vergleich der Bewegung, die ProtoMotions dem Netz zeigt, mit der Datei nannte für die
+  Drehungen bis 1,48: der Abstand der vier Zahlen, bei q gegen -q (Slerp von ProtoMotions behält das Vorzeichen des
+  früheren Bilds) und einer Länge des Slerp in float32 bis 4,3e-5 neben 1. Als Winkel zwischen den normierten Drehungen
+  sind es höchstens 0,064°, über alle 8 Bewegungen der Datei; `export_tracker.py` gibt seitdem diesen Winkel aus.
 - **Eine Datei der Version 2 mit Versätzen nimmt die Bibliothek nicht:** sie würden jedes Gelenk für immer weiterdrehen.
   `export_tracker.py` schreibt Nullen. `average_trackers.py` mittelt auch Netze der Version 2.
 - **Windows:** mit MinGW-w64 (GCC 16.1, MSVCRT) bestehen alle Unit-Tests mit den Prüfsummen von Linux.
