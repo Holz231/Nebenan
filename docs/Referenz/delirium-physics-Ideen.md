@@ -71,6 +71,52 @@ gelernt werden, weil das Ergebnis mit den Kontakten von Box3D gelten muss.
   selbst und damit GPL-3 und eine Kopie des Spiels beim Spieler.
 - **Bitgleichheit** ist dort kein Ziel, in Nebenan eine feste Regel.
 
+## Woher es kommt, seit die Figur im Netz bleibt (16. Dezember 2026)
+
+Auf Wunsch des Nutzers, nach der Durchsicht von Open-Delirium-PlusPlus (siehe Roadmap). Seit dem 14. Dezember 2026 bleibt
+die Figur immer im Netz, und das Netz lernt jede Bewegung aus Aufnahmen. Ein Verhalten wie in Delirium, das selbst
+Muskeln stellt, gibt es dann nicht mehr. Jede Idee oben kommt deshalb auf einem von vier Wegen in die Figur. Einen
+fremden Quelltext zu übersetzen, etwa nach C auf Box3D, ist keiner davon: Eine Übersetzung bleibt eine Bearbeitung des
+Werks, mit seiner Lizenz und seinen ungeklärten Rechten.
+
+**1. Aus Aufnahmen, die wir haben.** Sie sind in den Daten von Training 8d.
+- Balance mit Schritten nach einem Stoß: CrowdDNA, Stöße an der Schulter, mit dem Stoß als Kraft im Training (E16).
+  Wann und mit welchem Fuß ein Mensch tritt, lernt das Netz aus den Aufnahmen statt aus einem Capture Point.
+- Stolpern und Ausrutschen: CMU 104_13, 91_59, 90_17.
+- Fallen aus dem Stand: CMU 90_18. Das ist nur eine Aufnahme, zu wenig zum Lernen.
+- Aufstehen: CMU 140 und 77 als Bank zum Aufstehen (E11, R1); das Netz lernt es in Training 9 (E11, R3).
+
+**2. Braucht Aufnahmen, die wir nicht haben.** Unter den Quellen von E16 ist dafür keine nutzbare. LaFAN1 hätte
+Fallen, verbietet aber kommerzielle Nutzung, und die anderen verbieten das Trainieren. In Frage kommen eigene Aufnahmen
+(mit Anzug, oder aus Video mit GEM, E13), gekaufte wie BONES RP01 mit Stuntleuten (C9, nur auf dem PC des Nutzers) und
+schriftliche Anfragen (KIT, SNU).
+- Abfangen mit den Armen beim Sturz: Hände zum Boden, dann nachgeben.
+- Hoher Sturz mit Landung und Abrollen.
+- Treffer je Körperteil: zurückzucken, die Hand zur getroffenen Stelle, der Kopf zur Stelle. CrowdDNA hat nur Stöße an
+  der Schulter, keine Schläge.
+- Zucken und Decken vor einer Bedrohung.
+- Über eine niedrige Wand fallen, eine Treppe hinunterrollen, sich einrollen, sich winden.
+
+**3. Braucht eine Eingabe an das Netz.** Aufnahmen allein reichen nicht, das Netz muss wissen, wohin. Jede Eingabe
+heißt ein neues Training, mit Aufnahmen, in denen der Ort des Ziels bekannt ist. So wie das Netz für Gelände eine
+Höhenkarte um die Figur bekommen soll (F97).
+- Einen Treffer kommen sehen und sich vorher wappnen: Richtung und Zeit bis zum Treffer. CrowdDNA hat Versuche mit (NI)
+  und ohne (SI) Sicht und Gehör auf den Stoß, das Netz erfährt heute aber nicht, welche.
+- Sich mit der Hand an einer Wand abstützen, etwas greifen: wo Wand oder Ziel sind (E14).
+- Den Kopf zu etwas drehen.
+Der andere Weg wäre, die Animation, der das Netz folgt, in der Bibliothek zu ändern: den Kopf zum Ziel drehen, die
+Hand an die Wand legen. Das ist eine Änderung der Vorlage wie eine IK; ob sie gewollt ist, entscheidet der Nutzer.
+
+**4. Bleibt in der Bibliothek, mit und ohne Netz.**
+- Melden, dass die Figur fällt: Das tut die Bibliothek schon (`nbFigure_GetState`, `nbFigure_GetInfo`).
+- Die Physik der Glieder: Zusatzträgheit (F48), Bänder nahe den Grenzen (F45). Was ändert, wie die Gelenke ziehen, wie
+  das Gegenhalten der Schwerkraft (F73), braucht mit dem Netz ein neues Training.
+- Die Haltung im Fall als Ragdoll, bis das Netz Stürze und Aufstehen kann: `nb_clipBrace` und `nb_clipCurl` gibt es.
+
+**Passt nicht mehr:** Verhalten als Nachrichten mit Masken, fester Reihenfolge und Übergaben (F88). Mit dem Netz
+stellt das Netz alle Gelenke. Was bleibt, ist die Frage, welcher Bank oder Animation das Netz gerade folgt, etwa der
+zum Aufstehen (`nbFigure_SetGetUp`). Ebenso entfällt ein Netz, das über den Verhalten wählt: Das Netz ersetzt sie.
+
 ## Was davon in der Roadmap steht
 
 - F88, Reaktionen als Verhalten aus Daten: Nachrichten, Masken, Reihenfolge, Übergaben, Rückmeldungen, Aufgaben.
