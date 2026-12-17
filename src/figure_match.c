@@ -111,12 +111,13 @@
 #define NB_MATCH_ACCEL 3.0f
 
 // A figure that follows its animation with a network catches its body where a bone was more than NB_TRACK_LOST from
-// where the network sent it at the last decision, see nbTrackStraying: the animation takes the pose the bodies have,
-// see nbTakeBodyPose, looks in the bank as from the body with the velocity of its center of mass, see
-// nbMatchCatchFeatures, and fades from that pose into the frame it found as where it starts; the network goes for the
-// new pose from its next decision on, see nbTrackCaught. It catches again no sooner than NB_MATCH_CATCH_GAP seconds
-// later, and not where the pelvis is less than NB_MATCH_CATCH_LOW above the frame of a humanoid of 1.8 m. Before, the
-// animation went on as steered, the bones a step away from it, and the figure fell after the rule of nbTrackLost.
+// where the network sent it at the last decision, the arms of the humanoid not counted since 17 December 2026, see
+// nbTrackStraying: the animation takes the pose the bodies have, see nbTakeBodyPose, looks in the bank as from the body
+// with the velocity of its center of mass, see nbMatchCatchFeatures, and fades from that pose into the frame it found
+// as where it starts; the network goes for the new pose from its next decision on, see nbTrackCaught. It catches again
+// no sooner than NB_MATCH_CATCH_GAP seconds later, and not where the pelvis is less than NB_MATCH_CATCH_LOW above the
+// frame of a humanoid of 1.8 m. Before, the animation went on as steered, the bones a step away from it, and the figure
+// fell after the rule of nbTrackLost.
 // December 2026, F103 E2 of the roadmap, the network of training 6 after 12 banks, a hit of 80 N s on the chest bone alone,
 // at its center of mass, every 3 s: on four seeds of 288 minutes the figure fell after 73 % of the hits steered as by a gamepad and stood upright
 // again 2 s after 22 %; catching, it fell after 36 % and stood upright again after 53 %, on four other seeds alike,

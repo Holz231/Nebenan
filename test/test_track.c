@@ -1252,6 +1252,71 @@ static int TrackCatchAimTest( void )
 	return 0;
 }
 
+// An arm alone far from where the network sent it does not make the animation catch the body, see nbTrackStraying: the
+// right arm swung about the shoulder until the hand is more than half a meter off, and held there, leaves the figure
+// tracking and its animation where it was, though the farthest bone is past NB_TRACK_LOST. Until 17 December 2026 the
+// animation caught it twice in that half second.
+static int TrackCatchArmTest( void )
+{
+	TrackNet net;
+	MakeTrackNet( &net );
+	nbTracker* tracker = nbCreateTracker( net.data, net.size );
+	size_t size;
+	unsigned char* data = MakeStandBank( &size );
+	nbMotionBank* bank = nbCreateMotionBank( data, size );
+	free( data );
+	TrackScene scene;
+	CreateTrackScene( &scene, 1, true );
+	nbFigure_SetMotionBank( scene.figure, bank );
+	nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+	nbSteer stand = { b3Vec3_zero, 0.4f, true, false };
+	nbFigure_Steer( scene.figure, &stand );
+	ENSURE( tracker != NULL && nbFigure_TrackAnimation( scene.figure, tracker ) );
+	for ( int step = 0; step < 30; ++step )
+	{
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+	}
+	ENSURE( nbFigure_GetState( scene.figure ) == nb_figureTracked );
+	int arm[3] = { nb_humanoidUpperArmRight, nb_humanoidForearmRight, nb_humanoidHandRight };
+	b3WorldTransform start[3];
+	for ( int i = 0; i < 3; ++i )
+	{
+		start[i] = b3Body_GetTransform( nbFigure_GetBody( scene.figure, arm[i] ) );
+	}
+	b3Pos shoulder = start[0].p;
+	int catchesBefore = nbFigure_GetInfo( scene.figure ).matchCatches;
+	int tracked = 0;
+	float handOff = 0.0f, errorMost = 0.0f;
+	// About 100 degrees about the axis ahead of the world
+	b3Quat turn = b3MakeQuatFromAxisAngle( ( b3Vec3 ){ 1.0f, 0.0f, 0.0f }, 1.75f );
+	for ( int step = 0; step < 30; ++step )
+	{
+		for ( int i = 0; i < 3; ++i )
+		{
+			b3BodyId body = nbFigure_GetBody( scene.figure, arm[i] );
+			b3Pos at = b3OffsetPos( shoulder, b3RotateVector( turn, b3SubPos( start[i].p, shoulder ) ) );
+			b3Body_SetTransform( body, at, b3MulQuat( turn, start[i].q ) );
+			b3Body_SetLinearVelocity( body, b3Vec3_zero );
+			b3Body_SetAngularVelocity( body, b3Vec3_zero );
+		}
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		tracked += nbFigure_GetState( scene.figure ) == nb_figureTracked ? 1 : 0;
+		handOff = b3MaxFloat( handOff, b3Length( b3SubPos( b3Body_GetPosition( nbFigure_GetBody( scene.figure, arm[2] ) ),
+														   start[2].p ) ) );
+		errorMost = b3MaxFloat( errorMost, nbFigure_GetTrackError( scene.figure ) );
+	}
+	int catches = nbFigure_GetInfo( scene.figure ).matchCatches - catchesBefore;
+	printf( "  the right arm swung away and held for 0.5 s: the hand up to %.2f m from where it was, the farthest bone up "
+			"to %.2f m off, caught %d times, tracking in %d of 30 steps\n",
+			(double)handOff, (double)errorMost, catches, tracked );
+	DestroyTrackScene( &scene );
+	nbDestroyTracker( tracker );
+	nbDestroyMotionBank( bank );
+	free( net.data );
+	ENSURE( handOff > 0.5f && errorMost > 0.5f && catches == 0 && tracked == 30 );
+	return 0;
+}
+
 // How far a bone of a figure may be turned from its animation against the root in TrackResidualTest, in radians
 #define RESIDUAL_STANDS 0.02f
 
@@ -2172,6 +2237,7 @@ int TrackTest( void )
 	RUN_TEST( TrackCatchLeanTest );
 	RUN_TEST( TrackLostArmsTest );
 	RUN_TEST( TrackCatchAimTest );
+	RUN_TEST( TrackCatchArmTest );
 	RUN_TEST( TrackReachTest );
 	RUN_TEST( TrackFollowTest );
 	RUN_TEST( TrackPullTest );

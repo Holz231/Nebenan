@@ -377,6 +377,16 @@ static int MatchEaseTest( void )
 	return 0;
 }
 
+// The figure as the library keeps it, through the lookup that waits for the steps: nbWorld_Step takes a step on a
+// thread of its own, see nbWorldDef::asyncStep, and returns before it is done. Read straight from a pointer kept from
+// before, the pose could still be the one before the step; then a step of 1/60 s showed no turn and the next two updates
+// at once, 685 to 695 degrees a second (16 December 2026; in 163 of 500 runs while other programs kept the cores busy,
+// 17 December 2026).
+static const nbFigure* ArmsFigureOf( nbWorldId world, nbFigureId figure )
+{
+	return nbGetWorldFromId( world )->figures.data + ( figure.index1 - 1 );
+}
+
 // After a bank that walks at 1.5 m/s with its arms down and stands with its upper arms lifted a quarter turn, see
 // NB_MATCH_ARM_RATE in figure_match.c: steered ahead for a second and then nowhere, it goes over to standing, and its
 // upper arms lift no faster than 350 degrees a second, where over the 0.25 s of the rest of the pose they went 759. The
@@ -423,7 +433,7 @@ static float RunMatchArmsScenario( bool* lifted, float* left )
 	figureDef.steered = true;
 	nbFigureId figure = nbCreateFigure( world, &figureDef );
 	nbFigure_SetMotionBank( figure, bank );
-	const nbFigure* f = nbGetWorldFromId( world )->figures.data + ( figure.index1 - 1 );
+	const nbFigure* f = ArmsFigureOf( world, figure );
 
 	nbSteer walk = { { 0.0f, 0.0f, 1.5f }, 0.0f, false, false };
 	nbSteer still = { { 0.0f, 0.0f, 0.0f }, 0.0f, false, false };
@@ -432,9 +442,11 @@ static float RunMatchArmsScenario( bool* lifted, float* left )
 	*lifted = false;
 	for ( int step = 0; step < 240; ++step )
 	{
+		f = ArmsFigureOf( world, figure );
 		b3Quat before[2] = { f->pose[nb_humanoidUpperArmLeft], f->pose[nb_humanoidUpperArmRight] };
 		nbFigure_Steer( figure, step < 60 ? &walk : &still );
 		nbWorld_Step( world, 1.0f / 60.0f, 4 );
+		f = ArmsFigureOf( world, figure );
 		b3Quat after[2] = { f->pose[nb_humanoidUpperArmLeft], f->pose[nb_humanoidUpperArmRight] };
 		for ( int k = 0; k < 2; ++k )
 		{

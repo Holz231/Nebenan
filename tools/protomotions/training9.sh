@@ -4,7 +4,7 @@
 # knocked down, in three of four with a hit from a direction at random, and gets up after the bank to get up after
 # (nbFigure_SetGetUp, the recordings of CMU) from the pose the ragdoll took, without a network, see nebenan_match_check
 # getup. What it does then, from that pose into the recording and up to standing, is what a network follows in a game
-# after a fall. Mirrored, cut into pieces of 10 s, packed and laid behind the motions of training 8c; the pushes of
+# after a fall. Mirrored, cut into pieces of at most 10 s, packed and laid behind the motions of training 8c; the pushes of
 # CrowdDNA are copied beside the new file, as their pieces keep their names. From Ubuntu (WSL2); paths from the
 # environment:
 #   NEBENAN    this repo, with nebenan_match_check built in build-sim (default the repo this script lies in)

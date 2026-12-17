@@ -1658,8 +1658,18 @@ bool nbTrackStraying( const nbFigure* f )
 {
 	// Only while the network drives it: a figure that fell keeps its track until it tracks again or goes back to its
 	// animation, its error that of the decision before the fall. Until 14 December 2026 the animation of a figure that
-	// got up and was not given to the network again caught it every 0.1 s, standing or walking.
-	return nbTracksAnimation( f ) && f->track->error > NB_TRACK_LOST;
+	// got up and was not given to the network again caught it every 0.1 s, standing or walking. The arms of the humanoid
+	// do not count, as for falling, see NB_TRACK_LOST: since the arms of the animation blend in no faster than
+	// NB_MATCH_ARM_RATE, a punching arm alone lagged half a meter behind and the animation caught the whole body, the
+	// bank jumping elsewhere. With the network of training 6 on the bank of Punch of 8d, 56 seeds of 6 motions of 30 s,
+	// the animation caught it 5 instead of 23 times steered by a gamepad and 27 instead of 33 steered at random, the
+	// bones as far off on average; on Elated, ShieldedLeft, ShieldedRight, Neutral and Angry no catch came of an arm
+	// alone, every run the same to the bit. Under hits of 80 N s every 3 s on the chest, the right upper arm and the
+	// right forearm at the wrist, 12 banks, two seeds, it stood upright 2 s later after 57.8 / 61.4, 60.4 / 69.8 and
+	// 59.5 / 60.8 % of them (gamepad / at random) instead of 56.5 / 59.0, 61.5 / 69.2 and 58.9 / 61.8 %, as the noise
+	// of about a point allows; a forearm hit away stays farther off, the bones 0.28 instead of 0.23 m on average.
+	// 17 December 2026; until then measured with the arms.
+	return nbTracksAnimation( f ) && f->track->lostError > NB_TRACK_LOST;
 }
 
 void nbTrackCaught( nbFigure* f )

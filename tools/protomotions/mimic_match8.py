@@ -64,10 +64,15 @@ apply_inference_overrides = _mimic.apply_inference_overrides
 # those of the arms (FALL_BODIES) is more than 0.5 m from where the motion has it. For up to 10 s and a step, not 60: the
 # motions are pieces of 10 s (cut_motions.py), 300 frames at most in the motions of training 8d (16 December 2026), and
 # the evaluation keeps of every motion a buffer of this many steps for each thing it measures; with the 9568 pieces of
-# training8.sh and 60 s it asked for 3.7 GB more than the 12 GB of the card had (13 December 2026), with the 4784 of
-# training 7 it just fit. Until 16 December 2026 11 s, for the about 12 000 pieces of 8d 9 % more than needed. A longer
-# motion would be played for its first 10 s only.
+# training8.sh and 60 s they did not fit in the 12 GB of the card (13 December 2026; PyTorch named 3.7 GB, the buffer of
+# the positions of the bodies alone, all of them would have been 31 GB), with the 4784 of training 7 and the evaluation
+# of ProtoMotions then they did. Until 16 December 2026 11 s, for the about 12 000 pieces of 8d 9 % more than needed. A
+# longer motion would be played for its first 10 s only.
 EVAL_STEPS = 10 * 30 + 1
+
+# The evaluation keeps of every motion only the positions of the bodies and the actions, and writes no predicted motions,
+# see nebenan/evaluator.py: 1.5 GB instead of 6.5 for the about 12 000 pieces of training 8d (17 December 2026)
+LEAN_EVALUATOR = 'nebenan.evaluator.LeanMimicEvaluator'
 LOST = 0.5
 
 # Where an episode of the training ends: a body this far from where the motion has it, in meters. Training 7 let it go to
@@ -127,7 +132,8 @@ def env_config(robot_cfg, args):
 def agent_config(robot_config, env_config, args):
     config = _mimic.agent_config(robot_config, env_config, args)
     evaluator = replace(config.evaluator, max_eval_steps=EVAL_STEPS, failure_components={
-        'max_joint_error': TerminationRule(fall_error(), LOST)})
+        'max_joint_error': TerminationRule(fall_error(), LOST)}, _target_=LEAN_EVALUATOR,
+        save_predicted_motion_lib_every=None)
     critic = replace(config.model.critic, in_keys=list(config.model.critic.in_keys) + [CRITIC_KEY])
     actor = replace(config.model.actor, std_mode=StdMode.PER_MOTION)
     return replace(config, evaluator=evaluator, model=replace(config.model, actor=actor, critic=critic))

@@ -798,12 +798,12 @@ NB_API bool nbFigure_TrackMotion( nbFigureId figureId, const nbTracker* tracker,
 /// the ghost loses its ground, the figure falls as a ragdoll, holding the full strength of its fall for its first second
 /// as a person that feels the fall coming (see nbFigureMotors::strengthPerSpeed), and gets up as any figure, animated
 /// again. After a bank of
-/// motions the animation first catches the body where a bone got more than half a meter from where the network sent
-/// it, after a hit say: it takes the pose of the bodies, looks in the bank for a frame that fits their feet and goes
-/// where their center of mass goes, and fades into it, the network going for it from its next decision on; no more
-/// than ten times a second and not where the pelvis is low, see nbFigureInfo::matchCatches. The networks of the
-/// figures that decide in the same update think at once on the workers of the world, see nbWorldDef::workerCount, each
-/// to the bit as it would alone. The bones of
+/// motions the animation first catches the body where a bone got more than half a meter from where the network sent it,
+/// the arms of the humanoid not counted, after a hit say: it takes the pose of the bodies, looks in the bank for a
+/// frame that fits their feet and goes where their center of mass goes, and fades into it, the network going for it
+/// from its next decision on; no more than ten times a second and not where the pelvis is low, see
+/// nbFigureInfo::matchCatches. The networks of the figures that decide in the same update think at once on the workers
+/// of the world, see nbWorldDef::workerCount, each to the bit as it would alone. The bones of
 /// the figure must be those of nbMakeHumanoidBones and the up axis of the world y. A figure tracks until it falls, a
 /// knockdown, see nbFigure_Knockdown, or until it tracks a motion.
 /// @return false where the figure does not stand animated, among them one that gets up after recordings, see

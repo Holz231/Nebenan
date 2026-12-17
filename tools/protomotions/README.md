@@ -47,7 +47,7 @@ ist hier nicht gelaufen.
 | `average_trackers.py` | das Mittel der Netze mehrerer Checkpoints eines Trainings als eine Datei für die Bibliothek, nach `tracking-v4-astra`; braucht nur Python 3 |
 | `pick_checkpoint.py` | misst jeden Checkpoint eines Trainings in der Bibliothek, nach den Bänken zufällig, wie mit einem Gamepad und auf Wunsch mit Stößen gesteuert, und sagt, welcher ins Spiel kommt; auch neben einem laufenden Training (F103 B9) |
 | `training6.sh` | schreibt die Bewegungen von Training 6: die Aufnahmen von Training 5 und je Stil 8 Bewegungen nach seiner Bank wie dort und 4 mit schweren Wechseln, alle in Stücken von 10 s, in einer Datei |
-| `cut_motions.py` | schneidet die Bewegungen eines Ordners in Stücke von 10 s, die sich um 1 s überlappen; braucht nur numpy |
+| `cut_motions.py` | schneidet die Bewegungen eines Ordners in Stücke von höchstens 10 s, die sich um mindestens 1 s überlappen, je Bewegung so wenige wie möglich, gleich lang und gleichmäßig verteilt; braucht nur numpy |
 | `mimic_match6.py` | das Experiment von Training 6: `mimic_match.py` mit einem Kritiker, der bis 1 s voraussieht, leichten Stößen und Erkundung je Bewegung |
 | `training7.sh` | schreibt die Bewegungen von Training 7: die Aufnahmen von Training 5 und je Stil 4 Bewegungen nach seiner Bank zufällig gesteuert, 4 mit schweren Wechseln und 4 wie mit einem Gamepad, mit der Bibliothek von `tracker-fresh-ghost`, in Stücken von 10 s |
 | `vary_npz.py` | spiegelt die Bewegungen eines Ordners links gegen rechts (`--mirror`) und schneidet sie auf Wunsch in Stücke; vom Agenten der Runden (Runde 258), braucht nur numpy |
@@ -58,6 +58,7 @@ ist hier nicht gelaufen.
 | `sim/nebenan/residual.py` | die Korrektur-Aktion für ProtoMotions: die Steuerung, die dem Simulator die Haltung der Bewegung einen Schritt voraus gibt, und die Aktion ohne den Versatz der Gelenke |
 | `shared_std.py` | macht einen Checkpoint mit Erkundung je Bewegung für einen Warmstart auf anderen Bewegungen bereit: eine gemeinsame Erkundung, das Mittel der Zeilen |
 | `sim/nebenan/rewards.py` | Belohnungen, die ProtoMotions nicht hat: `compute_ends_rew`, die Lage einzelner Körper wie Hände und Füße je für sich; von `mimic_match8.py` benutzt |
+| `sim/nebenan/evaluator.py` | `LeanMimicEvaluator`: die Auswertung von ProtoMotions, die je Bewegung nur die Orte der Körper und die Ausgaben des Netzes hält und keine nachgespielten Bewegungen schreibt, 1,5 statt 6,5 GB auf der Karte für 8d; von `mimic_match8.py` benutzt |
 | `widen_critic.py` | macht einen Checkpoint von `mimic_match.py` für einen Warmstart von `mimic_match6.py` bereit: der Kritiker bekommt Eingaben dazu |
 
 ## Wie die Figur übersetzt ist
@@ -1033,6 +1034,10 @@ bei Wenden um mehr als 135°. Training 6 setzt dort an, als Warmstart von Traini
   zwei ein kurzes Stehen zum Antreten, in zwei Gehen oder Rennen in beliebiger Richtung, in zwei seitlich oder
   rückwärts mit gehaltener Blickrichtung.
 - **B3, kurze Stücke.** `cut_motions.py` schneidet jede Bewegung in Stücke von 10 s, die sich um 1 s überlappen.
+  Seit dem 17. Dezember 2026 sind die Stücke einer Bewegung gleich lang (höchstens 10 s) und gleichmäßig verteilt,
+  bei gleich vielen Stücken: Bis dahin endete das letzte mit der Bewegung und überlappte das vorletzte um bis zu 9 s,
+  so lagen in den Daten von 8d 13,9 % der Zeit der Stile und 14,2 % der Bänke doppelt, jetzt 9,5 und 9,1 % (CrowdDNA
+  3,6 und 0,4 %); 327 Stichproben sind Bild für Bild ihre Bewegung.
   ProtoMotions gewichtet ganze Bewegungen danach, ob seine Auswertung sie hielt; in Stücken trifft das die schweren
   Stellen statt einer ganzen Minute.
 - **B6, der Kritiker sieht voraus.** `mimic_match6.py` lässt die Vorlage 1/3, 2/3 und 1 s voraus veröffentlichen; der
@@ -2465,7 +2470,10 @@ Sturzregel, wohl aber dafür, wann die Animation auffängt (E2), und dafür, wie
 | rechter Oberarm | 63,9 / 67,9 % | 63,9 / 70,2 % | 63,0 / 69,0 % | 62,4 / 68,2 % |
 | rechter Unterarm am Handgelenk | 60,5 / 63,0 % | 60,0 / 61,6 % | 60,3 / 60,8 % | 59,2 / 60,3 % |
 
-Kein klarer Gewinn, am Unterarm eher schlechter. Ohne Treffer fiel die Figur in keiner Fassung. Das Gewicht beim Folgen
+Kein klarer Gewinn, am Unterarm eher schlechter. Ohne Treffer fiel die Figur in keiner Fassung. Am 17. Dezember 2026,
+nach der Grenze für das Überblenden der Arme, ist das Auffangen ohne die Arme neu gemessen und gebaut: Es nimmt Punch mit
+Gamepad das Auffangen, das die Grenze brachte, unter Treffern wieder ohne klaren Unterschied; siehe Roadmap, „Die übrigen
+offenen Punkte ohne Training“. Das Nachziehen zählt die Arme weiter mit. Das Gewicht beim Folgen
 (`nbTrackFollowWeight`) zählt die Arme mit Absicht mit: Es dreht Rumpf und Arme nur dann zur Animation, wenn der ganze
 Körper nahe an ihr ist.
 
@@ -2807,6 +2815,9 @@ ohne den Stoß müsste es die Bewegung der Aufnahme mit den eigenen Füßen erze
 - `pushes_of.py` schreibt für jedes Stück mit einem Stoß, wann er darin beginnt und alles, was der Simulator braucht.
   Ein gespiegeltes Stück bekommt den Stoß gespiegelt wie `vary_npz.py --mirror` die Bewegung: Richtung und Stelle in y
   umgedreht, der Knochen der anderen Seite. Von 2432 Stücken haben 2428 einen Stoß; keines schneidet einen Stoß durch.
+  Seit dem 17. Dezember 2026, mit den gleichmäßigen Stücken von `cut_motions.py`, haben 2386 einen Stoß, und 16
+  schneiden ihn durch: Sie beginnen in ihm oder enden vor seinem Ende, `sim/nebenan/pushes.py` legt den Teil an, der im
+  Stück liegt.
 - `sim/nebenan_sim.c` hat `nbsim_force`: eine Kraft an einem Punkt eines Knochens, vor jedem Schritt von Box3D neu
   angelegt, bis sie neu gesetzt wird (Box3D vergisst Kräfte nach jedem Schritt).
 - `sim/nebenan/pushes.py` rechnet für jede Figur aus, welche Kraft über den nächsten Schritt des Reglers wirkt: das
@@ -3237,11 +3248,16 @@ Arbeitsordner zuerst leert; `~/nb-t8` steht für den Ordner dieses Repos:
 
    ```
    cd ~/ProtoMotions && source .venv/bin/activate
-   NEBENAN_SIM_LIBRARY=~/nebenan_train8/libnebenan_sim.so python ~/Nebenan/tools/protomotions/sim/run.py \
+   PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True NEBENAN_SIM_LIBRARY=~/nebenan_train8/libnebenan_sim.so \
+     python ~/Nebenan/tools/protomotions/sim/run.py \
      protomotions/train_agent.py --robot-name nebenan --simulator nebenan \
      --experiment-path ~/Nebenan/tools/protomotions/mimic_match8.py --experiment-name nebenan_mimic_t8d \
      --motion-file ~/nebenan_t8d.pt --num-envs 1024 --batch-size 4096 --headless true
    ```
+
+   `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` hält den Zwischenspeicher von PyTorch zusammen, siehe „Speicher
+   der Grafikkarte“ unten; auch beim Fortsetzen setzen. Vor dem Start andere Programme auf der Grafikkarte schließen:
+   Das Training braucht bis 8,6 GB, Windows selbst belegt 1 bis 1,5 GB der 12.
 
    Das Experiment und das Python-Paket `nebenan` des Simulators liest ProtoMotions bei jedem Start, auch beim
    Fortsetzen, aus diesem Ordner: Solange das Training läuft, hier nichts an `tools/protomotions` ändern oder es aus
@@ -3255,7 +3271,7 @@ und schreibt sonst `pushes of recordings: none` ins Log; bis dahin trainierte es
 Kontrolle nach dem Start: Im Log steht `pushes of recordings: N of M motions`, und in der gespeicherten Konfiguration
 unter `recorded_pushes` der Pfad der Datei.
 
-Zwei Dinge nach der ersten Auswertung (Epoche 200) ansehen, beide vor dem Start nicht messbar:
+Nach der ersten Auswertung (Epoche 200) ansehen, vor dem Start nicht messbar:
 
 - **Wie viel die Stücke von CMU bekommen.** Die Aufnahmen von CMU sind 156 s gegen 31,3 h; nach Sekunden lernt das Netz
   Aufstehen damit kaum. Aber die Auswertung von ProtoMotions zieht jede Bewegung, die sie nicht schafft, wieder mit
@@ -3263,12 +3279,38 @@ Zwei Dinge nach der ersten Auswertung (Epoche 200) ansehen, beide vor dem Start 
   Training 6 scheiterten nur 19 bis 31 Bewegungen, und die bekamen zusammen etwa 95 % der Ziehungen. Scheitern die 30
   Stücke von CMU dauerhaft, bekämen sie so rund die Hälfte. In 19,3 % der Bilder der Bank zum Aufstehen liegt ein
   Gelenk mehr als 5° über seinen Grenzen in der Bibliothek (`nebenan_limit_check`, 16. Dezember 2026), am meisten Füße,
-  Bauch und Hüfte; dorthin kann die Figur nicht, ob die Stücke deshalb scheitern, ist nicht gemessen. Also in
-  `results/nebenan_mimic_t8d/failed_motions_epoch_*.txt` nach den Namen von CMU (`104_`, `140_`, `77_`, `90_`, `91_`)
-  sehen.
-- **Ob der Speicher der Grafikkarte reicht.** Die Auswertung hält je Bewegung einen Puffer für jeden Schritt; es sind
-  rund 12 000 Stücke statt 9568, und bei Training 8 belegte das Training schon 11,9 von 12 GB. Die Puffer sind seit dem
-  16. Dezember 2026 301 Schritte lang statt 330 (das längste Stück hat 300 Bilder), 9 % weniger.
+  Bauch und Hüfte; dorthin kann die Figur nicht. Dreht man in jedem Bild jedes solche Gelenk auf dem kürzesten Weg zur
+  Mitte seiner Grenzen zurück, bis es in ihnen liegt, bewegt sich kein Körper außer den Armen um mehr als 0,27 m (in
+  99 % der Bilder höchstens 0,19 m, am weitesten Kopf und Schienbeine; gemessen am 17. Dezember 2026): Die Grenzen
+  allein bringen keinen Körper über die 0,5 m, ab denen die Auswertung ein Stück verloren gibt. Ob die Stücke trotzdem
+  scheitern, in `results/nebenan_mimic_t8d/failed_motions_epoch_*.txt` nach den Namen von CMU (`104_`, `140_`, `77_`,
+  `90_`, `91_`) sehen.
+
+**Speicher der Grafikkarte, gemessen am 17. Dezember 2026.** Die Auswertung von ProtoMotions (`MimicEvaluator`) hielt
+je Bewegung neun Reihen von Werten über alle Schritte, 450 Werte je Schritt, auf der Karte; gelesen werden nur zwei:
+die Orte der Körper (Glätte der Bewegung) und die Ausgaben des Netzes (deren Glätte). Die übrigen sieben brauchte sie
+nur, um jede dritte Auswertung die nachgespielten Bewegungen in eine Datei zu schreiben
+(`save_predicted_motion_lib_every`, `results/*/results/predicted_motion_lib_epoch_*.pt`), die keines unserer Werkzeuge
+liest: bei Training 6 zusammen 31 GB. Für die 12 032 Stücke von 8d, 301 Schritte, waren das 6,52 GB Puffer neben 4,67
+GB Bewegungen (Training 8: 5,70 und 3,95 GB). `mimic_match8.py` nimmt deshalb `nebenan.evaluator.LeanMimicEvaluator`
+(`sim/nebenan/evaluator.py`), der nur die beiden Reihen hält (103 Werte je Schritt, 1,49 GB) und keine Datei schreibt.
+Gemessen wie das Training (1024 Figuren, Stapel 4096) mit einer Epoche und einer Auswertung, mit den Daten von
+04cb504 (die neu geschriebenen mit den gleichmäßigen Stücken sind 0,23 GB kleiner):
+
+| Auswertung | Daten | PyTorch höchstens belegt / mit Zwischenspeicher | Karte höchstens |
+|---|---|---|---|
+| wie bisher | 30 Stücke von CMU | 1,39 / 1,55 GB | 4,1 GB |
+| sparsam | 30 Stücke von CMU | 1,39 / 1,55 GB | 3,4 GB |
+| sparsam | alle 12 032 von 8d | 7,37 / 9,07 GB | 11,5 GB |
+| sparsam, `expandable_segments` | alle 12 032 von 8d | 7,36 / 7,71 GB | 9,8 GB |
+| wie bisher | alle 12 032 von 8d | – | 12,0 GB, dann stürzte WSL ab |
+
+Die Karte samt etwa 1 bis 1,5 GB von Windows. Alle 38 Werte der Auswertung der beiden Läufe mit CMU (zwei Epochen) und
+alle 19 der beiden sparsamen mit 8d sind Bit für Bit gleich, ebenso alle übrigen Werte des Trainings; nur die Zeiten
+nicht. Die alte Auswertung mit 8d füllte die Karte beim Anlegen ihrer Puffer bis 11 974 von 12 282 MiB, dann startete
+WSL neu; der Lauf ist nicht wiederholt. Die frühere Angabe weiter unten, die Auswertung von Training 8 habe mit 60 s
+„3,7 GB mehr, als frei waren“ verlangt, war die Größe eines einzelnen Puffers in der Meldung von PyTorch (die Orte der
+Körper, 9568 · 1801 · 57 Werte, 3,66 GiB); verlangt hätte sie 31 GB.
 
 Code, Probelauf und Prüfungen vom 12. Dezember 2026, während Training 7 lief. Zwei Änderungen
 gegenüber `mimic_match7.py`, beide für genaueres Folgen:

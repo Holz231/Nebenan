@@ -1033,8 +1033,9 @@ float nbTrackError( const nbFigure* f );
 // which it keeps.
 bool nbTrackLost( nbFigure* f, float timeStep );
 // Whether a bone of a figure that follows its animation was more than NB_TRACK_LOST from where the network sent it at
-// the last decision; then its animation catches the body, see nbMatchAdvance. From the next decision on, the poses the
-// network goes after are the newest of the animation, after the catch, instead of those it had kept, see nbTrackKeep.
+// the last decision, the arms of the humanoid not counted; then its animation catches the body, see nbMatchAdvance.
+// From the next decision on, the poses the network goes after are the newest of the animation, after the catch, instead
+// of those it had kept, see nbTrackKeep.
 bool nbTrackStraying( const nbFigure* f );
 bool nbTrackCalm( const nbFigure* f );
 void nbTrackCaught( nbFigure* f );

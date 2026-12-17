@@ -19600,10 +19600,14 @@ einem Anteil zwischen 0,2 und 0,8.
   das Training soll sehen, was das Spiel zeigt.
 - In 19,3 % der Bilder der Bank zum Aufstehen liegt ein Gelenk mehr als 5° über seinen Grenzen. Ob die Stücke von CMU
   deshalb dauerhaft scheitern und die Auswertung sie übergewichtet, zeigt erst die erste Auswertung von 8d; siehe README
-  von `tools/protomotions`, „Neustart von vorn“.
-- Ob die rund 12 000 Stücke in den Speicher der Grafikkarte passen, ebenso.
+  von `tools/protomotions`, „Neustart von vorn“. Am 17. Dezember 2026 gemessen: Dreht man jedes solche Gelenk zur Mitte
+  seiner Grenzen zurück, bis es in ihnen liegt, bewegt sich kein Körper außer den Armen um mehr als 0,27 m (99 % der
+  Bilder höchstens 0,19 m), unter den 0,5 m, ab denen die Auswertung ein Stück verloren gibt (siehe „Die übrigen
+  offenen Punkte ohne Training“ unten).
+- Ob die rund 12 000 Stücke in den Speicher der Grafikkarte passen, ebenso. Am 17. Dezember 2026 gemessen und gelöst:
+  mit der alten Auswertung nicht, mit der sparsamen passen sie (siehe unten).
 - `cut_motions` schneidet das letzte Stück einer Bewegung mit Überlapp; 13,9 % der Sekunden sind doppelt statt der
-  gedachten rund 10 %.
+  gedachten rund 10 %. Am 17. Dezember 2026 behoben, siehe unten.
 
 Tests: alle 305 bestehen unter Linux und unter Windows mit MinGW und MSVC, mit denselben 24 Prüfsummen. Der Simulator des
 Trainings (`~/nebenan_train8`) ist neu gebaut, seine Prüfungen bestehen.
@@ -19690,6 +19694,19 @@ Kopf und Beine blenden wie bisher in 0,25 s.
   Ausgeschlossen: nicht gesetzter Speicher (die Muster oben), ein Wandern des Arrays der Figuren (nachgesehen in jedem
   Schritt), andere Schalter des Compilers (dieselben). Dieser Build war einmal mitten im Kompilieren abgebrochen und
   dann fortgesetzt worden; ob es daran lag, ist nicht gemessen.
+- **Nachgestellt und behoben (17. Dezember 2026):** Der Fehler lag im Test, nicht in der Bibliothek. `nbWorld_Step`
+  rechnet den Schritt auf einem eigenen Thread (`nbWorldDef::asyncStep`) und kehrt vorher zurück; der Test las die
+  Haltung über einen Zeiger auf die Figur, den er vor der Schleife genommen hatte, statt über `nbGetWorldFromId`, das auf
+  die Schritte wartet. War der Schritt noch nicht fertig, sah er die Haltung von vorher, im nächsten Schritt zwei
+  Updates auf einmal. Unter Last (14 Messprogramme auf den 16 Kernen) lag der Test in 163 von 500 Läufen außerhalb von
+  300 bis 355°/s, höchstens 695°/s, mit dem Lesen über `nbGetWorldFromId` nach jedem Schritt in 0 von 1000 (immer
+  348°/s). Der Test liest jetzt so (`ArmsFigureOf`). Die Annahme oben, die Figur sei in einem Weltschritt zwei Updates
+  weitergelaufen, war falsch: Die ausgegebene Zeit des Überblendens kam über denselben Zeiger. Alle 306 Tests bestehen
+  unter Linux, MinGW und MSVC, die 24 Zeilen mit Prüfsummen sind gleich wie vorher. Durchgesehen sind alle fünf Dateien
+  der Tests, von Hand und mit einem Suchprogramm, das jeden Zeiger in die Welt oder eine Figur verfolgt, der vor einem
+  Schritt genommen und danach gelesen wird; in der alten Fassung von `test_bank.c` findet es genau diesen Fall, sonst
+  keinen. Keine Szene der Tests schaltet `asyncStep` ab; alle übrigen lesen nach jedem Schritt neu oder über Funktionen,
+  die auf die Schritte warten.
 - **Die Daten von 8d neu geschrieben** (`training8.sh`, 21:31 bis 21:55): 12032 Bewegungen wie vorher; die 36 Bänke, die
   Stöße und die Liste der Quellen sind Bit für Bit die von 82b574f. Von den 360 Bewegungen nach den Bänken sind Rumpf
   und Beine in allen Bit für Bit gleich, 39 ganz. Eine Hand über 0,3 m je 1/30 s gegen das Becken: 195 → 8 (Elated 167 →
@@ -19829,6 +19846,76 @@ frische Suche nimmt die Hände aus den Knochen. Mit Gewicht 0 sind es Bit für B
   Körper in 0,0 % statt 11,2 % der Bilder. Ein Körper über 0,3 m in einem Bild: dieselben 98 Stücke (zuerst als 80
   gezählt, siehe oben), bis 0,46 m. Die Datei von 02fe4bd liegt als `~/nebenan_t8d_02fe4bd.pt` daneben.
 
+### Die übrigen offenen Punkte ohne Training (17. Dezember 2026)
+
+Was nach der Durchsicht vom 16. Dezember offen war und ohne Training geht, ist gemessen und, wo nötig, behoben. Die
+Messungen mit dem Netz laufen mit dem Netz von Training 6 auf den Bänken von 8d, mit Gamepad und zufällig gesteuert, 6
+Bewegungen zu 30 s je Lauf; alle enden mit vier Threads Bit für Bit gleich.
+
+- **Doppelte Sekunden beim Schneiden, behoben.** `cut_motions.py` schneidet die Stücke einer Bewegung gleich lang und
+  gleichmäßig verteilt, bei gleich vielen Stücken; bisher endete das letzte mit der Bewegung und überlappte das
+  vorletzte um bis zu 9 s. In den Daten von 8d lagen 13,9 % der Zeit der Stile und 14,2 % der Bänke doppelt, jetzt 9,5
+  und 9,1 %; 327 Stichproben sind Bild für Bild ihre Bewegung. Siehe README von `tools/protomotions`, B3.
+- **Die Daten von 8d, neu geschrieben** mit den gleichmäßigen Stücken (`training8.sh`, 20:38 bis 21:13): wieder 12 032
+  Stücke, aber 3 226 222 statt 3 393 932 Bilder (29,9 statt 31,4 h) und 4,44 statt 4,67 GB; die 36 Bänke und die Quellen
+  Byte für Byte die von 04cb504; alle Zahlen endlich, die Quaternionen höchstens 3,6e-7 neben der Länge 1. 2386 statt
+  2428 Stücke haben einen Stoß: 46 Stücke einer Aufnahme mit Stoß enthalten ihn nicht, 16 schneiden ihn durch, beginnen
+  also in ihm oder enden vor seinem Ende; `sim/nebenan/pushes.py` legt dann den Teil an, der im Stück liegt, wie für ein
+  Stück, das das Training mitten im Stoß beginnt. In 26 statt 30 Stücken nach den Bänken bewegt sich ein Körper mehr als
+  0,3 m in einem Bild, immer eine Hand oder ein Fuß, höchstens 0,393 m wie vorher (Elated).
+- **Die Bank zum Aufstehen über den Grenzen, gemessen, nicht geändert.** In 19,3 % ihrer Bilder liegt ein Gelenk mehr
+  als 5° über seinen Grenzen. Dreht man in jedem der 3920 Bilder jedes Gelenk über seinen Grenzen auf dem kürzesten Weg
+  zur Mitte seiner Grenzen zurück, bis es in ihnen liegt (Halbierung mit `nbCheckJoint`), bewegt sich kein Körper außer
+  den Armen um mehr als 0,27 m: im Median 0,002 m, in 99 % der Bilder höchstens 0,19 m, über 0,1 / 0,2 / 0,5 m in 140 /
+  38 / 0 Bildern, am weitesten Kopf und Schienbeine. Die Bänke Neutral, Old und Crouched zum Vergleich: höchstens 0,069,
+  0,006 und 0,025 m. Die Grenzen allein bringen keinen Körper über die 0,5 m, ab denen die Auswertung ein Stück verloren
+  gibt.
+- **Der Speicher der Grafikkarte, gemessen und gelöst.** Mit der Auswertung von ProtoMotions passen die 12 032 Stücke
+  von 8d nicht in die 12 GB: Sie füllte die Karte beim Anlegen ihrer Puffer bis 11 974 MiB, dann startete WSL neu. Die
+  sparsame Auswertung (`nebenan.evaluator.LeanMimicEvaluator`) hält nur, was ihre Maße lesen; mit ihr belegt PyTorch
+  höchstens 7,36 GB, mit `expandable_segments` 7,71 GB samt Zwischenspeicher, die Karte 9,8 GB, und die Werte der
+  Auswertung sind Bit für Bit dieselben. Siehe README von `tools/protomotions`, „Speicher der Grafikkarte“.
+- **Der Ausreißer von `MatchArmsTest`, behoben:** ein Fehler im Test, siehe oben.
+- **Beine ineinander, gemessen, nicht geändert.** In 4,90 % der 704 335 Bilder der 36 Bänke liegen die Beine mehr als 2
+  cm ineinander (`nbCheckPose`), zu 67 % auf einem Fuß stehend, im Mittel 3,4 cm tief, höchstens 9,9 cm; am meisten Old
+  (26,7 %, meist Fuß an Fuß), LimpRight (14,0), StartStop (13,4), LimpLeft (12,5), ArmsBySide (9,4) und LeanBack (7,4),
+  alle übrigen unter 5 %. Die Knochen der Figur sind so dick wie die von Männern ihrer Größe und ihres Gewichts,
+  schmalere Menschen setzen die Füße enger. Mit dem Netz, die Beine wie heute gegeneinander und in einer Mess-Kopie
+  nicht (Filtergelenke zwischen Oberschenkel, Schienbein und Fuß beider Seiten), sechs Stile (Old, LimpLeft, LimpRight,
+  StartStop, ArmsBySide, Neutral), 28 Saaten, 336 Läufe je Fassung: 1 Sturz gegen 0, Auffangen 5-mal in drei Läufen
+  gegen 0, der mittlere Abstand zur Animation 0,1195 gegen 0,1202 m, der härteste Ruck des Beckens im Median je Stil
+  gleich; der Sturz in Old. Old auf 28 frischen Saaten: 1 Sturz mit 4 Auffangen gegen 0. In einer Mess-Kopie, die jede
+  Berührung der Beine einer Figur im Netz ausgibt: In der Sekunde vor diesen beiden Stürzen lagen die Beine in 34 und 24
+  der 60 Updates aneinander, über ganze Läufe von Old (sechs, je rund 180 s) in 0,3 bis 1,3 % der Updates. Ob die
+  Berührung den Sturz auslöste oder der beginnende Sturz die Berührung, zeigt das nicht. Die Kollision der Beine bleibt:
+  Beine, die durcheinander gehen, sind nicht menschenmöglich (F94). Abhilfe wäre, die Beine der Aufnahmen
+  auseinanderzudrehen wie die Arme (`nbHumanoidArmsOut`); dort stehen die Füße auf dem Boden, das ist nicht gebaut.
+- **Punch mit Gamepad: Ursache des häufigeren Auffangens gemessen und behoben.** Seit der Grenze für das Überblenden der
+  Arme (04cb504) fing die Animation Punch mit Gamepad öfter auf (oben 3 → 11). Gemessen mit einer Mess-Kopie, die bei
+  jedem Auffangen den Abstand mit und ohne die Arme ausgibt, Punch, 56 Saaten: mit Gamepad 23-mal, davon in 30 von 69
+  Meldungen (jeder Lauf wird dreimal gespielt) nur wegen eines Arms, der Rumpf innerhalb von 0,5 m; ohne die Grenze
+  6-mal. Fängt die Animation nach dem Abstand ohne die Arme auf, wie die Figur seit dem 14. Dezember danach fällt: mit
+  Gamepad 5-mal, zufällig 27- statt 33-mal, Stürze 0 / 2 statt 1 / 2, der mittlere Abstand zur Animation gleich (0,1990
+  / 0,1680 m). Elated, ShieldedLeft, ShieldedRight, Neutral und Angry, 28 Saaten: kein Auffangen nur wegen eines Arms,
+  alle 560 Läufe Bit für Bit gleich. Unter Treffern von 80 N·s alle 3 s, 12 Bänke von 8d, Saaten 31 und 67, 12
+  Bewegungen zu 30 s, je Zelle rund 2400 Treffer (Gamepad / zufällig):
+
+  | Treffer | aufrecht nach 2 s, bisher | ohne die Arme | Sturz in 1,5 s, bisher | ohne die Arme |
+  |---|---:|---:|---:|---:|
+  | Brust, Mitte | 56,5 / 59,0 % | 57,8 / 61,4 % | 31,3 / 28,5 % | 29,8 / 26,5 % |
+  | rechter Oberarm | 61,5 / 69,2 % | 60,4 / 69,8 % | 26,8 / 17,2 % | 27,9 / 17,3 % |
+  | rechter Unterarm am Handgelenk | 58,9 / 61,8 % | 59,5 / 60,8 % | 25,6 / 21,7 % | 25,8 / 23,3 % |
+
+  Die Unterschiede liegen im Rauschen von gut einem Punkt. Nach Treffern am Unterarm fängt die Animation halb so oft auf
+  (9400 / 9094 → 4690 / 4421), der weggeschlagene Arm bleibt länger weg, der mittlere Abstand der Knochen 0,280 / 0,270
+  statt 0,232 / 0,220 m. Am 14. Dezember, vor der Grenze für die Arme, war das kein klarer Gewinn und blieb ungebaut
+  (README von `tools/protomotions`, „Dazu gemessen, nicht gebaut: Auffangen und Nachziehen ohne die Arme“); mit der
+  Grenze nimmt es Punch das Auffangen, das sie brachte. **Gebaut:** `nbTrackStraying` nimmt den Abstand ohne die Arme.
+  Test `TrackCatchArmTest`: der rechte Arm um die Schulter weggeschwungen und gehalten, die Hand 0,87 m weg, der
+  weiteste Knochen 0,90 m; die Figur bleibt im Netz, kein Auffangen, mit der Regel bis heute zwei in der halben Sekunde.
+  Alle 307 Tests bestehen unter Linux, MinGW und MSVC, die 24 Zeilen mit Prüfsummen unverändert. Die Demo ist nicht neu
+  gebaut.
+
 ### Fußspitze bis 40° (16. Dezember 2026)
 
 Auf Wunsch des Nutzers dreht das Fußgelenk die Fußspitze jetzt 40° statt 25° nach innen und außen, in der Bibliothek
@@ -19960,9 +20047,10 @@ keiner der beiden Bänke liegen mehr als 0,05 % der Bilder mehr als 2° über de
 10 s) endet bis aufs Bit gleich, die Hüfte kommt dabei nie an ihre Grenze. Mit Stößen alle 1,5 bis 4 s, die der ganzen
 Figur bis 0,5 m/s quer, 0,1 m/s hinauf und 0,5 rad/s Drehung geben, wie im Training (12 Stile, gesteuert wie mit dem
 Gamepad und zufällig, je zwei Saaten, 6 mal 30 s): 37 der 48 Läufe enden in anderen Bits, ohne einen Sturz vorher wie
-nachher, mit 8 und 7 Mal Auffangen, im Mittel 37,9 % der Updates mit einem Gelenk über seiner Grenze und 0,148 m
-Abstand zur Animation, vorher wie nachher.
-{strong} Ohne Netz, nach der Bank zum Aufstehen (`getup`, 3 mal 24 Stürze): {getup}
+nachher, mit 8 und 7 Mal Auffangen, im Mittel 37,9 % der Updates mit einem Gelenk über seiner Grenze und 0,148 m Abstand
+zur Animation, vorher wie nachher. Ohne Netz, nach der Bank zum Aufstehen (`getup`, 3 mal 24 Stürze, gemessen am 15.
+Dezember, ausgewertet am 17.): Die Figur stand vorher wie nachher nach allen 72 Stürzen wieder auf; die Aufnahmen sind
+im Mittel 297,8 statt 287,6 Bilder lang, höchstens 453 wie vorher, 21 der 72 Bit für Bit gleich.
 
 Alle 304 Tests bestehen unter Linux und Windows (MinGW, MSVC). Mit der alten Hüfte bestanden sie auf dem neuen Code mit
 allen alten Prüfsummen, er ändert also nur Gelenke mit einer Mitte. Mit der neuen ändern sich neun Prüfsummen (`muscle`,

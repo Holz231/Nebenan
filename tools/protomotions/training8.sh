@@ -4,8 +4,8 @@
 # with the library as it is, per style 4 motions of 60 s at random (nebenan_match_check corpus, seeds 301 to 330), 4
 # with hard changes (corpus ... hard, seeds 401 to 430) and 4 as a player with a gamepad steers (corpus ... pad, seeds
 # 501 to 530), as for training 7; every motion also mirrored left for right (vary_npz.py --mirror), all of them cut
-# into pieces of 10 s that overlap by 1 s (cut_motions.py), packed for ProtoMotions with the contacts of the feet by
-# their soles (to_proto.py) and laid in one file. From Ubuntu (WSL2); paths from the environment:
+# into pieces of at most 10 s that overlap by at least 1 s (cut_motions.py), packed for ProtoMotions with the contacts
+# of the feet by their soles (to_proto.py) and laid in one file. From Ubuntu (WSL2); paths from the environment:
 #   NEBENAN    this repo, with nebenan_match_check built in build-sim (default the repo this script lies in)
 #   PROTO      ProtoMotions with its .venv (default ~/ProtoMotions)
 #   STYLE100   the styles of 100STYLE (default ~/100STYLE/100STYLE)
