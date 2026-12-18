@@ -154,6 +154,18 @@
 #define NB_MATCH_START 0.6f
 #define NB_MATCH_START_COST 8.0f
 
+// How far the velocity of the root of the frame a figure goes over to may lie from that of its body where a network
+// keeps it after its bank, now and in the mean over the third of a second ahead, in meters a second of the humanoid of
+// 1.8 m: what the body gains at NB_MATCH_ACCEL in NB_MATCH_FADE, the time the velocity of a new frame fades in over.
+// Where the frame the search finds goes farther, the figure goes over to the one that fits best within it, or to that
+// one where none does. The query asks from the frame the figure plays and knows nothing of the body: a jump to a frame
+// that went 1.5 m/s or more from the body was followed by a catch within 0.6 s 24 times in 1000 jumps, one below 0.5
+// m/s once in 126 000. Followed by the network of training 6 on six styles, 536 runs of 3 minutes, the animation caught
+// its body 4 times where it did 13, the bones went 0.4 m from where they were sent 40 times where they did 190, and the
+// figure answered the steering 10 to 20 ms later. With the velocity now alone it fell once, after a frame that stood
+// and ran off at once. See "Auffangen nach Sprüngen der Bank" in docs/Roadmap.md.
+#define NB_MATCH_REACH ( NB_MATCH_ACCEL * NB_MATCH_FADE )
+
 // The weights of the groups of features, see NB_BANK_GROUPS: way ahead, facing, feet, speed of the feet, speed of the
 // root
 static const float nbMatchWeights[NB_BANK_GROUPS] = { 3.0f, 1.5f, 0.5f, 0.5f, 0.5f };
@@ -601,6 +613,22 @@ void nbMatchAdvance( const nbWorld* world, nbFigure* f, float timeStep )
 		nbMatchQuery( f, from, scale, query );
 		float cost;
 		int best = nbBankSearch( bank, query, nbMatchWeights, &cost );
+		// Kept by a network, within the reach of its body, see NB_MATCH_REACH
+		if ( best >= 0 && fresh == false && caught == false && nbTracksAnimation( f ) )
+		{
+			float body[NB_BANK_FEATURES];
+			nbMatchCatchFeatures( f, scale, body );
+			if ( nbBankWithin( nbBankFeaturesAt( bank, (float)best ), body[24], body[26], NB_MATCH_REACH ) == false )
+			{
+				float withinCost;
+				int within = nbBankSearchWithin( bank, query, nbMatchWeights, body[24], body[26], NB_MATCH_REACH, &withinCost );
+				if ( within >= 0 )
+				{
+					best = within;
+					cost = withinCost;
+				}
+			}
+		}
 		int here = (int)f->matchTime;
 		bool stay = false;
 		if ( fresh == false && caught == false && end == false )

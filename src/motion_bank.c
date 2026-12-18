@@ -580,6 +580,81 @@ int nbBankSearch( const nbMotionBank* bank, const float* query, const float* wei
 	return best;
 }
 
+bool nbBankWithin( const float* features, float vx, float vz, float reach )
+{
+	// The way ahead holds where the root is a third of a second on, see nbBankGroupOf
+	float x = features[24] - vx, z = features[26] - vz;
+	float ax = 3.0f * features[0] - vx, az = 3.0f * features[1] - vz;
+	return x * x + z * z <= reach * reach && ax * ax + az * az <= reach * reach;
+}
+
+// How far a point lies outside a span, 0 inside it
+static float nbBankOutside( float value, float low, float high )
+{
+	return value < low ? low - value : value > high ? value - high : 0.0f;
+}
+
+int nbBankSearchWithin( const nbMotionBank* bank, const float* query, const float* weights, float vx, float vz, float reach,
+						float* cost )
+{
+	float scale[NB_BANK_FEATURES];
+	for ( int k = 0; k < NB_BANK_FEATURES; ++k )
+	{
+		int g = nbBankGroupOf( k );
+		scale[k] = weights[g] / ( bank->spread[g] * bank->spread[g] );
+	}
+	int best = -1;
+	float bestCost = FLT_MAX;
+	for ( int b = 0; b < bank->blockCount; ++b )
+	{
+		const float* low = bank->blockLow + (size_t)b * NB_BANK_FEATURES;
+		const float* high = bank->blockHigh + (size_t)b * NB_BANK_FEATURES;
+		if ( low[0] > high[0] )
+		{
+			continue;
+		}
+		// A block whose frames all go out of reach, now or in the mean ahead
+		float x = nbBankOutside( vx, low[24], high[24] ), z = nbBankOutside( vz, low[26], high[26] );
+		float ax = nbBankOutside( vx, 3.0f * low[0], 3.0f * high[0] ), az = nbBankOutside( vz, 3.0f * low[1], 3.0f * high[1] );
+		if ( x * x + z * z > reach * reach || ax * ax + az * az > reach * reach )
+		{
+			continue;
+		}
+		float least = 0.0f;
+		for ( int k = 0; k < NB_BANK_FEATURES && least < bestCost; ++k )
+		{
+			float d = query[k] < low[k] ? low[k] - query[k] : query[k] > high[k] ? query[k] - high[k] : 0.0f;
+			least += scale[k] * d * d;
+		}
+		if ( least >= bestCost )
+		{
+			continue;
+		}
+		int end = b3MinInt( ( b + 1 ) * NB_BANK_BLOCK, bank->frameCount );
+		for ( int i = b * NB_BANK_BLOCK; i < end; ++i )
+		{
+			const float* f = bank->features + (size_t)i * NB_BANK_FEATURES;
+			if ( bank->search[i] == 0 || nbBankWithin( f, vx, vz, reach ) == false )
+			{
+				continue;
+			}
+			float sum = 0.0f;
+			for ( int k = 0; k < NB_BANK_FEATURES && sum < bestCost; ++k )
+			{
+				float d = f[k] - query[k];
+				sum += scale[k] * d * d;
+			}
+			if ( sum < bestCost )
+			{
+				bestCost = sum;
+				best = i;
+			}
+		}
+	}
+	*cost = bestCost;
+	return best;
+}
+
 const float* nbBankFeaturesAt( const nbMotionBank* bank, float time )
 {
 	int frame = b3ClampInt( (int)time, 0, bank->frameCount - 1 );

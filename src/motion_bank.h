@@ -19,6 +19,15 @@ int nbBankLastFrame( const nbMotionBank* bank, int frame );
 // measured in the spread of its features over the bank; its cost goes to cost. -1 for a bank without such frames.
 int nbBankSearch( const nbMotionBank* bank, const float* query, const float* weights, float* cost );
 
+// As nbBankSearch, among the frames whose root goes within reach of a velocity, x to the left and z ahead in meters a
+// second of the bank: now, and in the mean over the third of a second to the first point of its way ahead. -1 where
+// no frame to go on from lies within reach. Where the frame nbBankSearch finds lies within reach, this one.
+int nbBankSearchWithin( const nbMotionBank* bank, const float* query, const float* weights, float vx, float vz, float reach,
+						float* cost );
+
+// Whether the root of a frame goes within reach of a velocity, as nbBankSearchWithin asks
+bool nbBankWithin( const float* features, float vx, float vz, float reach );
+
 // The cost of one frame against the query, as nbBankSearch weighs it
 float nbBankCost( const nbMotionBank* bank, int frame, const float* query, const float* weights );
 

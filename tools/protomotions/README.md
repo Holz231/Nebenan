@@ -3112,6 +3112,20 @@ des Netzes keinen Zugriff zweier Threads auf dieselben Daten.
   genauso.
 - **Nicht gebaut:** Die Netze mehrerer Figuren in einer gemeinsamen Matrixrechnung zu bündeln (D1 der Roadmap).
 
+## Grenze für Sprünge der Bank (18. Dezember 2026): gemessen und eingebaut
+
+Die Suche der Bank fragt vom Bild aus, das die Figur spielt, und weiß nicht, wie ihr Körper geht. Sprang sie auf ein
+Bild, dessen Wurzel 1,5 m/s oder mehr neben dem Schwerpunkt des Körpers ging, fing die Animation den Körper nach 24 von
+1000 solchen Sprüngen innerhalb von 0,6 s auf, unter 0,5 m/s nach einem von 126 000. Jetzt nimmt eine Figur, die ein
+Netz hält, nur ein Bild, dessen Wurzel jetzt und im Mittel über die Drittelsekunde voraus höchstens 0,75 m/s neben dem
+Tempo ihres Schwerpunkts geht (`NB_MATCH_REACH` = `NB_MATCH_ACCEL` · `NB_MATCH_FADE`, `nbBankSearchWithin`); liegt keins
+innerhalb, das gefundene. Mit dem Netz von Training 6 auf den frischen Saaten der sechs Stile (336 Läufe von 3 Minuten)
+ging ein Knochen 17- statt 73-mal 0,4 m oder mehr neben sein Ziel, gefallen ist sie wie vorher nie, aufgefangen wie
+vorher zweimal, und sie antwortet 11 ms später auf die Steuerung. Nach Treffern von 80 N s auf die Brust fällt sie so
+oft wie vorher (31,6 / 25,5 % statt 31,1 / 25,2 %, in der Streuung). Ohne Netz, und damit für die Bänke und die
+Trainingsdaten, ändert sich nichts. Messung, Varianten und das Verworfene in `docs/Roadmap.md` unter „Auffangen nach
+Sprüngen der Bank“.
+
 ## Training 8c messen: mit und ohne die Korrekturen hinter dem Netz (15. Dezember 2026)
 
 Die Bibliothek legt zwei Korrekturen auf die Ziele des Netzes, wenn es einer Animation folgt: das Mitdrehen

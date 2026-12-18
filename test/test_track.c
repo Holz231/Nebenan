@@ -1813,7 +1813,7 @@ static int TrackAnimationTest( void )
 // TrackCatchAimTest, as many falls and as many times tracking again. That changed it from 0x81f7eae2. Since 15 December
 // 2026 a figure that falls out of the network gets the armature of its joints back and its bones may sleep, see
 // TrackLeaveTest, as many falls and as many times tracking again. That changed it from 0xb7e1ddbb.
-#define NB_EXPECTED_TRACK_MANY_HASH 0x0751e09eu
+#define NB_EXPECTED_TRACK_MANY_HASH 0x7bf5f7d1u
 
 static uint32_t RunTrackManyScenario( int threadCount, int* fellCount, int* trackedAgain )
 {

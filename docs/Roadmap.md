@@ -19949,6 +19949,99 @@ unter Linux, MinGW und MSVC, die Prüfsummen sind auf allen drei gleich und auß
 vor der Änderung. Seit dem sanfteren Schwung unten: ein schwingendes Bein höchstens 0,18° von Bild zu Bild, Prüfsumme
 0x80872f5c.
 
+### Auffangen nach Sprüngen der Bank (18. Dezember 2026)
+
+Auftrag „Ja, untersuchen“: die Stellen, an denen der Körper nach einem Sprung der Bank in Bruchteilen einer Sekunde
+zurückfällt und die Animation ihn auffängt (siehe „Sprünge im Winkel der Beine“).
+
+**Gemessen.** Eine Messkopie von `nebenan_match_check` gab bei jedem Sprung der Bank das Tempo des Schwerpunkts der
+Körper, das des gespielten und das des neuen Bildes aus (`nbMatchCatchFeatures`, Merkmale 24 und 26), und bei jedem
+Schritt den Abstand ohne die Arme, den das Auffangen ansieht. Die Läufe enden damit Bit für Bit wie ohne sie. Das Netz
+von Training 6, die sechs Bänke der Messung von 45ecf54, die ersten Saaten (336 Läufe) und 100 weitere auf ArmsBySide
+(200 Läufe), Gamepad und zufällig: 149 954 Sprünge, 13 Auffangen, 12 davon in den 0,6 s nach einem Sprung.
+
+| Tempo des neuen Bildes neben dem des Körpers | Sprünge | in 0,6 s aufgefangen | in 0,6 s 0,4 m daneben |
+|---|---:|---:|---:|
+| unter 0,5 m/s | 126 087 | 1 | 0,06 % |
+| 0,5 bis 1,0 m/s | 20 871 | 8 | 0,62 % |
+| 1,0 bis 1,5 m/s | 2 784 | 4 | 3,3 % |
+| ab 1,5 m/s | 212 | 5 | 12,7 % |
+
+(Ein Auffangen kann nach mehreren Sprüngen liegen und zählt dann bei jedem.) Die Suche der Bank fragt vom Bild aus, das
+die Figur spielt (`nbMatchQuery`), und weiß nichts vom Körper: Will die Steuerung halten, springt sie von einem Bild,
+das mit 1,9 m/s zur Seite läuft, auf den Anfang einer Aufnahme rückwärts (ArmsBySide, Saat 1151, 1,3 m/s neben dem
+Körper); die Animation ist nach den 0,25 s des Überblendens (`NB_MATCH_FADE`) bei 0,2 m/s, der Körper läuft mit 1,3 bis
+1,8 m/s weiter, ein Fuß bleibt 0,56 m zurück. Ebenso von rückwärts auf vorwärts (LimpLeft, Saat 727).
+
+**Varianten**, je dieselben 536 Läufe, umschaltbar in der Messkopie:
+
+| | vorher | Suche vom Tempo des Körpers | Grenze jetzt, 1,0 m/s | jetzt, 0,75 | jetzt und voraus, 1,0 | **jetzt und voraus, 0,75** |
+|---|---:|---:|---:|---:|---:|---:|
+| Stürze | 0 | 0 | 1 | 1 | 0 | **0** |
+| Auffangen | 13 | 8 | 6 | 4 | 5 | **4** |
+| Male 0,4 m oder mehr daneben | 190 | 176 | 96 | 63 | 86 | **40** |
+| erste Saaten: Abstand im Mittel | 0,1164 m | 0,1163 | 0,1161 | 0,1157 | 0,1160 | **0,1153** |
+| erste Saaten: größter Abstand je Lauf, Mittel | 0,3434 m | 0,3438 | 0,3367 | 0,3314 | 0,3353 | **0,3250** |
+| erste Saaten: Antwort auf die Steuerung | 0,480 s | 0,476 | 0,482 | 0,488 | 0,483 | **0,490** |
+| erste Saaten: Ruck im Median | 44,7 m/s² | 45,3 | 45,2 | 44,5 | 45,0 | **44,3** |
+
+Tempo- und Richtungsfehler und rutschende Füße bleiben in allen Varianten gleich (Tempo höchstens 0,005 m/s, Richtung
+höchstens 0,15° mehr), die Bank wechselt bis 2,3 % seltener; alle Läufe sind mit vier Threads Bit für Bit dieselben.
+
+- **Suche vom Tempo des Körpers** (das Tempo des Körpers statt das des Bildes in der Anfrage, immer; oder nur, wo beide
+  mehr als 0,5 m/s auseinander liegen: 8 Auffangen, 169 Male 0,4 m daneben): verworfen. Es koppelt zurück: Läuft der
+  Körper schneller zur Seite als die Animation, findet die Suche das schnelle Bild ArmsBySide_TR1 +2004 und springt alle
+  0,67 s von +2024 dorthin zurück, der Körper bleibt schnell (Saaten 4445, 4482, 6480). Mit einer Grenze darauf fing die
+  Animation dort dreimal hintereinander auf (12 Auffangen).
+- **Grenze auf das Tempo jetzt**: Liegt das gefundene Bild weiter als die Grenze vom Körper, nimmt die Figur das beste
+  Bild innerhalb. Sie fiel einmal, mit 1,0 und mit 0,75 m/s an derselben Stelle (ArmsBySide, Saat 6998): Sie geht mit
+  0,65 m/s rückwärts, soll vorwärts laufen, und die Grenze lässt ein Bild zu, das steht (ArmsBySide_TR1 +1200) und
+  gleich anläuft: 0,9 m/s vorwärts im Mittel über die nächste Drittelsekunde. Ihr Körper kommt nicht nach.
+- **Grenze auf das Tempo jetzt und im Mittel über die Drittelsekunde voraus** (aus dem ersten Punkt des Wegs voraus,
+  Merkmale 0 und 1): keine Stürze, am seltensten 0,4 m daneben. 0,75 m/s ist, was der Körper mit der Wendegrenze der
+  Anfrage (`NB_MATCH_ACCEL`, 3 m/s²) in den 0,25 s des Überblendens gewinnt. Die Antwort auf die Steuerung kommt 10 ms
+  später, auf ArmsBySide 20 ms.
+
+**Bestätigt auf den frischen Saaten** der sechs Stile (336 Läufe, auf denen keine Variante gewählt wurde):
+
+| frische Saaten | vorher | Grenze 0,75 m/s |
+|---|---:|---:|
+| Stürze | 0 | 0 |
+| Auffangen | 2 | 2 |
+| Male 0,4 m oder mehr daneben | 73 | **17** |
+| Abstand im Mittel / größter je Lauf | 0,1171 / 0,3446 m | 0,1161 / 0,3266 m |
+| Antwort auf die Steuerung | 0,481 s | 0,492 s |
+| Tempo- / Richtungsfehler | 0,412 m/s / 7,71° | 0,415 m/s / 7,83° |
+| Ruck im Median, rutschende Füße | 45,3 m/s², 0,0774 m/s | 45,0 m/s², 0,0773 m/s |
+
+**Treffer** mit 80 N s auf die Brust alle 3 s (Mess-Build mit `NB_DIAG_PUSH` wie in `tools/protomotions/README.md` unter
+„Wirkt ein Treffer dort, wo er trifft?“), die 12 Bänke der Treffermessungen, die Saaten 31, 67, 101, 103, 107, 109, 113
+und 127, je Steuerung etwa 9 500 Treffer:
+
+| Treffer, Gamepad / zufällig | vorher | Grenze 0,75 m/s |
+|---|---:|---:|
+| in 1,5 s gefallen | 31,1 / 25,2 % | 31,6 / 25,5 % |
+| nach 2 s wieder aufrecht | 56,9 / 61,5 % | 56,7 / 60,4 % |
+| aufgefangen | 25 483 / 25 509 | 25 170 / 25 397 |
+
+Die Unterschiede liegen in der Streuung: Eine Standardabweichung der Differenz sind etwa 0,7 Punkte; der größte
+Unterschied, aufrecht zufällig, sind 1,5 davon. Die Grenze gilt auch nach einem Treffer, der nicht aufgefangen wird; die Figur sucht dann unter den
+Bildern nahe dem Tempo, das der Treffer dem Körper gab. Das hilft nicht und schadet nicht messbar.
+
+**Gebaut.** `nbBankSearchWithin` (`src/motion_bank.c`) sucht wie `nbBankSearch` nur unter den Bildern, deren Wurzel
+jetzt und im Mittel über die Drittelsekunde voraus innerhalb einer Grenze um ein Tempo geht, und überspringt Blöcke,
+deren Bilder alle außerhalb liegen. `nbMatchAdvance` fragt sie, wo ein Netz die Figur hält (`nbTracksAnimation`), die
+Suche weder frisch noch nach einem Auffangen ist und das gefundene Bild außerhalb von `NB_MATCH_REACH` (=
+`NB_MATCH_ACCEL` · `NB_MATCH_FADE`, 0,75 m/s der Figur von 1,8 m) um den Schwerpunkt liegt; liegt keins innerhalb,
+bleibt das gefundene. Die Bibliothek gibt die Läufe der Messkopie Bit für Bit wieder (acht Läufe aller Stile). Die
+Animation allein, die Bänke und die Trainingsdaten bleiben unverändert: Ohne Netz sucht die Figur wie bisher. Neu ist
+`BankReachTest`; `TrackManyTest` folgt mit sechs Figuren einer Bank und ändert seine Prüfsumme (0x0751e09e → 0x7bf5f7d1,
+die Figuren fallen gleich oft, 18-mal, und gehen 12-mal wieder ins Netz). 309 Tests bestehen unter Linux, MinGW und
+MSVC, alle Prüfsummen gleich.
+
+Offen, nicht gemessen: Von den vier Auffangen mit der Grenze folgen zwei Sprüngen, deren Bild nur 0,2 m/s neben dem
+Körper geht (ArmsBySide, Saat 173); dort lag der Körper schon vor dem Sprung 0,4 m daneben.
+
 ### Sprünge im Winkel der Beine (18. Dezember 2026)
 
 Auftrag des Nutzers: „Ja, untersuchen“, zu den 309 Sprüngen über 1° von Bild zu Bild oben. **Gebaut:** Ein
@@ -20042,7 +20135,7 @@ Auffangen und die Bilder der Bank davor ausgibt; die Läufe enden damit Bit für
   neuen Bänke fangen nicht öfter auf; die vier mehr der ersten Saaten lagen auf anderen Wegen durch die Bank.
 - Nebenbei: Dieselben Stellen fangen wiederholt auf, etwa ArmsBySide_BR Bild 1199 (mit den neuen Bänken in Saat 131,
   mit beiden in Saat 7516). Dort fällt der Körper nach einem Sprung der Bank in Bruchteilen einer Sekunde zurück; das
-  ist älter als die Beine und nicht weiter gemessen.
+  ist älter als die Beine. Untersucht und behoben unter „Auffangen nach Sprüngen der Bank“.
 
 **Die Daten von 8d nochmals neu geschrieben** (18. Dezember 2026, 05:52 bis 06:37), wie oben unter „Beine
 auseinander“. Die Fassung von 0a4a733 liegt daneben als `~/nebenan_t8d_0a4a733.*`, `~/data/cmu/motions_0a4a733`,

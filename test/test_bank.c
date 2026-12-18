@@ -8,10 +8,12 @@
 #include "test_macros.h"
 
 #include "figure.h"
+#include "motion_bank.h"
 #include "world.h"
 
 #include "nebenan/nebenan.h"
 
+#include <float.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -1044,12 +1046,74 @@ static int GetUpTakenTest( void )
 	return 0;
 }
 
+// The search within reach of a velocity, see NB_MATCH_REACH: the frame of the plain search where that lies within reach,
+// the best within reach where it does not, and none where no frame lies within reach
+static int BankReachTest( void )
+{
+	BankFile file;
+	MakeBankFileOf( &file, 40, 40, 1.0f, false );
+	nbMotionBank* bank = nbCreateMotionBank( file.data, file.size );
+	ENSURE( bank != NULL );
+	nbMotionBankInfo info = nbMotionBank_GetInfo( bank );
+	const float weights[NB_BANK_GROUPS] = { 3.0f, 1.5f, 0.5f, 0.5f, 0.5f };
+
+	// Asked as a frame of the stand, the plain search finds a frame of the stand
+	float query[NB_BANK_FEATURES];
+	ENSURE( nbMotionBank_GetFeatures( bank, 45, query, NB_BANK_FEATURES, NULL ) );
+	float cost, withinCost;
+	int plain = nbBankSearch( bank, query, weights, &cost );
+	ENSURE( plain >= 40 );
+
+	// A body that stands: the same frame at the same cost
+	int same = nbBankSearchWithin( bank, query, weights, 0.0f, 0.0f, 0.5f, &withinCost );
+	ENSURE( same == plain && withinCost == cost );
+
+	// A body at a walk: a frame of the walk, the best of all within reach
+	int walk = nbBankSearchWithin( bank, query, weights, 0.0f, 1.0f, 0.5f, &withinCost );
+	float least = FLT_MAX;
+	int at = -1;
+	int inReach = 0;
+	for ( int i = 0; i < info.frameCount; ++i )
+	{
+		float f[NB_BANK_FEATURES];
+		bool search;
+		ENSURE( nbMotionBank_GetFeatures( bank, i, f, NB_BANK_FEATURES, &search ) );
+		if ( search && nbBankWithin( f, 0.0f, 1.0f, 0.5f ) )
+		{
+			inReach += 1;
+			float c = nbBankCost( bank, i, query, weights );
+			if ( c < least )
+			{
+				least = c;
+				at = i;
+			}
+		}
+	}
+	printf( "  stand asked of a body at a walk: frame %d of %d within reach, the plain search frame %d\n", walk, inReach, plain );
+	ENSURE( walk >= 0 && walk < 40 && walk == at && withinCost == least );
+
+	// Going on from a stand to a run asks more than the reach: the mean ahead counts as the velocity now does
+	ENSURE( nbBankWithin( query, 0.0f, 0.0f, 0.5f ) );
+	float start[NB_BANK_FEATURES];
+	memcpy( start, query, sizeof( start ) );
+	start[1] = 1.0f / 3.0f;
+	ENSURE( nbBankWithin( start, 0.0f, 0.0f, 0.5f ) == false );
+
+	// Faster than any frame goes: none
+	ENSURE( nbBankSearchWithin( bank, query, weights, 0.0f, 3.0f, 0.5f, &withinCost ) == -1 );
+
+	nbDestroyMotionBank( bank );
+	free( file.data );
+	return 0;
+}
+
 int BankTest( void );
 
 int BankTest( void )
 {
 	RUN_TEST( BankFileTest );
 	RUN_TEST( BankFeatureTest );
+	RUN_TEST( BankReachTest );
 	RUN_TEST( MatchFigureTest );
 	RUN_TEST( MatchFreshTest );
 	RUN_TEST( MatchEaseTest );
