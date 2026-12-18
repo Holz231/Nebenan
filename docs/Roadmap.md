@@ -20022,8 +20022,27 @@ je 30 s, 336 Läufe je Fassung und Saaten-Satz):
 | 28 frische | gebaut | 0 | 2 in 2 Läufen | 0,1171 / 0,3446 m | 74 m/s² |
 
 Der Sturz der sanften Fassung lag in ArmsBySide. Bei der gebauten liegen 4 der 5 Auffangen der ersten Saaten in
-ArmsBySide (3 Läufe), eines in LimpLeft; warum gerade dort, ist nicht gemessen. Der Median des härtesten Rucks je Lauf
-bleibt 45 m/s². Alle 2688 Läufe sind mit vier Threads Bit für Bit dieselben.
+ArmsBySide (3 Läufe), eines in LimpLeft. Der Median des härtesten Rucks je Lauf bleibt 45 m/s². Alle 2688 Läufe sind
+mit vier Threads Bit für Bit dieselben.
+
+**Die Auffangen nachgemessen** (Auftrag „Ja, messen“), mit einer Messkopie von `nebenan_match_check`, die jedes
+Auffangen und die Bilder der Bank davor ausgibt; die Läufe enden damit Bit für Bit wie zuvor:
+
+- Alle fünf entstehen gleich: Die Bank springt zu einem anderen Bild, und in den 0,2 bis 0,5 s danach wächst der
+  Abstand des Körpers zur Animation (ohne die Arme) von etwa 0,15 auf über 0,5 m; dann fängt die Animation ihn auf. Die
+  beiden Auffangen in Neutral, die es mit beiden Bänken gibt, entstehen ebenso.
+- In vier der fünf liegen die Beine in den Bildern ab dem Sprung in beiden Bänken gleich (höchstens 0,01° anders), über
+  die 2 s davor 0,1 bis 0,9° anders. Die Läufe sind vorher einen anderen Weg durch die Bank gegangen: Mit den beiden
+  Bänken endet kein Lauf Bit für Bit gleich.
+- 100 weitere Saaten auf ArmsBySide, Gamepad und zufällig, 400 Läufe: mit beiden Bänken je 8 Auffangen, in denselben 7
+  Läufen, höchstens 2 Schritte (1/30 s) auseinander und auf ein Bild der Bank genau an derselben Stelle; keine Stürze,
+  der mittlere Abstand gleich (0,1403 m mit Gamepad, 0,1194 m zufällig). Die Bilder in den 2 s davor unterscheiden sich
+  zwischen den Bänken um 0 bis 1,1°.
+- Über alle Saaten auf ArmsBySide damit 12 Auffangen mit den neuen Bänken, 8 mit denen von 0a4a733, je 312 Läufe. Die
+  neuen Bänke fangen nicht öfter auf; die vier mehr der ersten Saaten lagen auf anderen Wegen durch die Bank.
+- Nebenbei: Dieselben Stellen fangen wiederholt auf, etwa ArmsBySide_BR Bild 1199 (mit den neuen Bänken in Saat 131,
+  mit beiden in Saat 7516). Dort fällt der Körper nach einem Sprung der Bank in Bruchteilen einer Sekunde zurück; das
+  ist älter als die Beine und nicht weiter gemessen.
 
 **Die Daten von 8d nochmals neu geschrieben** (18. Dezember 2026, 05:52 bis 06:37), wie oben unter „Beine
 auseinander“. Die Fassung von 0a4a733 liegt daneben als `~/nebenan_t8d_0a4a733.*`, `~/data/cmu/motions_0a4a733`,
