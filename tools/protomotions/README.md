@@ -3230,7 +3230,8 @@ Arbeitsordner zuerst leert; `~/nb-t8` steht für den Ordner dieses Repos:
    das Training bleiben gleich, die Umrechnung gibt mit beiden Modellen dieselben Gelenkwinkel.
 2. Die Aufnahmen von CMU umrechnen (siehe „Die Aufnahmen von CMU auf der Figur“; die ASF-Dateien liegen neben den
    AMC-Dateien). Hier geschehen am 15. Dezember 2026, mit Rumpf und Hals verteilt; die Bank zum Aufstehen
-   kommt mit `--bank` dazu. Seit den Armen aus dem Körper (16. Dezember 2026) beide neu umrechnen, CMU wie dort und
+   kommt mit `--bank` dazu. Seit den Armen aus dem Körper (16. Dezember 2026) und den Beinen auseinander
+   (18. Dezember 2026) beide neu umrechnen, CMU wie dort und
    CrowdDNA mit `export_crowddna.py --jobs=12 ~/data/crowddna/unpacked/Push-Recovery-OpenSource
    tools/protomotions/nebenan_humanoid.xml ~/data/crowddna/motions_e16` in einen leeren Ordner; beide brauchen dafür
    die Sim-Bibliothek in `build-sim`.
@@ -3648,7 +3649,11 @@ Unterarme beim Schreiben der Bänke aus dem Körper zu schieben, ist nicht versu
 `nbsim_arms_out` der Sim-Bibliothek, die dafür in `build-sim` gebaut sein muss, oder wo `NEBENAN_SIM_LIBRARY` hinzeigt).
 Mit einem Arm über 2 cm im Körper danach 0,01 % statt 13,1 % der Bilder aller Bänke; Zahlen und Messung mit dem Netz in
 `docs/Roadmap.md` unter „Arme aus dem Körper“, die Durchsicht vom selben Abend (winzige Drehungen, doppelt so schnell)
-darunter.
+darunter. **Beine auseinander, gebaut am 18. Dezember 2026:** Vor den Armen drehen beide Werkzeuge auch die Beine mit
+`nbHumanoidLegsOut` auseinander (über `nbsim_legs_out`), mit den Fußkontakten, die `export_motion.stands` findet; die
+lag bis dahin in `export_bank.py` und ist unverändert verlegt (die Bank von WideLegs, deren Beine nie ineinander liegen,
+bleibt Byte für Byte gleich). Beine über 5 mm ineinander danach in 0,03 % statt 8,85 % der Bilder aller Bänke; Zahlen
+und die Messung mit dem Netz in `docs/Roadmap.md` unter „Beine auseinander“.
 
 **Warum `Drunk` fällt.** Die zufällige Steuerung und das Gamepad verlangen Rennen mit 2 bis 2,5 m/s, aber nur die Bank
 von `Angry` hält so ein Tempo; die anderen Stile rennen mit 1 bis 1,5 m/s. Die Suche landet dann immer wieder bei den

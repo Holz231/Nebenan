@@ -19846,6 +19846,106 @@ frische Suche nimmt die Hände aus den Knochen. Mit Gewicht 0 sind es Bit für B
   Körper in 0,0 % statt 11,2 % der Bilder. Ein Körper über 0,3 m in einem Bild: dieselben 98 Stücke (zuerst als 80
   gezählt, siehe oben), bis 0,46 m. Die Datei von 02fe4bd liegt als `~/nebenan_t8d_02fe4bd.pt` daneben.
 
+### Beine auseinander (18. Dezember 2026)
+
+Auftrag des Nutzers: „Ja, Beine auseinander“, nach dem Befund oben unter „Beine ineinander“. **Gebaut:**
+`nbHumanoidLegsOut` (`src/figure_check.c`) dreht die Beine einer Folge von Haltungen an der Hüfte nach außen, um die
+Achse nach vorn des Beckens, so wenig wie nötig, damit kein Oberschenkel, Schienbein oder Fuß mehr als 5 mm tiefer als
+in Ruhe im anderen Bein liegt. Die Regeln:
+
+- Ein Bein, dessen Fuß steht, dreht um einen Winkel, solange er steht: den größten, den ein Bild des Stands oder die
+  Schwünge daneben brauchen. So rutscht der Fuß nicht mehr als aufgenommen.
+- Steht ein Fuß, dreht nur das schwingende Bein; stehen beide oder keiner, drehen beide gleich.
+- Ein schwingendes Bein geht gleichmäßig über den Schwung vom Winkel des letzten Stands zu dem des nächsten, weiter,
+  wo es am anderen vorbei muss, über die Bilder geglättet.
+- Keine Hüfte geht weiter über ihre Grenze als in der Aufnahme. Liegt in einem Bild eines Stands die Hüfte an ihrer
+  Grenze, dreht der ganze Stand nur so weit, wie dieses Bild es zulässt.
+- Der Fuß behält seine Drehung im Becken, soweit das Sprunggelenk dabei nicht weiter über seine Grenze geht als in der
+  Aufnahme; sonst dreht die Sohle um den Rest mit dem Bein.
+- Erst die Beine, dann die Arme: Ein Arm, der auf einem Oberschenkel lag, kann nach dem Drehen in ihm liegen.
+
+Die Werkzeuge rufen sie über `nbsim_legs_out` der Sim-Bibliothek auf: `export_motion.legs_out` in `export()` und in
+`export_bank.one()`, vor `arms_out`, mit den Fußkontakten von `export_motion.stands` (dafür aus `export_bank.py`
+verlegt, unverändert). Damit gilt es für 100STYLE, die Bänke, CrowdDNA und CMU samt der Bank zum Aufstehen.
+
+**Wie es dazu kam**, gemessen über die 36 Bänke und die Bank zum Aufstehen (708 255 Bilder) mit einem Messprogramm im
+Scratch, das je Bank die Beine dreht, danach die Arme, und vorher und nachher vergleicht:
+
+- Erste Fassung: Der Ausgleich des Fußes drückte ein Sprunggelenk, das in der Aufnahme schon an seiner Grenze lag,
+  weiter darüber, und die Drehung wurde dann Bild für Bild festgehalten. In Neutral und LeanLeft 107-mal, immer vom
+  Sprunggelenk, nie von der Hüfte (Mess-Ausgabe je Bild). In einem Stand brach das den festen Winkel: bis 8,15° Sprung
+  von Bild zu Bild in LeanLeft, 1,66° in Neutral. Darum gibt jetzt der Fuß nach statt der Hüfte.
+- Zweite Fassung: Eine Hüfte an ihrer Grenze hielt den Winkel eines Stands in einzelnen Bildern fest, bis 7,48° Sprung
+  von Bild zu Bild in LeanBack. Darum nimmt jetzt der ganze Stand den kleinsten erlaubten Winkel: danach höchstens
+  0,07° von Bild zu Bild, solange der Fuß steht.
+- Dritte Fassung: Der Schwung ging erst in seinen letzten Bildern zum Winkel des nächsten Stands, im Test bis 1,2° von
+  Bild zu Bild. Gleichmäßig über den Schwung verteilt sinkt die Änderung von Bild zu Bild über alle Bänke im 99. Prozent
+  von 0,64° auf 0,31°, im 99,9. von 1,44° auf 0,73°.
+
+**Ergebnis**, Beine und danach Arme gedreht, über alle 708 255 Bilder:
+
+| Was | vorher | nachher |
+|---|---|---|
+| Beine mehr als 5 mm ineinander | 8,85 % | 0,03 % |
+| Beine mehr als 2 cm ineinander | 4,88 % | 0,01 % |
+| davon Old, mehr als 5 mm | 50,04 % | 0,00 % |
+| ein Arm mehr als 2 cm in einem Knochen | 0,01 % | 0,00 % |
+| Weg eines stehenden Fußes je Bild | 4,848 mm | 4,868 mm |
+
+Gedreht im Mittel 1,34°, höchstens 10,1° (LeanLeft). Ein stehendes Bein ändert seinen Winkel höchstens 0,07° von Bild
+zu Bild. In 8516 Bildern und Seiten hielt eine Hüftgrenze die Drehung unter dem Nötigen, in 201 Bildern liegen die
+Beine danach noch ineinander. Die Bank von WideLegs bleibt Byte für Byte gleich.
+
+Offen, gemessen, nicht geändert: 309 der 908 353 Änderungen von Bild zu Bild sind größer als 1°, die größte 4,85° in
+Punch. 158 davon liegen beim Abheben oder Aufsetzen. 212 liegen höchstens 6 Bilder neben einem Stand desselben Beins,
+der gar nicht gedreht ist. Nur bei 39 liegt die Hüfte dort selbst an ihrer Grenze. Warum diese Stände ungedreht
+bleiben, ist nicht weiter gemessen.
+
+**Mit dem Netz** (Netz von Training 6, das mit den Beinen wie bisher gelernt hat; `nebenan_match_check` des
+Hauptbranches; sechs Stile Old, LimpLeft, LimpRight, StartStop, ArmsBySide, Neutral; Gamepad und zufällige Steuerung;
+6 Figuren je 30 s; 336 Läufe je Fassung und Saaten-Satz):
+
+| Saaten | Bänke | Stürze | Auffangen | Abstand zur Animation, Mittel / fernster Knochen | härtester Ruck des Beckens |
+|---|---|---|---|---|---|
+| die 28 ersten | wie bisher | 1 | 5 in 3 Läufen | 0,1195 / 0,3451 m | 3260 m/s² |
+| die 28 ersten | Beine auseinander | 0 | 0 | 0,1163 / 0,3429 m | 69 m/s² |
+| 28 frische | wie bisher | 1 | 11 in 3 Läufen | 0,1202 / 0,3502 m | 9390 m/s² |
+| 28 frische | Beine auseinander | 0 | 2 in 2 Läufen | 0,1170 / 0,3457 m | 74 m/s² |
+
+Beide Stürze lagen in Old, dort auch die Rucke über 3000 m/s². Der Median des härtesten Rucks je Lauf bleibt gleich
+(45 m/s²). Am meisten gewinnt Old: der mittlere Abstand 0,0818 → 0,0789 und 0,0820 → 0,0793 m. Alle 1344 Läufe sind mit
+vier Threads Bit für Bit dieselben.
+
+**Die Daten von 8d neu geschrieben** (18. Dezember 2026, 00:58 bis 01:26): CMU samt der Bank zum Aufstehen und CrowdDNA
+neu umgerechnet, die alten liegen daneben als `~/data/cmu/motions_vor_beinen`, `~/data/cmu/getup_vor_beinen.nbbank` und
+`~/data/crowddna/motions_e16_vor_beinen`; danach `training8.sh` wie zuvor. Die Datei davor liegt als
+`~/nebenan_t8d_c87f306.*`. Geprüft gegen sie:
+
+- 12 032 Bewegungen, 3 226 222 Bilder, dieselben Namen, Längen und Anfänge; `.sources` und `.pushes.json` Byte für Byte
+  gleich (2386 Stöße). Alle Werte endlich, Quaternionen höchstens 3,6e-7 neben der Länge 1.
+- Die 36 Bänke sind dieselben wie die, mit denen oben mit dem Netz gemessen wurde.
+- In den Aufnahmen (100STYLE, CrowdDNA, CMU) ändern sich die Beine und sonst nur Unterarme und Hände; das Becken bleibt in
+  der Höhe gleich (CMU höchstens 6 mm, dort steht der tiefste Punkt des Körpers auf dem Boden). Die Bewegungen nach den
+  Bänken laufen die Bibliothek nach den neuen Bänken und gehen darum ganz andere Wege.
+- Unterarme und Hände: Die Arme werden nach den Beinen aus dem Körper gedreht. In 100STYLE liegt eine Hand in 0,72 % der
+  Bilder mehr als 1 cm anders als zuvor, in 0,15 % mehr als 10 cm; am meisten in HandsInPockets (eine Hand über 5 cm
+  in 8,6 % der Bilder, höchstens 0,25 m) und ArmsBySide (5,7 %). Nachgemessen, ob die Hände dabei weiter von der
+  Aufnahme weg kommen: Der Oberarm dreht etwa gleich weit gegen die Aufnahme (in HandsInPockets FW 13,3° gegen 14,2°),
+  aber teils in eine andere Richtung aus dem gedrehten Oberschenkel heraus. Der Abstand einer Hand zur Aufnahme, im
+  Mittel / im 99. Prozent / höchstens, Arme allein gegen erst die Beine: HandsInPockets 0,068 / 0,118 / 0,180 gegen
+  0,072 / 0,123 / 0,141 m, ArmsBySide 0,016 / 0,117 / 0,226 gegen 0,019 / 0,120 / 0,226 m, Crouched, ArmsFolded und Old
+  gleich oder besser.
+- Bewegungen nach den Bänken mit einem Knochen über 0,3 m in einem Bild: 24 statt 26, der weiteste derselbe (Elated,
+  0,393 m). Ein Fuß über 0,3 m in einem Bild: in den Aufnahmen dieselben (90_17 von CMU, Rushed_FR), in den Bewegungen
+  nach den Bänken ein Paar wie zuvor, an anderer Stelle (0,335 statt 0,308 m).
+
+**Test:** `LegsOutTest` in `test/test_figure.c`. 120 Haltungen; das linke Bein kreuzt beim Schwingen durch das rechte,
+auf beiden Füßen kreuzen beide. Danach liegen keine Knochen mehr als 6 mm ineinander, kein Gelenk liegt über seiner
+Grenze, die Beine drehen nur nach außen um die Achse nach vorn, ein stehendes Bein um genau einen Winkel, ein
+schwingendes höchstens 0,08° von Bild zu Bild; alle anderen Knochen bleiben Bit für Bit gleich. 308 Tests bestehen
+unter Linux, MinGW und MSVC, die Prüfsummen sind auf allen drei gleich und außer der neuen (0x1af145fd) dieselben wie
+vor der Änderung.
+
 ### Die übrigen offenen Punkte ohne Training (17. Dezember 2026)
 
 Was nach der Durchsicht vom 16. Dezember offen war und ohne Training geht, ist gemessen und, wo nötig, behoben. Die
@@ -19876,7 +19976,7 @@ Bewegungen zu 30 s je Lauf; alle enden mit vier Threads Bit für Bit gleich.
   höchstens 7,36 GB, mit `expandable_segments` 7,71 GB samt Zwischenspeicher, die Karte 9,8 GB, und die Werte der
   Auswertung sind Bit für Bit dieselben. Siehe README von `tools/protomotions`, „Speicher der Grafikkarte“.
 - **Der Ausreißer von `MatchArmsTest`, behoben:** ein Fehler im Test, siehe oben.
-- **Beine ineinander, gemessen, nicht geändert.** In 4,90 % der 704 335 Bilder der 36 Bänke liegen die Beine mehr als 2
+- **Beine ineinander, gemessen; gebaut am 18. Dezember 2026, siehe „Beine auseinander“.** In 4,90 % der 704 335 Bilder der 36 Bänke liegen die Beine mehr als 2
   cm ineinander (`nbCheckPose`), zu 67 % auf einem Fuß stehend, im Mittel 3,4 cm tief, höchstens 9,9 cm; am meisten Old
   (26,7 %, meist Fuß an Fuß), LimpRight (14,0), StartStop (13,4), LimpLeft (12,5), ArmsBySide (9,4) und LeanBack (7,4),
   alle übrigen unter 5 %. Die Knochen der Figur sind so dick wie die von Männern ihrer Größe und ihres Gewichts,
@@ -19889,7 +19989,8 @@ Bewegungen zu 30 s je Lauf; alle enden mit vier Threads Bit für Bit gleich.
   der 60 Updates aneinander, über ganze Läufe von Old (sechs, je rund 180 s) in 0,3 bis 1,3 % der Updates. Ob die
   Berührung den Sturz auslöste oder der beginnende Sturz die Berührung, zeigt das nicht. Die Kollision der Beine bleibt:
   Beine, die durcheinander gehen, sind nicht menschenmöglich (F94). Abhilfe wäre, die Beine der Aufnahmen
-  auseinanderzudrehen wie die Arme (`nbHumanoidArmsOut`); dort stehen die Füße auf dem Boden, das ist nicht gebaut.
+  auseinanderzudrehen wie die Arme (`nbHumanoidArmsOut`); dort stehen die Füße auf dem Boden, das war bis zum 18.
+  Dezember nicht gebaut.
 - **Punch mit Gamepad: Ursache des häufigeren Auffangens gemessen und behoben.** Seit der Grenze für das Überblenden der
   Arme (04cb504) fing die Animation Punch mit Gamepad öfter auf (oben 3 → 11). Gemessen mit einer Mess-Kopie, die bei
   jedem Auffangen den Abstand mit und ohne die Arme ausgibt, Punch, 56 Saaten: mit Gamepad 23-mal, davon in 30 von 69

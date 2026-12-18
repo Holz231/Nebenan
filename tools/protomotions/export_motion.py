@@ -6,7 +6,8 @@ the place of the root and the rotation of every body against its parent, as Prot
 Reads the files only, runs nothing from them.
 
 The motion goes onto the 19 bones as make_clip.py does it, at 30 frames per second, with --from and --to only that part
-of it in seconds, its arms turned out of the body of the figure, see arms_out, and is written in the axes of the model,
+of it in seconds, its legs turned apart, see legs_out, and its arms out of the body of the figure, see arms_out, and is
+written in the axes of the model,
 x ahead and z up. With --floor the lowest point of the whole
 body stands on the ground in every frame, for a motion that lies, kneels or falls, see make_clip.floor; without, the
 soles stand on it on average. In out.npz:
@@ -40,6 +41,17 @@ import make_clip as mc  # noqa: E402
 ARMS_TOLERANCE = 0.005
 # The arm bones, upper arm, forearm and hand, left and right, see nbHumanoidBone
 ARM_BONES = (7, 8, 9, 10, 11, 12)
+# The legs of a motion turn apart where a bone of one lies deeper than this in a bone of the other, in meters, see
+# legs_out; the thighs and the feet turn, see nbHumanoidBone
+LEGS_TOLERANCE = 0.005
+LEG_TURNED_BONES = (13, 15, 16, 18)
+# A foot stands while a corner of its sole is slower than this share of the speed of the pelvis, or this speed
+STAND_SHARE = 0.5
+STAND_SPEED = 0.2
+# and its lowest corner is less than this above the ground, which is the height of the lower sole in the lowest quarter
+# of the frames within this time
+STAND_HEIGHT = 0.04
+GROUND_SPAN = 1.0
 _library = None
 
 
@@ -157,6 +169,9 @@ def sim_library():
         _library.nbsim_arms_out.argtypes = [ctypes.POINTER(ctypes.c_float), ctypes.c_int, ctypes.c_float,
                                             ctypes.POINTER(ctypes.c_float)]
         _library.nbsim_arms_out.restype = None
+        _library.nbsim_legs_out.argtypes = [ctypes.POINTER(ctypes.c_float), ctypes.POINTER(ctypes.c_uint8), ctypes.c_int,
+                                            ctypes.c_float, ctypes.POINTER(ctypes.c_float)]
+        _library.nbsim_legs_out.restype = None
     return _library
 
 
@@ -187,6 +202,72 @@ def arms_out(frames, tolerance=ARMS_TOLERANCE):
     return int(result[0]), float(result[1]), float(result[2]), int(result[3])
 
 
+def legs_out(frames, feet, tolerance=LEGS_TOLERANCE):
+    """Turns the legs of the frames of make_clip.retarget, one motion, apart, in place, as the library does it,
+    nbHumanoidLegsOut: where a thigh, shin or foot lies deeper than the tolerance in a bone of the other leg, the legs
+    turn outward at the hips as little as they can, never farther past the limits of the hips and the ankles, a leg
+    whose foot stands by one angle as long as it stands, feet per frame whether the left and the right foot stand, see
+    stands. A recorded person has thinner legs than the bones of the figure and sets the feet closer, where the figure
+    collides and cannot follow. Only the thighs and the feet the library turned change, every other number stays as it
+    was. Turn the legs before the arms, see arms_out. Returns the legs turned, counted per frame and side, the most and
+    the sum of their turns in radians, the frames whose legs still lie in each other and the turns a hip held, see
+    nbLegsOutResult. Measured on 17 December 2026, see the roadmap."""
+    if not frames:
+        return 0, 0.0, 0.0, 0, 0
+    data = np.array([[list(r) for r in f['rotations']] for f in frames], dtype=np.float32)
+    if data.shape[1:] != (19, 4):
+        raise ValueError('the frames are not of the 19 bones of the library')
+    stand = np.ascontiguousarray(np.array(feet, dtype=bool).reshape(len(frames), 2), dtype=np.uint8)
+    was = data.copy()
+    result = np.zeros(5, dtype=np.float32)
+    sim_library().nbsim_legs_out(data.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
+                                 stand.ctypes.data_as(ctypes.POINTER(ctypes.c_uint8)), len(frames),
+                                 ctypes.c_float(tolerance), result.ctypes.data_as(ctypes.POINTER(ctypes.c_float)))
+    if result[3] < 0.0:
+        raise MemoryError('nbsim_legs_out found no memory for %d frames' % len(frames))
+    for f, now, before in zip(frames, data, was):
+        for i in LEG_TURNED_BONES:
+            if not np.array_equal(now[i], before[i]):
+                f['rotations'][i] = np.array(now[i], dtype=float)
+    return int(result[0]), float(result[1]), float(result[2]), int(result[3]), int(result[4])
+
+
+def soles(frames, bones):
+    """Per frame and foot the four corners of its sole"""
+    out = np.zeros((len(frames), 2, 4, 3))
+    for k, f in enumerate(frames):
+        p, q = mc.pose(bones, f['rotations'], f['root_p'], f['root_q'])
+        for side, foot in enumerate(mc.FEET):
+            center, half = np.array(bones[foot]['center']), np.array(bones[foot]['half'])
+            corners = [center + np.array([sx * half[0], sy * half[1], -half[2]]) for sx in (-1.0, 1.0) for sy in (-1.0, 1.0)]
+            out[k, side] = [p[foot] + mc.qrot(q[foot], c) for c in corners]
+    return out
+
+
+def stands(frames, bones):
+    """Per frame whether the left and the right foot stand: see STAND_SHARE"""
+    corners = soles(frames, bones)
+    n = len(frames)
+    lows = corners[:, :, :, 1].min(axis=2)
+    span = int(round(GROUND_SPAN * mc.FPS))
+    lower = lows.min(axis=1)
+    ground = np.array([np.percentile(lower[max(k - span, 0):k + span + 1], 25) for k in range(n)])
+    root = np.array([f['root_p'] for f in frames])
+    out = np.zeros((n, 2), dtype=bool)
+    for k in range(n):
+        before, after = max(k - 1, 0), min(k + 1, n - 1)
+        dt = (after - before) / mc.FPS
+        pelvis = float(np.hypot(*(root[after, [0, 2]] - root[before, [0, 2]]))) / dt if dt > 0 else 0.0
+        limit = max(STAND_SHARE * pelvis, STAND_SPEED)
+        for side in range(2):
+            moved = (corners[after, side] - corners[before, side]) / dt if dt > 0 else np.zeros((4, 3))
+            slowest = float(np.hypot(moved[:, 0], moved[:, 2]).min())
+            out[k, side] = slowest < limit and lows[k, side] - ground[k] < STAND_HEIGHT
+    for side in range(2):
+        out[:, side] = mc.steady(list(out[:, side]), False)
+    return out
+
+
 def bones_of():
     """The bones of the library, as tools/mannequin/dump_bones.c writes them"""
     return json.load(open(os.path.join(HERE, '..', 'mannequin', 'bones.json')))['bones']
@@ -215,6 +296,7 @@ def export(scene, model, out, on_floor=False, support=None, chains=()):
     if [b[0] for b in bodies] != names:
         raise ValueError('the model does not have the bodies of bones.json in their order')
     spread(frames, bodies, chains)
+    legs_out(frames, stands(frames, bones))
     arms_out(frames)
     if on_floor:
         mc.floor(frames, bones, support=support(frames) if support else None)

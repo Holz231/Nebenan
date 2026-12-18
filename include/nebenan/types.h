@@ -1335,6 +1335,24 @@ typedef struct nbArmsOutResult
 	int armsStillIn;
 } nbArmsOutResult;
 
+/// What nbHumanoidLegsOut did to a series of poses
+typedef struct nbLegsOutResult
+{
+	/// The legs it turned, counted once per pose and side, and how far outward at the hip, in radians: the most of them
+	/// and their sum
+	int legsTurned;
+	float mostTurn;
+	float sumTurn;
+
+	/// The poses whose legs still lie in each other more than a millimeter deeper than the tolerance: where the limits of
+	/// the hips let them out no farther
+	int legsStillIn;
+
+	/// The turns a hip at its limits held below the turn the leg needed, counted once per pose and side: a stance held
+	/// for one of its poses counts all of them
+	int legsHeld;
+} nbLegsOutResult;
+
 /// The clips of a figure, see nbFigureDef::clips and nbMakeHumanoidClip
 typedef enum nbFigureClip
 {

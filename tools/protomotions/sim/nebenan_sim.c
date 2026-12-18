@@ -650,6 +650,60 @@ NBSIM_API void nbsim_arms_out( float* rotations, int poseCount, float tolerance,
 	result[3] = (float)turned.armsStillIn;
 }
 
+// The legs of a series of poses of the humanoid turned apart, see nbHumanoidLegsOut, for the motions of
+// export_motion.py and the banks of export_bank.py: poseCount poses of the rotations of the 19 bones against their rest
+// pose, x y z w, the root's first and unused, in the axes of the library, changed in place, and of every pose whether
+// the left and the right foot stand, nonzero where they do. Needs no figure and no create. Writes the legs turned, the
+// most and the sum of their turns in radians, the poses whose legs still lie in each other and the turns a hip held to
+// result.
+NBSIM_API void nbsim_legs_out( float* rotations, const unsigned char* feet, int poseCount, float tolerance, float* result )
+{
+	result[0] = result[1] = result[2] = result[3] = result[4] = 0.0f;
+	if ( poseCount <= 0 )
+	{
+		return;
+	}
+	nbBoneDef bones[N];
+	nbMakeHumanoidBones( 1.8f, 74.0f, bones, N );
+	nbRigDef rig = nbDefaultRigDef();
+	rig.bones = bones;
+	rig.boneCount = N;
+	b3Quat* poses = malloc( sizeof( b3Quat ) * N * (size_t)poseCount );
+	bool* stands = malloc( sizeof( bool ) * 2 * (size_t)poseCount );
+	if ( poses == NULL || stands == NULL )
+	{
+		free( poses );
+		free( stands );
+		result[3] = -1.0f;
+		return;
+	}
+	for ( int k = 0; k < N * poseCount; ++k )
+	{
+		const float* r = rotations + 4 * k;
+		poses[k] = (b3Quat){ { r[0], r[1], r[2] }, r[3] };
+	}
+	for ( int k = 0; k < 2 * poseCount; ++k )
+	{
+		stands[k] = feet[k] != 0;
+	}
+	nbLegsOutResult turned = nbHumanoidLegsOut( &rig, poses, stands, poseCount, tolerance );
+	for ( int k = 0; k < N * poseCount; ++k )
+	{
+		float* r = rotations + 4 * k;
+		r[0] = poses[k].v.x;
+		r[1] = poses[k].v.y;
+		r[2] = poses[k].v.z;
+		r[3] = poses[k].s;
+	}
+	free( stands );
+	free( poses );
+	result[0] = (float)turned.legsTurned;
+	result[1] = turned.mostTurn;
+	result[2] = turned.sumTurn;
+	result[3] = (float)turned.legsStillIn;
+	result[4] = (float)turned.legsHeld;
+}
+
 // The mass of every bone of a figure in kilograms, in the order of the library
 NBSIM_API void nbsim_masses( float* masses )
 {

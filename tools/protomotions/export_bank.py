@@ -1,7 +1,8 @@
 """export_bank.py [--styles=A,B,...] [--jobs=n] dir out_dir: every style of the 100STYLE dataset as a bank of motions
 for the library, nbCreateMotionBank, F101 in the roadmap: <Style>.nbbank in out_dir, with every motion of the style
-cut as export_100style.py cuts it (Frame_Cuts.csv) and put onto the bones of the library as make_clip.py does, its arms
-turned out of the body of the figure as export_motion.arms_out does it, the same motion the network learns. dir holds the dataset as its zip unpacks. A bank that is there already is not
+cut as export_100style.py cuts it (Frame_Cuts.csv) and put onto the bones of the library as make_clip.py does, its legs
+turned apart and its arms out of the body of the figure as export_motion.legs_out and arms_out do it, the same motion
+the network learns. dir holds the dataset as its zip unpacks. A bank that is there already is not
 made again. With --styles only those styles, with --jobs that many at a time. Reads the files only, runs nothing from
 them. Run with python3 -I, needs numpy.
 
@@ -35,13 +36,8 @@ from skip_frames import pieces  # noqa: E402
 
 # The frames a second of the BVH files of the dataset, as Frame_Cuts.csv counts them
 SOURCE_FPS = 60.0
-# A foot stands while a corner of its sole is slower than this share of the speed of the pelvis, or this speed
-STAND_SHARE = 0.5
-STAND_SPEED = 0.2
-# and its lowest corner is less than this above the ground, which is the height of the lower sole in the lowest quarter
-# of the frames within this time
-STAND_HEIGHT = 0.04
-GROUND_SPAN = 1.0
+# A foot stands as export_motion.stands says, see there
+STAND_SHARE, STAND_SPEED, STAND_HEIGHT, GROUND_SPAN = em.STAND_SHARE, em.STAND_SPEED, em.STAND_HEIGHT, em.GROUND_SPAN
 NAME_BYTES = 32
 
 
@@ -52,40 +48,7 @@ def find(root, name):
     return None
 
 
-def soles(frames, bones):
-    """Per frame and foot the four corners of its sole"""
-    out = np.zeros((len(frames), 2, 4, 3))
-    for k, f in enumerate(frames):
-        p, q = mc.pose(bones, f['rotations'], f['root_p'], f['root_q'])
-        for side, foot in enumerate(mc.FEET):
-            center, half = np.array(bones[foot]['center']), np.array(bones[foot]['half'])
-            corners = [center + np.array([sx * half[0], sy * half[1], -half[2]]) for sx in (-1.0, 1.0) for sy in (-1.0, 1.0)]
-            out[k, side] = [p[foot] + mc.qrot(q[foot], c) for c in corners]
-    return out
-
-
-def stands(frames, bones):
-    """Per frame whether the left and the right foot stand, see the top of the file"""
-    corners = soles(frames, bones)
-    n = len(frames)
-    lows = corners[:, :, :, 1].min(axis=2)
-    span = int(round(GROUND_SPAN * mc.FPS))
-    lower = lows.min(axis=1)
-    ground = np.array([np.percentile(lower[max(k - span, 0):k + span + 1], 25) for k in range(n)])
-    root = np.array([f['root_p'] for f in frames])
-    out = np.zeros((n, 2), dtype=bool)
-    for k in range(n):
-        before, after = max(k - 1, 0), min(k + 1, n - 1)
-        dt = (after - before) / mc.FPS
-        pelvis = float(np.hypot(*(root[after, [0, 2]] - root[before, [0, 2]]))) / dt if dt > 0 else 0.0
-        limit = max(STAND_SHARE * pelvis, STAND_SPEED)
-        for side in range(2):
-            moved = (corners[after, side] - corners[before, side]) / dt if dt > 0 else np.zeros((4, 3))
-            slowest = float(np.hypot(moved[:, 0], moved[:, 2]).min())
-            out[k, side] = slowest < limit and lows[k, side] - ground[k] < STAND_HEIGHT
-    for side in range(2):
-        out[:, side] = mc.steady(list(out[:, side]), False)
-    return out
+soles, stands = em.soles, em.stands
 
 
 def one(job):
@@ -95,6 +58,7 @@ def one(job):
     for kind, source, start, stop in kinds:
         scene = mc.Window(mc.BvhScene(source), start / SOURCE_FPS, stop / SOURCE_FPS)
         frames = mc.retarget(scene, bones)[0]
+        em.legs_out(frames, stands(frames, bones))
         em.arms_out(frames)
         motions.append(('%s_%s' % (style, kind), frames, stands(frames, bones)))
     return write(out, motions, bones)
