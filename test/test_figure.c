@@ -6176,7 +6176,7 @@ static int ArmsOutTest( void )
 // stays as it is, bit for bit, and so does the left leg in its first stance, far from the swing. The turns are the same
 // on every platform, see the hash: the poses are made with the sine and cosine of Box3D. One pose alone, poses without
 // feet, a rig with other bones and no poses work or change nothing.
-#define NB_EXPECTED_LEGS_OUT_HASH 0x1af145fdu
+#define NB_EXPECTED_LEGS_OUT_HASH 0x80872f5cu
 
 // A rotation against the rest pose that turns a thigh about an axis in the frame of the pelvis
 static b3Quat TurnThigh( const nbBoneDef* bone, b3Vec3 axis, float angle )

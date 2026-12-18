@@ -19854,10 +19854,12 @@ Achse nach vorn des Beckens, so wenig wie nötig, damit kein Oberschenkel, Schie
 in Ruhe im anderen Bein liegt. Die Regeln:
 
 - Ein Bein, dessen Fuß steht, dreht um einen Winkel, solange er steht: den größten, den ein Bild des Stands oder die
-  Schwünge daneben brauchen. So rutscht der Fuß nicht mehr als aufgenommen.
+  Schwünge daneben bis 6 Bilder weit brauchen. So rutscht der Fuß nicht mehr als aufgenommen.
 - Steht ein Fuß, dreht nur das schwingende Bein; stehen beide oder keiner, drehen beide gleich.
 - Ein schwingendes Bein geht gleichmäßig über den Schwung vom Winkel des letzten Stands zu dem des nächsten, weiter,
-  wo es am anderen vorbei muss, über die Bilder geglättet.
+  wo es am anderen vorbei muss. Diesen Winkel hält es 6 Bilder davor und danach, wo es kann, und ändert ihn höchstens
+  um 0,2° von Bild zu Bild; schneller nur, wo ein Stand daneben weniger dreht, als ein Bild nahe daran braucht (seit dem
+  Abend, siehe „Sprünge im Winkel der Beine“ unten; bis dahin über die Bilder geglättet).
 - Keine Hüfte geht weiter über ihre Grenze als in der Aufnahme. Liegt in einem Bild eines Stands die Hüfte an ihrer
   Grenze, dreht der ganze Stand nur so weit, wie dieses Bild es zulässt.
 - Der Fuß behält seine Drehung im Becken, soweit das Sprunggelenk dabei nicht weiter über seine Grenze geht als in der
@@ -19896,10 +19898,10 @@ Gedreht im Mittel 1,34°, höchstens 10,1° (LeanLeft). Ein stehendes Bein ände
 zu Bild. In 8516 Bildern und Seiten hielt eine Hüftgrenze die Drehung unter dem Nötigen, in 201 Bildern liegen die
 Beine danach noch ineinander. Die Bank von WideLegs bleibt Byte für Byte gleich.
 
-Offen, gemessen, nicht geändert: 309 der 908 353 Änderungen von Bild zu Bild sind größer als 1°, die größte 4,85° in
-Punch. 158 davon liegen beim Abheben oder Aufsetzen. 212 liegen höchstens 6 Bilder neben einem Stand desselben Beins,
-der gar nicht gedreht ist. Nur bei 39 liegt die Hüfte dort selbst an ihrer Grenze. Warum diese Stände ungedreht
-bleiben, ist nicht weiter gemessen.
+Damals offen: 309 der 908 353 Änderungen von Bild zu Bild sind größer als 1°, die größte 4,85° in Punch. 158 davon
+liegen beim Abheben oder Aufsetzen. 212 liegen höchstens 6 Bilder neben einem Stand desselben Beins, der gar nicht
+gedreht ist. Nur bei 39 liegt die Hüfte dort selbst an ihrer Grenze. Untersucht und auf 71 gesenkt unter „Sprünge im
+Winkel der Beine“ unten.
 
 **Mit dem Netz** (Netz von Training 6, das mit den Beinen wie bisher gelernt hat; `nebenan_match_check` des
 Hauptbranches; sechs Stile Old, LimpLeft, LimpRight, StartStop, ArmsBySide, Neutral; Gamepad und zufällige Steuerung;
@@ -19944,7 +19946,96 @@ auf beiden Füßen kreuzen beide. Danach liegen keine Knochen mehr als 6 mm inei
 Grenze, die Beine drehen nur nach außen um die Achse nach vorn, ein stehendes Bein um genau einen Winkel, ein
 schwingendes höchstens 0,08° von Bild zu Bild; alle anderen Knochen bleiben Bit für Bit gleich. 308 Tests bestehen
 unter Linux, MinGW und MSVC, die Prüfsummen sind auf allen drei gleich und außer der neuen (0x1af145fd) dieselben wie
-vor der Änderung.
+vor der Änderung. Seit dem sanfteren Schwung unten: ein schwingendes Bein höchstens 0,18° von Bild zu Bild, Prüfsumme
+0x80872f5c.
+
+### Sprünge im Winkel der Beine (18. Dezember 2026)
+
+Auftrag des Nutzers: „Ja, untersuchen“, zu den 309 Sprüngen über 1° von Bild zu Bild oben. **Gebaut:** Ein
+schwingendes Bein hält den Winkel, den es braucht, bis 6 Bilder davor und danach, wo es kann, und ändert ihn sonst
+höchstens um 0,2° von Bild zu Bild (`NB_LEGS_OUT_SLOPE` in `src/figure_check.c`), statt über die Bilder geglättet zu
+werden. Schneller nur, wo ein Stand daneben weniger dreht, als ein Bild nahe daran braucht. Sprünge über 1° von Bild zu
+Bild danach 71 statt 309.
+
+**Gemessen** mit einem Messprogramm im Scratch und einer Kopie der Bibliothek, die je Bild jede Stufe von
+`nbHumanoidLegsOut` festhält: was das Bild braucht, das verbreiterte Bedürfnis, den Winkel des Stands, ihn nach der
+Hüfte, den Schwung, das Ende. Dazu die Bänke vor den Beinen, mit c87f306 neu ausgegeben; sie ergeben genau die Zahlen
+oben (708 255 Bilder, 8,85 %, 309 Sprünge). Jeder Sprung über 1° ist einer Ursache zugeordnet, für die alte Fassung:
+
+| Ursache | Sprünge | größter |
+|---|---|---|
+| der Stand daneben von einer Hüfte niedriger gehalten | 153 | 4,56° |
+| die Hüfte in diesem Bild an ihrer Grenze | 16 | 4,81° |
+| ein Stand ohne Drehung neben einem Schwung, der eine braucht | 44 | 1,70° |
+| ein kurzer Schwung zwischen Ständen verschiedener Drehung | 34 | 2,30° |
+| sonst: die verbreiterte Stufe des Schwungs reicht bis an den Stand | 48 | 1,48° |
+| Flackern: Stände oder Schwünge von 1 oder 2 Bildern | 0 | – |
+
+155 davon lagen beim Abheben oder Aufsetzen, 140 im Schwung. Der Hauptgrund: Das Bedürfnis eines Schwungs, um 6 Bilder
+verbreitert, hob den Stand daneben auf die volle Drehung. Danach hielt eine Hüfte, die in einem Bild des Stands an ihrer
+Grenze lag, den ganzen Stand niedriger. Der Schwung war aber mit sechs Durchgängen 1 2 1 aus dem verbreiterten
+Bedürfnis geglättet und sprang beim Abheben oder Aufsetzen auf den gehaltenen Stand. Beispiel ArmsFolded, Bewegung 7,
+Bild 334: der Stand auf 3,39° gehoben, von der Hüfte auf 0° gehalten, der Schwung springt beim Abheben 1,42°.
+
+Warum die Zählung am Winkel der Drehung (309) und am verlangten Winkel (295) verschieden ist: `b3MakeQuatFromAxisAngle`
+von Box3D rechnet Sinus und Kosinus mit einer Näherung (`b3ComputeCosSin`, damit alle Plattformen gleich rechnen). Sie
+dreht kleine Winkel 1,6 bis 1,8 % weiter als verlangt (5° → 5,08°) und liegt höchstens 0,19° daneben (bei 156°). Für
+`nbHumanoidLegsOut` ist das gleich, denn sie findet ihre Winkel durch Probieren; die 14 Sprünge mehr liegen alle knapp
+an 1°. Geprüft, ob dieselbe Näherung dort steckt, wo die Gelenkziele des Netzes in Drehungen umgerechnet werden: nein.
+Der Trainings-Simulator rechnet mit `sinf` und `cosf` (`FromVector` in `tools/protomotions/sim/nebenan_sim.c`), die
+Bibliothek mit ihrer eigenen Reihe (`nbTrackCosSin`), beide so genau wie ProtoMotions.
+
+**Fassungen**, über dieselben Bänke, erst die Beine, dann die Arme; „Beine näher als in Ruhe“ über die sechs Bänke der
+Messung mit dem Netz unten:
+
+| Fassung | Sprünge über 1°, an der Drehung / verlangt | Änderung je Bild, 99 % / 99,9 % / größte | Beine näher als in Ruhe | noch ineinander | Weg eines stehenden Fußes |
+|---|---|---|---|---|---|
+| bisher: verbreitert, geglättet | 309 / 295 | 0,31 / 0,73 / 4,85° | 5,00 % | 201 | 4,868 mm |
+| sanft: höchstens 0,2° je Bild, ohne Verbreiterung | 53 / 53 | 0,22 / 0,48 / 4,45° | 9,38 % | 222 | 4,855 mm |
+| gebaut: verbreitert gehalten, höchstens 0,2° je Bild | 71 / 63 | 0,28 / 0,53 / 4,85° | 5,03 % | 201 | 4,868 mm |
+
+Außerdem probiert, am verlangten Winkel gezählt: ohne Verbreiterung mit 0,3° je Bild 53 Sprünge (noch ineinander 236),
+mit 0,5° 44 (259); verbreitert gehalten mit 0,3° 63 Sprünge, Beine näher als in Ruhe 5,01 %. Mehr Glätten oder ein um 1
+bis 3 Bilder breiteres Bedürfnis machten es schlechter (65 bis 120 Sprünge). Kegel, die oben gekappt sind, verschoben
+die Fälle nur zu anderen Ursachen.
+
+Die sanfte Fassung ohne Verbreiterung war zuerst gebaut. Ihre Beine kommen sich aber in den Schwüngen öfter nahe (9,38
+statt 5,00 % der Bilder der sechs Bänke näher als in Ruhe), und das Netz folgte ihnen schlechter (Tabelle unten). Darum
+hält die gebaute Fassung die Verbreiterung bei und nimmt nur das Glätten heraus.
+
+Die 63 Sprünge der gebauten Fassung: 31 an einem Stand, den eine Hüfte niedriger hält (größter 4,38°), 9 an einer
+Hüfte in diesem Bild (4,81°), 23 in kurzen Schwüngen zwischen Ständen verschiedener Drehung (1,61°). Die ersten beiden
+gehen nicht weg, ohne eine Hüfte weiter über ihre Grenze zu drehen als in der Aufnahme: Der Winkel, den ein Bild des
+Schwungs braucht, liegt direkt an einem Stand, den die Hüfte niedriger hält. Die größte Änderung (4,85° in Punch) ist
+dieselbe wie zuvor.
+
+**Mit dem Netz**, wie oben unter „Beine auseinander“ (Netz von Training 6, sechs Stile, Gamepad und zufällig, 6 Figuren
+je 30 s, 336 Läufe je Fassung und Saaten-Satz):
+
+| Saaten | Bänke | Stürze | Auffangen | Abstand zur Animation, Mittel / fernster Knochen | härtester Ruck des Beckens |
+|---|---|---|---|---|---|
+| die 28 ersten | Beine auseinander, bisher | 0 | 0 | 0,1163 / 0,3429 m | 69 m/s² |
+| die 28 ersten | sanft | 0 | 2 in 2 Läufen | 0,1175 / 0,3447 m | 72 m/s² |
+| die 28 ersten | gebaut | 0 | 5 in 4 Läufen | 0,1164 / 0,3434 m | 65 m/s² |
+| 28 frische | Beine auseinander, bisher | 0 | 2 in 2 Läufen | 0,1170 / 0,3457 m | 74 m/s² |
+| 28 frische | sanft | 1 | 5 in 4 Läufen | 0,1182 / 0,3462 m | 4319 m/s² |
+| 28 frische | gebaut | 0 | 2 in 2 Läufen | 0,1171 / 0,3446 m | 74 m/s² |
+
+Der Sturz der sanften Fassung lag in ArmsBySide. Bei der gebauten liegen 4 der 5 Auffangen der ersten Saaten in
+ArmsBySide (3 Läufe), eines in LimpLeft; warum gerade dort, ist nicht gemessen. Der Median des härtesten Rucks je Lauf
+bleibt 45 m/s². Alle 2688 Läufe sind mit vier Threads Bit für Bit dieselben.
+
+**Die Daten von 8d nochmals neu geschrieben** (18. Dezember 2026, 05:52 bis 06:37), wie oben unter „Beine
+auseinander“. Die Fassung von 0a4a733 liegt daneben als `~/nebenan_t8d_0a4a733.*`, `~/data/cmu/motions_0a4a733`,
+`~/data/cmu/getup_0a4a733.nbbank` und `~/data/crowddna/motions_e16_0a4a733`. Eine Fassung mit dem sanften Schwung war
+schon geschrieben (04:57 bis 05:39) und ist überschrieben. Geprüft gegen die von 0a4a733:
+
+- 12 032 Bewegungen, 3 226 222 Bilder, dieselben Namen, Längen und Anfänge; `.sources` und `.pushes.json` Byte für Byte
+  gleich (2386 Stöße). Alle Werte endlich, Quaternionen höchstens 3,6e-7 neben der Länge 1.
+- Die sechs Bänke der Messung mit dem Netz sind dieselben wie in `~/v8d/banks`. Von den 36 Bänken sind 35 anders als
+  bei 0a4a733; WideLegs bleibt Byte für Byte gleich.
+- Bewegungen nach den Bänken mit einem Knochen über 0,3 m in einem Bild: 26 statt 24, die weiteste dieselbe (Elated,
+  0,393 m); mit einem Fuß darunter 4 statt 3. In den Aufnahmen dieselben wie zuvor.
 
 ### Die übrigen offenen Punkte ohne Training (17. Dezember 2026)
 

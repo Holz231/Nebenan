@@ -3653,7 +3653,8 @@ darunter. **Beine auseinander, gebaut am 18. Dezember 2026:** Vor den Armen dreh
 `nbHumanoidLegsOut` auseinander (über `nbsim_legs_out`), mit den Fußkontakten, die `export_motion.stands` findet; die
 lag bis dahin in `export_bank.py` und ist unverändert verlegt (die Bank von WideLegs, deren Beine nie ineinander liegen,
 bleibt Byte für Byte gleich). Beine über 5 mm ineinander danach in 0,03 % statt 8,85 % der Bilder aller Bänke; Zahlen
-und die Messung mit dem Netz in `docs/Roadmap.md` unter „Beine auseinander“.
+und die Messung mit dem Netz in `docs/Roadmap.md` unter „Beine auseinander“. Seit dem Abend schwingen die Beine
+sanfter, die Daten von 8d sind damit neu geschrieben, siehe „Sprünge im Winkel der Beine“ dort.
 
 **Warum `Drunk` fällt.** Die zufällige Steuerung und das Gamepad verlangen Rennen mit 2 bis 2,5 m/s, aber nur die Bank
 von `Angry` hält so ein Tempo; die anderen Stile rennen mit 1 bis 1,5 m/s. Die Suche landet dann immer wieder bei den

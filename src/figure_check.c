@@ -917,9 +917,16 @@ nbArmsOutResult nbHumanoidArmsOut( const nbRigDef* rig, b3Quat* rotations, int p
 #define NB_LEGS_OUT_SCAN 0.02f
 #define NB_LEGS_OUT_HALVINGS 16
 
-// The turn of a swinging leg: what it needs widened by this many poses each way and smoothed with as many passes of
-// 1 2 1, so that the smoothed turn stays at least what every pose needs
+// How many poses before and after a pose that needs a turn a swinging leg keeps it, and how near a stance a pose of the
+// swing next to it lies for the stance to take its turn: room for the legs, which touch at rest and collide in a world.
+// Without it the legs of six banks lay closer than at rest in 9.4 instead of 5.0 % of the frames, and the network of
+// training 6 followed them 1.2 mm worse, see "Sprünge im Winkel der Beine" in docs/Roadmap.md
 #define NB_LEGS_OUT_REACH 6
+
+// How much the turn of a swinging leg changes from one pose to the next at most, in radians: 0.2 degrees, 6 a second
+// at 30 poses a second; more only where a stance next to it turns less than a pose near it needs. Measured against 0.3
+// and 0.5 degrees on 18 December 2026, see "Sprünge im Winkel der Beine" in docs/Roadmap.md
+#define NB_LEGS_OUT_SLOPE 0.0034907f
 
 // A turn smaller than this, in radians, is none: a hundredth of a millimeter at the foot, see NB_ARMS_OUT_LEAST
 #define NB_LEGS_OUT_LEAST 1.0e-5f
@@ -1162,13 +1169,14 @@ nbLegsOutResult nbHumanoidLegsOut( const nbRigDef* rig, b3Quat* rotations, const
 	b3Vec3 across = b3Normalize( b3Sub( body->rest[nb_humanoidThighLeft].p, body->rest[nb_humanoidThighRight].p ) );
 	body->axis = b3Normalize( b3Cross( across, b3Vec3_axisY ) );
 
-	// need: what each leg needs in each pose; turns: the turn it gets; reach: the need of a swinging leg widened
+	// need: what each leg needs in each pose; turns: the turn it gets; reach: the need of a swinging leg widened; curve
+	// and shelf: the turns of one swing
 	size_t floats = sizeof( float ) * 2 * (size_t)poseCount;
 	float* need = nbAlloc( floats );
 	float* turns = nbAlloc( floats );
 	float* reach = nbAlloc( floats );
-	float* smooth = nbAlloc( sizeof( float ) * ( (size_t)poseCount + 2 ) );
-	float* swap = nbAlloc( sizeof( float ) * ( (size_t)poseCount + 2 ) );
+	float* curve = nbAlloc( sizeof( float ) * (size_t)poseCount );
+	float* shelf = nbAlloc( sizeof( float ) * (size_t)poseCount );
 	memset( need, 0, floats );
 	memset( turns, 0, floats );
 	memset( reach, 0, floats );
@@ -1323,9 +1331,12 @@ nbLegsOutResult nbHumanoidLegsOut( const nbRigDef* rig, b3Quat* rotations, const
 	}
 
 	// A swing goes from the turn of the stance before to that of the stance after evenly over all its poses, and turns
-	// farther where its widened need is more, smoothed with NB_LEGS_OUT_REACH passes of 1 2 1: each pose an average of
-	// poses no farther than the need was widened, so no less than it needs. Until 17 December 2026 the swing went from
-	// one stance to the next only in its last poses, up to 1.2 degrees a pose in LegsOutTest
+	// farther where a pose needs more: no pose less than it needs, and from each pose that needs a turn down by
+	// NB_LEGS_OUT_SLOPE a pose, faster only where it must reach the turn of the stance next to it. Where it can, it keeps
+	// its widened need, coming down from it by NB_LEGS_OUT_SLOPE a pose too, and rises from a stance no faster. At the
+	// ends of a motion a swing keeps the turn of its one stance. Until 18 December 2026 the widened need was smoothed
+	// with 6 passes of 1 2 1 instead: that took the full turn up to the stance, and where a hip held the stance lower,
+	// the turn changed by up to 4.6 degrees from one pose to the next
 	for ( int side = 0; side < 2; ++side )
 	{
 		for ( int j = 0; j < poseCount; )
@@ -1341,38 +1352,53 @@ nbLegsOutResult nbHumanoidLegsOut( const nbRigDef* rig, b3Quat* rotations, const
 				++end;
 			}
 			int count = end - j;
-			float before = j > 0 ? turns[2 * ( j - 1 ) + side] : end < poseCount ? turns[2 * end + side] : reach[2 * j + side];
-			float after = end < poseCount ? turns[2 * end + side] : j > 0 ? before : reach[2 * ( end - 1 ) + side];
-			if ( j == 0 && end < poseCount )
-			{
-				before = b3MaxFloat( after, reach[2 * j + side] );
-			}
-			if ( end == poseCount && j > 0 )
-			{
-				after = b3MaxFloat( before, reach[2 * ( end - 1 ) + side] );
-			}
-			smooth[0] = before;
-			smooth[count + 1] = after;
+			bool pinnedBefore = j > 0, pinnedAfter = end < poseCount;
+			float before = pinnedBefore ? turns[2 * ( j - 1 ) + side] : pinnedAfter ? turns[2 * end + side] : 0.0f;
+			float after = pinnedAfter ? turns[2 * end + side] : before;
 			for ( int i = 0; i < count; ++i )
 			{
-				float even = before + ( after - before ) * (float)( i + 1 ) / (float)( count + 1 );
-				smooth[i + 1] = b3MaxFloat( even, reach[2 * ( j + i ) + side] );
+				curve[i] = before + ( after - before ) * (float)( i + 1 ) / (float)( count + 1 );
 			}
-			for ( int pass = 0; pass < NB_LEGS_OUT_REACH; ++pass )
+			for ( int q = 0; q < count; ++q )
 			{
-				swap[0] = before;
-				swap[count + 1] = after;
-				for ( int i = 1; i <= count; ++i )
+				float n = need[2 * ( j + q ) + side];
+				if ( n <= 0.0f )
 				{
-					swap[i] = 0.25f * ( smooth[i - 1] + 2.0f * smooth[i] + smooth[i + 1] );
+					continue;
 				}
-				float* t = smooth;
-				smooth = swap;
-				swap = t;
+				float down0 = pinnedBefore ? b3MaxFloat( NB_LEGS_OUT_SLOPE, ( n - before ) / (float)( q + 1 ) ) : NB_LEGS_OUT_SLOPE;
+				float down1 = pinnedAfter ? b3MaxFloat( NB_LEGS_OUT_SLOPE, ( n - after ) / (float)( count - q ) ) : NB_LEGS_OUT_SLOPE;
+				for ( int i = q; i >= 0 && n - down0 * (float)( q - i ) > 0.0f; --i )
+				{
+					curve[i] = b3MaxFloat( curve[i], n - down0 * (float)( q - i ) );
+				}
+				for ( int i = q + 1; i < count && n - down1 * (float)( i - q ) > 0.0f; ++i )
+				{
+					curve[i] = b3MaxFloat( curve[i], n - down1 * (float)( i - q ) );
+				}
 			}
 			for ( int i = 0; i < count; ++i )
 			{
-				turns[2 * ( j + i ) + side] = b3MaxFloat( smooth[i + 1], need[2 * ( j + i ) + side] );
+				shelf[i] = reach[2 * ( j + i ) + side];
+			}
+			for ( int i = 1; i < count; ++i )
+			{
+				shelf[i] = b3MaxFloat( shelf[i], shelf[i - 1] - NB_LEGS_OUT_SLOPE );
+			}
+			for ( int i = count - 2; i >= 0; --i )
+			{
+				shelf[i] = b3MaxFloat( shelf[i], shelf[i + 1] - NB_LEGS_OUT_SLOPE );
+			}
+			for ( int i = 0; i < count; ++i )
+			{
+				float kept = shelf[i];
+				kept = pinnedBefore ? b3MinFloat( kept, before + NB_LEGS_OUT_SLOPE * (float)( i + 1 ) ) : kept;
+				kept = pinnedAfter ? b3MinFloat( kept, after + NB_LEGS_OUT_SLOPE * (float)( count - i ) ) : kept;
+				curve[i] = b3MaxFloat( curve[i], kept );
+			}
+			for ( int i = 0; i < count; ++i )
+			{
+				turns[2 * ( j + i ) + side] = curve[i];
 			}
 			j = end;
 		}
@@ -1427,8 +1453,8 @@ nbLegsOutResult nbHumanoidLegsOut( const nbRigDef* rig, b3Quat* rotations, const
 			b3DestroyHull( body->hulls[i] );
 		}
 	}
-	nbFree( swap, sizeof( float ) * ( (size_t)poseCount + 2 ) );
-	nbFree( smooth, sizeof( float ) * ( (size_t)poseCount + 2 ) );
+	nbFree( shelf, sizeof( float ) * (size_t)poseCount );
+	nbFree( curve, sizeof( float ) * (size_t)poseCount );
 	nbFree( reach, floats );
 	nbFree( turns, floats );
 	nbFree( need, floats );

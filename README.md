@@ -2639,7 +2639,8 @@ Oberschenkel oder den anderen Arm legt, mit Schulter und Ellbogen so wenig wie m
 über die Bilder geglättet. Die Werkzeuge für die Bänke und die Trainingsdaten rufen sie für jede Bewegung auf, siehe
 „Arme aus dem Körper“ in `docs/Roadmap.md`. `nbHumanoidLegsOut` dreht die Beine auseinander, wo eine Aufnahme sie
 ineinander legt, an der Hüfte nach außen und nie weiter über eine Grenze; ein Bein, dessen Fuß steht, dreht um einen
-festen Winkel, solange er steht, damit der Fuß nicht rutscht, siehe „Beine auseinander“ dort. Die Werkzeuge rufen sie
+festen Winkel, solange er steht, damit der Fuß nicht rutscht, und ein schwingendes ändert seinen Winkel höchstens um
+0,2° von Bild zu Bild, wo die Stände daneben es zulassen, siehe „Beine auseinander“ dort. Die Werkzeuge rufen sie
 vor `nbHumanoidArmsOut` auf. Ein Spiel prüft damit eigene Clips und Stände, bevor eine Figur sie
 spielt: Ein Clip, der von einem anderen Skelett umgerechnet ist, dreht oft ein Gelenk weiter, als sein Knochen kann.
 Anlass ist die Regel des Projekts, dass jede Bewegung einer Figur menschenmöglich sein muss, und die erste Messung

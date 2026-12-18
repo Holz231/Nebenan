@@ -472,15 +472,16 @@ NB_API nbArmsOutResult nbHumanoidArmsOut( const nbRigDef* rig, b3Quat* rotations
 /// the frame of the pelvis as far as the ankles can without going farther past their limits than in the pose, and turn
 /// with the leg by the rest. A leg whose foot stands, feet[2 * pose] for the left and feet[2 * pose + 1] for the right,
 /// turns by one angle as long as it stands, so that the foot moves no more on the ground than recorded: the most any
-/// pose of the stance or the swings next to it need, or less where a hip lies at its limits in a pose of the stance.
-/// While the other foot stands only the swinging leg turns, and where both or neither stand, both alike. A swinging leg
-/// turns from the angle of its last stance to that of the next evenly over the swing, farther where it needs to pass
-/// the other leg, smoothed over the poses. The poses follow each other as the frames of one motion. Feet may be null:
-/// then no foot stands. Rotations holds poseCount poses of rig->boneCount
-/// rotations against the rest pose, the root's unused, as nbCheckPose takes one, and is changed in place; the rig must be
-/// the humanoid with nb_humanoidBoneCount bones. Turn the legs before the arms, see nbHumanoidArmsOut: an arm that lay
-/// on a thigh may lie in it once the thigh turned. Deterministic. For the banks and motions a network learns from, see
-/// tools/protomotions/export_motion.py.
+/// pose of the stance or of the swings next to it within 6 poses of it needs, or less where a hip lies at its limits in
+/// a pose of the stance. While the other foot stands only the swinging leg turns, and where both or neither stand, both
+/// alike. A swinging leg turns from the angle of its last stance to that of the next evenly over the swing, and farther
+/// where it needs to pass the other leg, keeping that turn for 6 poses before and after where it can, and changes its
+/// turn by no more than 0.2 degrees from one pose to the next but where a stance next to it turns less than a pose near
+/// it needs. The poses follow each other as the frames of one motion. Feet may be null: then no foot stands. Rotations
+/// holds poseCount poses of rig->boneCount rotations against the rest pose, the root's unused, as nbCheckPose takes one,
+/// and is changed in place; the rig must be the humanoid with nb_humanoidBoneCount bones. Turn the legs before the arms,
+/// see nbHumanoidArmsOut: an arm that lay on a thigh may lie in it once the thigh turned. Deterministic. For the banks
+/// and motions a network learns from, see tools/protomotions/export_motion.py.
 NB_API nbLegsOutResult nbHumanoidLegsOut( const nbRigDef* rig, b3Quat* rotations, const bool* feet, int poseCount,
 										  float tolerance );
 
