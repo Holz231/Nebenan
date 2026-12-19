@@ -20303,8 +20303,73 @@ Steuerung, dasselbe Programm (`match_check` von 209253f) auf den Bänken von 4ce
 Mal Auffangen, beides im selben Lauf (`Neutral`, zufällige Steuerung, Saat 2477), jetzt 1 Sturz und 6 Mal Auffangen in 4
 Läufen. Der Lauf mit Saat 2477 fängt sich jetzt zweimal und stürzt nicht. Neu stürzt die Figur in `Neutral` mit Gamepad
 und Saat 67 und fängt sich dort einmal; dazu fängt sie sich in `LimpRight` (zufällig, Saat 547) einmal und in
-`ArmsBySide` (zufällig, Saat 5081) zweimal. Die Ursachen sind nicht gemessen. Der mittlere Fehler ist 0,1162 statt
-0,1159 m, in `ArmsBySide` 0,1301 statt 0,1289 m. Alle 2 016 Läufe sind mit vier Threads Bit für Bit gleich.
+`ArmsBySide` (zufällig, Saat 5081) zweimal. Warum, ist in „Auffangen nach den neuen Armen“ unten gemessen. Der mittlere
+Fehler ist 0,1162 statt 0,1159 m, in `ArmsBySide` 0,1301 statt 0,1289 m. Alle 2 016 Läufe sind mit vier Threads Bit für
+Bit gleich.
+
+### Auffangen nach den neuen Armen (19. Dezember 2026)
+
+Auftrag des Nutzers: „Ja, messen“, zu den 6 statt 2 Mal Auffangen mit den Bänken von c9cf1fe in „Arme heraus: zwei
+Lösungen“ oben. Gemessen mit einer Messkopie von `match_check` auf 209253f, dem Programm jener Läufe
+(`tools/measure/catch_spots.patch`). Sie schreibt jeden Sprung der Bank, jedes Auffangen und den Abstand, nach dem die
+Figur aufgefangen wird: der fernste Knochen ohne die Arme, aufgefangen ab 0,5 m. Alle nachgespielten Läufe enden Bit für
+Bit wie die gemessenen.
+
+**Die vier Läufe.** Jedes der 6 Mal Auffangen folgt einem Sprung der Bank an eine von drei Stellen: `Neutral_FR +753`
+(Gamepad mit Saat 67, zufällig mit Saat 2477), `LimpRight_BR +49` (Saat 547) und `ArmsBySide_FR +17` (Saat 5081). Dort
+wird die Animation langsamer oder dreht, und der Körper fällt in 0,3 bis 0,5 s mehr als 0,5 m zurück, am weitesten ein
+Fuß oder der Kopf. Dieselben Stellen erreichen auch die Läufe mit den Bänken von 4ce2821. Der Lauf mit Saat 2477 fängt
+sich dort vorher genauso, nach denselben Sprüngen, und stürzt danach; jetzt stürzt er nicht. Mit Saat 67 und 547 spielen
+beide Läufe bis zum Auffangen genau dieselben Bilder; deren Arme liegen in den 1,5 s davor in beiden Bänken höchstens
+0,6° auseinander. Mit den alten Bänken steigt der Abstand dort auf 0,40 und 0,45 m, knapp unter die Grenze. Die Läufe
+trennen sich viel früher: Der Abstand weicht nach 5 bis 7 s zuerst um 0,1 bis 0,2 mm ab, weil die Arme der Bilder davor
+um bis zu 0,5 bis 3,9° anders stehen; die Bänke unterscheiden sich nur in den Armen. In `ArmsBySide` trennen sie sich
+schon nach dem dritten Schritt, weil die Arme der ersten Bilder dort um bis zu 7,7° anders stehen. Ob ein späterer
+Sprung an eine dieser Stellen die 0,5 m überschreitet, hängt daran, wie der Körper dort ankommt.
+
+**Mehr Saaten.** 84 neue Saaten auf denselben 6 Bänken, 1 008 Läufe je Variante, und 168 weitere nur auf `ArmsBySide`,
+336 je Variante, mit `tools/measure/catch_spots.sh`. Zusammen mit den ersten 1 008 Läufen:
+
+| je Variante | Bänke von 4ce2821 | Bänke von c9cf1fe | p |
+|---|---|---|---|
+| alle Stile, 2 352 Läufe: Auffangen | 12 in 6 Läufen | 27 in 11 Läufen | 0,33 (Läufe) |
+| Stürze | 2 | 5 | 0,45 |
+| `ArmsBySide`, 672 Läufe: Auffangen | 6 in 3 Läufen | 19 in 6 Läufen | 0,51 (Läufe) |
+| Stürze | 0 | 3 | 0,25 |
+| Abstand über 0,4 m (504 Läufe) | 64 Mal | 81 Mal | 0,18 |
+| über 0,3 m | 1 667 Mal | 1 645 Mal | |
+| mittlerer Fehler über alle Knochen (504 Läufe) | 0,1287 m | 0,1298 m | |
+| `Neutral`, 336 Läufe: Auffangen | 6 in 3 Läufen | 7 in 4 Läufen | |
+| Stürze | 2 | 2 | |
+| `LimpRight`, 336 Läufe: Auffangen | 0 | 1 | |
+| `Old`, `LimpLeft`, `StartStop` | 0 | 0 | |
+
+p ist ein exakter Test (Fisher, zweiseitig), wie wahrscheinlich ein solcher Unterschied auch ohne Ursache ist. Wo sich
+die Figur in einem Lauf mehrmals fängt, ist das eine Kette: Sie wird aufgefangen und fällt gleich wieder zurück. Jedes
+Auffangen der neuen Saaten, mit beiden Bänken, folgt einem Sprung an eine von 6 Stellen, und an jede springen beide
+Bänke etwa gleich oft:
+
+| Stelle | 4ce2821: Läufe mit einem Sprung dorthin, davon mit Auffangen in 1 s | c9cf1fe |
+|---|---|---|
+| `ArmsBySide_FR +723` | 148, 2 | 152, 2 |
+| `ArmsBySide_FR +538` | 98, 1 | 112, 1 |
+| `ArmsBySide_TR1 +2005` | 64, 0 | 69, 2 |
+| `ArmsBySide_BR +316` | 21, 0 | 24, 1 |
+| `Neutral_FR +753` | 49, 2 | 46, 2 |
+| `Neutral_FW +313` | 19, 1 | 19, 1 |
+
+`ArmsBySide_FR +723` ist die Drehung auf der Stelle, nach der sich die Figur schon nach der Grenze für Sprünge dreimal
+fing, `ArmsBySide_TR1 +2005` das schnelle Bild zur Seite, zu dem die verworfene Suche vom Tempo des Körpers immer wieder
+sprang (beides in „Auffangen nach Sprüngen der Bank“). In den Bildern, die die Läufe in den Sekunden vor einem Auffangen
+spielen, liegen die Arme der beiden Bänke höchstens 0,6° (Saaten 67, 547), 3,8° (7829) und 6,0° (7121) auseinander.
+
+**Ergebnis.** Kein Auffangen geht auf eine Stelle zurück, die es mit den alten Bänken nicht gibt, und kein Unterschied
+liegt außerhalb des Zufalls. Wenn die neuen Arme etwas ändern, dann in `ArmsBySide`: Nur dort stehen die Arme der Bänke
+deutlich anders, im Mittel 3,1° und in 23 % der Bilder mehr als 5° (in `Neutral` 0,2°, in `LimpRight` 0,1°, in `Old`
+0,3°). Nur dort folgt das Netz im Mittel 1,1 mm schlechter, und dort liegen 13 der 15 zusätzlichen Male Auffangen und
+alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Training 6 endete am 12. Dezember und hat weder
+die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
+die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
 ### Sprünge im Winkel der Beine (18. Dezember 2026)
 

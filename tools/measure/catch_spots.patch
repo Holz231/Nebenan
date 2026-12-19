@@ -1,0 +1,146 @@
+diff --git a/src/figure_match.c b/src/figure_match.c
+index e2e483d..1638be4 100644
+--- a/src/figure_match.c
++++ b/src/figure_match.c
+@@ -16,6 +16,7 @@
+ //
+ // Deterministic as the rest of the library: the search in a fixed order, no threads within it, no function of the libm.
+ 
++#include <math.h>
+ #include "figure.h"
+ #include "motion_bank.h"
+ #include "world.h"
+@@ -549,6 +550,10 @@ static bool nbMatchSteered( const nbFigure* f, float scale )
+ 	return now->faceVelocity == false && b3AbsFloat( nbWrapAngle( now->heading - then->heading ) ) > NB_MATCH_STEERED_TURN;
+ }
+ 
++void nbTrackDiag( const nbFigure* f, float* out );
++#include <stdio.h>
++#include <stdlib.h>
++
+ void nbMatchAdvance( const nbWorld* world, nbFigure* f, float timeStep )
+ {
+ 	// A motion played through, see nbMatchStartThrough, ends: the figure walks after its bank again, from the frame
+@@ -593,6 +598,31 @@ void nbMatchAdvance( const nbWorld* world, nbFigure* f, float timeStep )
+ 	f->matchCaught += timeStep;
+ 	bool caught = fresh == false && f->matchCaught >= NB_MATCH_CATCH_GAP && nbTrackStraying( f ) &&
+ 				  (float)( b3Body_GetPosition( f->bones[0].bodyId ).y - f->frame.p.y ) >= NB_MATCH_CATCH_LOW * scale;
++	static int diagPlay = -1;
++	if ( diagPlay < 0 )
++	{
++		const char* e = getenv( "NB_DIAG_PLAY" );
++		diagPlay = e == NULL ? 0 : ( e[0] == '2' ? 2 : 1 );
++	}
++	if ( diagPlay == 2 )
++	{
++		float d[5];
++		nbTrackDiag( f, d );
++		fprintf( stderr, "P %d %.3f\n", world->figureUpdates, (double)d[0] );
++	}
++	else if ( diagPlay )
++	{
++		float d[5];
++		nbTrackDiag( f, d );
++		b3Vec3 pv = b3Body_GetLinearVelocity( f->bones[0].bodyId );
++		float dw, dwx, dwz;
++		nbMatchWish( f, scale, &dw, &dwx, &dwz );
++		fprintf( stderr, "PLAY %p %d %.3f lost %.4f far %d drift %.3f %.3f body %.3f anim %.3f want %.3f caught %d fresh %d\n",
++				 (const void*)world, world->figureUpdates, (double)f->matchTime, (double)d[0], (int)d[1],
++				 (double)sqrtf( d[2] * d[2] + d[4] * d[4] ), (double)d[3], (double)sqrtf( pv.x * pv.x + pv.z * pv.z ),
++				 (double)sqrtf( f->matchVelocity.x * f->matchVelocity.x + f->matchVelocity.z * f->matchVelocity.z ),
++				 (double)( scale * sqrtf( dwx * dwx + dwz * dwz ) ), caught ? 1 : 0, fresh ? 1 : 0 );
++	}
+ 	// A motion played through looks for nothing until its end
+ 	if ( f->matchThrough == false && ( fresh || caught || f->matchClock <= 0.0f || end ) )
+ 	{
+@@ -643,12 +673,30 @@ void nbMatchAdvance( const nbWorld* world, nbFigure* f, float timeStep )
+ 			float better = start ? NB_MATCH_START : NB_MATCH_BETTER;
+ 			stay = same || cost >= better * nbBankCost( bank, here, query, nbMatchWeights );
+ 		}
++		if ( best >= 0 && stay == false && diagPlay )
++		{
++			int hm = nbBankMotionOf( bank, here ), bm = nbBankMotionOf( bank, best );
++			float body[NB_BANK_FEATURES], dl[5];
++			nbMatchCatchFeatures( f, scale, body );
++			nbTrackDiag( f, dl );
++			const float* fh = nbBankFeaturesAt( bank, f->matchTime );
++			const float* fb = nbBankFeaturesAt( bank, (float)best );
++			fprintf( stderr, "JUMP %p %d from %d %s +%d to %d %s +%d cost %.3f stay %.3f fresh %d caught %d lost %.3f body %.3f %.3f here %.3f %.3f best %.3f %.3f\n", (const void*)world,
++					 world->figureUpdates, here, nbMotionBank_GetMotionName( bank, hm ), here - nbMotionBank_GetMotionStart( bank, hm ),
++					 best, nbMotionBank_GetMotionName( bank, bm ), best - nbMotionBank_GetMotionStart( bank, bm ), (double)cost,
++					 (double)nbBankCost( bank, here, query, nbMatchWeights ), fresh ? 1 : 0, caught ? 1 : 0, (double)dl[0],
++					 (double)body[24], (double)body[26], (double)fh[24], (double)fh[26], (double)fb[24], (double)fb[26] );
++		}
+ 		if ( best >= 0 && stay == false )
+ 		{
+ 			// Caught, the pose fades from that of the body as where it starts
+ 			nbMatchJump( f, bank, (float)best, fresh || caught, timeStep, NB_MATCH_FADE, NB_MATCH_ARM_RATE );
+ 			f->matchSwitches += fresh || caught ? 0 : 1;
+ 		}
++		if ( caught && diagPlay )
++		{
++			fprintf( stderr, "CATCH %p %d\n", (const void*)world, world->figureUpdates );
++		}
+ 		if ( caught )
+ 		{
+ 			f->matchCaught = 0.0f;
+diff --git a/src/figure_track.c b/src/figure_track.c
+index b19ec1b..8b06da1 100644
+--- a/src/figure_track.c
++++ b/src/figure_track.c
+@@ -245,6 +245,8 @@ typedef struct nbTrack
+ 	float* targets;
+ 	int* nonzero;
+ 	int nonzeroCount;
++	int diagFar;
++	float diagFarOff;
+ } nbTrack;
+ 
+ //----------------------------------------------------------------------------------------------------------------------
+@@ -1138,6 +1140,8 @@ static void nbTrackSee( nbFigure* f, nbTrack* track )
+ 	double ahead = (double)( track->decisions + 1 ) / (double)t->controlHz;
+ 	float farthest = 0.0f;
+ 	float farthestKept = 0.0f;
++	int diagFar = -1;
++	float diagFarOff = -1.0f;
+ 	bool humanoid = f->boneCount == nb_humanoidBoneCount;
+ 	for ( int i = 0; i < f->boneCount; ++i )
+ 	{
+@@ -1155,6 +1159,11 @@ static void nbTrackSee( nbFigure* f, nbTrack* track )
+ 				farthest = b3MaxFloat( farthest, off );
+ 				bool arm = humanoid && nb_humanoidUpperArmLeft <= i && i <= nb_humanoidHandRight;
+ 				farthestKept = arm ? farthestKept : b3MaxFloat( farthestKept, off );
++				if ( arm == false && off > diagFarOff )
++				{
++					diagFar = i;
++					diagFarOff = off;
++				}
+ 				if ( i == t->anchor )
+ 				{
+ 					track->drift = b3SubPos( now.p, track->aimed[i].p );
+@@ -1176,6 +1185,8 @@ static void nbTrackSee( nbFigure* f, nbTrack* track )
+ 		track->calm = still ? track->calm + 1.0f / t->controlHz : 0.0f;
+ 		track->error = farthest;
+ 		track->lostError = farthestKept;
++		track->diagFar = diagFar;
++		track->diagFarOff = diagFarOff;
+ 		track->hasAimed = true;
+ 		track->groundHeight = track->aheadGround[0];
+ 		float period = 1.0f / t->controlHz;
+@@ -1687,6 +1698,16 @@ bool nbTrackCalm( const nbFigure* f )
+ 		   track->calm >= NB_TRACK_CALM_TIME - 1.0e-4f;
+ }
+ 
++void nbTrackDiag( const nbFigure* f, float* out )
++{
++	const nbTrack* t = f->track;
++	out[0] = t != NULL ? t->lostError : -1.0f;
++	out[1] = t != NULL ? (float)t->diagFar : -1.0f;
++	out[2] = t != NULL ? t->drift.x : 0.0f;
++	out[3] = t != NULL ? t->drift.y : 0.0f;
++	out[4] = t != NULL ? t->drift.z : 0.0f;
++}
++
+ bool nbTrackStraying( const nbFigure* f )
+ {
+ 	// Only while the network drives it: a figure that fell keeps its track until it tracks again or goes back to its
