@@ -50,8 +50,11 @@ def main():
             sys.exit('%s is of an older export_crowddna.py, write the motions again' % path)
         fps, first, frames = float(piece['fps']), int(piece['start']), int(piece['frames'])
         start = float(row['start']) - first / fps
+        # the piece ends at its last frame, as ProtoMotions ends the motion, motion_length in simulator_state.py: a
+        # push that begins there never acts, until 19 December 2026 such were listed and not counted as cut through
+        end = (frames - 1) / fps
         rate, curve = float(row['rate']), [float(v) for v in row['curve']]
-        if start + len(curve) / rate <= 0.0 or start >= frames / fps:
+        if start + len(curve) / rate <= 0.0 or start >= end:
             calm += 1
             continue
         direction = [float(row['x']), float(row['y']), float(row['z'])]
@@ -60,7 +63,7 @@ def main():
         if mirror:
             direction[1], local[1], bone = -direction[1], -local[1], other(bone)
             mirrored += 1
-        cut += int(start < 0.0 or start + len(curve) / rate > frames / fps)
+        cut += int(start < 0.0 or start + len(curve) / rate > end)
         table[piece['piece']] = dict(start=round(start, 4), rate=rate, curve=curve, direction=direction, bone=bone,
                                      local=local, scale=float(row['scale']), mass=float(row['mass']), trial=trial,
                                      mirrored=mirror)

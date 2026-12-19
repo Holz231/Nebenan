@@ -20081,6 +20081,58 @@ vor, sie dreht vom ersten Bild an mit `NB_MATCH_TURN`. Ob der Körper der Figur 
 das Netz von Training 6, ist nicht gemessen. Die Bewegungen nach den Bänken in den Daten von 8d spielt die Animation
 allein, ohne beide Grenzen; mit dem Netz von 8d die vier Stellen oben nachsehen.
 
+### Durchsicht vom 19. Dezember 2026: Netz, Bank-Suche, Beine, Daten
+
+Auf Wunsch des Nutzers („suche weitere optimierungen und fehler aber nur echte“). Drei Prüfer lasen unabhängig
+voneinander die Commits seit der letzten Durchsicht: die Suche der Bank mit der Grenze für Sprünge, das Überblenden der
+Arme und `nbTrackStraying`; das Auseinanderdrehen der Beine; die Werkzeuge des Trainings. Selbst gemessen habe ich, wo
+die Bibliothek Zeit verbraucht. Jeder Befund unten ist nachgemessen, wo nicht anders gesagt.
+
+**Das Netz vier Eingaben auf einmal (gebaut).** Mit 16 geführten Figuren gingen auf einem Thread drei Viertel der Zeit
+eines Schritts in die Netze. `nbTrackForward` sammelt jetzt die Eingaben einer Schicht, die nicht null sind, und nimmt
+vier auf einmal: Jede Summe bekommt dieselben Produkte in derselben Reihenfolge und wird einmal statt viermal gelesen
+und geschrieben. Netz von Training 6, Ryzen 7 7800X3D: eine Entscheidung 210 statt 320 µs; 16 geführte Figuren 2,85 statt
+3,57 ms je Schritt auf einem Thread (der langsamste von hundert 6,6 statt 8,8 ms), mit 8 Threads 1,32 statt 1,51 ms.
+Dieselbe Prüfsumme in allen Läufen, 310 Tests mit denselben Prüfsummen unter Linux, MinGW und MSVC. Acht Eingaben auf
+einmal waren nicht schneller; die Entscheidungen mehrerer Figuren zu bündeln brachte mit der Schleife von vorher nur 3
+bis 12 %, weil alle Gewichte in den Cache passen; AVX2 brächte noch einmal das 1,3- bis 1,5-Fache (nicht gebaut, siehe
+`docs/Optimierungen.md`).
+
+**Test für die Suche in Reichweite (gebaut).** `BankReachTest` prüfte die Grenze an einem Gang, der in jedem Block der
+Suche gleich schnell geht. Der Prüfer nahm die Prüfung je Bild heraus und schnitt Blöcke an der falschen Grenze ab: Alle
+Tests bestanden, auf echten Bänken waren 729 und 258 von 1000 Suchen falsch. Neu `BankReachAllTest`: eine Bank, die aus
+dem Stand vorwärts und seitwärts beschleunigt, 6 480 Suchen gegen alle Bilder einzeln. Fünf eingebaute Fehler im
+Abschneiden der Blöcke fallen jetzt auf, drei davon in diesem Test, zwei schon in `TrackManyTest`. Sonst fand der Prüfer
+an der Suche nichts: 180 000 Suchen auf den 36 Bänken, auch mit erzwungenen Gleichständen, gaben dasselbe Bild und
+dieselben Kosten wie alle Bilder einzeln; die Grenze kostet 3 bis 8 % der Zeit der Suchen.
+
+**Zwei Stöße von CrowdDNA wirkten nie (behoben).** `pushes_of.py` nahm als Ende eines Stücks frames / fps, ProtoMotions
+beendet die Bewegung beim letzten Bild, (frames − 1) / fps (`motion_length` in `simulator_state.py`). Zwei der 2 386
+Einträge begannen genau dort, `S5_SI_PH0_1_p00` und sein Spiegelbild; beide Stöße liegen ganz im nächsten Stück. Jetzt
+2 384 Einträge, sonst gleich; `~/nebenan_t8d.pushes.json` ist damit neu geschrieben.
+
+**`training9.sh` (behoben)** baute ohne Pfade auf den Bänken von Training 8 auf, die vor dem Herausdrehen der Arme und
+dem Auseinanderdrehen der Beine geschrieben sind, und auf den Bewegungen von 8c. Jetzt auf 8d.
+
+**Beine auseinander: Der Standfuß rutscht (gemessen, nicht behoben).** Ein Bein, dessen Fuß steht, dreht über den Stand
+um einen Winkel, aber um die Achse vor dem Becken. Der Fuß liegt dadurch um etwa Winkel × 0,87 m versetzt, und dieser
+Versatz dreht mit dem Becken: Dreht sich das Becken über dem stehenden Fuß, rutscht der Fuß. Nachgemessen an den Bänken
+vor und nach dem Auseinanderdrehen (`~/t8/legsdiag/banks_pre` gegen `~/v8d/banks`): In 2 170 von 45 211 Ständen geht der
+Fuß mehr als 20 mm weiter als in der Aufnahme, in 265 mehr als 50 mm, am weitesten 147 mm in `Punch_FR` (linker Fuß,
+Bilder 1452 bis 1464, 7,4° gedreht, das Becken dreht dabei etwa 96°). Die Sohle eines stehenden Fußes liegt in 4 507
+Bildern und Seiten mehr als 10 mm höher als aufgenommen und in 1 346 mehr als 10 mm tiefer, bis 62 mm höher und 42 mm
+tiefer; nach dem Auseinanderdrehen setzt nichts die Sohlen wieder auf den Boden. `LegsOutTest` sieht das nicht: Becken
+und Beine stehen dort in jeder Haltung gerade. Zum Vergleich: Die Mitte eines stehenden Fußes wandert in der Aufnahme
+selbst, mit dem Abrollen, im Mittel 70 mm über einen Stand. Abhilfe wäre, den Versatz eines Stands in der Welt
+festzuhalten statt im Becken; dafür braucht `nbHumanoidLegsOut` die Drehung des Beckens in der Welt.
+
+**Beine auseinander: Das Schwungbein bleibt im Standbein (laut Prüfer, nicht nachgemessen).** Was das Schwungbein
+braucht, wird mit dem Winkel des Standbeins gerechnet, bevor eine Hüfte an ihrer Grenze den Stand niedriger hält. Von den
+201 Haltungen, deren Beine noch ineinander liegen, sind 53 auf einem Fuß; in allen käme das Schwungbein innerhalb seiner
+Grenzen heraus. Nach dem Halten neu gerechnet: 154 statt 201, dafür 70 statt 63 Sprünge über 1°. Ebenfalls laut Prüfer,
+nur an einer gebauten Haltung und in keiner Aufnahme: Wo ein Drehen kaum hilft (Hüften und Knie 90° gebeugt), dreht ein
+Bein bis an die Grenze der Hüfte.
+
 ### Sprünge im Winkel der Beine (18. Dezember 2026)
 
 Auftrag des Nutzers: „Ja, untersuchen“, zu den 309 Sprüngen über 1° von Bild zu Bild oben. **Gebaut:** Ein

@@ -52,7 +52,7 @@ ist hier nicht gelaufen.
 | `training7.sh` | schreibt die Bewegungen von Training 7: die Aufnahmen von Training 5 und je Stil 4 Bewegungen nach seiner Bank zufällig gesteuert, 4 mit schweren Wechseln und 4 wie mit einem Gamepad, mit der Bibliothek von `tracker-fresh-ghost`, in Stücken von 10 s |
 | `vary_npz.py` | spiegelt die Bewegungen eines Ordners links gegen rechts (`--mirror`) und schneidet sie auf Wunsch in Stücke; vom Agenten der Runden (Runde 258), braucht nur numpy |
 | `training8.sh` | schreibt die Bewegungen von Training 8: die von Training 7 neu, ohne die kaputte Stelle von `LimpLeft_BR`, mit den Kontakten der Füße an der Sohle und jede auch gespiegelt |
-| `training9.sh` | schreibt die Bewegungen von Training 9 (E11 R3): die von Training 8c und dazu je Stil 20 Stürze der Figur in der Bibliothek, aufgestanden nach der Bank zum Aufstehen aus der Lage, die die Ragdoll einnahm (`nebenan_match_check getup`), gespiegelt und geschnitten |
+| `training9.sh` | schreibt die Bewegungen von Training 9 (E11 R3): die von Training 8d und dazu je Stil 20 Stürze der Figur in der Bibliothek, aufgestanden nach der Bank zum Aufstehen aus der Lage, die die Ragdoll einnahm (`nebenan_match_check getup`), gespiegelt und geschnitten |
 | `mimic_match7.py` | das Experiment von Training 7: `mimic_match6.py` mit dem Ende einer Übung erst bei 0,75 m und kräftigeren Stößen |
 | `mimic_match8.py` | das Experiment von Training 8: `mimic_match7.py` mit Korrekturen auf die Animation statt ganzer Gelenkwinkel und einer Belohnung für Hände und Füße; vorbereitet, noch nicht trainiert |
 | `sim/nebenan/residual.py` | die Korrektur-Aktion für ProtoMotions: die Steuerung, die dem Simulator die Haltung der Bewegung einen Schritt voraus gibt, und die Aktion ohne den Versatz der Gelenke |
@@ -3130,6 +3130,27 @@ Am 19. Dezember 2026 nachgesehen: Die übrigen Auffangen folgen alle Sprüngen m
 Tempo zum Körper passt. Eine zweite Grenze auf die Drehung über die Drittelsekunde voraus (45°) nimmt sie fast ganz, aber
 nur ein Viertel der Male 0,4 m daneben, und die Figur antwortet 12 ms später, auf ArmsBySide 32 ms: gemessen, nicht
 gebaut. Mit dem Netz von 8d nachsehen.
+
+## Das Netz vier Eingaben auf einmal (19. Dezember 2026): gemessen und eingebaut
+
+`nbTrackForward` rechnet jede Schicht als Bias plus jede Eingabe, die nicht null ist, mal ihre Zeile von Gewichten, der
+Reihe nach. Bisher las und schrieb es dafür jede Summe einmal je Eingabe; jetzt sammelt es die Eingaben, die nicht null
+sind, und nimmt vier auf einmal. Jede Summe bekommt dieselben Produkte in derselben Reihenfolge, das Ergebnis ist Bit für
+Bit dasselbe. Gemessen mit dem Netz von Training 6 (785 Eingaben, sechs Schichten von 1024, 46 Ausgänge) auf dem Ryzen 7
+7800X3D:
+
+| | vorher | jetzt |
+|---|---:|---:|
+| eine Entscheidung (`nbTracker_Act`) | 320 µs | 210 µs |
+| 16 geführte Figuren, ein Thread, je Schritt (langsamster von hundert) | 3,57 ms (8,8) | 2,85 ms (6,6) |
+| 16 geführte Figuren, 8 Threads, je Schritt (langsamster von hundert) | 1,51 ms (2,39) | 1,32 ms (2,05) |
+
+Gemessen mit `nebenan_match_check --track NETZ --bank Neutral.nbbank cost 16 20 5 THREADS`, je drei Läufe im Wechsel,
+alle mit derselben Prüfsumme 0x6a2ac851. Die 310 Tests bestehen unter Linux, MinGW und MSVC mit denselben Prüfsummen. In
+einem Testprogramm mit derselben Rechnung: MSVC unter `/fp:strict` 164 statt 243 µs; acht Eingaben auf einmal nicht
+schneller als vier; die Entscheidungen von 4 bis 16 Figuren gebündelt mit der Schleife von vorher nur 3 bis 12 %, weil
+alle Gewichte (24 MB) in den Cache des Prozessors passen; AVX2 auf vier Eingaben auf einmal noch einmal 1,3- bis
+1,5-mal schneller (nicht gebaut, siehe `docs/Optimierungen.md`).
 
 ## Training 8c messen: mit und ohne die Korrekturen hinter dem Netz (15. Dezember 2026)
 

@@ -1,26 +1,27 @@
 #!/bin/bash
-# The motions of training 9, E11 R3 in the roadmap: getting up after a fall. Those of training 8c, and to them falls of
+# The motions of training 9, E11 R3 in the roadmap: getting up after a fall. Those of training 8d, and to them falls of
 # the figure in the library, 20 for each of the 30 styles of 100STYLE: it walks or runs in a direction at random, is
 # knocked down, in three of four with a hit from a direction at random, and gets up after the bank to get up after
 # (nbFigure_SetGetUp, the recordings of CMU) from the pose the ragdoll took, without a network, see nebenan_match_check
 # getup. What it does then, from that pose into the recording and up to standing, is what a network follows in a game
-# after a fall. Mirrored, cut into pieces of at most 10 s, packed and laid behind the motions of training 8c; the pushes of
+# after a fall. Mirrored, cut into pieces of at most 10 s, packed and laid behind the motions of training 8d; the pushes of
 # CrowdDNA are copied beside the new file, as their pieces keep their names. From Ubuntu (WSL2); paths from the
 # environment:
 #   NEBENAN    this repo, with nebenan_match_check built in build-sim (default the repo this script lies in)
 #   PROTO      ProtoMotions with its .venv (default ~/ProtoMotions)
-#   BANKS      the banks of the 30 styles, as training8.sh wrote them (default ~/v8/banks)
+#   BANKS      the banks of the 30 styles, as training8.sh wrote them (default ~/v8d/banks; until 19 December 2026 those
+#              of training 8, ~/v8/banks, written before the arms were turned out and the legs apart)
 #   GETUP      the bank to get up after, export_cmu.py --bank (default ~/data/cmu/getup.nbbank)
-#   BASE       the motion file of training 8c (default ~/nebenan_t8c.pt), with its .pushes.json beside it
+#   BASE       the motion file of training 8d (default ~/nebenan_t8d.pt), with its .pushes.json beside it
 #   WORK       where everything on the way goes, emptied first (default ~/v9)
 #   OUT        the file for --motion-file (default ~/nebenan_t9.pt)
 #   FALLS      falls per style (default 20)
 set -euo pipefail
 NEBENAN=${NEBENAN:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}
 PROTO=${PROTO:-~/ProtoMotions}
-BANKS=${BANKS:-~/v8/banks}
+BANKS=${BANKS:-~/v8d/banks}
 GETUP=${GETUP:-~/data/cmu/getup.nbbank}
-BASE=${BASE:-~/nebenan_t8c.pt}
+BASE=${BASE:-~/nebenan_t8d.pt}
 V=${WORK:-~/v9}
 OUT=${OUT:-~/nebenan_t9.pt}
 FALLS=${FALLS:-20}
@@ -51,7 +52,7 @@ tail -1 "$V/export_gait.log"
 python -I "$NEBENAN/tools/protomotions/vary_npz.py" --mirror $MJCF "$V/getup_npz" "$V/getup_both"
 python -I "$NEBENAN/tools/protomotions/cut_motions.py" "$V/getup_both" "$V/getup_cut"
 
-echo "== 3. pack and lay behind training 8c $(date +%H:%M)"
+echo "== 3. pack and lay behind training 8d $(date +%H:%M)"
 python "$NEBENAN/tools/protomotions/to_proto.py" $MJCF "$V/getup_cut" "$V/getup_motions" > "$V/to_proto.log" 2>&1
 tail -1 "$V/to_proto.log"
 python protomotions/components/motion_lib.py --motion-path "$V/getup_motions" --output-file "$V/getup.pt" \

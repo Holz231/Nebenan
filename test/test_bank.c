@@ -73,6 +73,48 @@ static void MakeBankFileOf( BankFile* file, int walkFrames, int standFrames, flo
 	}
 }
 
+// Two motions of 90 frames at 30 frames a second, upright in the rest pose: the first speeds up from rest along +z at
+// 1.5 m/s squared, the second to the left along +x at 0.6 m/s squared. Their speed changes within every block the
+// search of the bank prunes by, so the reach of a velocity takes some frames of a block and leaves others.
+static void MakeRampBankFile( BankFile* file )
+{
+	file->frames[0] = 90;
+	file->frames[1] = 90;
+	int total = 180;
+	int head[4] = { 1, BANK_BONES, 2, 0 };
+	float rate = 30.0f;
+	file->size = 8 + sizeof( head ) + sizeof( float ) + 2 * ( sizeof( int ) + 32 ) + sizeof( float ) * BANK_WIDTH * (size_t)total;
+	file->data = calloc( 1, file->size );
+	unsigned char* p = file->data;
+	memcpy( p, "NBBANK01", 8 );
+	memcpy( p + 8, head, sizeof( head ) );
+	memcpy( p + 24, &rate, sizeof( float ) );
+	const char* names[2] = { "Test_FW", "Test_LW" };
+	for ( int m = 0; m < 2; ++m )
+	{
+		memcpy( p + 28 + m * 36, &file->frames[m], sizeof( int ) );
+		memcpy( p + 28 + m * 36 + 4, names[m], strlen( names[m] ) );
+	}
+	float* f = (float*)( p + 28 + 2 * 36 );
+	for ( int i = 0; i < total; ++i )
+	{
+		float* row = f + (size_t)i * BANK_WIDTH;
+		bool ramp = i < 90;
+		float t = (float)( ramp ? i : i - 90 ) / 30.0f;
+		row[0] = ramp ? 0.0f : 0.3f * t * t;
+		row[1] = 0.98f;
+		row[2] = ramp ? 0.75f * t * t : 0.0f;
+		row[6] = 1.0f;
+		for ( int b = 1; b < BANK_BONES; ++b )
+		{
+			row[7 + 4 * ( b - 1 ) + 3] = 1.0f;
+		}
+		int k = ramp ? i : i - 90;
+		row[BANK_WIDTH - 2] = (float)( ( k / 10 ) % 2 );
+		row[BANK_WIDTH - 1] = (float)( 1 - ( k / 10 ) % 2 );
+	}
+}
+
 // The bank of most tests: it walks at 1 m/s for 40 frames and stands for 5, turned a quarter to the left
 static void MakeBankFile( BankFile* file )
 {
@@ -1107,6 +1149,71 @@ static int BankReachTest( void )
 	return 0;
 }
 
+// The search within reach against all frames, on a bank whose speed changes within its blocks: for queries of frames of
+// both motions, bodies going ahead, to the left and back at many velocities and reaches from 0.1 to 0.75 m/s, the same
+// frame and cost as going over every frame you can go on from that lies within reach. Without the test of each frame
+// in nbBankSearchWithin, or with blocks pruned as if all their frames went as slow as the slowest, ahead, to the side
+// or in the mean ahead, this fails; BankReachTest alone did not, its walk goes at one speed in every block.
+static int BankReachAllTest( void )
+{
+	BankFile file;
+	MakeRampBankFile( &file );
+	nbMotionBank* bank = nbCreateMotionBank( file.data, file.size );
+	ENSURE( bank != NULL );
+	nbMotionBankInfo info = nbMotionBank_GetInfo( bank );
+	const float weights[NB_BANK_GROUPS] = { 3.0f, 1.5f, 0.5f, 0.5f, 0.5f };
+	const int asked[] = { 0, 7, 20, 33, 46, 59, 90, 105, 130 };
+	const float reaches[] = { 0.1f, 0.2f, 0.35f, 0.75f };
+	int searches = 0, bound = 0, none = 0;
+	for ( int a = 0; a < (int)( sizeof( asked ) / sizeof( asked[0] ) ); ++a )
+	{
+		float query[NB_BANK_FEATURES];
+		ENSURE( nbMotionBank_GetFeatures( bank, asked[a], query, NB_BANK_FEATURES, NULL ) );
+		float plainCost;
+		int plain = nbBankSearch( bank, query, weights, &plainCost );
+		for ( int r = 0; r < (int)( sizeof( reaches ) / sizeof( reaches[0] ) ); ++r )
+		{
+			for ( int ix = -2; ix <= 9; ++ix )
+			{
+				for ( int iz = -2; iz <= 12; ++iz )
+				{
+					float vx = 0.2f * (float)ix, vz = 0.15f * (float)iz;
+					float least = FLT_MAX;
+					int at = -1;
+					for ( int i = 0; i < info.frameCount; ++i )
+					{
+						float f[NB_BANK_FEATURES];
+						bool search;
+						ENSURE( nbMotionBank_GetFeatures( bank, i, f, NB_BANK_FEATURES, &search ) );
+						if ( search && nbBankWithin( f, vx, vz, reaches[r] ) )
+						{
+							float c = nbBankCost( bank, i, query, weights );
+							if ( c < least )
+							{
+								least = c;
+								at = i;
+							}
+						}
+					}
+					float cost;
+					int within = nbBankSearchWithin( bank, query, weights, vx, vz, reaches[r], &cost );
+					ENSURE( within == at );
+					ENSURE( within < 0 || cost == least );
+					searches += 1;
+					bound += within >= 0 && within != plain ? 1 : 0;
+					none += within < 0 ? 1 : 0;
+				}
+			}
+		}
+	}
+	printf( "  within reach against all frames: %d searches, %d moved off the plain best, %d found none, all the same\n",
+			searches, bound, none );
+	ENSURE( bound > 0 && none > 0 && none < searches );
+	nbDestroyMotionBank( bank );
+	free( file.data );
+	return 0;
+}
+
 int BankTest( void );
 
 int BankTest( void )
@@ -1114,6 +1221,7 @@ int BankTest( void )
 	RUN_TEST( BankFileTest );
 	RUN_TEST( BankFeatureTest );
 	RUN_TEST( BankReachTest );
+	RUN_TEST( BankReachAllTest );
 	RUN_TEST( MatchFigureTest );
 	RUN_TEST( MatchFreshTest );
 	RUN_TEST( MatchEaseTest );

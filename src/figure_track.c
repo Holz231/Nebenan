@@ -233,7 +233,7 @@ typedef struct nbTrack
 	bool* boneIsB;
 
 	// Room for one decision: the bodies and the motion as the network sees them, its inputs, two layers, what it gave out
-	// the decision before and now, and the targets of the joints
+	// the decision before and now, and the targets of the joints; and where the inputs of a layer are not zero
 	float* work;
 	size_t workSize;
 	float* bodies;
@@ -243,6 +243,8 @@ typedef struct nbTrack
 	float* previous;
 	float* action;
 	float* targets;
+	int* nonzero;
+	int nonzeroCount;
 } nbTrack;
 
 //----------------------------------------------------------------------------------------------------------------------
@@ -510,8 +512,12 @@ static void nbTrackObserve( const nbTracker* t, const float* bodies, const float
 
 // The layers: every input normalized and held within the clamp, then each layer its biases plus every input in turn
 // times its weights, a ramp after all but the last. An input of zero, as the ramp gives many, adds nothing and is left
-// out, which changes no sum.
-static void nbTrackForward( const nbTracker* t, const float* input, float* layers, float* output )
+// out, which changes no sum. The inputs that are not zero are gathered first, in their order, and taken four at a
+// time: every output still gets its bias and then each product added in turn, the same operations in the same order
+// and so the same bits, but is read and written once for four inputs instead of once for each. The sums were what a
+// decision waited for, not the weights: all six layers of 1024 of the network of training 6 fit into the cache of a
+// Ryzen 7 7800X3D. Nonzero holds as many numbers as the widest layer.
+static void nbTrackForward( const nbTracker* t, const float* input, float* layers, float* output, int* nonzero )
 {
 	float* x = layers;
 	float* y = layers + t->widest;
@@ -528,14 +534,36 @@ static void nbTrackForward( const nbTracker* t, const float* input, float* layer
 		float* to = last ? output : y;
 		memcpy( to, t->biases[l], sizeof( float ) * (size_t)out );
 		const float* w = t->weights[l];
+		int count = 0;
 		for ( int i = 0; i < in; ++i )
 		{
-			float xi = x[i];
-			if ( xi == 0.0f )
+			if ( x[i] != 0.0f )
 			{
-				continue;
+				nonzero[count++] = i;
 			}
-			const float* row = w + (size_t)i * (size_t)out;
+		}
+		int k = 0;
+		for ( ; k + 4 <= count; k += 4 )
+		{
+			float x0 = x[nonzero[k]], x1 = x[nonzero[k + 1]], x2 = x[nonzero[k + 2]], x3 = x[nonzero[k + 3]];
+			const float* r0 = w + (size_t)nonzero[k] * (size_t)out;
+			const float* r1 = w + (size_t)nonzero[k + 1] * (size_t)out;
+			const float* r2 = w + (size_t)nonzero[k + 2] * (size_t)out;
+			const float* r3 = w + (size_t)nonzero[k + 3] * (size_t)out;
+			for ( int j = 0; j < out; ++j )
+			{
+				float sum = to[j];
+				sum += x0 * r0[j];
+				sum += x1 * r1[j];
+				sum += x2 * r2[j];
+				sum += x3 * r3[j];
+				to[j] = sum;
+			}
+		}
+		for ( ; k < count; ++k )
+		{
+			float xi = x[nonzero[k]];
+			const float* row = w + (size_t)nonzero[k] * (size_t)out;
 			for ( int j = 0; j < out; ++j )
 			{
 				to[j] += xi * row[j];
@@ -743,8 +771,10 @@ void nbTracker_Act( const nbTracker* tracker, const float* bodies, const float* 
 	float* layers = input + t->inputs;
 	float* out = layers + 2 * t->widest;
 	float* joints = out + t->dofs;
+	int* nonzero = nbAlloc( sizeof( int ) * (size_t)t->widest );
 	nbTrackObserve( t, bodies, motion, bodies[NB_TRACK_BODY * t->anchor + 2] - groundHeight, previous, input );
-	nbTrackForward( t, input, layers, out );
+	nbTrackForward( t, input, layers, out, nonzero );
+	nbFree( nonzero, sizeof( int ) * (size_t)t->widest );
 	nbTrackTargets( t, out, joints );
 	if ( observation != NULL )
 	{
@@ -1167,7 +1197,7 @@ static void nbTrackSee( nbFigure* f, nbTrack* track )
 void nbTrackThink( nbFigure* f )
 {
 	nbTrack* track = f->track;
-	nbTrackForward( track->tracker, track->input, track->layers, track->action );
+	nbTrackForward( track->tracker, track->input, track->layers, track->action, track->nonzero );
 }
 
 void nbTrackAct( nbFigure* f )
@@ -1206,6 +1236,7 @@ void nbFreeTrack( nbFigure* f )
 	nbFree( track->ahead, sizeof( b3WorldTransform ) * ( track->animation ? ( NB_TRACK_LEAD + 1 ) * bones : 0 ) );
 	nbFree( track->aimed, sizeof( b3WorldTransform ) * ( track->animation ? bones : 0 ) );
 	nbFree( track->work, track->workSize );
+	nbFree( track->nonzero, sizeof( int ) * (size_t)track->nonzeroCount );
 	nbFree( track, sizeof( nbTrack ) );
 	f->track = NULL;
 }
@@ -1299,6 +1330,8 @@ static nbTrack* nbCreateTrack( nbFigure* f, const nbTracker* t )
 	track->previous = track->layers + 2 * t->widest;
 	track->action = track->previous + t->dofs;
 	track->targets = track->action + t->dofs;
+	track->nonzeroCount = t->widest;
+	track->nonzero = nbAlloc( sizeof( int ) * (size_t)t->widest );
 	int start = 0;
 	for ( int i = 0; i < n; ++i )
 	{
