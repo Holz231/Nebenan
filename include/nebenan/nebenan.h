@@ -73,9 +73,11 @@ NB_API bool nbWorld_IsValid( nbWorldId worldId );
 NB_API void nbWorld_Update( nbWorldId worldId, float timeStep );
 
 /// Lay the hits on figures a network drives as forces on their bones over the next step of timeStep seconds, see
-/// nbFigure_ApplyHit and nbFigure_PressHit. Only for a program that steps the Box3D world itself: it calls this right
-/// before every b3World_Step, as nbWorld_Step does, and ends to the bit where nbWorld_Step ends. Without it such hits
-/// wait, adding up, until a step lays them. Nothing for a step of no time.
+/// nbFigure_ApplyHit and nbFigure_PressHit, and set the swing limits that follow the bend of a hinge, as those of the
+/// ankles of the humanoid follow its knees, for the angle it stands at, see nbBoneDef::lowerSwingYBent. Only for a
+/// program that steps the Box3D world itself: it calls this right before every b3World_Step, as nbWorld_Step does, and
+/// ends to the bit where nbWorld_Step ends. Without it such hits wait, adding up, until a step lays them, and those
+/// limits stay where they were. A step of no time lays no hits.
 NB_API void nbWorld_LayHits( nbWorldId worldId, float timeStep );
 
 /// Step the Box3D world with b3World_Step and update the destruction with nbWorld_Update. With nbWorldDef::asyncStep both
@@ -434,7 +436,9 @@ NB_API int nbMakeHumanoidClip( nbFigureClip which, float height, nbKeyframe* key
 NB_API void nbSampleClip( const nbClipDef* clip, float time, b3Quat* rotations, b3Transform* root, int capacity );
 
 /// How far a rotation of a bone against its rest pose, as a keyframe has it, takes its joint past the limits of the
-/// bone, see nbJointCheck. A bone on a fixed joint, like the root, lies within them.
+/// bone, see nbJointCheck. A bone on a fixed joint, like the root, lies within them. Swing limits that follow the bend
+/// of the parent, see nbBoneDef::lowerSwingYBent, hold here as wide as they go; nbCheckPose takes them for the bend in
+/// the pose.
 NB_API nbJointCheck nbCheckJoint( const nbBoneDef* bone, b3Quat rotation );
 
 /// Check a pose of a rig: the rotation of every bone against its rest pose, one per bone as in a keyframe, the root's
@@ -683,8 +687,9 @@ NB_API void nbFigure_SpreadHit( nbFigureId figureId, int bone, b3Vec3 impulse, b
 NB_API void nbFigure_PressHit( nbFigureId figureId, int bone, b3Vec3 impulse, b3Pos point );
 
 /// Lay the hits pressed on a figure since the last step on its bones as forces over the next step of timeStep seconds,
-/// see nbFigure_PressHit; Box3D lets go of them after that step. Only for a program that steps the Box3D world itself,
-/// nbWorld_Step does it, see nbWorld_LayHits. Nothing for a step of no time.
+/// see nbFigure_PressHit; Box3D lets go of them after that step. Its swing limits that follow the bend of a hinge go to
+/// the angle it stands at, see nbBoneDef::lowerSwingYBent. Only for a program that steps the Box3D world itself,
+/// nbWorld_Step does it, see nbWorld_LayHits. A step of no time lays no hits.
 NB_API void nbFigure_LayHits( nbFigureId figureId, float timeStep );
 
 /// Drop the hits pressed on a figure that no step laid on yet, see nbFigure_PressHit, for a program that places its

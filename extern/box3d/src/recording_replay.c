@@ -1570,6 +1570,11 @@ static void b3RecDispatch_SphericalJointSetTwistLimits( const b3RecArgs_Spherica
 	b3SphericalJoint_SetTwistLimits( b3RecMakeJointId( rdr, a->joint ), a->lower, a->upper );
 }
 
+static void b3RecDispatch_SphericalJointSetSwingLimits( const b3RecArgs_SphericalJointSetSwingLimits* a, b3RecReader* rdr )
+{
+	b3SphericalJoint_SetSwingLimits( b3RecMakeJointId( rdr, a->joint ), a->lowerX, a->upperX, a->lowerY, a->upperY );
+}
+
 static void b3RecDispatch_SphericalJointEnableSpring( const b3RecArgs_SphericalJointEnableSpring* a, b3RecReader* rdr )
 {
 	b3SphericalJoint_EnableSpring( b3RecMakeJointId( rdr, a->joint ), a->enableSpring );

@@ -47,6 +47,14 @@
 #define NB_SWING_LIMITS 0
 #endif
 
+// So is setting them anew, which swing limits that follow a hinge need, see nbFollowBends. Without it they stay as the
+// joint was made, with the hinge of the parent at rest.
+#if NB_SWING_LIMITS && defined( B3_HAS_SET_SWING_LIMITS )
+#define NB_FOLLOW_BENDS 1
+#else
+#define NB_FOLLOW_BENDS 0
+#endif
+
 // The limits of a ball joint about a center are an addition to Box3D, see extern/README.md. Without it they lie about
 // rest, see nbBoneDef::limitCenter.
 #if defined( B3_HAS_LIMIT_CENTER )
@@ -682,6 +690,17 @@ static void nbSetLimits( nbBoneDef* def, float lowerX, float upperX, float lower
 	def->upperAngle = upperTwist * degree;
 }
 
+// The swing limits about the y axis of a ball joint of the humanoid with the hinge of its parent bent, and from what angle
+// of that hinge to what one they go over to them, in degrees, see nbBoneDef::lowerSwingYBent
+static void nbSetBentLimits( nbBoneDef* def, float lowerY, float upperY, float bendFrom, float bendTo )
+{
+	const float degree = B3_PI / 180.0f;
+	def->lowerSwingYBent = lowerY * degree;
+	def->upperSwingYBent = upperY * degree;
+	def->bendFrom = bendFrom * degree;
+	def->bendTo = bendTo * degree;
+}
+
 // The same joint on the other side of the body: its swing about the y axis and its twist turn the other way round, and
 // so does the center of its limits
 static void nbMirrorLimits( nbBoneDef* def )
@@ -691,6 +710,9 @@ static void nbMirrorLimits( nbBoneDef* def )
 	float lowerY = def->lowerSwingY;
 	def->lowerSwingY = -def->upperSwingY;
 	def->upperSwingY = -lowerY;
+	float lowerYBent = def->lowerSwingYBent;
+	def->lowerSwingYBent = -def->upperSwingYBent;
+	def->upperSwingYBent = -lowerYBent;
 	float lowerTwist = def->lowerAngle;
 	def->lowerAngle = -def->upperAngle;
 	def->upperAngle = -lowerTwist;
@@ -946,27 +968,42 @@ float nbMakeHumanoidBones( float height, float mass, nbBoneDef* bones, int capac
 		footDef.strength = 0.8f;
 		footDef.damping = 3.0f;
 
-		// The ankle lowers the toes 50 degrees and lifts them 40, as far as under the weight of the body in a lunge:
-		// the 20 to 30 of the neutral zero method are measured without it, and with 25 the figure caught itself from a
-		// seventh fewer hits. It turns the toes 40 degrees in and out and tilts the sole 30 in and 20 out. The knee is
-		// a hinge: the turn of the shin about its length, which a person has in the knee, about 30 to 40 degrees out
-		// and 20 to 30 in with it bent by 90 degrees and next to none with it straight, the foot takes here. Until 13
-		// December 2026 the ankle turned the toes 15 in and 10 out, and the 704 384 frames of the banks of the 36
-		// styles of 100STYLE took it more than 5 degrees past that in 8.5 % of them on the left and 16.3 % on the
-		// right, from 2 to 98 % of them between 22 out and 19 in, to 29 and 26 in the last half percent. Until 16
-		// December 2026 it turned them 25 either way: a foot lay more than 5 degrees past that in 12.6 % of the 3 920
-		// frames of the bank to get up of CMU, lying with the knee bent 15 to 60 degrees the toes turned out by 33 in
-		// the median and kneeling and squatting in by 39, and in 0.7 and 1.5 % of the frames of the 36 styles, left and
-		// right; with 40 in 5.3 %, 0.07 and 0.12 %. A straight leg may turn its foot that far now too, which a person
-		// cannot. With the network of training 6, which learned with an ankle of 10 and 15 degrees, weak pushes threw
-		// the figure down as seldom as before, after none of 3 444, it got up after all of 72 falls, and strong pushes
-		// threw it down the more often the farther the foot may turn: over 28 seeds after 0.94 pushes in a hundred
-		// with 25 degrees, 1.04 with 30 and 35 and 1.11 with 40, more often in 149 runs and less in 103, not chance.
-		// With 40, 489 of the 514 falls came after pushes that turned a foot more than 5 degrees past 25. Whether the
-		// network, which never had a foot turned that far, or the foot itself is to blame is not measured; training 8
-		// learns with 40. tools/protomotions/sim/limit_check.c measures the frames, tools/measure/foot_limit.patch the
-		// pushes.
-		nbSetLimits( &footDef, -50.0f, 40.0f, -40.0f, 40.0f, -30.0f, 20.0f );
+		// The ankle lowers the toes 50 degrees and lifts them 40, as far as under the weight of the body in a lunge: the 20
+		// to 30 of the neutral zero method are measured without it, and with 25 the figure caught itself from a seventh
+		// fewer hits. It tilts the sole 30 in and 20 out. The knee is a hinge: the turn of the shin about its length, which
+		// a person has in the knee, the foot takes here, and as a person's it grows with the bend of the knee, see
+		// nbBoneDef::lowerSwingYBent. The toes turn 23 degrees out and 10 in with the knee bent 5 degrees or less, 45 out
+		// and 25 in with it bent 30 or more, in between in a straight line: so Zarins, Rowe, Harris and Watkins measured it
+		// in 17 knees at 5 degrees and from 30 to 90 (Am J Sports Med 11, 1983, 152; only its abstract is read), and
+		// Mossberg and Smith give 35, 40 and 44 degrees in all at 70, 90 and 110, out about twice as far as in (J Orthop
+		// Sports Phys Ther 4, 1983, 236).
+		//
+		// Until 13 December 2026 the ankle turned the toes 15 in and 10 out, and the 704 384 frames of the banks of the 36
+		// styles of 100STYLE took it more than 5 degrees past that in 8.5 % of them on the left and 16.3 % on the right,
+		// from 2 to 98 % of them between 22 out and 19 in, to 29 and 26 in the last half percent. Until 16 December 2026 it
+		// turned them 25 either way: a foot lay more than 5 degrees past that in 12.6 % of the 3 920 frames of the bank to
+		// get up of CMU, lying with the knee bent 15 to 60 degrees the toes turned out by 33 in the median and kneeling and
+		// squatting in by 39, and in 0.7 and 1.5 % of the frames of the 36 styles, left and right; with 40 in 5.3 %, 0.07
+		// and 0.12 %. With the network of training 6, which learned with an ankle of 10 and 15 degrees, weak pushes threw
+		// the figure down as seldom as before, after none of 3 444, it got up after all of 72 falls, and strong pushes threw
+		// it down the more often the farther the foot may turn: over 28 seeds after 0.94 pushes in a hundred with 25
+		// degrees, 1.04 with 30 and 35 and 1.11 with 40, more often in 149 runs and less in 103, not chance. With 40, 489 of
+		// the 514 falls came after pushes that turned a foot more than 5 degrees past 25. Whether the network, which never
+		// had a foot turned that far, or the foot itself is to blame is not measured; tools/protomotions/sim/limit_check.c
+		// measures the frames, tools/measure/foot_limit.patch the pushes.
+		//
+		// Until 19 December 2026 the toes turned 40 either way however far the knee was bent, also with the leg straight,
+		// which a person cannot. Against the limits that follow the knee a foot lies more than 5 degrees past in 0.12 and
+		// 0.12 % of the 704 335 frames of the banks of the 36 styles, left and right, and in 5.38 % of the frames of the
+		// bank to get up; against 40 either way 0.07, 0.11 and 5.31 % with the recordings as they were converted then, and
+		// against the limits that follow the knee 0.27, 0.23 and 5.89 %. The recordings take the plane of the knee from the
+		// foot up to 45 degrees of bend since, see make_clip.limb_aheads; the thighs, which take the turn the feet no longer
+		// may, lie past theirs in 0.49 and 0.41 % of the frames of the 36 styles instead of 0.29 and 0.20. With the network
+		// of training 6 under strong pushes, 336 runs each with the same seeds, the figure fell after 0.97 pushes in a
+		// hundred with these limits and after 1.09 with 40, chance (p = 0.27), and after 0.98 with the banks converted anew.
+		// See "Fuß folgt dem Knie" in docs/Roadmap.md.
+		nbSetLimits( &footDef, -50.0f, 40.0f, -23.0f, 10.0f, -30.0f, 20.0f );
+		nbSetBentLimits( &footDef, -45.0f, 25.0f, -5.0f, -30.0f );
 		bones[foot] = footDef;
 
 		if ( side == 1 )
@@ -1320,6 +1357,82 @@ static b3Quat nbLimitBoneRotation( const nbBone* bone, b3Quat rotation )
 		return rotation;
 	}
 	return b3NormalizeQuat( b3MulQuat( b3MulQuat( bone->jointFrame, relative ), b3Conjugate( bone->jointFrame ) ) );
+}
+
+#if NB_SWING_LIMITS
+// The swing limits of a ball joint as Box3D keeps them, for the figure to keep its targets within them, see
+// nbBone::swingInverseTans and nbBone::axisInverseTans
+static void nbReadSwingLimits( nbBone* bone )
+{
+	float lowerX, upperX, lowerY, upperY;
+	b3SphericalJoint_GetSwingLimits( bone->jointId, &lowerX, &upperX, &lowerY, &upperY );
+	float tans[4] = { b3TanQuarter( upperX ), b3TanQuarter( -lowerX ), b3TanQuarter( upperY ), b3TanQuarter( -lowerY ) };
+	float least = tans[0];
+	for ( int k = 0; k < 4; ++k )
+	{
+		bone->swingInverseTans[k] = 1.0f / tans[k];
+		least = b3MinFloat( least, tans[k] );
+	}
+
+	// sin(a / 2) = 2 t / (1 + t^2) for t = tan(a / 4)
+	float sine = 2.0f * least / ( 1.0f + least * least );
+	bone->swingInside = sine * sine;
+
+	// From rest along the axes, see nbBone::axisInverseTans
+	const b3Vec3 axes[4] = { b3Vec3_axisX, { -1.0f, 0.0f, 0.0f }, b3Vec3_axisY, { 0.0f, -1.0f, 0.0f } };
+	for ( int k = 0; k < 4; ++k )
+	{
+		bone->axisInverseTans[k] = bone->hasLimitCenter
+									   ? 1.0f / b3TanQuarter( nbAxisSwing( bone->limitCenter, bone->swingInverseTans, axes[k] ) )
+									   : bone->swingInverseTans[k];
+	}
+}
+#endif
+
+// Box3D keeps the limits of a joint as it was made. Swing limits that follow the hinge of the parent, see
+// nbBoneDef::lowerSwingYBent, go to the angle that hinge stands at as Box3D sees it, before every step, and so do the
+// limits the figure keeps its targets within, see nbLimitJointRotation. A limit that stays is not set again.
+void nbFollowBends( nbFigure* f )
+{
+#if NB_FOLLOW_BENDS
+	if ( f->followsBends == false )
+	{
+		return;
+	}
+
+	for ( int i = 1; i < f->boneCount; ++i )
+	{
+		nbBone* bone = f->bones + i;
+		if ( bone->followsBend == false )
+		{
+			continue;
+		}
+		b3JointId hinge = f->bones[bone->parent].jointId;
+		if ( b3Joint_IsValid( bone->jointId ) == false || b3Joint_IsValid( hinge ) == false )
+		{
+			continue;
+		}
+
+		// The rotation of the hinge as the check of a pose takes it, see nbFigure_CheckPose
+		b3Quat frameA = b3MulQuat( b3Body_GetRotation( b3Joint_GetBodyA( hinge ) ), b3Joint_GetLocalFrameA( hinge ).q );
+		b3Quat frameB = b3MulQuat( b3Body_GetRotation( b3Joint_GetBodyB( hinge ) ), b3Joint_GetLocalFrameB( hinge ).q );
+		float angle = nbHingeAngle( b3NormalizeQuat( b3InvMulQuat( frameA, frameB ) ) );
+		float now[2];
+		nbBendLimits( bone->swingY, bone->swingYBent, bone->bendFrom, bone->bendTo, angle, now );
+		if ( now[0] == bone->swingYNow[0] && now[1] == bone->swingYNow[1] )
+		{
+			continue;
+		}
+		bone->swingYNow[0] = now[0];
+		bone->swingYNow[1] = now[1];
+		float lowerX, upperX, lowerY, upperY;
+		b3SphericalJoint_GetSwingLimits( bone->jointId, &lowerX, &upperX, &lowerY, &upperY );
+		b3SphericalJoint_SetSwingLimits( bone->jointId, lowerX, upperX, now[0], now[1] );
+		nbReadSwingLimits( bone );
+	}
+#else
+	NB_UNUSED( f );
+#endif
 }
 
 // Box3D sets a joint spring in cycles per second against the rotational mass of its two bodies about the axis of the
@@ -10630,7 +10743,12 @@ void nbLayHits( nbWorld* world, float timeStep )
 	for ( int index = 0; index < world->figures.count; ++index )
 	{
 		nbFigure* f = world->figures.data + index;
-		if ( f->isFree == false && f->pressed )
+		if ( f->isFree )
+		{
+			continue;
+		}
+		nbFollowBends( f );
+		if ( f->pressed )
 		{
 			nbLayFigureHits( f, timeStep );
 		}
@@ -13098,6 +13216,7 @@ nbFigureId nbCreateFigure( nbWorldId worldId, const nbFigureDef* def )
 	nbCopyGaitClips( f, def->gaitClips, def->gaitClipCount );
 	f->gaitRoot = b3Transform_identity;
 	f->gaitBlend = 1.0f;
+	f->followsBends = false;
 
 	for ( int i = 0; i < boneCount; ++i )
 	{
@@ -13125,6 +13244,15 @@ nbFigureId nbCreateFigure( nbWorldId worldId, const nbFigureDef* def )
 		bone->swingAfterTwist = false;
 		bone->limitCenter = b3Quat_identity;
 		bone->hasLimitCenter = false;
+		bone->followsBend = false;
+		for ( int k = 0; k < 2; ++k )
+		{
+			bone->swingY[k] = 0.0f;
+			bone->swingYBent[k] = 0.0f;
+			bone->swingYNow[k] = 0.0f;
+		}
+		bone->bendFrom = 0.0f;
+		bone->bendTo = 0.0f;
 		bone->strength = boneDef->strength;
 		bone->brace = 1.0f;
 		bone->stiffness = b3MaxFloat( 0.0f, boneDef->stiffness );
@@ -13329,31 +13457,25 @@ nbFigureId nbCreateFigure( nbWorldId worldId, const nbFigureDef* def )
 #if NB_SWING_LIMITS
 				if ( swingLimits )
 				{
-					float lowerX, upperX, lowerY, upperY;
-					b3SphericalJoint_GetSwingLimits( bone->jointId, &lowerX, &upperX, &lowerY, &upperY );
-					float tans[4] = { b3TanQuarter( upperX ), b3TanQuarter( -lowerX ), b3TanQuarter( upperY ),
-									  b3TanQuarter( -lowerY ) };
 					bone->swingLimits = true;
 					bone->swingAfterTwist = b3SphericalJoint_IsSwingAfterTwist( bone->jointId );
-					float least = tans[0];
-					for ( int k = 0; k < 4; ++k )
-					{
-						bone->swingInverseTans[k] = 1.0f / tans[k];
-						least = b3MinFloat( least, tans[k] );
-					}
+					nbReadSwingLimits( bone );
 
-					// sin(a / 2) = 2 t / (1 + t^2) for t = tan(a / 4)
-					float sine = 2.0f * least / ( 1.0f + least * least );
-					bone->swingInside = sine * sine;
-
-					// From rest along the axes, see nbBone::axisInverseTans
-					const b3Vec3 axes[4] = { b3Vec3_axisX, { -1.0f, 0.0f, 0.0f }, b3Vec3_axisY, { 0.0f, -1.0f, 0.0f } };
-					for ( int k = 0; k < 4; ++k )
+					// Those about y follow the hinge of the parent, made as they hold with it at rest, see nbFollowBends
+					const nbBoneDef* parentDef = rig->bones + boneDef->parent;
+					if ( NB_FOLLOW_BENDS && ( boneDef->lowerSwingYBent != 0.0f || boneDef->upperSwingYBent != 0.0f ) &&
+						 boneDef->parent > 0 && parentDef->joint == nb_hingeJoint )
 					{
-						bone->axisInverseTans[k] =
-							bone->hasLimitCenter
-								? 1.0f / b3TanQuarter( nbAxisSwing( bone->limitCenter, bone->swingInverseTans, axes[k] ) )
-								: bone->swingInverseTans[k];
+						bone->followsBend = true;
+						bone->swingY[0] = boneDef->lowerSwingY;
+						bone->swingY[1] = boneDef->upperSwingY;
+						bone->swingYBent[0] = boneDef->lowerSwingYBent;
+						bone->swingYBent[1] = boneDef->upperSwingYBent;
+						bone->bendFrom = boneDef->bendFrom;
+						bone->bendTo = boneDef->bendTo;
+						bone->swingYNow[0] = boneDef->lowerSwingY;
+						bone->swingYNow[1] = boneDef->upperSwingY;
+						f->followsBends = true;
 					}
 				}
 #endif
@@ -13966,6 +14088,7 @@ void nbFigure_LayHits( nbFigureId figureId, float timeStep )
 	nbFigure* f = nbGetFigureFromId( figureId, NULL );
 	if ( f != NULL )
 	{
+		nbFollowBends( f );
 		nbLayFigureHits( f, timeStep );
 	}
 }

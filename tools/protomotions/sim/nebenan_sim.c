@@ -854,7 +854,8 @@ NBSIM_API void nbsim_step_world( int world, float seconds, int substeps, int tim
 	for ( int k = 0; k < times; ++k )
 	{
 		// Box3D lets go of a force after every step: the forces of nbsim_force are laid on again before each, and the hits
-		// of nbsim_hit before the first, as nbWorld_Step lays them on
+		// of nbsim_hit before the first, as nbWorld_Step lays them on. nbFigure_LayHits also sets the limits of the ankles
+		// for the knees as they stand, see nbBoneDef::lowerSwingYBent, as nbWorld_Step does.
 		for ( int e = world; e < s.envCount; e += s.worldCount )
 		{
 			const Env* env = s.envs + e;

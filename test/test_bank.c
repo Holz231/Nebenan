@@ -680,7 +680,7 @@ static void MakeGetUpBankFile( BankFile* file )
 // for two seconds two seconds after it stood, and its bones end alike to the bit in a second run and with four
 // threads. Without the bank it gets up with the clips as before. It gets up facing as it lay, so the walk goes as far
 // but not along +z: the distance over the ground counts.
-#define NB_EXPECTED_GETUP_HASH 0xa0389c5fu
+#define NB_EXPECTED_GETUP_HASH 0xd0190d81u
 
 unsigned char* MakeTestTrackerFile( size_t* size );
 unsigned char* MakeTestTrackerFileIn( const float physics[5], size_t* size );

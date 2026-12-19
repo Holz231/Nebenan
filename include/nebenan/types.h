@@ -1094,6 +1094,20 @@ typedef struct nbBoneDef
 	/// itself. The humanoid of the library has it on at the hands, whose elbows are hinges without the turn of a forearm.
 	bool swingAfterTwist;
 
+	/// Ball with swing limits whose parent hangs on a hinge: its swing limits about the y axis follow the angle of that
+	/// hinge, as a person turns the toes farther in and out with the knee bent, which lets the shin turn about itself,
+	/// than with it straight, which locks it. lowerSwingY and upperSwingY hold with the hinge at bendFrom,
+	/// lowerSwingYBent and upperSwingYBent with it at bendTo, all in radians; beyond either end the limits stay, between
+	/// them they go over in a straight line with the angle. Box3D gets them for the angle the hinge stands at before
+	/// every step, see nbWorld_LayHits, and so do the targets the figure keeps within its limits. The check of a pose
+	/// takes them for the hinge in the pose, see nbCheckPose, and nbCheckJoint, which sees no hinge, the widest of them. Both
+	/// zero, the default, the limits stay, as they do for bendFrom equal to bendTo. The humanoid of the library has it at
+	/// the feet, with the hinge of the knee.
+	float lowerSwingYBent;
+	float upperSwingYBent;
+	float bendFrom;
+	float bendTo;
+
 	/// Ball: the rotation of the joint, joint frame B against joint frame A, that its limits lie about, see
 	/// b3SphericalJointDef::limitCenter: the swing limits and the twist limit hold the rotation turned back by it. A cone
 	/// about a pose away from rest reaches farther there than one about rest: the hip of the humanoid has its cone about

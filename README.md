@@ -2485,14 +2485,16 @@ zurück und vor den Körper und dreht ihn 90° nach innen und 60° nach außen, 
 das Bein 140° nach vorn und 20° zurück, gestreckt 51° hinaus und 24° hinein, 90° gebeugt 71° hinaus und 43° hinein, und
 dreht es 40° nach innen und 45° nach außen, das Knie beugt sich 160° (beides seit dem 15. Dezember 2026, siehe „Hüfte um
 eine Mitte“ und „Knie bis 160°“ in der [Roadmap](docs/Roadmap.md); vorher 135° nach vorn, 45° hinaus und 25° hinein um
-die Ruhelage, 90° gebeugt nur 23° hinaus, und ein Knie bis 140°). Die Gelenke der Wirbelsäule, seit `active-ragdoll-37` vier, beugen sie zusammen 75° nach vorn, 30°
-zurück und 34° zur Seite und drehen sie 40°, Hals und Kopf neigen sich zusammen 45° in jede Richtung und drehen sich
-70°. Das Handgelenk beugt die Hand 60° zur Handfläche und 55° zurück, 25° zum Daumen und 35° zum kleinen Finger. Nur das
-Sprunggelenk geht weiter als nach dem Lehrbuch, 40° hinauf und 50° hinab, so weit, wie ein Mensch die Zehen unter seinem
-Gewicht im Ausfallschritt hebt: Mit den 25° der Neutral-Null-Methode, ohne Gewicht gemessen, fing sich die Figur nach
-einem Siebtel weniger Treffern. Seit dem 16. Dezember 2026 dreht es die Fußspitze 40° nach innen und außen, weiter als
-das Lehrbuch: Das Knie der Figur ist ein Scharnier, und die Drehung des Unterschenkels, die ein Mensch bei gebeugtem
-Knie im Knie hat, nimmt ihr Fuß. Ein Treffer von 90 N s von hinten auf den rechten Unterarm schwingt den Arm so 162°
+die Ruhelage, 90° gebeugt nur 23° hinaus, und ein Knie bis 140°). Die Gelenke der Wirbelsäule, seit `active-ragdoll-37`
+vier, beugen sie zusammen 75° nach vorn, 30° zurück und 34° zur Seite und drehen sie 40°, Hals und Kopf neigen sich
+zusammen 45° in jede Richtung und drehen sich 70°. Das Handgelenk beugt die Hand 60° zur Handfläche und 55° zurück, 25°
+zum Daumen und 35° zum kleinen Finger. Nur das Sprunggelenk geht weiter als nach dem Lehrbuch, 40° hinauf und 50° hinab,
+so weit, wie ein Mensch die Zehen unter seinem Gewicht im Ausfallschritt hebt: Mit den 25° der Neutral-Null-Methode,
+ohne Gewicht gemessen, fing sich die Figur nach einem Siebtel weniger Treffern. Das Knie der Figur ist ein Scharnier,
+und die Drehung des Unterschenkels, die ein Mensch im Knie hat, nimmt ihr Fuß, und wie beim Menschen umso weiter, je
+mehr das Knie gebeugt ist: gestreckt dreht es die Fußspitze 23° nach außen und 10° nach innen, ab 30° Beugung 45° und
+25° (seit dem 19. Dezember 2026, siehe „Fuß folgt dem Knie“ in der [Roadmap](docs/Roadmap.md); vom 16. Dezember an 40°
+in jede Richtung, auch gestreckt). Ein Treffer von 90 N s von hinten auf den rechten Unterarm schwingt den Arm so 162°
 hoch, über den Kopf, statt 89°, einer von vorn 51° zurück statt 90°. Box3D hält die Grenzen weich: Gleich nach dem
 Treffer schwingt die Hand, die 6 N s davon auf 0,8 kg nimmt, bis 35° über ihre Grenzen, vom fünften Schritt an liegt
 kein Gelenk mehr als 7,7° darüber. An 4 464 Treffern auf Brust und Bauch fängt sich die Figur 3 617-mal statt 3 623-mal,
@@ -3257,6 +3259,7 @@ beim Einbinden nicht gebaut.
 | `hitStiffness` | 1 | So viel seiner Steifigkeit behält das Gelenk kurz nach einem Treffer, solange die Figur sich fängt, siehe Rumpf gibt nach. Ein Treffer ab der Hälfte von `knockdownImpulse` auf einen Knochen mit einem solchen Gelenk macht alle solchen Gelenke der Figur 0,15 s weich, ohne die Stütze gegen die Welt nach Treffern ab dem 1,5-Fachen von `knockdownImpulse` kürzer, ab dem Doppelten 0,075 s, in 0,35 s kommen sie weich zurück, mit derselben Kraft, so weit, wie der Treffer von vorn oder hinten kommt, von der Seite gar nicht. Der Mensch der Bibliothek: die vier Gelenke der Wirbelsäule 0,3 |
 | `maxSpeed` | 0 | Mit Muskeln: Höchstgeschwindigkeit des Gelenks in rad/s, je schneller es sich in seine Zugrichtung dreht, desto schwächer zieht es, nach der Kurve von Hill. Null zieht bei jeder Geschwindigkeit gleich. Der Mensch der Bibliothek: Rumpf 25 rad/s, Arme und Beine keine |
 | `lowerSwingX`, `upperSwingX`, `lowerSwingY`, `upperSwingY` | 0 | Kugelgelenk: wie weit der Knochen in jede der vier Richtungen um die x- und die y-Achse seines Gelenkrahmens schwingen darf, in Radiant, dazwischen eine Ellipse, bis 0,95 π, siehe Gelenke wie beim Menschen. Alle null nehmen `coneAngle` in jede Richtung, bis 0,5 π. Der Mensch der Bibliothek: Schulter 160° nach vorn und zur Seite, 40° zurück und hinein, Hüfte um ihre Mitte 70° weiter nach vorn, 90° zurück, 72,5° hinaus und 45° hinein |
+| `lowerSwingYBent`, `upperSwingYBent`, `bendFrom`, `bendTo` | 0 | Kugelgelenk unter einem Scharnier: die Grenzen um die y-Achse bei gebeugtem Scharnier des Elternknochens, und zwischen welchen Winkeln des Scharniers (wie `lowerAngle`, beim Knie negativ) sie von `lowerSwingY` und `upperSwingY` zu ihnen gleiten, in Radiant. Box3D bekommt sie vor jedem Schritt, die Prüfung einer Pose folgt dem Scharnier der Pose, `nbCheckJoint` nimmt die weiteste Spanne. Alle null folgen nichts. Der Mensch der Bibliothek: Fußspitze bis 5° Beugung 23° nach außen und 10° nach innen, ab 30° 45° und 25°, wie ein Mensch den Fuß gegen den Oberschenkel dreht, siehe „Fuß folgt dem Knie“ in der [Roadmap](docs/Roadmap.md) |
 | `swingAfterTwist` | aus | Kugelgelenk: Die Schwunggrenzen halten den Schwung nach der Drehung, wie ein Handgelenk erst mit dem Unterarm dreht und dann abknickt, siehe `b3SphericalJointDef::swingAfterTwist` in [`extern/README.md`](extern/README.md). Der Mensch der Bibliothek: die Hände |
 | `limitCenter` | Einheit | Kugelgelenk: die Drehung des Gelenks, um die Kegel, Schwung- und Drehgrenzen liegen, siehe „Grenzen um eine Mitte“ in [`extern/README.md`](extern/README.md). Die Einheit legt sie um die Ruhelage. Der Mensch der Bibliothek: Hüfte um den 70° nach vorn gebeugten Oberschenkel, so spreizt das gebeugte Bein weiter ab als das gestreckte, siehe „Hüfte um eine Mitte“ in der [Roadmap](docs/Roadmap.md) |
 | `friction` | 0 | Reibung der Form des Knochens, null nimmt die des Rigs. Zwei Formen, die sich berühren, reiben mit der Wurzel aus dem Produkt ihrer Reibungen. Der Mensch der Bibliothek: Füße 0,9 wie eine Gummisohle auf trockenem Beton, sonst die 0,6 des Rigs |

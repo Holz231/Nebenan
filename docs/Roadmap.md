@@ -20371,6 +20371,160 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Fuß folgt dem Knie (19. Dezember 2026)
+
+Auf „Knie zuerst“ und „was du meinst“ des Nutzers. Das Knie der Figur ist ein Scharnier, die Drehung des Unterschenkels
+um seine Länge, die ein Mensch im Knie hat, nimmt ihr Fußgelenk. Bis heute durfte es die Fußspitze 40° nach innen und
+außen drehen, gleich wie weit das Knie gebeugt war, auch gestreckt. Ein Mensch dreht den Fuß gegen den Oberschenkel
+gestreckt wenig und gebeugt weit: 23° nach außen und 10° nach innen bei 5° Beugung, 45° und 25° von 30° bis 90° (Zarins,
+Rowe, Harris und Watkins, Am J Sports Med 11, 1983, S. 152–156, 17 gesunde Knie, passiv gemessen; gelesen ist nur die
+Kurzfassung, nicht, wo am Bein sie gemessen haben); zusammen 35, 40 und 44° bei 70, 90 und 110° Beugung, nach außen etwa
+doppelt so weit wie nach innen (Mossberg und Smith, J Orthop Sports Phys Ther 4, 1983, S. 236–240; Shoemaker und
+Markolf, J Bone Joint Surg Am 64, 1982, S. 208–216, ähnlich).
+
+**Gebaut:**
+
+- Box3D: `b3SphericalJoint_SetSwingLimits` setzt die vier Schwunggrenzen eines Kugelgelenks neu, ab dem nächsten
+  Schritt, mit Aufzeichnung (Op 0x89, Nebenversion 9), `B3_HAS_SET_SWING_LIMITS` zeigt es an. Ohne Aufruf rechnet alles
+  wie vorher: Mit dem Setzer allein blieben alle Prüfsummen der Tests.
+- Bibliothek: `nbBoneDef` hat `lowerSwingYBent`, `upperSwingYBent`, `bendFrom` und `bendTo`. Hängt der Elternknochen an
+  einem Scharnier, folgen die Grenzen um y dessen Winkel: bis `bendFrom` die gestreckten, ab `bendTo` die gebeugten,
+  dazwischen linear. Vor jedem Schritt liest `nbWorld_LayHits` (im Simulator `nbFigure_LayHits`) jedes Knie und gibt
+  Box3D die Grenzen, nur wenn sie sich ändern. Der Mensch der Bibliothek: Fußspitze bis 5° Beugung 23° nach außen und
+  10° nach innen, ab 30° 45° und 25°. Die Prüfungen folgen dem Knie der Pose (`nbCheckPose`, `nbFigure_CheckPose`, die
+  Prüfung einer Bank, das Auseinanderdrehen der Beine `nbHumanoidLegsOut`); `nbCheckJoint` ohne Pose nimmt die weiteste
+  Spanne, ebenso das Modell für ProtoMotions (`foot_left_x` −25° bis 45°, rechts gespiegelt, statt ±40°). Die engeren
+  Grenzen hält im Simulator Box3D, weil der Simulator vor jedem Schritt `nbFigure_LayHits` aufruft.
+- Umrechnung: 100STYLE (`BvhScene`) und CrowdDNA (`MarkerScene`) nehmen die Ebene des Knies jetzt wie CMU aus dem Fuß,
+  alle drei bis 45° Beugung statt 15° (`FOOT_BENT` in `make_clip.py`). Die Aufnahmen von 100STYLE drehen ein gestrecktes
+  Knie mit dem Oberschenkel, wie der Anzug ihn gemessen hat: die Fußspitze um das Schienbein bis 44° nach außen und 31°
+  nach innen (0,5 und 99,5 % der Beine unter 5° Beugung). Bei CrowdDNA nahm ein gestrecktes Bein bisher die Linie seiner
+  Kniemarker (`keep_knees`).
+
+**Gewählt unter vier Fassungen.** Mit einem eigenen Messwerkzeug (die Drehung der Fußspitze um das Schienbein, nicht die
+Ellipse von Box3D, darum andere Zahlen als `limit_check` weiter unten), Anteil der Bilder mit einem Fuß mehr als 5° über
+der Grenze, über die Bank zum Aufstehen und die 36 Stile (708 255 Bilder), umgerechnet wie bisher:
+
+| Fassung | alle | Aufstehen |
+| --- | --- | --- |
+| B: Fuß folgt dem Knie, Knie bleibt Scharnier (gebaut) | 2,55 % | 12,30 % |
+| D1: Knie als Kugelgelenk mit menschlicher Drehung | 2,74 % | 12,19 % |
+| D4: Fuß ±25° fest | 2,23 % | 21,43 % |
+| bisher, ±40° | 0,24 % | 10,20 % |
+
+B und D1 decken gleich viel ab (0,1 Prozentpunkte); B behält die 46 Gelenkkoordinaten, das Modell und das Netz von
+Training 6. Beide brauchen dafür die Umrechnung, die das Knie gestreckt nach dem Fuß ausrichtet. Vier Stile (WideLegs,
+Neutral, Punch, Followed, 75 589 Bilder), bis zu welcher Beugung die Ebene aus dem Fuß kommt:
+
+| Ebene aus dem Fuß | B | D1 | D4 | ±40° | Fußspitze außerhalb des Menschen | Hüfte mehr als 5° über |
+| --- | --- | --- | --- | --- | --- | --- |
+| nein, Knie aus der Datei | 4,65 % | 4,99 % | 4,14 % | 0,24 % | 2,34 % | 0,061 % |
+| bis 15° | 1,82 % | 2,06 % | 2,07 % | 0,10 % | 0,83 % | 0,260 % |
+| bis 30° | 0,80 % | 0,92 % | 1,15 % | 0,12 % | 0,32 % | 0,372 % |
+| **bis 45°** | **0,57 %** | 0,66 % | 0,70 % | 0,13 % | 0,19 % | 0,433 % |
+
+Je mehr die Ebene dem Fuß folgt, desto mehr Drehung nimmt der Oberschenkel; Fuß und Hüfte zusammen sind bis 45° am
+wenigsten über ihren Grenzen (etwa 1,0 %). `limit_check`, das mit den Grenzen der Bibliothek misst, zählt viel weniger
+Füße über der Grenze und sieht den Unterschied kleiner, siehe die nächste Tabelle: In den 36 Stilen geht der Überschuss
+vom Fuß in den Oberschenkel, zusammen etwas mehr als vorher. Warum die beiden Werkzeuge so verschieden zählen, ist nicht
+gemessen. Mit dem Werkzeug stimmte erst etwas nicht: Es nahm die Richtung der Fußspitze im Rahmen des Schienbeins, die
+Seite aber nach dem Oberschenkel im Becken; die Ruhelagen von Oberschenkel und Schienbein drehen den Rahmen, außen und
+innen waren vertauscht. Alle Zahlen hier sind nach der Korrektur neu gemessen.
+
+**Gemessen mit `nebenan_limit_check`**, Anteil der Bilder mit einem Gelenk mehr als 5° über seiner Grenze (Box3D):
+
+| Daten | ±40° (e133b77) | Fuß folgt dem Knie, Daten wie bisher | Fuß folgt dem Knie, Daten neu |
+| --- | --- | --- | --- |
+| 36 Stile, 704 335 Bilder: linker / rechter Fuß | 0,07 / 0,11 % | 0,27 / 0,23 % | 0,12 / 0,12 % |
+| 36 Stile: linker / rechter Oberschenkel | 0,29 / 0,20 % | 0,29 / 0,20 % | 0,49 / 0,41 % |
+| 36 Stile: irgendein Gelenk | 2,8 % | 3,1 % | 3,3 % |
+| Aufstehen nach CMU, 3 920 Bilder: ein Fuß | 5,31 % | 5,89 % | 5,38 % |
+| Aufstehen: ein Oberschenkel | 2,70 % | 2,70 % | 2,73 % |
+| Aufstehen: irgendein Gelenk | 19,3 % | 19,7 % | 19,2 % |
+| CrowdDNA, 249 909 Bilder: linker / rechter Fuß | 0,11 / 0,01 % | 1,20 / 0,18 % | 0,10 / 0,03 % |
+| CrowdDNA: linker / rechter Oberschenkel | 0,00 / 0,00 % | 0,00 / 0,00 % | 0,01 / 0,04 % |
+| CrowdDNA: irgendein Gelenk | 0,3 % | 1,5 % | 0,3 % |
+
+In den 36 Stilen liegen die Füße seltener über der Grenze als mit den alten Daten, die Oberschenkel öfter, und zwar in
+ihrer Drehung um sich selbst (0,21 und 0,21 % statt 0,00 %): Dort nimmt der Oberschenkel, was der Fuß gestreckt nicht
+mehr darf. Bei CrowdDNA und beim Aufstehen wird es insgesamt weniger.
+
+Was in der Bank zum Aufstehen bleibt, sind vor allem Zehen, die mehr als 40° angehoben sind, und kniend auf den Fersen
+(Knie 120 bis 165° gebeugt) Fußspitzen, die bis 55 bis 70° nach innen zeigen.
+
+**CrowdDNA, Kniemarker oder Fuß.** Vier ganze Serien (S0, S4, S14, S19; die 106 Bewegungen ihrer 120 Versuche, die sich
+umrechnen lassen), beide Wege mit demselben Code:
+
+| | Kniemarker (bisher) | Ebene aus dem Fuß (gebaut) |
+| --- | --- | --- |
+| Bilder mit einem Gelenk mehr als 5° über der Grenze | 0,5 % | 0,2 % |
+| linker Fuß mehr als 5° über der neuen Grenze | 0,50 % | 0,14 % |
+| Oberschenkel um sich selbst im Stehen (erste 0,2 s), Median links / rechts | 13,4 / 10,9° | 5,4 / 3,1° |
+| Fuß um das Schienbein im Stehen, Median | 7,1 / 6,5° | 0,1 / 0,3° |
+| Gelenke über dem Bereich des Modells | 47, höchstens 27,8° | 43, höchstens 20,0° |
+
+Über alle 1 182 Bewegungen liegt ein Gelenk in 0,3 % der Bilder mehr als 5° über seiner Grenze, mit den Daten von
+e133b77 gegen die neuen Grenzen in 1,5 %, gegen die alten in 0,3 %; der linke Fuß in 0,10 statt 1,20 %, der rechte in
+0,03 statt 0,18 %. Der Oberschenkel um sich selbst am Anfang, 95 % der Bewegungen: 19 und 20° statt 26 und 26°;
+Bewegungen, deren Fuß am Anfang mehr als 20° um das Schienbein gedreht ist: keine statt 175 und 121.
+
+**Der Preis: Oberschenkel drehen sich manchmal schneller.** Das Zittern der Aufnahme, das vorher der Fuß nahm, nimmt
+jetzt der Oberschenkel: In den 12 Stilen drehen sich die Oberschenkel in 311 Schritten um mehr als 15° statt in 80, in
+96 % davon fast nur um sich selbst, das Knie dabei im Median 19° gebeugt, in 90 % höchstens 36°. Anteil der Schritte
+(1/30 s), in denen sich ein Knochen gegen seinen Elternknochen um mehr als 15° dreht, und das Höchste:
+
+| Daten | Oberschenkel links / rechts | höchstens | Fuß links / rechts |
+| --- | --- | --- | --- |
+| 12 Stile, bisher | 0,028 / 0,005 % | 23,7 / 18,0° | 0,889 / 0,815 % |
+| 12 Stile, Ebene aus dem Fuß bis 45° | 0,054 / 0,074 % | 24,8 / 32,2° | 0,686 / 0,671 % |
+| CrowdDNA, alle 1 182 Bewegungen, Kniemarker | 0,005 / 0,012 % | 22,0 / 22,2° | 0,037 / 0,052 % |
+| CrowdDNA, alle, Ebene aus dem Fuß | 0,005 / 0,002 % | 26,2 / 18,4° | 0,032 / 0,035 % |
+| Aufstehen nach CMU, bis 15° | 0,385 / 0,557 % | 20,1 / 25,1° | 0,600 / 0,600 % |
+| Aufstehen nach CMU, bis 45° | 0,428 / 0,514 % | 24,8 / 25,1° | 0,557 / 0,642 % |
+
+Zusammen werden die schnellen Schritte weniger, und 99 % der Schritte eines Oberschenkels bleiben gleich (9,2 und 9,5°
+in den Stilen, 4,3 und 3,8° bei CrowdDNA).
+
+**Und manchmal weiter.** Bei CrowdDNA liegt ein Oberschenkel in 22 und 24 Bewegungen über dem Bereich seiner Drehung im
+Modell statt in 14 und 23, am weitesten 26° statt 15°; `limit_check` zählt den rechten in 0,04 statt 0,00 % der Bilder
+mehr als 5° darüber. Dort hat sich das ganze Bein gegen das Becken weit gedreht: in `S5_NI_PM0_2` 59° bei fast
+gestrecktem Knie, bisher 26° im Oberschenkel und 33° im Fuß, jetzt 59° im Oberschenkel und keiner im Fuß. Beides kann
+kein Mensch; im Simulator hält die Grenze der Hüfte. Dass die Bewegungen mit einem Gelenk über dem Bereich des Modells
+von 234 auf 281 steigen, liegt allein an der Fußspitze, deren Bereich im Modell jetzt auf einer Seite 25° statt 40° ist;
+ohne sie sind es 204 und 203. Den Überschuss des Oberschenkels dem Fuß zurückzugeben, bis dessen Grenze, ist nicht
+gebaut.
+
+**Mit dem Netz von Training 6** unter starken Stößen (je Achse gleichverteilt bis 1,2 m/s quer, 0,2 m/s hinauf und 1,0
+rad/s Drehung, alle 1,5 bis 4 s), 12 Stile, Gamepad und zufällig, 14 frische Saaten, 336 Läufe je Stand mit denselben
+Saaten, alle bitgleich beim zweiten Lauf und mit vier Threads:
+
+| Stand | Stürze nach einem Stoß | je 100 Stöße | Auffangen | Abstand zur Animation |
+| --- | --- | --- | --- | --- |
+| e133b77, ±40°, Bänke von e133b77 | 249 von 22 851 | 1,09 | 5 377 | 0,1680 m |
+| Fuß folgt dem Knie, Bänke von e133b77 | 222 von 22 889 | 0,97 | 5 475 | 0,1682 m |
+| Fuß folgt dem Knie, Bänke neu | 225 von 22 873 | 0,98 | 5 502 | 0,1679 m |
+
+Weniger Stürze in 77 Läufen und mehr in 63 (p = 0,27), mit den neuen Bänken 86 und 69 (p = 0,20): Zufall, eher weniger.
+Das Netz hat mit einem Fußgelenk von 10 und 15° gelernt, dem das gestreckte Bein jetzt näher ist.
+
+**Im berechneten Gang** ändert sich eine Messung deutlich: Beim Rennen treppab mit 4,5 m/s liegt ein Fuß 12,9° statt
+7,3° über seiner Grenze (`SteerAnkleOnGroundTest`, als offen eingetragen). Die Pose dreht dort die Fußspitze 38° nach
+innen bei 102° gebeugtem Knie, wo ein Mensch 25° kann und das Fußgelenk jetzt auch; vorher hob sie die Zehen 7,3° zu
+weit. Beim Wenden geraten die Beine nicht mehr ineinander als vorher (9 mm über 24 Wenden), und kein Gelenk geht beim
+Sprint über seine Grenze.
+
+**Tests:** alle 313 bestehen unter Linux und unter Windows mit MinGW und MSVC, mit denselben Prüfsummen. Elf Prüfsummen
+ändern sich, weil die Füße jetzt dem Knie folgen; mit dem alten Fuß halten alle alten (gegengeprüft in einem eigenen
+Arbeitsbaum). Neuer Test `FootFollowsKneeTest`: die Prüfung bei 0, 17,5 und 40° Beugung, die Grenzen in Box3D, wenn
+`nbFigure_LayHits` oder ein Schritt das Knie um 40° gebeugt findet, und dieselben Bits wie vorher, wenn es wieder
+gestreckt ist. `PoseCheckJointTest` und `PoseCheckBonesTest` prüfen die neuen Grenzen.
+
+**Daten:** Die Daten von 8d sind neu geschrieben (`~/nebenan_t8d.pt`, die von e133b77 liegen daneben als
+`~/nebenan_t8d_e133b77.*`, CrowdDNA und CMU als `motions_e16_e133b77` und `motions_e133b77`); das Modell liegt in
+ProtoMotions, das alte als `~/nebenan_humanoid_vor_kniefuss.xml`. Geprüft: dieselben 12 032 Bewegungen mit denselben
+3 226 222 Bildern und dieselben Stöße wie mit e133b77, alle Werte endlich, die Quaternionen bis 3,6e-7 normiert, und die
+12 Bänke sind dieselben, mit denen das Netz oben gemessen hat.
+
 ### Sprünge im Winkel der Beine (18. Dezember 2026)
 
 Auftrag des Nutzers: „Ja, untersuchen“, zu den 309 Sprüngen über 1° von Bild zu Bild oben. **Gebaut:** Ein
@@ -20620,6 +20774,9 @@ hat; Training 8 lernt mit 40°. Mit 25° läge ein Fuß in jedem achten Bild der
 seiner Grenze, und das Netz lernte, Bewegungen nachzumachen, die der Körper nicht kann. 30° und 35° kosten schon gut die
 Hälfte der Mehrstürze und decken weniger ab. Nach Training 8 wird mit `tools/measure/foot_limit.sh` und seinem Netz
 nachgemessen; fällt die Figur dann bei 40° noch öfter als bei 25°, liegt es am Fuß und nicht am Netz.
+
+Seit dem 19. Dezember 2026 folgt die Grenze dem Knie wie beim Menschen, gestreckt 23° nach außen und 10° nach innen,
+gebeugt 45° und 25°, siehe „Fuß folgt dem Knie“.
 
 Tests: alle 304 bestehen unter Linux und unter Windows mit MinGW und MSVC, mit denselben Prüfsummen. Elf Prüfsummen
 ändern sich, weil die Füße der Figur in diesen Tests jetzt weiter drehen dürfen; `PoseCheckJointTest` prüft die neue

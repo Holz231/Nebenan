@@ -36,9 +36,17 @@ range in each of them. Where the median turn of a trial lies more than 90 degree
 back.
 
 Knees: the line between the two markers of a knee lies 2 to 54 degrees from the axis the knee bends about (per series,
-in the frames bent by 30 degrees or more), and that axis turns further the more the knee bends. A straight leg takes the
-line of its markers, see keep_knees and make_clip.limb_aheads. Turned to the axis of the bend instead, the thigh of a
-person who stands still came out turned, and 720 of the 1182 motions took a hinge past its range instead of 448.
+in the frames bent by 30 degrees or more), and that axis turns further the more the knee bends. A leg takes the plane of
+its knee from its foot up to 45 degrees of bend, as CMU and 100STYLE do, see legs_by_foot and make_clip.limb_aheads.
+Turned to the axis of the bend instead, the thigh of a person who stands still came out turned, and 720 of the 1182
+motions took a hinge past its range instead of 448. Until 19 December 2026 a straight leg took the line of its markers
+(keep_knees): the toes turned about the shin as the line lay against the foot, and against the limits of the ankle
+that follow the knee since then (23 degrees out and 10 in straight, see nbMakeHumanoidBones) a foot lay more than 5
+degrees past in 0.50 % of the 21 393 frames of four series (S0, S4, S14, S19, the 106 motions of their 120 trials that
+convert), 0.14 % from the foot; a joint more than 5 degrees past its limits in 0.5 and 0.2 %. Standing still in the
+first 0.2 s a thigh turned about itself against the pelvis by 13.4 and 10.9 degrees in the median and a foot about the
+shin by 7.1 and 6.5, from the foot by 5.4 and 3.1 and 0.1 and 0.3; 43 hinges past the range of the model instead of
+47, by 20.0 degrees at most instead of 27.8.
 
 Wrong frames: in 77 trials the cameras got some frames wrong, see faults: a marker jumps, two markers on one bone come
 apart, the names of a pair change within a frame. A caller keeps the frames around them, see MarkerScene."""
@@ -292,8 +300,8 @@ class MarkerScene:
     trials of its series. With first and last only those frames of the file, the first at time 0: the person must
     stand still in the first CALM seconds of them."""
 
-    # A straight leg keeps the axis of its knee markers, see make_clip.limb_aheads
-    keep_knees = True
+    # A leg takes the plane of its knee from its foot, see the top of the file and make_clip.limb_aheads
+    legs_by_foot = True
 
     def __init__(self, path, calibration=None, first=0, last=None):
         m, rate, self.swapped = load(path)

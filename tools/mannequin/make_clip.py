@@ -55,6 +55,9 @@ BLINK = 2
 STRAIGHT = (0.09, 0.26)
 # Bent by this sine or more, 30 degrees, a limb bends forward and shows where the hinge of the file lies, see limb_aheads
 BENT = 0.5
+# A leg that takes the plane of its knee from its foot bends by its own bend alone from this sine on, 45 degrees, and in
+# the plane of the foot alone up to STRAIGHT[0], see limb_aheads
+FOOT_BENT = 0.707
 # A bend nearer to straight than BENT goes into the plane fully where it lies within 25 degrees of the hinge of the file,
 # the cosine of the second, and not at all from 50, the first, see limb_aheads
 ACROSS = (0.64, 0.9)
@@ -299,6 +302,11 @@ class Window:
 class BvhScene:
     """The joints of a BVH file and its motion, as Scene has those of a glTF binary"""
 
+    # Where a leg is nearly straight, the files of 100STYLE turn its knee with the thigh as the suit measured it, the
+    # toes about the shin by up to 44 degrees out and 31 in, which the shin of a person does not do straight: the legs
+    # take the plane of the knee from the foot, see limb_aheads
+    legs_by_foot = True
+
     def __init__(self, path):
         self.bvh = Bvh(path)
         self.js = {}
@@ -413,16 +421,16 @@ def limb_aheads(poses, joint, name, limb, keep=False, by_hand=False, by_foot=0.0
     instead of 8.7 and 8.4). The legs keep their plane as it is: knees bend in that of their hinge within 2 to 3
     degrees in every file.
 
-    With keep the hinge is the upper bone as it turns with the file: a leg of a scene that asks for it (see
-    keep_knees in markers.py) bends in the plane of the line between its knee markers where it is nearly straight, and
-    in that of its own bend as it bends further, as every limb does. The markers of CrowdDNA put the axis a knee bends
-    about 2 to 54 degrees from that line (median per series of the frames bent by 30 degrees or more, the shank leaning
-    across more the more it bends), and with the hinge of the file the thigh of a person who stands still turned with
-    it: in the 1182 motions of CrowdDNA 38 and 43 degrees against the pelvis at the start (95 %), and 504 motions took a
-    hinge past its range. Kept, 26 and 26 degrees and 448 motions; a foot turns against its shin by more than 20
-    degrees at the start in 181 and 134 motions instead of 318 and 172. In 300 of them a thigh turns by 22.2 degrees
-    within 1/30 s at most instead of 32.8, and the ankles lie as near those of the file as before. The arms, kept the
-    same way, change by under a degree, so they keep their hinge.
+    With keep the hinge is the upper bone as it turns with the file: a leg of a scene that asks for it (keep_knees, the
+    scenes of markers.py until 19 December 2026, none since) bends in the plane of the line between its knee markers
+    where it is nearly straight, and in that of its own bend as it bends further, as every limb does. The markers of
+    CrowdDNA put the axis a knee bends about 2 to 54 degrees from that line (median per series of the frames bent by 30
+    degrees or more, the shank leaning across more the more it bends), and with the hinge of the file the thigh of a
+    person who stands still turned with it: in the 1182 motions of CrowdDNA 38 and 43 degrees against the pelvis at the
+    start (95 %), and 504 motions took a hinge past its range. Kept, 26 and 26 degrees and 448 motions; a foot turns
+    against its shin by more than 20 degrees at the start in 181 and 134 motions instead of 318 and 172. In 300 of them
+    a thigh turns by 22.2 degrees within 1/30 s at most instead of 32.8, and the ankles lie as near those of the file as
+    before. The arms, kept the same way, change by under a degree, so they keep their hinge.
 
     With by_hand an arm takes all this not from its upper bone as it turns with the file but from its hand, turned back
     by the bend of the wrist: the hinge is the mean turn of the hand against the plane of the bend where it is bent, and
@@ -435,10 +443,27 @@ def limb_aheads(poses, joint, name, limb, keep=False, by_hand=False, by_foot=0.0
     With by_foot, the sign that turns the axis across the foot into the plane of the knee at rest, a leg takes all this
     not from its thigh as it turns with the file but from its foot: the plane of the axis the ankle bends about, across
     the foot, which bending the ankle up or down does not turn, and the hinge lies in that plane, as a knee points where
-    its toes point at rest. Bent, the knee bends where it bends, as without. For files whose knee is a hinge and whose
+    its toes point at rest. Bent by FOOT_BENT, 45 degrees, or more, the knee bends where it bends, as without, and
+    between STRAIGHT[0] and that the share of its own bend grows smoothly. For files whose knee is a hinge and whose
     foot turns about the shin: in the recordings of CMU to get up every foot of a leg bent by less than 15 degrees lay
     past the limits of its ankle, the toes turned out by 40 degrees in the median, as a person lying on the back lets
-    the whole leg roll outward; see legs_by_foot in asf_amc.py."""
+    the whole leg roll outward; see legs_by_foot in asf_amc.py. And the files of 100STYLE, which turn a straight knee
+    with the thigh as the suit measured it: the toes turned about the shin by up to 44 degrees out and 31 in (0.5 and
+    99.5 % of the legs bent by less than 5 degrees), where the shin of a person does not turn about itself; see
+    legs_by_foot of BvhScene. And the markers of CrowdDNA, see legs_by_foot in markers.py. The toes may turn about the
+    shin of the figure as far as a person turns the foot against the thigh, 23 degrees out and 10 in with the knee
+    straight and 45 and 25 from 30 degrees on, see the ankle in nbMakeHumanoidBones. Of the 75 589 frames of four styles
+    of 100STYLE (WideLegs, Neutral, Punch, Followed) a foot turned more than 5 degrees past that in 4.65 % with the
+    hinge of the file, 1.82 % with the plane of the foot up to 15 degrees, as CMU had it until 19 December 2026, 0.80 %
+    up to 30 and 0.57 % up to 45; a hip then lies more than 5 degrees past its limits in 0.06, 0.26, 0.37 and 0.43 %,
+    since the thigh takes the turn of the toes. Of the 3 920 frames of the bank to get up of CMU a foot lies more than 5
+    degrees past the ankle in 12.3 % up to 15 degrees and in 10.8 % up to 45, most of them with the toes lifted past 40,
+    which no joint of the toes takes, or kneeling on the heels with the toes turned in by up to 70; the toes lie outside
+    the range of a person in 5.9 and 3.0 % of the legs. These counts take the turn of the toes about the shin;
+    nebenan_limit_check, which measures with the limits of the library, counts far fewer: over the 36 styles a foot past
+    in 0.27 and 0.23 % of the frames with the hinge of the file and in 0.12 and 0.12 % up to 45, the thighs in 0.29 and
+    0.20 % and in 0.49 and 0.41 %; why the two count so differently is not measured. See "Fuß folgt dem Knie" in
+    docs/Roadmap.md."""
     upper, lower, to, sign = limb
     count = len(poses)
     alongs, sides, bends, wases, twists = [], [], [], [], np.zeros(count)
@@ -478,7 +503,7 @@ def limb_aheads(poses, joint, name, limb, keep=False, by_hand=False, by_foot=0.0
             continue
         own = sides[k] / bend
         lies = float(np.dot(own, plane))
-        bent_now = smooth((bend - STRAIGHT[0]) / (STRAIGHT[1] - STRAIGHT[0]))
+        bent_now = smooth((bend - STRAIGHT[0]) / ((FOOT_BENT if by_foot else STRAIGHT[1]) - STRAIGHT[0]))
         strong = smooth((bend - STRAIGHT[1]) / (BENT - STRAIGHT[1]))
         if by_hand or by_foot:
             # The hand turns against the forearm as a person turns the forearm, so the plane it gives tells little where

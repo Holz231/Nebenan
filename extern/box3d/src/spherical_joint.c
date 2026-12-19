@@ -86,6 +86,31 @@ void b3SphericalJoint_GetSwingLimits( b3JointId jointId, float* lowerX, float* u
 	*upperY = angles[3];
 }
 
+void b3SetSphericalSwingLimits( b3SphericalJoint* joint, float lowerX, float upperX, float lowerY, float upperY )
+{
+	const float most = 0.95f * B3_PI;
+	const float least = 0.01f;
+	float* angles = joint->swingAngles;
+	float* tans = joint->swingTans;
+	angles[0] = b3ClampFloat( b3MinFloat( lowerX, upperX ), -most, -least );
+	angles[1] = b3ClampFloat( b3MaxFloat( lowerX, upperX ), least, most );
+	angles[2] = b3ClampFloat( b3MinFloat( lowerY, upperY ), -most, -least );
+	angles[3] = b3ClampFloat( b3MaxFloat( lowerY, upperY ), least, most );
+	tans[0] = b3TanQuarter( angles[1] );
+	tans[1] = b3TanQuarter( -angles[0] );
+	tans[2] = b3TanQuarter( angles[3] );
+	tans[3] = b3TanQuarter( -angles[2] );
+}
+
+void b3SphericalJoint_SetSwingLimits( b3JointId jointId, float lowerX, float upperX, float lowerY, float upperY )
+{
+	B3_ASSERT( b3IsValidFloat( lowerX ) && b3IsValidFloat( upperX ) && b3IsValidFloat( lowerY ) && b3IsValidFloat( upperY ) );
+	b3World* world = b3GetWorld( jointId.world0 );
+	B3_REC( world, SphericalJointSetSwingLimits, jointId, lowerX, upperX, lowerY, upperY );
+	b3JointSim* base = b3GetJointSimCheckType( jointId, b3_sphericalJoint );
+	b3SetSphericalSwingLimits( &base->sphericalJoint, lowerX, upperX, lowerY, upperY );
+}
+
 float b3TanQuarter( float radians )
 {
 	b3CosSin cs = b3ComputeCosSin( 0.25f * radians );

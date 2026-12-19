@@ -1655,6 +1655,13 @@ B3_API bool b3SphericalJoint_IsSwingLimitEnabled( b3JointId jointId );
 /// Added for Nebenan.
 B3_API void b3SphericalJoint_GetSwingLimits( b3JointId jointId, float* lowerX, float* upperX, float* lowerY, float* upperY );
 
+/// Set the angles of the cone limit with its own angle in each direction, radians, clamped as at creation, see
+/// b3SphericalJointDef::enableSwingLimit. Holds from the next step on. Added for Nebenan.
+B3_API void b3SphericalJoint_SetSwingLimits( b3JointId jointId, float lowerX, float upperX, float lowerY, float upperY );
+
+/// Added for Nebenan: the swing limits of a spherical joint may change, see b3SphericalJoint_SetSwingLimits
+#define B3_HAS_SET_SWING_LIMITS 1
+
 /// How far a relative rotation of frameB against frameA lies inside the cone limit with its own angle in each direction:
 /// the turn in radians about the axis along which the swing leaves the cone the fastest that brings it onto the edge, to
 /// first order, negative beyond it. Limits are the tangents of a quarter of upperSwingX, -lowerSwingX, upperSwingY and

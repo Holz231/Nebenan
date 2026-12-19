@@ -74,7 +74,9 @@ ist hier nicht gelaufen.
 - **Grenzen.** Jedes der drei Scharniere hat den Bereich, den die Bibliothek um diese Achse hat: Die Achsen der
   Gelenkrahmen der Figur liegen entlang denen ihrer Knochen. Dazwischen begrenzt die Bibliothek das Schwenken mit einer
   Viertelellipse, drei Bereiche sind ein Kasten darum: Schräg lässt die Datei mehr zu als die Bibliothek. Das ist eine
-  Näherung, und sie ist beim Zurückholen eines gelernten Reglers in die Bibliothek zu beachten.
+  Näherung, und sie ist beim Zurückholen eines gelernten Reglers in die Bibliothek zu beachten. Grenzen, die dem Knie
+  folgen (`nbBoneDef::lowerSwingYBent`, die Fußspitze), stehen mit ihrer weitesten Spanne in der Datei; die
+  Bibliothek im Simulator hält sie für das Knie, wie es steht.
 - **Kraft.** Jedes Scharnier trägt das größte Drehmoment, das seine Motoren in der Bibliothek haben
   (`nbFigureMotors::maxTorque` mal `nbBoneDef::strength`), als `actuatorfrcrange`, wo ProtoMotions es liest, und als
   Motor.
@@ -2197,7 +2199,10 @@ herausgeschnitten, weil die Kameras vorher oder nachher Bilder falsch hatten. Ab
 **Gerade Beine folgen den Kniemarkern (gebaut):** Für ein gestrecktes Bein ist die Ebene, in der es sich beugt, kaum
 bestimmt; `make_clip.py` legt sie für 100STYLE dorthin, wo sich das Bein der Datei beim Beugen hindreht. Bei CrowdDNA
 liegt diese Achse je Reihe 2 bis 54° neben der Linie zwischen den beiden Kniemarkern, und so gedreht stand ein ruhiger
-Oberschenkel verdreht. Jetzt nimmt ein gerades Bein einer Markeraufnahme die Linie seiner Kniemarker (`keep_knees` in
+Oberschenkel verdreht. Bis zum 19. Dezember 2026 nahm ein gerades Bein einer Markeraufnahme die Linie seiner
+Kniemarker; seitdem nimmt es die Ebene des Knies aus dem Fuß wie CMU und 100STYLE (`legs_by_foot`, siehe „Fuß folgt
+dem Knie“ in `docs/Roadmap.md`: im Stehen ist der Oberschenkel um sich selbst weniger verdreht als mit den
+Kniemarkern, 5,4 statt 13,4° im Median). Vorher nahm es die Linie seiner Kniemarker (`keep_knees` in
 `markers.py`), ein gebeugtes wie bisher die Ebene seiner Beugung. Für BVH ändert sich nichts. Auf denselben 1182
 Versuchen, sonst mit gleichem Code:
 
@@ -2750,7 +2755,9 @@ Bildern, die Brust drehte sich um 103° in einem Bild und fiel 13 cm.
   das Knie, wo es beugt, wie vorher. Jetzt liegt kein Fuß eines gestreckten Beins mehr über der Grenze (0 von 18); die
   Knie bleiben, wo sie waren (bis 0,02 cm), die Knöchel ebenso ab 15° Beugung und darunter bis 3,1 cm daneben, und die
   Oberschenkel drehen sich nicht schneller als vorher (3 von 3 912 Bildern um mehr als 15°, wie vorher). 100STYLE und
-  CrowdDNA nehmen das nicht, nur die Szenen von CMU (`AmcScene`) setzen `legs_by_foot`.
+  CrowdDNA nahmen das bis zum 19. Dezember 2026 nicht; seitdem setzen auch `BvhScene` und `MarkerScene`
+  `legs_by_foot`, und die Ebene kommt bis 45° Beugung aus dem Fuß statt bis 15° (`FOOT_BENT`), weil die Fußspitze
+  gestreckt nur noch 23° nach außen und 10° nach innen drehen darf, siehe „Fuß folgt dem Knie“ in `docs/Roadmap.md`.
 
   **Was bleibt, 12,6 statt 12,9 %, liegt bei gebeugtem Knie** (Anteil der Füße mehr als 5° über der Grenze, nach der
   Beugung des Knies):
@@ -2783,7 +2790,8 @@ Bildern, die Brust drehte sich um 103° in einem Bild und fiel 13 cm.
   der Fuß drehen darf: 0,94 Stürze je 100 Stöße bei 25°, 1,04 bei 30° und 35°, 1,11 bei 40° (28 Saaten, kein Zufall),
   fast alle nach Stößen, die einen Fuß weiter als die alten 25° drehten. Ob Training 8, das mit 40° lernt, das behebt,
   ist offen; die Messung steht in „Fußspitze bis 40°“ in `docs/Roadmap.md`, das Werkzeug in `tools/measure`
-  (`foot_limit.patch`).
+  (`foot_limit.patch`). Seit dem 19. Dezember 2026 folgt die Grenze dem Knie: gestreckt 23° nach außen und 10° nach
+  innen, ab 30° Beugung 45° und 25° (siehe „Fuß folgt dem Knie“ in `docs/Roadmap.md`).
 
 **Aufstehen nach dieser Bank (E11, R2):** `nbFigure_SetGetUp( figure, bank, tracker )` lässt eine gesteuerte Figur,
 die liegt, nach der Bank aufstehen: das Bild, das zur Lage passt, durchgespielt bis zum Ende, danach wieder die Bank
@@ -3267,7 +3275,11 @@ Arbeitsordner zuerst leert; `~/nb-t8` steht für den Ordner dieses Repos:
    davor liegt als `~/nebenan_humanoid_vor_huefte.xml`. Seit der Fußspitze bis 40° (16. Dezember 2026) unterscheidet es
    sich auch in beiden Füßen: Die Fußspitze dreht 40° statt 25° nach innen und außen (`foot_left_x`, `foot_right_x`).
    Hier eingespielt am selben Tag, das Modell davor liegt als `~/nebenan_humanoid_vor_fuss40.xml`. Die Bewegungen für
-   das Training bleiben gleich, die Umrechnung gibt mit beiden Modellen dieselben Gelenkwinkel.
+   das Training bleiben gleich, die Umrechnung gibt mit beiden Modellen dieselben Gelenkwinkel. Seit der Fuß dem Knie
+   folgt (19. Dezember 2026, siehe „Fuß folgt dem Knie“ in `docs/Roadmap.md`), dreht die Fußspitze im Modell −25° bis
+   45° (`foot_left_x`, rechts gespiegelt), die weiteste Spanne bei gebeugtem Knie; die Bibliothek im Simulator hält
+   gestreckt 23° nach außen und 10° nach innen. Hier eingespielt am selben Tag, das Modell davor liegt als
+   `~/nebenan_humanoid_vor_kniefuss.xml`.
 2. Die Aufnahmen von CMU umrechnen (siehe „Die Aufnahmen von CMU auf der Figur“; die ASF-Dateien liegen neben den
    AMC-Dateien). Hier geschehen am 15. Dezember 2026, mit Rumpf und Hals verteilt; die Bank zum Aufstehen
    kommt mit `--bank` dazu. Seit den Armen aus dem Körper (16. Dezember 2026) und den Beinen auseinander

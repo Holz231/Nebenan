@@ -133,6 +133,15 @@ typedef struct nbBone
 	// Those limits hold the swing after the twist, see nbBoneDef::swingAfterTwist
 	bool swingAfterTwist;
 
+	// The swing limits about y follow the hinge of the parent, see nbBoneDef::lowerSwingYBent: those with it at bendFrom
+	// and at bendTo, lower and upper, and those Box3D has now, see nbFollowBends
+	bool followsBend;
+	float swingY[2];
+	float swingYBent[2];
+	float bendFrom;
+	float bendTo;
+	float swingYNow[2];
+
 	// The rotation of the joint its limits lie about, see nbBoneDef::limitCenter, and whether there is one: the limits as
 	// Box3D keeps them above hold the rotation turned back by it, see nbLimitJointRotation
 	b3Quat limitCenter;
@@ -516,6 +525,8 @@ typedef struct nbFigure
 	int hitCount;
 	// Whether a bone holds a hit the next step lays on, see nbPressHit
 	bool pressed;
+	// Whether a bone has swing limits that follow the hinge of its parent, see nbFollowBends
+	bool followsBends;
 	int knockdownCount;
 	int getUpCount;
 	int abortCount;
@@ -993,6 +1004,9 @@ void nbUpdateFigures( nbWorld* world, float timeStep );
 void nbLayHits( nbWorld* world, float timeStep );
 // The hits pressed on a figure that no step laid on yet go, for bones placed anew, see nbFigure_DropHits
 void nbDropHits( nbFigure* f );
+// The swing limits that follow the hinge of a parent go to the angle it stands at, in Box3D and for the targets, see
+// nbBoneDef::lowerSwingYBent, right before every step
+void nbFollowBends( nbFigure* f );
 // The armature the joints of a figure have without the network, and its bones may sleep again, see nbTrackSprings
 void nbGiveBackJoints( nbFigure* f );
 
@@ -1272,7 +1286,8 @@ float nbBalanceGround( const nbFigure* f );
 bool nbFootOnGround( const nbWorld* world, int index, const nbFigure* f, int foot, b3Vec3 up, float* height );
 
 // What the check of a pose needs of a bone, see figure_check.c: its parent, its joint with the limits as Box3D keeps
-// them, the tangents of a quarter of the four swing limits about +x, -x, +y and -y where it has them, and its shape in
+// them, the tangents of a quarter of the four swing limits about +x, -x, +y and -y where it has them, where those about
+// y follow the hinge of its parent their angles at either end of it, see nbBoneDef::lowerSwingYBent, and its shape in
 // its frame, a hull or else a capsule
 typedef struct nbCheckBone
 {
@@ -1286,12 +1301,32 @@ typedef struct nbCheckBone
 	bool swingAfterTwist;
 	b3Quat limitCenter;
 	bool hasLimitCenter;
+	bool followsBend;
+	float swingY[2];
+	float swingYBent[2];
+	float bendFrom;
+	float bendTo;
 	const b3HullData* hull;
 	b3Capsule capsule;
 } nbCheckBone;
 
 // How far a rotation of a joint as Box3D sees it, joint frame B against joint frame A, lies past the limits of a bone
 nbJointCheck nbCheckJointRotation( const nbCheckBone* bone, b3Quat relative );
+
+// The angle of a hinge for its rotation as Box3D sees it, as the check takes it: the twist about the z axis
+float nbHingeAngle( b3Quat relative );
+
+// The swing limits about y, lower and upper, for an angle of the hinge they follow, see nbBoneDef::lowerSwingYBent:
+// straight with it at bendFrom, bent at bendTo, in a straight line between and staying beyond
+void nbBendLimits( const float straight[2], const float bent[2], float bendFrom, float bendTo, float angle, float out[2] );
+
+// A bone of the check with the swing limits about y it has for an angle of the hinge of its parent, see
+// nbBoneDef::lowerSwingYBent, a bone whose limits follow no hinge as it is
+nbCheckBone nbBendCheckBone( const nbCheckBone* bone, float parentAngle );
+
+// How far a bone lies past its limits in a pose, the rotations of every bone against its rest pose as a keyframe has
+// them: nbCheckJoint, with the swing limits that follow the hinge of the parent for its angle in the pose
+nbJointCheck nbCheckPoseJoint( const nbBoneDef* bones, int bone, const b3Quat* rotations );
 
 // Checks a pose of count bones: the rotation of every joint as Box3D sees it, the bones in a frame of their own, and
 // the same at rest, where bones may lie in each other already, see nbPoseCheck. Past may be null.

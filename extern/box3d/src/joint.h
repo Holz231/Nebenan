@@ -299,6 +299,10 @@ typedef struct b3SphericalJoint
 // b3SphericalJointDef::limitCenter
 b3Quat b3GetSphericalLimitRotation( const b3SphericalJoint* joint, b3Quat relQ );
 
+// Added for Nebenan: the angles of the cone limit with its own angle in each direction, each clamped to between 0.01 and
+// 0.95 pi from rest on its side, and the tangents of a quarter of them, see b3SphericalJointDef::enableSwingLimit
+void b3SetSphericalSwingLimits( b3SphericalJoint* joint, float lowerX, float upperX, float lowerY, float upperY );
+
 typedef struct b3WeldJoint
 {
 	float linearHertz;

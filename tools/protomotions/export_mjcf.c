@@ -17,7 +17,9 @@
 // the box only for the targets of the recovery at random and its widest bound for the scale of the output, which
 // reaches every rotation of the library, and nothing clamps to it. Limits about a center, see nbBoneDef::limitCenter, lie
 // about the swing of the center: of the hip from 20 degrees back to 140 forward, 72.5 out and 45 in, as far as the cone
-// reaches about the thigh bent 70 degrees forward. Every
+// reaches about the thigh bent 70 degrees forward. Swing limits that follow the hinge of the parent, see
+// nbBoneDef::lowerSwingYBent, have the range they reach at most: the ankle turns the toes 45 degrees out and 25 in, as
+// far as with the knee bent 30 degrees and more, and Box3D in the simulator holds them for the knee as it stands. Every
 // joint has a motor of the most torque its motors have in the library,
 // nbFigureMotors::maxTorque times nbBoneDef::strength, as the gear of a motor with a control from -1 to 1, and the
 // same as the range of the force of its actuators, actuatorfrcrange, which is where ProtoMotions reads it.
@@ -135,10 +137,14 @@ static void Body( const nbBoneDef* bones, int count, int index, int depth, float
 			fprintf( stderr, "%s: a center of the limits with a twist, or about a cone alone, is not written yet\n", name );
 			exit( 1 );
 		}
+		// Swing limits about y that follow the hinge of the parent as far as they reach, see nbBoneDef::lowerSwingYBent
+		bool bends = bone->lowerSwingYBent != 0.0f || bone->upperSwingYBent != 0.0f;
+		float lowerY = bends ? fminf( bone->lowerSwingY, bone->lowerSwingYBent ) : bone->lowerSwingY;
+		float upperY = bends ? fmaxf( bone->upperSwingY, bone->upperSwingYBent ) : bone->upperSwingY;
 		const float lower[3] = { cone ? -bone->coneAngle : centerX + bone->lowerSwingX,
-								 cone ? -bone->coneAngle : centerY + bone->lowerSwingY, bone->lowerAngle };
+								 cone ? -bone->coneAngle : centerY + lowerY, bone->lowerAngle };
 		const float upper[3] = { cone ? bone->coneAngle : centerX + bone->upperSwingX,
-								 cone ? bone->coneAngle : centerY + bone->upperSwingY, bone->upperAngle };
+								 cone ? bone->coneAngle : centerY + upperY, bone->upperAngle };
 		const b3Vec3 units[3] = { { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0.0f, 0.0f, 1.0f } };
 		const char* suffixes[3] = { "_x", "_y", "_z" };
 		for ( int k = 0; k < 3; ++k )

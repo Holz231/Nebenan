@@ -1463,7 +1463,7 @@ static uint32_t MuscleCatch( int threadCount, float impulse )
 }
 
 // The throw of 90 N s on a figure with muscles ends in the same bits with one thread and with four, on every platform
-#define NB_EXPECTED_MUSCLE_HASH 0xa182c5eeu
+#define NB_EXPECTED_MUSCLE_HASH 0xde2c85e2u
 
 // The muscles, see nbFigureMotors::muscles and nbUpdateMuscles. A figure with muscles hit while it stands catches itself
 // with the strength the balance asks for at once: every joint of its trunk and its legs at the full torque of the motors,
@@ -5634,8 +5634,9 @@ static b3Quat TurnJoint( const nbBoneDef* bone, b3Vec3 axis, float angle )
 // before 15 December 2026 held 31 degrees past its edge; spread 60 standing it lies past the side of the cone, and
 // swung 35 degrees straight back 15 past its 20, the right hip the same. A knee
 // bends 139.8 degrees: bent 150, it lies 10.2 past, and turned 20 degrees about the shin it is off its hinge by that
-// less the half degree a hinge is free. The left ankle lifts the toes 40 degrees and turns them 40 out: 50 up lies 10
-// past, 60 out 20 past, and on the right the same to the other side. Between two directions the
+// less the half degree a hinge is free. The left ankle lifts the toes 40 degrees and turns them out by up to 45, as far
+// as with the knee bent, which nbCheckJoint does not see: 50 up lies 10 past, 60 out 15 past, and on the right the
+// same to the other side. Between two directions the
 // limit is a quarter of an ellipse, and a swing is measured along its own axis. A bone with a round cone of 0.5 rad
 // swung 0.7 lies 0.2 past it, and the root, on no joint, lies within whatever it is turned. The angles agree within
 // half a degree: they are taken with the arc tangent of Box3D against the limits as Box3D keeps them, and it keeps the
@@ -5701,23 +5702,23 @@ static int PoseCheckJointTest( void )
 	nbJointCheck within = nbCheckJoint( foot, TurnJoint( foot, b3Vec3_axisX, 30.0f * degree ) );
 	ENSURE_SMALL( up.swing - 10.0f * degree, near );
 	ENSURE( up.swingLimit == nb_limitUpperSwingX && up.twist < 0.0f );
-	ENSURE_SMALL( toesOut.swing - 20.0f * degree, near );
+	ENSURE_SMALL( toesOut.swing - 15.0f * degree, near );
 	ENSURE( toesOut.swingLimit == nb_limitLowerSwingY );
 	ENSURE_SMALL( within.swing + 10.0f * degree, near );
 	ENSURE( within.swingLimit == nb_limitNone );
 	const nbBoneDef* otherFoot = bones + nb_humanoidFootRight;
 	nbJointCheck otherOut = nbCheckJoint( otherFoot, TurnJoint( otherFoot, b3Vec3_axisY, 60.0f * degree ) );
-	ENSURE_SMALL( otherOut.swing - 20.0f * degree, near );
+	ENSURE_SMALL( otherOut.swing - 15.0f * degree, near );
 	ENSURE( otherOut.swingLimit == nb_limitUpperSwingY );
 
-	// Halfway between up and in, where the ellipse through 40 and 40 degrees lies at 40: 20 within, 50 past by 10. The
-	// two limits being alike, either of them may name it
-	b3Vec3 between = b3Normalize( (b3Vec3){ 1.0f, 1.0f, 0.0f } );
+	// Halfway between up and out, where the ellipse through 40 and 45 degrees lies at 42.3: 20 within, 50 past by 7.7,
+	// and measured along the same axis the two lie 30 degrees apart. Up is the nearer of the two limits there.
+	b3Vec3 between = b3Normalize( (b3Vec3){ 1.0f, -1.0f, 0.0f } );
 	nbJointCheck inside = nbCheckJoint( foot, TurnJoint( foot, between, 20.0f * degree ) );
 	nbJointCheck beyond = nbCheckJoint( foot, TurnJoint( foot, between, 50.0f * degree ) );
 	ENSURE( inside.swing < 0.0f && inside.swingLimit == nb_limitNone );
-	ENSURE( beyond.swing > 5.0f * degree && beyond.swing < 15.0f * degree );
-	ENSURE( beyond.swingLimit == nb_limitUpperSwingX || beyond.swingLimit == nb_limitUpperSwingY );
+	ENSURE( beyond.swing > 5.0f * degree && beyond.swing < 10.0f * degree );
+	ENSURE( beyond.swingLimit == nb_limitUpperSwingX );
 	ENSURE_SMALL( ( beyond.swing - inside.swing ) - 30.0f * degree, near );
 
 	nbBoneDef round = nbDefaultBoneDef();
@@ -5749,6 +5750,104 @@ static int PoseCheckJointTest( void )
 // each other at rest does not count: on a rig with the arms 2 cm closer to the middle, in the chest at rest, the rest
 // pose passes still and the thighs count as before. A null rig, null rotations and a clip made for other bones give
 // the answer of a pose that passes.
+// The toes of the humanoid turn about the shin as far as the knee is bent, see nbBoneDef::lowerSwingYBent: 23 degrees out
+// and 10 in with it bent up to 5 degrees, 45 out and 25 in from 30 degrees on, in a straight line between. In a pose the
+// left foot turned out 35 lies 12 past with the knee straight, 1 past with it bent 17.5 degrees, where the limit is 34,
+// and 10 within it bent 40; turned in 20 it lies 10 past, 2.5 past and 5 within; the right foot the same to the other
+// side. A figure follows the knee in Box3D before every step: its knee bent 40 degrees more than it stands, the joint of
+// the foot turns the toes 45 out and 25 in, straight again as before, and so it is after a step of nbWorld_Step.
+static int FootFollowsKneeTest( void )
+{
+	nbBoneDef bones[nb_humanoidBoneCount];
+	nbMakeHumanoidBones( 1.8f, 74.0f, bones, nb_humanoidBoneCount );
+	const float degree = B3_PI / 180.0f;
+	const float near = 0.5f * degree;
+	const float bends[3] = { 0.0f, 17.5f, 40.0f };
+	const float outPast[3] = { 12.0f, 1.0f, -10.0f };
+	const float inPast[3] = { 10.0f, 2.5f, -5.0f };
+	for ( int side = 0; side < 2; ++side )
+	{
+		int shin = side == 0 ? nb_humanoidShinLeft : nb_humanoidShinRight;
+		int foot = side == 0 ? nb_humanoidFootLeft : nb_humanoidFootRight;
+		float out = side == 0 ? -1.0f : 1.0f;
+		b3Quat pose[nb_humanoidBoneCount];
+		for ( int i = 0; i < nb_humanoidBoneCount; ++i )
+		{
+			pose[i] = b3Quat_identity;
+		}
+		for ( int k = 0; k < 3; ++k )
+		{
+			pose[shin] = TurnJoint( bones + shin, b3Vec3_axisZ, -bends[k] * degree );
+			pose[foot] = TurnJoint( bones + foot, b3Vec3_axisY, out * 35.0f * degree );
+			nbJointCheck turnedOut = nbCheckPoseJoint( bones, foot, pose );
+			pose[foot] = TurnJoint( bones + foot, b3Vec3_axisY, -out * 20.0f * degree );
+			nbJointCheck turnedIn = nbCheckPoseJoint( bones, foot, pose );
+			ENSURE_SMALL( turnedOut.swing - outPast[k] * degree, near );
+			ENSURE_SMALL( turnedIn.swing - inPast[k] * degree, near );
+			if ( k < 2 )
+			{
+				ENSURE( turnedOut.swingLimit == ( side == 0 ? nb_limitLowerSwingY : nb_limitUpperSwingY ) );
+				ENSURE( turnedIn.swingLimit == ( side == 0 ? nb_limitUpperSwingY : nb_limitLowerSwingY ) );
+			}
+		}
+	}
+
+	FigureScene scene;
+	CreateFigureScene( &scene, 1 );
+	nbFigureId figure = AddFigure( &scene, b3Vec3_zero, 0.0f );
+	StepFigures( &scene, 30 );
+	float standing[2][2];
+	for ( int side = 0; side < 2; ++side )
+	{
+		int shin = side == 0 ? nb_humanoidShinLeft : nb_humanoidShinRight;
+		int foot = side == 0 ? nb_humanoidFootLeft : nb_humanoidFootRight;
+		b3JointId knee = nbFigure_GetJoint( figure, shin );
+		b3JointId ankle = nbFigure_GetJoint( figure, foot );
+		b3BodyId shinBody = nbFigure_GetBody( figure, shin );
+		nbFigure_LayHits( figure, 1.0f / 60.0f );
+		float lowerX, upperX, lowerX2, upperX2, lowerY, upperY;
+		b3SphericalJoint_GetSwingLimits( ankle, &lowerX, &upperX, &standing[side][0], &standing[side][1] );
+
+		// The knee bent 40 degrees more, the shin turned about its hinge
+		b3Quat frameA = b3MulQuat( b3Body_GetRotation( b3Joint_GetBodyA( knee ) ), b3Joint_GetLocalFrameA( knee ).q );
+		b3Vec3 axis = b3RotateVector( frameA, b3Vec3_axisZ );
+		b3WorldTransform before = b3Body_GetTransform( shinBody );
+		float angle = b3RevoluteJoint_GetAngle( knee );
+		b3Body_SetTransform( shinBody, before.p, b3MulQuat( b3MakeQuatFromAxisAngle( axis, -40.0f * degree ), before.q ) );
+		// Box3D measures the angle of a hinge its own way, a little off the twist where the joint is off its axis
+		ENSURE_SMALL( b3RevoluteJoint_GetAngle( knee ) - ( angle - 40.0f * degree ), 0.5f * degree );
+		nbFigure_LayHits( figure, 1.0f / 60.0f );
+		b3SphericalJoint_GetSwingLimits( ankle, &lowerX2, &upperX2, &lowerY, &upperY );
+		ENSURE( lowerX2 == lowerX && upperX2 == upperX );
+		ENSURE_SMALL( lowerY - ( side == 0 ? -45.0f : -25.0f ) * degree, 1.0e-6f );
+		ENSURE_SMALL( upperY - ( side == 0 ? 25.0f : 45.0f ) * degree, 1.0e-6f );
+		printf( "  %s knee standing at %.1f degrees: toes %.1f out and %.1f in, bent 40 more %.1f and %.1f\n",
+				side == 0 ? "left" : "right", -angle / degree, ( side == 0 ? -standing[side][0] : standing[side][1] ) / degree,
+				( side == 0 ? standing[side][1] : -standing[side][0] ) / degree, ( side == 0 ? -lowerY : upperY ) / degree,
+				( side == 0 ? upperY : -lowerY ) / degree );
+
+		b3Body_SetTransform( shinBody, before.p, before.q );
+		nbFigure_LayHits( figure, 1.0f / 60.0f );
+		b3SphericalJoint_GetSwingLimits( ankle, &lowerX2, &upperX2, &lowerY, &upperY );
+		ENSURE( lowerY == standing[side][0] && upperY == standing[side][1] );
+	}
+
+	// nbWorld_Step lays them on before its step as nbFigure_LayHits does
+	b3JointId knee = nbFigure_GetJoint( figure, nb_humanoidShinLeft );
+	b3BodyId shinBody = nbFigure_GetBody( figure, nb_humanoidShinLeft );
+	b3Quat frameA = b3MulQuat( b3Body_GetRotation( b3Joint_GetBodyA( knee ) ), b3Joint_GetLocalFrameA( knee ).q );
+	b3WorldTransform before = b3Body_GetTransform( shinBody );
+	b3Quat bend = b3MakeQuatFromAxisAngle( b3RotateVector( frameA, b3Vec3_axisZ ), -40.0f * degree );
+	b3Body_SetTransform( shinBody, before.p, b3MulQuat( bend, before.q ) );
+	StepFigures( &scene, 1 );
+	float lowerX, upperX, lowerY, upperY;
+	b3SphericalJoint_GetSwingLimits( nbFigure_GetJoint( figure, nb_humanoidFootLeft ), &lowerX, &upperX, &lowerY, &upperY );
+	ENSURE_SMALL( lowerY + 45.0f * degree, 1.0e-6f );
+	ENSURE_SMALL( upperY - 25.0f * degree, 1.0e-6f );
+	DestroyFigureScene( &scene );
+	return 0;
+}
+
 static int PoseCheckBonesTest( void )
 {
 	nbBoneDef bones[nb_humanoidBoneCount];
@@ -5771,9 +5870,10 @@ static int PoseCheckBonesTest( void )
 		ENSURE( past[i] <= 0.0f );
 	}
 	ENSURE( past[nb_humanoidPelvis] == 0.0f );
-	// At rest the ankle lies 20 degrees within its nearest limit, the tilt of the sole out; 10, the turn of the toes
-	// out, until its range was widened on 13 December 2026
-	ENSURE_SMALL( past[nb_humanoidFootLeft] + 20.0f * degree, 0.5f * degree );
+	// At rest the ankle lies 10 degrees within its nearest limit, the turn of the toes in with the knee straight, see
+	// nbBoneDef::lowerSwingYBent; from 13 to 19 December 2026 20, the tilt of the sole out, before 10, the turn of the
+	// toes out
+	ENSURE_SMALL( past[nb_humanoidFootLeft] + 10.0f * degree, 0.5f * degree );
 
 	const nbBoneDef* thigh = bones + nb_humanoidThighLeft;
 	const nbBoneDef* shin = bones + nb_humanoidShinLeft;
@@ -6728,7 +6828,10 @@ static int SteerHipOnGroundTest( void )
 // on the stairs a foot. Until then a foot stood flat through the middle of its stance at a sprint, the shin leaning
 // over it, and its toes came up 7.0 and 6.8 degrees farther than the ankle lets them; going down the stairs the foot
 // on the tread above stayed flat while the hip went down, 26.9 degrees past walking and 118.3 and 122.9 running.
-// Running down the stairs a foot still lies 12.3 and 23.1 degrees past: that is open.
+// Running down the stairs a foot still lies 3.8 and 12.9 degrees past: that is open. At 4.5 m/s the pose turns the toes
+// of a foot 38 degrees in against the thigh with the knee bent 102 degrees, where a person turns them 25 and the ankle
+// has let them that far since its limits follow the knee, 19 December 2026, see nbBoneDef::lowerSwingYBent; before,
+// with 40 either way, the toes came up 7.3 degrees too far there.
 static int SteerAnkleOnGroundTest( void )
 {
 	const float degree = B3_PI / 180.0f;
@@ -13470,7 +13573,7 @@ static int FigureWallDebrisTest( void )
 
 // The throw through the wall of boards ends in the same bits with one thread and with four, on every platform, in the
 // second fracture pattern, which the figure breaks through
-#define NB_EXPECTED_WALL_HASH 0xf3b364ccu
+#define NB_EXPECTED_WALL_HASH 0x9f42f5c6u
 
 static int FigureWallDeterminismTest( void )
 {
@@ -13530,11 +13633,11 @@ static int ThinBoardTest( void )
 }
 
 // The hash of the figure scenario on every platform, see RunFigureScenario
-#define NB_EXPECTED_FIGURE_HASH 0x828d903bu
+#define NB_EXPECTED_FIGURE_HASH 0x61f69693u
 
 // See RunFollowScenario. Round 202: the knees of the punch that plays bend to where its pose has them, see nbKneeSide
 // in figure.c, which is ahead to the last bit but one.
-#define NB_EXPECTED_FOLLOW_HASH 0xa4dc3a2fu
+#define NB_EXPECTED_FOLLOW_HASH 0xeef10ac4u
 
 // See RunSteerScenario. Since round 97 the figure that walks sideways sets its foot before the side of the stairs, 45
 // cm high where it meets them, instead of on top of it. Since round 99 a swing that hurries keeps its aim before it
@@ -13559,7 +13662,7 @@ static int ThinBoardTest( void )
 // their joints, see nbSwingRoom and nbLeanShared. Round 238: a foot on the ground rolls over its toes for its hip, see
 // nbRollForHip. Round 239: and for its ankle, see nbRollForAnkle. Round 252: the trunk turns by what each joint has
 // room for, see nbTurnTrunk.
-#define NB_EXPECTED_STEER_HASH 0x840d0aedu
+#define NB_EXPECTED_STEER_HASH 0xd34cc4a9u
 
 // See RunGaitClipScenario. Since round 99 as for RunSteerScenario. Since round 100 the figure that is told to turn on
 // the spot while it still walks, not facing where it moves, keeps its legs where they face as its heading turns, and
@@ -13577,7 +13680,7 @@ static int ThinBoardTest( void )
 // nbMakeHumanoidGaitClip, so the clips of this scenario are others; the legs after them stay as the gait has them, to
 // the bit, see nbTurnLegAsClips; RunSteerScenario stays. Round 252: the trunk turns by what each joint has room for,
 // see nbTurnTrunk.
-#define NB_EXPECTED_GAIT_CLIP_HASH 0x12f577a3u
+#define NB_EXPECTED_GAIT_CLIP_HASH 0xbad74f9bu
 
 static int FigureFollowDeterminismTest( void )
 {
@@ -13704,6 +13807,7 @@ int FigureTest( void )
 	RUN_TEST( SteerLeanTest );
 	RUN_TEST( SteerRunTest );
 	RUN_TEST( PoseCheckJointTest );
+	RUN_TEST( FootFollowsKneeTest );
 	RUN_TEST( PoseCheckBonesTest );
 	RUN_TEST( PoseCheckClipTest );
 	RUN_TEST( ArmsOutTest );

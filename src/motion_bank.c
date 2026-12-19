@@ -9,6 +9,7 @@
 // with -ffp-contract=off), and no function of the libm but the square root, which IEEE rounds the same everywhere.
 
 #include "core.h"
+#include "figure.h"
 #include "motion_bank.h"
 
 #include "nebenan/nebenan.h"
@@ -273,24 +274,32 @@ static void nbBankFeatures( nbMotionBank* bank, const nbBoneDef* bones )
 	}
 }
 
-// How many frames take a joint more than NB_BANK_PAST past its limits, and how far the farthest goes
+// How many frames take a joint more than NB_BANK_PAST past its limits, and how far the farthest goes, limits that follow
+// a hinge for its angle in the frame, see nbBoneDef::lowerSwingYBent
 static void nbBankCheck( nbMotionBank* bank, const nbBoneDef* bones )
 {
 	int width = NB_BANK_WIDTH( bank->bones );
 	bank->pastCount = 0;
 	bank->mostPast = 0.0f;
+	b3Quat* rotations = nbAlloc( sizeof( b3Quat ) * (size_t)bank->bones );
+	rotations[0] = b3Quat_identity;
 	for ( int i = 0; i < bank->frameCount; ++i )
 	{
 		const float* frame = bank->frames + (size_t)i * (size_t)width;
+		for ( int b = 1; b < bank->bones; ++b )
+		{
+			rotations[b] = nbBankRotation( frame, b );
+		}
 		float most = 0.0f;
 		for ( int b = 1; b < bank->bones; ++b )
 		{
-			nbJointCheck check = nbCheckJoint( bones + b, nbBankRotation( frame, b ) );
+			nbJointCheck check = nbCheckPoseJoint( bones, b, rotations );
 			most = b3MaxFloat( most, b3MaxFloat( check.twist, check.swing ) );
 		}
 		bank->pastCount += most > NB_BANK_PAST ? 1 : 0;
 		bank->mostPast = b3MaxFloat( bank->mostPast, most );
 	}
+	nbFree( rotations, sizeof( b3Quat ) * (size_t)bank->bones );
 }
 
 static void nbBankFree( nbMotionBank* bank )

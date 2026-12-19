@@ -198,7 +198,15 @@ nbPoseCheck nbCheckBones( const nbCheckBone* bones, int count, const b3Quat* joi
 		nbJointLimit limit = nb_limitNone;
 		if ( bones[i].parent >= 0 && bones[i].joint != nb_fixedJoint )
 		{
-			nbJointCheck joint = nbCheckJointRotation( bones + i, joints[i] );
+			// Swing limits that follow the hinge of the parent for its angle in the pose
+			const nbCheckBone* bone = bones + i;
+			nbCheckBone bent;
+			if ( bone->followsBend && bones[bone->parent].joint == nb_hingeJoint )
+			{
+				bent = nbBendCheckBone( bone, nbHingeAngle( joints[bone->parent] ) );
+				bone = &bent;
+			}
+			nbJointCheck joint = nbCheckJointRotation( bone, joints[i] );
 			most = b3MaxFloat( joint.twist, joint.swing );
 			limit = joint.twist >= joint.swing ? joint.twistLimit : joint.swingLimit;
 		}
@@ -276,6 +284,13 @@ static nbCheckBone nbCheckBoneOf( const nbBoneDef* def )
 		bone.swingTans[2] = b3TanQuarter( b3ClampFloat( b3MaxFloat( def->lowerSwingY, def->upperSwingY ), least, most ) );
 		bone.swingTans[3] = b3TanQuarter( -b3ClampFloat( b3MinFloat( def->lowerSwingY, def->upperSwingY ), -most, -least ) );
 		bone.swingAfterTwist = def->swingAfterTwist;
+		bone.followsBend = def->lowerSwingYBent != 0.0f || def->upperSwingYBent != 0.0f;
+		bone.swingY[0] = def->lowerSwingY;
+		bone.swingY[1] = def->upperSwingY;
+		bone.swingYBent[0] = def->lowerSwingYBent;
+		bone.swingYBent[1] = def->upperSwingYBent;
+		bone.bendFrom = def->bendFrom;
+		bone.bendTo = def->bendTo;
 	}
 #else
 	if ( swingLimits )
@@ -295,6 +310,41 @@ static b3Quat nbCheckJointOf( const nbBoneDef* def, b3Quat rotation )
 	return b3NormalizeQuat( b3MulQuat( b3MulQuat( b3Conjugate( def->jointFrame ), rotation ), def->jointFrame ) );
 }
 
+float nbHingeAngle( b3Quat relative )
+{
+	return b3GetTwistAngle( relative.s < 0.0f ? b3NegateQuat( relative ) : relative );
+}
+
+void nbBendLimits( const float straight[2], const float bent[2], float bendFrom, float bendTo, float angle, float out[2] )
+{
+	float span = bendTo - bendFrom;
+	float share = span != 0.0f ? b3ClampFloat( ( angle - bendFrom ) / span, 0.0f, 1.0f ) : 0.0f;
+	out[0] = straight[0] + share * ( bent[0] - straight[0] );
+	out[1] = straight[1] + share * ( bent[1] - straight[1] );
+}
+
+// The swing limits about y of a bone of the check, lower and upper, clamped as Box3D clamps them, see
+// b3SphericalJoint_SetSwingLimits
+static void nbSetCheckSwingY( nbCheckBone* bone, float lower, float upper )
+{
+	const float most = 0.95f * B3_PI;
+	const float least = 0.01f;
+	bone->swingTans[2] = b3TanQuarter( b3ClampFloat( b3MaxFloat( lower, upper ), least, most ) );
+	bone->swingTans[3] = b3TanQuarter( -b3ClampFloat( b3MinFloat( lower, upper ), -most, -least ) );
+}
+
+nbCheckBone nbBendCheckBone( const nbCheckBone* bone, float parentAngle )
+{
+	nbCheckBone bent = *bone;
+	if ( bone->followsBend && bone->swingLimits )
+	{
+		float limits[2];
+		nbBendLimits( bone->swingY, bone->swingYBent, bone->bendFrom, bone->bendTo, parentAngle, limits );
+		nbSetCheckSwingY( &bent, limits[0], limits[1] );
+	}
+	return bent;
+}
+
 nbJointCheck nbCheckJoint( const nbBoneDef* def, b3Quat rotation )
 {
 	if ( def == NULL )
@@ -302,8 +352,26 @@ nbJointCheck nbCheckJoint( const nbBoneDef* def, b3Quat rotation )
 		return (nbJointCheck){ 0.0f, nb_limitNone, 0.0f, nb_limitNone };
 	}
 
+	// Without the hinge the swing limits about y follow, the widest of them, see nbBoneDef::lowerSwingYBent
 	nbCheckBone bone = nbCheckBoneOf( def );
+	if ( bone.followsBend && bone.swingLimits )
+	{
+		nbSetCheckSwingY( &bone, b3MinFloat( bone.swingY[0], bone.swingYBent[0] ),
+						  b3MaxFloat( bone.swingY[1], bone.swingYBent[1] ) );
+	}
 	return nbCheckJointRotation( &bone, nbCheckJointOf( def, rotation ) );
+}
+
+nbJointCheck nbCheckPoseJoint( const nbBoneDef* bones, int bone, const b3Quat* rotations )
+{
+	const nbBoneDef* def = bones + bone;
+	nbCheckBone check = nbCheckBoneOf( def );
+	int parent = def->parent;
+	if ( check.followsBend && parent > 0 && bones[parent].joint == nb_hingeJoint )
+	{
+		check = nbBendCheckBone( &check, nbHingeAngle( nbCheckJointOf( bones + parent, rotations[parent] ) ) );
+	}
+	return nbCheckJointRotation( &check, nbCheckJointOf( def, rotations[bone] ) );
 }
 
 // The poses of a rig one after the other, see nbCheckPose and nbCheckClip: the worst of them, and in past the worst of
@@ -489,6 +557,14 @@ nbPoseCheck nbFigure_CheckPose( nbFigureId figureId, float* past, int capacity )
 			check->swingTans[2] = b3TanQuarter( upperY );
 			check->swingTans[3] = b3TanQuarter( -lowerY );
 			check->swingAfterTwist = b3SphericalJoint_IsSwingAfterTwist( bone->jointId );
+			// Box3D has those about y for the hinge of the parent before the last step, the check takes them for it now
+			check->followsBend = bone->followsBend;
+			check->swingY[0] = bone->swingY[0];
+			check->swingY[1] = bone->swingY[1];
+			check->swingYBent[0] = bone->swingYBent[0];
+			check->swingYBent[1] = bone->swingYBent[1];
+			check->bendFrom = bone->bendFrom;
+			check->bendTo = bone->bendTo;
 		}
 #endif
 	}
@@ -1097,11 +1173,20 @@ static int nbLegFirst( int side )
 	return side == 0 ? nb_humanoidThighLeft : nb_humanoidThighRight;
 }
 
-// How far the joint of a bone lies past its limits for a rotation against its rest pose, zero within them
-static float nbLegsOutPast( const nbLegsOutBody* body, int bone, b3Quat rotation )
+// How far the joint of a bone lies past its limits for a rotation against its rest pose, zero within them, those that
+// follow the hinge of the parent for its rotation in the pose, see nbBoneDef::lowerSwingYBent
+static float nbLegsOutPast( const nbLegsOutBody* body, int bone, b3Quat rotation, const b3Quat* pose )
 {
-	nbJointCheck check = nbCheckJointRotation( body->bones + bone, nbCheckJointOf( body->defs + bone, rotation ) );
-	return b3MaxFloat( b3MaxFloat( check.twist, check.swing ), 0.0f );
+	const nbCheckBone* check = body->bones + bone;
+	nbCheckBone bent;
+	int parent = check->parent;
+	if ( check->followsBend && parent > 0 && body->bones[parent].joint == nb_hingeJoint )
+	{
+		bent = nbBendCheckBone( check, nbHingeAngle( nbCheckJointOf( body->defs + parent, pose[parent] ) ) );
+		check = &bent;
+	}
+	nbJointCheck joint = nbCheckJointRotation( check, nbCheckJointOf( body->defs + bone, rotation ) );
+	return b3MaxFloat( b3MaxFloat( joint.twist, joint.swing ), 0.0f );
 }
 
 // A pose with the left leg turned outward by angles[0] about axes[0] and the right one by angles[1] about axes[1] at
@@ -1132,8 +1217,8 @@ static void nbLegsOutApply( const nbLegsOutBody* body, const b3Quat* rotations, 
 		out[thigh] = b3NormalizeQuat( b3InvMulQuat( defs[thigh].restTransform.q, thighTurned ) );
 		b3Quat recorded = b3NormalizeQuat( rotations[foot] );
 		b3Quat kept = b3NormalizeQuat( b3InvMulQuat( defs[foot].restTransform.q, footKept ) );
-		float was = nbLegsOutPast( body, foot, recorded ) + 1.0e-6f;
-		if ( nbLegsOutPast( body, foot, kept ) <= was )
+		float was = nbLegsOutPast( body, foot, recorded, rotations ) + 1.0e-6f;
+		if ( nbLegsOutPast( body, foot, kept, rotations ) <= was )
 		{
 			out[foot] = kept;
 			continue;
@@ -1153,7 +1238,7 @@ static void nbLegsOutApply( const nbLegsOutBody* body, const b3Quat* rotations, 
 		{
 			float middle = 0.5f * ( low + high );
 			b3Quat share = b3NormalizeQuat( b3MulQuat( recorded, b3MakeQuatFromAxisAngle( axis, middle * angle ) ) );
-			if ( nbLegsOutPast( body, foot, share ) <= was )
+			if ( nbLegsOutPast( body, foot, share, rotations ) <= was )
 			{
 				low = middle;
 			}
@@ -1203,7 +1288,8 @@ static bool nbLegsOutWithin( const nbLegsOutBody* body, const b3Quat* rotations,
 	{
 		int thigh = nbLegFirst( side );
 		if ( ( sides & ( 1 << side ) ) != 0 &&
-			 nbLegsOutPast( body, thigh, turned[thigh] ) > nbLegsOutPast( body, thigh, rotations[thigh] ) + 1.0e-6f )
+			 nbLegsOutPast( body, thigh, turned[thigh], turned ) >
+				 nbLegsOutPast( body, thigh, rotations[thigh], rotations ) + 1.0e-6f )
 		{
 			return false;
 		}

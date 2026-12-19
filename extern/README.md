@@ -897,6 +897,13 @@ ohne Mitte rechnen bis aufs Bit wie zuvor. `B3_HAS_LIMIT_CENTER` zeigt die Ergä
 Hüfte um den 70° nach vorn gebeugten Oberschenkel. Gebaut am 15. Dezember 2026, siehe „Hüfte um eine Mitte“ in der
 [Roadmap](../docs/Roadmap.md).
 
+**Schwunggrenzen, die sich ändern.** `b3SphericalJoint_SetSwingLimits` setzt die vier Schwunggrenzen eines Kugelgelenks
+neu, beschnitten wie beim Anlegen, ab dem nächsten Schritt (`b3SetSphericalSwingLimits` in `src/spherical_joint.c`, das
+auch das Anlegen nimmt). Aufnahmen schreiben jeden Aufruf mit (Op 0x89, Nebenversion 9). Ohne Aufruf rechnet alles bis
+aufs Bit wie zuvor. `B3_HAS_SET_SWING_LIMITS` zeigt die Ergänzung an. Nebenan lässt so die Fußspitze dem Knie folgen,
+gestreckt weniger weit drehen als gebeugt. Gebaut am 19. Dezember 2026, siehe „Fuß folgt dem Knie“ in der
+[Roadmap](../docs/Roadmap.md).
+
 Die erste, die zweite, die vierte bis achte, die zehnte, die dreizehnte bis einunddreißigste, die dreiunddreißigste bis
 fünfunddreißigste, die neununddreißigste bis dreiundvierzigste, die fünfundvierzigste bis siebenundvierzigste, die
 neunundvierzigste bis neunundfünfzigste, die sechsundsechzigste und die siebenundsechzigste ändern an den Ergebnissen
@@ -905,7 +912,8 @@ Welten mit wachen Gelenken, wo große Inseln jetzt in Gebieten rechnen, die drei
 Erstarren eines Körpers ihre Stöße und Trennachsen behalten, die vierundsechzigste nur an Kugelgelenken mit einer Grenze
 je Richtung, die nur die Figuren setzen, die fünfundsechzigste nur an Gelenken mit Armature, die nur die Figuren setzen,
 die achtundsechzigste nur an Kugelgelenken mit dem Schwung nach der Drehung und die neunundsechzigste nur an
-Kugelgelenken mit einer Mitte ihrer Grenzen, die beide nur die Figuren setzen.
+Kugelgelenken mit einer Mitte ihrer Grenzen, die beide nur die Figuren setzen, und die siebzigste nur an
+Kugelgelenken, deren Schwunggrenzen ein Aufrufer ändert, was nur die Figuren tun.
 Die dritte und die neunte ändern sie in den letzten Bits, dafür hängen sie nicht mehr davon ab, in welcher Reihenfolge
 Formen in die Bäume kommen. Die elfte ändert sie, weil Kontakte zu anderen Zeitpunkten entstehen, die zwölfte, weil sie
 weniger Punkte bekommen, die zweiunddreißigste, weil die Kontakte eines Knotens gebündelt gegen Kopien rechnen statt
