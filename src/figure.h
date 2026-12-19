@@ -1324,10 +1324,6 @@ void nbBendLimits( const float straight[2], const float bent[2], float bendFrom,
 // nbBoneDef::lowerSwingYBent, a bone whose limits follow no hinge as it is
 nbCheckBone nbBendCheckBone( const nbCheckBone* bone, float parentAngle );
 
-// How far a bone lies past its limits in a pose, the rotations of every bone against its rest pose as a keyframe has
-// them: nbCheckJoint, with the swing limits that follow the hinge of the parent for its angle in the pose
-nbJointCheck nbCheckPoseJoint( const nbBoneDef* bones, int bone, const b3Quat* rotations );
-
 // Checks a pose of count bones: the rotation of every joint as Box3D sees it, the bones in a frame of their own, and
 // the same at rest, where bones may lie in each other already, see nbPoseCheck. Past may be null.
 nbPoseCheck nbCheckBones( const nbCheckBone* bones, int count, const b3Quat* joints, const b3Transform* transforms,

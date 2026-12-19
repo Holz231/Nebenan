@@ -6672,6 +6672,173 @@ static int LegsOutTurnTest( void )
 	return 0;
 }
 
+// nbHumanoidLegsUntwist turns back thighs twisted past their limits, the foot taking the rest, 19 December 2026. In 81
+// poses each leg, its knee straight, turns about the line from its hip to its ankle by -80 to 80 degrees in steps of 2,
+// the right leg the other way, the foot turning with it, the left leg in by a positive angle, as a recording whose knee
+// took its plane from the foot gives it; in two more the left knee is bent 15 degrees and the leg turned 60 degrees
+// out, and bent 60 and turned 80 in. Afterwards the ankles and the feet stay where they were in the frame of the
+// pelvis, the shins and every bone but the thighs and the feet bit for bit; a thigh twists past its limits no farther
+// than before, and lies within them where the foot can take the rest within its own; the foot and the swing of the
+// thigh lie no farther past their limits than before; legs within stay as they are, bit for bit, and so does the leg
+// bent 60 degrees; from pose to pose a thigh and a foot turn by no more than the leg turns, so the turn back changes
+// smoothly. The turns are the same on every platform, see the hash: the poses are made with the sine and cosine of
+// Box3D. A rig with other bones and no poses change nothing.
+#define NB_EXPECTED_LEGS_UNTWIST_HASH 0x0002b368u
+
+// The place of the ankle of a leg of a pose in the frame of the pelvis
+static b3Vec3 AnkleInPelvis( const nbBoneDef* bones, const b3Quat* pose, int thigh )
+{
+	b3Quat t = b3MulQuat( bones[thigh].restTransform.q, pose[thigh] );
+	b3Quat s = b3MulQuat( t, b3MulQuat( bones[thigh + 1].restTransform.q, pose[thigh + 1] ) );
+	b3Vec3 knee = b3Add( bones[thigh].restTransform.p, b3RotateVector( t, bones[thigh + 1].restTransform.p ) );
+	return b3Add( knee, b3RotateVector( s, bones[thigh + 2].restTransform.p ) );
+}
+
+static float PastOf( nbJointCheck check, bool swing )
+{
+	return b3MaxFloat( swing ? check.swing : check.twist, 0.0f );
+}
+
+static int LegsUntwistTest( void )
+{
+	nbBoneDef bones[nb_humanoidBoneCount];
+	nbMakeHumanoidBones( 1.8f, 74.0f, bones, nb_humanoidBoneCount );
+	nbRigDef rig = nbDefaultRigDef();
+	rig.bones = bones;
+	rig.boneCount = nb_humanoidBoneCount;
+	const float degree = B3_PI / 180.0f;
+	enum
+	{
+		sweep = 81,
+		poseCount = sweep + 2
+	};
+	static b3Quat poses[poseCount * nb_humanoidBoneCount];
+	static b3Quat recorded[poseCount * nb_humanoidBoneCount];
+	for ( int j = 0; j < poseCount; ++j )
+	{
+		b3Quat* pose = poses + j * nb_humanoidBoneCount;
+		for ( int i = 0; i < nb_humanoidBoneCount; ++i )
+		{
+			pose[i] = b3Quat_identity;
+		}
+		float bend = j == sweep ? 15.0f : j == sweep + 1 ? 60.0f : 0.0f;
+		if ( bend > 0.0f )
+		{
+			const nbBoneDef* shin = bones + nb_humanoidShinLeft;
+			b3Quat hinge = b3MakeQuatFromAxisAngle( b3Vec3_axisZ, -bend * degree );
+			b3Quat bent = b3MulQuat( b3MulQuat( shin->jointFrame, hinge ), b3Conjugate( shin->jointFrame ) );
+			pose[nb_humanoidShinLeft] = b3NormalizeQuat( bent );
+		}
+		// The left leg turns in by a positive angle, the right one out
+		float turn = j < sweep ? (float)( 2 * j - 80 ) : j == sweep ? -60.0f : 80.0f;
+		for ( int side = 0; side < 2; ++side )
+		{
+			int thigh = side == 0 ? nb_humanoidThighLeft : nb_humanoidThighRight;
+			b3Vec3 hip = bones[thigh].restTransform.p;
+			b3Vec3 axis = b3Normalize( b3Sub( AnkleInPelvis( bones, pose, thigh ), hip ) );
+			if ( side == 0 || j < sweep )
+			{
+				pose[thigh] = TurnThigh( bones + thigh, axis, ( side == 0 ? turn : -turn ) * degree );
+			}
+		}
+	}
+	memcpy( recorded, poses, sizeof( poses ) );
+
+	nbLegsUntwistResult result = nbHumanoidLegsUntwist( &rig, poses, poseCount );
+	int pastBefore = 0, withinAfter = 0, kept = 0;
+	float ankleMoved = 0.0f, footTurned = 0.0f, thighStep = 0.0f, footStep = 0.0f, mostLeft = 0.0f;
+	for ( int j = 0; j < poseCount; ++j )
+	{
+		const b3Quat* pose = poses + j * nb_humanoidBoneCount;
+		const b3Quat* was = recorded + j * nb_humanoidBoneCount;
+		for ( int i = 0; i < nb_humanoidBoneCount; ++i )
+		{
+			bool turns = i == nb_humanoidThighLeft || i == nb_humanoidFootLeft || i == nb_humanoidThighRight ||
+						 i == nb_humanoidFootRight;
+			if ( turns == false || j == sweep + 1 )
+			{
+				ENSURE( memcmp( pose + i, was + i, sizeof( b3Quat ) ) == 0 );
+			}
+		}
+		for ( int side = 0; side < 2; ++side )
+		{
+			int thigh = side == 0 ? nb_humanoidThighLeft : nb_humanoidThighRight;
+			int foot = thigh + 2;
+			nbJointCheck hipWas = nbCheckPoseJoint( bones, thigh, was );
+			nbJointCheck hipNow = nbCheckPoseJoint( bones, thigh, pose );
+			nbJointCheck footWas = nbCheckPoseJoint( bones, foot, was );
+			nbJointCheck footNow = nbCheckPoseJoint( bones, foot, pose );
+			ENSURE( PastOf( hipNow, false ) <= PastOf( hipWas, false ) + 1.0e-6f );
+			ENSURE( PastOf( hipNow, true ) <= PastOf( hipWas, true ) + 2.0e-5f );
+			float footPastWas = b3MaxFloat( PastOf( footWas, false ), PastOf( footWas, true ) );
+			float footPastNow = b3MaxFloat( PastOf( footNow, false ), PastOf( footNow, true ) );
+			ENSURE( footPastNow <= footPastWas + 2.0e-5f );
+			if ( hipWas.twist <= 0.0f )
+			{
+				ENSURE( memcmp( pose + thigh, was + thigh, sizeof( b3Quat ) ) == 0 );
+				ENSURE( memcmp( pose + foot, was + foot, sizeof( b3Quat ) ) == 0 );
+				continue;
+			}
+			pastBefore += 1;
+			// Within where the foot had room: it took the rest up to its limits, or the thigh came within
+			bool within = hipNow.twist <= 1.0e-4f;
+			withinAfter += within ? 1 : 0;
+			ENSURE( within || footPastNow >= -1.0e-4f || j == sweep + 1 );
+			kept += memcmp( pose + thigh, was + thigh, sizeof( b3Quat ) ) == 0 ? 1 : 0;
+			b3Quat thighNow, footNowQ, thighWas, footWasQ;
+			LegInPelvis( bones, pose, thigh, &thighNow, &footNowQ );
+			LegInPelvis( bones, was, thigh, &thighWas, &footWasQ );
+			b3Vec3 ankleNow = AnkleInPelvis( bones, pose, thigh ), ankleWas = AnkleInPelvis( bones, was, thigh );
+			ankleMoved = b3MaxFloat( ankleMoved, b3Length( b3Sub( ankleNow, ankleWas ) ) );
+			footTurned = b3MaxFloat( footTurned, Turned( footNowQ, footWasQ ) );
+			if ( side == 0 )
+			{
+				mostLeft = b3MaxFloat( mostLeft, Turned( thighNow, thighWas ) );
+			}
+		}
+		if ( j > 0 && j < sweep )
+		{
+			const b3Quat* before = poses + ( j - 1 ) * nb_humanoidBoneCount;
+			for ( int side = 0; side < 2; ++side )
+			{
+				int thigh = side == 0 ? nb_humanoidThighLeft : nb_humanoidThighRight;
+				thighStep = b3MaxFloat( thighStep, Turned( pose[thigh], before[thigh] ) );
+				footStep = b3MaxFloat( footStep, Turned( pose[thigh + 2], before[thigh + 2] ) );
+			}
+		}
+	}
+	ENSURE( ankleMoved < 1.0e-4f && footTurned < 0.01f * degree );
+	ENSURE( thighStep < 2.1f * degree && footStep < 2.1f * degree );
+	// Bent 15 degrees the leg turns back by up to 49 degrees, and the foot has room out; bent 60 it stays
+	ENSURE( nbCheckPoseJoint( bones, nb_humanoidThighLeft, recorded + sweep * nb_humanoidBoneCount ).twist > 5.0f * degree );
+	ENSURE( nbCheckPoseJoint( bones, nb_humanoidThighLeft, poses + sweep * nb_humanoidBoneCount ).twist <= 1.0e-4f );
+	ENSURE( nbCheckPoseJoint( bones, nb_humanoidThighLeft, poses + ( sweep + 1 ) * nb_humanoidBoneCount ).twist > 5.0f * degree );
+	ENSURE( result.legsTurned == pastBefore - kept && result.legsHeld == pastBefore - withinAfter );
+
+	uint32_t hash = 2166136261u;
+	const uint8_t* bytes = (const uint8_t*)poses;
+	for ( size_t b = 0; b < sizeof( poses ); ++b )
+	{
+		hash = ( hash ^ bytes[b] ) * 16777619u;
+	}
+	printf( "  thighs twisted past their limits: %d legs of %d poses, %d turned back by %.2f degrees at most, %d within "
+			"after, %d held; the ankles moved %.3f mm, the feet %.4f degrees in the frame of the pelvis; a thigh turned "
+			"%.2f degrees from pose to pose at most, a foot %.2f; the left thigh turned back %.2f degrees at most, "
+			"hash 0x%08x\n",
+			pastBefore, poseCount, result.legsTurned, result.mostTurn / degree, withinAfter, result.legsHeld,
+			1000.0f * ankleMoved, footTurned / degree, thighStep / degree, footStep / degree, mostLeft / degree, hash );
+	ENSURE( hash == NB_EXPECTED_LEGS_UNTWIST_HASH );
+
+	nbRigDef fewer = rig;
+	fewer.boneCount = nb_humanoidBoneCount - 1;
+	memcpy( poses, recorded, sizeof( poses ) );
+	nbLegsUntwistResult none = nbHumanoidLegsUntwist( &fewer, poses, poseCount );
+	nbLegsUntwistResult empty = nbHumanoidLegsUntwist( &rig, poses, 0 );
+	ENSURE( none.legsTurned == 0 && empty.legsTurned == 0 && none.sumTurn == 0.0f );
+	ENSURE( memcmp( poses, recorded, sizeof( poses ) ) == 0 );
+	return 0;
+}
+
 // nbFigure_CheckPose checks the pose a figure has, round 234, after the rule of the user that every movement must be
 // humanly possible. A steered humanoid that stands lies within every limit, no bones in each other, and the check of
 // the figure agrees with nbCheckPose for the rotations its bones have. Facing where it goes, it walks at 1.4 m/s with
@@ -13814,6 +13981,7 @@ int FigureTest( void )
 	RUN_TEST( ArmsOutHoldTest );
 	RUN_TEST( LegsOutTest );
 	RUN_TEST( LegsOutTurnTest );
+	RUN_TEST( LegsUntwistTest );
 	RUN_TEST( FigurePoseCheckTest );
 	RUN_TEST( TrunkTurnLimitsTest );
 	RUN_TEST( SteerKneeOverFootTest );

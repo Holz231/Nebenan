@@ -38,7 +38,7 @@ ist hier nicht gelaufen.
 | `survey_motions.py` | sagt je Bewegung dieser Dateien, wie schnell und wohin sie geht, wie oft sie anhält, wie stark sie sich dreht und wie weit sie Scharniere über ihren Bereich führt, mit `--coverage` wie viele Sekunden es von jeder Richtung und jedem Tempo gibt, für eine Steuerung über Aufnahmen (F101) |
 | `export_bank.py` | schreibt je Stil von 100STYLE eine Bank der Bewegungen für die Bibliothek (`nbCreateMotionBank`), geschnitten und auf die Knochen gebracht wie die Bewegungen des Trainings, mit der Wurzel im Raum der Aufnahme und den Kontakten der Füße (F101) |
 | `sim/bank_check.c` | `nebenan_bank_check`: lädt Bänke, prüft jedes Bild gegen die Datei und ein zweites Laden und gibt Speicher, Ladezeit, Gelenkgrenzen und die Füße je Bewegung aus |
-| `sim/limit_check.c` | `nebenan_limit_check`: wie weit die Gelenke der Bänke gehen, je Gelenk und Achse gegen die Grenzen der Figur, mit Verteilung und Anteil der Bilder über der Grenze |
+| `sim/limit_check.c` | `nebenan_limit_check`: wie weit die Gelenke der Bänke gehen, je Gelenk und Achse gegen die Grenzen der Figur, mit Verteilung und Anteil der Bilder über der Grenze; die Füße gegen die Grenzen, die dem Knie des Bilds folgen (`nbCheckPoseJoint`, bis 19. Dezember 2026 die weiteste Spanne) |
 | `sim/hand_check.c` | `nebenan_hand_check`: die Handgelenke der Bänke, einmal wie die Figur sie heute zerlegt (erst beugen, dann drehen) und einmal mit der Drehung im Unterarm vor dem Beugen, wie beim Menschen |
 | `sim/arms_check.c` | `nebenan_arms_check`: wie tief die Knochen der Bänke ineinander liegen, je Bank mit und ohne Arm und die häufigsten Paare; mit `--out DIR` schreibt es jede Bank mit herausgedrehten Armen (`nbHumanoidArmsOut`) dorthin und misst sie noch einmal |
 | `sim/match_check.c` | `nebenan_match_check`: eine gesteuerte Figur nach einer Bank gegen eine mit dem Gang der Bibliothek, im Programm von `nebenan_gait_check`, zufällig gesteuert oder viele für die Kosten, und mit `raw` das Rutschen der stehenden Füße in den Aufnahmen (F101, R3); mit `corpus` nimmt es die zufällig gesteuerte Figur als Bewegungen im Format von `nebenan_gait_check --corpus` auf, für Training 5; mit `--track` und `--push` stößt es die Figur, wie ein Training sie stößt; mit `--track` und `--toggle` wechselt die Figur zwischen Netz und Animation, und es misst den Ruck beim Wechsel (F103 E4) |
@@ -3715,6 +3715,13 @@ am wenigsten kosten, die, mit der die ganze Bewegung am wenigsten kostet; vorher
 des Bilds davor aus und blieb auf dem Weg, den es einmal genommen hatte. In den 30 Stilen von 8d liegt danach kein Arm
 mehr im Körper statt 2 350 Mal, die Hände liegen im Mittel 6,2 statt 13,3 mm neben der Aufnahme. Die Daten von 8d und
 die Aufsteh-Bank sind damit neu geschrieben, siehe „Arme heraus: zwei Lösungen“ dort.
+
+**Oberschenkel zurück, gebaut am 19. Dezember 2026:** Vor dem Auseinanderdrehen ruft `export_motion.legs_untwist` (in
+`export()` und in `export_bank.py`) `nbHumanoidLegsUntwist` über `nbsim_legs_untwist` auf: Ein fast gestrecktes Bein,
+dessen Oberschenkel sich über seine Grenze um sich selbst dreht, dreht um die Linie von der Hüfte zum Knöchel zurück,
+der Fuß bleibt und nimmt den Rest. In den 36 Stilen liegen die Oberschenkel danach in 0,30 und 0,22 % statt 0,49 und
+0,41 % der Bilder mehr als 5° über der Grenze, die Füße unverändert, mit dem Netz von Training 6 kein Unterschied; die
+Daten von 8d sind damit neu geschrieben, siehe „Überschuss der Oberschenkel an den Fuß“ in `docs/Roadmap.md`.
 
 **Warum `Drunk` fällt.** Die zufällige Steuerung und das Gamepad verlangen Rennen mit 2 bis 2,5 m/s, aber nur die Bank
 von `Angry` hält so ein Tempo; die anderen Stile rennen mit 1 bis 1,5 m/s. Die Suche landet dann immer wieder bei den

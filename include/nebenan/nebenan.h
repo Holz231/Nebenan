@@ -441,6 +441,12 @@ NB_API void nbSampleClip( const nbClipDef* clip, float time, b3Quat* rotations, 
 /// the pose.
 NB_API nbJointCheck nbCheckJoint( const nbBoneDef* bone, b3Quat rotation );
 
+/// How far one bone of a pose lies past the limits of its joint, see nbCheckJoint: the rotations of every bone against
+/// its rest pose, as nbCheckPose takes them, and swing limits that follow the bend of the parent, see
+/// nbBoneDef::lowerSwingYBent, for the angle of that hinge in the pose. To tell which limit of which bone a pose
+/// lies past, where nbCheckPose gives the farthest alone.
+NB_API nbJointCheck nbCheckPoseJoint( const nbBoneDef* bones, int bone, const b3Quat* rotations );
+
 /// Check a pose of a rig: the rotation of every bone against its rest pose, one per bone as in a keyframe, the root's
 /// unused. Whether a joint lies past its limits, and whether two bones that no joint joins lie in each other, see
 /// nbPoseCheck. Past may be null: for every bone up to capacity, how far its joint lies past its limits in radians,
@@ -491,11 +497,26 @@ NB_API nbArmsOutResult nbHumanoidArmsOut( const nbRigDef* rig, b3Quat* rotations
 /// rotations against the rest pose, as nbCheckPose takes one, with the rotation of the root in the world in the root's
 /// slot, which only gives the axes of the stances: identity where it is not known, then every leg turns about the axis
 /// ahead of the pelvis, as until 19 December 2026. It is changed in place but for the root's slot; the rig must be the
-/// humanoid with nb_humanoidBoneCount bones. Turn the legs before the arms,
-/// see nbHumanoidArmsOut: an arm that lay on a thigh may lie in it once the thigh turned. Deterministic. For the banks
-/// and motions a network learns from, see tools/protomotions/export_motion.py.
+/// humanoid with nb_humanoidBoneCount bones. Turn the thighs back before, see nbHumanoidLegsUntwist, and the legs
+/// before the arms, see nbHumanoidArmsOut: an arm that lay on a thigh may lie in it once the thigh turned.
+/// Deterministic. For the banks and motions a network learns from, see tools/protomotions/export_motion.py.
 NB_API nbLegsOutResult nbHumanoidLegsOut( const nbRigDef* rig, b3Quat* rotations, const bool* feet, int poseCount,
 										  float tolerance );
+
+/// Turn back the thighs of a series of poses of the humanoid of nbMakeHumanoidBones that twist past their limits about
+/// themselves, as recordings need whose nearly straight knee took its plane from the foot: a straight leg does not tell
+/// how far the thigh and how far the foot turn, and a leg turned far against the pelvis then turns it all in the thigh.
+/// Such a leg turns about the line from its hip to its ankle, the foot kept where it is in the frame of the pelvis, as
+/// little as it can for the thigh to come within its limits, so the foot takes the rest about the shin: no farther than
+/// the foot stays within its limits, or no farther past them than in the pose, and the thigh swings no farther past its
+/// limits than in the pose. Bent by 5 degrees or less a leg may turn by up to 60 degrees, bent by 45 or more not at
+/// all, smoothly between by the sine of the bend, as tools/mannequin/make_clip.py takes the plane of a knee from its
+/// foot; the knee moves with the turn, the ankle stays. Every pose on its own, and still the turn changes smoothly from
+/// pose to pose. Rotations holds poseCount poses of rig->boneCount rotations against the rest pose, as nbCheckPose
+/// takes one, the root's unused, and is changed in place, the thighs and the feet alone; the rig must be the humanoid
+/// with nb_humanoidBoneCount bones. Turn the thighs back before turning the legs apart, see nbHumanoidLegsOut.
+/// Deterministic. See "Überschuss der Oberschenkel an den Fuß" in docs/Roadmap.md.
+NB_API nbLegsUntwistResult nbHumanoidLegsUntwist( const nbRigDef* rig, b3Quat* rotations, int poseCount );
 
 /// The gait of the library for the humanoid of nbMakeHumanoidBones of this height at this speed straight ahead on level
 /// ground, recorded as a clip of its gait, see nbGaitClipDef: the pose its gait goes for in every update of one cycle,

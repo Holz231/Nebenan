@@ -993,14 +993,16 @@ float nbMakeHumanoidBones( float height, float mass, nbBoneDef* bones, int capac
 		// measures the frames, tools/measure/foot_limit.patch the pushes.
 		//
 		// Until 19 December 2026 the toes turned 40 either way however far the knee was bent, also with the leg straight,
-		// which a person cannot. Against the limits that follow the knee a foot lies more than 5 degrees past in 0.12 and
-		// 0.12 % of the 704 335 frames of the banks of the 36 styles, left and right, and in 5.38 % of the frames of the
+		// which a person cannot. Against the limits that follow the knee a foot lies more than 5 degrees past in 0.16 and
+		// 0.16 % of the 704 335 frames of the banks of the 36 styles, left and right, and in 5.41 % of the frames of the
 		// bank to get up; against 40 either way 0.07, 0.11 and 5.31 % with the recordings as they were converted then, and
-		// against the limits that follow the knee 0.27, 0.23 and 5.89 %. The recordings take the plane of the knee from the
-		// foot up to 45 degrees of bend since, see make_clip.limb_aheads; the thighs, which take the turn the feet no longer
-		// may, lie past theirs in 0.49 and 0.41 % of the frames of the 36 styles instead of 0.29 and 0.20. With the network
-		// of training 6 under strong pushes, 336 runs each with the same seeds, the figure fell after 0.97 pushes in a
-		// hundred with these limits and after 1.09 with 40, chance (p = 0.27), and after 0.98 with the banks converted anew.
+		// against the limits that follow the knee 1.32, 1.24 and 6.33 %. The recordings take the plane of the knee from the
+		// foot up to 45 degrees of bend since, see make_clip.limb_aheads; the thighs, which took the turn the feet no longer
+		// may, lay past theirs in 0.49 and 0.41 % of the frames of the 36 styles instead of 0.29 and 0.20, and since they
+		// turn back and leave the rest to the foot, see nbHumanoidLegsUntwist, in 0.30 and 0.22 %. With the network of
+		// training 6 under strong pushes, 336 runs each with the same seeds, the figure fell after 0.97 pushes in a hundred
+		// with these limits and after 1.09 with 40, chance (p = 0.27), after 0.98 with the banks converted anew and after
+		// 0.99 with the thighs turned back.
 		// See "Fuß folgt dem Knie" in docs/Roadmap.md.
 		nbSetLimits( &footDef, -50.0f, 40.0f, -23.0f, 10.0f, -30.0f, 20.0f );
 		nbSetBentLimits( &footDef, -45.0f, 25.0f, -5.0f, -30.0f );

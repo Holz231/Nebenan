@@ -1830,3 +1830,156 @@ nbLegsOutResult nbHumanoidLegsOut( const nbRigDef* rig, b3Quat* rotations, const
 	nbFree( body, sizeof( nbLegsOutBody ) );
 	return result;
 }
+
+// A leg bent by this sine of the angle of its knee or less turns back by up to NB_UNTWIST_MOST, see nbHumanoidLegsUntwist
+#define NB_UNTWIST_STRAIGHT 0.09f
+// and bent by this sine or more, 45 degrees, not at all: as tools/mannequin/make_clip.py takes the plane of a knee from
+// its foot, STRAIGHT[0] and FOOT_BENT there
+#define NB_UNTWIST_BENT 0.707f
+// The most a leg turns back, 60 degrees
+#define NB_UNTWIST_MOST ( B3_PI / 3.0f )
+// How much farther past their limits than in the pose a turn may leave the foot and the swing of the thigh, in radians:
+// what rounding adds
+#define NB_UNTWIST_SLACK 1.0e-5f
+
+// A leg of a pose: its thigh, shin and foot in the frame of the pelvis, the line from the hip to the ankle, and how far
+// the swing of the thigh and the foot lie past their limits
+typedef struct nbUntwistLeg
+{
+	b3Quat thigh;
+	b3Quat shin;
+	b3Quat foot;
+	b3Vec3 axis;
+	float swing;
+	float footPast;
+} nbUntwistLeg;
+
+// The leg of the pose turned about the line from its hip to its ankle by angle into pose, the foot kept where it is in
+// the frame of the pelvis
+static void nbUntwistApply( const nbBoneDef* defs, const nbUntwistLeg* leg, int thigh, float angle, b3Quat* pose )
+{
+	b3Quat q = b3MakeQuatFromAxisAngle( leg->axis, angle );
+	b3Quat shin = b3MulQuat( q, leg->shin );
+	pose[thigh] = b3NormalizeQuat( b3InvMulQuat( defs[thigh].restTransform.q, b3MulQuat( q, leg->thigh ) ) );
+	pose[thigh + 2] = b3NormalizeQuat( b3InvMulQuat( defs[thigh + 2].restTransform.q, b3InvMulQuat( shin, leg->foot ) ) );
+}
+
+// How far the thigh twists past its limits with the leg turned by angle, and whether the turn leaves the foot and the
+// swing of the thigh no farther past their limits than in the pose
+static float nbUntwistTwist( const nbBoneDef* defs, const nbUntwistLeg* leg, int thigh, float angle, const b3Quat* pose,
+							 bool* keeps )
+{
+	b3Quat turned[nb_humanoidBoneCount];
+	memcpy( turned, pose, sizeof( turned ) );
+	nbUntwistApply( defs, leg, thigh, angle, turned );
+	nbJointCheck hip = nbCheckPoseJoint( defs, thigh, turned );
+	nbJointCheck ankle = nbCheckPoseJoint( defs, thigh + 2, turned );
+	float footPast = b3MaxFloat( b3MaxFloat( ankle.twist, ankle.swing ), 0.0f );
+	*keeps = footPast <= leg->footPast + NB_UNTWIST_SLACK && b3MaxFloat( hip.swing, 0.0f ) <= leg->swing + NB_UNTWIST_SLACK;
+	return hip.twist;
+}
+
+nbLegsUntwistResult nbHumanoidLegsUntwist( const nbRigDef* rig, b3Quat* rotations, int poseCount )
+{
+	nbLegsUntwistResult result = { 0, 0.0f, 0.0f, 0 };
+	if ( rig == NULL || rig->bones == NULL || rig->boneCount != nb_humanoidBoneCount || rotations == NULL || poseCount <= 0 )
+	{
+		return result;
+	}
+	const nbBoneDef* defs = rig->bones;
+	const float step = B3_PI / 180.0f;
+	for ( int j = 0; j < poseCount; ++j )
+	{
+		b3Quat* pose = rotations + (size_t)j * nb_humanoidBoneCount;
+		for ( int side = 0; side < 2; ++side )
+		{
+			int thigh = nbLegFirst( side );
+			int shin = thigh + 1;
+			int foot = thigh + 2;
+			nbJointCheck hip = nbCheckPoseJoint( defs, thigh, pose );
+			if ( hip.twist <= 0.0f )
+			{
+				continue;
+			}
+
+			// As far as the plane of the knee came from the foot, by the sine of its bend; bent 45 degrees or more not at all
+			float bend = -nbHingeAngle( nbCheckJointOf( defs + shin, pose[shin] ) );
+			float sine = bend >= 0.25f * B3_PI ? 1.0f : b3ComputeCosSin( b3MaxFloat( bend, 0.0f ) ).sine;
+			float share = b3ClampFloat( ( sine - NB_UNTWIST_STRAIGHT ) / ( NB_UNTWIST_BENT - NB_UNTWIST_STRAIGHT ), 0.0f, 1.0f );
+			float most = NB_UNTWIST_MOST * ( 1.0f - share * share * ( 3.0f - 2.0f * share ) );
+			if ( most <= 0.0f )
+			{
+				result.legsHeld += 1;
+				continue;
+			}
+
+			nbUntwistLeg leg;
+			leg.thigh = b3MulQuat( defs[thigh].restTransform.q, pose[thigh] );
+			leg.shin = b3MulQuat( leg.thigh, b3MulQuat( defs[shin].restTransform.q, pose[shin] ) );
+			leg.foot = b3MulQuat( leg.shin, b3MulQuat( defs[foot].restTransform.q, pose[foot] ) );
+			b3Vec3 knee = b3Add( defs[thigh].restTransform.p, b3RotateVector( leg.thigh, defs[shin].restTransform.p ) );
+			b3Vec3 ankle = b3Add( knee, b3RotateVector( leg.shin, defs[foot].restTransform.p ) );
+			leg.axis = b3Normalize( b3Sub( ankle, defs[thigh].restTransform.p ) );
+			leg.swing = b3MaxFloat( hip.swing, 0.0f );
+			nbJointCheck ankleCheck = nbCheckPoseJoint( defs, foot, pose );
+			leg.footPast = b3MaxFloat( b3MaxFloat( ankleCheck.twist, ankleCheck.swing ), 0.0f );
+
+			// The way that lowers the twist, then in steps of a degree up to where the thigh comes within, the foot or the
+			// swing of the thigh would go farther past, or the most for the bend; then between the last two steps the
+			// smallest turn that brings the thigh within or the largest that keeps the rest, so the turn changes
+			// smoothly from pose to pose
+			bool keeps;
+			float way = nbUntwistTwist( defs, &leg, thigh, step, pose, &keeps ) < hip.twist ? 1.0f : -1.0f;
+			float low = 0.0f, high = 0.0f;
+			int ends = 0;
+			for ( int a = 1; ends == 0; ++a )
+			{
+				float angle = way * b3MinFloat( (float)a * step, most );
+				float twist = nbUntwistTwist( defs, &leg, thigh, angle, pose, &keeps );
+				if ( keeps == false )
+				{
+					ends = 2;
+					high = angle;
+				}
+				else if ( twist <= 0.0f )
+				{
+					ends = 1;
+					high = angle;
+				}
+				else
+				{
+					low = angle;
+					ends = (float)a * step >= most ? 3 : 0;
+				}
+			}
+			float turn = low;
+			if ( ends != 3 )
+			{
+				for ( int i = 0; i < 24; ++i )
+				{
+					float middle = 0.5f * ( low + high );
+					float twist = nbUntwistTwist( defs, &leg, thigh, middle, pose, &keeps );
+					if ( ends == 1 ? twist <= 0.0f : keeps == false )
+					{
+						high = middle;
+					}
+					else
+					{
+						low = middle;
+					}
+				}
+				turn = ends == 1 ? high : low;
+			}
+			result.legsHeld += ends != 1 ? 1 : 0;
+			if ( turn == 0.0f )
+			{
+				continue;
+			}
+			nbUntwistApply( defs, &leg, thigh, turn, pose );
+			result.legsTurned += 1;
+			result.mostTurn = b3MaxFloat( result.mostTurn, b3AbsFloat( turn ) );
+			result.sumTurn += b3AbsFloat( turn );
+		}
+	}
+	return result;
+}

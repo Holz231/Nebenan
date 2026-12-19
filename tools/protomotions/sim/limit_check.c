@@ -4,10 +4,13 @@
 // rotation of a bone against its rest pose, in the frame of its joint (see nbBoneDef::jointFrame). Of a ball joint the
 // swing about the x and about the y axis of that frame, each as the angle Box3D's limit takes along that axis, four arc
 // tangents of the tangent of a quarter, and the twist about z, from the center of its limits where it has one, see
-// nbBoneDef::limitCenter; of a hinge its angle. For each: its limits, where the
-// recordings have it (0.5, 2, 50, 98 and 99.5 % of the frames) and how many frames lie more than 2 and 5 degrees past
-// each end. Then how often a joint lies more than 5 degrees past its limits as nbCheckJoint takes it, the swing within
-// the ellipse of the four limits, per bone and per bank. Only reads the banks; prints, returns 0 if all of them load.
+// nbBoneDef::limitCenter; of a hinge its angle. For each: its limits, where the recordings have it (0.5, 2, 50, 98 and
+// 99.5 % of the frames) and how many frames lie more than 2 and 5 degrees past each end. Then how often a joint lies
+// more than 5 degrees past its limits as nbCheckPoseJoint takes it, the swing within the ellipse of the four limits,
+// per bone and per bank. Swing limits that follow the hinge of the parent, the turn of the toes with the bend of the
+// knee (see nbBoneDef::lowerSwingYBent), hold for the angle of that hinge in the frame, here as in the library; until
+// 19 December 2026 this took the widest of them, as nbCheckJoint does, and counted a foot turned out by 30 degrees with
+// the knee straight as within its limits. Only reads the banks; prints, returns 0 if all of them load.
 // With NB_DUMP_ARMS set, also a line per frame with the twist of upper arm and hand and the angle of the elbow, left
 // and right, as tools look at where the turn of an arm lies, see the README.
 #define _CRT_SECURE_NO_WARNINGS
@@ -125,7 +128,7 @@ int main( int argc, char** argv )
 			for ( int i = 1; i < BONES; ++i )
 			{
 				const nbBoneDef* def = bones + i;
-				nbJointCheck check = nbCheckJoint( def, rotations[i] );
+				nbJointCheck check = nbCheckPoseJoint( bones, i, rotations );
 				float far = check.twist > check.swing ? check.twist : check.swing;
 				nbJointLimit limit = check.twist > check.swing ? check.twistLimit : check.swingLimit;
 				if ( far > 5.0f / DEGREE )
@@ -164,7 +167,21 @@ int main( int argc, char** argv )
 				float tx = ( q.s * q.v.x - q.v.z * q.v.y ) * inv;
 				float ty = ( q.v.z * q.v.x + q.s * q.v.y ) * inv;
 				Add( &spreads[i][0], 4.0f * atanf( tx ) * DEGREE, def->lowerSwingX * DEGREE, def->upperSwingX * DEGREE );
-				Add( &spreads[i][1], 4.0f * atanf( ty ) * DEGREE, def->lowerSwingY * DEGREE, def->upperSwingY * DEGREE );
+				float lowerY = def->lowerSwingY, upperY = def->upperSwingY;
+				if ( ( def->lowerSwingYBent != 0.0f || def->upperSwingYBent != 0.0f ) && def->parent > 0 &&
+					 bones[def->parent].joint == nb_hingeJoint )
+				{
+					// the limits for the angle of the hinge of the parent in the frame, as nbCheckPoseJoint takes them
+					const nbBoneDef* hinge = bones + def->parent;
+					b3Quat h = b3NormalizeQuat(
+						b3MulQuat( b3MulQuat( b3Conjugate( hinge->jointFrame ), rotations[def->parent] ), hinge->jointFrame ) );
+					float angle = b3GetTwistAngle( h.s < 0.0f ? b3NegateQuat( h ) : h );
+					float span = def->bendTo - def->bendFrom;
+					float share = span != 0.0f ? b3ClampFloat( ( angle - def->bendFrom ) / span, 0.0f, 1.0f ) : 0.0f;
+					lowerY += share * ( def->lowerSwingYBent - def->lowerSwingY );
+					upperY += share * ( def->upperSwingYBent - def->upperSwingY );
+				}
+				Add( &spreads[i][1], 4.0f * atanf( ty ) * DEGREE, lowerY * DEGREE, upperY * DEGREE );
 			}
 			past += any;
 			if ( getenv( "NB_DUMP_ARMS" ) != NULL )
@@ -206,6 +223,13 @@ int main( int argc, char** argv )
 		if ( def->joint == nb_ballJoint )
 		{
 			Print( "swing x", &spreads[i][0], def->lowerSwingX * DEGREE, def->upperSwingX * DEGREE );
+			if ( def->lowerSwingYBent != 0.0f || def->upperSwingYBent != 0.0f )
+			{
+				printf( "  swing y follows the hinge of its parent: %.1f..%.1f up to %.1f, %.1f..%.1f from %.1f; "
+						"the counts below take them per frame\n",
+						def->lowerSwingY * DEGREE, def->upperSwingY * DEGREE, def->bendFrom * DEGREE,
+						def->lowerSwingYBent * DEGREE, def->upperSwingYBent * DEGREE, def->bendTo * DEGREE );
+			}
 			Print( "swing y", &spreads[i][1], def->lowerSwingY * DEGREE, def->upperSwingY * DEGREE );
 			Print( "twist", &spreads[i][2], def->lowerAngle * DEGREE, def->upperAngle * DEGREE );
 		}

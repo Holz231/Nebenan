@@ -460,10 +460,14 @@ def limb_aheads(poses, joint, name, limb, keep=False, by_hand=False, by_foot=0.0
     degrees past the ankle in 12.3 % up to 15 degrees and in 10.8 % up to 45, most of them with the toes lifted past 40,
     which no joint of the toes takes, or kneeling on the heels with the toes turned in by up to 70; the toes lie outside
     the range of a person in 5.9 and 3.0 % of the legs. These counts take the turn of the toes about the shin;
-    nebenan_limit_check, which measures with the limits of the library, counts far fewer: over the 36 styles a foot past
-    in 0.27 and 0.23 % of the frames with the hinge of the file and in 0.12 and 0.12 % up to 45, the thighs in 0.29 and
-    0.20 % and in 0.49 and 0.41 %; why the two count so differently is not measured. See "Fuß folgt dem Knie" in
-    docs/Roadmap.md."""
+    nebenan_limit_check, which measures with the limits of the library, counts a foot past in 1.32 and 1.24 % of the
+    frames of the 36 styles with the hinge of the file and in 0.16 and 0.16 % up to 45, the thighs in 0.29 and 0.20 %
+    and in 0.49 and 0.41 %, which export_motion.legs_untwist brings to 0.30 and 0.22 %; until 19 December 2026 it took
+    the widest limits of the foot, however far the knee was bent, and counted far fewer feet. The bend is the sine of
+    the angle between the two bones, so a knee bent past 135 degrees, as kneeling on the heels, counts as bent less and
+    takes a little of its plane from the foot; counted as fully bent past 90 degrees, a foot of the bank to get up lay
+    past its limits in 5.61 instead of 5.41 % of the frames, so it stays. See "Fuß folgt dem Knie" and "Überschuss der
+    Oberschenkel an den Fuß" in docs/Roadmap.md."""
     upper, lower, to, sign = limb
     count = len(poses)
     alongs, sides, bends, wases, twists = [], [], [], [], np.zeros(count)
