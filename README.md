@@ -2635,26 +2635,27 @@ Ruhelage ineinander liegen, zählt nicht. Die Winkel stimmen auf ein halbes Grad
 Sinus selbst, damit jede Plattform dieselben Bits liefert, und hält die Grenze von 40 Grad eines Fußgelenks bei 40,4.
 Die Funktionen messen nur, sie ändern keine Haltung. Zwei ändern sie: `nbHumanoidArmsOut` dreht die Arme einer
 Folge von Haltungen der Figur aus ihrem Körper, wo eine Aufnahme eines schmaleren Menschen sie in Brust, Becken,
-Oberschenkel oder den anderen Arm legt, mit Schulter und Ellbogen so wenig wie möglich, nie weiter über eine Grenze und
-über die Bilder geglättet. Die Werkzeuge für die Bänke und die Trainingsdaten rufen sie für jede Bewegung auf, siehe
-„Arme aus dem Körper“ in `docs/Roadmap.md`. `nbHumanoidLegsOut` dreht die Beine auseinander, wo eine Aufnahme sie
-ineinander legt, an der Hüfte nach außen und nie weiter über eine Grenze; ein Bein, dessen Fuß steht, dreht um einen
-festen Winkel um eine in der Welt feste Achse, solange er steht, damit der Fuß nicht rutscht, auch wo sich das Becken
-über ihm dreht, und ein schwingendes ändert seinen Winkel höchstens um 0,2° von Bild zu Bild, wo die Stände daneben es
-zulassen, siehe „Beine auseinander“ und „Durchsicht vom 19. Dezember 2026“ dort. Die Werkzeuge rufen sie vor
-`nbHumanoidArmsOut` auf. Ein Spiel prüft damit eigene Clips und Stände, bevor eine Figur sie
-spielt: Ein Clip, der von einem anderen Skelett umgerechnet ist, dreht oft ein Gelenk weiter, als sein Knochen kann.
-Anlass ist die Regel des Projekts, dass jede Bewegung einer Figur menschenmöglich sein muss, und die erste Messung
-damit. Die Figur der Bibliothek besteht im Stand, im Gehen mit Blick in Laufrichtung und in ihren Clips für Stand,
-Rudern und Abstützen. Sie besteht noch nicht ganz, wenn sie mit festem Blick zur Seite geht: Seit `active-ragdoll-235`
-dreht ihr Knie mit seinem Fuß, und bei 1,2 m/s liegt noch ein Fußgelenk 11 Grad über seiner Grenze und eine Hand 52 mm
-in dem Oberschenkel, der zu ihr dreht, bei 3,5 m/s der Bauch 16 Grad und eine Hand 97 mm; vorher ein Fußgelenk 62 Grad
-und die Oberschenkel 105 mm ineinander, 95 Grad und 140 mm. Über 10 866 gemessene Läufe mit festem Blick hat sie in 318
-statt 9003 ein Gelenk mehr als 20 Grad über seiner Grenze, eine Figur im eigenen Stand in 2765 statt 10 138. Sie besteht
-auch noch nicht im Rennen bei 4,3 m/s (der Kopf 12 Grad, ein Fuß 32 mm im anderen Schienbein), eingerollt (der Kopf 9
-Grad) und in ihren Clips zum Aufstehen (eine Hand 58 Grad, ein Knie 33 Grad, ein Fuß 125 mm im Becken). Tests halten
-diese Werte fest, damit sie nur besser werden können; behoben werden sie mit F94 der [Roadmap](docs/Roadmap.md). In der
-Demo zeigt die Szene „Spielfigur“ die Prüfung als Zeile „Haltung“.
+Oberschenkel oder den anderen Arm legt, mit Schulter und Ellbogen so wenig wie möglich und nie weiter über eine Grenze,
+je Bild unter mehreren Lösungen so gewählt, dass die ganze Bewegung am wenigsten kostet, und über die Bilder geglättet.
+Die Werkzeuge für die Bänke und die Trainingsdaten rufen sie für jede Bewegung auf, siehe „Arme aus dem Körper“ in
+`docs/Roadmap.md` und „Arme heraus: zwei Lösungen“ in der Durchsicht vom 19. Dezember 2026 dort. `nbHumanoidLegsOut`
+dreht die Beine auseinander, wo eine Aufnahme sie ineinander legt, an der Hüfte nach außen und nie weiter über eine
+Grenze; ein Bein, dessen Fuß steht, dreht um einen festen Winkel um eine in der Welt feste Achse, solange er steht,
+damit der Fuß nicht rutscht, auch wo sich das Becken über ihm dreht, und ein schwingendes ändert seinen Winkel höchstens
+um 0,2° von Bild zu Bild, wo die Stände daneben es zulassen, siehe „Beine auseinander“ und „Durchsicht vom 19. Dezember
+2026“ dort. Die Werkzeuge rufen sie vor `nbHumanoidArmsOut` auf. Ein Spiel prüft damit eigene Clips und Stände, bevor
+eine Figur sie spielt: Ein Clip, der von einem anderen Skelett umgerechnet ist, dreht oft ein Gelenk weiter, als sein
+Knochen kann. Anlass ist die Regel des Projekts, dass jede Bewegung einer Figur menschenmöglich sein muss, und die erste
+Messung damit. Die Figur der Bibliothek besteht im Stand, im Gehen mit Blick in Laufrichtung und in ihren Clips für
+Stand, Rudern und Abstützen. Sie besteht noch nicht ganz, wenn sie mit festem Blick zur Seite geht: Seit
+`active-ragdoll-235` dreht ihr Knie mit seinem Fuß, und bei 1,2 m/s liegt noch ein Fußgelenk 11 Grad über seiner Grenze
+und eine Hand 52 mm in dem Oberschenkel, der zu ihr dreht, bei 3,5 m/s der Bauch 16 Grad und eine Hand 97 mm; vorher ein
+Fußgelenk 62 Grad und die Oberschenkel 105 mm ineinander, 95 Grad und 140 mm. Über 10 866 gemessene Läufe mit festem
+Blick hat sie in 318 statt 9003 ein Gelenk mehr als 20 Grad über seiner Grenze, eine Figur im eigenen Stand in 2765
+statt 10 138. Sie besteht auch noch nicht im Rennen bei 4,3 m/s (der Kopf 12 Grad, ein Fuß 32 mm im anderen Schienbein),
+eingerollt (der Kopf 9 Grad) und in ihren Clips zum Aufstehen (eine Hand 58 Grad, ein Knie 33 Grad, ein Fuß 125 mm im
+Becken). Tests halten diese Werte fest, damit sie nur besser werden können; behoben werden sie mit F94 der
+[Roadmap](docs/Roadmap.md). In der Demo zeigt die Szene „Spielfigur“ die Prüfung als Zeile „Haltung“.
 
 **Gelenke und Pakete.** Eine stehende Figur kostet den Löser nichts, ihre Gelenke liegen in der statischen Menge. Als
 wacher Ragdoll liegen ihre Gelenke in den Farben des Lösers. Bis `active-ragdoll-1` rechnete Box3D dann keine ganzen

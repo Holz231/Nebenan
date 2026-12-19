@@ -179,11 +179,12 @@ def arms_out(frames, tolerance=ARMS_TOLERANCE):
     """Turns the arms of the frames of make_clip.retarget, one motion, out of the body of the figure, in place, as the
     library does it, nbHumanoidArmsOut: where an upper arm, forearm or hand lies deeper than the tolerance in a bone of
     the figure that no joint joins it to, the shoulder and the elbow turn as little as they can, never farther past the
-    limits of their joints, smoothed over the frames. A recorded person has a thinner body and arms than the bones of the
-    figure, and a hand that lay on the body, in a pocket or on the other arm leaves the arm in a bone, where the figure
-    collides and cannot follow. Only the upper arms and forearms the library turned change, every other number stays
-    as it was. Returns the arms turned, counted per frame and side, the most and the sum of their turns in radians, and
-    the arms still in a bone, see nbArmsOutResult. Measured on 16 December 2026, see the roadmap."""
+    limits of their joints, chosen over all frames together and smoothed. A recorded person has a thinner body and arms
+    than the bones of the figure, and a hand that lay on the body, in a pocket or on the other arm leaves the arm in a
+    bone, where the figure collides and cannot follow. Only the upper arms and forearms the library turned change, every
+    other number stays as it was. Returns the arms turned, counted per frame and side, the most and the sum of their
+    turns in radians, and the arms still in a bone, see nbArmsOutResult. Measured on 16 and 19 December 2026, see the
+    roadmap."""
     if not frames:
         return 0, 0.0, 0.0, 0
     data = np.array([[list(r) for r in f['rotations']] for f in frames], dtype=np.float32)

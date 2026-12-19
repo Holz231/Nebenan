@@ -454,13 +454,16 @@ NB_API nbPoseCheck nbCheckClip( const nbRigDef* rig, const nbClipDef* clip, floa
 /// body, or a hand that lay on it, leaves the arms in the trunk, the head, a thigh or the other arm, where the bones of
 /// a figure collide and cannot follow. In every pose where an upper arm, forearm or hand lies more than tolerance, in
 /// meters, deeper than at rest in a bone that no joint joins it to, the shoulder turns about any axis and the elbow
-/// about its hinge as little as they can for it not to, never farther past the limits of their joints than in the
-/// pose; the hand keeps its rotation against the forearm, the rest of the body stays as it is. The left arm turns
-/// first and the right one against it. The poses follow each other as the frames of one motion: the turns are smoothed
-/// over them and searched again where the smoothing left an arm in the body. Rotations holds poseCount poses of
-/// rig->boneCount rotations against the rest pose, the root's unused, as nbCheckPose takes one, and is changed in place;
-/// the rig must be the humanoid with nb_humanoidBoneCount bones. Deterministic. For the banks and motions a network
-/// learns from, see tools/protomotions/export_motion.py.
+/// about its hinge as little as they can for it not to, never farther past the limits of their joints than in the pose;
+/// the hand keeps its rotation against the forearm, the rest of the body stays as it is. The left arm turns first and
+/// the right one against it. The poses follow each other as the frames of one motion: in each pose the turns of least
+/// cost are searched from no turn and from twelve starts, and of those the one per pose is taken that costs least over
+/// all poses together, with what the turns change from pose to pose; then the turns are smoothed over the poses and
+/// searched again where the smoothing left an arm in the body. So a small change in one pose seldom sends an arm
+/// another way for the rest of the motion, see "Arme heraus: zwei Lösungen" in docs/Roadmap.md. Rotations holds
+/// poseCount poses of rig->boneCount rotations against the rest pose, the root's unused, as nbCheckPose takes one, and
+/// is changed in place; the rig must be the humanoid with nb_humanoidBoneCount bones. Deterministic. For the banks and
+/// motions a network learns from, see tools/protomotions/export_motion.py.
 NB_API nbArmsOutResult nbHumanoidArmsOut( const nbRigDef* rig, b3Quat* rotations, int poseCount, float tolerance );
 
 /// Turn the legs of a series of poses of the humanoid of nbMakeHumanoidBones apart, as recordings of people need: the

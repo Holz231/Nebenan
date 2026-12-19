@@ -531,13 +531,25 @@ typedef struct nbArmsOutBody
 	float tolerance;
 } nbArmsOutBody;
 
-// The two steps of the search for the turn of an arm: the first from each pose alone, the second around the turns
-// smoothed over the poses
+// The steps of the search for the turn of an arm: the first from no turn, the second from each start of
+// nbArmsOutStarts and around the turns smoothed over the poses
 #define NB_ARMS_OUT_FIRST_STEP 0.16f
 #define NB_ARMS_OUT_SECOND_STEP 0.04f
 #define NB_ARMS_OUT_LAST_STEP 0.002f
-#define NB_ARMS_OUT_PULL 0.5f
 #define NB_ARMS_OUT_SECOND_PULL 4.0f
+
+// Besides no turn, the first pass searches the turn of an arm in each pose from each of the three numbers of the turn
+// of the upper arm by each of these many radians, either way: twelve starts. A pose may let an arm out of the body in
+// more than one way, with the shoulder or with the elbow, the upper arm forward or back, and each search ends in the
+// turn of least cost nearest its start. Until 19 December 2026 the first pass searched each pose from the turn of the
+// pose before alone, pulled toward it, and kept the way it had taken: from frame 2106 of ArmsFolded_TR1 on, legs turned
+// apart a few millimeters otherwise let the left arm take the shoulder instead of the elbow to the end of the
+// recording, the hand up to 257 mm apart. Over the 242 windows of the 30 styles of training 8d, turned out after the
+// legs of 209253f and of 4ce2821, a hand lay more than 50 mm apart between the two in 1 232 frames, now in 95; starts
+// of 0.4 radians along all four numbers left 41 arms in the body, starts of 0.3, 0.6 and 1.0 radians 12, see "Arme
+// heraus: zwei Lösungen" in docs/Roadmap.md
+static const float nbArmsOutStarts[] = { 0.25f, 0.6f };
+#define NB_ARMS_OUT_START_COUNT ( 6 * (int)( sizeof( nbArmsOutStarts ) / sizeof( nbArmsOutStarts[0] ) ) )
 
 // How much a meter of an arm in a bone weighs against a radian of turn
 #define NB_ARMS_OUT_DEPTH_WEIGHT 2000.0f
@@ -550,23 +562,25 @@ typedef struct nbArmsOutBody
 #define NB_ARMS_OUT_RATE 0.05f
 #define NB_ARMS_OUT_RATE_WEIGHT 1000.0f
 
-// The turns are smoothed with this many passes of 1 2 1 over the poses: a bell 4 poses wide, as the square root of
-// passes over 2
-#define NB_ARMS_OUT_SMOOTH_PASSES 32
+// The turns are smoothed with this many passes of 1 2 1 over the poses: a bell 2 poses wide, as the square root of
+// passes over 2. Until 19 December 2026 32 passes, a bell 4 poses wide, over turns searched from the pose before; over
+// the turns of nbArmsOutWay a hand stepped more than 20 mm farther from one frame to the next than recorded in 1 241
+// frames of the 30 styles of training 8d with 32 passes and in 990 with 8
+#define NB_ARMS_OUT_SMOOTH_PASSES 8
 
 // A turn whose four numbers come to less than this in sum, in radians, is no turn: a hundredth of a millimeter at the
-// hand. Once an arm lies out of the body the search pulls it toward the turn of the pose before but finds a quarter of
-// that turn cheaper than none, and the smoothing spreads every turn over 32 poses each way. Until 16 December 2026 the
-// arms of the Neutral bank, which hardly touch the body, so kept turns down to 1e-20 radians: a build with the asserts
-// of Box3D stopped at the first of 5081 axes too short to be made unit, the squares of such turns fell below the
-// smallest normal float, so that a processor set to flush those to zero turned 68 arms of Neutral otherwise, and such
-// arms counted as turned and came out of renormalizing a few bits off where nothing had to change: 16.8 % of the arms
-// of Neutral by 0.7 degrees in the mean instead of 10.0 % by 1.2. Dropped, they move the arms of Neutral, OnPhoneLeft
-// and ArmsFolded by less than 0.005 degrees, in 17.6, 4.2 and 1.4 % of the frames, and no other bone. The shoulder and
-// the elbow drop on their own: dropped together, only where all four were tiny, a shoulder turn of 1e-20 stayed beside
-// an elbow that carried the turn, and ArmsBehindBack still stopped a build with the asserts 91 times, found by a review
-// on 16 December 2026. And nbArmsOutApply takes a shoulder turn under NB_ARMS_OUT_NONE as none, for the turns the
-// search only tries.
+// hand. Once an arm lay out of the body, the first search until 19 December 2026 pulled it toward the turn of the pose
+// before but found a quarter of that turn cheaper than none, and the smoothing spread every turn over 32 poses each
+// way, now over 8. Until 16 December 2026 the arms of the Neutral bank, which hardly touch the body, so kept turns down
+// to 1e-20 radians: a build with the asserts of Box3D stopped at the first of 5081 axes too short to be made unit, the
+// squares of such turns fell below the smallest normal float, so that a processor set to flush those to zero turned 68
+// arms of Neutral otherwise, and such arms counted as turned and came out of renormalizing a few bits off where nothing
+// had to change: 16.8 % of the arms of Neutral by 0.7 degrees in the mean instead of 10.0 % by 1.2. Dropped, they move
+// the arms of Neutral, OnPhoneLeft and ArmsFolded by less than 0.005 degrees, in 17.6, 4.2 and 1.4 % of the frames, and
+// no other bone. The shoulder and the elbow drop on their own: dropped together, only where all four were tiny, a
+// shoulder turn of 1e-20 stayed beside an elbow that carried the turn, and ArmsBehindBack still stopped a build with
+// the asserts 91 times, found by a review on 16 December 2026. And nbArmsOutApply takes a shoulder turn under
+// NB_ARMS_OUT_NONE as none, for the turns the search only tries.
 #define NB_ARMS_OUT_LEAST 1.0e-5f
 #define NB_ARMS_OUT_NONE 1.0e-12f
 
@@ -704,46 +718,13 @@ static float nbArmsOutCost( const nbArmsOutBody* body, int side, const b3Quat* r
 	return cost;
 }
 
-// The turn of an arm that costs least, searched along each of its four numbers from the best of the turn it is pulled
-// to, three, two and one quarter of it and no turn, with steps from first, each halved once none of them helps, as long
-// as it stays above NB_ARMS_OUT_LAST_STEP: down to 0.0025 from either first step. The quarters keep the arm near the turn it is pulled to where that turn takes a joint past its
-// limits: from no turn alone, ArmsBehindBack turned its arms 55 degrees from one frame to the next in a thousandth of
-// its frames, against 8 as recorded.
-static void nbArmsOutSearch( const nbArmsOutBody* body, int side, const b3Quat* rotations, const float* pull,
-							 float pullWeight, const float* previous, float first, float* turn )
+// From a turn of an arm that costs best, the turn that costs least, searched along each of its four numbers with steps
+// from first, each halved once none of them helps, as long as it stays above NB_ARMS_OUT_LAST_STEP: down to 0.0025
+// from either first step
+static void nbArmsOutDescend( const nbArmsOutBody* body, int side, const b3Quat* rotations, const float* pull,
+							  float pullWeight, const float* previous, const float* limits, float first, float best,
+							  float* turn )
 {
-	int arm = nbArmFirst( side );
-	float limits[2] = { nbArmsOutPast( body, arm, rotations[arm] ) + 1.0e-6f,
-						nbArmsOutPast( body, arm + 1, rotations[arm + 1] ) + 1.0e-6f };
-	float none[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
-	float best = nbArmsOutCost( body, side, rotations, none, pull, pullWeight, previous, limits, FLT_MAX );
-	memcpy( turn, none, sizeof( none ) );
-	// No cost is below zero: where no turn costs nothing, no arm in a bone and no turn to be pulled to, no turn is
-	// better. So it is in 94 % of the searches of the Neutral bank and 39 % of OnPhoneLeft.
-	if ( best == 0.0f )
-	{
-		return;
-	}
-	if ( previous != NULL )
-	{
-		float cost = nbArmsOutCost( body, side, rotations, previous, pull, pullWeight, previous, limits, best );
-		if ( cost < best )
-		{
-			best = cost;
-			memcpy( turn, previous, sizeof( float ) * 4 );
-		}
-	}
-	for ( int quarters = 4; quarters >= 1; --quarters )
-	{
-		float scale = 0.25f * (float)quarters;
-		float part[4] = { scale * pull[0], scale * pull[1], scale * pull[2], scale * pull[3] };
-		float cost = nbArmsOutCost( body, side, rotations, part, pull, pullWeight, previous, limits, best );
-		if ( cost < best )
-		{
-			best = cost;
-			memcpy( turn, part, sizeof( part ) );
-		}
-	}
 	for ( float step = first; step > NB_ARMS_OUT_LAST_STEP; step *= 0.5f )
 	{
 		bool better = true;
@@ -767,6 +748,133 @@ static void nbArmsOutSearch( const nbArmsOutBody* body, int side, const b3Quat* 
 				}
 			}
 		}
+	}
+}
+
+// The turn of an arm of least cost without any pull, searched as nbArmsOutDescend from start, or from no turn where
+// start takes a joint farther past its limits than the pose
+static void nbArmsOutSearchFrom( const nbArmsOutBody* body, int side, const b3Quat* rotations, const float* start,
+								 const float* limits, float first, float* turn )
+{
+	const float none[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+	float best = nbArmsOutCost( body, side, rotations, start, none, 0.0f, NULL, limits, FLT_MAX );
+	memcpy( turn, start, sizeof( none ) );
+	if ( best == FLT_MAX )
+	{
+		best = nbArmsOutCost( body, side, rotations, none, none, 0.0f, NULL, limits, FLT_MAX );
+		memcpy( turn, none, sizeof( none ) );
+	}
+	nbArmsOutDescend( body, side, rotations, none, 0.0f, NULL, limits, first, best, turn );
+}
+
+// The turn of an arm that costs least, searched as nbArmsOutDescend from the best of no turn, previous unless it is
+// null, found unless it is null, the turn it is pulled to and three, two and one quarter of it. The quarters keep the
+// arm near the turn it is pulled to where that turn takes a joint past its limits: from no turn alone, ArmsBehindBack
+// turned its arms 55 degrees from one frame to the next in a thousandth of its frames, against 8 as recorded. Found,
+// the turn of the first pass, keeps to the limits of the pose, where the smoothed turn may not: without it, where the
+// recording of ArmsBehindBack_BW from frame 3059 on held the left shoulder less far past its limits, the arm fell back
+// to no turn for three frames, 22 mm in the body, the hand 170 mm farther in a frame than recorded. Measured with
+// starts of 0.4 radians along all four numbers and 32 smoothing passes, a hand stepped more than 50 mm farther from one
+// frame to the next than recorded in 137 frames of the 30 styles of training 8d without found and in 26 with it
+static void nbArmsOutSearch( const nbArmsOutBody* body, int side, const b3Quat* rotations, const float* pull,
+							 float pullWeight, const float* previous, const float* found, float first, float* turn )
+{
+	int arm = nbArmFirst( side );
+	float limits[2] = { nbArmsOutPast( body, arm, rotations[arm] ) + 1.0e-6f,
+						nbArmsOutPast( body, arm + 1, rotations[arm + 1] ) + 1.0e-6f };
+	float none[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+	float best = nbArmsOutCost( body, side, rotations, none, pull, pullWeight, previous, limits, FLT_MAX );
+	memcpy( turn, none, sizeof( none ) );
+	// No cost is below zero: where no turn costs nothing, no arm in a bone and no turn to be pulled to, no turn is
+	// better. So it is in 94 % of the searches of the Neutral bank and 39 % of OnPhoneLeft.
+	if ( best == 0.0f )
+	{
+		return;
+	}
+	if ( previous != NULL )
+	{
+		float cost = nbArmsOutCost( body, side, rotations, previous, pull, pullWeight, previous, limits, best );
+		if ( cost < best )
+		{
+			best = cost;
+			memcpy( turn, previous, sizeof( float ) * 4 );
+		}
+	}
+	if ( found != NULL )
+	{
+		float cost = nbArmsOutCost( body, side, rotations, found, pull, pullWeight, previous, limits, best );
+		if ( cost < best )
+		{
+			best = cost;
+			memcpy( turn, found, sizeof( float ) * 4 );
+		}
+	}
+	for ( int quarters = 4; quarters >= 1; --quarters )
+	{
+		float scale = 0.25f * (float)quarters;
+		float part[4] = { scale * pull[0], scale * pull[1], scale * pull[2], scale * pull[3] };
+		float cost = nbArmsOutCost( body, side, rotations, part, pull, pullWeight, previous, limits, best );
+		if ( cost < best )
+		{
+			best = cost;
+			memcpy( turn, part, sizeof( part ) );
+		}
+	}
+	nbArmsOutDescend( body, side, rotations, pull, pullWeight, previous, limits, first, best, turn );
+}
+
+// Of count turns of an arm in each pose, in turns with their costs in costs, count after count, the one per pose for
+// which the costs and what the turns change faster than NB_ARMS_OUT_RATE from one pose to the next, as in
+// nbArmsOutCost, come to the least over all poses, written to chosen 8 floats apart, as the turns of both arms lie;
+// totals and from hold count per pose
+static void nbArmsOutWay( const float* turns, const float* costs, int count, int poseCount, double* totals, int* from,
+						  float* chosen )
+{
+	for ( int k = 0; k < count; ++k )
+	{
+		totals[k] = costs[k];
+		from[k] = k;
+	}
+	for ( int j = 1; j < poseCount; ++j )
+	{
+		for ( int k = 0; k < count; ++k )
+		{
+			const float* b = turns + 4 * ( (size_t)count * (size_t)j + (size_t)k );
+			double best = DBL_MAX;
+			int bestFrom = 0;
+			for ( int m = 0; m < count; ++m )
+			{
+				const float* a = turns + 4 * ( (size_t)count * (size_t)( j - 1 ) + (size_t)m );
+				float change = 0.0f;
+				for ( int i = 0; i < 4; ++i )
+				{
+					float faster = b3MaxFloat( b3AbsFloat( b[i] - a[i] ) - NB_ARMS_OUT_RATE, 0.0f );
+					change += NB_ARMS_OUT_RATE_WEIGHT * faster * faster;
+				}
+				double total = totals[(size_t)count * (size_t)( j - 1 ) + (size_t)m] + (double)change;
+				if ( total < best )
+				{
+					best = total;
+					bestFrom = m;
+				}
+			}
+			totals[(size_t)count * (size_t)j + (size_t)k] = best + (double)costs[(size_t)count * (size_t)j + (size_t)k];
+			from[(size_t)count * (size_t)j + (size_t)k] = bestFrom;
+		}
+	}
+	size_t last = (size_t)count * (size_t)( poseCount - 1 );
+	int k = 0;
+	for ( int m = 1; m < count; ++m )
+	{
+		if ( totals[last + (size_t)m] < totals[last + (size_t)k] )
+		{
+			k = m;
+		}
+	}
+	for ( int j = poseCount - 1; j >= 0; --j )
+	{
+		memcpy( chosen + 8 * (size_t)j, turns + 4 * ( (size_t)count * (size_t)j + (size_t)k ), sizeof( float ) * 4 );
+		k = from[(size_t)count * (size_t)j + (size_t)k];
 	}
 }
 
@@ -809,27 +917,63 @@ nbArmsOutResult nbHumanoidArmsOut( const nbRigDef* rig, b3Quat* rotations, int p
 		body->hinge[side] = b3RotateVector( rig->bones[first + 1].jointFrame, b3Vec3_axisZ );
 	}
 
-	// First each pose alone, started from the turn of the pose before and pulled a little toward it, then the turns
-	// smoothed over the poses, and every pose whose smoothed turns leave an arm in the body, a joint past its limits or
-	// change faster than NB_ARMS_OUT_RATE from the turn the pose before ended with searched again around them
+	// First the turns of each arm over all poses: in each pose the turns of least cost from no turn and from each start
+	// of nbArmsOutStarts, and of those the one per pose that makes the least cost over all poses together, see
+	// nbArmsOutWay, the right arm against the left one as turned. Where no turn leaves no arm in a bone, no start can
+	// cost less. Then the turns smoothed over the poses, and every pose whose smoothed turns leave an arm in the body,
+	// a joint past its limits or change faster than NB_ARMS_OUT_RATE from the turn the pose before ended with searched
+	// again around them, from the turn of the first pass too, which keeps to the limits of the pose
+	const int count = 1 + NB_ARMS_OUT_START_COUNT;
+	const float none[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
 	float* turns = nbAlloc( sizeof( float ) * 8 * (size_t)poseCount );
 	float* smooth = nbAlloc( sizeof( float ) * 8 * (size_t)poseCount );
-	for ( int j = 0; j < poseCount; ++j )
+	float* found = nbAlloc( sizeof( float ) * 8 * (size_t)poseCount );
+	float* candidates = nbAlloc( sizeof( float ) * 4 * (size_t)count * (size_t)poseCount );
+	float* costs = nbAlloc( sizeof( float ) * (size_t)count * (size_t)poseCount );
+	double* totals = nbAlloc( sizeof( double ) * (size_t)count * (size_t)poseCount );
+	int* from = nbAlloc( sizeof( int ) * (size_t)count * (size_t)poseCount );
+	for ( int side = 0; side < 2; ++side )
 	{
-		b3Quat pose[nb_humanoidBoneCount];
-		memcpy( pose, rotations + (size_t)j * nb_humanoidBoneCount, sizeof( pose ) );
-		for ( int side = 0; side < 2; ++side )
+		int arm = nbArmFirst( side );
+		for ( int j = 0; j < poseCount; ++j )
 		{
-			float* turn = turns + 8 * j + 4 * side;
-			const float none[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
-			const float* before = j > 0 ? turns + 8 * ( j - 1 ) + 4 * side : none;
-			nbArmsOutSearch( body, side, pose, before, NB_ARMS_OUT_PULL, NULL, NB_ARMS_OUT_FIRST_STEP, turn );
-			nbArmsOutDropTiny( turn );
-			b3Quat posed[nb_humanoidBoneCount];
-			nbArmsOutApply( body, side, pose, turn, posed );
-			memcpy( pose, posed, sizeof( pose ) );
+			const b3Quat* recorded = rotations + (size_t)j * nb_humanoidBoneCount;
+			b3Quat pose[nb_humanoidBoneCount];
+			if ( side == 0 )
+			{
+				memcpy( pose, recorded, sizeof( pose ) );
+			}
+			else
+			{
+				nbArmsOutApply( body, 0, recorded, turns + 8 * (size_t)j, pose );
+			}
+			float limits[2] = { nbArmsOutPast( body, arm, pose[arm] ) + 1.0e-6f,
+								nbArmsOutPast( body, arm + 1, pose[arm + 1] ) + 1.0e-6f };
+			float* turn = candidates + 4 * (size_t)count * (size_t)j;
+			float* cost = costs + (size_t)count * (size_t)j;
+			for ( int k = 0; k < count; ++k )
+			{
+				if ( k > 0 && cost[0] == 0.0f )
+				{
+					memcpy( turn + 4 * k, turn, sizeof( none ) );
+					cost[k] = 0.0f;
+					continue;
+				}
+				float start[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+				if ( k > 0 )
+				{
+					int s = k - 1;
+					start[( s % 6 ) / 2] = s % 2 == 0 ? nbArmsOutStarts[s / 6] : -nbArmsOutStarts[s / 6];
+				}
+				nbArmsOutSearchFrom( body, side, pose, start, limits, k == 0 ? NB_ARMS_OUT_FIRST_STEP : NB_ARMS_OUT_SECOND_STEP,
+									 turn + 4 * k );
+				nbArmsOutDropTiny( turn + 4 * k );
+				cost[k] = nbArmsOutCost( body, side, pose, turn + 4 * k, none, 0.0f, NULL, limits, FLT_MAX );
+			}
 		}
+		nbArmsOutWay( candidates, costs, count, poseCount, totals, from, turns + 4 * side );
 	}
+	memcpy( found, turns, sizeof( float ) * 8 * (size_t)poseCount );
 	for ( int pass = 0; pass < NB_ARMS_OUT_SMOOTH_PASSES; ++pass )
 	{
 		for ( int j = 0; j < poseCount; ++j )
@@ -872,7 +1016,8 @@ nbArmsOutResult nbHumanoidArmsOut( const nbRigDef* rig, b3Quat* rotations, int p
 			{
 				float around[4];
 				memcpy( around, turn, sizeof( around ) );
-				nbArmsOutSearch( body, side, pose, around, NB_ARMS_OUT_SECOND_PULL, previous, NB_ARMS_OUT_SECOND_STEP, turn );
+				nbArmsOutSearch( body, side, pose, around, NB_ARMS_OUT_SECOND_PULL, previous, found + 8 * j + 4 * side,
+								 NB_ARMS_OUT_SECOND_STEP, turn );
 				nbArmsOutDropTiny( turn );
 				nbArmsOutApply( body, side, pose, turn, posed );
 			}
@@ -902,6 +1047,11 @@ nbArmsOutResult nbHumanoidArmsOut( const nbRigDef* rig, b3Quat* rotations, int p
 			b3DestroyHull( body->hulls[i] );
 		}
 	}
+	nbFree( from, sizeof( int ) * (size_t)count * (size_t)poseCount );
+	nbFree( totals, sizeof( double ) * (size_t)count * (size_t)poseCount );
+	nbFree( costs, sizeof( float ) * (size_t)count * (size_t)poseCount );
+	nbFree( candidates, sizeof( float ) * 4 * (size_t)count * (size_t)poseCount );
+	nbFree( found, sizeof( float ) * 8 * (size_t)poseCount );
 	nbFree( smooth, sizeof( float ) * 8 * (size_t)poseCount );
 	nbFree( turns, sizeof( float ) * 8 * (size_t)poseCount );
 	nbFree( body, sizeof( nbArmsOutBody ) );

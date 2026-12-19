@@ -20081,7 +20081,7 @@ vor, sie dreht vom ersten Bild an mit `NB_MATCH_TURN`. Ob der Körper der Figur 
 das Netz von Training 6, ist nicht gemessen. Die Bewegungen nach den Bänken in den Daten von 8d spielt die Animation
 allein, ohne beide Grenzen; mit dem Netz von 8d die vier Stellen oben nachsehen.
 
-### Durchsicht vom 19. Dezember 2026: Netz, Bank-Suche, Beine, Daten
+### Durchsicht vom 19. Dezember 2026: Netz, Bank-Suche, Beine, Arme, Daten
 
 Auf Wunsch des Nutzers („suche weitere optimierungen und fehler aber nur echte“). Drei Prüfer lasen unabhängig
 voneinander die Commits seit der letzten Durchsicht: die Suche der Bank mit der Grenze für Sprünge, das Überblenden der
@@ -20190,7 +20190,8 @@ weitesten 257 mm in `ArmsFolded_TR1` (Stück p08); in CrowdDNA höchstens 47 mm,
 nimmt der linke Arm einen anderen Weg aus dem Körper und behält ihn bis zum Ende der Aufnahme, 470 Bilder, auch wo die
 Beine gleich stehen. Die Hand liegt dort im Mittel 316 statt 278 mm neben der Aufnahme. In dieser Aufnahme lag sie schon
 vorher im Mittel 209 mm daneben, weil Bauch und Brust der Figur dicker sind als die der Aufgenommenen. Das Herausdrehen
-der Arme hat hier also zwei Lösungen, und welche es nimmt, hängt an kleinen Änderungen davor.
+der Arme hat hier also zwei Lösungen, und welche es nimmt, hängt an kleinen Änderungen davor. Behoben, siehe „Arme
+heraus: zwei Lösungen“ unten.
 
 Mit dem Netz von Training 6 auf den 6 Bänken, denen es schon beim Auseinanderdrehen der Beine folgte (`Old`, `LimpLeft`,
 `LimpRight`, `StartStop`, `ArmsBySide`, `Neutral`), je Variante 1 008 Läufe: drei Sätze von 28 Saaten, Gamepad und
@@ -20208,6 +20209,102 @@ allein mit dem neu gerechneten Bedarf (Achsen wie vorher): 155 statt 201 Haltung
 statt 97 Drehungen eines Schwungbeins über 1° in der Welt. Zusammen mit den Achsen 147, davon 9 auf einem Fuß. Ebenfalls
 laut Prüfer, nur an einer gebauten Haltung und in keiner Aufnahme: Wo ein Drehen kaum hilft (Hüften und Knie 90°
 gebeugt), dreht ein Bein bis an die Grenze der Hüfte.
+
+**Arme heraus: zwei Lösungen (behoben).** Das ist die Nebenwirkung oben. `nbHumanoidArmsOut` suchte in seiner ersten
+Runde jedes Bild von der Drehung des Bilds davor aus und zog es zu ihr hin. Die Suche geht Zahl für Zahl in kleiner
+werdenden Schritten und endet in der nächsten Mulde der Kosten. Ein Arm kommt aber oft auf mehr als eine Art aus dem
+Körper, mit dem Ellbogen oder mit der Schulter, den Oberarm vor oder zurück. Welche die Suche nahm, hing daran, woher
+sie kam, und sie behielt sie. In `ArmsFolded_TR1` nahm der linke Arm mit den Beinen von 209253f ab Bild 2121 den
+Ellbogen (65° Drehung des Ellbogens), mit den Beinen von 4ce2821 die Schulter, und behielt das bis zum Ende der
+Aufnahme. Nach den Kosten der Suche selbst (2 000 × Tiefe im Körper plus Quadrat der Drehung) war der zweite Weg über
+die Bilder 2121 bis 2605 sogar günstiger, 561 gegen 624: Keiner der beiden war falsch, aber die Wahl hing an
+Kleinigkeiten weit davor.
+
+Jetzt sucht die erste Runde in jedem Bild von keiner Drehung aus und von zwölf festen Starts aus. Die Starts drehen je
+eine der drei Zahlen der Drehung des Oberarms um 0,25 oder 0,6 rad in die eine oder andere Richtung. Jede Suche endet in
+einer Mulde. Von diesen 13 Drehungen nimmt sie je Bild die, mit der die ganze Bewegung am wenigsten kostet: die Kosten
+jedes Bilds und dazu, was sich die Drehung von Bild zu Bild um mehr als 0,05 rad ändert, wie schon in der zweiten Runde
+mit 1 000 × dem Quadrat. Gesucht wird das mit dynamischer Programmierung über alle Bilder (`nbArmsOutWay`). Wo der Arm
+ohne Drehung in keinem Knochen liegt, kostet nichts weniger; dort entfallen die Starts. Danach wird geglättet wie
+bisher, jetzt mit 8 statt 32 Durchgängen, und nachgesucht, wo die Glättung einen Arm im Körper, ein Gelenk über seiner
+Grenze oder eine zu schnelle Drehung ließ. Die Nachsuche startet jetzt auch von der Drehung der ersten Runde, die die
+Grenzen des Bilds einhält.
+
+Gemessen an den 242 Fenstern der 30 Stile von 8d, je einmal nach den Beinen von 209253f und von 4ce2821 (585 046 Bilder;
+Hände gegen die Aufnahme nach den Beinen von 4ce2821):
+
+| | bisher | jetzt |
+|---|---|---|
+| Bilder, in denen eine Hand nach den beiden Beinen mehr als 50 mm auseinanderliegt | 1 232 in 11 Fenstern | 95 in 5 |
+| am weitesten | 257 mm | 150 mm |
+| Hand neben der Aufnahme, im Mittel / am weitesten | 13,3 / 494 mm | 6,2 / 286 mm |
+| eine Hand geht von Bild zu Bild mehr als 20 mm weiter als in der Aufnahme | 7 665 | 990 |
+| mehr als 50 mm | 135 | 17 |
+| am weitesten | 120 mm | 83 mm |
+| Arme danach noch im Körper, Bilder und Seiten | 2 350 | 0 |
+| Summe der Drehungen / größte | 35 718 / 1,26 rad | 18 307 / 0,60 rad |
+| Zeit für die 242 Fenster zweimal, 10 Kerne | 7 s | 164 s |
+
+Die 2 350 Arme im Körper lagen fast alle in `ArmsBehindBack` (2 349), einer in `ArmsFolded`. Die 95 Bilder, in denen
+eine Hand noch auseinanderliegt, sind in `HandsInPockets_SW` (68), `LimpLeft_BR` (13), `HandsInPockets_TR1` (9),
+`BigSteps_TR1` (4) und `ArmsBySide_FR` (1); vorher vor allem `HandsInPockets_FW` (688), `ArmsFolded_TR1` (178) und
+`ArmsBySide_FW` (166). Die Suche braucht etwa 23-mal so lange.
+
+Verworfen auf dem Weg, an denselben Fenstern, jeweils Bilder mit einer Hand mehr als 50 mm auseinander und Arme im
+Körper, (1) bis (4) mit 32 Glättungen: (1) jedes Bild nur von keiner Drehung aus: 1 846 und 2 688; (2) von beidem aus,
+die billigere: 861 und 2 461; (3) drei Spuren (von der Drehung davor wie bisher, jedes Bild allein, von der Drehung
+danach) und davon der billigste Weg: 2 065 und 2 059, ohne die Spur von danach 2 653 und 2 222; (4) Starts von 0,4 rad
+entlang aller vier Zahlen, den Ellbogen eingeschlossen: 113 und 206, und Handschritte über 50 mm in 137 Bildern. Der
+größte davon, 170 mm in `ArmsBehindBack_BW` ab Bild 3059, kam aus der Nachsuche: Die Aufnahme hält die linke Schulter
+dort weniger weit über ihrer Grenze, die geglättete Drehung lag darüber, und der Arm fiel für drei Bilder auf keine
+Drehung zurück, 22 mm im Körper. Mit dem Start von der Drehung der ersten Runde 57 und 41, Handschritte über 50 mm in 26
+Bildern; mit 8 Glättungen statt 32 58 und 41, in 23 Bildern; mit 0, 4 und 16 Glättungen 4 549, 1 248 und 1 240
+Handschritte über 20 mm gegen 1 171 bei 8. (5) Andere Starts, mit 8 Glättungen und dem Start von der ersten Runde: 0,25
+rad entlang aller vier Zahlen 44 und 1, aber 1 996 Handschritte über 20 mm; 0,6 rad 4 und 37; 0,25 und 0,6 rad entlang
+aller vier Zahlen 57 und 0, sonst wie jetzt, aber 241 statt 164 s; 0,3, 0,6 und 1,0 rad entlang der drei Zahlen des
+Oberarms 146 und 12. Wie jetzt, aber mit 32 Glättungen: 88 und 0, 1 241 statt 990 Handschritte über 20 mm.
+
+Neu `ArmsOutHoldTest`: Der linke Unterarm kommt wie in `ArmsOutTest` vor den Bauch, dann dreht der Oberarm über 20
+Haltungen um 20° weiter ein und um 20° um seine y-Achse, 63 mm im Rumpf, und hält das 60 Haltungen lang. Am Ende liegt
+der Arm so, wie diese Haltung allein herausgedreht wird (0,00°), und dreht von Haltung zu Haltung höchstens 5,3° gegen
+4,8° in der Aufnahme. Bisher lag er am Ende 52,7° daneben und drehte bis 8,7°. Gefunden an einem Gitter von 521 solchen
+gehaltenen Haltungen: Bisher lag der Arm am Ende in 477 mehr als 5° neben der Haltung allein, jetzt in 325. Das ist
+gewollt, denn wo der Wechsel mehr kostet, als das Halten spart, bleibt der Arm auf seinem Weg. `ArmsOutTest`: Die Arme
+drehen in 161 statt 186 Haltungen und Seiten, um höchstens 23,9 statt 55,1°, von Haltung zu Haltung um höchstens 7,1
+statt 8,5°. Die überkreuzten Arme dort, die bisher 24,7 mm ineinander blieben, kommen jetzt frei. Damit weiter geprüft
+wird, dass dann beide Arme zählen, prüft der Test zusätzlich eine stärker gekreuzte Haltung, aus der keiner der Arme
+herauskommt. An einem Gitter von 400 Kreuzungen um die alte herum blieben bisher in 11 beide Arme im Körper, jetzt in
+keiner; an 6 048 um die neue herum jetzt in 3. 312 Tests mit denselben Prüfsummen unter Linux, MinGW und MSVC.
+
+Dasselbe an CrowdDNA und CMU, gemessen an den Bewegungen, wie die beiden Exporte sie der Suche geben (1 182 Versuche von
+CrowdDNA mit 249 909 Bildern, 15 Stücke von CMU mit 2 350): In CrowdDNA liegen die Hände im Mittel 3,5 statt 9,2 mm
+neben der Aufnahme, eine Hand geht in 168 statt 1 589 Bildern mehr als 20 mm weiter als in der Aufnahme, in 2 statt 4
+mehr als 50 mm, die Summe der Drehungen ist 3 200 statt 8 259 rad. In CMU 7,1 statt 9,1 mm, 44 statt 65 Bilder über 20
+mm, keines über 50. In beiden bleibt weder vorher noch jetzt ein Arm im Körper.
+
+Die Daten von 8d sind damit neu geschrieben, die von 4ce2821 liegen daneben (`~/nebenan_t8d_4ce2821.*`, die Bänke in
+`~/t8/arms3/banks_4ce2821`, CrowdDNA und CMU als `*_4ce2821`): dieselben 12 032 Bewegungen mit denselben Bildern und
+Quellen, alle Zahlen endlich. 33 der 36 Bänke und die Aufsteh-Bank sind geändert; die von `Heavyset`, `WideLegs` und
+`Zombie`, deren Arme nie im Körper liegen, sind Byte für Byte gleich. Becken und Beine stehen in 100STYLE, CrowdDNA und
+den Bewegungen nach den Bänken genau wie vorher; die Bänke wählen also dieselben Bilder. In CMU hebt oder senkt sich in
+10 Stücken der Aufsteh-Aufnahmen (`140_xx`) der ganze Körper in 120 Bildern um bis zu 6 mm, in allen Körperteilen
+gleich. Der Export von CMU stellt den tiefsten Punkt des Körpers auf den Boden, gemittelt über 0,2 s. Nach den
+Gelenkpunkten liegt aber nur bei 14 dieser Bilder in den 0,2 s eine Hand am tiefsten, sonst ein Fuß; woher die
+Verschiebung kommt, ist nicht gemessen. Eine Hand liegt mehr als 50 mm anders als vorher in 12,6 % der Bilder von
+100STYLE, 13,9 % von CrowdDNA, 5,8 % von CMU und 14,0 % der Bewegungen nach den Bänken. Die Stöße von CrowdDNA treffen
+fast alle wie vorher: Einer (mit seinem Spiegelbild, `S7_NI_PL180_1`) trifft jetzt die Brust statt des linken Oberarms.
+Bei 154 anderen auf einem Oberarm liegt der Treffpunkt anders, im Median um 1,3 mm, am weitesten um 127 mm
+(`S1_NI_PL0_2`, rechter Oberarm): Der Punkt steht im Raum des Knochens, und der Arm steht beim Stoß anders. Bei 30 auf
+der Brust um 0,1 mm, so genau, wie der Export die Oberfläche sucht.
+
+Mit dem Netz von Training 6 auf denselben 6 Bänken wie beim Auseinanderdrehen der Beine (`Old`, `LimpLeft`, `LimpRight`,
+`StartStop`, `ArmsBySide`, `Neutral`), je Variante 1 008 Läufe: drei Sätze von 28 Saaten, Gamepad und zufällige
+Steuerung, dasselbe Programm (`match_check` von 209253f) auf den Bänken von 4ce2821 und den neuen. Vorher 1 Sturz und 2
+Mal Auffangen, beides im selben Lauf (`Neutral`, zufällige Steuerung, Saat 2477), jetzt 1 Sturz und 6 Mal Auffangen in 4
+Läufen. Der Lauf mit Saat 2477 fängt sich jetzt zweimal und stürzt nicht. Neu stürzt die Figur in `Neutral` mit Gamepad
+und Saat 67 und fängt sich dort einmal; dazu fängt sie sich in `LimpRight` (zufällig, Saat 547) einmal und in
+`ArmsBySide` (zufällig, Saat 5081) zweimal. Die Ursachen sind nicht gemessen. Der mittlere Fehler ist 0,1162 statt
+0,1159 m, in `ArmsBySide` 0,1301 statt 0,1289 m. Alle 2 016 Läufe sind mit vier Threads Bit für Bit gleich.
 
 ### Sprünge im Winkel der Beine (18. Dezember 2026)
 

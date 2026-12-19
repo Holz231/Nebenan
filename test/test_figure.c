@@ -6015,17 +6015,19 @@ static int TrunkTurnLimitsTest( void )
 
 // nbHumanoidArmsOut turns the arms of a series of poses out of the body, 16 December 2026. Over 160 poses the left arm
 // turns in and its elbow bends until, from the twentieth to the fortieth pose, the forearm lies across the belly 75 mm
-// deep, as in PoseCheckBonesTest, and back to rest by the sixtieth; the right arm does the same from the fiftieth to the
-// hundred and tenth. Afterwards no pose has two bones more than the tolerance and a millimeter in each other, no joint
-// past its limits, the hands keep their rotation against the forearms, every other bone stays as it is, bit for bit,
-// and the arms turn from pose to pose not much more than the poses do. The last 30 poses, 20 and more after the right
-// arm came back to rest, stay as they were, bit for bit: until 16 December 2026 an arm kept a turn of 1e-20 radians
-// there, see NB_ARMS_OUT_LEAST, and a build with the asserts of Box3D stopped. A single pose is turned out too. The
-// turns are the same on every platform, see the hash: the poses are made with the sine and cosine of Box3D, not those
-// of the C library. A rig with other bones and no poses change nothing. Since the shoulder and the elbow drop on their
-// own, see NB_ARMS_OUT_LEAST, the forearms of 26 poses lie up to 0.06 degrees otherwise and the hash is 0xfe58fbd0
-// instead of 0xec93db94.
-#define NB_EXPECTED_ARMS_OUT_HASH 0xfe58fbd0u
+// deep, as in PoseCheckBonesTest, and back to rest by the sixtieth; the right arm does the same from the fiftieth to
+// the hundred and tenth. Afterwards no pose has two bones more than the tolerance and a millimeter in each other, no
+// joint past its limits, the hands keep their rotation against the forearms, every other bone stays as it is, bit for
+// bit, and the arms turn from pose to pose not much more than the poses do. The last 30 poses, 20 and more after the
+// right arm came back to rest, stay as they were, bit for bit: until 16 December 2026 an arm kept a turn of 1e-20
+// radians there, see NB_ARMS_OUT_LEAST, and a build with the asserts of Box3D stopped. A single pose is turned out too.
+// The turns are the same on every platform, see the hash: the poses are made with the sine and cosine of Box3D, not
+// those of the C library. A rig with other bones and no poses change nothing. Since the shoulder and the elbow drop on
+// their own, see NB_ARMS_OUT_LEAST, the forearms of 26 poses lie up to 0.06 degrees otherwise and the hash is
+// 0xfe58fbd0 instead of 0xec93db94. Since the first pass takes the way of least cost over the poses, see nbArmsOutWay,
+// 19 December 2026, the arms turn in 161 instead of 186 poses and sides, by 23.9 degrees at most instead of 55.1, and
+// from pose to pose by 7.1 degrees at most instead of 8.5; the hash is 0xb575044f instead of 0xfe58fbd0.
+#define NB_EXPECTED_ARMS_OUT_HASH 0xb575044fu
 
 // A rotation of a bone about an axis of its joint frame, with the sine and cosine of Box3D
 static b3Quat TurnArm( const nbBoneDef* bone, b3Vec3 axis, float angle )
@@ -6131,28 +6133,45 @@ static int ArmsOutTest( void )
 	ENSURE( single.armsTurned == 1 && single.armsStillIn == 0 );
 	ENSURE( after.bone == -1 && after.depth <= tolerance + 0.001f );
 
-	// Crossed arms: the left arm, turned first, gets free, and the right one, turned after it, ends in it where its
-	// limits let it out no farther. The pair lies in each other, so both arms count as still in a bone. Counted right
-	// after its own turn, as until 16 December 2026, the left arm was free then and only one counted, found by a review.
-	b3Quat crossed[nb_humanoidBoneCount];
-	for ( int i = 0; i < nb_humanoidBoneCount; ++i )
+	// Crossed arms, twice. First the left hand against the right upper arm: the left upper arm turned 60 degrees in and
+	// 40 about y, its elbow 108 degrees, the right upper arm 110 degrees in, its elbow 135. Neither arm gets out of the
+	// other where its limits let it no farther, and as the pair lies in each other both arms count as still in a bone.
+	// Counted right after its own turn, as until 16 December 2026, the left arm was free then and only one counted,
+	// found by a review. Then the arms crossed less, 40 and 20 degrees, 70, 80 and 80: until 19 December 2026 these
+	// were the crossed arms of this test and the two forearms stayed 24.7 mm in each other; with the starts of
+	// nbArmsOutStarts both get free. Of 6 048 crossings around them, 3 still leave both arms in a bone.
+	const float crossings[2][5] = { { 60.0f, 40.0f, 108.0f, -110.0f, 135.0f }, { 40.0f, 20.0f, 70.0f, -80.0f, 80.0f } };
+	for ( int c = 0; c < 2; ++c )
 	{
-		crossed[i] = b3Quat_identity;
+		const float* angles = crossings[c];
+		b3Quat crossed[nb_humanoidBoneCount];
+		for ( int i = 0; i < nb_humanoidBoneCount; ++i )
+		{
+			crossed[i] = b3Quat_identity;
+		}
+		crossed[nb_humanoidUpperArmLeft] =
+			b3NormalizeQuat( b3MulQuat( TurnArm( bones + nb_humanoidUpperArmLeft, b3Vec3_axisZ, angles[0] * degree ),
+										TurnArm( bones + nb_humanoidUpperArmLeft, b3Vec3_axisY, angles[1] * degree ) ) );
+		crossed[nb_humanoidForearmLeft] = TurnArm( bones + nb_humanoidForearmLeft, b3Vec3_axisZ, angles[2] * degree );
+		crossed[nb_humanoidUpperArmRight] = TurnArm( bones + nb_humanoidUpperArmRight, b3Vec3_axisZ, angles[3] * degree );
+		crossed[nb_humanoidForearmRight] = TurnArm( bones + nb_humanoidForearmRight, b3Vec3_axisZ, angles[4] * degree );
+		nbArmsOutResult both = nbHumanoidArmsOut( &rig, crossed, 1, tolerance );
+		nbPoseCheck crossedAfter = nbCheckPose( &rig, crossed, NULL, 0 );
+		bool leftIn = crossedAfter.boneA >= nb_humanoidUpperArmLeft && crossedAfter.boneA <= nb_humanoidHandLeft;
+		bool rightIn = crossedAfter.boneB >= nb_humanoidUpperArmRight && crossedAfter.boneB <= nb_humanoidHandRight;
+		printf( "  crossed arms %d: still in a bone %d, bones %d and %d %.1f mm in each other\n", c, both.armsStillIn,
+				crossedAfter.boneA, crossedAfter.boneB, 1000.0f * crossedAfter.depth );
+		ENSURE( crossedAfter.bone == -1 );
+		if ( c == 0 )
+		{
+			ENSURE( both.armsStillIn == 2 );
+			ENSURE( crossedAfter.depth > tolerance + 0.001f && leftIn && rightIn );
+		}
+		else
+		{
+			ENSURE( both.armsStillIn == 0 && crossedAfter.depth <= tolerance + 0.001f );
+		}
 	}
-	crossed[nb_humanoidUpperArmLeft] =
-		b3NormalizeQuat( b3MulQuat( TurnArm( bones + nb_humanoidUpperArmLeft, b3Vec3_axisZ, 40.0f * degree ),
-									TurnArm( bones + nb_humanoidUpperArmLeft, b3Vec3_axisY, 20.0f * degree ) ) );
-	crossed[nb_humanoidForearmLeft] = TurnArm( bones + nb_humanoidForearmLeft, b3Vec3_axisZ, 70.0f * degree );
-	crossed[nb_humanoidUpperArmRight] = TurnArm( bones + nb_humanoidUpperArmRight, b3Vec3_axisZ, -80.0f * degree );
-	crossed[nb_humanoidForearmRight] = TurnArm( bones + nb_humanoidForearmRight, b3Vec3_axisZ, 80.0f * degree );
-	nbArmsOutResult both = nbHumanoidArmsOut( &rig, crossed, 1, tolerance );
-	nbPoseCheck crossedAfter = nbCheckPose( &rig, crossed, NULL, 0 );
-	bool leftIn = crossedAfter.boneA >= nb_humanoidUpperArmLeft && crossedAfter.boneA <= nb_humanoidHandLeft;
-	bool rightIn = crossedAfter.boneB >= nb_humanoidUpperArmRight && crossedAfter.boneB <= nb_humanoidHandRight;
-	printf( "  crossed arms: still in a bone %d, bones %d and %d %.1f mm in each other\n", both.armsStillIn,
-			crossedAfter.boneA, crossedAfter.boneB, 1000.0f * crossedAfter.depth );
-	ENSURE( both.armsStillIn == 2 );
-	ENSURE( crossedAfter.depth > tolerance + 0.001f && leftIn && rightIn );
 
 	nbRigDef fewer = rig;
 	fewer.boneCount = nb_humanoidBoneCount - 1;
@@ -6164,6 +6183,94 @@ static int ArmsOutTest( void )
 	return 0;
 }
 
+
+// nbHumanoidArmsOut takes the way out of the body that costs least over the whole motion, 19 December 2026. The left
+// forearm comes across the belly as in ArmsOutTest, the hand bent 20 degrees throughout; then over 20 poses the upper
+// arm turns 20 degrees farther in and 20 degrees about the y axis of its joint frame, the arm 63 mm deep in the trunk,
+// and holds that pose for 60 poses. Afterwards no arm lies in a bone, no joint past its limits, every bone but the left
+// upper arm and forearm stays as it is, bit for bit, at the end of the hold the arm lies as that pose turned out alone,
+// within a tenth of a degree, and it turns from pose to pose at most 1.2 times as far as recorded. Until 19 December
+// 2026 the first pass searched each pose from the turn of the pose before and kept the way the arm came in with: at the
+// end of the hold 52.7 degrees from the pose alone, turning 8.7 degrees from pose to pose against 4.8 recorded.
+#define NB_EXPECTED_ARMS_OUT_HOLD_HASH 0x86307d15u
+
+static int ArmsOutHoldTest( void )
+{
+	nbBoneDef bones[nb_humanoidBoneCount];
+	nbMakeHumanoidBones( 1.8f, 74.0f, bones, nb_humanoidBoneCount );
+	nbRigDef rig = nbDefaultRigDef();
+	rig.bones = bones;
+	rig.boneCount = nb_humanoidBoneCount;
+	const float degree = B3_PI / 180.0f;
+	enum
+	{
+		poseCount = 120
+	};
+	static b3Quat poses[poseCount * nb_humanoidBoneCount];
+	static b3Quat recorded[poseCount * nb_humanoidBoneCount];
+	const int arm = nb_humanoidUpperArmLeft;
+	for ( int j = 0; j < poseCount; ++j )
+	{
+		// At rest for 20 poses, across the belly over 20, on into the held pose over 20
+		float in = j < 20 ? 0.0f : j < 40 ? (float)( j - 20 ) / 19.0f : 1.0f;
+		float on = j < 40 ? 0.0f : j < 60 ? (float)( j - 40 ) / 19.0f : 1.0f;
+		b3Quat* pose = poses + j * nb_humanoidBoneCount;
+		for ( int i = 0; i < nb_humanoidBoneCount; ++i )
+		{
+			pose[i] = b3Quat_identity;
+		}
+		pose[arm] = b3NormalizeQuat( b3MulQuat( TurnArm( bones + arm, b3Vec3_axisZ, ( 80.0f * in + 20.0f * on ) * degree ),
+												TurnArm( bones + arm, b3Vec3_axisY, -20.0f * on * degree ) ) );
+		pose[arm + 1] = TurnArm( bones + arm + 1, b3Vec3_axisZ, 90.0f * in * degree );
+		pose[arm + 2] = TurnArm( bones + arm + 2, b3Vec3_axisX, 20.0f * degree );
+	}
+	memcpy( recorded, poses, sizeof( poses ) );
+	b3Quat alone[nb_humanoidBoneCount];
+	memcpy( alone, poses + ( poseCount - 1 ) * nb_humanoidBoneCount, sizeof( alone ) );
+	nbPoseCheck held = nbCheckPose( &rig, alone, NULL, 0 );
+	ENSURE( held.bone == -1 && held.depth > 0.06f );
+
+	const float tolerance = 0.005f;
+	nbArmsOutResult result = nbHumanoidArmsOut( &rig, poses, poseCount, tolerance );
+	nbArmsOutResult single = nbHumanoidArmsOut( &rig, alone, 1, tolerance );
+	ENSURE( result.armsStillIn == 0 && single.armsTurned == 1 && single.armsStillIn == 0 );
+	float mostStep = 0.0f, recordedStep = 0.0f;
+	for ( int j = 0; j < poseCount; ++j )
+	{
+		const b3Quat* pose = poses + j * nb_humanoidBoneCount;
+		const b3Quat* was = recorded + j * nb_humanoidBoneCount;
+		nbPoseCheck check = nbCheckPose( &rig, pose, NULL, 0 );
+		ENSURE( check.bone == -1 && check.depth <= tolerance + 0.001f );
+		for ( int i = 0; i < nb_humanoidBoneCount; ++i )
+		{
+			if ( i != arm && i != arm + 1 )
+			{
+				ENSURE( memcmp( pose + i, was + i, sizeof( b3Quat ) ) == 0 );
+			}
+			else if ( j > 0 )
+			{
+				mostStep = b3MaxFloat( mostStep, Turned( pose[i - nb_humanoidBoneCount], pose[i] ) );
+				recordedStep = b3MaxFloat( recordedStep, Turned( was[i - nb_humanoidBoneCount], was[i] ) );
+			}
+		}
+	}
+	const b3Quat* last = poses + ( poseCount - 1 ) * nb_humanoidBoneCount;
+	float apart = b3MaxFloat( Turned( last[arm], alone[arm] ), Turned( last[arm + 1], alone[arm + 1] ) );
+
+	uint32_t hash = 2166136261u;
+	const uint8_t* bytes = (const uint8_t*)poses;
+	for ( size_t b = 0; b < sizeof( poses ); ++b )
+	{
+		hash = ( hash ^ bytes[b] ) * 16777619u;
+	}
+	printf( "  a pose held after another: the arm at the end %.2f degrees from the pose alone, turning %.1f degrees from pose "
+			"to pose at most against %.1f, hash 0x%08x\n",
+			apart / degree, mostStep / degree, recordedStep / degree, hash );
+	ENSURE( apart < 0.1f * degree );
+	ENSURE( mostStep < 1.2f * recordedStep );
+	ENSURE( hash == NB_EXPECTED_ARMS_OUT_HOLD_HASH );
+	return 0;
+}
 
 // nbHumanoidLegsOut turns the legs of a series of poses apart, 17 December 2026. Over 120 poses the right foot stands
 // throughout; the left one stands to the fortieth pose, swings to the eightieth and stands again. While it swings its
@@ -13600,6 +13707,7 @@ int FigureTest( void )
 	RUN_TEST( PoseCheckBonesTest );
 	RUN_TEST( PoseCheckClipTest );
 	RUN_TEST( ArmsOutTest );
+	RUN_TEST( ArmsOutHoldTest );
 	RUN_TEST( LegsOutTest );
 	RUN_TEST( LegsOutTurnTest );
 	RUN_TEST( FigurePoseCheckTest );

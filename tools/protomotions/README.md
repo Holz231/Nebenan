@@ -3697,7 +3697,12 @@ und die Messung mit dem Netz in `docs/Roadmap.md` unter „Beine auseinander“.
 sanfter, die Daten von 8d sind damit neu geschrieben, siehe „Sprünge im Winkel der Beine“ dort. Seit dem 19. Dezember
 dreht ein stehendes Bein um eine in der Welt feste Achse, damit sein Fuß nicht rutscht, wo sich das Becken über ihm
 dreht; dafür gibt `export_motion.legs_out` im Platz der Wurzel die Drehung der Wurzel in der Welt mit. Die Daten von 8d
-und die Aufsteh-Bank sind damit neu geschrieben, siehe „Durchsicht vom 19. Dezember 2026“ dort.
+und die Aufsteh-Bank sind damit neu geschrieben, siehe „Durchsicht vom 19. Dezember 2026“ dort. Ebenfalls seit dem 19.
+Dezember nimmt `nbHumanoidArmsOut` je Bild unter den Drehungen, die von keiner Drehung und von zwölf festen Starts aus
+am wenigsten kosten, die, mit der die ganze Bewegung am wenigsten kostet; vorher suchte es jedes Bild von der Drehung
+des Bilds davor aus und blieb auf dem Weg, den es einmal genommen hatte. In den 30 Stilen von 8d liegt danach kein Arm
+mehr im Körper statt 2 350 Mal, die Hände liegen im Mittel 6,2 statt 13,3 mm neben der Aufnahme. Die Daten von 8d und
+die Aufsteh-Bank sind damit neu geschrieben, siehe „Arme heraus: zwei Lösungen“ dort.
 
 **Warum `Drunk` fällt.** Die zufällige Steuerung und das Gamepad verlangen Rennen mit 2 bis 2,5 m/s, aber nur die Bank
 von `Angry` hält so ein Tempo; die anderen Stile rennen mit 1 bis 1,5 m/s. Die Suche landet dann immer wieder bei den
