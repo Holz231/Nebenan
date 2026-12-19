@@ -652,7 +652,8 @@ NBSIM_API void nbsim_arms_out( float* rotations, int poseCount, float tolerance,
 
 // The legs of a series of poses of the humanoid turned apart, see nbHumanoidLegsOut, for the motions of
 // export_motion.py and the banks of export_bank.py: poseCount poses of the rotations of the 19 bones against their rest
-// pose, x y z w, the root's first and unused, in the axes of the library, changed in place, and of every pose whether
+// pose, x y z w, the root's first, its rotation in the world, which gives the axes of the stances, in the axes of the
+// library, changed in place but for the root's, and of every pose whether
 // the left and the right foot stand, nonzero where they do. Needs no figure and no create. Writes the legs turned, the
 // most and the sum of their turns in radians, the poses whose legs still lie in each other and the turns a hip held to
 // result.

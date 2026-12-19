@@ -467,19 +467,24 @@ NB_API nbArmsOutResult nbHumanoidArmsOut( const nbRigDef* rig, b3Quat* rotations
 /// bones of the figure are as thick as those of men of its height and weight, and a person with thinner legs, who sets
 /// the feet close or passes one foot close by the other, leaves a thigh, shin or foot in the other leg, where the bones
 /// of a figure collide and cannot follow. Where a bone of one leg lies more than tolerance, in meters, deeper than at
-/// rest in a bone of the other, the legs turn outward at the hips about the axis ahead of the pelvis as little as they
-/// can for it not to, and never take a hip farther past its limits than in the pose. The feet keep their rotation in
-/// the frame of the pelvis as far as the ankles can without going farther past their limits than in the pose, and turn
-/// with the leg by the rest. A leg whose foot stands, feet[2 * pose] for the left and feet[2 * pose + 1] for the right,
-/// turns by one angle as long as it stands, so that the foot moves no more on the ground than recorded: the most any
-/// pose of the stance or of the swings next to it within 6 poses of it needs, or less where a hip lies at its limits in
-/// a pose of the stance. While the other foot stands only the swinging leg turns, and where both or neither stand, both
+/// rest in a bone of the other, the legs turn outward at the hips as little as they can for it not to, and never take
+/// a hip farther past its limits than in the pose. The feet keep their rotation in the frame of the pelvis as far as the
+/// ankles can without going farther past their limits than in the pose, and turn with the leg by the rest. A leg whose
+/// foot stands, feet[2 * pose] for the left and feet[2 * pose + 1] for the right, turns by one angle about one axis held
+/// fixed in the world as long as it stands, the axis ahead of the pelvis in the middle pose of the stance, so that the
+/// turn moves the foot by the same in the world in every pose, also where the pelvis turns over it: the most any pose
+/// of the stance or of the swings next to it within 6 poses of it needs, or less where a hip lies at its limits in a
+/// pose of the stance. While the other foot stands only the swinging leg turns, and where both or neither stand, both
 /// alike. A swinging leg turns from the angle of its last stance to that of the next evenly over the swing, and farther
 /// where it needs to pass the other leg, keeping that turn for 6 poses before and after where it can, and changes its
 /// turn by no more than 0.2 degrees from one pose to the next but where a stance next to it turns less than a pose near
-/// it needs. The poses follow each other as the frames of one motion. Feet may be null: then no foot stands. Rotations
-/// holds poseCount poses of rig->boneCount rotations against the rest pose, the root's unused, as nbCheckPose takes one,
-/// and is changed in place; the rig must be the humanoid with nb_humanoidBoneCount bones. Turn the legs before the arms,
+/// it needs; it turns about the axis of its last stance, then about the axis ahead of the pelvis in the middle of the
+/// swing and about that of its next stance, going over at the pace of its turn. The poses follow each other as the
+/// frames of one motion. Feet may be null: then no foot stands. Rotations holds poseCount poses of rig->boneCount
+/// rotations against the rest pose, as nbCheckPose takes one, with the rotation of the root in the world in the root's
+/// slot, which only gives the axes of the stances: identity where it is not known, then every leg turns about the axis
+/// ahead of the pelvis, as until 19 December 2026. It is changed in place but for the root's slot; the rig must be the
+/// humanoid with nb_humanoidBoneCount bones. Turn the legs before the arms,
 /// see nbHumanoidArmsOut: an arm that lay on a thigh may lie in it once the thigh turned. Deterministic. For the banks
 /// and motions a network learns from, see tools/protomotions/export_motion.py.
 NB_API nbLegsOutResult nbHumanoidLegsOut( const nbRigDef* rig, b3Quat* rotations, const bool* feet, int poseCount,

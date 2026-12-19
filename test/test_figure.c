@@ -6330,6 +6330,141 @@ static int LegsOutTest( void )
 	return 0;
 }
 
+// nbHumanoidLegsOut holds a standing foot in the world where the pelvis turns over it, 19 December 2026. Over 80 poses
+// the pelvis turns 60 degrees about up from the fifth pose to the seventy-fifth; the right foot stands throughout, the
+// left one stands to the twentieth pose, swings to the fortieth past the right leg with its thigh turned in by up to 8
+// degrees, and stands again; from the fiftieth pose to the seventieth, on both feet, both thighs turn in by up to 5
+// degrees. Afterwards a standing thigh turns by the same rotation in the world in every pose of its stance, so that
+// the turn moves its foot by the same in the world as long as the leg points where it was recorded to; no legs lie in
+// each other and no joint lies past its limits. About the axis ahead of the pelvis, as until then, the turn of the right
+// thigh went round with the pelvis, and its foot with it.
+#define NB_EXPECTED_LEGS_OUT_TURN_HASH 0x356806afu
+
+// The rotation of a thigh in the world for a pose whose root has the rotation in the root's slot
+static b3Quat ThighInWorld( const nbBoneDef* bones, const b3Quat* pose, int thigh )
+{
+	return b3NormalizeQuat( b3MulQuat( pose[nb_humanoidPelvis], b3MulQuat( bones[thigh].restTransform.q, pose[thigh] ) ) );
+}
+
+// Where the center of a foot lies for a pose whose root stands at the origin with the rotation in the root's slot
+static b3Vec3 FootCenterOf( const nbBoneDef* bones, const b3Quat* pose, int foot )
+{
+	b3Vec3 p[nb_humanoidBoneCount];
+	b3Quat q[nb_humanoidBoneCount];
+	for ( int i = 0; i < nb_humanoidBoneCount; ++i )
+	{
+		int up = bones[i].parent;
+		if ( up < 0 )
+		{
+			p[i] = b3Vec3_zero;
+			q[i] = pose[i];
+			continue;
+		}
+		q[i] = b3NormalizeQuat( b3MulQuat( q[up], b3MulQuat( bones[i].restTransform.q, pose[i] ) ) );
+		p[i] = b3Add( p[up], b3RotateVector( q[up], bones[i].restTransform.p ) );
+	}
+	return b3Add( p[foot], b3RotateVector( q[foot], bones[foot].center ) );
+}
+
+static int LegsOutTurnTest( void )
+{
+	nbBoneDef bones[nb_humanoidBoneCount];
+	nbMakeHumanoidBones( 1.8f, 74.0f, bones, nb_humanoidBoneCount );
+	nbRigDef rig = nbDefaultRigDef();
+	rig.bones = bones;
+	rig.boneCount = nb_humanoidBoneCount;
+	const float degree = B3_PI / 180.0f;
+	enum
+	{
+		poseCount = 80
+	};
+	static b3Quat poses[poseCount * nb_humanoidBoneCount];
+	static b3Quat recorded[poseCount * nb_humanoidBoneCount];
+	static bool feet[2 * poseCount];
+	b3Vec3 left = bones[nb_humanoidThighLeft].restTransform.p, right = bones[nb_humanoidThighRight].restTransform.p;
+	b3Vec3 across = b3Normalize( b3Sub( left, right ) );
+	b3Vec3 ahead = b3Normalize( b3Cross( across, b3Vec3_axisY ) );
+	for ( int j = 0; j < poseCount; ++j )
+	{
+		b3Quat* pose = poses + j * nb_humanoidBoneCount;
+		for ( int i = 0; i < nb_humanoidBoneCount; ++i )
+		{
+			pose[i] = b3Quat_identity;
+		}
+		float share = b3ClampFloat( (float)( j - 5 ) / 70.0f, 0.0f, 1.0f );
+		pose[nb_humanoidPelvis] = b3MakeQuatFromAxisAngle( b3Vec3_axisY, 60.0f * degree * share );
+		feet[2 * j] = j < 20 || j >= 40;
+		feet[2 * j + 1] = true;
+		int k = j - 22;
+		float swing = k < 0 ? 0.0f : k < 5 ? (float)k / 5.0f : k < 11 ? 1.0f : k < 16 ? (float)( 16 - k ) / 5.0f : 0.0f;
+		k = j - 50;
+		float both = k < 0 ? 0.0f : k < 5 ? (float)k / 5.0f : k < 15 ? 1.0f : k < 20 ? (float)( 20 - k ) / 5.0f : 0.0f;
+		pose[nb_humanoidThighLeft] = TurnThigh( bones + nb_humanoidThighLeft, ahead, -( 8.0f * swing + 5.0f * both ) * degree );
+		pose[nb_humanoidThighRight] = TurnThigh( bones + nb_humanoidThighRight, ahead, 5.0f * both * degree );
+	}
+	memcpy( recorded, poses, sizeof( poses ) );
+
+	const float tolerance = 0.005f;
+	nbLegsOutResult result = nbHumanoidLegsOut( &rig, poses, feet, poseCount, tolerance );
+	ENSURE( result.legsTurned > 40 && result.legsStillIn == 0 && result.legsHeld == 0 );
+
+	// Each standing leg against the recording: by how much the turn moves its foot, and how far the turn of its thigh in
+	// the world goes round over its stance
+	float moved[2] = { 0.0f, 0.0f }, round[2] = { 0.0f, 0.0f };
+	b3Quat first[2] = { b3Quat_identity, b3Quat_identity };
+	for ( int j = 0; j < poseCount; ++j )
+	{
+		const b3Quat* pose = poses + j * nb_humanoidBoneCount;
+		const b3Quat* was = recorded + j * nb_humanoidBoneCount;
+		nbPoseCheck check = nbCheckPose( &rig, pose, NULL, 0 );
+		ENSURE( check.bone == -1 && check.depth <= tolerance + 0.001f );
+		for ( int i = 0; i < nb_humanoidBoneCount; ++i )
+		{
+			bool turns = i == nb_humanoidThighLeft || i == nb_humanoidFootLeft || i == nb_humanoidThighRight ||
+						 i == nb_humanoidFootRight;
+			if ( turns == false )
+			{
+				ENSURE( memcmp( pose + i, was + i, sizeof( b3Quat ) ) == 0 );
+			}
+		}
+		for ( int side = 0; side < 2; ++side )
+		{
+			// The second stance of the left foot, and the one stance of the right
+			if ( ( side == 0 && j < 40 ) )
+			{
+				continue;
+			}
+			int thigh = side == 0 ? nb_humanoidThighLeft : nb_humanoidThighRight;
+			b3Vec3 offset = b3Sub( FootCenterOf( bones, pose, thigh + 2 ), FootCenterOf( bones, was, thigh + 2 ) );
+			b3Quat turn = b3MulQuat( ThighInWorld( bones, pose, thigh ), b3Conjugate( ThighInWorld( bones, was, thigh ) ) );
+			if ( ( side == 0 && j == 40 ) || ( side == 1 && j == 0 ) )
+			{
+				first[side] = turn;
+			}
+			moved[side] = b3MaxFloat( moved[side], b3Length( offset ) );
+			// The angle between the two, from the sine, which unlike the cosine holds small angles
+			b3Quat between = b3MulQuat( turn, b3Conjugate( first[side] ) );
+			round[side] = b3MaxFloat( round[side], 2.0f * atan2f( b3Length( between.v ), b3AbsFloat( between.s ) ) );
+		}
+	}
+	ENSURE( moved[0] > 0.01f && moved[1] > 0.01f );
+	ENSURE( round[0] < 1.0e-5f && round[1] < 1.0e-5f );
+
+	uint32_t hash = 2166136261u;
+	const uint8_t* bytes = (const uint8_t*)poses;
+	for ( size_t b = 0; b < sizeof( poses ); ++b )
+	{
+		hash = ( hash ^ bytes[b] ) * 16777619u;
+	}
+	printf( "  legs apart under a turning pelvis: legs turned in %d poses and sides, by %.2f degrees at most, the standing "
+			"feet moved %.1f and %.1f mm, the turns of the standing thighs in the world going round by %.5f and %.5f "
+			"degrees over their stances, hash 0x%08x\n",
+			result.legsTurned, result.mostTurn / degree, 1000.0f * moved[0], 1000.0f * moved[1], round[0] / degree,
+			round[1] / degree, hash );
+	ENSURE( hash == NB_EXPECTED_LEGS_OUT_TURN_HASH );
+	return 0;
+}
+
 // nbFigure_CheckPose checks the pose a figure has, round 234, after the rule of the user that every movement must be
 // humanly possible. A steered humanoid that stands lies within every limit, no bones in each other, and the check of
 // the figure agrees with nbCheckPose for the rotations its bones have. Facing where it goes, it walks at 1.4 m/s with
@@ -13466,6 +13601,7 @@ int FigureTest( void )
 	RUN_TEST( PoseCheckClipTest );
 	RUN_TEST( ArmsOutTest );
 	RUN_TEST( LegsOutTest );
+	RUN_TEST( LegsOutTurnTest );
 	RUN_TEST( FigurePoseCheckTest );
 	RUN_TEST( TrunkTurnLimitsTest );
 	RUN_TEST( SteerKneeOverFootTest );

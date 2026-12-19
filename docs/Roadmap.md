@@ -20114,24 +20114,100 @@ Einträge begannen genau dort, `S5_SI_PH0_1_p00` und sein Spiegelbild; beide St�
 **`training9.sh` (behoben)** baute ohne Pfade auf den Bänken von Training 8 auf, die vor dem Herausdrehen der Arme und
 dem Auseinanderdrehen der Beine geschrieben sind, und auf den Bewegungen von 8c. Jetzt auf 8d.
 
-**Beine auseinander: Der Standfuß rutscht (gemessen, nicht behoben).** Ein Bein, dessen Fuß steht, dreht über den Stand
-um einen Winkel, aber um die Achse vor dem Becken. Der Fuß liegt dadurch um etwa Winkel × 0,87 m versetzt, und dieser
-Versatz dreht mit dem Becken: Dreht sich das Becken über dem stehenden Fuß, rutscht der Fuß. Nachgemessen an den Bänken
-vor und nach dem Auseinanderdrehen (`~/t8/legsdiag/banks_pre` gegen `~/v8d/banks`): In 2 170 von 45 211 Ständen geht der
-Fuß mehr als 20 mm weiter als in der Aufnahme, in 265 mehr als 50 mm, am weitesten 147 mm in `Punch_FR` (linker Fuß,
-Bilder 1452 bis 1464, 7,4° gedreht, das Becken dreht dabei etwa 96°). Die Sohle eines stehenden Fußes liegt in 4 507
-Bildern und Seiten mehr als 10 mm höher als aufgenommen und in 1 346 mehr als 10 mm tiefer, bis 62 mm höher und 42 mm
-tiefer; nach dem Auseinanderdrehen setzt nichts die Sohlen wieder auf den Boden. `LegsOutTest` sieht das nicht: Becken
-und Beine stehen dort in jeder Haltung gerade. Zum Vergleich: Die Mitte eines stehenden Fußes wandert in der Aufnahme
-selbst, mit dem Abrollen, im Mittel 70 mm über einen Stand. Abhilfe wäre, den Versatz eines Stands in der Welt
-festzuhalten statt im Becken; dafür braucht `nbHumanoidLegsOut` die Drehung des Beckens in der Welt.
+**Beine auseinander: Der Standfuß rutscht (behoben).** Ein Bein, dessen Fuß steht, drehte über den Stand um einen
+Winkel, aber um die Achse vor dem Becken. Der Fuß lag dadurch um etwa Winkel × 0,87 m versetzt, und dieser Versatz
+drehte mit dem Becken: Drehte sich das Becken über dem stehenden Fuß, rutschte der Fuß. Nachgemessen an den Bänken vor
+und nach dem Auseinanderdrehen (`~/t8/legsdiag/banks_pre` gegen `~/v8d/banks`): In 2 170 von 45 211 Ständen ging der Fuß
+mehr als 20 mm weiter als in der Aufnahme, in 265 mehr als 50 mm, am weitesten 147 mm in `Punch_FR` (linker Fuß, Bilder
+1452 bis 1464, 7,4° gedreht, das Becken dreht dabei etwa 96°). `LegsOutTest` sah das nicht: Becken und Beine stehen dort
+in jeder Haltung gerade. Zum Vergleich: Die Mitte eines stehenden Fußes wandert in der Aufnahme selbst, mit dem
+Abrollen, im Mittel 70 mm über einen Stand.
 
-**Beine auseinander: Das Schwungbein bleibt im Standbein (laut Prüfer, nicht nachgemessen).** Was das Schwungbein
-braucht, wird mit dem Winkel des Standbeins gerechnet, bevor eine Hüfte an ihrer Grenze den Stand niedriger hält. Von den
-201 Haltungen, deren Beine noch ineinander liegen, sind 53 auf einem Fuß; in allen käme das Schwungbein innerhalb seiner
-Grenzen heraus. Nach dem Halten neu gerechnet: 154 statt 201, dafür 70 statt 63 Sprünge über 1°. Ebenfalls laut Prüfer,
-nur an einer gebauten Haltung und in keiner Aufnahme: Wo ein Drehen kaum hilft (Hüften und Knie 90° gebeugt), dreht ein
-Bein bis an die Grenze der Hüfte.
+Jetzt dreht ein stehendes Bein um eine Achse, die über den ganzen Stand in der Welt fest bleibt: die Achse vor dem
+Becken in der mittleren Haltung des Stands. Dafür bekommt `nbHumanoidLegsOut` im Platz der Wurzel jeder Haltung, der
+bisher unbenutzt war, die Drehung der Wurzel in der Welt; `export_motion.legs_out` gibt dort `root_q` mit. Wer sie nicht
+kennt, gibt die Einheitsdrehung, dann dreht alles wie bisher um die Achse vor dem Becken, Bit für Bit gleich
+(`LegsOutTest` behält seine Prüfsumme). Ein Schwungbein wechselt von der Achse seines letzten Stands über die Achse vor
+dem Becken in der Mitte des Schwungs zur Achse des nächsten, im Takt seines Schwungs. Was eine Haltung braucht, wird um
+die Achsen gesucht, um die die Beine dann drehen. Danach wird, was das Schwungbein auf einem Fuß braucht, dort neu
+gerechnet, wo eine Hüfte an ihrer Grenze den Stand niedriger hielt (der nächste Befund).
+
+Gemessen an denselben 36 Bänken vor dem Auseinanderdrehen (`~/t8/legsdiag/banks_pre`, ohne die Aufsteh-Bank):
+`nbHumanoidLegsOut` von 209253f und von jetzt auf jede Bewegung, gegen die Aufnahme:
+
+| | 209253f | jetzt |
+|---|---|---|
+| Stände, deren Fuß mehr als 20 mm weiter geht als in der Aufnahme (von 45 211) | 2 170 | 9 |
+| mehr als 50 mm | 265 | 0 |
+| am weitesten | 147 mm (`Punch_FR`) | 35 mm (`BigSteps_TR1`, linker Fuß, Bilder 3354 bis 3372) |
+| dasselbe räumlich, mehr als 20 mm | 2 312 | 65 |
+| ein stehender Oberschenkel dreht in der Welt von Haltung zu Haltung um mehr als 1° | 16 (bis 1,21°) | 0 (bis 0,001°) |
+| Haltungen, deren Beine noch ineinander liegen | 201 | 147 |
+| davon auf einem Fuß | 53 | 9 |
+| Drehungen, die eine Hüfte an ihrer Grenze hielt | 8 511 | 6 242 |
+| größte Drehung | 10,08° | 9,85° |
+| Sohle eines stehenden Fußes mehr als 10 mm höher / tiefer als aufgenommen (von 864 964 Bildern und Seiten) | 4 507 / 1 346 | 5 921 / 1 769 |
+| am weitesten | +62 / −42 mm | +76 / −42 mm |
+| Stände, über die die Sohle um mehr als 10 / 20 mm auf und ab geht | 940 / 55 | 997 / 52 |
+| ein schwingender Oberschenkel dreht von Haltung zu Haltung um mehr als 1°, in der Welt | 97 (bis 4,89°) | 619 (bis 4,02°) |
+| dasselbe im Becken | 71 | 190 |
+| Hüften und Knöchel weiter über ihren Grenzen als aufgenommen | 0 | 0 |
+
+Zwei Dinge werden schlechter. Die Sohlen liegen öfter neben ihrer Höhe in der Aufnahme, in 31 % mehr Bildern um über 10
+mm; über einen Stand geht die Sohle aber so oft auf und ab wie vorher, der Versatz bleibt also über den Stand gleich.
+Und ein Schwungbein ändert seine Drehung öfter um mehr als 1° von Haltung zu Haltung, 619 statt 97 Mal in 2,8 Millionen
+Haltungen und Beinen, höchstens um 4,0 statt 4,9°. Das kommt von den Achsen, umschaltbar gemessen: nur mit den Achsen
+612, nur mit dem neu gerechneten Bedarf 104. 279 davon liegen in Schwüngen von 6 bis 10 Haltungen, 266 in längeren, 30
+beim Abheben. Von den 147 Haltungen, deren Beine noch ineinander liegen, lagen 125 schon vorher ineinander; von den 22
+neuen liegt bei 14 die Achse eines Stands mehr als 20° neben der Achse vor dem Becken. Ob das die Ursache ist, ist nicht
+gemessen. In der Aufsteh-Bank liegt vorher wie jetzt nichts ineinander, es drehen 130 statt 118 Beine, um bis 2,5 statt
+2,2°.
+
+Verworfen auf dem Weg: (1) Das Schwungbein gleitet direkt von der Achse des letzten zu der des nächsten Stands, der
+Bedarf wird um diese Achsen gesucht. Wo sich der Körper weit gedreht hatte, lagen die Achsen 80 bis 160° neben der Achse
+vor dem Becken; die Suche lief bis an ihre Grenze, 45,8° Drehung, Sohlen bis 264 mm zu hoch, 174 Haltungen und Seiten
+über 12° in `Drunk`, `BigSteps` und `HandsInPockets`. (2) Der Schwung über die Achse vor dem Becken wie jetzt, aber
+jeder Bedarf um die Achse vor dem Becken gesucht: 1 222 Haltungen, deren Beine ineinander liegen, 1 185 davon mit einer
+Achse mehr als 5° neben der Achse vor dem Becken.
+
+Neu `LegsOutTurnTest`: Das Becken dreht über 80 Haltungen 60° um die Senkrechte, der rechte Fuß steht durchgehend, der
+linke schwingt mit eingedrehtem Oberschenkel am rechten vorbei, später drehen beide Oberschenkel auf beiden Füßen ein.
+Danach dreht jeder stehende Oberschenkel über seinen Stand um dieselbe Drehung in der Welt (bis 0,00001°), die Füße sind
+um 45 mm versetzt. Mit der alten Achse schlägt der Test fehl. 311 Tests mit denselben Prüfsummen unter Linux, MinGW und
+MSVC.
+
+Die Daten von 8d sind damit neu geschrieben, die von 209253f liegen daneben (`~/nebenan_t8d_209253f.*`, die Bänke in
+`~/t8/legs2/banks_209253f`, CrowdDNA und CMU als `*_209253f`): dieselben 12 032 Bewegungen mit denselben Bildern, Stößen
+und Quellen, alle Zahlen endlich. 35 der 36 Bänke und die Aufsteh-Bank sind geändert; die von `WideLegs`, deren Beine
+nie ineinander liegen, ist Byte für Byte gleich. In den Aufnahmen von 100STYLE stehen die Beine in 5,3 % der Bilder um
+mehr als 10 mm anders als vorher, höchstens um 90 mm; in CrowdDNA in 0,6 %, höchstens 70 mm; in CMU in 0,9 %, höchstens
+37 mm. Die Bewegungen nach den Bänken laufen ganz anders, weil die Bänke andere Bilder anbieten.
+
+Nebenwirkung, gemessen, nicht behoben: Das Herausdrehen der Arme danach (`nbHumanoidArmsOut`) nimmt in 76 der 4 530
+Stücke von 100STYLE einen anderen Weg, eine Hand liegt dort in 2 668 Bildern mehr als 50 mm anders als vorher, am
+weitesten 257 mm in `ArmsFolded_TR1` (Stück p08); in CrowdDNA höchstens 47 mm, in CMU 1 mm. Nachgestellt an
+`ArmsFolded_TR1`: In den 120 Bildern vor und nach Bild 2106 stehen die Beine in 91 um mehr als 1 mm anders; ab Bild 2106
+nimmt der linke Arm einen anderen Weg aus dem Körper und behält ihn bis zum Ende der Aufnahme, 470 Bilder, auch wo die
+Beine gleich stehen. Die Hand liegt dort im Mittel 316 statt 278 mm neben der Aufnahme. In dieser Aufnahme lag sie schon
+vorher im Mittel 209 mm daneben, weil Bauch und Brust der Figur dicker sind als die der Aufgenommenen. Das Herausdrehen
+der Arme hat hier also zwei Lösungen, und welche es nimmt, hängt an kleinen Änderungen davor.
+
+Mit dem Netz von Training 6 auf den 6 Bänken, denen es schon beim Auseinanderdrehen der Beine folgte (`Old`, `LimpLeft`,
+`LimpRight`, `StartStop`, `ArmsBySide`, `Neutral`), je Variante 1 008 Läufe: drei Sätze von 28 Saaten, Gamepad und
+zufällige Steuerung, dasselbe Programm (`match_check` von 209253f) auf den Bänken von 209253f und den neuen. Vorher kein
+Sturz und 5 Mal Auffangen in 4 Läufen, jetzt 1 Sturz und 2 Mal Auffangen, beides im selben Lauf (`Neutral`, zufällige
+Steuerung, Saat 2477; mit den Bänken von vorher stürzt die Figur dort nicht). Die Ursache dieses einen Sturzes ist nicht
+gemessen; im dritten Satz Saaten, der seinetwegen dazukam, stürzt keine Figur. Der mittlere Fehler ist 0,1159 statt
+0,1158 m. Alle 2 016 Läufe sind mit vier Threads Bit für Bit gleich.
+
+**Beine auseinander: Das Schwungbein bleibt im Standbein (behoben).** Was das Schwungbein braucht, wurde mit dem Winkel
+des Standbeins gerechnet, bevor eine Hüfte an ihrer Grenze den Stand niedriger hielt. Von den 201 Haltungen, deren Beine
+noch ineinander lagen, waren 53 auf einem Fuß; laut Prüfer käme in allen das Schwungbein innerhalb seiner Grenzen
+heraus. Jetzt wird dort neu gerechnet und das Schwungbein wieder geweitet, ohne einen Stand anzuheben. Nachgemessen,
+allein mit dem neu gerechneten Bedarf (Achsen wie vorher): 155 statt 201 Haltungen ineinander (der Prüfer: 154), 104
+statt 97 Drehungen eines Schwungbeins über 1° in der Welt. Zusammen mit den Achsen 147, davon 9 auf einem Fuß. Ebenfalls
+laut Prüfer, nur an einer gebauten Haltung und in keiner Aufnahme: Wo ein Drehen kaum hilft (Hüften und Knie 90°
+gebeugt), dreht ein Bein bis an die Grenze der Hüfte.
 
 ### Sprünge im Winkel der Beine (18. Dezember 2026)
 

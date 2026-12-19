@@ -211,12 +211,16 @@ def legs_out(frames, feet, tolerance=LEGS_TOLERANCE):
     collides and cannot follow. Only the thighs and the feet the library turned change, every other number stays as it
     was. Turn the legs before the arms, see arms_out. Returns the legs turned, counted per frame and side, the most and
     the sum of their turns in radians, the frames whose legs still lie in each other and the turns a hip held, see
-    nbLegsOutResult. Measured on 17 December 2026, see the roadmap."""
+    nbLegsOutResult. Measured on 17 December 2026, see the roadmap. A standing leg turns about an axis held in the world,
+    from the rotation of the root, root_q of each frame, so that its foot keeps its place where the pelvis turns over it;
+    since 19 December 2026, see "Durchsicht vom 19. Dezember 2026" in the roadmap."""
     if not frames:
         return 0, 0.0, 0.0, 0, 0
     data = np.array([[list(r) for r in f['rotations']] for f in frames], dtype=np.float32)
     if data.shape[1:] != (19, 4):
         raise ValueError('the frames are not of the 19 bones of the library')
+    # the root's slot, unused by the rest, carries the rotation of the root in the world, x y z w as the others
+    data[:, 0] = np.array([f['root_q'] for f in frames], dtype=np.float32)
     stand = np.ascontiguousarray(np.array(feet, dtype=bool).reshape(len(frames), 2), dtype=np.uint8)
     was = data.copy()
     result = np.zeros(5, dtype=np.float32)

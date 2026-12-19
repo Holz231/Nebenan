@@ -954,12 +954,14 @@ static float nbLegsOutPast( const nbLegsOutBody* body, int bone, b3Quat rotation
 	return b3MaxFloat( b3MaxFloat( check.twist, check.swing ), 0.0f );
 }
 
-// A pose with the left leg turned outward by angles[0] and the right one by angles[1] at the hip, about the axis ahead
-// of the pelvis: the thigh turns in the frame of the pelvis and the shin keeps its rotation against the thigh. The
+// A pose with the left leg turned outward by angles[0] about axes[0] and the right one by angles[1] about axes[1] at
+// the hip, axes in the frame of the pelvis, see nbLegsOutAxes: the thigh turns in the frame of the pelvis and the shin
+// keeps its rotation against the thigh. The
 // foot keeps its rotation in the frame of the pelvis as far as its ankle can without going farther past its limits
 // than in the pose, and turns with the leg by the rest: where the recording holds the ankle at its limits, the sole
 // tilts by up to the turn of the leg.
-static void nbLegsOutApply( const nbLegsOutBody* body, const b3Quat* rotations, const float* angles, b3Quat* out )
+static void nbLegsOutApply( const nbLegsOutBody* body, const b3Quat* rotations, const float* angles, const b3Vec3* axes,
+							b3Quat* out )
 {
 	memcpy( out, rotations, sizeof( b3Quat ) * nb_humanoidBoneCount );
 	for ( int side = 0; side < 2; ++side )
@@ -970,7 +972,7 @@ static void nbLegsOutApply( const nbLegsOutBody* body, const b3Quat* rotations, 
 		}
 		int thigh = nbLegFirst( side ), shin = thigh + 1, foot = thigh + 2;
 		const nbBoneDef* defs = body->defs;
-		b3Quat turn = b3MakeQuatFromAxisAngle( body->axis, side == 0 ? angles[side] : -angles[side] );
+		b3Quat turn = b3MakeQuatFromAxisAngle( axes[side], side == 0 ? angles[side] : -angles[side] );
 		b3Quat thighLocal = b3MulQuat( defs[thigh].restTransform.q, b3NormalizeQuat( rotations[thigh] ) );
 		b3Quat shinLocal = b3MulQuat( defs[shin].restTransform.q, b3NormalizeQuat( rotations[shin] ) );
 		b3Quat footLocal = b3MulQuat( defs[foot].restTransform.q, b3NormalizeQuat( rotations[foot] ) );
@@ -1059,11 +1061,13 @@ static bool nbLegsOutWithin( const nbLegsOutBody* body, const b3Quat* rotations,
 	return true;
 }
 
-// The least angle by which the legs of moves, 1 the left, 2 the right, 3 both alike, turn outward from base for the
-// legs to lie no deeper in each other than the tolerance: stepped up from base and halved down where they first do.
+// The least angle by which the legs of moves, 1 the left, 2 the right, 3 both alike, turn outward from base about
+// their axes for the legs to lie no deeper in each other than the tolerance: stepped up from base and halved down where
+// they first do.
 // Where a hip would go farther past its limits first, or the legs lie in each other still at the most, the
 // last angle within the limits.
-static float nbLegsOutLeast( const nbLegsOutBody* body, const b3Quat* rotations, const float* base, int moves )
+static float nbLegsOutLeast( const nbLegsOutBody* body, const b3Quat* rotations, const float* base, int moves,
+							 const b3Vec3* axes )
 {
 	b3Quat turned[nb_humanoidBoneCount];
 	float angles[2];
@@ -1073,7 +1077,7 @@ static float nbLegsOutLeast( const nbLegsOutBody* body, const b3Quat* rotations,
 		float angle = NB_LEGS_OUT_SCAN * (float)step;
 		angles[0] = base[0] + ( ( moves & 1 ) != 0 ? angle : 0.0f );
 		angles[1] = base[1] + ( ( moves & 2 ) != 0 ? angle : 0.0f );
-		nbLegsOutApply( body, rotations, angles, turned );
+		nbLegsOutApply( body, rotations, angles, axes, turned );
 		if ( nbLegsOutWithin( body, rotations, turned, moves ) == false )
 		{
 			return last;
@@ -1086,7 +1090,7 @@ static float nbLegsOutLeast( const nbLegsOutBody* body, const b3Quat* rotations,
 				float middle = 0.5f * ( low + high );
 				angles[0] = base[0] + ( ( moves & 1 ) != 0 ? middle : 0.0f );
 				angles[1] = base[1] + ( ( moves & 2 ) != 0 ? middle : 0.0f );
-				nbLegsOutApply( body, rotations, angles, turned );
+				nbLegsOutApply( body, rotations, angles, axes, turned );
 				if ( nbLegsOutWithin( body, rotations, turned, moves ) && nbLegsOutDepth( body, turned ) <= body->tolerance )
 				{
 					high = middle;
@@ -1103,14 +1107,14 @@ static float nbLegsOutLeast( const nbLegsOutBody* body, const b3Quat* rotations,
 	return last;
 }
 
-// The most a leg can turn outward up to angle without its hip going farther past its limits than in the pose: angle
-// where it can, else halved down
-static float nbLegsOutHipMost( const nbLegsOutBody* body, const b3Quat* rotations, int side, float angle )
+// The most a leg can turn outward about its axis up to angle without its hip going farther past its limits than in
+// the pose: angle where it can, else halved down
+static float nbLegsOutHipMost( const nbLegsOutBody* body, const b3Quat* rotations, int side, float angle, const b3Vec3* axes )
 {
 	b3Quat turned[nb_humanoidBoneCount];
 	float angles[2] = { 0.0f, 0.0f };
 	angles[side] = angle;
-	nbLegsOutApply( body, rotations, angles, turned );
+	nbLegsOutApply( body, rotations, angles, axes, turned );
 	if ( nbLegsOutWithin( body, rotations, turned, 1 << side ) )
 	{
 		return angle;
@@ -1119,7 +1123,7 @@ static float nbLegsOutHipMost( const nbLegsOutBody* body, const b3Quat* rotation
 	for ( int halving = 0; halving < NB_LEGS_OUT_HALVINGS; ++halving )
 	{
 		angles[side] = 0.5f * ( low + high );
-		nbLegsOutApply( body, rotations, angles, turned );
+		nbLegsOutApply( body, rotations, angles, axes, turned );
 		if ( nbLegsOutWithin( body, rotations, turned, 1 << side ) )
 		{
 			low = angles[side];
@@ -1135,6 +1139,144 @@ static float nbLegsOutHipMost( const nbLegsOutBody* body, const b3Quat* rotation
 static bool nbLegsOutStands( const bool* feet, int pose, int side )
 {
 	return feet != NULL && feet[2 * pose + side];
+}
+
+// The direction a share t of the way from u to v, both of length one, through the direction halfway between them, so
+// that it goes on evenly enough where they lie far apart; where they lie opposite, halfway is across up
+static b3Vec3 nbLegsOutBetween( b3Vec3 u, b3Vec3 v, float t )
+{
+	if ( u.x == v.x && u.y == v.y && u.z == v.z )
+	{
+		return u;
+	}
+	b3Vec3 sum = b3Add( u, v );
+	b3Vec3 across = b3Cross( b3Vec3_axisY, u );
+	across = b3LengthSquared( across ) > 1.0e-6f ? across : b3Cross( b3Vec3_axisX, u );
+	b3Vec3 half = b3Normalize( b3LengthSquared( sum ) > 1.0e-6f ? sum : across );
+	if ( t < 0.5f )
+	{
+		return b3Normalize( b3Add( b3MulSV( 1.0f - 2.0f * t, u ), b3MulSV( 2.0f * t, half ) ) );
+	}
+	return b3Normalize( b3Add( b3MulSV( 2.0f - 2.0f * t, half ), b3MulSV( 2.0f * t - 1.0f, v ) ) );
+}
+
+// The axis one leg turns about in each pose, in the frame of the pelvis, axes[2 * pose + side]. A leg whose foot stands
+// turns about the axis ahead of the pelvis in the middle pose of its stance, held fixed in the world: the turn then
+// moves the foot by the same in the world in every pose of the stance, also where the pelvis turns over the foot. A
+// swinging leg goes over from the axis of the stance before to the axis ahead of the pelvis in the first half of its
+// swing and on to that of the stance after in the second, at the pace its turn goes, see the swings in
+// nbHumanoidLegsOut; where a motion begins or ends in a swing, from or to the axis ahead. The foot of a swing is free,
+// and only about the axis ahead does a turn lead the leg away from the other one; the axis of a stance after the body
+// turned far lies beside it, up to across. Roots holds the rotation of the root in the world of every pose, world room
+// for one axis a pose. Until 19 December 2026 every leg turned about the axis ahead of the pelvis: the foot
+// of a stance went with the pelvis where that turned over it, more than 20 mm in 2 170 of 45 211 stances of the banks
+// of 100STYLE, up to 147 mm, see "Durchsicht vom 19. Dezember 2026" in docs/Roadmap.md.
+static void nbLegsOutAxes( b3Vec3 ahead, const b3Quat* roots, const bool* feet, int poseCount, int side, b3Vec3* world,
+						   b3Vec3* axes )
+{
+	for ( int j = 0; j < poseCount; )
+	{
+		if ( nbLegsOutStands( feet, j, side ) == false )
+		{
+			++j;
+			continue;
+		}
+		int end = j;
+		while ( end < poseCount && nbLegsOutStands( feet, end, side ) )
+		{
+			++end;
+		}
+		b3Vec3 axis = b3RotateVector( roots[( j + end - 1 ) / 2], ahead );
+		for ( int i = j; i < end; ++i )
+		{
+			world[i] = axis;
+			axes[2 * i + side] = b3InvRotateVector( roots[i], axis );
+		}
+		j = end;
+	}
+	for ( int j = 0; j < poseCount; )
+	{
+		if ( nbLegsOutStands( feet, j, side ) )
+		{
+			++j;
+			continue;
+		}
+		int end = j;
+		while ( end < poseCount && nbLegsOutStands( feet, end, side ) == false )
+		{
+			++end;
+		}
+		int count = end - j;
+		bool pinnedBefore = j > 0, pinnedAfter = end < poseCount;
+		for ( int i = 0; i < count; ++i )
+		{
+			float t = (float)( i + 1 ) / (float)( count + 1 );
+			b3Quat root = roots[j + i];
+			b3Vec3 u = pinnedBefore ? b3InvRotateVector( root, world[j - 1] ) : ahead;
+			b3Vec3 v = pinnedAfter ? b3InvRotateVector( root, world[end] ) : ahead;
+			axes[2 * ( j + i ) + side] =
+				t < 0.5f ? nbLegsOutBetween( u, ahead, 2.0f * t ) : nbLegsOutBetween( ahead, v, 2.0f * t - 1.0f );
+		}
+		j = end;
+	}
+}
+
+// On one foot, what the swinging leg needs to pass the standing one as that stands turned by turns, the more of that
+// and what need holds already. With before, only where the stance turns otherwise than before.
+static void nbLegsOutSwingNeed( const nbLegsOutBody* body, const b3Quat* rotations, const bool* feet, int poseCount,
+								const float* turns, const float* before, const b3Vec3* axes, float* need )
+{
+	for ( int j = 0; j < poseCount; ++j )
+	{
+		bool left = nbLegsOutStands( feet, j, 0 ), right = nbLegsOutStands( feet, j, 1 );
+		if ( left == right )
+		{
+			continue;
+		}
+		int swing = left ? 1 : 0;
+		if ( before != NULL && turns[2 * j + 1 - swing] == before[2 * j + 1 - swing] )
+		{
+			continue;
+		}
+		const b3Quat* pose = rotations + (size_t)j * nb_humanoidBoneCount;
+		float base[2];
+		base[swing] = 0.0f;
+		base[1 - swing] = turns[2 * j + 1 - swing];
+		b3Quat turned[nb_humanoidBoneCount];
+		nbLegsOutApply( body, pose, base, axes + 2 * j, turned );
+		if ( nbLegsOutDepth( body, turned ) > body->tolerance )
+		{
+			float least = nbLegsOutLeast( body, pose, base, swing == 0 ? 1 : 2, axes + 2 * j );
+			need[2 * j + swing] = b3MaxFloat( need[2 * j + swing], least );
+		}
+	}
+}
+
+// What a swinging leg needs, widened by NB_LEGS_OUT_REACH poses within its swing, into reach at the poses of its swings
+static void nbLegsOutWiden( const bool* feet, int poseCount, int side, const float* need, float* reach )
+{
+	for ( int j = 0; j < poseCount; ++j )
+	{
+		if ( nbLegsOutStands( feet, j, side ) )
+		{
+			continue;
+		}
+		int first = j, last = j;
+		while ( first > 0 && first > j - NB_LEGS_OUT_REACH && nbLegsOutStands( feet, first - 1, side ) == false )
+		{
+			--first;
+		}
+		while ( last + 1 < poseCount && last < j + NB_LEGS_OUT_REACH && nbLegsOutStands( feet, last + 1, side ) == false )
+		{
+			++last;
+		}
+		float most = 0.0f;
+		for ( int i = first; i <= last; ++i )
+		{
+			most = b3MaxFloat( most, need[2 * i + side] );
+		}
+		reach[2 * j + side] = most;
+	}
 }
 
 nbLegsOutResult nbHumanoidLegsOut( const nbRigDef* rig, b3Quat* rotations, const bool* feet, int poseCount, float tolerance )
@@ -1169,6 +1311,19 @@ nbLegsOutResult nbHumanoidLegsOut( const nbRigDef* rig, b3Quat* rotations, const
 	b3Vec3 across = b3Normalize( b3Sub( body->rest[nb_humanoidThighLeft].p, body->rest[nb_humanoidThighRight].p ) );
 	body->axis = b3Normalize( b3Cross( across, b3Vec3_axisY ) );
 
+	// The axis each leg turns about in each pose, from the rotation of the root in the world, see nbLegsOutAxes
+	b3Quat* roots = nbAlloc( sizeof( b3Quat ) * (size_t)poseCount );
+	b3Vec3* world = nbAlloc( sizeof( b3Vec3 ) * (size_t)poseCount );
+	b3Vec3* axes = nbAlloc( sizeof( b3Vec3 ) * 2 * (size_t)poseCount );
+	for ( int j = 0; j < poseCount; ++j )
+	{
+		roots[j] = b3NormalizeQuat( rotations[(size_t)j * nb_humanoidBoneCount] );
+	}
+	for ( int side = 0; side < 2; ++side )
+	{
+		nbLegsOutAxes( body->axis, roots, feet, poseCount, side, world, axes );
+	}
+
 	// need: what each leg needs in each pose; turns: the turn it gets; reach: the need of a swinging leg widened; curve
 	// and shelf: the turns of one swing
 	size_t floats = sizeof( float ) * 2 * (size_t)poseCount;
@@ -1177,6 +1332,7 @@ nbLegsOutResult nbHumanoidLegsOut( const nbRigDef* rig, b3Quat* rotations, const
 	float* reach = nbAlloc( floats );
 	float* curve = nbAlloc( sizeof( float ) * (size_t)poseCount );
 	float* shelf = nbAlloc( sizeof( float ) * (size_t)poseCount );
+	float* unheld = nbAlloc( floats );
 	memset( need, 0, floats );
 	memset( turns, 0, floats );
 	memset( reach, 0, floats );
@@ -1190,7 +1346,7 @@ nbLegsOutResult nbHumanoidLegsOut( const nbRigDef* rig, b3Quat* rotations, const
 		{
 			continue;
 		}
-		float angle = nbLegsOutLeast( body, pose, none, 3 );
+		float angle = nbLegsOutLeast( body, pose, none, 3, axes + 2 * j );
 		need[2 * j] = angle;
 		need[2 * j + 1] = angle;
 	}
@@ -1221,53 +1377,14 @@ nbLegsOutResult nbHumanoidLegsOut( const nbRigDef* rig, b3Quat* rotations, const
 	}
 
 	// On one foot, the swinging leg passes the standing one as it stands turned
-	for ( int j = 0; j < poseCount; ++j )
-	{
-		bool left = nbLegsOutStands( feet, j, 0 ), right = nbLegsOutStands( feet, j, 1 );
-		if ( left == right )
-		{
-			continue;
-		}
-		int swing = left ? 1 : 0;
-		const b3Quat* pose = rotations + (size_t)j * nb_humanoidBoneCount;
-		float base[2];
-		base[swing] = 0.0f;
-		base[1 - swing] = turns[2 * j + 1 - swing];
-		b3Quat turned[nb_humanoidBoneCount];
-		nbLegsOutApply( body, pose, base, turned );
-		if ( nbLegsOutDepth( body, turned ) > body->tolerance )
-		{
-			need[2 * j + swing] = nbLegsOutLeast( body, pose, base, swing == 0 ? 1 : 2 );
-		}
-	}
+	nbLegsOutSwingNeed( body, rotations, feet, poseCount, turns, NULL, axes, need );
 
 	// What a swinging leg needs, widened by NB_LEGS_OUT_REACH poses within its swing; a stance keeps at least what the
 	// swings next to it need where they meet it, so that the swinging leg comes down where it stands and lifts off where
 	// it stood
 	for ( int side = 0; side < 2; ++side )
 	{
-		for ( int j = 0; j < poseCount; ++j )
-		{
-			if ( nbLegsOutStands( feet, j, side ) )
-			{
-				continue;
-			}
-			int first = j, last = j;
-			while ( first > 0 && first > j - NB_LEGS_OUT_REACH && nbLegsOutStands( feet, first - 1, side ) == false )
-			{
-				--first;
-			}
-			while ( last + 1 < poseCount && last < j + NB_LEGS_OUT_REACH && nbLegsOutStands( feet, last + 1, side ) == false )
-			{
-				++last;
-			}
-			float most = 0.0f;
-			for ( int i = first; i <= last; ++i )
-			{
-				most = b3MaxFloat( most, need[2 * i + side] );
-			}
-			reach[2 * j + side] = most;
-		}
+		nbLegsOutWiden( feet, poseCount, side, need, reach );
 		for ( int j = 0; j < poseCount; )
 		{
 			if ( nbLegsOutStands( feet, j, side ) == false )
@@ -1299,6 +1416,7 @@ nbLegsOutResult nbHumanoidLegsOut( const nbRigDef* rig, b3Quat* rotations, const
 
 	// Where a hip lies at its limits in a pose of a stance, the stance turns no farther than that pose lets it, so that
 	// the foot stays where it stands: the least over the stance of the most each pose can take
+	memcpy( unheld, turns, floats );
 	for ( int side = 0; side < 2; ++side )
 	{
 		for ( int j = 0; j < poseCount; )
@@ -1316,7 +1434,8 @@ nbLegsOutResult nbHumanoidLegsOut( const nbRigDef* rig, b3Quat* rotations, const
 			}
 			for ( int i = j; i < end && turn > 0.0f; ++i )
 			{
-				turn = b3MinFloat( turn, nbLegsOutHipMost( body, rotations + (size_t)i * nb_humanoidBoneCount, side, turn ) );
+				const b3Quat* stood = rotations + (size_t)i * nb_humanoidBoneCount;
+				turn = b3MinFloat( turn, nbLegsOutHipMost( body, stood, side, turn, axes + 2 * i ) );
 			}
 			if ( turn < turns[2 * j + side] )
 			{
@@ -1328,6 +1447,16 @@ nbLegsOutResult nbHumanoidLegsOut( const nbRigDef* rig, b3Quat* rotations, const
 			}
 			j = end;
 		}
+	}
+
+	// A swinging leg on one foot passes the standing one as that stands after the hold: what it needs again where the
+	// hold lowered the stance, the more of before and now, and widened again. Until 19 December 2026 only the need
+	// with the stance before the hold counted, and the swinging leg stayed in the standing one in 53 poses of the banks
+	// of 100STYLE where it could get out within its limits, see "Durchsicht vom 19. Dezember 2026" in docs/Roadmap.md
+	nbLegsOutSwingNeed( body, rotations, feet, poseCount, turns, unheld, axes, need );
+	for ( int side = 0; side < 2; ++side )
+	{
+		nbLegsOutWiden( feet, poseCount, side, need, reach );
 	}
 
 	// A swing goes from the turn of the stance before to that of the stance after evenly over all its poses, and turns
@@ -1418,7 +1547,7 @@ nbLegsOutResult nbHumanoidLegsOut( const nbRigDef* rig, b3Quat* rotations, const
 			continue;
 		}
 		b3Quat turned[nb_humanoidBoneCount];
-		nbLegsOutApply( body, pose, angles, turned );
+		nbLegsOutApply( body, pose, angles, axes + 2 * j, turned );
 		// Where the turn of a swing takes a hip farther past its limits than the pose, the most of it the leg can take
 		// within them
 		for ( int side = 0; side < 2; ++side )
@@ -1427,9 +1556,9 @@ nbLegsOutResult nbHumanoidLegsOut( const nbRigDef* rig, b3Quat* rotations, const
 			{
 				continue;
 			}
-			angles[side] = nbLegsOutHipMost( body, pose, side, angles[side] );
+			angles[side] = nbLegsOutHipMost( body, pose, side, angles[side], axes + 2 * j );
 			result.legsHeld += 1;
-			nbLegsOutApply( body, pose, angles, turned );
+			nbLegsOutApply( body, pose, angles, axes + 2 * j, turned );
 		}
 		for ( int side = 0; side < 2; ++side )
 		{
@@ -1453,8 +1582,12 @@ nbLegsOutResult nbHumanoidLegsOut( const nbRigDef* rig, b3Quat* rotations, const
 			b3DestroyHull( body->hulls[i] );
 		}
 	}
+	nbFree( unheld, floats );
 	nbFree( shelf, sizeof( float ) * (size_t)poseCount );
 	nbFree( curve, sizeof( float ) * (size_t)poseCount );
+	nbFree( axes, sizeof( b3Vec3 ) * 2 * (size_t)poseCount );
+	nbFree( world, sizeof( b3Vec3 ) * (size_t)poseCount );
+	nbFree( roots, sizeof( b3Quat ) * (size_t)poseCount );
 	nbFree( reach, floats );
 	nbFree( turns, floats );
 	nbFree( need, floats );
