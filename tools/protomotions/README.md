@@ -3126,6 +3126,11 @@ oft wie vorher (31,6 / 25,5 % statt 31,1 / 25,2 %, in der Streuung). Ohne Netz, 
 Trainingsdaten, ändert sich nichts. Messung, Varianten und das Verworfene in `docs/Roadmap.md` unter „Auffangen nach
 Sprüngen der Bank“.
 
+Am 19. Dezember 2026 nachgesehen: Die übrigen Auffangen folgen alle Sprüngen mitten in schnelle Drehungen, bei denen das
+Tempo zum Körper passt. Eine zweite Grenze auf die Drehung über die Drittelsekunde voraus (45°) nimmt sie fast ganz, aber
+nur ein Viertel der Male 0,4 m daneben, und die Figur antwortet 12 ms später, auf ArmsBySide 32 ms: gemessen, nicht
+gebaut. Mit dem Netz von 8d nachsehen.
+
 ## Training 8c messen: mit und ohne die Korrekturen hinter dem Netz (15. Dezember 2026)
 
 Die Bibliothek legt zwei Korrekturen auf die Ziele des Netzes, wenn es einer Animation folgt: das Mitdrehen

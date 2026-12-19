@@ -20025,8 +20025,9 @@ und 127, je Steuerung etwa 9 500 Treffer:
 | aufgefangen | 25 483 / 25 509 | 25 170 / 25 397 |
 
 Die Unterschiede liegen in der Streuung: Eine Standardabweichung der Differenz sind etwa 0,7 Punkte; der größte
-Unterschied, aufrecht zufällig, sind 1,5 davon. Die Grenze gilt auch nach einem Treffer, der nicht aufgefangen wird; die Figur sucht dann unter den
-Bildern nahe dem Tempo, das der Treffer dem Körper gab. Das hilft nicht und schadet nicht messbar.
+Unterschied, aufrecht zufällig, sind 1,5 davon. Die Grenze gilt auch nach einem Treffer, der nicht aufgefangen wird; die
+Figur sucht dann unter den Bildern nahe dem Tempo, das der Treffer dem Körper gab. Das hilft nicht und schadet nicht
+messbar.
 
 **Gebaut.** `nbBankSearchWithin` (`src/motion_bank.c`) sucht wie `nbBankSearch` nur unter den Bildern, deren Wurzel
 jetzt und im Mittel über die Drittelsekunde voraus innerhalb einer Grenze um ein Tempo geht, und überspringt Blöcke,
@@ -20039,8 +20040,46 @@ Animation allein, die Bänke und die Trainingsdaten bleiben unverändert: Ohne N
 die Figuren fallen gleich oft, 18-mal, und gehen 12-mal wieder ins Netz). 309 Tests bestehen unter Linux, MinGW und
 MSVC, alle Prüfsummen gleich.
 
-Offen, nicht gemessen: Von den vier Auffangen mit der Grenze folgen zwei Sprüngen, deren Bild nur 0,2 m/s neben dem
-Körper geht (ArmsBySide, Saat 173); dort lag der Körper schon vor dem Sprung 0,4 m daneben.
+**Die übrigen Auffangen, gemessen am 19. Dezember 2026.** Berichtigung: Die Angabe zu Saat 173, die hier stand, stammte
+aus der Grenze von 1,0 m/s. Mit der Grenze von 0,75 m/s fängt die Animation in zwei Läufen auf, je zweimal kurz
+hintereinander (ArmsBySide zufällig, Saaten 991 und 7035), auf den frischen Saaten je einmal (ArmsBySide mit Gamepad,
+Saat 2633; LimpLeft mit Gamepad, Saat 2593). Alle vier folgen einem Sprung der Bank in eine schnelle Drehung:
+
+- Dreimal (991, 7035, 2633) derselbe Sprung aus geradem Gehen (ArmsBySide_TR1 +367 und +368, in der Drittelsekunde
+  voraus 3° gedreht) mitten in eine Drehung auf der Stelle (ArmsBySide_FR +723 und +724: −53° in 1/3 s, −124° in 2/3 s,
+  −150° in 1 s). Das Tempo passt, 0,55 m/s neben dem Körper, unter der Grenze; die Drehung nicht. 0,5 bis 0,8 s danach
+  geht ein Knochen 0,5 m neben sein Ziel.
+- Einmal (LimpLeft 2593) aus einem Lauf mit 2,1 m/s in LimpLeft_TR1 +1493, das in 1 s um 111° dreht und dabei auf 0,7
+  m/s bremst, in der ersten Drittelsekunde nur um 31°. Das Becken schwankt danach zwischen 0,24 und 1,9 m/s.
+- Über alle 148 091 Sprünge mit der Grenze: Dreht das neue Bild in der Drittelsekunde voraus um 30° oder mehr anders als
+  das gespielte, geht ein Knochen in den 0,6 s danach 4- bis 10-mal so oft 0,4 m neben sein Ziel (0,07 bis 0,16 % der
+  Sprünge statt 0,016 %), in Zahlen 19 von 51 solchen Sprüngen.
+
+**Grenze auch auf die Drehung, gemessen und nicht gebaut.** In einer Kopie von `nebenan_match_check` (`NB_DIAG_TURN`,
+`NB_DIAG_TURNFB`; ohne sie Bit für Bit ba08d8e, zwei Läufe) muss das Bild zusätzlich in der Drittelsekunde voraus
+innerhalb einer Grenze so drehen, wie das Becken mit seiner Drehrate jetzt in einer Drittelsekunde dreht. Dieselben 536
+Läufe (erste Saaten / weitere auf ArmsBySide):
+
+| | Grenze von ba08d8e | Drehung 30° | Drehung 45° | 45°, sonst die Tempogrenze allein |
+|---|---:|---:|---:|---:|
+| Stürze | 0 / 0 | 0 / 2 | 0 / 0 | 0 / 0 |
+| Auffangen | 2 / 2 | 2 / 6 | 0 / 0 | 0 / 1 |
+| Male 0,4 m oder mehr daneben | 17 / 23 | 22 / 18 | 11 / 18 | 11 / 20 |
+| Antwort auf die Steuerung | 0,490 / 0,404 s | 0,529 / 0,476 | 0,502 / 0,436 | 0,502 / 0,436 |
+| Richtungsfehler | 7,71° / 6,14° | 8,03 / 6,64 | 7,86 / 6,42 | 7,85 / 6,42 |
+| Sprünge über 1 m/s neben dem Körper, je 1000 | 0,00 / 0,02 | 0,32 / 0,75 | 0,13 / 0,46 | 0,00 / 0,02 |
+
+Findet die Figur kein Bild innerhalb beider Grenzen, nahm sie bei 30° und 45° das ohne Grenzen gefundene, daher die
+Sprünge über 1 m/s; in der letzten Spalte nimmt sie dann das beste innerhalb der Tempogrenze. Abstand im Mittel und
+größter Abstand werden mit 45° um 0,4 bis 1,4 % kleiner. Die Antwort kommt mit 45° auf ArmsBySide 30 ms später, in
+Neutral und StartStop 12 ms, in Old, LimpLeft und LimpRight 5 bis 8 ms.
+
+Nicht gebaut: Die Drehgrenze nimmt die Auffangen fast ganz, aber nur ein Viertel der Male 0,4 m daneben, und kostet bei
+jeder Drehung 12 ms, auf ArmsBySide 32 ms, zu den 10 bis 20 ms der Tempogrenze; die Tempogrenze nahm für dieselbe Zeit
+vier Fünftel. Für das Tempo folgte die Grenze aus der Wendegrenze der Anfrage; für die Drehung gibt die Anfrage keine
+vor, sie dreht vom ersten Bild an mit `NB_MATCH_TURN`. Ob der Körper der Figur der Drehung nicht folgen kann oder nur
+das Netz von Training 6, ist nicht gemessen. Die Bewegungen nach den Bänken in den Daten von 8d spielt die Animation
+allein, ohne beide Grenzen; mit dem Netz von 8d die vier Stellen oben nachsehen.
 
 ### Sprünge im Winkel der Beine (18. Dezember 2026)
 
