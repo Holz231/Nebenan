@@ -1,0 +1,48 @@
+diff --git a/src/figure_check.c b/src/figure_check.c
+index 0ba3888..a966147 100644
+--- a/src/figure_check.c
++++ b/src/figure_check.c
+@@ -16,6 +16,7 @@
+ 
+ #include "nebenan/nebenan.h"
+ 
++#include <stdlib.h>
+ #include <float.h>
+ #include <math.h>
+ #include <string.h>
+@@ -321,6 +322,35 @@ void nbBendLimits( const float straight[2], const float bent[2], float bendFrom,
+ 	float share = span != 0.0f ? b3ClampFloat( ( angle - bendFrom ) / span, 0.0f, 1.0f ) : 0.0f;
+ 	out[0] = straight[0] + share * ( bent[0] - straight[0] );
+ 	out[1] = straight[1] + share * ( bent[1] - straight[1] );
++	static int read = 0;
++	static float deepIn = 0.0f, deepFrom = 0.0f, deepTo = 0.0f;
++	if ( read == 0 )
++	{
++		const float degree = B3_PI / 180.0f;
++		const char* e = getenv( "NB_FOOT_DEEP_IN" );
++		const char* f = getenv( "NB_FOOT_DEEP_FROM" );
++		const char* t = getenv( "NB_FOOT_DEEP_TO" );
++		deepIn = e != NULL ? (float)atof( e ) * degree : 0.0f;
++		deepFrom = ( f != NULL ? (float)atof( f ) : 90.0f ) * degree;
++		deepTo = ( t != NULL ? (float)atof( t ) : 120.0f ) * degree;
++		read = 1;
++	}
++	if ( deepIn > 0.0f && span != 0.0f )
++	{
++		// the bend of the hinge is negative; the side the toes turn in to is the narrower one of the bent limits
++		float deep = b3ClampFloat( ( -angle - deepFrom ) / ( deepTo - deepFrom ), 0.0f, 1.0f );
++		if ( deep > 0.0f )
++		{
++			if ( b3AbsFloat( bent[1] ) < b3AbsFloat( bent[0] ) )
++			{
++				out[1] = out[1] + deep * ( deepIn - out[1] );
++			}
++			else
++			{
++				out[0] = out[0] + deep * ( -deepIn - out[0] );
++			}
++		}
++	}
+ }
+ 
+ // The swing limits about y of a bone of the check, lower and upper, clamped as Box3D clamps them, see

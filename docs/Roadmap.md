@@ -20371,6 +20371,72 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Fußspitze nach innen bei tief gebeugtem Knie: gemessen (20. Dezember 2026)
+
+Auftrag des Nutzers: „Ja, Fuß messen“. In der Bank zum Aufstehen liegt ein Fuß in 10,8 % der Bilder mehr als 5° über
+seinen Grenzen, der größte Rest nach der Verteilung des Rumpfs. Die Fußspitze darf ab 30° Beugung des Knies 45° nach
+außen und 25° nach innen, siehe „Fuß folgt dem Knie“.
+
+**Wo.** `tools/measure/foot_knee.c` stellt jeden Fuß jedes Bilds gegen die Beugung seines Knies. Die Bank zum Aufstehen,
+3 920 Bilder, 7 840 Füße, die Fußspitze um das Schienbein, nach innen positiv:
+
+| Knie gebeugt | Füße | Fußspitze: 2 % / Median / 98 % / 99,5 % der Füße | Fuß über der Grenze | davon nach innen |
+| --- | --- | --- | --- | --- |
+| 5 bis 30° | 770 | −29 / −12 / 4 / 4° | 23,6 % | 0 |
+| 30 bis 60° | 2 496 | −32 / −14 / 6 / 9° | 0,1 % | 0 |
+| 60 bis 90° | 2 510 | −25 / −11 / 13 / 17° | 0 | 0 |
+| 90 bis 120° | 1 038 | −27 / −3 / 24 / 25° | 0 | 0 |
+| 120 bis 140° | 618 | −18 / 1 / 50 / 52° | 17,2 % | 17,2 % |
+| über 140° | 388 | −10 / 9 / 53 / 55° | 34,5 % | 32,5 % |
+
+Weiter als 25° nach innen zeigt die Fußspitze nur mit dem Knie über 120° gebeugt, kniend und hockend, und nur in den
+Aufnahmen von CMU. In den 36 Stilen ist das Knie in 4 098 von 1 408 670 Füßen über 90° gebeugt, die Fußspitze zeigt dort
+nach außen (Median −12 und −17°), keiner liegt über der Grenze; in CrowdDNA sind es 5 Füße von 499 818. Die Füße über
+der Grenze bei 5 bis 30° Beugung sind die auf dem Bauch liegend angezogenen Zehen, siehe unten.
+
+**Was eine weitere Grenze brächte.** Die Fußspitze ab 90° Beugung weiter nach innen, linear bis zum Wert ab 120°, Anteil
+der Bilder mehr als 5° über der Grenze:
+
+| nach innen ab 120° Beugung | 25° (heute) | 35° | 45° | 55° |
+| --- | --- | --- | --- | --- |
+| Aufstehen: ein Fuß | 10,82 % | 9,44 % | 6,63 % | 5,05 % |
+| Aufstehen: irgendein Gelenk | 14,85 % | 14,08 % | 12,60 % | 12,14 % |
+| Bewegungen von CMU in 8d (2 350 Bilder): irgendein Gelenk | 19,96 % | 19,32 % | 18,09 % | 17,70 % |
+
+**Ob die Figur dadurch öfter fällt.** Mess-Build `tools/measure/foot_deep.patch` auf 1abc14a, die Grenze nach innen ab
+120° Beugung aus `NB_FOOT_DEEP_IN`; ohne den Schalter wie die Bibliothek (24 von 24 Läufen mit dem Netz und beide Läufe
+zum Aufstehen Byte für Byte gleich). Mit 55°:
+
+- Aufstehen nach der Bank ohne Netz (`nebenan_match_check getup`, 2 × 48 Stürze, Saaten 9151 und 9152): 96 von 96
+  aufgestanden, wie heute. 5 Läufe verlaufen anders, 3 davon stehen später (4, 45 und 199 Bilder), keiner früher.
+
+- Netz von Training 6 unter starken Stößen, 336 Läufe (14 Saaten, 12 Stile, Gamepad und Zufall), dieselben wie in
+  „Überschuss der Oberschenkel an den Fuß“: heute 225 Stürze nach 22 822 Stößen (0,99 je 100), mit 55° 246 nach 22 818
+  (1,08 je 100); mehr in 55 Läufen, weniger in 48, p = 0,56, Zufall. Aufgefangen 5 430 und 5 566 Mal (mehr in 116
+  Läufen, weniger in 104, p = 0,46). 265 der 336 Läufe unterscheiden sich: Das Knie beugt sich auch mit dem Netz über
+  90°.
+
+**Was ein Mensch kann.** Zwei Arbeiten am Text gelesen:
+
+- Almquist, Ekdahl, Isberg und Fridén (BMC Musculoskelet Disord 12, 2011, 291), 20 gesunde Knie, passiv gedreht bis zum
+  Anschlag: nach innen und außen zusammen 72 ± 8° bei 90° Beugung, 74 ± 8° bei 60° und 78 ± 11° bei 30°. Das passt zu
+  den 45° und 25° der Figur ab 30°. Tiefer als 90° haben sie nicht gemessen.
+
+- Qi, Hosseini, Tsai, Li, Rubash und Li (J Biomech 46, 2013, 1576), 8 gesunde Knie im Ausfallschritt unter dem Gewicht
+  des Körpers bis 145 ± 6° Beugung, mit zwei Röntgenkameras: Der Unterschenkel dreht sich von der Streckung bis dahin
+  15,2 ± 9,2° nach innen, davon 7,0 ± 6,2° zwischen 120° und der tiefsten Beugung.
+
+Zusammen etwa 32° nach innen bei 145° Beugung, wenn der passive Spielraum dort so groß bleibt wie bei 90°; das sagt
+keine der gelesenen Arbeiten. Für 50 bis 55° ist keine Quelle gefunden. In denselben Bildern liegt das Skelett von CMU
+über seiner eigenen Grenze (`lfoot` rz bis −76°, Grenze −70°), und die Oberschenkel liegen über ihren, siehe
+„Aufsteh-Aufnahmen über den Grenzen“.
+
+**Nicht gebaut, zu entscheiden.** 55° deckte die Aufnahmen und kostet mit dem Netz von Training 6 nichts Messbares, ist
+aber von keiner gelesenen Quelle gedeckt. 32 bis 35° wären gedeckt und bringen in der Bank zum Aufstehen 0,8
+Prozentpunkte. Eine Grenze für das tief gebeugte Knie bräuchte eine dritte Stufe in `nbBoneDef`, das Modell für
+ProtoMotions und die Daten neu. `tools/measure/foot_deep.sh` wiederholt beide Messungen, mit dem Netz von 8d, sobald es
+eines gibt.
+
 ### Aufsteh-Aufnahmen über den Grenzen: Ursachen gemessen, Rumpf in der Ellipse verteilt (20. Dezember 2026)
 
 Auftrag des Nutzers: „Aufsteh-Gelenke messen“. In 19,2 % der 3 920 Bilder der Bank zum Aufstehen
