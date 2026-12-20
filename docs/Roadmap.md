@@ -20371,6 +20371,63 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Schulter 90° nach außen (20. Dezember 2026)
+
+Auftrag des Nutzers: „Ja, Schulter weiten“, nach der Messung im Abschnitt darunter („Grenzen von Schulter, Hüfte und
+Rumpf“). Die Schulter dreht den Oberarm jetzt 90° statt 60° um sich selbst nach außen, bei jedem Heben gleich; nach
+innen bleiben es 110°. Ein Mensch dreht ihn mit hängendem Arm 62 bis 82° und 90° zur Seite gehoben 91 bis 118° nach
+außen, und die Aufnahmen zum Aufstehen liegen mit dem Arm zur Seite 66 bis 88° nach außen gedreht. Hüfte und Rumpf
+bleiben nach der Empfehlung, wie sie sind.
+
+**Geändert.** `nbMakeHumanoidBones` in `src/figure.c`: die Drehgrenze des Oberarms, rechts gespiegelt.
+`tools/protomotions/nebenan_humanoid.xml`, mit `export_mjcf` neu geschrieben: nur die Bereiche von `upper_arm_left_z`
+(−1,570796 statt −1,047198 bis 1,919862) und `upper_arm_right_z` (gespiegelt); in ProtoMotions eingesetzt, das Modell
+davor liegt als `~/nebenan_humanoid_vor_schulter.xml`. `PoseCheckJointTest` prüft die Drehung der Schulter jetzt mit:
+80° nach außen liegt 10° in den Grenzen, hängend und 90° zur Seite gehoben, 100° nach außen und 120° nach innen je 10°
+darüber, links und rechts. Drei Prüfsummen mit bewegter Figur ändern sich (Wand, Figur, Gang nach Clips), dieselben drei
+wie in der Messkopie. Alle 316 Tests bestehen unter Linux, mit MinGW und mit MSVC, alle 43 Prüfsummen sind auf den
+dreien gleich. Die Messkopie (`tools/measure/limits_wider.patch`) ist auf diesen Stand geschrieben: ohne Schalter steht
+`NB_LIM_ARM_OUT` auf 90, die Variante `arm60` von `limits_wider.sh` ist die Schulter von vorher.
+
+**Gegen die Messung.** Die Bibliothek läuft mit der neuen Grenze wie die Messkopie mit `NB_LIM_ARM_OUT=90`: auf den
+Bänken von 2469a4b 24 von 24 Läufen mit dem Netz Byte für Byte gleich (Saat 12007, 12 Stile, Gamepad und zufällig), und
+beim Aufstehen nach der Bank ohne Netz alle 96 Aufzeichnungen (Saaten 9151 und 9152, je 48 Stürze, 48 von 48
+aufgestanden).
+
+**Daten von 8d neu geschrieben.** `nbHumanoidArmsOut` nimmt keine Drehung, die eine Schulter weiter über ihre Grenze
+bringt als in der Pose; mit der Grenze ändern sich also Arme. CMU, CrowdDNA und die Bewegungsdatei wie in
+`tools/protomotions/README.md` beschrieben, gegen die Daten von 2469a4b:
+
+| Daten | anders als vorher |
+| --- | --- |
+| CMU, 15 Bewegungen (2 350 Bilder) | Drehungen in einer: 104_13_0, rechter Oberarm und Unterarm, 7 Bilder mehr als 0,1°, höchstens 1,75°. In 10 ändern sich die mitgeschriebenen Scharnierwinkel (`qpos`) oder die Meldung, wie weit sie über dem Bereich des Modells liegen; das Training nimmt die Drehungen |
+| Bank zum Aufstehen | Byte für Byte gleich |
+| CrowdDNA, 1 182 Bewegungen (249 909 Bilder) | Drehungen in 104: in 59 unter 0,001°, in 43 ein Oberarm mehr als 0,1° (440 Bilder), in 8 mehr als 1° (13 Bilder), höchstens 3,72° (S6_NI_PH180_1); kein anderer Knochen mehr als 0,1° |
+| Stöße (`~/nebenan_t8d.pushes.json`, 2 384 Einträge) | ein Stoß und sein Spiegelbild: S1_NI_PL45_1 trifft den rechten Oberarm, der Punkt im Knochen liegt 0,2 und 0,4 mm anders. In 35 der 1 260 `.push.json` ändert sich nur die Meldung der Scharniere über ihrem Bereich |
+| 36 Bänke (704 335 Bilder) | 4 anders: CrowdAvoidance, Depressed, Drunk und Strutting, in zusammen 101 Bildern ein Oberarm sichtbar anders, auf 0,01° ausgegeben (CrowdAvoidance_FW 25, Depressed_FW 8, Drunk_SR 8, vier Stücke von Strutting 60), im Schwung höchstens 5,9°. Dieselben Stile wie mit `arms_steps` vorhergesagt |
+| Bewegungsdatei `~/nebenan_t8d.pt` | 12 032 Bewegungen und 3 226 222 Bilder wie vorher, alle Werte endlich; die Beine in keinem Bild mehr als 1 mm anders, ein anderer Körper höchstens 0,059 m. Die schnellsten Bewegungen wie vorher (26 Bewegungen nach den Bänken mit einer Hand über 0,3 m in einem Bild, am weitesten 0,393 m in Elated) |
+
+Die Daten von 2469a4b liegen daneben: `~/data/cmu/motions_2469a4b`, `~/data/cmu/getup_2469a4b.nbbank`,
+`~/data/crowddna/motions_e16_2469a4b` und `~/nebenan_t8d_2469a4b.pt` mit `.pushes.json` und `.sources`.
+
+**Bilder über den Grenzen, mit den neuen Daten** (`nebenan_limit_check`, mehr als 5° darüber): Bank zum Aufstehen 6,4 %
+statt 9,1 %, die Oberarme in keinem Bild (vorher 1,33 % je Seite); die 15 Bewegungen von CMU 9,8 % statt 15,1 %, der
+linke Oberarm 0,09 % und der rechte keines (2,68 und 3,06 %); CrowdDNA 0,2 % statt 0,3 %; die 36 Bänke 3,0 % wie vorher.
+Was bleibt, sind die Hüften beim Knien und Hocken (2,73 % je Seite in der Bank zum Aufstehen), der Rumpf in 77_18 und
+die linke Hand in CMU (4,38 %).
+
+**Das Netz von Training 6** unter starken Stößen, 336 Läufe (12 Stile, 14 Saaten, Gamepad und zufällig) auf den neuen
+Bänken: 216 Stürze nach einem Stoß in 22 828 Stößen (0,95 je 100) gegen 213 in 22 839 (0,93) vor der Änderung; 24 der
+336 Läufe geben etwas anderes aus, mehr Stürze in 5 und weniger in 2 (p = 0,45), 5 442 gegen 5 426 Auffangen (p = 0,61),
+der mittlere Abstand zur Animation 0,1680 m in beiden. Alle 336 Läufe sind Byte für Byte die der Messkopie auf den
+Bänken von 2469a4b, auch die 28 mit Drunk: dort ändern sich 8 Bilder am Ende des Stücks Drunk_SR (Bilder 1203 bis 1211
+von 1238) um höchstens 0,03°; ob diese Läufe sie spielen, ist nicht gemessen. 312 der 336 Läufe geben dasselbe aus wie
+vor der Änderung, die Grenze greift darin also nicht. Das Netz hat mit der Grenze von 60° gelernt; ein Netz von 8d lernt
+mit der neuen.
+
+**Nicht geändert:** die Grenze folgt dem Heben nicht (75° hängend bis 100° gehoben wäre genauer, siehe unten); das
+Release `demo-daten-2026-12-15` und seine Bänke bleiben auf ihrem Stand.
+
 ### Grenzen von Schulter, Hüfte und Rumpf: gemessen, zur Entscheidung (20. Dezember 2026)
 
 Auftrag des Nutzers: „Grenzen messen“. Offen waren drei Grenzen, bei denen ein Mensch weiter kommt als die Figur
@@ -20509,6 +20566,9 @@ mit den Grenzen von damals gelernt.
   liegen dort über den Grenzen des Skeletts von CMU selbst.
 - Rumpf: bleibt. Die Quellen gehen auseinander (71 bis 95°), die Figur liegt mit 75° in ihnen, und es geht um 20 Bilder
   einer Aufnahme und ihr Spiegelbild. Zweite Wahl: der Lendenteil 30 + 30 statt 25 + 25, zusammen 85°.
+
+**Entschieden am selben Tag:** Der Nutzer wählte „Ja, Schulter weiten“. Die Schulter dreht seitdem 90° nach außen, siehe
+„Schulter 90° nach außen“ oben; Hüfte und Rumpf bleiben.
 
 Im Vorbeigehen gesehen, nicht weiter gemessen: In den 15 Bewegungen von CMU liegt die linke Hand in 4,4 % der Bilder
 mehr als 5° über ihrer Drehung von 90°, die rechte in 0,04 %, in der Bank zum Aufstehen keine.
@@ -20910,8 +20970,9 @@ des gebeugten Beins, Rumpf vor; die Zehen nach innen beim Knien sind gemessen un
 bei tief gebeugtem Knie“); für die Ellbogen ist mit den Daten der Aufnahme keine Ebene in den Grenzen. Die Werkzeuge
 liegen im Scratchpad (`getup/gudump.c`, `spread_ell.py`, `wrists.py`). Die liegend angezogenen Zehen dreht die
 Umrechnung seit demselben Tag an die Grenze zurück, siehe „Füße an die Grenzen ihrer Knöchel“.
-Schulter, Hüfte und Rumpf sind am selben Tag gegen den Menschen und mit weiteren Grenzen gemessen, siehe „Grenzen von
-Schulter, Hüfte und Rumpf“ oben; `gudump.c` liegt seitdem als `tools/measure/joint_dump.c` im Repo.
+Schulter, Hüfte und Rumpf sind am 20. Dezember 2026 gegen den Menschen und mit weiteren Grenzen gemessen, siehe „Grenzen
+von Schulter, Hüfte und Rumpf“ oben; `gudump.c` liegt seitdem als `tools/measure/joint_dump.c` im Repo. Die Schulter
+dreht seit demselben Tag 90° nach außen, siehe „Schulter 90° nach außen“.
 
 ### Überschuss der Oberschenkel an den Fuß (19. Dezember 2026)
 

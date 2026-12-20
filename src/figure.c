@@ -875,7 +875,7 @@ float nbMakeHumanoidBones( float height, float mass, nbBoneDef* bones, int capac
 		bones[hand] = nbLimb( side == 0 ? "hand left" : "hand right", forearm, (b3Vec3){ 0.0f, 0.275f * s, 0.0f }, identity,
 							  0.195f * s, 0.035f * s, 0.8f * m, nb_ballJoint, zToY, 0.0f, 0.0f, 0.0f, 0.15f );
 
-		// The shoulder lifts the arm 160 degrees forward and out, 40 back and in, and turns it 110 in and 60 out. The
+		// The shoulder lifts the arm 160 degrees forward and out, 40 back and in, and turns it 110 in and 90 out. The
 		// elbow bends 145 degrees and stretches 5 past straight. The hand, its palm toward the thigh, turns 90 either way
 		// with the forearm, as a forearm does (80 to 90 each way), and then bends 70 toward the palm and 70 back, as a
 		// wrist does (80 and 70), 30 forward to the thumb and 35 back. The elbow is a hinge, so the turn of the forearm is
@@ -887,7 +887,12 @@ float nbMakeHumanoidBones( float height, float mass, nbBoneDef* bones, int capac
 		// 100STYLE turns an upper arm in by up to 122 degrees with a hand behind the back (ArmsBehindBack) and 96 with the
 		// arms folded; at 110, 5 % of the frames of the first lie past, 31 % at 90. A hand on the hip (Akimbo) bends to the
 		// thumb by 29 degrees in half of its frames.
-		nbSetLimits( bones + upperArm, -40.0f, 160.0f, -160.0f, 40.0f, -60.0f, 110.0f );
+		// Until 20 December 2026 the shoulder turned the arm 60 degrees out. A person turns it out by 62 to 82 degrees
+		// with the arm at the side and by 91 to 118 with it lifted 90 degrees to the side (McCully 2005, Vairo 2012, Roy
+		// 2009, Gill 2020), and the recordings of getting up lie on the back with an arm out to the side turned out by 66
+		// to 88: at 60 an upper arm lay more than 5 degrees past in 1.33 % of their frames a side, at 90 in none. The
+		// limit is the same at every lift, see "Schulter 90° nach außen" in docs/Roadmap.md.
+		nbSetLimits( bones + upperArm, -40.0f, 160.0f, -160.0f, 40.0f, -90.0f, 110.0f );
 		nbSetLimits( bones + hand, -35.0f, 30.0f, -70.0f, 70.0f, -90.0f, 90.0f );
 		bones[hand].swingAfterTwist = true;
 

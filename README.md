@@ -2481,7 +2481,9 @@ und die Hüfte beugte das Bein mit ihrer Drehgrenze wie ein Scharnier, 132° nac
 eigene Grenze und dazwischen eine Ellipse (`nbBoneDef::lowerSwingX`, `upperSwingX`, `lowerSwingY` und `upperSwingY`),
 eine Ergänzung in Box3D, siehe [`extern/README.md`](extern/README.md). Der Mensch der Bibliothek bewegt sich so weit wie
 ein Mensch nach den Normalwerten der Neutral-Null-Methode: Die Schulter hebt den Arm 160° nach vorn und zur Seite, 40°
-zurück und vor den Körper und dreht ihn 90° nach innen und 60° nach außen, der Ellbogen beugt sich 145°. Die Hüfte hebt
+zurück und vor den Körper und dreht ihn 110° nach innen und 90° nach außen (nach innen seit Runde 263, vorher 90°;
+nach außen seit dem 20. Dezember 2026, vorher 60°, siehe „Schulter 90° nach außen“ in der
+[Roadmap](docs/Roadmap.md)), der Ellbogen beugt sich 145°. Die Hüfte hebt
 das Bein 140° nach vorn und 20° zurück, gestreckt 51° hinaus und 24° hinein, 90° gebeugt 71° hinaus und 43° hinein, und
 dreht es 40° nach innen und 45° nach außen, das Knie beugt sich 160° (beides seit dem 15. Dezember 2026, siehe „Hüfte um
 eine Mitte“ und „Knie bis 160°“ in der [Roadmap](docs/Roadmap.md); vorher 135° nach vorn, 45° hinaus und 25° hinein um

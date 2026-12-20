@@ -7,7 +7,9 @@
 #   BANKS     the folder with the banks of the styles (.nbbank)
 #   GETUP     the bank to get up
 #   OUT       where the runs go
-# VARIANTS, GETUP_SEEDS, SEEDS and STYLES from the environment; by default those of 20 December 2026. A variant is a
+# VARIANTS, GETUP_SEEDS, SEEDS and STYLES from the environment; by default those of 20 December 2026, but for the
+# shoulder: measured as arm90 NB_LIM_ARM_OUT=90 against the library at 60, it turns 90 degrees out in the library since
+# that day, and arm60 is the shoulder of before. A variant is a
 # name and its switches, variants are separated by semicolons. "now" is the copy without a switch, which runs bit for
 # bit as the library. Per variant: the frames more than 5 degrees past in OUT/count, the unit tests in OUT/unit (they go
 # on past failures, and a changed hash only prints), getting up after the bank without a network, 48 falls a seed, in
@@ -16,7 +18,7 @@
 W=$1; T=$2; B=$3; G=$4; OUT=$5
 [ -x "$W/build-sim/bin/nebenan_match_check" ] && [ -f "$T" ] && [ -d "$B" ] && [ -f "$G" ] && [ -n "$OUT" ] || {
 	echo "limits_wider.sh WORKTREE TRACKER BANKS GETUP OUT"; exit 1; }
-VARIANTS=${VARIANTS:-"arm90 NB_LIM_ARM_OUT=90; hip90 NB_LIM_HIP_OUT=90;
+VARIANTS=${VARIANTS:-"arm60 NB_LIM_ARM_OUT=60; hip90 NB_LIM_HIP_OUT=90;
 	trunk92 NB_LIM_BELLY_FWD=31 NB_LIM_RIBS_FWD=31 NB_LIM_LOWER_CHEST_FWD=18 NB_LIM_CHEST_FWD=12"}
 GETUP_SEEDS=${GETUP_SEEDS:-"9151 9152"}
 SEEDS=${SEEDS:-"12007 12037 12041 12043 12049 12071 12073 12097 12101 12107 12109 12113 12119 12143"}

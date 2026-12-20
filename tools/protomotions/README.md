@@ -3299,6 +3299,10 @@ Arbeitsordner zuerst leert; `~/nb-t8` steht für den Ordner dieses Repos:
    45° (`foot_left_x`, rechts gespiegelt), die weiteste Spanne bei gebeugtem Knie; die Bibliothek im Simulator hält
    gestreckt 23° nach außen und 10° nach innen. Hier eingespielt am selben Tag, das Modell davor liegt als
    `~/nebenan_humanoid_vor_kniefuss.xml`.
+   Seit der Schulter 90° nach außen (20. Dezember 2026, siehe „Schulter 90° nach außen“ in `docs/Roadmap.md`)
+   unterscheidet es sich auch in beiden Schultern: Der Oberarm dreht 90° statt 60° nach außen (`upper_arm_left_z`,
+   `upper_arm_right_z`). Hier eingespielt am selben Tag, das Modell davor liegt als
+   `~/nebenan_humanoid_vor_schulter.xml`.
 2. Die Aufnahmen von CMU umrechnen (siehe „Die Aufnahmen von CMU auf der Figur“; die ASF-Dateien liegen neben den
    AMC-Dateien). Hier geschehen am 15. Dezember 2026, mit Rumpf und Hals verteilt; die Bank zum Aufstehen
    kommt mit `--bank` dazu. Seit den Armen aus dem Körper (16. Dezember 2026) und den Beinen auseinander
@@ -3306,6 +3310,9 @@ Arbeitsordner zuerst leert; `~/nb-t8` steht für den Ordner dieses Repos:
    CrowdDNA mit `export_crowddna.py --jobs=12 ~/data/crowddna/unpacked/Push-Recovery-OpenSource
    tools/protomotions/nebenan_humanoid.xml ~/data/crowddna/motions_e16` in einen leeren Ordner; beide brauchen dafür
    die Sim-Bibliothek in `build-sim`.
+   Seit der Schulter 90° nach außen (20. Dezember 2026) ebenso, hier geschehen am selben Tag: `nbHumanoidArmsOut` hält
+   sich an die Grenzen der Schulter, mit ihnen ändern sich Arme in einer Bewegung von CMU und in 45 von CrowdDNA um mehr
+   als 0,001°.
 3. Die Bewegungen schreiben. `WORK` und `OUT` müssen gesetzt sein, ohne sie bricht das Skript seit dem 16. Dezember 2026
    ab; bis dahin leerte es dann `~/v8` und überschrieb `~/nebenan_t8.pt`. Neben `OUT` schreibt es die Stöße
    (`~/nebenan_t8d.pushes.json`) und welche Arten von Bewegungen in der Datei sind (`~/nebenan_t8d.sources`):

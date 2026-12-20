@@ -40,7 +40,7 @@
               <body name="upper_arm_left" pos="-0.034000 0.187000 0.046000" quat="-0.0254225 0.9996768 0.0000000 0.0000000">
                 <joint name="upper_arm_left_x" type="hinge" axis="1 0 0" range="-0.698132 2.792527" actuatorfrcrange="-90.000 90.000" armature="0.050000"/>
                 <joint name="upper_arm_left_y" type="hinge" axis="0 1 0" range="-0.698132 2.792527" actuatorfrcrange="-90.000 90.000" armature="0.050000"/>
-                <joint name="upper_arm_left_z" type="hinge" axis="0 0 1" range="-1.047198 1.919862" actuatorfrcrange="-90.000 90.000" armature="0.050000"/>
+                <joint name="upper_arm_left_z" type="hinge" axis="0 0 1" range="-1.570796 1.919862" actuatorfrcrange="-90.000 90.000" armature="0.050000"/>
                 <geom name="upper_arm_left" type="capsule" fromto="0.000000 0.000000 0.050000 0.000000 0.000000 0.250000" size="0.050000" mass="2.000000" friction="0.600"/>
                 <body name="forearm_left" pos="0.000000 0.000000 0.300000" quat="1.0000000 0.0000000 0.0000000 0.0000000">
                   <joint name="forearm_left" type="hinge" axis="0.000000 1.000000 0.000000" range="-0.087000 2.530000" actuatorfrcrange="-60.000 60.000"/>
@@ -56,7 +56,7 @@
               <body name="upper_arm_right" pos="-0.034000 -0.187000 0.046000" quat="0.0254225 0.9996768 0.0000000 0.0000000">
                 <joint name="upper_arm_right_x" type="hinge" axis="1 0 0" range="-2.792527 0.698132" actuatorfrcrange="-90.000 90.000" armature="0.050000"/>
                 <joint name="upper_arm_right_y" type="hinge" axis="0 1 0" range="-0.698132 2.792527" actuatorfrcrange="-90.000 90.000" armature="0.050000"/>
-                <joint name="upper_arm_right_z" type="hinge" axis="0 0 1" range="-1.919862 1.047198" actuatorfrcrange="-90.000 90.000" armature="0.050000"/>
+                <joint name="upper_arm_right_z" type="hinge" axis="0 0 1" range="-1.919862 1.570796" actuatorfrcrange="-90.000 90.000" armature="0.050000"/>
                 <geom name="upper_arm_right" type="capsule" fromto="0.000000 0.000000 0.050000 0.000000 0.000000 0.250000" size="0.050000" mass="2.000000" friction="0.600"/>
                 <body name="forearm_right" pos="0.000000 0.000000 0.300000" quat="1.0000000 0.0000000 0.0000000 0.0000000">
                   <joint name="forearm_right" type="hinge" axis="0.000000 1.000000 0.000000" range="-0.087000 2.530000" actuatorfrcrange="-60.000 60.000"/>

@@ -5632,7 +5632,10 @@ static b3Quat TurnJoint( const nbBoneDef* bone, b3Vec3 axis, float angle )
 // lies about the thigh bent 70 degrees forward, see nbBoneDef::limitCenter: the thigh bent 90 degrees and spread 60,
 // as a person sits cross-legged, lies within it, and so does the thigh bent 90 and spread 47, which the cone about rest
 // before 15 December 2026 held 31 degrees past its edge; spread 60 standing it lies past the side of the cone, and
-// swung 35 degrees straight back 15 past its 20, the right hip the same. A knee
+// swung 35 degrees straight back 15 past its 20, the right hip the same. A shoulder turns its upper arm 110 degrees
+// in and, since 20 December 2026, 90 out instead of 60, the same at every lift: turned out 80 it lies 10 within,
+// hanging and lifted 90 degrees to the side, turned out 100 or in 120 it lies 10 past, the right arm the same to the
+// other side. A knee
 // bends 139.8 degrees: bent 150, it lies 10.2 past, and turned 20 degrees about the shin it is off its hinge by that
 // less the half degree a hinge is free. The left ankle lifts the toes 40 degrees and turns them out by up to 45, as far
 // as with the knee bent, which nbCheckJoint does not see: 50 up lies 10 past, 60 out 15 past, and on the right the
@@ -5684,6 +5687,30 @@ static int PoseCheckJointTest( void )
 		ENSURE( spread.swingLimit == ( side == 0 ? nb_limitLowerSwingY : nb_limitUpperSwingY ) );
 		ENSURE_SMALL( back.swing - 15.0f * degree, near );
 		ENSURE( back.swingLimit == nb_limitLowerSwingX );
+	}
+
+	// The turn of the shoulder: 90 degrees out, to -z on the left and +z on the right, and 110 in, whether the arm hangs
+	// or is lifted to its side, about -y on the left and +y on the right
+	float armWithin[2], armPast[2];
+	for ( int side = 0; side < 2; ++side )
+	{
+		const nbBoneDef* arm = bones + ( side == 0 ? nb_humanoidUpperArmLeft : nb_humanoidUpperArmRight );
+		float out = side == 0 ? -1.0f : 1.0f;
+		b3Quat lifted = TurnJoint( arm, b3Vec3_axisY, out * 90.0f * degree );
+		nbJointCheck hanging = nbCheckJoint( arm, TurnJoint( arm, b3Vec3_axisZ, out * 80.0f * degree ) );
+		nbJointCheck raised = nbCheckJoint( arm, b3MulQuat( lifted, TurnJoint( arm, b3Vec3_axisZ, out * 80.0f * degree ) ) );
+		nbJointCheck farOut = nbCheckJoint( arm, TurnJoint( arm, b3Vec3_axisZ, out * 100.0f * degree ) );
+		nbJointCheck farIn = nbCheckJoint( arm, TurnJoint( arm, b3Vec3_axisZ, -out * 120.0f * degree ) );
+		ENSURE_SMALL( hanging.twist + 10.0f * degree, near );
+		ENSURE( hanging.twistLimit == nb_limitNone && hanging.swing < 0.0f );
+		ENSURE_SMALL( raised.twist + 10.0f * degree, near );
+		ENSURE( raised.twistLimit == nb_limitNone && raised.swing < 0.0f );
+		ENSURE_SMALL( farOut.twist - 10.0f * degree, near );
+		ENSURE( farOut.twistLimit == ( side == 0 ? nb_limitLowerAngle : nb_limitUpperAngle ) );
+		ENSURE_SMALL( farIn.twist - 10.0f * degree, near );
+		ENSURE( farIn.twistLimit == ( side == 0 ? nb_limitUpperAngle : nb_limitLowerAngle ) );
+		armWithin[side] = -raised.twist;
+		armPast[side] = farOut.twist;
 	}
 
 	const nbBoneDef* shin = bones + nb_humanoidShinLeft;
@@ -5738,6 +5765,9 @@ static int PoseCheckJointTest( void )
 			"lifted 50 %.1f and turned out 60 %.1f, and halfway between up and in a swing of 50 lies %.1f past the ellipse\n",
 			in.twist / degree, out.twist / degree, bent.twist / degree, up.swing / degree, toesOut.swing / degree,
 			beyond.swing / degree );
+	printf( "  an upper arm lifted 90 degrees to the side and turned out 80 lies %.1f and %.1f degrees within the limits of "
+			"its shoulder, left and right, and hanging turned out 100 %.1f and %.1f past\n",
+			armWithin[0] / degree, armWithin[1] / degree, armPast[0] / degree, armPast[1] / degree );
 	return 0;
 }
 
@@ -14034,7 +14064,7 @@ static int FigureWallDebrisTest( void )
 
 // The throw through the wall of boards ends in the same bits with one thread and with four, on every platform, in the
 // second fracture pattern, which the figure breaks through
-#define NB_EXPECTED_WALL_HASH 0x9f42f5c6u
+#define NB_EXPECTED_WALL_HASH 0x61b0b5a3u
 
 static int FigureWallDeterminismTest( void )
 {
@@ -14094,7 +14124,7 @@ static int ThinBoardTest( void )
 }
 
 // The hash of the figure scenario on every platform, see RunFigureScenario
-#define NB_EXPECTED_FIGURE_HASH 0x61f69693u
+#define NB_EXPECTED_FIGURE_HASH 0x68fea575u
 
 // See RunFollowScenario. Round 202: the knees of the punch that plays bend to where its pose has them, see nbKneeSide
 // in figure.c, which is ahead to the last bit but one.
@@ -14141,7 +14171,7 @@ static int ThinBoardTest( void )
 // nbMakeHumanoidGaitClip, so the clips of this scenario are others; the legs after them stay as the gait has them, to
 // the bit, see nbTurnLegAsClips; RunSteerScenario stays. Round 252: the trunk turns by what each joint has room for,
 // see nbTurnTrunk.
-#define NB_EXPECTED_GAIT_CLIP_HASH 0xbad74f9bu
+#define NB_EXPECTED_GAIT_CLIP_HASH 0xc825af7cu
 
 static int FigureFollowDeterminismTest( void )
 {
