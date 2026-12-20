@@ -13,7 +13,8 @@ run with the Python of ProtoMotions and -I, it needs numpy. The bones of the tru
 the chain as the model lets them bend, see CHAINS, and the feet that lie past the limits of their ankles are turned back
 to them, see export_motion.feet_within: lying with the toes tucked under and kneeling on the heels. A hand the capture
 has half round about its forearm for a stretch is turned back, see export_motion.hands_round: the left hand of the
-first stretch of 90_17, until the glitch of its wrist.
+first stretch of 90_17, until the glitch of its wrist. The hands bend at the wrist forward and back as the files have
+it; their tilt to the side, which is not that of a wrist in these files, is left out, see hands in asf_amc.py.
 
 With --bank the stretches of getting up are also written as a bank of motions for the library (export_bank.py,
 nbCreateMotionBank), each also mirrored left for right (make_clip.mirror), as the figure lies on its left side as often
@@ -109,11 +110,14 @@ def one(job):
 
 def touching(scene):
     """For the keyframes of make_clip.retarget, whether the body of the file touches its ground: its lowest joint, the
-    end of a bone, within TOUCH of the lowest it comes"""
-    asf = scene.asf if hasattr(scene, 'asf') else scene.scene.asf
+    end of a bone, within TOUCH of the lowest it comes. The body is that of the file as it is, with the tilt of its
+    hands that the figure does not take, see hands in asf_amc.py."""
+    whole = scene if hasattr(scene, 'asf') else scene.scene
+    start = 0.0 if hasattr(scene, 'asf') else scene.start
+    asf = whole.asf
 
     def lowest(time):
-        p, q = scene.world(time)
+        p, q = whole.world(start + time, as_file=True)
         return min((p[i] + mc.qrot(q[i], asf.direction[i] * asf.length[i]))[1] for i in range(len(asf.names)))
 
     def flags(frames):

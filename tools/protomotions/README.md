@@ -2667,6 +2667,15 @@ und die doppelten 139_16 bis 139_18. Die Daten bleiben auf dem PC, nicht im Repo
   versetzt in weniger, in jedem Bild um diese halbe Drehung zurück. Das trifft nur die linke Hand von 90_17_0: Sie liegt
   in 0 statt 103 von 103 Bildern über der Grenze, im Median bei 47° statt −133°, und sonst ändert sich keine Zahl. Siehe
   „Linke Hand von 90_17“ in docs/Roadmap.md.
+- **Gebeugtes Handgelenk (20. Dezember 2026):** Die Hand der Figur kommt aus `lhand` und `rhand`, die das Handgelenk
+  beugen, nicht mehr aus `lwrist` und `rwrist`, die nur den Unterarm um sich selbst drehen. Die Aufnahmen beugen das
+  Handgelenk im Median 32° (links) und 37° (rechts); mit gerader Hand war beim Aufstehen in 37 % der tiefen Bilder eine
+  Hand der tiefste Knochen und hob den Körper um bis zu 194 mm vom Boden. Genommen wird die Beugung vor und zurück. Die
+  Neigung zur Seite nimmt der Leser heraus (`AmcScene.hands` in `tools/mannequin/asf_amc.py`): Sie steht in den Dateien
+  bei bis zu 90° und springt in einem Bild ans andere Ende. Jetzt ist eine Hand in 24 % der tiefen Bilder der tiefste
+  Knochen und hebt den Körper höchstens 125 mm; die Hände liegen wie vorher in 0,00 und 0,04 % der Bilder über ihren
+  Grenzen, das Aufstehen ohne Netz gelingt in 48 von 48 Läufen. Siehe „Handgelenk von CMU beugt sich“ in
+  docs/Roadmap.md, dort auch der Rest und die stehende Figur von 77_18, die 17 mm über ihrem Boden steht.
 - `export_cmu.py` macht das für alle 13 Aufnahmen; `training8.sh` nimmt sie mit `CMU=<Ordner>` dazu, gespiegelt,
   geschnitten und gepackt wie die anderen, ohne Stöße.
 
@@ -3322,6 +3331,8 @@ Arbeitsordner zuerst leert; `~/nb-t8` steht für den Ordner dieses Repos:
    als 0,001°.
    Seit der verdrehten Hand von 90_17 (20. Dezember 2026, siehe „Linke Hand von 90_17“ in `docs/Roadmap.md`) CMU noch
    einmal, hier geschehen am selben Tag: Nur 90_17_0 ändert sich, CrowdDNA nicht.
+   Seit dem gebeugten Handgelenk (20. Dezember 2026, siehe „Handgelenk von CMU beugt sich“ in `docs/Roadmap.md`) CMU
+   noch einmal, hier geschehen am selben Tag: Alle 15 Bewegungen und die Bank zum Aufstehen ändern sich, CrowdDNA nicht.
 3. Die Bewegungen schreiben. `WORK` und `OUT` müssen gesetzt sein, ohne sie bricht das Skript seit dem 16. Dezember 2026
    ab; bis dahin leerte es dann `~/v8` und überschrieb `~/nebenan_t8.pt`. Neben `OUT` schreibt es die Stöße
    (`~/nebenan_t8d.pushes.json`) und welche Arten von Bewegungen in der Datei sind (`~/nebenan_t8d.sources`):

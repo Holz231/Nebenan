@@ -20371,6 +20371,157 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Handgelenk von CMU beugt sich (20. Dezember 2026)
+
+Auftrag des Nutzers: „Ja, Beugung messen“. Bei der verdrehten Hand von 90_17 (nächster Abschnitt) war aufgefallen, dass
+die Hand der Figur in den Bewegungen von CMU fast nie gegen den Unterarm gebeugt ist. Ergebnis: Die Aufnahmen beugen das
+Handgelenk deutlich, die Umrechnung nahm das nicht mit, und die gerade Hand hob beim Aufstehen den ganzen Körper vom
+Boden. Die Hand der Figur beugt sich jetzt vor und zurück, wie die Dateien es haben. Die Neigung zur Seite bleibt weg,
+weil sie in diesen Dateien nicht die eines Handgelenks ist.
+
+**Was die Dateien haben.** Das Skelett von CMU hat hinter dem Ellbogen zwei Gelenke: `lwrist` dreht den Unterarm um
+sich selbst (ein Winkel), `lhand` beugt danach das Handgelenk vor und zurück (`rx`) und neigt es zur Seite (`rz`). Die
+Figur nahm für ihre Hand nur `lwrist` (`MAP_CMU` in `tools/mannequin/make_clip.py`): In den 15 Bewegungen stand ihre
+Hand in 201 von 4700 Bildern (beide Hände gezählt) mehr als 1° gegen den Unterarm, höchstens 9,7°. In den 13 Aufnahmen
+selbst (9693 Bilder mit 120 Hz) steht das Handgelenk so gegen den Unterarm:
+
+| | links (`lhand`) | rechts (`rhand`) |
+| --- | --- | --- |
+| im Median | 32° | 37° |
+| über 20° | 88 % der Bilder | 97 % |
+| über 45° | 19 % | 31 % |
+| höchstens | 95° | 93° |
+
+Die Beugung vor und zurück bleibt in allen Aufnahmen zwischen 64° zurück und 37° vor, im Median der einzelnen Aufnahmen
+14 bis 30° zurück. Das Handgelenk der Figur beugt sich 70° in beide Richtungen, das reicht. Die Neigung zur Seite
+dagegen (`tools/measure/hand_bend.py` gibt beides je Aufnahme aus):
+
+- liegt in 3289 von 19 386 Bildern einer Hand (17 %) über den 45°, die das Skelett der Datei ihr selbst gibt;
+- steht an einem Ende von 90° und springt in einem Bild ans andere: `lhand` in 140_01 (Bilder 198 und 200), in 77_16
+  (181 und 227, dazwischen 46 Bilder bei +90°) und in 77_17 (170 und 271), `rhand` in 77_17 (230 bis 234);
+- bleibt beim Gehen von 91_59 rechts die ganze Zeit bei 47 bis 70°.
+
+Das Handgelenk der Figur neigt sich 35° zur einen und 30° zur anderen Seite.
+
+**Was die gerade Hand anrichtete.** `make_clip.floor` legt in jedem Bild den tiefsten Punkt des ganzen Körpers auf den
+Boden. Stützt sich die Person auf, zeigt eine gerade Hand in der Verlängerung des Unterarms in den Boden, wird zum
+tiefsten Knochen und hebt alles andere. Gezählt über die 1297 Bilder, in denen der Körper tief ist (Becken unter 0,6 m)
+und den Boden berührt; „gehoben“ ist der Abstand des tiefsten anderen Knochens über der tiefsten Hand:
+
+| Hand der Figur | Hand über ihren Grenzen, links / rechts | irgendein Gelenk | Hand ist tiefster Knochen | Körper gehoben, im Mittel | über 50 mm | höchstens | schnellste Drehung der Hand in einem Bild |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| gerade, wie bisher (`straight`) | 0,00 / 0,04 % | 5,5 % | 37 % | 25 mm | 19 % | 194 mm | 35,0° |
+| Beugung vor und zurück (`now`, gebaut) | 0,00 / 0,04 % | 5,5 % | 24 % | 10 mm | 8 % | 125 mm | 36,8° |
+| dazu die Neigung der Datei (`tilted`) | 25,74 / 41,02 % | 54,1 % | 14 % | 4 mm | 2 % | 87 mm | 179,7° |
+| Beugung, Ebene des Ellbogens aus der gebeugten Hand (`plane`) | 0,00 / 0,04 % | 5,3 % | 24 % | 10 mm | 8 % | 125 mm | 36,8° |
+
+„Über ihren Grenzen“ heißt mehr als 5° darüber, in den 2350 Bildern der 15 Bewegungen (`nebenan_limit_check`). Die
+Namen in Klammern sind die Wege von `hand_bend.py`.
+
+**Gebaut**, nur in der Umrechnung (drei Python-Dateien, die Bibliothek ist nicht geändert):
+
+- `tools/mannequin/asf_amc.py`: `AmcScene.hands = ('lhand', 'rhand')`. Beim Lesen nimmt `_hands` aus diesen Gelenken
+  die Neigung zur Seite heraus. Ein einzelnes Bild, dessen Beugung von beiden Nachbarn um mehr als 50 rad/s abliegt
+  (`hand_spike`, die Schwelle von `GLITCH`), bekommt die Mitte der Nachbarn. Das trifft ein Bild: `rhand` in 77_17,
+  Bild 231 (−49,4°, −4,5°, −47,2°), mit 94 rad/s. Das liegt über der Schwelle, an der die Suche nach kaputten Stellen
+  ein Stück schneidet.
+- `tools/mannequin/make_clip.py`: `MAP_CMU` nimmt die Hand aus `lhand` und `rhand`. Der Unterarm endet weiter an
+  `lwrist` und `rwrist`, und die Ebene des Ellbogens kommt weiter aus deren Drehung: `retarget` gibt `limb_aheads` dafür
+  die Hand, wie das Gelenk am Ende des Arms sie dreht (`hands`).
+- `tools/protomotions/export_cmu.py`: `touching`, das je Bild sagt, ob der Körper der Datei seinen Boden berührt, fragt
+  den Körper, wie die Datei ihn hat, mit der Neigung der Hände (`world(time, as_file=True)`).
+
+Die Stücke der Aufnahmen sind dieselben wie vorher, mit denselben Schnitten und Bildzahlen.
+
+**Vorher und jetzt je Stück**, nur die Stücke mit tiefen Bildern; „gehoben“ hier im Mittel der Bilder, in denen eine
+Hand der tiefste Knochen ist:
+
+| Stück | tiefe Bilder | Hand ist tiefster Knochen, vorher / jetzt | gehoben, vorher / jetzt | höchstens, vorher / jetzt | Becken jetzt tiefer, im Mittel / höchstens |
+| --- | --- | --- | --- | --- | --- |
+| 140_01 | 112 | 79 / 43 % | 58 / 31 mm | 128 / 76 mm | 33 / 85 mm |
+| 140_02 | 134 | 59 / 32 % | 76 / 53 mm | 136 / 90 mm | 28 / 75 mm |
+| 140_03_0 | 108 | 9 / 8 % | 33 / 18 mm | 46 / 29 mm | 2 / 18 mm |
+| 140_03_1 | 42 | 81 / 57 % | 29 / 27 mm | 72 / 71 mm | 8 / 18 mm |
+| 140_04 | 188 | 17 / 14 % | 31 / 16 mm | 64 / 44 mm | 3 / 24 mm |
+| 140_08 | 145 | 30 / 29 % | 39 / 27 mm | 65 / 65 mm | 4 / 18 mm |
+| 140_09 | 123 | 31 / 30 % | 41 / 29 mm | 75 / 54 mm | 4 / 21 mm |
+| 77_16 | 95 | 56 / 32 % | 108 / 75 mm | 194 / 122 mm | 37 / 103 mm |
+| 77_17 | 133 | 44 / 32 % | 138 / 84 mm | 194 / 125 mm | 34 / 106 mm |
+| 77_18 | 105 | 37 / 11 % | 50 / 28 mm | 116 / 53 mm | 15 / 98 mm |
+| 90_18 | 69 | 1 / 0 % | 71 / 0 mm | 71 / 0 mm | 1 / 35 mm |
+
+**Geprüft.**
+
+- Mit der Hand aus `lwrist` schreibt der heutige Code (Weg `straight`) die 15 Bewegungen und die Bank zum Aufstehen von
+  f1af553 Byte für Byte. Was sich ändert, kommt also allein aus der Beugung. Der Weg `now` schreibt Byte für Byte, was
+  `export_cmu.py` schreibt.
+- Direkt nach `make_clip.retarget` sind alle Knochen außer den Händen auf das Bit gleich, auch nach dem Verteilen und
+  den Beinen (gemessen an 140_04 und 77_17). Erst `arms_out` ändert Arme, weil `nbHumanoidArmsOut` die Hand mitrechnet,
+  wenn es die Arme aus dem Körper dreht: den rechten Oberarm von 140_04 um bis zu 21,4°, die Oberarme von 77_17 um 6,0
+  und 7,1°, den rechten von 91_59_0 um 5,3°, sonst höchstens 3,5°. Die Hände selbst stehen um bis zu 64° anders.
+- Keine neuen Sprünge: Die schnellste Drehung zwischen zwei Bildern bleibt beim Oberarm 31,4° und beim Unterarm 36,3°,
+  bei der Hand 36,8° (vorher 35,0°, beides in 104_13_0). Der weiteste Schritt einer Handspitze gegen das Becken ist
+  0,374 m (vorher 0,384 m, in 90_17_0).
+- Grenzen: In den 15 Bewegungen liegt irgendein Gelenk in 5,5 % der Bilder mehr als 5° über seinen Grenzen, die linke
+  Hand in 0,00 %, die rechte in 0,04 %, alles wie vorher; in der Bank zum Aufstehen 6,4 % wie vorher, keine Hand.
+- Aufstehen ohne Netz nach der neuen Bank (`nebenan_match_check --getup`, 48 Läufe je Saat): 48 von 48 mit den Saaten
+  9151 und 9152, wie mit der alten Bank; im Mittel 279 und 290 Bilder bis zum Stand (alte Bank 274 und 287), am längsten
+  453 (443 und 453).
+- In der Bank zum Aufstehen stehen die Füße in 70 % der Bilder (vorher 66 %), weil der Körper tiefer liegt.
+- Daten von 8d, CMU umgerechnet und `training8.sh` (17:36 bis 18:04): Die 15 Bewegungen und die Bank zum Aufstehen
+  sind Byte für Byte die geprüften. Die 36 Bänke, die Stöße und die Quellen sind Byte für Byte gleich. In der
+  Bewegungsdatei (12 032 Bewegungen, 3 226 222 Bilder) unterscheiden sich 4700 Bilder in 30 Bewegungen, den 15 von CMU
+  und ihren Spiegelbildern: in allen die Drehung der Hände (`grs`, Körper 9 und 12) und ihre Gelenkwinkel, in 278 die
+  von Ober- und Unterarmen, in 1642 Orte (die Figur liegt tiefer, an den Beinen höchstens 0,106 m, an den übrigen
+  Körpern 0,187 m), in 398 Kontakte. Alle Werte sind endlich, die schnellsten Bewegungen wie vorher (CMU: 46° und
+  0,425 m in einem Bild, beides in 90_17_0).
+
+**Versucht und nicht genommen.**
+
+- Die Hand ganz wie die Datei, mit der Neigung (`tilted`): Sie hebt den Körper am wenigsten, liegt aber in 25,74 und
+  41,02 % der Bilder mehr als 5° über den Grenzen der Hand (irgendein Gelenk: 54,1 statt 5,5 %) und dreht sich in 77_16
+  und 77_17 um 179 und 180° in einem Bild.
+- Die Ebene des Ellbogens aus der gebeugten Hand (`plane`): `limb_aheads` nimmt die Ebene bei CMU aus dem Handknochen
+  der Figur. Trägt der die Beugung, dreht er die Ebene mit: ein Oberarm bis zu 28,8° anders als vorher (140_02 rechts),
+  ein Unterarm 6,3°.
+- Die Neigung auch für `touching` herausnehmen (der erste Einbau dieses Tages): Ohne sie liegen die Finger der Datei in
+  77_16 9,3 statt 6,1 cm unter dem Boden der Datei. `touching` misst gegen den tiefsten Punkt, den der Körper im Stück
+  erreicht; die Füße der stehenden Person lagen damit mehr als `TOUCH` = 0,12 m darüber. 107 Bilder galten anders als
+  mit der Datei (77_16: 78, 77_17: 28, 77_18: 1), und die stehende Figur von 77_16 lag ab Bild 108 13 bis 18 mm über
+  ihrem Boden.
+- `touching` ohne die Enden von Händen und Fingern: 2 Bilder gelten anders (77_18, Bilder 117 und 118), die Figur am
+  Ende von 77_18 steht dann +10 bis +52 statt −4 bis +31 mm über dem Boden.
+- Die Hände beim Boden nicht mitzählen: Sie lägen bis zu 125 mm im Boden, mit gerader Hand bis zu 194 mm.
+
+**Offen, Entscheidung des Nutzers: der Rest.** In 24 % der tiefen Bilder ist eine Hand weiter der tiefste Knochen und
+hebt den Körper, in 8 % um mehr als 50 mm, am meisten in 77_16 und 77_17 (im Mittel 75 und 84 mm, wo eine Hand unten
+liegt). Die Beugung der Datei reicht dort nicht, damit die Hand der Figur flach liegt. Man könnte das Handgelenk an
+diesen Stellen innerhalb seiner 70° weiter beugen, bis die Hand nicht mehr tiefer liegt als der übrige Körper. Das
+ändert die Aufnahme über das hinaus, was sie misst, wie `feet_within` bei den Füßen. Nicht gemessen, nicht gebaut.
+
+**Im Vorbeigehen gefunden, nicht behoben: Die stehende Figur von 77_18 schwebt.** `touching` zählt ein Bild als
+Berührung, wenn das tiefste Ende eines Knochens der Datei höchstens `TOUCH` = 0,12 m über dem tiefsten liegt, das im
+Stück vorkommt. In 77_18 liegt der linke Daumen der Datei in Bild 64 9,7 cm unter dem Boden der Datei, im Liegen der
+Oberarm 5 bis 7 cm. Die Füße der stehenden Person (das tiefste Ende eines ihrer Knochen) liegen 3,4 bis 4,3 cm darüber,
+also 13 bis 14 cm über dem tiefsten Punkt. Die Bilder 119 bis 213 (95 Bilder, 3,2 s, die Person kommt hoch und steht)
+gelten deshalb als „in der Luft“.
+`floor` hält für sie den Abstand des letzten Bildes mit Berührung, und die Figur steht über ihrem Boden, mit einem Fuß
+als tiefstem Knochen in allen 95 Bildern:
+
+| 77_18, Bilder 119 bis 213 | tiefster Punkt der Figur über dem Boden | im Mittel |
+| --- | --- | --- |
+| Daten von f1af553, gerade Hand | +9 bis +44 mm | +30 mm |
+| jetzt, gebeugte Hand | −4 bis +31 mm | +17 mm |
+
+Der Fehler war also schon vorher da, die Beugung hat ihn kleiner gemacht, nicht behoben. In den anderen Stücken gelten
+ohne Berührung: 11 Bilder von 140_03_0 im Liegen (−5 bis +9 mm, ohne Folgen), 3 einzelne Bilder von 104_13_0 (+43 bis
++98 mm), 6 von 90_17_0 (das Ausrutschen) und 10 von 90_18 (+30 bis +70 mm). Ob die von 104_13_0 und 90_18 wirklich in
+der Luft sind, ist nicht untersucht. In 77_16 hält die Regel knapp: Dort liegt das tiefste Ende eines Knochens bis zu
+10,7 cm über dem tiefsten Punkt des Stücks, 1,3 cm unter der Schwelle.
+
+Die Daten von f1af553 liegen daneben: `~/data/cmu/motions_f1af553`, `~/data/cmu/getup_f1af553.nbbank` und
+`~/nebenan_t8d_f1af553.pt` mit `.pushes.json` und `.sources`.
+
 ### Linke Hand von 90_17: eine halbe Drehung zurück (20. Dezember 2026)
 
 Auftrag des Nutzers: „Ja, Hand messen“. Bei den Grenzen von Schulter, Hüfte und Rumpf (Abschnitt weiter unten) war
@@ -20458,10 +20609,10 @@ ersten Bild 19° anders als in 90_18.
 Die Daten von d4e5c31 liegen daneben: `~/data/cmu/motions_d4e5c31`, `~/data/cmu/getup_d4e5c31.nbbank` und
 `~/nebenan_t8d_d4e5c31.pt` mit `.pushes.json` und `.sources`.
 
-**Im Vorbeigehen gesehen, nicht weiter gemessen.** `MAP_CMU` gibt der Hand der Figur nur `lwrist`, nicht die Beugung
-des Handgelenks der Aufnahme (`lhand`, zwei Winkel). In den 15 Bewegungen beugt sich eine Hand in 201 von 4700 Bildern
-(beide Hände gezählt) mehr als 1°, höchstens 9,7°. Die rechte Hand von 90_17_0 liegt in einem Bild 9,4° über ihrer
-Drehung.
+**Im Vorbeigehen gesehen.** `MAP_CMU` gab der Hand der Figur nur `lwrist`, nicht die Beugung des Handgelenks der
+Aufnahme (`lhand`, zwei Winkel). In den 15 Bewegungen beugte sich eine Hand in 201 von 4700 Bildern (beide Hände
+gezählt) mehr als 1°, höchstens 9,7°. Gemessen und behoben am selben Tag, siehe „Handgelenk von CMU beugt sich“ direkt
+darüber. Die rechte Hand von 90_17_0 liegt in einem Bild 9,4° über ihrer Drehung.
 
 ### Schulter 90° nach außen (20. Dezember 2026)
 

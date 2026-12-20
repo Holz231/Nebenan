@@ -126,14 +126,17 @@ MAP_100STYLE = [('pelvis', 'Hips', None, 'keep'), ('belly', 'Chest', None, 'keep
 LIMBS_100STYLE = ((7, 8, 'LeftWrist', 1.0), (10, 11, 'RightWrist', 1.0), (13, 14, 'LeftAnkle', -1.0),
                   (16, 17, 'RightAnkle', -1.0))
 # The same for the skeleton of the CMU motion capture database, an ASF file with its AMC motions, see asf_amc.py: a
-# joint is where its bone starts, the clavicles go into where the upper arms point, the toes and fingers stay out
+# joint is where its bone starts, the clavicles go into where the upper arms point, the toes and fingers stay out. A
+# hand is lhand or rhand, which bends at the wrist; the forearm ends at lwrist or rwrist, the far part of the forearm
+# of the file, which only turns about itself and gives the arm its plane, see LIMBS_CMU and limb_aheads. Until 20
+# December 2026 the hand was that part too and never bent, see "Handgelenk von CMU beugt sich" in docs/Roadmap.md.
 MAP_CMU = [('pelvis', 'root', None, 'keep'), ('belly', 'lowerback', None, 'keep'), ('ribs', 'upperback', None, 'keep'),
            ('lower chest', 'thorax', None, 'half'), ('chest', 'thorax', None, 'keep'),
            ('neck', 'lowerneck', None, 'keep'), ('head', 'head', None, 'keep'),
            ('upper arm left', 'lhumerus', 'lradius', 'aim'), ('forearm left', 'lradius', 'lwrist', 'aim'),
-           ('hand left', 'lwrist', None, 'parent'),
+           ('hand left', 'lhand', None, 'parent'),
            ('upper arm right', 'rhumerus', 'rradius', 'aim'), ('forearm right', 'rradius', 'rwrist', 'aim'),
-           ('hand right', 'rwrist', None, 'parent'),
+           ('hand right', 'rhand', None, 'parent'),
            ('thigh left', 'lfemur', 'ltibia', 'aim'), ('shin left', 'ltibia', 'lfoot', 'aim'),
            ('foot left', 'lfoot', 'ltoes', 'yaw'),
            ('thigh right', 'rfemur', 'rtibia', 'aim'), ('shin right', 'rtibia', 'rfoot', 'aim'),
@@ -393,7 +396,7 @@ def lowest_body(bones, p, q):
     return low
 
 
-def limb_aheads(poses, joint, name, limb, keep=False, by_hand=False, by_foot=0.0):
+def limb_aheads(poses, joint, name, limb, keep=False, by_hand=False, by_foot=0.0, hands=None):
     """Where the lower bone of a limb bends to in every frame, across the upper bone, from the places of the joints of
     the file and the bones as they turn with the file before the limbs.
 
@@ -438,7 +441,10 @@ def limb_aheads(poses, joint, name, limb, keep=False, by_hand=False, by_foot=0.0
     or more to the side of that plane, from BENT on to either side. For files that cannot tell how the upper arm turns
     about itself while the arm is straight: in the recordings of CMU to get up the upper arm then lay up to 114 degrees
     past the twist of its shoulder and the hand up to 89 past that of its wrist, in 4.0 and 2.3 % of the frames, with the
-    elbow bent by 12 degrees in the median there and by 59 elsewhere; see arms_by_hand in asf_amc.py.
+    elbow bent by 12 degrees in the median there and by 59 elsewhere; see arms_by_hand in asf_amc.py. With hands, a
+    rotation for every frame, the hand is that and not the bone below the limb: for a file whose hand bends at another
+    joint than the one that turns it with the forearm, as CMU, where the bend of the wrist would turn the plane with it:
+    taken from the bent hand, an upper arm of the recordings of CMU turned by up to 29 degrees otherwise.
 
     With by_foot, the sign that turns the axis across the foot into the plane of the knee at rest, a leg takes all this
     not from its thigh as it turns with the file but from its foot: the plane of the axis the ankle bends about, across
@@ -477,7 +483,7 @@ def limb_aheads(poses, joint, name, limb, keep=False, by_hand=False, by_foot=0.0
         side = sign * (below - np.dot(below, along) * along)
         if by_hand:
             # the hand turned back by the bend of the wrist and of the elbow onto the upper bone
-            hand = world[lower + 1]
+            hand = world[lower + 1] if hands is None else hands[k]
             back = qmul(arc(qrot(hand, np.array([0.0, 1.0, 0.0])), along), hand)
             was = qrot(back, np.array([0.0, 0.0, 1.0]))
         elif by_foot:
@@ -599,18 +605,27 @@ def retarget(scene, bones):
     leg_file = np.linalg.norm(bind_p[joint[14]] - bind_p[joint[13]]) + np.linalg.norm(bind_p[joint[15]] - bind_p[joint[14]])
     scale = leg / leg_file
 
+    by_hand = getattr(scene, 'arms_by_hand', False)
+    # The hand an arm takes its plane from, see limb_aheads: where the limb ends at another joint of the file than the
+    # one the hand of the figure turns with, the hand as the joint at the end of the limb turns it, one a frame
+    planes = [[] if by_hand and limb[3] > 0.0 and scene.name[limb[2]] != joint[limb[1] + 1] else None for limb in limbs]
     poses = []
     for k in range(int(round(scene.duration * FPS)) + 1):
         p, q = scene.world(min(k / FPS, scene.duration))
         turned = [qmul(q[joint[i]], qconj(bind_q[joint[i]])) for i in range(count)]
+        ends = [None if plane is None else qmul(q[scene.name[limb[2]]], qconj(bind_q[scene.name[limb[2]]]))
+                for limb, plane in zip(limbs, planes)]
         if abs(facing) > FACING:
             p = [qrot(fix, v) for v in p]
             turned = [qmul(qmul(fix, t), qconj(fix)) for t in turned]
+            ends = [None if end is None else qmul(qmul(fix, end), qconj(fix)) for end in ends]
         world = [unit(qmul(qmul(turned[i], meet[i]), rest_world[i])) for i in range(count)]
         world[3] = unit(slerp(world[2], world[4], 0.5))
+        for limb, plane, end in zip(limbs, planes, ends):
+            if plane is not None:
+                plane.append(unit(qmul(qmul(end, meet[limb[1] + 1]), rest_world[limb[1] + 1])))
         poses.append((p, world))
     keep = getattr(scene, 'keep_knees', False)
-    by_hand = getattr(scene, 'arms_by_hand', False)
     by_foot = getattr(scene, 'legs_by_foot', False)
 
     def foot_sign(limb):
@@ -620,8 +635,8 @@ def retarget(scene, bones):
         across = np.cross(along, qrot(rest_world[lower + 1], np.array([1.0, 0.0, 0.0])))
         return 1.0 if np.dot(across, qrot(rest_world[upper], np.array([0.0, 0.0, 1.0]))) > 0.0 else -1.0
     aheads = [limb_aheads(poses, joint, scene.name, limb, keep and limb[3] < 0.0, by_hand and limb[3] > 0.0,
-                          foot_sign(limb) if by_foot and limb[3] < 0.0 else 0.0)
-              for limb in limbs]
+                          foot_sign(limb) if by_foot and limb[3] < 0.0 else 0.0, plane)
+              for limb, plane in zip(limbs, planes)]
 
     frames = []
     for k, (p, world) in enumerate(poses):

@@ -113,30 +113,68 @@ class AmcScene:
     # So a straight leg: lying on the back, a person lets the whole leg roll outward, and the recording puts that roll
     # into the foot, its knee being a hinge; the legs take the plane of the knee from the foot, see make_clip.limb_aheads
     legs_by_foot = True
+    # The hands, lhand and rhand, bend the wrist forward and back (rx) and tilt it to the side (rz), after lwrist and
+    # rwrist turned them with the forearm. The tilt is left out: in the 13 trials of export_cmu.py it lies past the 45
+    # degrees the skeleton itself gives it in 17 % of the frames of a hand, stands at an end of 90 degrees and goes to
+    # the other end within one frame in three trials of getting up (140_01, 77_16, 77_17), and stays at 47 to 70
+    # degrees through a walk (91_59, right). Taken as it is, a hand of the figure lay past the 35 and 30 degrees its
+    # wrist tilts by in 26 and 41 % of the frames, left and right. The bend stays within 64 degrees back and 37 forward.
+    # Where the body of the file lies stays as the file has it, see as_file of world: export_cmu.touching asks it
+    # whether the body touches its ground, and with the tilt out the fingers of 77_16 lie 9 cm under the ground of
+    # the file, not 6, so that the feet of the standing body no longer counted as on it.
+    hands = ('lhand', 'rhand')
+    # A single frame of a hand whose bend lies away from the frame before it and from the one after it by more than
+    # this, in radians a second, the same way from both, takes the middle between them: the right hand of 77_17 goes
+    # 45 degrees and back in frame 231. The speed is GLITCH of export_cmu.py, which cuts a trial where a bone stays
+    # away.
+    hand_spike = 50.0
 
     def __init__(self, asf_path, amc_path, rate=120.0):
         self.asf = asf = Asf(asf_path)
         self.js = {}
         self.name = {name: i for i, name in enumerate(asf.names)}
         self.frame_time = 1.0 / rate
-        self.moves, self.turns = [], []
-        frame = None
+        self.moves, self.turns, self.file_turns = [], [], []
+        frames, frame = [], None
         for line in open(amc_path, encoding='latin-1'):
             words = line.split()
             if not words or words[0].startswith(('#', ':')):
                 continue
             if len(words) == 1 and words[0].isdigit():
-                if frame is not None:
-                    self._add(frame)
                 frame = {}
+                frames.append(frame)
                 continue
             if frame is not None:
                 frame[words[0]] = [float(w) for w in words[1:]]
-        if frame is not None:
+        hands = [self.name[bone] for bone in self.hands if bone in self.name]
+        for frame in frames:
+            self.file_turns.append({i: self._turn(i, frame.get(asf.names[i], [])) for i in hands})
+        self._hands(frames)
+        for frame in frames:
             self._add(frame)
         if not self.moves:
             raise ValueError('%s has no frames' % amc_path)
         self.duration = (len(self.moves) - 1) * self.frame_time
+
+    def _hands(self, frames):
+        """Takes out of the frames of the file, in place, the tilt of the hands to the side, and the bend of a hand in a
+        single frame that lies away from both frames beside it, see hands and hand_spike"""
+        most = float(np.degrees(self.hand_spike * self.frame_time))
+        for bone in self.hands:
+            if bone not in self.name:
+                continue
+            axes = [d[1].lower() for d in self.asf.dof[self.name[bone]]]
+            rows = [f[bone] for f in frames if len(f.get(bone, ())) == len(axes)]
+            for k, axis in enumerate(axes):
+                if axis == 'z':
+                    for row in rows:
+                        row[k] = 0.0
+                elif axis == 'x' and len(rows) == len(frames):
+                    was = [row[k] for row in rows]
+                    for j in range(1, len(was) - 1):
+                        before, after = was[j] - was[j - 1], was[j + 1] - was[j]
+                        if abs(before) > most and abs(after) > most and before * after < 0.0:
+                            rows[j][k] = 0.5 * (was[j - 1] + was[j + 1])
 
     def _add(self, frame):
         """The place of the root and the turn of every bone against its parent, C M C^-1, of a frame"""
@@ -152,18 +190,22 @@ class AmcScene:
         turns = []
         for i, name in enumerate(asf.names):
             if i == 0:
-                m = axis_turn(angles, order)
+                c = asf.axis[i]
+                turns.append(unit(qmul(qmul(c, axis_turn(angles, order)), qconj(c))))
             else:
-                values = frame.get(name, [])
-                m = axis_turn([v for v in values], [d[1] for d in asf.dof[i][:len(values)]])
-            c = asf.axis[i]
-            turns.append(unit(qmul(qmul(c, m), qconj(c))))
+                turns.append(self._turn(i, frame.get(name, [])))
         self.moves.append(move)
         self.turns.append(turns)
 
-    def world(self, time):
+    def _turn(self, i, values):
+        """The turn of a bone against its parent by the angles of a frame, C M C^-1"""
+        c = self.asf.axis[i]
+        m = axis_turn([v for v in values], [d[1] for d in self.asf.dof[i][:len(values)]])
+        return unit(qmul(qmul(c, m), qconj(c)))
+
+    def world(self, time, as_file=False):
         """Position and rotation of every joint, where its bone starts, at a time of the motion, or in the bind pose for
-        None"""
+        None. With as_file the hands turn as the file has them, with their tilt to the side, see hands."""
         asf = self.asf
         count = len(asf.names)
         if time is None:
@@ -175,6 +217,9 @@ class AmcScene:
             after = min(j + 1, len(self.moves) - 1)
             move = self.moves[j] + share * (self.moves[after] - self.moves[j])
             turns = [slerp(a, b, share) for a, b in zip(self.turns[j], self.turns[after])]
+            if as_file:
+                for i in self.file_turns[j]:
+                    turns[i] = slerp(self.file_turns[j][i], self.file_turns[after][i], share)
         start, end, q = [None] * count, [None] * count, [None] * count
         for i in asf.order:
             up = asf.parent[i]
