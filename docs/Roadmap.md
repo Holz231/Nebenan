@@ -20371,6 +20371,82 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Aufsteh-Aufnahmen über den Grenzen: Ursachen gemessen (20. Dezember 2026)
+
+Auftrag des Nutzers: „Aufsteh-Gelenke messen“. In 19,2 % der 3 920 Bilder der Bank zum Aufstehen
+(`~/data/cmu/getup.nbbank`, Stand fbe753a) liegt ein Gelenk mehr als 5° über seinen Grenzen. Gemessen mit einem
+Werkzeug, das jedes Gelenk jedes Bilds mit `nbCheckPoseJoint` ausgibt, gegen die Rohwerte der AMC-Dateien, und mit
+Exporten in Kopien: `export_cmu.py` mit geänderter Verteilung des Rumpfs oder ohne die Ebene des Ellbogens aus der Hand.
+Der unveränderte Export in die Kopie ist Byte für Byte die Bank der Daten.
+
+| Gelenk | Bilder mit dem Gelenk mehr als 5° darüber | Ursache |
+| --- | --- | --- |
+| Rumpf (Bauch, Rippen, untere Brust) | 4,6 % | Umrechnung, und in 77_18 die Aufnahme, siehe unten |
+| Hals | 2,1 % | Umrechnung |
+| Ellbogen, überstreckt | 1,8 % | Umrechnung gegen die Drehung der Hand in der Aufnahme |
+| Oberarm, gedreht | 2,7 % | meist ein Mensch, der weiter dreht als die Figur |
+| Oberschenkel, zur Seite | 4,4 % | ein Mensch, der weiter spreizt als die Figur |
+| Fuß | 10,8 % | kniend: ein Mensch dreht den Unterschenkel im Knie; liegend: weiter, als ein Fußgelenk geht |
+
+**Rumpf und Hals: die Verteilung.** `export_motion.spread` verteilt die Biegung der Aufnahme vom Becken bis zur Brust
+über Bauch, Rippen, untere und obere Brust und füllt dabei jeden Knochen bis an die Grenzen seiner drei Scharniere des
+Modells, ein Rechteck. Die Bibliothek prüft den Schwung aber in einer Ellipse. In 61 der 90 Bilder mit dem Rumpf über
+der Grenze liegt jeder Knochen nach den Winkeln, die die Bibliothek misst, in seinem Rechteck, in dessen Ecke außerhalb
+der Ellipse, etwa der Bauch 25° vor und 9° zur Seite, wo er 25° vor oder 10° zur Seite darf. Beim Hals ebenso: Er nimmt
+bis 37° vor und 28° zur Seite, der Kopf darüber hätte noch Platz. In einer Kopie, die jeden Knochen nur so weit füllt,
+wie seine Ellipse und seine Drehung reichen:
+
+| Mehr als 5° über der Grenze | Bank von fbe753a | Verteilung in der Ellipse |
+| --- | --- | --- |
+| irgendein Gelenk | 19,2 % | 14,8 % |
+| Bauch / Rippen / untere Brust | 3,01 / 1,68 / 0,36 % | 0,26 / 1,02 / 0,00 % |
+| Hals | 2,14 % | 0,41 % |
+| Hände von den Handgelenken der Aufnahme, Median links / rechts | 7,5 / 6,6 cm | 7,6 / 6,8 cm |
+| Kopf vom Kopf der Aufnahme, Median | 5,9 cm | 5,9 cm |
+
+Die Brust bleibt in der Welt gedreht wie in der Aufnahme, liegt aber anders: bis 47 mm, mehr als 10 mm in 8,3 % der
+Bilder; die Hände liegen bis 18 cm anders (140_04, Bild 167), woran das liegt, ist nicht gemessen. Hände und Kopf gegen
+die Aufnahme gemessen relativ zur Wurzel, die Aufnahme so skaliert wie beim Export, die neun ganzen Aufnahmen ohne
+Spiegelbild. Was bleibt: In 77_18 (Bilder 77 bis 102) beugt die Aufnahme den Rumpf 75 bis 92° vor, wo die vier Knochen
+der Figur in diese Richtung zusammen 62 bis 75° reichen; die Figur beugt ihn 75° vor. Und in 77_16 (Bilder 154 bis 163)
+neigt sich der Hals 30 bis 34° vor und 20° zur Seite und dreht sich zugleich 21 bis 23°. Nur `export_cmu.py` verteilt
+so; 100STYLE und CrowdDNA ändern sich nicht. Nicht gebaut.
+
+**Ellbogen.** CMU beugt den Ellbogen in allen 35 Bildern um 7 bis 18° (`rradius`), die Figur überstreckt ihn dort um 13
+bis 18°: Fast gestreckt nimmt der Arm die Ebene, in der er sich beugt, aus der Hand (`arms_by_hand`), und die liegt hier
+der Beugung gegenüber. Mit der Ebene der Datei ist kein Ellbogen überstreckt, aber die Oberarme drehen in 4,0 statt
+1,3 % der Bilder über ihre Grenze, bis 114° (in 140_09 der rechte um 166 bis 174° nach außen statt 3 bis 25° nach
+innen), und die Hände in 2,3 % statt keinem; irgendein Gelenk in 16,1 statt 14,8 %. Jedes Bild, in dem ein Arm mit der
+Ebene aus der Hand über der Grenze liegt, liegt es auch mit der Ebene der Datei. Die Drehung der Hand in der Aufnahme
+und die Richtung der Beugung passen nicht zusammen: Um den Ellbogen in der Richtung der Aufnahme zu beugen, muss sich
+der fast gestreckte Arm um sich selbst halb herum drehen, und mit der Hand, wie sie in der Welt liegt, kommen dann
+Oberarm und Hand über ihre Grenzen, wie mit der Ebene der Datei. Die Hände liegen beide Male gleich weit von denen der
+Aufnahme (7,6 und 6,7 bis 6,8 cm im Median).
+
+**Oberarm.** In 140_01 (Bilder 0 bis 36) und 77_17 (0 und 1) liegt der Arm 67 bis 92° seitlich gehoben und 65 bis 88°
+nach außen gedreht, der Ellbogen 70° oder 124° gebeugt. Die AAOS gibt für die Außendrehung der Schulter 90° an; die
+Figur dreht den Oberarm 60° nach außen, gleich wie weit er gehoben ist. In 140_02 (Bilder 16 bis 28) hängt der Arm fast
+gestreckt (11 bis 18°) und dreht 69 bis 84° nach außen, mit der Ebene der Datei ebenso; woher das kommt, ist nicht
+gemessen.
+
+**Oberschenkel.** Alle 107 Bilder liegen beim Knien oder Hocken mit weit offenen Knien: das Knie 125 bis 159° gebeugt,
+der Oberschenkel 45 bis 86° zur Seite, als Winkel zur Mittelebene des Beckens. Die Figur lässt das um 90° gebeugte Bein
+71° zur Seite. CMU legt den Oberschenkel dort selbst über seine eigenen Grenzen (`lfemur` rz bis 107°, Grenze 70°). Der
+andere Oberschenkel liegt dabei jedes Mal ebenfalls zur Seite, 26 bis 81°, im Median 50°: Beide Knie stehen offen, nicht
+eines außen und eines innen, wie ein schief liegendes Becken der Aufnahme es zeigte.
+
+**Füße.** Zwei Haltungen. Kniend (Knie 128 bis 155° gebeugt, 114 Bilder ohne Spiegelbild) zeigen die Zehen bis 56° nach
+innen, wo die Figur 25° lässt; ein Mensch dreht dort den Unterschenkel im Knie, das Knie der Figur ist ein Scharnier.
+CMU: `lfoot` rz bis −76°, eigene Grenze −70°. Auf dem Bauch liegend mit fast gestreckten Beinen (Knie im Median 15°,
+140_01 und 77_17, 98 Bilder) sind die Zehen bis 57° angezogen, wo die Figur 40° lässt; CMU selbst sagt −48 bis −55°
+(`rfoot` rx, eigene Grenze −45°). So weit beugt kein Mensch das Fußgelenk; ob die Zehen aufstehen, die die Figur nicht
+hat, oder die Marker am Fuß, ist nicht gemessen.
+
+**Nicht gebaut, zu entscheiden:** die Verteilung in der Ellipse (Umrechnung, 19,2 → 14,8 %); weitere Grenzen, wo ein
+Mensch weiter geht (Außendrehung des gehobenen Arms, Spreizen des gebeugten Beins, Zehen nach innen beim Knien, Rumpf
+vor); die Zehen liegend in der Umrechnung auf 40° begrenzen; für die Ellbogen ist mit den Daten der Aufnahme keine Ebene
+in den Grenzen. Die Werkzeuge liegen im Scratchpad (`getup/gudump.c`, `spread_ell.py`, `wrists.py`).
+
 ### Überschuss der Oberschenkel an den Fuß (19. Dezember 2026)
 
 Auftrag des Nutzers: „Ja, Überschuss messen und bauen“. Seit „Fuß folgt dem Knie“ nimmt die Umrechnung die Ebene eines
