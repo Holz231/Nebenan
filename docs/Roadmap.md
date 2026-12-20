@@ -20375,8 +20375,9 @@ die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/ban
 
 Auf die Frage, ob das Handgelenk der Figur auf 90° nach hinten geweitet werden soll (Messung im Abschnitt darunter),
 hat der Nutzer geantwortet: „was denkst du“. Das habe ich als Auftrag gelesen, nach meiner Empfehlung zu bauen; die
-Empfehlung war weiten. Das ist meine Auslegung seiner Antwort. Zurück auf 70° geht es mit `git revert` dieses Commits,
-dem Modell davor in ProtoMotions und den Daten von f1369b1, die daneben liegen.
+Empfehlung war weiten. Das war meine Auslegung seiner Antwort. Nach dem Einbau (68550c9) gefragt, ob das Handgelenk bei
+90° bleiben soll, hat der Nutzer am selben Abend entschieden: „Ja, 90° lassen“. Die Daten von f1369b1 mit 70° liegen
+weiter daneben.
 
 Das Handgelenk beugt die Hand jetzt 90° statt 70° nach hinten, zum Handrücken. Zur Handfläche bleiben es 70°, zur Seite
 30 und 35°, um sich selbst 90°. Aus eigener Kraft beugt ein Mensch es 66 bis 75° nach hinten, von außen gedrückt etwa
