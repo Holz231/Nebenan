@@ -2717,8 +2717,8 @@ Rechteck, wo die Bibliothek den Schwung in einer Ellipse prüft: der Bauch 25° 
 der Bank zum Aufstehen liegt ein Gelenk mehr als 5° über seinen Grenzen in 14,8 statt 19,2 % der Bilder: Bauch 0,26
 statt 3,01 %, Rippen 1,02 statt 1,68 %, untere Brust 0 statt 0,36 %, Hals 0,41 statt 2,14 %. Die Hände liegen im Median
 7,6 und 6,8 cm von den Handgelenken der Aufnahme, vorher 7,5 und 6,6 cm. Die Arme, danach aus dem Körper gedreht
-(`arms_out`), springen in 140_04 von Bild 166 auf 167 einmal um 22,5 cm, siehe „Aufsteh-Aufnahmen über den Grenzen“ in
-docs/Roadmap.md.
+(`arms_out`), sprangen in 140_04 von Bild 166 auf 167 einmal um 22,5 cm, siehe „Aufsteh-Aufnahmen über den Grenzen“ in
+docs/Roadmap.md; am selben Tag behoben, siehe unten und „Arme heraus: um den Knochen herum“ dort.
 
 **Füße an die Grenzen (20. Dezember 2026):** Auf dem Bauch mit aufgestellten Zehen und kniend auf den Fersen legt das
 Skelett der Aufnahme in den Knöchel, was bei einem Menschen Zehen und Fuß nehmen, auch über seine eigenen Grenzen: in
@@ -3734,6 +3734,13 @@ am wenigsten kosten, die, mit der die ganze Bewegung am wenigsten kostet; vorher
 des Bilds davor aus und blieb auf dem Weg, den es einmal genommen hatte. In den 30 Stilen von 8d liegt danach kein Arm
 mehr im Körper statt 2 350 Mal, die Hände liegen im Mittel 6,2 statt 13,3 mm neben der Aufnahme. Die Daten von 8d und
 die Aufsteh-Bank sind damit neu geschrieben, siehe „Arme heraus: zwei Lösungen“ dort.
+
+Seit dem 20. Dezember sucht `nbHumanoidArmsOut` dazu die Bilder um jeden Sprung seiner Drehungen gemeinsam: Wo eine
+Aufnahme einen Arm durch einen Knochen führt, hielt die kleinste Drehung je Bild den Arm vor dem Knochen zurück und
+setzte ihn dann auf die andere Seite, jetzt weicht er aus und geht daran vorbei. In 140_04 geht die Hand höchstens 3,8
+statt 17,6 cm in einem Bild über die Aufnahme hinaus, in den 36 Bänken geht eine Hand in 3 statt 17 Bildern mehr als
+5 cm über die Aufnahme hinaus. Die Daten von 8d, CrowdDNA, CMU und die Aufsteh-Bank sind damit neu geschrieben (10 der
+36 Bänke und 344 der 12 032 Bewegungen sind anders), siehe „Arme heraus: um den Knochen herum“ dort.
 
 **Oberschenkel zurück, gebaut am 19. Dezember 2026:** Vor dem Auseinanderdrehen ruft `export_motion.legs_untwist` (in
 `export()` und in `export_bank.py`) `nbHumanoidLegsUntwist` über `nbsim_legs_untwist` auf: Ein fast gestrecktes Bein,

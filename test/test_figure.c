@@ -6372,6 +6372,110 @@ static int ArmsOutHoldTest( void )
 	return 0;
 }
 
+// nbHumanoidArmsOut takes an arm around a bone the recording takes it through, 20 December 2026. The left thigh is
+// lifted to the side and the left arm swings from behind to ahead through it over 12 poses, at rest for 10 poses
+// before and after: the hand 98 mm deep in the thigh, with the thigh lifted 40 degrees and the arm straight, and with
+// the thigh lifted 50 degrees and the elbow bent 20. Afterwards no arm lies in a bone, no joint past its limits, every
+// bone but the left upper arm and forearm stays as it is, bit for bit, and the arm turns from pose to pose at most 1.5
+// times as far as recorded. Until 20 December 2026 every pose took the least turn for itself, which holds the arm back
+// behind the thigh until the swing is half through and sets it ahead of the thigh from then on: the arm turned 16.4
+// and 15.1 degrees from one pose to the next against 4.7 and 3.5 recorded, the hand went 17.5 and 18.1 cm. The first
+// series is taken around the thigh by the search around the jump of the way; the second one needs that around the
+// jump of the turns the second pass ends with too, with the first alone its arm turns 7.6 degrees. See
+// NB_ARMS_OUT_JUMP in src/figure_check.c and "Arme heraus: um den Knochen herum" in docs/Roadmap.md.
+#define NB_EXPECTED_ARMS_OUT_AROUND_HASH 0xa151a61eu
+
+static int ArmsOutAroundTest( void )
+{
+	nbBoneDef bones[nb_humanoidBoneCount];
+	nbMakeHumanoidBones( 1.8f, 74.0f, bones, nb_humanoidBoneCount );
+	nbRigDef rig = nbDefaultRigDef();
+	rig.bones = bones;
+	rig.boneCount = nb_humanoidBoneCount;
+	const float degree = B3_PI / 180.0f;
+	enum
+	{
+		seriesCount = 2,
+		still = 10,
+		swing = 12,
+		poseCount = 2 * still + swing
+	};
+	// The lift of the thigh, how far behind and ahead the arm swings, and the bend of the elbow, in degrees
+	const float series[seriesCount][4] = { { 40.0f, 30.0f, 30.0f, 0.0f }, { 50.0f, 25.0f, 20.0f, 20.0f } };
+	static b3Quat poses[seriesCount * poseCount * nb_humanoidBoneCount];
+	static b3Quat recorded[seriesCount * poseCount * nb_humanoidBoneCount];
+	const int arm = nb_humanoidUpperArmLeft;
+	const int thigh = nb_humanoidThighLeft;
+	const float tolerance = 0.005f;
+	for ( int s = 0; s < seriesCount; ++s )
+	{
+		b3Quat* motion = poses + s * poseCount * nb_humanoidBoneCount;
+		const b3Quat* was = recorded + s * poseCount * nb_humanoidBoneCount;
+		float lift = series[s][0], back = series[s][1], ahead = series[s][2], elbow = series[s][3];
+		float deepestBefore = 0.0f;
+		for ( int j = 0; j < poseCount; ++j )
+		{
+			b3Quat* pose = motion + j * nb_humanoidBoneCount;
+			for ( int i = 0; i < nb_humanoidBoneCount; ++i )
+			{
+				pose[i] = b3Quat_identity;
+			}
+			float u = j < still ? 0.0f : j >= still + swing ? 1.0f : (float)( j - still + 1 ) / (float)( swing + 1 );
+			pose[thigh] = TurnArm( bones + thigh, b3Vec3_axisY, -lift * degree );
+			pose[arm] = TurnArm( bones + arm, b3Vec3_axisX, ( -back + u * ( back + ahead ) ) * degree );
+			pose[arm + 1] = TurnArm( bones + arm + 1, b3Vec3_axisZ, elbow * degree );
+			// The arm lies in the thigh in the middle of the swing alone, and no joint past its limits
+			nbPoseCheck before = nbCheckPose( &rig, pose, NULL, 0 );
+			ENSURE( before.bone == -1 );
+			ENSURE( before.depth == 0.0f || ( j >= still && j < still + swing ) );
+			ENSURE( before.depth == 0.0f || before.boneA == thigh || before.boneB == thigh );
+			deepestBefore = b3MaxFloat( deepestBefore, before.depth );
+		}
+		ENSURE( deepestBefore > 0.09f );
+		memcpy( recorded + s * poseCount * nb_humanoidBoneCount, motion, sizeof( b3Quat ) * poseCount * nb_humanoidBoneCount );
+
+		nbArmsOutResult result = nbHumanoidArmsOut( &rig, motion, poseCount, tolerance );
+		ENSURE( result.armsTurned >= swing && result.armsStillIn == 0 );
+		float mostStep = 0.0f, recordedStep = 0.0f, deepest = 0.0f;
+		for ( int j = 0; j < poseCount; ++j )
+		{
+			const b3Quat* pose = motion + j * nb_humanoidBoneCount;
+			nbPoseCheck check = nbCheckPose( &rig, pose, NULL, 0 );
+			ENSURE( check.bone == -1 && check.depth <= tolerance + 0.001f );
+			deepest = b3MaxFloat( deepest, check.depth );
+			for ( int i = 0; i < nb_humanoidBoneCount; ++i )
+			{
+				const b3Quat* bone = pose + i;
+				const b3Quat* boneWas = was + j * nb_humanoidBoneCount + i;
+				if ( i != arm && i != arm + 1 )
+				{
+					ENSURE( memcmp( bone, boneWas, sizeof( b3Quat ) ) == 0 );
+				}
+				else if ( j > 0 )
+				{
+					mostStep = b3MaxFloat( mostStep, Turned( bone[-nb_humanoidBoneCount], bone[0] ) );
+					recordedStep = b3MaxFloat( recordedStep, Turned( boneWas[-nb_humanoidBoneCount], boneWas[0] ) );
+				}
+			}
+		}
+		printf( "  an arm through a thigh lifted %.0f degrees: %.1f mm deep, afterwards %.1f, the arm turned in %d poses, by "
+				"%.1f degrees at most, from pose to pose %.1f degrees at most against %.1f\n",
+				lift, 1000.0f * deepestBefore, 1000.0f * deepest, result.armsTurned, result.mostTurn / degree,
+				mostStep / degree, recordedStep / degree );
+		ENSURE( mostStep < 1.5f * recordedStep );
+	}
+
+	uint32_t hash = 2166136261u;
+	const uint8_t* bytes = (const uint8_t*)poses;
+	for ( size_t b = 0; b < sizeof( poses ); ++b )
+	{
+		hash = ( hash ^ bytes[b] ) * 16777619u;
+	}
+	printf( "  hash 0x%08x\n", hash );
+	ENSURE( hash == NB_EXPECTED_ARMS_OUT_AROUND_HASH );
+	return 0;
+}
+
 // nbHumanoidLegsOut turns the legs of a series of poses apart, 17 December 2026. Over 120 poses the right foot stands
 // throughout; the left one stands to the fortieth pose, swings to the eightieth and stands again. While it swings its
 // thigh turns in by up to 8 degrees, from the forty-fifth pose to the seventy-fifth, so that its foot and shin pass
@@ -14169,6 +14273,7 @@ int FigureTest( void )
 	RUN_TEST( PoseCheckClipTest );
 	RUN_TEST( ArmsOutTest );
 	RUN_TEST( ArmsOutHoldTest );
+	RUN_TEST( ArmsOutAroundTest );
 	RUN_TEST( LegsOutTest );
 	RUN_TEST( LegsOutTurnTest );
 	RUN_TEST( LegsUntwistTest );

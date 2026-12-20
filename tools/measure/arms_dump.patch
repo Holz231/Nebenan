@@ -1,0 +1,26 @@
+--- a/tools/protomotions/export_motion.py
++++ b/tools/protomotions/export_motion.py
+@@ -213,6 +213,23 @@
+     if data.shape[1:] != (19, 4):
+         raise ValueError('the frames are not of the 19 bones of the library')
+     was = data.copy()
++    if os.environ.get('NB_ARMS_DUMP'):
++        import sys as _sys
++        where = _sys._getframe(1).f_locals
++        if 'kind' in where and 'style' in where:
++            name = 'bank_%s_%s' % (where['style'], where['kind'])
++        elif 'out' in where and isinstance(where['out'], str):
++            name = os.path.basename(where['out'])
++            for end in ('.part.npz', '.npz'):
++                if name.endswith(end):
++                    name = name[:-len(end)]
++                    break
++        else:
++            name = 'bank_%s_%s' % (where.get('style', 'x'), where.get('kind', 'x'))
++        os.makedirs(os.environ['NB_ARMS_DUMP'], exist_ok=True)
++        data.tofile(os.path.join(os.environ['NB_ARMS_DUMP'], name + '.f32'))
++        if os.environ.get('NB_ARMS_DUMP_ONLY'):
++            return 0, 0.0, 0.0, 0
+     result = np.zeros(4, dtype=np.float32)
+     sim_library().nbsim_arms_out(data.ctypes.data_as(ctypes.POINTER(ctypes.c_float)), len(frames),
+                                  ctypes.c_float(tolerance), result.ctypes.data_as(ctypes.POINTER(ctypes.c_float)))

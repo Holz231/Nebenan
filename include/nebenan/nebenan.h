@@ -470,10 +470,13 @@ NB_API nbPoseCheck nbCheckClip( const nbRigDef* rig, const nbClipDef* clip, floa
 /// cost are searched from no turn and from twelve starts, and of those the one per pose is taken that costs least over
 /// all poses together, with what the turns change from pose to pose; then the turns are smoothed over the poses and
 /// searched again where the smoothing left an arm in the body. So a small change in one pose seldom sends an arm
-/// another way for the rest of the motion, see "Arme heraus: zwei Lösungen" in docs/Roadmap.md. Rotations holds
-/// poseCount poses of rig->boneCount rotations against the rest pose, the root's unused, as nbCheckPose takes one, and
-/// is changed in place; the rig must be the humanoid with nb_humanoidBoneCount bones. Deterministic. For the banks and
-/// motions a network learns from, see tools/protomotions/export_motion.py.
+/// another way for the rest of the motion, see "Arme heraus: zwei Lösungen" in docs/Roadmap.md. Where the turns still
+/// jump from one pose to the next, as where a recording takes an arm through a bone and the least turns hold it back
+/// before the bone and set it ahead of it from then on, the poses around the jump are searched together, and the arm
+/// turns aside and passes the bone, see "Arme heraus: um den Knochen herum" there. Rotations holds poseCount poses of
+/// rig->boneCount rotations against the rest pose, the root's unused, as nbCheckPose takes one, and is changed in
+/// place; the rig must be the humanoid with nb_humanoidBoneCount bones. Deterministic. For the banks and motions a
+/// network learns from, see tools/protomotions/export_motion.py.
 NB_API nbArmsOutResult nbHumanoidArmsOut( const nbRigDef* rig, b3Quat* rotations, int poseCount, float tolerance );
 
 /// Turn the legs of a series of poses of the humanoid of nbMakeHumanoidBones apart, as recordings of people need: the

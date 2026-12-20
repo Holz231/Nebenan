@@ -2639,9 +2639,11 @@ Plattform dieselben Bits liefert, und hält die Grenze von 40 Grad eines Fußgel
 sie ändern keine Haltung. Drei ändern sie: `nbHumanoidArmsOut` dreht die Arme einer Folge von Haltungen der Figur aus
 ihrem Körper, wo eine Aufnahme eines schmaleren Menschen sie in Brust, Becken, Oberschenkel oder den anderen Arm legt,
 mit Schulter und Ellbogen so wenig wie möglich und nie weiter über eine Grenze, je Bild unter mehreren Lösungen so
-gewählt, dass die ganze Bewegung am wenigsten kostet, und über die Bilder geglättet. Die Werkzeuge für die Bänke und die
-Trainingsdaten rufen sie für jede Bewegung auf, siehe „Arme aus dem Körper“ in `docs/Roadmap.md` und „Arme heraus: zwei
-Lösungen“ in der Durchsicht vom 19. Dezember 2026 dort. `nbHumanoidLegsOut` dreht die Beine auseinander, wo eine
+gewählt, dass die ganze Bewegung am wenigsten kostet, und über die Bilder geglättet. Wo die Drehungen danach von einem
+Bild zum nächsten springen, weil eine Aufnahme einen Arm durch einen Knochen führt, sucht sie die Bilder um den Sprung
+gemeinsam, und der Arm geht um den Knochen herum. Die Werkzeuge für die Bänke und die Trainingsdaten rufen sie für jede
+Bewegung auf, siehe „Arme aus dem Körper“ in `docs/Roadmap.md`, „Arme heraus: zwei Lösungen“ in der Durchsicht vom 19.
+Dezember 2026 und „Arme heraus: um den Knochen herum“ dort. `nbHumanoidLegsOut` dreht die Beine auseinander, wo eine
 Aufnahme sie ineinander legt, an der Hüfte nach außen und nie weiter über eine Grenze; ein Bein, dessen Fuß steht, dreht
 um einen festen Winkel um eine in der Welt feste Achse, solange er steht, damit der Fuß nicht rutscht, auch wo sich das
 Becken über ihm dreht, und ein schwingendes ändert seinen Winkel höchstens um 0,2° von Bild zu Bild, wo die Stände

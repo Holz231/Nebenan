@@ -20371,6 +20371,137 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Arme heraus: um den Knochen herum (20. Dezember 2026)
+
+Auftrag des Nutzers: „Ja, Handsprung beheben“, zum Sprung der Hand in der Aufnahme 140_04, siehe „Ein Handsprung dazu,
+gemessen“ in „Aufsteh-Aufnahmen über den Grenzen“. Dort blieb er stehen, weil eine Änderung an `nbHumanoidArmsOut` die
+Arme aller Bänke ändert. Gemessen und gebaut in Kopien der Bibliothek, mit einem Messprogramm, das die Drehungen einer
+Bewegung vor den Armen liest und `nbHumanoidArmsOut` darauf laufen lässt (`tools/measure/arms_steps.c`): auf den 15
+Bewegungen von CMU, den 1 182 von CrowdDNA, den 290 Stücken der 36 Bänke (704 335 Bilder) und den 242 Stücken der 30
+Stile (585 046 Bilder). Das Maß ist, wie weit eine Hand von einem Bild zum nächsten über die Aufnahme hinausgeht: die
+Änderung ihres Versatzes zur aufgenommenen Hand.
+
+**Ursache, gemessen.** In 140_04 (Aufstehen vom Boden) schwingt der linke Unterarm der Aufnahme in den Bildern 163 bis
+168 durch das Knie der Figur, bis 10,2 cm tief im linken Oberschenkel. Die erste Runde von `nbHumanoidArmsOut` sucht je
+Bild die kleinsten Drehungen von Schulter und Ellbogen, die den Arm in diesem einen Bild aus dem Körper nehmen, und
+`nbArmsOutWay` wählt unter ihnen, siehe „Arme heraus: zwei Lösungen“. Eine solche Drehung hält den Arm vor dem Knochen
+zurück, bis die Aufnahme halb hindurch ist, und legt ihn von da an auf die andere Seite: bis Bild 166 über die erste
+Zahl der Schulter und den Ellbogen (je −0,16 rad), ab Bild 167 über die dritte Zahl der Schulter (+0,19 rad). Unter den
+13 Drehungen eines Bilds liegt keine dazwischen, also ist keine Wahl unter ihnen ohne den Sprung. In einer Messkopie,
+die die Suche je Bild ausgibt: Der Schritt von Bild 166 auf 167 kostet 44,5, der Weg der Bilder 158 bis 173 zusammen
+52,3, und die Hand geht dort 175,7 mm weiter als in der Aufnahme. Die zweite Runde, die jedes Bild um seine geglättete
+Drehung sucht, endet wieder nahe diesen Drehungen.
+
+Eine zweite Art Sprung entsteht in der zweiten Runde selbst. Sie hält jedes Bild an der Drehung, mit der das Bild davor
+endete, und kann so über mehrere Bilder neben dem Weg enden; wo das aufhört, springt der Arm zurück. Im Stück
+`ArmsBehindBack_BW` der Bänke blieben so nach der Suche um den Weg allein 3 Bilder, in denen eine Hand mehr als 5 cm
+weiter geht als die Aufnahme, am weitesten 8,2 cm bei Bild 2126.
+
+**Gebaut: die Bilder um einen Sprung gemeinsam suchen (`nbArmsOutAround`).** Ein Schritt der Drehungen eines Arms von
+einem Bild zum nächsten, der mehr als 1,0 kostet (`NB_ARMS_OUT_JUMP`: eine der vier Zahlen 0,08 rad weiter auf einmal,
+5 cm an der Hand), gilt als Sprung. Die 8 Bilder davor und die 8 ab ihm (`NB_ARMS_OUT_LEAD`) werden dann zusammen
+gesucht, von 13 Starts aus: den Drehungen vor und hinter dem Fenster, über die Bilder überblendet, und dazu dem Oberarm,
+der in der Mitte des Fensters entlang einer seiner drei Zahlen um 0,3 oder 0,6 rad in die eine oder andere Richtung
+ausweicht. Von jedem Start aus sucht jedes Bild seine Drehung mit den Kosten zu beiden Nachbarn, hin und zurück über das
+Fenster, bis sich nichts mehr ändert, höchstens 24 Mal. Der Start mit den geringsten Kosten ersetzt die Drehungen des
+Fensters, wenn er weniger kostet, als sie stehen. Kosten und Grenzen sind die der Suche je Bild: Tiefe im Körper, Größe
+der Drehung, Tempo, und kein Gelenk weiter über eine Grenze als in der Aufnahme. Gesucht wird zweimal je Arm, nach dem
+Weg der ersten Runde und nach der zweiten Runde. Dafür geht die zweite Runde jetzt Arm für Arm über alle Bilder statt
+Bild für Bild über beide Arme.
+
+In 140_04 weicht der Arm jetzt zwischen den Bildern 159 und 175 über die erste Zahl der Schulter aus, am weitesten
+−0,280 rad (16,0°) in Bild 167: Er geht am Knie vorbei, statt davor zu warten. Von Bild 166 auf 167 geht die Hand
+4,9 cm, wo die Aufnahme 5,2 cm geht und die Hand vorher 22,5 cm ging. Am weitesten geht sie 37,6 mm über die Aufnahme
+hinaus (Bild 169) statt 175,7 mm, und der Weg der Bilder 158 bis 173 kostet nach der ersten Suche 0,35 statt 52,3. Der
+Arm liegt in diesen Bildern höchstens 4,7 mm in einem Knochen, bei 5 mm Toleranz.
+
+**Schwelle und Fenster, verglichen.** Auf den 290 Stücken der 36 Bänke, je mit der Zahl der Bilder, in denen eine Hand
+mehr als 5 cm über die Aufnahme hinausgeht, dem größten Wert und der Zahl der Suchen (nach dem Weg + nach der zweiten
+Runde):
+
+| Variante | Bilder über 5 cm | am weitesten | Suchen |
+| --- | --- | --- | --- |
+| ohne (Stand 3147650) | 17 | 83 mm | – |
+| nur nach dem Weg, Schwelle 10 | 15 | 82 mm | 18 |
+| nur nach dem Weg, Schwelle 2 | 8 | 82 mm | 85 |
+| nur nach dem Weg, Schwelle 1 | 6 | 82 mm | 136 |
+| beide, Schwelle 10 | 15 | 82 mm | 18 + 0 |
+| beide, Schwelle 2 | 5 | 80 mm | 85 + 5 |
+| **beide, Schwelle 1 (gebaut)** | **3** | **72 mm** | 136 + 9 |
+| beide, Schwelle 0,5 | 3 | 73 mm | 275 + 10 |
+| beide, Schwelle 0,25 | 4 | 73 mm | 363 + 16 |
+| beide, Schwelle 1, Fenster 6 + 6 | 3 | 92 mm | 144 + 10 |
+| beide, Schwelle 1, Fenster 12 + 12 | 7 | 78 mm | 129 + 6 |
+
+Mit der gebauten Variante fand jede der 145 Suchen einen Weg, der weniger kostet, 86 davon einen unter einem Zehntel.
+Bilder über 2 cm: 1 012 statt 1 021. Die Hände liegen im Mittel 5,82 mm neben der Aufnahme wie vorher, kein Arm liegt
+danach im Körper, die Summe aller Drehungen sinkt von 21 684 auf 21 651 rad. Die Rechenzeit für alle Stücke, über 10
+Prozesse summiert: 652 Sekunden gegen 650 mit abgeschalteter Suche, mit der Schwelle 0,25 984. Die 242 Stücke der 30
+Stile: 3 statt 17 Bilder über 5 cm, am weitesten 72 statt 83 mm, 116 Suchen. CrowdDNA: 1 statt 2 Bilder über 5 cm, am
+weitesten 52 statt 55 mm, 8 Suchen. CMU: 0 statt 2 Bilder, am weitesten 38 statt 176 mm, 5 Suchen.
+
+Dazu 706 erdachte Folgen von je 32 Haltungen, in denen der linke Arm von hinten nach vorn durch den seitlich gehobenen
+linken Oberschenkel schwingt, über ein Raster aus Hub, Schwung und Beugung des Ellbogens (mindestens 5 cm tief, kein
+Gelenk über einer Grenze). Bilder über 5 cm und Schritte einer Hand über 10 cm, die die Folge selbst nicht hat: ohne 462
+und 346; nur nach dem Weg mit Schwelle 10 90 und 36, mit 5 66 und 24, mit 2 35 und 9, mit 1 21 und 4; beide mit Schwelle
+1 12 und 4, mit 0,5 und 0,25 je 0 und 0; beide mit Schwelle 1 und Fenster 6 + 6 41 und 7, mit 12 + 12 11 und 4. Die
+Hände liegen dort im Mittel 11,0 statt 5,0 mm neben der Folge: Um den Knochen herum ist der Weg weiter als davor zu
+warten. Die Schwelle 0,5 wäre auf den erdachten Folgen besser, auf den Bänken bringt sie bei doppelt so vielen Suchen
+nichts (3 Bilder, 73 statt 72 mm, 1 031 statt 1 012 Bilder über 2 cm); gebaut ist 1.
+
+**Was bleibt.** In den Bänken 3 Bilder über 5 cm: zwei in `Rushed_BW` (am weitesten 72,3 mm bei Bild 1060, rechter Arm,
+vorher 4 Bilder und 75,1 mm) und eins in `Drunk_SR` (59,8 mm bei Bild 1216, rechter Arm, vorher 56,8 mm). An beiden
+Stellen schwingt die Aufnahme den Oberarm schnell in Rippen und untere Brust, und der Arm der Figur bleibt draußen: Die
+Hand der Figur geht dort kürzer als die aufgenommene, 128,5 statt 195,5 mm und 43,2 statt 89,2 mm in einem Bild. Die 3
+Bilder bleiben auch mit den Schwellen 0,5 und 0,25. Ein Schritt einer Hand über 10 cm, den die Aufnahme nicht hat, kommt
+dazu (21 statt 20): in `Akimbo_SWb` bei Bild 194 geht die Hand 10,3 cm, wo die Aufnahme 7,7 cm geht und die Hand 9,8 cm
+tief im Becken liegt; der Arm geht dort jetzt um das Becken. Vorher blieb die Hand in Bild 194 zurück (1,5 cm) und holte
+in Bild 195 auf (7,9 statt 4,0 cm).
+
+**Tests:** Neu ist `ArmsOutAroundTest`: zwei Folgen von 32 Haltungen, in denen der linke Arm durch den seitlich um 40
+und 50° gehobenen Oberschenkel schwingt, 97,7 und 97,8 mm tief. Danach liegt der Arm in keinem Bild im Körper (4,6 und
+4,9 mm bei 5 mm Toleranz), er dreht in 24 und 26 Haltungen, höchstens 13,6 und 19,0°, und von Haltung zu Haltung
+höchstens 6,0 und 4,5°, wo die Folge selbst 4,7 und 3,5° dreht; jeder andere Knochen bleibt Bit für Bit. Mit dem Stand
+davor drehte der Arm dort von Haltung zu Haltung bis 16,4 und 15,1°, und die Hand ging 17,5 und 18,1 cm in einem
+Schritt; jetzt 5,9 und 4,5 cm, wo die Folge 4,7 und 3,5 cm geht. Dafür liegt die Hand am weitesten 13,8 und 18,6 cm
+neben der Folge statt 8,1 und 8,6 cm. Unter Linux (gcc), MinGW und MSVC bestehen alle 316 Tests, die 27 Prüfsummen sind
+auf den dreien gleich, die 26 bisherigen unverändert, die neue ist 0xa151a61e. Mit allen Suchen abgeschaltet gibt die
+umgebaute zweite Runde CMU (15), CrowdDNA (1 182) und die Bänke (290 Stücke) Byte für Byte wie der Stand davor: Der
+Umbau allein ändert nichts.
+
+**Daten:** Die 15 Bewegungen von CMU, die Bank zum Aufstehen, die 1 182 Bewegungen von CrowdDNA, die 30 Stile, die 36
+Bänke und damit die Daten von 8d sind neu geschrieben (`~/data/cmu/motions`, `~/data/cmu/getup.nbbank`,
+`~/data/crowddna/motions_e16`, `~/v8d`, `~/nebenan_t8d.pt`; die alten liegen daneben als `*_3147650`, die Bänke in
+`~/t8/hand/banks_3147650`). Anders sind 4 der 15 Bewegungen von CMU (140_03_0, 140_03_1, 140_04, 140_09) und mit ihnen
+die Bank zum Aufstehen, 6 der 1 182 von CrowdDNA (S12_NI_PH135_1, S12_NI_PH135_2, S12_NI_PH45_2, S14_NI_PL135_1,
+S2_NI_PL90_1, S6_NI_PH180_1) und 10 der 36 Bänke (Akimbo, ArmsBehindBack, ArmsFolded, Drunk, Followed, March, Neutral,
+OnPhoneLeft, Punch, Rushed). In der Bewegungsdatei sind 344 der 12 032 Bewegungen anders: 8 von 30 von CMU, 12 von 2 432
+von CrowdDNA, 106 von 4 530 Stücken der Stile und 218 von 5 040 nach den Bänken. Geprüft: Quellen und Stöße dieselben,
+12 032 Bewegungen und 3 226 222 Bilder wie vorher, alle Werte endlich. Außer den Armen bewegt sich nur in 140_09 etwas:
+In den Bildern 101 bis 113 liegt die ganze Figur bis 1,4 mm tiefer, rein senkrecht und alle Knochen gleich; die
+Umrechnung stellt die Bewegung nach den Armen auf ihren Boden (`make_clip.floor`). Eine Hand liegt höchstens 20,1 cm
+woanders als vorher (`Akimbo_SWb`, Bild 194), in 140_04 18,3 cm (Bild 167). `nebenan_limit_check` auf der Bank zum
+Aufstehen: ein Gelenk mehr als 5° über seinen Grenzen in 9,1 % der Bilder wie vorher. Die Sim-Bibliothek in `build-sim`
+dreht die 15 Bewegungen von CMU Byte für Byte wie die Messung.
+
+**Aufstehen ohne Netz** (`nebenan_match_check … getup`, je 48 Stürze mit den Saaten 9151 und 9152, mit der Bank zum
+Aufstehen von vorher und von jetzt): jedes Mal 48 von 48 aufgestanden. Im Mittel nach 273,8 statt 272,4 Bildern (Saat
+9151, 8 Stürze anders, 6 Bilder früher bis 46 später) und nach 280,5 statt 280,8 (Saat 9152, 5 Stürze anders, 30 Bilder
+früher bis 10 später).
+
+**Mit dem Netz von Training 6 unter starken Stößen**, die 336 Läufe von „Überschuss der Oberschenkel an den Fuß“ (12
+Stile, 14 Saaten, zufällig und mit Gamepad). Von den 12 Bänken sind 4 anders (Neutral, Drunk, March, OnPhoneLeft); ihre
+112 Läufe sind neu gefahren, die anderen 224 sind die von vorher, und 24 Läufe von vorher geben mit dem Programm von
+jetzt Byte für Byte dieselbe Ausgabe. 213 Stürze nach 22 839 Stößen (0,93 je 100) gegen 225 nach 22 822 (0,99); mehr in
+10 Läufen, weniger in 19, p = 0,14, also kein belegter Unterschied. Aufgefangen 5 426 gegen 5 430 Mal (p = 0,33), der
+mittlere Abstand 0,1680 m wie vorher. 57 der 112 Läufe geben eine andere Ausgabe. Das Netz von Training 6 hat weder die
+alten noch die neuen Arme gelernt, siehe „Auffangen nach den neuen Armen“.
+
+**Messwerkzeuge:** `tools/measure/arms_dump.patch` lässt `export_motion.arms_out` mit `NB_ARMS_DUMP=<Ordner>` die
+Drehungen jeder Bewegung vor den Armen schreiben, `arms_steps.c` (Bauzeile im Kopf) dreht die Arme darauf und misst die
+Hände, `arms_steps.py` summiert und stellt zwei Stände nebeneinander. Das Werkzeug im Repository gibt für CMU die Zeilen
+der Messung wieder.
+
 ### Füße an die Grenzen ihrer Knöchel (20. Dezember 2026)
 
 Auftrag des Nutzers: „was du meinst“ auf den Vorschlag, die im Liegen angezogenen Zehen zu messen. Nach der Verteilung
@@ -20595,7 +20726,8 @@ Aufnahme, jetzt in den Bildern 167 bis 170 8,8 bis 10,2 cm. Sonst geht eine Hand
 (und ihren Spiegelbildern) mehr als 3 cm weiter als ohne, vorher wie jetzt: 140_09 Bild 115 (9,8 gegen 6,6 cm) und
 140_03_1 Bild 14 (6,3 gegen 3,1 cm). Schritte über 10 cm je Hand: 14 von 3 900, vorher wie jetzt. Nicht behoben: ein
 Bild von 3 920 und sein Spiegelbild, gegen 4,4 Prozentpunkte weniger Bilder mit einem Gelenk über der Grenze;
-`nbHumanoidArmsOut` zu ändern, änderte die Arme aller Bänke, siehe „Arme heraus: zwei Lösungen“.
+`nbHumanoidArmsOut` zu ändern, änderte die Arme aller Bänke, siehe „Arme heraus: zwei Lösungen“. Seitdem behoben, siehe
+„Arme heraus: um den Knochen herum“.
 
 **Ellbogen.** CMU beugt den Ellbogen in allen 35 Bildern um 7 bis 18° (`rradius`), die Figur überstreckt ihn dort um 13
 bis 18°: Fast gestreckt nimmt der Arm die Ebene, in der er sich beugt, aus der Hand (`arms_by_hand`), und die liegt hier
