@@ -5,7 +5,9 @@ docs/Roadmap.md. Run with the Python of ProtoMotions and -I from anywhere; reads
 The trials of export_cmu.py converted in each way into out_root/<way>, with the bank to get up as
 out_root/<way>_getup.nbbank; the stretches are those of now in every way, and the first way is the one the others are
 measured against:
-  now      as export_cmu.py converts them
+  now      as export_cmu.py converts them, since 20 December 2026 with export_motion.hands_flat, which is the way
+           within built in, with the limits as the library measures them
+  before   without hands_flat, as until then; every way below is taken from this one
   tilted   the hands with the tilt to the side as the files have it, see hand_bend.py
   flat     every hand that lies more than 1 mm lower than every other bone in a frame with touch turned up about its
            wrist, in the upright plane it points in, until it lies no lower, or level, whichever comes first; past the
@@ -31,12 +33,17 @@ and 964 by the library. For a count that holds, run nebenan_limit_check on a ban
 in the ten stretches of getting up, by 32 mm in the median and 125 at most. Laying it flat takes a turn of 15 degrees
 in the median and 36 at most; the wrist then stands at 52 degrees in the median and 87 at most, past its limit of 70
 in 95, by up to 17. There the forearm of the figure points down as that of the file, 75 degrees in the median, and its
-hand by 42, as that of the file without its tilt; with its tilt the hand of the file points down by 12. Ways now flat
-within point pointin, of the 1315 low frames: the hands lift the body by more than 1 mm in 24, 5, 6, 14 and 18 %, by
+hand by 42, as that of the file without its tilt; with its tilt the hand of the file points down by 12. Ways before
+flat within point pointin, of the 1315 low frames: the hands lift the body by more than 1 mm in 24, 5, 6, 14 and 18 %, by
 10.2, 1.2, 2.7, 3.8 and 6.3 mm in the mean, by more than 50 mm in 8, 0, 3, 2 and 5 %, at most by 125, 35, 81, 87 and
 93 mm; nebenan_limit_check counts a left hand more than 5 degrees past in 0.00, 2.34, 0.00, 18.04 and 0.00 % of the
 frames and a right one in 0.04, 0.60, 0.04, 31.28 and 0.04 %. Where the hand of the file points against its forearm
-changes by up to 77.9 degrees in a frame, by more than 40 in 6 of 4670 hands and frames; as converted, by 23.0."""
+changes by up to 77.9 degrees in a frame, by more than 40 in 6 of 4670 hands and frames; as converted, by 23.0.
+
+The same day with hands_flat built in, way now: 472 hands turned, 92 of them as far as the wrist bends; the hands lift
+the body by more than 1 mm in 6 % of the low frames, by 2.7 mm in the mean, by more than 50 mm in 3 %, at most by 80 mm;
+nebenan_limit_check counts the hands past as before, 0.00 and 0.04 %; way before writes the data of 5156a87 byte for
+byte."""
 import math
 import os
 import sys
@@ -282,9 +289,11 @@ def write(scene, model_, out_dir, name, start, end, fastest):
 
 
 mc.floor, ec.write = floor, write
+laid = em.hands_flat
 runs = {}
 for way in ways:
     asf_amc.AmcScene.hands = () if way == 'tilted' else taken
+    em.hands_flat = laid if way == 'now' else (lambda frames, bones_, support=None: [])
     state['way'], state['runs'] = way, {}
     out_dir = os.path.join(out_root, way)
     os.makedirs(out_dir, exist_ok=True)

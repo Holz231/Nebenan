@@ -2683,6 +2683,14 @@ und die doppelten 139_16 bis 139_18. Die Daten bleiben auf dem PC, nicht im Repo
   bis +6 mm um den Boden. Ohne Berührung bleiben 19 statt 125 Bilder, die im freien Fall (104_13_0, 90_17_0, 90_18).
   `tools/measure/cmu_touch.py` gibt die Bilder und die Beschleunigung der Wurzel aus. Siehe „Stehende Figur von 77_18
   schwebt nicht mehr“ in docs/Roadmap.md.
+- **Hände flach (20. Dezember 2026):** Beim Aufstützen lag die Hand der Figur in 472 von 4700 Hand-Bildern tiefer als
+  der übrige Körper, im Median 32 mm, und `make_clip.floor` hob den Körper dort vom Boden, im Mittel der tiefen Bilder
+  um 10,2 mm. `export_cmu.py` ruft `export()` dafür mit `flat` auf: `export_motion.hands_flat` dreht jede solche Hand am
+  Handgelenk nach oben, bis sie nicht mehr tiefer liegt oder waagerecht ist, höchstens bis zur Grenze des Handgelenks,
+  wie die Bibliothek sie misst (`nbsim_joints_past`, `nbCheckPoseJoint`). 380 Hände bekommen die ganze Drehung, 92
+  drehen bis zur Grenze und bleiben tiefer (77_17, 77_16, 140_02). Das Heben sinkt auf 2,7 mm, keine Hand liegt weiter
+  über ihren Grenzen als vorher, das Aufstehen ohne Netz gelingt in 48 von 48 Läufen. Siehe „Hände flach bis zur Grenze
+  des Handgelenks“ in docs/Roadmap.md.
 - `export_cmu.py` macht das für alle 13 Aufnahmen; `training8.sh` nimmt sie mit `CMU=<Ordner>` dazu, gespiegelt,
   geschnitten und gepackt wie die anderen, ohne Stöße.
 

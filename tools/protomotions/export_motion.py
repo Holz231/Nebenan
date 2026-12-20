@@ -51,6 +51,8 @@ FOOT_BONES = (15, 18)
 HAND_BONES = (9, 12)
 HAND_PAST = float(np.radians(5.0))
 HALF_ROUND = np.array([0.0, 1.0, 0.0, 0.0])
+# A hand lies lower than the rest of the body from this on, in meters, see hands_flat
+HAND_LOWER = 0.001
 # A foot stands while a corner of its sole is slower than this share of the speed of the pelvis, or this speed
 STAND_SHARE = 0.5
 STAND_SPEED = 0.2
@@ -199,6 +201,9 @@ def sim_library():
         _library.nbsim_legs_untwist.restype = None
         _library.nbsim_feet_within.argtypes = [ctypes.POINTER(ctypes.c_float), ctypes.c_int, ctypes.POINTER(ctypes.c_float)]
         _library.nbsim_feet_within.restype = None
+        _library.nbsim_joints_past.argtypes = [ctypes.POINTER(ctypes.c_float), ctypes.c_int,
+                                               ctypes.POINTER(ctypes.c_float)]
+        _library.nbsim_joints_past.restype = None
     return _library
 
 
@@ -284,6 +289,92 @@ def feet_within(frames):
             if not np.array_equal(now[i], before[i]):
                 f['rotations'][i] = np.array(now[i], dtype=float)
     return int(result[0]), float(result[1]), float(result[2])
+
+
+def joints_past(rotations):
+    """How far every joint of one pose lies past its limits as the library measures it, nbCheckPoseJoint: the rotations
+    of the 19 bones against their rest pose as make_clip.retarget has them in a frame; per bone the swing and the twist
+    in radians, negative within them, [19, 2]"""
+    data = np.ascontiguousarray(np.array([list(r) for r in rotations], dtype=np.float32))
+    if data.shape != (19, 4):
+        raise ValueError('the pose is not of the 19 bones of the library')
+    past = np.zeros((19, 2), dtype=np.float32)
+    sim_library().nbsim_joints_past(data.ctypes.data_as(ctypes.POINTER(ctypes.c_float)), 1,
+                                    past.ctypes.data_as(ctypes.POINTER(ctypes.c_float)))
+    return past
+
+
+def hands_flat(frames, bones, support=None):
+    """Turns up the hands of the frames of make_clip.retarget, one motion, that lie lower than the rest of the body
+    where it touches its ground, in place. support is one flag a keyframe for whether the body of the file touches its
+    ground there, as make_clip.floor takes them; without it every keyframe counts. In such a keyframe a hand that
+    points down and whose lowest point lies more than HAND_LOWER under that of every bone that is no hand turns about
+    its wrist, in the upright plane it points in, until it lies no lower, or level, whichever comes first, and no
+    farther than the limits of its wrist let it, as the library measures them, nbCheckPoseJoint; a hand that is past
+    them already stays as it is.
+
+    A person propped on a hand has it flat on the ground, the wrist bent back under the weight of the body. The files
+    of CMU bend the hand less and tilt it to the side instead, by up to 90 degrees, which no wrist does and the figure
+    does not take, see hands in asf_amc.py: the forearm of the figure points as that of the file, 75 degrees down in
+    the median of these frames, but its hand by 42 where that of the file, with its tilt, points down by 12. In 472 of
+    the 4700 hands and frames of the 15 motions of CMU a hand lay lower than the rest of the body, by 32 mm in the
+    median and 125 at most, all in the ten stretches of getting up, and make_clip.floor, which puts the lowest point
+    of the body on the ground, lifted the body off it: by 10.2 mm in the mean of the 1315 frames in which it is low
+    and touches its ground, by more than 50 mm in 8 % of them. Laying such a hand flat takes a turn of 15 degrees in
+    the median and 36 at most. For 92 of them that passes what the wrist of the figure bends back, 70 degrees, by up to
+    17; those turn to the limit and stay lower, by up to 80 mm, nearly all in 77_16 and 77_17. With the hands turned
+    the body is lifted by 2.7 mm in the mean, by more than 50 mm in 3 % of those frames.
+
+    Every keyframe on its own: the turn comes and goes as the hand is put down and lifted, by more than 10 degrees
+    from one keyframe to the next in 4 places of those motions, at most by 19.4. Only the hands turned change, every
+    other number stays as it was; the hand is the last bone of its arm. Turn the hands last, after arms_out, and before
+    the motion is put on its ground. Returns per hand turned its keyframe, its bone, the angle it turned by in radians
+    and the share that is of the turn that lays it flat, 1 for the whole. Since 20 December 2026, see "Hände flach bis
+    zur Grenze des Handgelenks" in the roadmap."""
+    up = np.array([0.0, 1.0, 0.0])
+    others = [i for i in range(len(bones)) if i not in HAND_BONES]
+    turned = []
+    for k, f in enumerate(frames):
+        if support is not None and not support[k]:
+            continue
+        p, q = mc.pose(bones, f['rotations'], f['root_p'], f['root_q'])
+        lows = [mc.lowest_body([b], [p[i]], [q[i]]) for i, b in enumerate(bones)]
+        rest = min(lows[i] for i in others)
+        for i in HAND_BONES:
+            ahead = mc.qrot(q[i], up)
+            if bones[i]['shape'] != 0 or rest - lows[i] <= HAND_LOWER or ahead[1] >= 0.0:
+                continue
+            # the far end of the hand, a capsule along its bone, comes to lie on the rest of the body, level at the most
+            to = min(max((rest + bones[i]['radius'] - p[i][1]) / bones[i]['end'][1], -1.0), 0.0)
+            angle = float(np.arcsin(to) - np.arcsin(max(ahead[1], -1.0)))
+            axis = np.cross(ahead, up)
+            if np.linalg.norm(axis) < 1.0e-6:
+                axis = np.cross(mc.qrot(q[i], np.array([0.0, 0.0, 1.0])), up)
+            axis = mc.unit(axis)
+            local = np.array(f['rotations'][i], dtype=float)
+            parent = mc.qmul(q[i], mc.qconj(local))
+
+            def turn(share):
+                about = np.append(axis * np.sin(0.5 * share * angle), np.cos(0.5 * share * angle))
+                return mc.unit(mc.qmul(mc.qconj(parent), mc.qmul(about, q[i])))
+
+            def within(rotation):
+                pose = list(f['rotations'])
+                pose[i] = rotation
+                return float(joints_past(pose)[i].max()) <= 0.0
+            share = 1.0
+            if not within(turn(1.0)):
+                if not within(local):
+                    continue
+                low, high = 0.0, 1.0
+                for _ in range(24):
+                    share = 0.5 * (low + high)
+                    low, high = (share, high) if within(turn(share)) else (low, share)
+                share = low
+            if share > 0.0:
+                f['rotations'][i] = turn(share)
+                turned.append((k, i, share * angle, share))
+    return turned
 
 
 def hands_round(frames, bodies):
@@ -414,12 +505,14 @@ def scene_of(path, calibration=None):
     return mc.BvhScene(path)
 
 
-def export(scene, model, out, on_floor=False, support=None, chains=(), within=False, hands=None):
+def export(scene, model, out, on_floor=False, support=None, chains=(), within=False, hands=None, flat=None):
     """The motion of a scene on the model, written to out, see the top of the file. With chains the bones of each
     spread over it, see spread; with within the feet past the limits of their ankles turned back to them, see
     feet_within; with hands, a list, a hand the file has half round is turned back and its name added to the list, see
-    hands_round. Returns the frames of make_clip.retarget, the length of the legs of the library by that of the file,
-    the hinges of the model and their angles per frame, and how far each lies past its range at most"""
+    hands_round; with flat, a list, the hands that lie lower than the rest of the body where it touches its ground, by
+    support, are turned up flat and added to the list, see hands_flat. Returns the frames of make_clip.retarget, the
+    length of the legs of the library by that of the file, the hinges of the model and their angles per frame, and how
+    far each lies past its range at most"""
     bones = bones_of()
     frames, scale, _, _ = mc.retarget(scene, bones)
     bodies = model_joints(model)
@@ -434,8 +527,11 @@ def export(scene, model, out, on_floor=False, support=None, chains=(), within=Fa
     arms_out(frames)
     if within:
         feet_within(frames)
+    touch = support(frames) if support and (on_floor or flat is not None) else None
+    if flat is not None:
+        flat += hands_flat(frames, bones, touch)
     if on_floor:
-        mc.floor(frames, bones, support=support(frames) if support else None)
+        mc.floor(frames, bones, support=touch)
     hinges = [h for _, hs in bodies for h in hs]
     root_pos, root_quat, local, qpos = [], [], [], []
     for f in frames:

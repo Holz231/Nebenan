@@ -20371,12 +20371,108 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Hände flach bis zur Grenze des Handgelenks (20. Dezember 2026)
+
+Auftrag des Nutzers: „Ja, Hände flach“, auf die Frage, ob die Hände in den Aufnahmen von CMU bis zur Grenze des
+Handgelenks flach gelegt werden sollen (Punkt 1 unter „Offen“ im nächsten Abschnitt). Gebaut ist der Weg `within` von
+dort, als Schritt der Umrechnung von CMU. Die Grenze des Handgelenks bleibt bei 70° nach hinten.
+
+**Gebaut.**
+
+- `export_motion.hands_flat` (`tools/protomotions/export_motion.py`): In jedem Bild, in dem der Körper der Datei seinen
+  Boden berührt, dreht eine Hand, die nach unten zeigt und mit ihrem tiefsten Punkt mehr als 1 mm unter jedem anderen
+  Knochen liegt, am Handgelenk nach oben, in der senkrechten Ebene, in der sie zeigt. Sie dreht, bis sie nicht mehr
+  tiefer liegt oder waagerecht ist, und höchstens so weit, wie die Grenzen des Handgelenks es zulassen. Eine Hand, die
+  schon über ihren Grenzen liegt, bleibt, wie sie ist. Nur die Hand ändert sich, sie ist der letzte Knochen des Arms.
+- Die Grenze misst die Bibliothek: `nbsim_joints_past` (`tools/protomotions/sim/nebenan_sim.c`) gibt für eine Haltung
+  je Knochen aus, was `nbCheckPoseJoint` misst. `hands_flat` sucht damit in 24 Halbierungen den Anteil der Drehung, der
+  noch in den Grenzen liegt. Die Messung im nächsten Abschnitt rechnete die Prüfung in Python nach und wich bis 0,4° ab.
+- `export_cmu.py` ruft `export()` mit `flat` auf: nach den Beinen, den Armen und `feet_within`, und bevor
+  `make_clip.floor` den tiefsten Punkt des Körpers auf den Boden stellt. Die Zeile je Stück nennt die gedrehten Hände.
+  Die Stile und CrowdDNA durchlaufen den Schritt nicht.
+- Am Code der Bibliothek (`src/`, `include/`) ist nichts geändert.
+
+**Geprüft.** `tools/measure/hand_flat.py` mit den Wegen `before` (ohne den Schritt), `now` (wie `export_cmu.py` jetzt)
+und `within` (die Messkopie von vorher), dazu `hand_steps.py`, `nebenan_limit_check` und das Aufstehen ohne Netz. Die
+15 Bewegungen von CMU haben 2350 Bilder und 4700 Hand-Bilder; „tief“ sind die 1315 Bilder mit dem Becken unter 0,6 m
+und Bodenberührung.
+
+| | vorher | jetzt |
+| --- | --- | --- |
+| Hände tiefer als jeder andere Knochen, um mehr als 1 mm | 472 | 92 |
+| eine Hand ist der tiefste Knochen (tiefe Bilder) | 24 % | 16 % |
+| Hände heben den Körper um mehr als 1 mm (tiefe Bilder) | 24 % | 6 % |
+| Heben im Mittel der tiefen Bilder | 10,2 mm | 2,7 mm |
+| Heben über 20 mm | 16 % | 4 % |
+| Heben über 50 mm | 8 % | 3 % |
+| Heben höchstens | 125 mm | 80 mm |
+| Hand mehr als 5° über ihren Grenzen, links / rechts (Bibliothek) | 0,00 / 0,04 % | 0,00 / 0,04 % |
+| Bilder mit irgendeinem Gelenk mehr als 5° darüber (15 Bewegungen) | 5,5 % | 5,5 % |
+| dasselbe in der Bank zum Aufstehen (3920 Bilder) | 6,4 % | 6,4 % |
+| eine Hand dreht in einem Bild um mehr als 10 / 20 / 30° (von 4670) | 162 / 26 / 2 | 176 / 28 / 2 |
+| schnellste Drehung einer Hand in einem Bild | 36,8° | 36,8° |
+| Wurzel geht in einem Bild um mehr als 20 / 40 mm auf oder ab, höchstens | 189 / 23, 109 mm | 202 / 24, 109 mm |
+| Aufstehen ohne Netz, Saaten 9151 / 9152 | 48 / 48 von 48 (279, 290 Bilder) | 48 / 48 von 48 (279, 290 Bilder) |
+
+- 472 Hände drehen, alle in den zehn Stücken zum Aufstehen, um im Median 14°, höchstens 34°. 380 bekommen die ganze
+  Drehung. 92 drehen bis zur Grenze des Handgelenks: 45 in 77_17, 29 in 77_16, 15 in 140_02, je eine in 140_01,
+  140_03_1 und 77_18.
+- 92 Hände bleiben mehr als 1 mm tiefer: 47 in 77_17, 29 in 77_16, 14 in 140_02, je eine in 140_03_1 und 77_18. Sie
+  liegen im Median 35 mm unter dem übrigen Körper, höchstens 80 mm, 59 mehr als 20 mm, 39 mehr als 50 mm. 90 davon
+  stehen an der Grenze des Handgelenks, wie die Bibliothek sie misst (auf 0,01°, keine darüber). 3 liegen waagerecht
+  und trotzdem tiefer, eine davon zugleich an der Grenze.
+- Grenzen Bild für Bild mit `nbCheckPoseJoint`: Der Schwung keiner Hand liegt in irgendeinem der 2350 Bilder über
+  seiner Grenze, vorher wie jetzt. Bei der Drehung um sich selbst liegen wie vorher zwei Bilder darüber (links 1,5°,
+  rechts 9,4°), beide aus der Aufnahme.
+- Nur Hände und die Höhe der Wurzel ändern sich; die Drehungen aller anderen Knochen sind in allen 15 Bewegungen
+  gleich. Das Becken liegt im Mittel der tiefen Bilder 8 mm tiefer, höchstens 72 mm. 10 der 15 Bewegungen ändern sich.
+- Die zugefügte Drehung ändert sich von Bild zu Bild in 47 Schritten um mehr als 5°, in 4 um mehr als 10°, in keinem
+  um mehr als 20°, höchstens um 19,4° (140_03_1, Bild 35: die rechte Hand liegt in Bild 34 30 mm tiefer als der
+  übrige Körper, in Bild 35 noch 2 mm, danach nicht mehr).
+- Gegen die Messkopie `within` mit meiner Prüfung der Grenzen: Die Dateien der zehn Stücke unterscheiden sich, weil die
+  92 Hände bis zur Grenze der Bibliothek drehen statt bis zu meiner. Die Zahlen der Tabelle sind bis auf die letzte
+  Stelle dieselben (Heben höchstens 80 statt 81 mm, Becken −8 und −72 statt −7 und −71 mm, 47 statt 46 Schritte über
+  5°).
+- `before` gibt die Daten von 5156a87 Byte für Byte wieder (15 Bewegungen und die Bank zum Aufstehen), `now` das, was
+  `export_cmu.py` schreibt.
+- Die Simulator-Bibliothek ist neu gebaut, `nebenan_sim_check` läuft durch (zweiter Lauf auf das Bit gleich). Die
+  Tests der Bibliothek und die Prüfsummen unter Windows sind nicht neu gelaufen: An `src/` und `include/` ist nichts
+  geändert.
+
+**Daten.** CMU umgerechnet und `training8.sh` (19:47 bis 20:15):
+
+- Die 15 Bewegungen und die Bank zum Aufstehen sind Byte für Byte die geprüften. Die 36 Bänke, die Stöße und die
+  Quellen sind Byte für Byte gleich.
+- In der Bewegungsdatei (12 032 Bewegungen, 3 226 222 Bilder) unterscheiden sich 826 Bilder in 20 Bewegungen: die zehn
+  Stücke zum Aufstehen und ihre Spiegelbilder.
+- Drehungen und Gelenkwinkel ändern sich nur an den Händen, in 608 Bildern. Die Orte aller Körper ändern sich in 746
+  Bildern um höchstens 0,072 m (die Höhe der Wurzel), dazu ihre Geschwindigkeiten.
+- Die Kontakte ändern sich in 314 Bildern: Dort berühren im Mittel 2,29 Knochen den Boden statt 0,58. Neu berühren ihn
+  die Hände in je 110 Bildern, die Füße in je 106 und die Schienbeine in je 73; nicht mehr die Füße in je 18 und die
+  Hände in je 2.
+- Alle Werte sind endlich, die schnellsten Bewegungen von CMU wie vorher (46° und 0,425 m in einem Bild, 90_17_0).
+- Die Daten von vorher liegen daneben: `~/data/cmu/motions_cb117f9`, `~/data/cmu/getup_cb117f9.nbbank`,
+  `~/nebenan_t8d_cb117f9.*`.
+
+**Nicht gemessen.**
+
+- Ob ein weicherer Einsatz der Drehung besser wäre (die 4 Schritte über 10°). Geglättet läge die Hand an den Spitzen
+  wieder tiefer; das ist meine Einschätzung, keine Messung.
+- Was ein Netz aus den Daten macht. Das zeigt erst ein Training.
+
+**Offen, Entscheidung des Nutzers.** Punkt 2 aus dem nächsten Abschnitt bleibt: das Handgelenk 90° statt 70° zurück
+beugen lassen. Das beträfe die 92 Hände, die jetzt an der Grenze stehen (77_16, 77_17, 140_02). Es ändert eine Grenze
+des Körpers für jede Hand der Figur; vorher wäre zu messen, ob die Figur damit öfter fällt.
+
 ### Hände beim Aufstützen: was flach legen kostet (20. Dezember 2026)
 
 Auftrag des Nutzers: „Ja, Rest messen“. Nach dem gebeugten Handgelenk (übernächster Abschnitt) blieb offen: In 24 % der
 tiefen Bilder ist eine Hand der tiefste Knochen und hebt den Körper vom Boden. Gemessen ist jetzt, wie weit sich das
 Handgelenk dort weiter beugen müsste, woher der Rest kommt und was fünf Wege dagegen bringen. Gebaut ist nichts: Jeder
 Weg ändert die Aufnahmen oder eine Grenze des Körpers, das entscheidet der Nutzer.
+
+Nachtrag vom selben Tag: Punkt 1 unter „Offen“ ist gebaut, siehe den Abschnitt davor. Der Weg `now` dieses Abschnitts
+heißt in `hand_flat.py` seitdem `before`.
 
 **Wie viel fehlt.** `tools/measure/hand_flat.py`, Weg `now`, Stand 5156a87: die 15 Bewegungen von CMU, 2350 Bilder,
 4700 Hand-Bilder (jede Hand in jedem Bild). Gezählt sind Hände, die in einem Bild mit Bodenberührung mehr als 1 mm
@@ -20510,7 +20606,8 @@ müsste mit der Prüfung der Bibliothek bis zur Grenze drehen, nicht mit meiner.
 
 **Offen, Entscheidung des Nutzers.**
 
-1. Die Hände wie in `within` flach legen, als Schritt der Umrechnung von CMU vor dem Absetzen auf den Boden. Meine
+1. **Gebaut am selben Tag** auf „Ja, Hände flach“ des Nutzers, siehe „Hände flach bis zur Grenze des Handgelenks“.
+   Die Hände wie in `within` flach legen, als Schritt der Umrechnung von CMU vor dem Absetzen auf den Boden. Meine
    Empfehlung: ja. Es ändert die Hände in 472 von 4700 Hand-Bildern von 10 der 15 Bewegungen um im Median 14°, höchstens
    34°, hält jede Grenze und nimmt drei Viertel des Hebens. Es ist ein Eingriff in die Aufnahme wie `feet_within`.
 2. Das Handgelenk 90° statt 70° zurück beugen lassen. Das brächte die übrigen 95 Hände in 77_16, 77_17 und 140_02 flach
@@ -20726,7 +20823,8 @@ hebt den Körper, in 8 % um mehr als 50 mm, am meisten in 77_16 und 77_17 (im Mi
 liegt). Die Beugung der Datei reicht dort nicht, damit die Hand der Figur flach liegt. Man könnte das Handgelenk an
 diesen Stellen innerhalb seiner 70° weiter beugen, bis die Hand nicht mehr tiefer liegt als der übrige Körper. Das
 ändert die Aufnahme über das hinaus, was sie misst, wie `feet_within` bei den Füßen. Gemessen am selben Tag, siehe
-„Hände beim Aufstützen: was flach legen kostet“ weiter oben; nicht gebaut.
+„Hände beim Aufstützen: was flach legen kostet“ weiter oben, und danach gebaut, siehe „Hände flach bis zur Grenze des
+Handgelenks“.
 
 **Im Vorbeigehen gefunden: Die stehende Figur von 77_18 schwebt.** Behoben am selben Tag, siehe „Stehende Figur von
 77_18 schwebt nicht mehr“ direkt darüber; dort ist auch gemessen, welche Bilder wirklich in der Luft sind. Der Stand

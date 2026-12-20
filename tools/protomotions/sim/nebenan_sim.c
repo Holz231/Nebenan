@@ -792,6 +792,34 @@ NBSIM_API void nbsim_feet_within( float* rotations, int poseCount, float* result
 	result[2] = turned.sumTurn;
 }
 
+// How far every joint of a series of poses of the humanoid lies past its limits, see nbCheckPoseJoint, for the motions of
+// export_motion.py, which turns a hand up as far as its wrist lets it, see hands_flat there: poseCount poses of the
+// rotations of the 19 bones against their rest pose, x y z w, the root's first and unused, in the axes of the library.
+// Needs no figure and no create. Writes per pose and bone the swing and the twist past their limits in radians, two
+// numbers a bone, negative within them, and zero for the root.
+NBSIM_API void nbsim_joints_past( const float* rotations, int poseCount, float* past )
+{
+	nbBoneDef bones[N];
+	nbMakeHumanoidBones( 1.8f, 74.0f, bones, N );
+	for ( int k = 0; k < poseCount; ++k )
+	{
+		b3Quat pose[N];
+		for ( int i = 0; i < N; ++i )
+		{
+			const float* r = rotations + 4 * ( N * k + i );
+			pose[i] = (b3Quat){ { r[0], r[1], r[2] }, r[3] };
+		}
+		float* out = past + 2 * N * k;
+		out[0] = out[1] = 0.0f;
+		for ( int i = 1; i < N; ++i )
+		{
+			nbJointCheck check = nbCheckPoseJoint( bones, i, pose );
+			out[2 * i] = check.swing;
+			out[2 * i + 1] = check.twist;
+		}
+	}
+}
+
 // The mass of every bone of a figure in kilograms, in the order of the library
 NBSIM_API void nbsim_masses( float* masses )
 {

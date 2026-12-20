@@ -14,7 +14,9 @@ the chain as the model lets them bend, see CHAINS, and the feet that lie past th
 to them, see export_motion.feet_within: lying with the toes tucked under and kneeling on the heels. A hand the capture
 has half round about its forearm for a stretch is turned back, see export_motion.hands_round: the left hand of the
 first stretch of 90_17, until the glitch of its wrist. The hands bend at the wrist forward and back as the files have
-it; their tilt to the side, which is not that of a wrist in these files, is left out, see hands in asf_amc.py.
+it; their tilt to the side, which is not that of a wrist in these files, is left out, see hands in asf_amc.py. A hand
+that lies lower than the rest of the body where it touches its ground, propped on it, is turned up at the wrist until
+it lies flat, as far as the wrist bends, see export_motion.hands_flat.
 
 With --bank the stretches of getting up are also written as a bank of motions for the library (export_bank.py,
 nbCreateMotionBank), each also mirrored left for right (make_clip.mirror), as the figure lies on its left side as often
@@ -134,9 +136,12 @@ def touching(scene):
 
 def write(scene, model, out_dir, name, start, end, fastest):
     """Writes one stretch and returns a line about it"""
-    hands = []
+    hands, flat = [], []
     frames, scale, hinges, qpos, past = em.export(scene, model, os.path.join(out_dir, name + '.npz'), on_floor=True,
-                                                  support=touching(scene), chains=CHAINS, within=True, hands=hands)
+                                                  support=touching(scene), chains=CHAINS, within=True, hands=hands,
+                                                  flat=flat)
+    laid = ', %d hands turned up flat, by up to %.0f degrees, %d of them as far as the wrist bends' % (
+        len(flat), float(np.degrees(max(t[2] for t in flat))), sum(t[3] < 1.0 for t in flat)) if flat else ''
     bones = em.bones_of()
     lows = [mc.lowest_body(bones, *mc.pose(bones, f['rotations'], f['root_p'], f['root_q'])) for f in frames]
     heights = [f['root_p'][1] for f in frames]
@@ -146,7 +151,7 @@ def write(scene, model, out_dir, name, start, end, fastest):
         'most %s by %.0f degrees%s' % (
             name, start, end, fastest, len(frames), scale, min(heights), max(heights), 1000.0 * min(lows),
             1000.0 * max(lows), int(np.sum(past > 0.0)), hinges[worst][0], float(np.degrees(past[worst])),
-            ''.join(', %s turned half round' % h for h in hands))), frames
+            ''.join(', %s turned half round' % h for h in hands) + laid)), frames
 
 
 def main():
