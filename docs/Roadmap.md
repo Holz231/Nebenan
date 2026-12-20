@@ -20371,7 +20371,7 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
-### Fußspitze nach innen bei tief gebeugtem Knie: gemessen (20. Dezember 2026)
+### Fußspitze nach innen bei tief gebeugtem Knie: gemessen, die Grenze bleibt (20. Dezember 2026)
 
 Auftrag des Nutzers: „Ja, Fuß messen“. In der Bank zum Aufstehen liegt ein Fuß in 10,8 % der Bilder mehr als 5° über
 seinen Grenzen, der größte Rest nach der Verteilung des Rumpfs. Die Fußspitze darf ab 30° Beugung des Knies 45° nach
@@ -20431,11 +20431,12 @@ keine der gelesenen Arbeiten. Für 50 bis 55° ist keine Quelle gefunden. In den
 über seiner eigenen Grenze (`lfoot` rz bis −76°, Grenze −70°), und die Oberschenkel liegen über ihren, siehe
 „Aufsteh-Aufnahmen über den Grenzen“.
 
-**Nicht gebaut, zu entscheiden.** 55° deckte die Aufnahmen und kostet mit dem Netz von Training 6 nichts Messbares, ist
-aber von keiner gelesenen Quelle gedeckt. 32 bis 35° wären gedeckt und bringen in der Bank zum Aufstehen 0,8
-Prozentpunkte. Eine Grenze für das tief gebeugte Knie bräuchte eine dritte Stufe in `nbBoneDef`, das Modell für
-ProtoMotions und die Daten neu. `tools/measure/foot_deep.sh` wiederholt beide Messungen, mit dem Netz von 8d, sobald es
-eines gibt.
+**Entschieden: Die Grenze bleibt.** Auf „was du meinst“ des Nutzers, nach der Empfehlung. 55° deckte die Aufnahmen und
+kostet mit dem Netz von Training 6 nichts Messbares, ist aber von keiner gelesenen Quelle gedeckt, und die Aufnahme ist
+in diesen Bildern selbst unsicher. 32 bis 35° wären gedeckt, bringen in der Bank zum Aufstehen aber nur 0,8
+Prozentpunkte und bräuchten eine dritte Stufe der Grenze in `nbBoneDef`, ein geändertes Modell für ProtoMotions und die
+Daten neu. `tools/measure/foot_deep.sh` wiederholt beide Messungen mit dem Netz von 8d, sobald es eines gibt; fällt die
+Figur dann beim Knien, weil der Fuß der Aufnahme nicht folgen kann, wird neu entschieden.
 
 ### Aufsteh-Aufnahmen über den Grenzen: Ursachen gemessen, Rumpf in der Ellipse verteilt (20. Dezember 2026)
 
@@ -20532,9 +20533,10 @@ CMU: `lfoot` rz bis −76°, eigene Grenze −70°. Auf dem Bauch liegend mit fa
 hat, oder die Marker am Fuß, ist nicht gemessen.
 
 **Nicht gebaut, zu entscheiden:** weitere Grenzen, wo ein Mensch weiter geht (Außendrehung des gehobenen Arms, Spreizen
-des gebeugten Beins, Zehen nach innen beim Knien, Rumpf vor); die Zehen liegend in der Umrechnung auf 40° begrenzen; für
-die Ellbogen ist mit den Daten der Aufnahme keine Ebene in den Grenzen. Die Werkzeuge liegen im Scratchpad
-(`getup/gudump.c`, `spread_ell.py`, `wrists.py`).
+des gebeugten Beins, Rumpf vor; die Zehen nach innen beim Knien sind gemessen und bleiben, siehe „Fußspitze nach innen
+bei tief gebeugtem Knie“); die Zehen liegend in der Umrechnung auf 40° begrenzen; für die Ellbogen ist mit den Daten der
+Aufnahme keine Ebene in den Grenzen. Die Werkzeuge liegen im Scratchpad (`getup/gudump.c`, `spread_ell.py`,
+`wrists.py`).
 
 ### Überschuss der Oberschenkel an den Fuß (19. Dezember 2026)
 
