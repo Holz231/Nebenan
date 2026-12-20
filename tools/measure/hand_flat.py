@@ -33,8 +33,8 @@ and 964 by the library. For a count that holds, run nebenan_limit_check on a ban
 in the ten stretches of getting up, by 32 mm in the median and 125 at most. Laying it flat takes a turn of 15 degrees
 in the median and 36 at most; the wrist then stands at 52 degrees in the median and 87 at most, past its limit of 70
 in 95, by up to 17. There the forearm of the figure points down as that of the file, 75 degrees in the median, and its
-hand by 42, as that of the file without its tilt; with its tilt the hand of the file points down by 12. Ways before
-flat within point pointin, of the 1315 low frames: the hands lift the body by more than 1 mm in 24, 5, 6, 14 and 18 %, by
+hand by 42, as that of the file without its tilt; with its tilt the hand of the file points down by 12. Ways before flat
+within point pointin, of the 1315 low frames: the hands lift the body by more than 1 mm in 24, 5, 6, 14 and 18 %, by
 10.2, 1.2, 2.7, 3.8 and 6.3 mm in the mean, by more than 50 mm in 8, 0, 3, 2 and 5 %, at most by 125, 35, 81, 87 and
 93 mm; nebenan_limit_check counts a left hand more than 5 degrees past in 0.00, 2.34, 0.00, 18.04 and 0.00 % of the
 frames and a right one in 0.04, 0.60, 0.04, 31.28 and 0.04 %. Where the hand of the file points against its forearm
