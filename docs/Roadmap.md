@@ -20371,6 +20371,87 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Handgelenk 90° nach hinten (20. Dezember 2026)
+
+Auf die Frage, ob das Handgelenk der Figur auf 90° nach hinten geweitet werden soll (Messung im Abschnitt darunter),
+hat der Nutzer geantwortet: „was denkst du“. Das habe ich als Auftrag gelesen, nach meiner Empfehlung zu bauen; die
+Empfehlung war weiten. Das ist meine Auslegung seiner Antwort. Zurück auf 70° geht es mit `git revert` dieses Commits,
+dem Modell davor in ProtoMotions und den Daten von f1369b1, die daneben liegen.
+
+Das Handgelenk beugt die Hand jetzt 90° statt 70° nach hinten, zum Handrücken. Zur Handfläche bleiben es 70°, zur Seite
+30 und 35°, um sich selbst 90°. Aus eigener Kraft beugt ein Mensch es 66 bis 75° nach hinten, von außen gedrückt etwa
+90°, wie aufgestützt auf die flache Hand. Die Figur darf die 90° in jeder Lage, auch in der Luft.
+
+**Geändert.** `nbMakeHumanoidBones` in `src/figure.c`: die Beugung der Hand nach hinten, rechts gespiegelt.
+`tools/protomotions/nebenan_humanoid.xml`, mit `export_mjcf` neu geschrieben: nur die Bereiche von `hand_left_x`
+(−1,221730 bis 1,570796 statt bis 1,221730) und `hand_right_x` (gespiegelt); in ProtoMotions eingesetzt, das Modell
+davor liegt als `~/nebenan_humanoid_vor_handgelenk.xml`. `PoseCheckJointTest` prüft die Beugung des Handgelenks jetzt
+mit: 80° nach hinten liegt 10° in den Grenzen, 100° nach hinten und 80° zur Handfläche je 10° darüber, links und
+rechts. Neun Prüfsummen mit bewegter Figur ändern sich (Wand, Figur, Folgen, Steuern, Gang nach Clips, Aufstehen, drei
+beim Nachführen), dieselben neun mit denselben Werten wie in der Messkopie. Alle 316 Tests bestehen unter Linux, mit
+MinGW und mit MSVC, alle 43 Prüfsummen sind auf den dreien gleich.
+
+`export_motion.hands_flat` ist bis auf seinen Kommentar nicht geändert: Es fragt die Grenzen bei der Bibliothek ab und
+dreht die Hände damit von selbst bis 90°. `tools/measure/hand_flat.py` zählt die Grenze jetzt je Hand mit 90° nach
+hinten.
+
+**Messkopie.** `tools/measure/limits_wider.patch` ist auf diesen Stand geschrieben: Ohne Schalter steht
+`NB_LIM_HAND_BACK` auf 90, mit `NB_LIM_HAND_BACK=70` ist es das Handgelenk von vorher. Geprüft: Ohne Schalter bestehen
+alle 316 Tests mit den 43 Prüfsummen der Bibliothek, und die Umrechnung von CMU gibt die 15 Bewegungen und die Bank zum
+Aufstehen Byte für Byte wieder. Mit 70 kommen die neun Prüfsummen von vorher zurück, und die neue Prüfung des
+Handgelenks in `PoseCheckJointTest` schlägt fehl, wie sie soll.
+
+**Gegen die Messung.** Die Bibliothek läuft mit der neuen Grenze wie die Messkopie mit `NB_LIM_HAND_BACK=90`:
+
+- Aufstehen nach der Bank ohne Netz: alle 192 Aufzeichnungen Byte für Byte gleich (Saaten 9151 und 9152, je 48 Stürze,
+  mit der Bank von vorher und mit der bei 90° umgerechneten). In jedem der vier Läufe stehen 48 von 48 auf.
+- Das Netz von Training 6: 24 von 24 Läufen Byte für Byte gleich (Saat 12007, 12 Stile, Gamepad und zufällig). 18 der
+  24 geben etwas anderes aus als mit 70°.
+- `nebenan_limit_check` gibt auf drei Bänken dasselbe aus (Aufstehen, CMU bei 70° und bei 90° umgerechnet).
+
+**Daten von 8d neu geschrieben** (21:27 bis 21:56): CMU umgerechnet und `training8.sh`, gegen die Daten von f1369b1.
+
+| Daten | anders als vorher |
+| --- | --- |
+| CMU, 15 Bewegungen (2 350 Bilder) | 5 ändern sich: 140_01, 140_02, 77_16, 77_17, 77_18. Alle 15 sind die der Messkopie bei 90°, bis auf die Meldung, wie weit ein Scharnier über dem Bereich des Modells liegt (`past`): Für die Hände steht dort in vier Bewegungen jetzt 0 statt bis zu 16,6°, weil das neue Modell weiter reicht |
+| Bank zum Aufstehen | ändert sich; Byte für Byte die der Messkopie bei 90° |
+| CrowdDNA, 2 443 Dateien | mit der neuen Bibliothek zur Probe noch einmal umgerechnet: keine Datei ändert sich |
+| 36 Bänke, Stöße, Quellen | Byte für Byte gleich |
+| Bewegungsdatei `~/nebenan_t8d.pt` | 12 032 Bewegungen und 3 226 222 Bilder wie vorher, alle Werte endlich. 244 Bilder in 10 Bewegungen ändern sich: fünf Stücke zum Aufstehen und ihre Spiegelbilder |
+
+- Drehungen und Gelenkwinkel ändern sich nur an den Händen, je Hand in 91 Bildern. Die Orte der Körper ändern sich in
+  198 Bildern um höchstens 0,043 m (die Höhe der Wurzel), dazu ihre Geschwindigkeiten.
+- Die Kontakte ändern sich in 112 Bildern: Dort berühren im Mittel 2,71 Knochen den Boden statt 2,12. Neu berühren ihn
+  die Füße in je 24 Bildern, die Hände in je 19 und die Schienbeine in je 8; nicht mehr die Füße in je 15, die Hände in
+  je 2 und die Schienbeine in je einem.
+- Die schnellsten Bewegungen sind wie vorher (CMU 46° und 0,425 m in einem Bild, 90_17_0; nach den Bänken 0,393 m in
+  Elated).
+- Die Daten von f1369b1 liegen daneben: `~/data/cmu/motions_f1369b1`, `~/data/cmu/getup_f1369b1.nbbank` und
+  `~/nebenan_t8d_f1369b1.pt` mit `.pushes.json` und `.sources`.
+
+**Die Hände in den Aufnahmen von CMU.** `hand_flat.py`, Weg `now`, schreibt mit der Bibliothek Byte für Byte die Daten
+auf der Platte und gibt die Zahlen der Spalte 90° im Abschnitt darunter aus: 472 Hände gedreht, 471 ganz und eine bis
+zu einer Grenze (140_03_1), im Median 15° und höchstens 36°. Die Hände heben den Körper im Mittel der 1315 tiefen
+Bilder um 1,3 mm statt 2,7, über 50 mm in keinem Bild statt in 3 %, höchstens 35 mm statt 80. 19 Hände bleiben mehr
+als 1 mm tiefer als der übrige Körper (vorher 92), im Median 34 mm. Die zugefügte Drehung ändert sich in 50 Schritten
+um mehr als 5°, in 4 um mehr als 10°, in keinem um mehr als 20° (höchstens 19,4°, 140_03_1 Bild 35).
+
+**Bilder über den Grenzen, mit den neuen Daten** (`nebenan_limit_check`, mehr als 5° darüber): Bank zum Aufstehen 6,4 %
+und die 15 Bewegungen von CMU 5,5 %, wie vorher, die linke Hand in keinem Bild, die rechte in 0,04 % (Drehung, aus der
+Aufnahme). CrowdDNA 0,2 % wie vorher, die Hände in keinem Bild. Die 36 Bänke 2,7 % statt 3,0 %: die linke Hand in 0,17
+statt 0,26 % der Bilder, die rechte in 0,28 statt 0,50 %.
+
+**Das Netz von Training 6 unter starken Stößen.** Die Bänke sind dieselben wie bei der Messung, und die Bibliothek
+läuft wie die Messkopie bei 90° (24 von 24 Läufen oben). Neu gelaufen sind nur diese 24; die 336 Läufe der Messung im
+Abschnitt darunter gelten damit für die Bibliothek: 229 Stürze nach einem Stoß in 22 833 Stößen (1,00 je 100) gegen 216
+in 22 828 (0,95) mit 70°, p = 0,59; 5 364 gegen 5 442 Auffangen (p = 0,27); der mittlere Abstand zur Animation 0,1680 m
+bei beiden. Das Netz hat mit 70° gelernt; ein Netz von 8d lernt mit der neuen Grenze.
+
+**Nicht gemessen:** was ein Netz tut, das mit 90° lernt; welche Grenze die eine Hand in 140_03_1 hält.
+
+**Nicht geändert:** die Beugung zur Handfläche (70°); die Grenze ist in der Luft dieselbe wie aufgestützt; das Release
+`demo-daten-2026-12-15`, die Demo und ihre Bänke bleiben auf ihrem Stand.
+
 ### Handgelenk 90° nach hinten: gemessen, zur Entscheidung (20. Dezember 2026)
 
 Auftrag des Nutzers: „Ja, 90° messen“, auf die Frage, ob gemessen werden soll, ob die Figur mit 90° statt 70° am
@@ -20458,13 +20539,15 @@ Schulter ist am selben Tag ebenso entschieden worden.
 der tiefen Bilder), die Figur steht in 96 von 96 Stürzen auf, und mehr Stürze unter Stößen sind nicht belegt. Dagegen
 spricht: Aus eigener Kraft beugt ein Mensch das Handgelenk nur etwa 70°, die Figur dürfte es dann auch in der Luft 90°.
 
-**Offen, Entscheidung des Nutzers:** das Handgelenk 90° statt 70° nach hinten beugen lassen.
+**Offen war, Entscheidung des Nutzers:** das Handgelenk 90° statt 70° nach hinten beugen lassen. Gebaut am selben
+Abend, siehe „Handgelenk 90° nach hinten“ davor.
 
 ### Hände flach bis zur Grenze des Handgelenks (20. Dezember 2026)
 
 Auftrag des Nutzers: „Ja, Hände flach“, auf die Frage, ob die Hände in den Aufnahmen von CMU bis zur Grenze des
 Handgelenks flach gelegt werden sollen (Punkt 1 unter „Offen“ im nächsten Abschnitt). Gebaut ist der Weg `within` von
-dort, als Schritt der Umrechnung von CMU. Die Grenze des Handgelenks bleibt bei 70° nach hinten.
+dort, als Schritt der Umrechnung von CMU. Die Grenze des Handgelenks bleibt bei 70° nach hinten (am selben Abend auf
+90° geweitet, siehe „Handgelenk 90° nach hinten“ davor; die Zahlen dieses Abschnitts sind die mit 70°).
 
 **Gebaut.**
 
@@ -20552,7 +20635,8 @@ und Bodenberührung.
 **Offen, Entscheidung des Nutzers.** Punkt 2 aus dem nächsten Abschnitt bleibt: das Handgelenk 90° statt 70° zurück
 beugen lassen. Das beträfe die 92 Hände, die jetzt an der Grenze stehen (77_16, 77_17, 140_02). Es ändert eine Grenze
 des Körpers für jede Hand der Figur; vorher wäre zu messen, ob die Figur damit öfter fällt. Gemessen am selben Tag,
-siehe „Handgelenk 90° nach hinten: gemessen, zur Entscheidung“ davor.
+siehe „Handgelenk 90° nach hinten: gemessen, zur Entscheidung“ davor, und am selben Abend gebaut, siehe „Handgelenk 90°
+nach hinten“.
 
 ### Hände beim Aufstützen: was flach legen kostet (20. Dezember 2026)
 
@@ -20562,7 +20646,7 @@ Handgelenk dort weiter beugen müsste, woher der Rest kommt und was fünf Wege d
 Weg ändert die Aufnahmen oder eine Grenze des Körpers, das entscheidet der Nutzer.
 
 Nachtrag vom selben Tag: Punkt 1 unter „Offen“ ist gebaut, siehe den Abschnitt davor. Der Weg `now` dieses Abschnitts
-heißt in `hand_flat.py` seitdem `before`.
+heißt in `hand_flat.py` seitdem `before`. Punkt 2 ist am selben Abend gebaut, siehe „Handgelenk 90° nach hinten“.
 
 **Wie viel fehlt.** `tools/measure/hand_flat.py`, Weg `now`, Stand 5156a87: die 15 Bewegungen von CMU, 2350 Bilder,
 4700 Hand-Bilder (jede Hand in jedem Bild). Gezählt sind Hände, die in einem Bild mit Bodenberührung mehr als 1 mm

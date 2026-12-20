@@ -877,7 +877,7 @@ float nbMakeHumanoidBones( float height, float mass, nbBoneDef* bones, int capac
 
 		// The shoulder lifts the arm 160 degrees forward and out, 40 back and in, and turns it 110 in and 90 out. The
 		// elbow bends 145 degrees and stretches 5 past straight. The hand, its palm toward the thigh, turns 90 either way
-		// with the forearm, as a forearm does (80 to 90 each way), and then bends 70 toward the palm and 70 back, as a
+		// with the forearm, as a forearm does (80 to 90 each way), and then bends 70 toward the palm and 90 back, as a
 		// wrist does (80 and 70), 30 forward to the thumb and 35 back. The elbow is a hinge, so the turn of the forearm is
 		// the first part of the joint of the hand, and the bend is taken in the frame it turned to (swingAfterTwist).
 		// Until round 263 the hand bent first and then turned, 60 toward the palm and 55 back, 25 to the thumb, turned 80,
@@ -887,13 +887,19 @@ float nbMakeHumanoidBones( float height, float mass, nbBoneDef* bones, int capac
 		// 100STYLE turns an upper arm in by up to 122 degrees with a hand behind the back (ArmsBehindBack) and 96 with the
 		// arms folded; at 110, 5 % of the frames of the first lie past, 31 % at 90. A hand on the hip (Akimbo) bends to the
 		// thumb by 29 degrees in half of its frames.
+		// Until 20 December 2026 the wrist bent 70 degrees back, as far as it goes by its own muscles (66 to 75).
+		// Pressed from outside it goes to about 90, as under the weight of the body propped on the flat hand with the
+		// forearm upright. In the recordings of getting up 92 of the 472 hands propped on the ground stopped at 70 and
+		// lay up to 80 mm lower than the rest of the body, at 90 one of them still stops at a limit. With the network of
+		// training 6 under strong pushes no more falls are established (229 against 216 after 22 830 pushes, p = 0.59),
+		// see "Handgelenk 90° nach hinten" in docs/Roadmap.md. Back is toward -y on the left and +y on the right.
 		// Until 20 December 2026 the shoulder turned the arm 60 degrees out. A person turns it out by 62 to 82 degrees
 		// with the arm at the side and by 91 to 118 with it lifted 90 degrees to the side (McCully 2005, Vairo 2012, Roy
 		// 2009, Gill 2020), and the recordings of getting up lie on the back with an arm out to the side turned out by 66
 		// to 88: at 60 an upper arm lay more than 5 degrees past in 1.33 % of their frames a side, at 90 in none. The
 		// limit is the same at every lift, see "Schulter 90° nach außen" in docs/Roadmap.md.
 		nbSetLimits( bones + upperArm, -40.0f, 160.0f, -160.0f, 40.0f, -90.0f, 110.0f );
-		nbSetLimits( bones + hand, -35.0f, 30.0f, -70.0f, 70.0f, -90.0f, 90.0f );
+		nbSetLimits( bones + hand, -35.0f, 30.0f, -90.0f, 70.0f, -90.0f, 90.0f );
 		bones[hand].swingAfterTwist = true;
 
 		// The arms swing loose from a light hit and after the trunk, slower than the head, see nbBoneDef::flinch

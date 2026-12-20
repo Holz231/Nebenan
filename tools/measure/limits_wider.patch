@@ -1,5 +1,5 @@
 diff --git a/src/figure.c b/src/figure.c
-index 0cc9eb5..d6e6a24 100644
+index 08d6d24..2e47da6 100644
 --- a/src/figure.c
 +++ b/src/figure.c
 @@ -678,6 +678,14 @@ static nbBoneDef nbSegment( const char* name, int parent, b3Vec3 pivot, b3Vec3 c
@@ -33,18 +33,18 @@ index 0cc9eb5..d6e6a24 100644
  
  	// The neck from the top of the chest, 12 cm thick, and the head on it: a rounded box as wide, deep and high as the
  	// heads of the men measured, 15.3, 20 and 23 cm, from the chin at 1.57 m to the top at 1.80 m. A capsule is as wide
-@@ -892,8 +901,8 @@ float nbMakeHumanoidBones( float height, float mass, nbBoneDef* bones, int capac
+@@ -898,8 +907,8 @@ float nbMakeHumanoidBones( float height, float mass, nbBoneDef* bones, int capac
  		// 2009, Gill 2020), and the recordings of getting up lie on the back with an arm out to the side turned out by 66
  		// to 88: at 60 an upper arm lay more than 5 degrees past in 1.33 % of their frames a side, at 90 in none. The
  		// limit is the same at every lift, see "Schulter 90° nach außen" in docs/Roadmap.md.
 -		nbSetLimits( bones + upperArm, -40.0f, 160.0f, -160.0f, 40.0f, -90.0f, 110.0f );
--		nbSetLimits( bones + hand, -35.0f, 30.0f, -70.0f, 70.0f, -90.0f, 90.0f );
+-		nbSetLimits( bones + hand, -35.0f, 30.0f, -90.0f, 70.0f, -90.0f, 90.0f );
 +		nbSetLimits( bones + upperArm, -40.0f, 160.0f, -160.0f, 40.0f, -nbLimEnv( "NB_LIM_ARM_OUT", 90.0f ), 110.0f );
-+		nbSetLimits( bones + hand, -35.0f, 30.0f, -nbLimEnv( "NB_LIM_HAND_BACK", 70.0f ), 70.0f, -90.0f, 90.0f );
++		nbSetLimits( bones + hand, -35.0f, 30.0f, -nbLimEnv( "NB_LIM_HAND_BACK", 90.0f ), 70.0f, -90.0f, 90.0f );
  		bones[hand].swingAfterTwist = true;
  
  		// The arms swing loose from a light hit and after the trunk, slower than the head, see nbBoneDef::flinch
-@@ -950,7 +959,8 @@ float nbMakeHumanoidBones( float height, float mass, nbBoneDef* bones, int capac
+@@ -956,7 +965,8 @@ float nbMakeHumanoidBones( float height, float mass, nbBoneDef* bones, int capac
  		// 77 out, a pose neither bank comes near: of their frames 0.004 % lie past the twist. Measured with the joint
  		// rotations of both banks against the limits as Box3D takes them, by scratch tools of 15 December 2026, see
  		// docs/Roadmap.md.

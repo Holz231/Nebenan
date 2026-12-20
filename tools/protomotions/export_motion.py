@@ -321,16 +321,17 @@ def hands_flat(frames, bones, support=None):
     median and 125 at most, all in the ten stretches of getting up, and make_clip.floor, which puts the lowest point
     of the body on the ground, lifted the body off it: by 10.2 mm in the mean of the 1315 frames in which it is low
     and touches its ground, by more than 50 mm in 8 % of them. Laying such a hand flat takes a turn of 15 degrees in
-    the median and 36 at most. For 92 of them that passes what the wrist of the figure bends back, 70 degrees, by up to
-    17; those turn to the limit and stay lower, by up to 80 mm, nearly all in 77_16 and 77_17. With the hands turned
-    the body is lifted by 2.7 mm in the mean, by more than 50 mm in 3 % of those frames.
+    the median and 36 at most. While the wrist of the figure bent 70 degrees back, 92 of them stopped at that limit
+    and stayed lower, by up to 80 mm, nearly all in 77_16 and 77_17, and the body was lifted by 2.7 mm in the mean.
+    Since the wrist bends 90 back, the same day, one stops at a limit; 19 stay lower by up to 35 mm, 18 of them lying
+    level, and the body is lifted by 1.3 mm in the mean, by more than 50 mm in none of those frames.
 
     Every keyframe on its own: the turn comes and goes as the hand is put down and lifted, by more than 10 degrees
     from one keyframe to the next in 4 places of those motions, at most by 19.4. Only the hands turned change, every
     other number stays as it was; the hand is the last bone of its arm. Turn the hands last, after arms_out, and before
     the motion is put on its ground. Returns per hand turned its keyframe, its bone, the angle it turned by in radians
     and the share that is of the turn that lays it flat, 1 for the whole. Since 20 December 2026, see "Hände flach bis
-    zur Grenze des Handgelenks" in the roadmap."""
+    zur Grenze des Handgelenks" and "Handgelenk 90° nach hinten" in the roadmap."""
     up = np.array([0.0, 1.0, 0.0])
     others = [i for i in range(len(bones)) if i not in HAND_BONES]
     turned = []

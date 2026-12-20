@@ -2489,8 +2489,11 @@ dreht es 40° nach innen und 45° nach außen, das Knie beugt sich 160° (beides
 eine Mitte“ und „Knie bis 160°“ in der [Roadmap](docs/Roadmap.md); vorher 135° nach vorn, 45° hinaus und 25° hinein um
 die Ruhelage, 90° gebeugt nur 23° hinaus, und ein Knie bis 140°). Die Gelenke der Wirbelsäule, seit `active-ragdoll-37`
 vier, beugen sie zusammen 75° nach vorn, 30° zurück und 34° zur Seite und drehen sie 40°, Hals und Kopf neigen sich
-zusammen 45° in jede Richtung und drehen sich 70°. Das Handgelenk beugt die Hand 60° zur Handfläche und 55° zurück, 25°
-zum Daumen und 35° zum kleinen Finger. Nur das Sprunggelenk geht weiter als nach dem Lehrbuch, 40° hinauf und 50° hinab,
+zusammen 45° in jede Richtung und drehen sich 70°. Das Handgelenk beugt die Hand 70° zur Handfläche und 90° zurück, 30°
+zum Daumen und 35° zum kleinen Finger (seit Runde 263, vorher 60°, 55° und 25°; zurück seit dem 20. Dezember 2026 90°,
+vorher 70°, siehe „Handgelenk 90° nach hinten“ in der [Roadmap](docs/Roadmap.md)): zurück so weit, wie es aufgestützt
+unter dem Körpergewicht nachgibt, aus eigener Kraft sind es etwa 70°. Auch das Sprunggelenk geht weiter als nach dem
+Lehrbuch, 40° hinauf und 50° hinab,
 so weit, wie ein Mensch die Zehen unter seinem Gewicht im Ausfallschritt hebt: Mit den 25° der Neutral-Null-Methode,
 ohne Gewicht gemessen, fing sich die Figur nach einem Siebtel weniger Treffern. Das Knie der Figur ist ein Scharnier,
 und die Drehung des Unterschenkels, die ein Mensch im Knie hat, nimmt ihr Fuß, und wie beim Menschen umso weiter, je

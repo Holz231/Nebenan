@@ -27,7 +27,9 @@ per stretch.
 The limits are counted here as nbCheckJointRotation of src/figure_check.c takes them, with the tangent and arc tangent
 of Python where the library has those of Box3D: the swing of a hand reads up to 0.4 degrees otherwise, and of the 2350
 frames with the tilt of the file a hand lies more than 5 degrees past in 616 and 973 here, left and right, and in 605
-and 964 by the library. For a count that holds, run nebenan_limit_check on a bank of out_root/<way>/*.npz.
+and 964 by the library. For a count that holds, run nebenan_limit_check on a bank of out_root/<way>/*.npz. The
+wrist of the figure bends 90 degrees back since the evening of 20 December 2026, see BACK; the numbers below were taken
+with 70, and the ways within and pointin now turn as far as 90.
 
 20 December 2026 at 5156a87: of 4700 hands and frames 472 have a hand more than 1 mm lower than every other bone, all
 in the ten stretches of getting up, by 32 mm in the median and 125 at most. Laying it flat takes a turn of 15 degrees
@@ -43,7 +45,11 @@ changes by up to 77.9 degrees in a frame, by more than 40 in 6 of 4670 hands and
 The same day with hands_flat built in, way now: 472 hands turned, 92 of them as far as the wrist bends; the hands lift
 the body by more than 1 mm in 6 % of the low frames, by 2.7 mm in the mean, by more than 50 mm in 3 %, at most by 80 mm;
 nebenan_limit_check counts the hands past as before, 0.00 and 0.04 %; way before writes the data of 5156a87 byte for
-byte."""
+byte.
+
+The same evening with the wrist at 90 degrees back, way now: 472 hands turned, 1 of them as far as the wrist bends; the
+hands lift the body by more than 1 mm in 5 % of the low frames, by 1.3 mm in the mean, by more than 50 mm in none, at
+most by 35 mm; nebenan_limit_check counts the hands past as before."""
 import math
 import os
 import sys
@@ -68,15 +74,19 @@ others = [i for i in range(len(bones)) if i not in HANDS]
 UP = np.array([0.0, 1.0, 0.0])
 NEAR, FAR, RADIUS = bones[9]['start'][1], bones[9]['end'][1], bones[9]['radius']
 # The frame of the joint of the hand, its twist about z, and the tangents of a quarter of its limits, as
-# nbCheckJointRotation of src/figure_check.c takes them
+# nbCheckJointRotation of src/figure_check.c takes them: toward +x and -x, +y and -y of the joint. The wrist bends BACK
+# degrees back, toward -y on the left hand and +y on the right, 70 until 20 December 2026
 J = np.array([-math.sin(math.pi / 4.0), 0.0, 0.0, math.cos(math.pi / 4.0)])
-TANS = [math.tan(math.radians(a) / 4.0) for a in (30.0, 35.0, 70.0, 70.0)]
+BACK = 90.0
+TANS = {9: [math.tan(math.radians(a) / 4.0) for a in (30.0, 35.0, 70.0, BACK)],
+        12: [math.tan(math.radians(a) / 4.0) for a in (30.0, 35.0, BACK, 70.0)]}
 TWIST = math.radians(90.0)
 
 
-def check(local):
-    """How far the swing and the twist of a hand lie past their limits, in radians, negative within, and the swing as
-    the tangent of a quarter of its angle about x and y of the joint"""
+def check(local, hand):
+    """How far the swing and the twist of a hand, bone 9 or 12, lie past their limits, in radians, negative within, and
+    the swing as the tangent of a quarter of its angle about x and y of the joint"""
+    tans = TANS[hand]
     q = mc.unit(mc.qmul(mc.qmul(mc.qconj(J), np.array(local, float)), J))
     if q[3] < 0.0:
         q = -q
@@ -92,9 +102,9 @@ def check(local):
     ty = (q[2] * q[0] + q[3] * q[1]) * inv
     length = math.hypot(tx, ty)
     if length < 1.0e-6:
-        return -4.0 * math.atan2(min(TANS), 1.0), past_twist, tx, ty
-    ex = abs(tx) / (TANS[0] if tx >= 0.0 else TANS[1])
-    ey = abs(ty) / (TANS[2] if ty >= 0.0 else TANS[3])
+        return -4.0 * math.atan2(min(tans), 1.0), past_twist, tx, ty
+    ex = abs(tx) / (tans[0] if tx >= 0.0 else tans[1])
+    ey = abs(ty) / (tans[2] if ty >= 0.0 else tans[3])
     scale = math.hypot(ex, ey)
     return 4.0 * math.atan2(length * (scale - 1.0), scale + length * length), past_twist, tx, ty
 
@@ -175,8 +185,8 @@ def flatten(frames, support, apply, within, scene):
             def left(share):
                 dy = math.sin(math.asin(max(d[1], -1.0)) + share * angle)
                 return max(rest - (p[i][1] + min(NEAR * dy, FAR * dy) - RADIUS), 0.0)
-            swing0, twist0, tx0, ty0 = check(local)
-            swing1, twist1, tx1, ty1 = check(turned(1.0))
+            swing0, twist0, tx0, ty0 = check(local, i)
+            swing1, twist1, tx1, ty1 = check(turned(1.0), i)
             share = 1.0
             if max(swing1, twist1) > 0.0:
                 if max(swing0, twist0) > 0.0:
@@ -185,7 +195,7 @@ def flatten(frames, support, apply, within, scene):
                     low, high = 0.0, 1.0
                     for _ in range(24):
                         share = 0.5 * (low + high)
-                        s, t, _, _ = check(turned(share))
+                        s, t, _, _ = check(turned(share), i)
                         if max(s, t) > 0.0:
                             high = share
                         else:
@@ -227,14 +237,14 @@ def point(frames, targets, within):
             def turned(share):
                 return mc.unit(mc.qmul(axis_angle(axis, share * angle), local))
             share = 1.0
-            if within and max(check(turned(1.0))[:2]) > 0.0:
-                if max(check(local)[:2]) > 0.0:
+            if within and max(check(turned(1.0), i)[:2]) > 0.0:
+                if max(check(local, i)[:2]) > 0.0:
                     share = 0.0
                 else:
                     low, high = 0.0, 1.0
                     for _ in range(24):
                         share = 0.5 * (low + high)
-                        if max(check(turned(share))[:2]) > 0.0:
+                        if max(check(turned(share), i)[:2]) > 0.0:
                             high = share
                         else:
                             low = share
@@ -278,7 +288,7 @@ def write(scene, model_, out_dir, name, start, end, fastest):
             turn = max(turn, float(np.degrees(2.0 * np.arccos(d))))
     for f in frames:
         for i in HANDS:
-            s, t, _, _ = check(f['rotations'][i])
+            s, t, _, _ = check(f['rotations'][i], i)
             past[i] += max(s, t) > math.radians(5.0)
             swing[i] += s > math.radians(5.0)
             twist[i] += t > math.radians(5.0)

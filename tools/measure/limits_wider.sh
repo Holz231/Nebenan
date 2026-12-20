@@ -10,7 +10,9 @@
 # VARIANTS, GETUP_SEEDS, SEEDS and STYLES from the environment; by default those of 20 December 2026, but for the
 # shoulder: measured as arm90 NB_LIM_ARM_OUT=90 against the library at 60, it turns 90 degrees out in the library since
 # that day, and arm60 is the shoulder of before. The wrist bent back was measured the same day with
-# VARIANTS="hand90 NB_LIM_HAND_BACK=90", see "Handgelenk 90° nach hinten" in docs/Roadmap.md. A variant is a
+# VARIANTS="hand90 NB_LIM_HAND_BACK=90" against the library at 70; it bends 90 back in the library since that evening,
+# and VARIANTS="hand70 NB_LIM_HAND_BACK=70" is the wrist of before, see "Handgelenk 90° nach hinten" in
+# docs/Roadmap.md. A variant is a
 # name and its switches, variants are separated by semicolons. "now" is the copy without a switch, which runs bit for
 # bit as the library. Per variant: the frames more than 5 degrees past in OUT/count, the unit tests in OUT/unit (they go
 # on past failures, and a changed hash only prints), getting up after the bank without a network, 48 falls a seed, in

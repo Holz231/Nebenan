@@ -2690,7 +2690,9 @@ und die doppelten 139_16 bis 139_18. Die Daten bleiben auf dem PC, nicht im Repo
   wie die Bibliothek sie misst (`nbsim_joints_past`, `nbCheckPoseJoint`). 380 Hände bekommen die ganze Drehung, 92
   drehen bis zur Grenze und bleiben tiefer (77_17, 77_16, 140_02). Das Heben sinkt auf 2,7 mm, keine Hand liegt weiter
   über ihren Grenzen als vorher, das Aufstehen ohne Netz gelingt in 48 von 48 Läufen. Siehe „Hände flach bis zur Grenze
-  des Handgelenks“ in docs/Roadmap.md.
+  des Handgelenks“ in docs/Roadmap.md. Seit das Handgelenk der Figur am selben Abend 90° statt 70° nach hinten beugt
+  („Handgelenk 90° nach hinten“), dreht nur noch eine der 472 Hände bis zu einer Grenze. 19 bleiben tiefer, um bis zu
+  35 mm, und das Heben sinkt auf 1,3 mm.
 - `export_cmu.py` macht das für alle 13 Aufnahmen; `training8.sh` nimmt sie mit `CMU=<Ordner>` dazu, gespiegelt,
   geschnitten und gepackt wie die anderen, ohne Stöße.
 
@@ -3334,6 +3336,10 @@ Arbeitsordner zuerst leert; `~/nb-t8` steht für den Ordner dieses Repos:
    unterscheidet es sich auch in beiden Schultern: Der Oberarm dreht 90° statt 60° nach außen (`upper_arm_left_z`,
    `upper_arm_right_z`). Hier eingespielt am selben Tag, das Modell davor liegt als
    `~/nebenan_humanoid_vor_schulter.xml`.
+   Seit dem Handgelenk 90° nach hinten (20. Dezember 2026, siehe „Handgelenk 90° nach hinten“ in `docs/Roadmap.md`)
+   unterscheidet es sich auch in beiden Handgelenken: Die Hand beugt sich 90° statt 70° nach hinten (`hand_left_x`,
+   `hand_right_x`). Hier eingespielt am selben Abend, das Modell davor liegt als
+   `~/nebenan_humanoid_vor_handgelenk.xml`.
 2. Die Aufnahmen von CMU umrechnen (siehe „Die Aufnahmen von CMU auf der Figur“; die ASF-Dateien liegen neben den
    AMC-Dateien). Hier geschehen am 15. Dezember 2026, mit Rumpf und Hals verteilt; die Bank zum Aufstehen
    kommt mit `--bank` dazu. Seit den Armen aus dem Körper (16. Dezember 2026) und den Beinen auseinander
@@ -3350,6 +3356,9 @@ Arbeitsordner zuerst leert; `~/nb-t8` steht für den Ordner dieses Repos:
    noch einmal, hier geschehen am selben Tag: Alle 15 Bewegungen und die Bank zum Aufstehen ändern sich, CrowdDNA nicht.
    Seit dem Boden der Aufnahme (20. Dezember 2026, siehe „Stehende Figur von 77_18 schwebt nicht mehr“) CMU noch
    einmal, hier geschehen am selben Tag: 77_18, 140_03_0 und die Bank zum Aufstehen ändern sich.
+   Seit den flachen Händen und dem Handgelenk 90° nach hinten (20. Dezember 2026, siehe „Hände flach bis zur Grenze des
+   Handgelenks“ und „Handgelenk 90° nach hinten“) CMU noch zweimal, hier geschehen am selben Tag, zuletzt um 21:27: Mit
+   dem Handgelenk ändern sich 5 der 15 Bewegungen und die Bank zum Aufstehen, CrowdDNA in keiner Datei.
 3. Die Bewegungen schreiben. `WORK` und `OUT` müssen gesetzt sein, ohne sie bricht das Skript seit dem 16. Dezember 2026
    ab; bis dahin leerte es dann `~/v8` und überschrieb `~/nebenan_t8.pt`. Neben `OUT` schreibt es die Stöße
    (`~/nebenan_t8d.pushes.json`) und welche Arten von Bewegungen in der Datei sind (`~/nebenan_t8d.sources`):
