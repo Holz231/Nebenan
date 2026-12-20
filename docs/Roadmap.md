@@ -20371,6 +20371,95 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Handgelenk 90° nach hinten: gemessen, zur Entscheidung (20. Dezember 2026)
+
+Auftrag des Nutzers: „Ja, 90° messen“, auf die Frage, ob gemessen werden soll, ob die Figur mit 90° statt 70° am
+Handgelenk öfter fällt. Gemessen ist in der Messkopie der Bibliothek. An der Bibliothek ist nichts geändert: Eine Grenze
+des Körpers entscheidet der Nutzer.
+
+**Die Grenze heute.** Die Hand beugt sich am Handgelenk 70° zur Handfläche und 70° nach hinten (zum Handrücken), neigt
+sich 30 und 35° zur Seite und dreht 90° um sich selbst (`nbSetLimits( bones + hand, … )` in `src/figure.c`). Gemessen
+ist nur die Beugung nach hinten mit 90° statt 70°; alles andere bleibt.
+
+**Messkopie.** `tools/measure/limits_wider.patch` nimmt jetzt auch `NB_LIM_HAND_BACK` in Grad aus der Umgebung. Ohne
+Schalter läuft sie wie die Bibliothek: Die Umrechnung von CMU gibt die 15 Bewegungen und die Bank zum Aufstehen Byte
+für Byte wieder, 24 von 24 Läufen mit dem Netz geben Byte für Byte die Ausgabe der Läufe von d4e5c31, und alle 316
+Tests laufen ohne geänderte Prüfsumme.
+
+**Aufnahmen von CMU.** `export_cmu.py` mit der Messkopie als Simulator-Bibliothek (`NEBENAN_SIM_LIBRARY`):
+`hands_flat` dreht die Hände dann bis zu 90°. Gezählt wie im nächsten Abschnitt, 1315 tiefe Bilder:
+
+| | 70° (heute) | 90° |
+| --- | --- | --- |
+| Hände, die nur bis zur Grenze drehen | 92 | 1 |
+| Hände tiefer als jeder andere Knochen, um mehr als 1 mm | 92 | 19 |
+| eine Hand ist der tiefste Knochen (tiefe Bilder) | 16 % | 15 % |
+| Hände heben den Körper um mehr als 1 mm (tiefe Bilder) | 6 % | 5 % |
+| Heben im Mittel der tiefen Bilder | 2,7 mm | 1,3 mm |
+| Heben über 20 mm | 4 % | 3 % |
+| Heben über 50 mm | 3 % | 0 % |
+| Heben höchstens | 80 mm | 35 mm |
+| Drehung der Hände, Median / höchstens | 14° / 34° | 15° / 36° |
+| Hand mehr als 5° über ihren Grenzen, links / rechts | 0,00 / 0,04 % | 0,00 / 0,04 % |
+| Bilder mit irgendeinem Gelenk mehr als 5° darüber (15 Bewegungen) | 5,5 % | 5,5 % |
+| dasselbe in der Bank zum Aufstehen (3920 Bilder) | 6,4 % | 6,4 % |
+| zugefügte Drehung ändert sich in einem Bild um mehr als 5 / 10 / 20°, höchstens | 47 / 4 / 0, 19,4° | 50 / 4 / 0, 19,4° |
+| Becken gegen die Daten ohne Flachlegen, Mittel / tiefstes | −8 / −72 mm | −9 / −89 mm |
+
+- 5 der 15 Bewegungen ändern sich gegen heute: 140_01, 140_02, 77_16, 77_17, 77_18.
+- Von den 19 Händen, die tiefer bleiben, liegen 18 waagerecht und trotzdem bis 35 mm tiefer als der übrige Körper. Die
+  eine Hand, die auch mit 90° nur bis zu einer Grenze dreht, liegt in 140_03_1; welche Grenze sie hält, ist nicht
+  gemessen.
+- In den 36 Bänken der Stile (704 335 Bilder) liegt mit 90° die linke Hand in 0,17 statt 0,26 % der Bilder mehr als 5°
+  über ihren Grenzen (nach hinten in 0,01 statt 0,09 %), die rechte in 0,28 statt 0,50 %, irgendein Gelenk in 2,7 statt
+  3,0 %.
+
+**Tests.** Mit 90° bestehen alle 316 Tests. 9 Prüfsummen ändern sich (Figur, Folgen, Gang-Clip, Aufstehen, Steuern,
+drei beim Nachführen, Wand), wie bei jeder geänderten Grenze.
+
+**Aufstehen nach der Bank ohne Netz**, je 48 Stürze mit den Saaten 9151 und 9152 (`tools/measure/getup_pairs.py`):
+
+- Mit 90° stehen 96 von 96 auf, wie mit 70°; ebenso mit der Bank, die bei 90° umgerechnet ist.
+- 28 der 96 Stürze dauern anders: 17 kürzer, 11 länger. Im Mittel sind es 6,9 Bilder weniger (Standardfehler 4,8),
+  Vorzeichentest p = 0,34. Je Saat: 284,9 statt 279,3 und 270,9 statt 290,3 Bilder. Ein Unterschied ist nicht belegt.
+- Mit der Bank bei 90°: 30 Stürze anders, 18 kürzer und 12 länger, 6,8 Bilder weniger (4,9), p = 0,36.
+
+**Das Netz von Training 6 unter starken Stößen**, 336 Läufe (12 Stile, 14 Saaten, Gamepad und zufällig), gegen die
+Läufe von d4e5c31, ausgewertet mit `foot_deep.py`:
+
+| | Stürze nach einem Stoß | je 100 Stöße | alle Stürze | Läufe mit anderer Ausgabe | mehr / weniger Stürze in | p | Auffangen |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 70° (heute) | 216 von 22 828 | 0,95 | 219 | | | | 5 442 |
+| 90° | 229 von 22 833 | 1,00 | 231 | 172 von 336 | 30 / 25 Läufen | 0,59 | 5 364 |
+
+- Die Figur fällt mit 90° 13 Mal öfter nach rund 22 830 Stößen. Belegt ist kein Unterschied (p = 0,59).
+- Aufgefangen wird 5 364 statt 5 442 Mal: öfter in 61 Läufen, seltener in 75, p = 0,27. Der mittlere Abstand zur
+  Animation ist 0,1680 m bei beiden.
+- 172 der 336 Läufe geben eine andere Ausgabe. In jedem zweiten Lauf kommt also ein Handgelenk in den Bereich zwischen
+  70 und 90° nach hinten.
+- Das Netz von Training 6 hat mit 70° gelernt. Was ein Netz täte, das mit 90° lernt, zeigt die Messung nicht.
+- Zum Vergleich vom selben Tag („Grenzen von Schulter, Hüfte und Rumpf“): Oberarm 90° nach außen 216 Stürze,
+  Oberschenkel 90° zur Seite 232 (p = 0,08), Rumpf 92° vor 227 (p = 0,60).
+
+**Was ein Handgelenk kann.** Wie im übernächsten Abschnitt nachgeschlagen, nur aus den Zusammenfassungen der Suche:
+aus eigener Kraft 66 bis 75° nach hinten, von außen gedrückt 91 bis 94° (junge Turner), aufgestützt unter dem
+Körpergewicht etwa 90° (nur ein Blog). Die 90° wären also die Grenze unter Last, nicht die aus eigener Kraft. Bei der
+Schulter ist am selben Tag ebenso entschieden worden.
+
+**Was ein Einbau wäre** (nicht gebaut):
+
+- `src/figure.c`: eine Zahl an der Hand, rechts gespiegelt, und 9 Prüfsummen neu, unter Linux und Windows gleich.
+- `tools/protomotions/nebenan_humanoid.xml` neu exportiert: der Bereich von `hand_left_x` und `hand_right_x` an einer
+  Seite 1,570796 statt 1,221730.
+- CMU neu umgerechnet (5 der 15 Bewegungen und die Bank zum Aufstehen ändern sich) und die Daten von 8d neu
+  geschrieben.
+
+**Meine Empfehlung:** auf 90° weiten. Die Hände liegen beim Aufstützen dann flach (Heben über 50 mm in keinem statt 3 %
+der tiefen Bilder), die Figur steht in 96 von 96 Stürzen auf, und mehr Stürze unter Stößen sind nicht belegt. Dagegen
+spricht: Aus eigener Kraft beugt ein Mensch das Handgelenk nur etwa 70°, die Figur dürfte es dann auch in der Luft 90°.
+
+**Offen, Entscheidung des Nutzers:** das Handgelenk 90° statt 70° nach hinten beugen lassen.
+
 ### Hände flach bis zur Grenze des Handgelenks (20. Dezember 2026)
 
 Auftrag des Nutzers: „Ja, Hände flach“, auf die Frage, ob die Hände in den Aufnahmen von CMU bis zur Grenze des
@@ -20462,7 +20551,8 @@ und Bodenberührung.
 
 **Offen, Entscheidung des Nutzers.** Punkt 2 aus dem nächsten Abschnitt bleibt: das Handgelenk 90° statt 70° zurück
 beugen lassen. Das beträfe die 92 Hände, die jetzt an der Grenze stehen (77_16, 77_17, 140_02). Es ändert eine Grenze
-des Körpers für jede Hand der Figur; vorher wäre zu messen, ob die Figur damit öfter fällt.
+des Körpers für jede Hand der Figur; vorher wäre zu messen, ob die Figur damit öfter fällt. Gemessen am selben Tag,
+siehe „Handgelenk 90° nach hinten: gemessen, zur Entscheidung“ davor.
 
 ### Hände beim Aufstützen: was flach legen kostet (20. Dezember 2026)
 
