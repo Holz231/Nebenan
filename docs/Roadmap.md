@@ -20371,6 +20371,152 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Hände beim Aufstützen: was flach legen kostet (20. Dezember 2026)
+
+Auftrag des Nutzers: „Ja, Rest messen“. Nach dem gebeugten Handgelenk (übernächster Abschnitt) blieb offen: In 24 % der
+tiefen Bilder ist eine Hand der tiefste Knochen und hebt den Körper vom Boden. Gemessen ist jetzt, wie weit sich das
+Handgelenk dort weiter beugen müsste, woher der Rest kommt und was fünf Wege dagegen bringen. Gebaut ist nichts: Jeder
+Weg ändert die Aufnahmen oder eine Grenze des Körpers, das entscheidet der Nutzer.
+
+**Wie viel fehlt.** `tools/measure/hand_flat.py`, Weg `now`, Stand 5156a87: die 15 Bewegungen von CMU, 2350 Bilder,
+4700 Hand-Bilder (jede Hand in jedem Bild). Gezählt sind Hände, die in einem Bild mit Bodenberührung mehr als 1 mm
+tiefer liegen als jeder andere Knochen der Figur:
+
+- Es sind 472 von 4700 (10 %), alle in den zehn Stücken zum Aufstehen (Personen 140 und 77).
+- Sie liegen im Median 32 mm tiefer, jede zehnte mehr als 88 mm, höchstens 125 mm.
+- Damit die Hand nicht mehr tiefer liegt, oder waagerecht, was zuerst kommt, müsste sie sich am Handgelenk im Median um
+  15° nach oben drehen, jede zehnte um mehr als 29°, höchstens um 36°.
+- Das Handgelenk stünde danach im Median bei 52° (heute 39°), bei jeder zehnten über 79°, höchstens bei 87°. Das ist
+  fast ganz Beugung zurück (Median 51°), die Neigung zur Seite bleibt im Median bei 3°.
+- In 95 der 472 (20 %) läge es damit über seiner Grenze von 70°, im Median um 9°, höchstens um 17°.
+- Bei 52 reicht auch waagerecht nicht: Das Handgelenk liegt weniger als die halbe Dicke der Hand (35 mm) über dem
+  übrigen Körper. Sie bleiben bis zu 35 mm tiefer.
+
+| Stück | Hand-Bilder | tiefer, Median / höchstens | Drehung nach oben, Median / höchstens | Handgelenk danach, Median / höchstens | über der Grenze von 70° |
+| --- | --- | --- | --- | --- | --- |
+| 140_01 | 66 | 34 / 76 mm | 15 / 30° | 53 / 70° | 2, um bis zu 1° |
+| 140_02 | 76 | 45 / 90 mm | 18 / 36° | 59 / 75° | 15, um bis zu 8° |
+| 140_03_0 | 12 | 14 / 29 mm | 9 / 17° | 34 / 42° | 0 |
+| 140_03_1 | 24 | 26 / 71 mm | 15 / 35° | 38 / 51° | 1, um bis zu 1° |
+| 140_04 | 43 | 14 / 44 mm | 8 / 24° | 34 / 52° | 0 |
+| 140_08 | 57 | 26 / 65 mm | 15 / 31° | 40 / 52° | 0 |
+| 140_09 | 54 | 29 / 54 mm | 16 / 28° | 44 / 58° | 0 |
+| 77_16 | 51 | 36 / 122 mm | 14 / 33° | 72 / 86° | 30, um bis zu 16° |
+| 77_17 | 74 | 50 / 125 mm | 17 / 34° | 75 / 87° | 46, um bis zu 17° |
+| 77_18 | 15 | 24 / 53 mm | 11 / 24° | 48 / 71° | 1, um bis zu 1° |
+
+**Woher der Rest kommt.** An denselben 472 Hand-Bildern gegen die Dateien gemessen:
+
+- Der Unterarm der Figur zeigt nach unten wie der der Datei: 75° im Median, im Median der Unterschiede 0°. Die Arme
+  stimmen.
+- Die Hand der Figur zeigt im Median 42° nach unten, genau wie die Hand der Datei ohne ihre Neigung zur Seite (bei
+  jeder zehnten unter 23°, bei jeder zehnten über 61°, bei beiden). Mit ihrer Neigung zeigt die Hand der Datei im
+  Median nur 12° nach unten (−10 bis 59°). Gegen den Unterarm steht sie mit Neigung bei 68° im Median, ohne bei 39°.
+- Der Rest ist also die Neigung zur Seite, die seit 81646d7 wegbleibt, weil sie in den Dateien bis 90° geht und in
+  einem Bild von einem Ende ans andere springt (nächster Abschnitt nach dem folgenden).
+
+| Stück | Hand der Datei zeigt nach unten, mit Neigung (Median) | ohne Neigung | Hand der Figur | Ende von Hand, Fingern, Daumen der Datei über ihrer Höhe 0, Median / am tiefsten | Handgelenk der Datei über der Höhe 0 (Median) |
+| --- | --- | --- | --- | --- | --- |
+| 140_01 | −1° | 40° | 40° | +32 / −14 mm | 31 mm |
+| 140_02 | −6° | 35° | 35° | +43 / +17 mm | 44 mm |
+| 140_03_0 | 47° | 60° | 60° | +34 / +28 mm | 93 mm |
+| 140_03_1 | 58° | 65° | 65° | +52 / +44 mm | 118 mm |
+| 140_04 | 47° | 57° | 57° | +55 / +26 mm | 113 mm |
+| 140_08 | 56° | 61° | 61° | +63 / +23 mm | 127 mm |
+| 140_09 | 52° | 59° | 59° | +58 / +23 mm | 123 mm |
+| 77_16 | 3° | 29° | 29° | −11 / −61 mm | 1 mm |
+| 77_17 | 0° | 26° | 26° | −21 / −50 mm | −10 mm |
+| 77_18 | 54° | 47° | 47° | −15 / −43 mm | 40 mm |
+
+In 140_01, 140_02, 77_16 und 77_17 liegt die Hand der Datei waagerecht (−6 bis 3°), in den anderen sechs zeigt sie
+selbst 47 bis 58° nach unten. In 116 der 472 (25 %) liegt das Ende von Hand, Fingern oder Daumen der Datei unter ihrer
+Höhe 0, bis 61 mm; in 192 (41 %) ist es tiefer als jedes andere Knochenende der Datei, im Median um 27 mm, höchstens um
+56. Bei Person 77 liegt schon das Handgelenk der Datei auf Höhe des Bodens. Meine Deutung, nicht gemessen: Wohin die
+Hand zeigt, hat die Datei bei den flachen Händen vermutlich richtig, wie sie das auf Drehung des Unterarms, Beugung und
+Neigung verteilt, nicht (90° Neigung macht kein Handgelenk).
+
+**Fünf Wege, in Messkopien umgerechnet.** Die Stücke sind in jedem Weg die von heute.
+
+- `flat`: Jede der 472 Hände dreht sich am Handgelenk nach oben, in der senkrechten Ebene, in der sie zeigt, bis sie
+  nicht mehr tiefer liegt als der übrige Körper oder waagerecht ist. Wo das über die Grenze des Handgelenks führt, geht
+  sie darüber.
+- `within`: dasselbe, höchstens bis zur Grenze.
+- `point`: Jede Hand in jedem Bild dreht sich auf dem kürzesten Weg dorthin, wohin die Hand der Datei mit ihrer Neigung
+  gegen den Unterarm zeigt, auch über die Grenze.
+- `pointin`: dasselbe, höchstens bis zur Grenze.
+- `tilted`: die Hand mit der Neigung der Datei, wie im Abschnitt zum Handgelenk gemessen; hier nur das Ziel von `point`.
+
+| | `now` (heute) | `flat` | `within` | `point` | `pointin` |
+| --- | --- | --- | --- | --- | --- |
+| Hände heben den Körper um mehr als 1 mm (von 1315 tiefen Bildern) | 24 % | 5 % | 6 % | 14 % | 18 % |
+| im Mittel aller tiefen Bilder | 10,2 mm | 1,2 mm | 2,7 mm | 3,8 mm | 6,3 mm |
+| um mehr als 20 mm | 16 % | 3 % | 4 % | 9 % | 12 % |
+| um mehr als 50 mm | 8 % | 0 % | 3 % | 2 % | 5 % |
+| höchstens | 125 mm | 35 mm | 81 mm | 87 mm | 93 mm |
+| Hand mehr als 5° über ihrer Grenze, links / rechts (`nebenan_limit_check`, 2350 Bilder) | 0,00 / 0,04 % | 2,34 / 0,60 % | 0,00 / 0,04 % | 18,04 / 31,28 % | 0,00 / 0,04 % |
+| Bilder mit irgendeinem Gelenk mehr als 5° über der Grenze | 5,5 % | 7,8 % | 5,5 % | 43,5 % | 5,5 % |
+| Bank zum Aufstehen, ebenso (3920 Bilder) | 6,4 % | 9,2 % | 6,4 % | 37,7 % | 6,4 % |
+| Becken gegen heute in den tiefen Bildern, Mittel / am tiefsten | | −9 / −89 mm | −7 / −71 mm | −6 / −89 mm | −4 / −54 mm |
+| Bewegungen, die sich ändern | | 10 von 15 | 10 von 15 | 15 | 15 |
+| Hand dreht sich in einem Bild um mehr als 10 / 20 / 30° (von 4670) | 162 / 26 / 2 | 176 / 28 / 2 | 176 / 28 / 2 | 239 / 41 / 11 | 212 / 42 / 8 |
+| schnellste Drehung einer Hand in einem Bild | 36,8° | 36,8° | 36,8° | 81,0° | 50,1° |
+| die zugefügte Drehung ändert sich in einem Bild um mehr als 5 / 10 / 20°, höchstens | | 50 / 4 / 0, 19,4° | 46 / 4 / 0, 19,4° | 116 / 17 / 1, 20,7° | 60 / 7 / 2, 34,5° |
+| Wurzel bewegt sich in einem Bild um mehr als 20 / 40 mm auf oder ab, höchstens | 189 / 23, 109 mm | 204 / 24, 109 mm | 202 / 24, 109 mm | 189 / 24, 109 mm | 184 / 24, 109 mm |
+| Aufstehen ohne Netz, Saaten 9151 und 9152, je 48 Läufe | 48 und 48, im Mittel 279 und 290 Bilder | 48 und 48, 279 und 290 | 48 und 48, 279 und 290 | 48 und 48, 278 und 286 | 48 und 48, 277 und 288 |
+
+Was die Zeilen sagen:
+
+- `flat` nimmt den Händen fast alles: im Mittel 1,2 statt 10,2 mm, nie mehr als 35 mm (der Rest, bei dem waagerecht
+  nicht reicht). Dafür liegt eine linke Hand in 2,34 % der Bilder mehr als 5° über ihrer Grenze, eine rechte in 0,60 %.
+- `within` bleibt in den Grenzen und nimmt drei Viertel: 2,7 mm im Mittel. Von den 472 Händen bekommen 377 die ganze
+  Drehung, 95 einen Teil. 97 bleiben mehr als 1 mm tiefer, 61 mehr als 20 mm, 39 mehr als 50 mm, höchstens 81 mm, fast
+  alle in 77_16 und 77_17.
+- Beide ändern nur die 472 Hand-Bilder. Die zugefügte Drehung kommt und geht in 4 Schritten mit mehr als 10° in einem
+  Bild (höchstens 19,4°, 140_03_1 Bild 35). Die schnellste Drehung einer Hand bleibt die von heute (36,8°, 104_13_0).
+- `point` folgt der Datei genau und ist trotzdem schlechter als `within`: 3,8 mm im Mittel, und die Hände liegen in 18
+  und 31 % der Bilder über ihren Grenzen. Wohin die Hand der Datei gegen den Unterarm zeigt, ändert sich in einem Bild
+  um bis zu 77,9° (77_16), in 6 von 4670 Hand-Bildern um mehr als 40° (wie umgerechnet: höchstens 23,0°, keines). Die
+  Richtung springt also in der Datei selbst, nicht nur ihre Aufteilung.
+- `pointin` muss in 1796 von 4700 Hand-Bildern vor dem Ziel halten und bringt 6,3 mm.
+- Das Aufstehen ohne Netz gelingt mit jeder der fünf Bänke in 48 von 48 Läufen auf beiden Saaten.
+
+Nicht gemessen: die Richtung der Datei zu nehmen und den Unterarm so weit mitzudrehen, dass die Hand ohne Neigung
+dorthin zeigt. `point` zeigt, dass selbst die genaue Richtung der Datei 14 % übrig lässt und springt.
+
+**Was ein Handgelenk kann.** Die Figur beugt es 70° zurück. Quellen, nur aus den Kurzfassungen einer Suche, nicht im
+Volltext gelesen:
+
+- aus eigener Kraft: 65,9° ± 5,2 bei 120 Erwachsenen von 20 bis 49 Jahren (https://synapse.koreamed.org/articles/1122791);
+  74 bis 75° ± 6,6 als Wert der American Academy of Orthopaedic Surgeons, 60° als Wert der American Medical
+  Association (https://www.slideshare.net/JebarajFletcher/goniometry-for-wrist-fingers); 70 bis 90° ohne Angabe, ob aus
+  eigener Kraft (https://elentra.healthsci.queensu.ca/community/carpaltunnelsyndrome:clinical_presentation/physical/motor);
+- von außen geführt: 91 bis 94° bei jungen Turnerinnen und Turnern, aus eigener Kraft 71 bis 78° bei denselben
+  (https://ijspt.scholasticahq.com/article/123475-relationship-of-physical-factors-to-the-occurrence-of-injuries-in-young-gymnasts/attachment/245120.html);
+- unter dem Körpergewicht, im Vierfüßlerstand, Liegestütz oder Handstand: etwa 90°, aber nur aus einem Blog einer
+  Physiotherapeutin, keine Messung (https://jen-schappel.squarespace.com/blog/wrist-mobility). Eine Studie, die den
+  Winkel in dieser Haltung misst, habe ich nicht gefunden.
+
+Die 70° der Figur sind also, was ein Handgelenk aus eigener Kraft kann. Beim Aufstützen drückt das Körpergewicht es
+weiter, nach diesen Quellen bis etwa 90°. Mit 90° läge `flat` ganz in den Grenzen (höchstens 87°). Die Grenze zu weiten
+ist eine Änderung an Bibliothek, Trainingsmodell und Tests wie bei der Fußspitze, und ob die Figur damit öfter fällt,
+ist nicht gemessen.
+
+**Meine Prüfung der Grenzen gegen die der Bibliothek.** `hand_flat.py` rechnet die Grenze der Hand selbst nach, wie
+`nbCheckJointRotation` es tut, mit dem Tangens und Arkustangens von Python statt denen von Box3D. Bild für Bild gegen
+die Bibliothek verglichen (2350 Bilder, Weg `tilted`): Der Schwung einer Hand weicht um höchstens 0,4° ab, die Drehung
+um 0,0°; mehr als 5° über der Grenze zählt meine Prüfung 616 linke und 973 rechte Hände, die Bibliothek 605 und 964. In
+`now`, `flat`, `within` und `pointin` zählen beide gleich. Die Zahlen der Tabelle sind die der Bibliothek. Ein Einbau
+müsste mit der Prüfung der Bibliothek bis zur Grenze drehen, nicht mit meiner.
+
+**Offen, Entscheidung des Nutzers.**
+
+1. Die Hände wie in `within` flach legen, als Schritt der Umrechnung von CMU vor dem Absetzen auf den Boden. Meine
+   Empfehlung: ja. Es ändert die Hände in 472 von 4700 Hand-Bildern von 10 der 15 Bewegungen um im Median 14°, höchstens
+   34°, hält jede Grenze und nimmt drei Viertel des Hebens. Es ist ein Eingriff in die Aufnahme wie `feet_within`.
+2. Das Handgelenk 90° statt 70° zurück beugen lassen. Das brächte die übrigen 95 Hände in 77_16, 77_17 und 140_02 flach
+   (im Mittel 1,2 statt 2,7 mm). Meine Empfehlung: erst nach 1 und nur mit einer Messung der Stürze, weil es jede Hand
+   der Figur betrifft und nicht nur zwei Aufnahmen.
+
 ### Stehende Figur von 77_18 schwebt nicht mehr (20. Dezember 2026)
 
 Auftrag des Nutzers: „Ja, Schweben beheben“. Beim Handgelenk (nächster Abschnitt) war aufgefallen, dass die Figur in
@@ -20579,7 +20725,8 @@ Hand der tiefste Knochen ist:
 hebt den Körper, in 8 % um mehr als 50 mm, am meisten in 77_16 und 77_17 (im Mittel 75 und 84 mm, wo eine Hand unten
 liegt). Die Beugung der Datei reicht dort nicht, damit die Hand der Figur flach liegt. Man könnte das Handgelenk an
 diesen Stellen innerhalb seiner 70° weiter beugen, bis die Hand nicht mehr tiefer liegt als der übrige Körper. Das
-ändert die Aufnahme über das hinaus, was sie misst, wie `feet_within` bei den Füßen. Nicht gemessen, nicht gebaut.
+ändert die Aufnahme über das hinaus, was sie misst, wie `feet_within` bei den Füßen. Gemessen am selben Tag, siehe
+„Hände beim Aufstützen: was flach legen kostet“ weiter oben; nicht gebaut.
 
 **Im Vorbeigehen gefunden: Die stehende Figur von 77_18 schwebt.** Behoben am selben Tag, siehe „Stehende Figur von
 77_18 schwebt nicht mehr“ direkt darüber; dort ist auch gemessen, welche Bilder wirklich in der Luft sind. Der Stand
