@@ -2660,7 +2660,14 @@ und die doppelten 139_16 bis 139_18. Die Daten bleiben auf dem PC, nicht im Repo
   90_17 das linke Handgelenk mit 156 rad/s, in 140_03 der linke Fuß mit 56, in 91_59 der rechte mit 52. Diese Bilder
   und 0,1 s darum fallen weg, jedes saubere Stück von mindestens 1 s wird geschrieben: von 104_13 nur die ersten
   3,29 s, von 91_59 1,14 bis 2,59 s.
-- `export_cmu.py` macht beides für alle 13 Aufnahmen; `training8.sh` nimmt sie mit `CMU=<Ordner>` dazu, gespiegelt,
+- **Verdrehte Hand (20. Dezember 2026):** In 90_17 steht das linke Handgelenk der Aufnahme bis zu seiner kaputten
+  Stelle etwa eine halbe Drehung falsch, im ersten Bild bei 162°, wo dieselbe Person in 90_16 und 90_18 bei 7° und 1°
+  beginnt. `export_cmu.py` ruft `export()` mit `hands=[]` auf: `export_motion.hands_round` dreht eine Hand, die in mehr
+  als der Hälfte der Bilder eines Stücks mehr als 5° über der Drehung ihres Handgelenks liegt und um eine halbe Drehung
+  versetzt in weniger, in jedem Bild um diese halbe Drehung zurück. Das trifft nur die linke Hand von 90_17_0: Sie liegt
+  in 0 statt 103 von 103 Bildern über der Grenze, im Median bei 47° statt −133°, und sonst ändert sich keine Zahl. Siehe
+  „Linke Hand von 90_17“ in docs/Roadmap.md.
+- `export_cmu.py` macht das für alle 13 Aufnahmen; `training8.sh` nimmt sie mit `CMU=<Ordner>` dazu, gespiegelt,
   geschnitten und gepackt wie die anderen, ohne Stöße.
 
 ```
@@ -3313,6 +3320,8 @@ Arbeitsordner zuerst leert; `~/nb-t8` steht für den Ordner dieses Repos:
    Seit der Schulter 90° nach außen (20. Dezember 2026) ebenso, hier geschehen am selben Tag: `nbHumanoidArmsOut` hält
    sich an die Grenzen der Schulter, mit ihnen ändern sich Arme in einer Bewegung von CMU und in 45 von CrowdDNA um mehr
    als 0,001°.
+   Seit der verdrehten Hand von 90_17 (20. Dezember 2026, siehe „Linke Hand von 90_17“ in `docs/Roadmap.md`) CMU noch
+   einmal, hier geschehen am selben Tag: Nur 90_17_0 ändert sich, CrowdDNA nicht.
 3. Die Bewegungen schreiben. `WORK` und `OUT` müssen gesetzt sein, ohne sie bricht das Skript seit dem 16. Dezember 2026
    ab; bis dahin leerte es dann `~/v8` und überschrieb `~/nebenan_t8.pt`. Neben `OUT` schreibt es die Stöße
    (`~/nebenan_t8d.pushes.json`) und welche Arten von Bewegungen in der Datei sind (`~/nebenan_t8d.sources`):

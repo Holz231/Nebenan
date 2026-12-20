@@ -46,6 +46,11 @@ ARM_BONES = (7, 8, 9, 10, 11, 12)
 LEGS_TOLERANCE = 0.005
 LEG_TURNED_BONES = (13, 15, 16, 18)
 FOOT_BONES = (15, 18)
+# The hands, see nbHumanoidBone; a hand counts as past the turn of its wrist from this on, in radians, and a turn of
+# half round about the bone itself, which lies along y in the library, x y z w, see hands_round
+HAND_BONES = (9, 12)
+HAND_PAST = float(np.radians(5.0))
+HALF_ROUND = np.array([0.0, 1.0, 0.0, 0.0])
 # A foot stands while a corner of its sole is slower than this share of the speed of the pelvis, or this speed
 STAND_SHARE = 0.5
 STAND_SPEED = 0.2
@@ -281,6 +286,47 @@ def feet_within(frames):
     return int(result[0]), float(result[1]), float(result[2])
 
 
+def hands_round(frames, bodies):
+    """Turns a hand that the file has half round about its forearm back, in the frames of make_clip.retarget, one
+    motion, in place. Where a hand lies more than HAND_PAST past the range its wrist turns by, the hinge of the model
+    about the hand itself, in more than half of the frames, and half round in fewer of them, every frame takes it half
+    round: the turn with the forearm comes first in the joint of the hand, see nbMakeHumanoidBones, so the half turn
+    goes before the rotation of the file. A hand that passes its limit in some frames only stays as it is.
+
+    The left wrist of 90_17 of CMU, slipping, stands at 162 degrees in the file at its start and at 149 to 217 for
+    3.4 s, where the same person holds it at 1 and 7 degrees at the start of 90_18 and 90_16, and goes from 169 to 380
+    within 50 ms, at up to 156 rad/s, which cuts the trial there, see export_cmu.py; after that it lies at 361 to 379,
+    which is 1 to 19. On the figure the hand of its first stretch lay 133 degrees from the forearm in the median, past
+    the 90 a wrist turns by in all of its 103 frames by up to 89, and lies at 47 half round and in none past, with 29
+    at the start of 90_18 and 22 in the median after the cut. Of the 29 other hands of the 15 stretches of CMU one lies
+    past in one frame, the others in none. Only the hand turns, every other number stays to the bit. That the file is
+    off by half a turn and not by another angle is taken from these numbers: 155 to 161 degrees against the other
+    trials at the start, 160 between its means before and after the jump, 211 across the jump, in which the person
+    falls; the file does not say it, and the markers of the trial were not read.
+
+    bodies are those of model_joints. Returns the names of the hands turned. Since 20 December 2026, see "Linke Hand
+    von 90_17" in the roadmap."""
+    turned = []
+    for i in HAND_BONES:
+        hinge = [h for h in bodies[i][1] if abs(h[1][2]) > 0.999]
+        if len(hinge) != 1 or not frames:
+            continue
+        low, high = hinge[0][2]
+
+        def past(q, half):
+            # the turn about the bone itself, along y in the library and along z in the model
+            a = 2.0 * np.arctan2(q[1], q[3]) + (np.pi if half else 0.0)
+            a = (a + np.pi) % (2.0 * np.pi) - np.pi
+            return max(low - a, a - high) > HAND_PAST
+        as_file = sum(past(f['rotations'][i], False) for f in frames)
+        half_round = sum(past(f['rotations'][i], True) for f in frames)
+        if 2 * as_file > len(frames) and half_round < as_file:
+            for f in frames:
+                f['rotations'][i] = mc.qmul(HALF_ROUND, np.array(f['rotations'][i], dtype=float))
+            turned.append(bodies[i][0])
+    return turned
+
+
 def legs_out(frames, feet, tolerance=LEGS_TOLERANCE):
     """Turns the legs of the frames of make_clip.retarget, one motion, apart, in place, as the library does it,
     nbHumanoidLegsOut: where a thigh, shin or foot lies deeper than the tolerance in a bone of the other leg, the legs
@@ -368,10 +414,11 @@ def scene_of(path, calibration=None):
     return mc.BvhScene(path)
 
 
-def export(scene, model, out, on_floor=False, support=None, chains=(), within=False):
+def export(scene, model, out, on_floor=False, support=None, chains=(), within=False, hands=None):
     """The motion of a scene on the model, written to out, see the top of the file. With chains the bones of each
     spread over it, see spread; with within the feet past the limits of their ankles turned back to them, see
-    feet_within. Returns the frames of make_clip.retarget, the length of the legs of the library by that of the file,
+    feet_within; with hands, a list, a hand the file has half round is turned back and its name added to the list, see
+    hands_round. Returns the frames of make_clip.retarget, the length of the legs of the library by that of the file,
     the hinges of the model and their angles per frame, and how far each lies past its range at most"""
     bones = bones_of()
     frames, scale, _, _ = mc.retarget(scene, bones)
@@ -379,6 +426,8 @@ def export(scene, model, out, on_floor=False, support=None, chains=(), within=Fa
     names = [b['name'].replace(' ', '_') for b in bones]
     if [b[0] for b in bodies] != names:
         raise ValueError('the model does not have the bodies of bones.json in their order')
+    if hands is not None:
+        hands += hands_round(frames, bodies)
     spread(frames, bodies, chains)
     legs_untwist(frames)
     legs_out(frames, stands(frames, bones))

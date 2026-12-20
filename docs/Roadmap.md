@@ -20371,6 +20371,98 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Linke Hand von 90_17: eine halbe Drehung zurück (20. Dezember 2026)
+
+Auftrag des Nutzers: „Ja, Hand messen“. Bei den Grenzen von Schulter, Hüfte und Rumpf (Abschnitt weiter unten) war
+aufgefallen, dass in den 15 Bewegungen von CMU die linke Hand in 4,4 % der Bilder mehr als 5° über ihrer Drehung von 90°
+liegt. Ergebnis: Es ist eine einzige Bewegung, und der Fehler steckt in der Aufnahme, nicht in der Umrechnung. Die
+Umrechnung dreht diese Hand jetzt um eine halbe Drehung zurück.
+
+**Wo.** `tools/measure/hands_past.sh` zählt je Bewegung und Hand die Bilder, in denen die Hand mehr als 95° gegen den
+Unterarm gedreht ist. Alle Bilder der linken Hand liegen in 90_17_0, dem ersten Stück des Ausrutschens (0,00 bis 3,39 s
+der Aufnahme): 103 von 103 Bildern, im Median 133° gedreht, also 43° über der Grenze, höchstens 89° darüber. Das sind
+die 4,38 % der 2350 Bilder. Die rechte Hand liegt in einem Bild derselben Bewegung 9,4° darüber (0,04 %), die übrigen
+28 Hände der 15 Bewegungen in keinem.
+
+**Ursache: die Aufnahme.** Für die Hand nimmt die Figur von CMU den Knochen `lwrist`, die Drehung des Unterarms um
+sich selbst (`MAP_CMU` in `tools/mannequin/make_clip.py`). `tools/measure/amc_angles.py` liest ihn aus den Dateien
+derselben Person (das Skelett `90.asf` gibt ihm −180 bis 0°):
+
+| Aufnahme | `lwrist ry` im ersten Bild | Spanne |
+| --- | --- | --- |
+| 90_16 | 7,1° | −95,7 bis 34,3° |
+| 90_17, Ausrutschen | 162,0° | 149,4 bis 380,1° |
+| 90_18 | 1,1° | −34,0 bis 42,2° |
+
+In 90_17 steht er in den Bildern 1 bis 405 (3,4 s) bei 149 bis 217°, im Mittel bei 168°. Von Bild 420 auf 426, in
+50 ms, geht er von 169 auf 380°, in Schritten von 12,4, 39,9, 74,5, 49,1, 19,1 und 15,7° je 1/120 s, das sind bis zu
+156 rad/s. Danach liegt er bei 361 bis 379° (im Mittel 368,5), also bei 1 bis 19°. Im selben Sprung dreht sich der linke
+Oberarm der Datei (`lhumerus`) mit 71 rad/s; alle anderen Knochen bleiben in der ganzen Aufnahme unter 36 rad/s.
+
+Diesen Sprung schnitt die Umrechnung schon heraus („Kaputte Stellen“ im README von tools/protomotions): Aus 90_17
+werden 90_17_0 (0,00 bis 3,39 s) und 90_17_1 (3,63 bis 5,03 s). Das Stück davor blieb, wie die Datei es hat, und dort
+steht das Handgelenk etwa eine halbe Drehung falsch: 155 bis 161° gegen den Anfang der beiden anderen Aufnahmen, 160°
+zwischen den Mitteln vor und nach dem Sprung. An den eigenen Schritten der Umrechnung liegt es nicht: Schon direkt nach
+`make_clip.retarget`, vor dem Verteilen, den Beinen, den Armen, den Füßen und dem Boden, liegt die Hand in 103 von 103
+Bildern über der Grenze.
+
+Nicht gemessen: warum die Aufnahme so steht. Zwei vertauschte Marker am Handgelenk ergäben genau eine halbe Drehung;
+dafür müsste man die Marker-Dateien der Aufnahme lesen, die hier nicht liegen.
+
+**Gebaut.** `export_motion.hands_round`: Liegt eine Hand in mehr als der Hälfte der Bilder eines Stücks mehr als 5° über
+der Drehung ihres Handgelenks (dem Scharnier des Modells um die Hand selbst) und um eine halbe Drehung versetzt in
+weniger Bildern, bekommt sie in jedem Bild des Stücks diese halbe Drehung um den Unterarm. Eine Hand, die nur in
+einzelnen Bildern über ihre Grenze geht, bleibt, wie sie ist. `export_cmu.py` ruft `export()` dafür mit `hands=[]` auf
+und nennt die gedrehte Hand in der Zeile des Stücks („hand_left turned half round“). CrowdDNA und die Stile rufen den
+Schritt nicht auf.
+
+| linke Hand in 90_17_0 | Bilder über der Grenze | Drehung gegen den Unterarm |
+| --- | --- | --- |
+| wie die Datei | 103 von 103, bis 89° | −177 bis 179°, Median −133° |
+| eine halbe Drehung zurück | 0 von 103 | −6 bis 60°, Median 47° |
+
+Zum Vergleich: Im Stand am Anfang steht die Hand jetzt bei 48°, in 90_18 bei 29°, die rechte in 90_17_0 gespiegelt
+bei 24 bis 36°; nach dem Schnitt (90_17_1) liegt die linke im Median bei 22°.
+
+Nicht gebaut:
+
+- Die Hand an ihre Grenze drehen wie die Füße (`feet_within`). Alle 103 Bilder liegen darüber, die Hand stünde das
+  ganze Stück am Anschlag von −90°, 137° neben den 47° (gerechnet, nicht gemessen).
+- 90_17_0 weglassen. Es sind die 3,4 s vor und in dem Ausrutschen.
+- Die Datei von CMU ändern. Die Aufnahmen bleiben, wie CMU sie gibt; die Korrektur steht im Code.
+
+**Annahme.** Dass es genau eine halbe Drehung ist und kein anderer Winkel, sagt die Datei nicht; es ist aus den Zahlen
+oben genommen. Über den Sprung selbst sind es 211°, in denen die Person fällt. Nach der halben Drehung steht die Hand im
+ersten Bild 19° anders als in 90_18.
+
+**Geprüft.**
+
+- In `90_17_0.npz` unterscheiden sich auf das Bit nur die Drehungen von `hand_left`, in jedem Bild um 180°, und die
+  Spalte `hand_left_z`; die Wurzel und alle anderen Knochen sind gleich. Die anderen 14 Bewegungen und die Bank zum
+  Aufstehen sind Byte für Byte gleich.
+- In den 15 Bewegungen liegt irgendein Gelenk in 5,5 statt 9,8 % der Bilder mehr als 5° über seinen Grenzen, die linke
+  Hand in 0,00 statt 4,38 %.
+- Die schnellste Drehung der Hand gegen den Unterarm zwischen zwei Bildern bleibt 25,3° (Bild 85).
+- Wo der Schritt nicht läuft, fehlt er nicht: In den 36 Bänken liegt keine von 580 Händen (je Stück und Seite) in mehr
+  als der Hälfte ihrer Bilder über der Grenze, am meisten die linke in Akimbo_SW (22,6 %), Akimbo_SWb (19,9 %) und
+  LimpLeft_BR (10,3 %), zusammen 0,07 % der Bilder. In den 1182 Bewegungen von CrowdDNA liegt keine Hand in einem Bild
+  darüber.
+- Daten von 8d, CMU umgerechnet und `training8.sh` (16:06 bis 16:34): Die 36 Bänke, die Stöße und die Quellen sind Byte
+  für Byte gleich. In der Bewegungsdatei (12 032 Bewegungen, 3 226 222 Bilder) unterscheiden sich 206 Bilder in 2
+  Bewegungen, 90_17_0 und sein Spiegelbild: die Drehung der Hand in der Welt (`grs`, Körper 9, gespiegelt 12) und ihre
+  drei Gelenkwinkel (`dps`). Orte, Geschwindigkeiten und Kontakte aller Körper sind auf das Bit gleich, die
+  Drehgeschwindigkeiten bis auf weniger als 0,0001. Alle Werte sind endlich, die schnellsten Bewegungen wie vorher.
+- Netz und Aufstehen nicht neu gemessen: Die Bänke und die Bank zum Aufstehen, nach denen gemessen wird, sind Byte für
+  Byte gleich. Die Bibliothek ist nicht geändert, nur die zwei Python-Dateien der Umrechnung.
+
+Die Daten von d4e5c31 liegen daneben: `~/data/cmu/motions_d4e5c31`, `~/data/cmu/getup_d4e5c31.nbbank` und
+`~/nebenan_t8d_d4e5c31.pt` mit `.pushes.json` und `.sources`.
+
+**Im Vorbeigehen gesehen, nicht weiter gemessen.** `MAP_CMU` gibt der Hand der Figur nur `lwrist`, nicht die Beugung
+des Handgelenks der Aufnahme (`lhand`, zwei Winkel). In den 15 Bewegungen beugt sich eine Hand in 201 von 4700 Bildern
+(beide Hände gezählt) mehr als 1°, höchstens 9,7°. Die rechte Hand von 90_17_0 liegt in einem Bild 9,4° über ihrer
+Drehung.
+
 ### Schulter 90° nach außen (20. Dezember 2026)
 
 Auftrag des Nutzers: „Ja, Schulter weiten“, nach der Messung im Abschnitt darunter („Grenzen von Schulter, Hüfte und
@@ -20570,8 +20662,10 @@ mit den Grenzen von damals gelernt.
 **Entschieden am selben Tag:** Der Nutzer wählte „Ja, Schulter weiten“. Die Schulter dreht seitdem 90° nach außen, siehe
 „Schulter 90° nach außen“ oben; Hüfte und Rumpf bleiben.
 
-Im Vorbeigehen gesehen, nicht weiter gemessen: In den 15 Bewegungen von CMU liegt die linke Hand in 4,4 % der Bilder
-mehr als 5° über ihrer Drehung von 90°, die rechte in 0,04 %, in der Bank zum Aufstehen keine.
+Im Vorbeigehen gesehen: In den 15 Bewegungen von CMU liegt die linke Hand in 4,4 % der Bilder mehr als 5° über ihrer
+Drehung von 90°, die rechte in 0,04 %, in der Bank zum Aufstehen keine. Am selben Tag gemessen und behoben: Es ist eine
+Bewegung, 90_17_0, in der das Handgelenk der Aufnahme eine halbe Drehung falsch steht, siehe „Linke Hand von 90_17“
+weiter oben.
 
 Werkzeuge in `tools/measure`: `limits_wider.patch` und `limits_wider.sh` (die Messkopie und ihre Läufe), `joint_dump.c`
 und `joint_past.py` (jedes Gelenk jedes Bilds einer Bank und die Haltungen über der Grenze), `hip_side.c` (wie weit der
