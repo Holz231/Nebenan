@@ -20371,7 +20371,7 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
-### Aufsteh-Aufnahmen über den Grenzen: Ursachen gemessen (20. Dezember 2026)
+### Aufsteh-Aufnahmen über den Grenzen: Ursachen gemessen, Rumpf in der Ellipse verteilt (20. Dezember 2026)
 
 Auftrag des Nutzers: „Aufsteh-Gelenke messen“. In 19,2 % der 3 920 Bilder der Bank zum Aufstehen
 (`~/data/cmu/getup.nbbank`, Stand fbe753a) liegt ein Gelenk mehr als 5° über seinen Grenzen. Gemessen mit einem
@@ -20410,7 +20410,30 @@ die Aufnahme gemessen relativ zur Wurzel, die Aufnahme so skaliert wie beim Expo
 Spiegelbild. Was bleibt: In 77_18 (Bilder 77 bis 102) beugt die Aufnahme den Rumpf 75 bis 92° vor, wo die vier Knochen
 der Figur in diese Richtung zusammen 62 bis 75° reichen; die Figur beugt ihn 75° vor. Und in 77_16 (Bilder 154 bis 163)
 neigt sich der Hals 30 bis 34° vor und 20° zur Seite und dreht sich zugleich 21 bis 23°. Nur `export_cmu.py` verteilt
-so; 100STYLE und CrowdDNA ändern sich nicht. Nicht gebaut.
+so; 100STYLE und CrowdDNA ändern sich nicht.
+
+**Gebaut: die Verteilung in der Ellipse.** Auf „das was du denkst“ des Nutzers. `export_motion.spread` füllt jeden
+Knochen so weit, wie die Ellipse seines Schwungs und seine Drehung reichen. Der Export des Repos gibt die Bank und die
+15 Bewegungen der Messkopie Byte für Byte. Die Daten sind neu geschrieben, die alten liegen als `*_805650e` daneben
+(Bewegungsdatei von 8d, Bewegungen von CMU, Bank zum Aufstehen). Geprüft: die 36 Bänke und die Stöße Byte für Byte wie
+vorher, die Bewegungsdatei mit denselben 12 032 Bewegungen und 3 226 222 Bildern, alle Werte endlich; gegen die alte
+Datei liegt ein Bein in 466 Bildern mehr als 1 mm anders, höchstens 12 mm, ein anderer Knochen höchstens 182 mm.
+Aufstehen nach der Bank ohne Netz (`nebenan_match_check getup`, 48 Stürze, Saat 9151): mit der alten und der neuen Bank
+48 von 48 aufgestanden, im Mittel nach 272 Bildern, in 3 Stürzen bis 2 Bilder früher oder später.
+
+**Ein Handsprung dazu, gemessen.** Nach der Verteilung dreht `nbHumanoidArmsOut` die Arme aus dem Körper, und der liegt
+nun anders. In 140_04 springt die linke Hand von Bild 166 auf 167 um 22,5 cm gegen das Becken, wo sie ohne das
+Herausdrehen 5,2 cm geht (im Spiegelbild die rechte); mit der alten Verteilung gab es den Sprung nicht. In einer
+Messkopie der Bibliothek, die die Suche je Bild ausgibt: Der erste Durchgang dreht den Arm bis Bild 166 über die erste
+Zahl der Schulter und den Ellbogen aus dem Körper (je −0,16 rad), ab Bild 167 über die dritte Zahl der Schulter
+(+0,19 rad). Geglättet läge der Arm in beiden Bildern im Körper, und die zweite Suche endet in jedem nahe der Drehung
+des ersten Durchgangs. Mit der alten Verteilung blieb der Arm bis Bild 168 beim ersten Weg (bis −0,29 rad) und ging
+danach mit 0,05 rad je Bild zurück; die Hand lag dabei in den Bildern 164 bis 170 17,6 bis 24,4 cm vom Handgelenk der
+Aufnahme, jetzt in den Bildern 167 bis 170 8,8 bis 10,2 cm. Sonst geht eine Hand durch das Herausdrehen in zwei Bildern
+(und ihren Spiegelbildern) mehr als 3 cm weiter als ohne, vorher wie jetzt: 140_09 Bild 115 (9,8 gegen 6,6 cm) und
+140_03_1 Bild 14 (6,3 gegen 3,1 cm). Schritte über 10 cm je Hand: 14 von 3 900, vorher wie jetzt. Nicht behoben: ein
+Bild von 3 920 und sein Spiegelbild, gegen 4,4 Prozentpunkte weniger Bilder mit einem Gelenk über der Grenze;
+`nbHumanoidArmsOut` zu ändern, änderte die Arme aller Bänke, siehe „Arme heraus: zwei Lösungen“.
 
 **Ellbogen.** CMU beugt den Ellbogen in allen 35 Bildern um 7 bis 18° (`rradius`), die Figur überstreckt ihn dort um 13
 bis 18°: Fast gestreckt nimmt der Arm die Ebene, in der er sich beugt, aus der Hand (`arms_by_hand`), und die liegt hier
@@ -20442,10 +20465,10 @@ CMU: `lfoot` rz bis −76°, eigene Grenze −70°. Auf dem Bauch liegend mit fa
 (`rfoot` rx, eigene Grenze −45°). So weit beugt kein Mensch das Fußgelenk; ob die Zehen aufstehen, die die Figur nicht
 hat, oder die Marker am Fuß, ist nicht gemessen.
 
-**Nicht gebaut, zu entscheiden:** die Verteilung in der Ellipse (Umrechnung, 19,2 → 14,8 %); weitere Grenzen, wo ein
-Mensch weiter geht (Außendrehung des gehobenen Arms, Spreizen des gebeugten Beins, Zehen nach innen beim Knien, Rumpf
-vor); die Zehen liegend in der Umrechnung auf 40° begrenzen; für die Ellbogen ist mit den Daten der Aufnahme keine Ebene
-in den Grenzen. Die Werkzeuge liegen im Scratchpad (`getup/gudump.c`, `spread_ell.py`, `wrists.py`).
+**Nicht gebaut, zu entscheiden:** weitere Grenzen, wo ein Mensch weiter geht (Außendrehung des gehobenen Arms, Spreizen
+des gebeugten Beins, Zehen nach innen beim Knien, Rumpf vor); die Zehen liegend in der Umrechnung auf 40° begrenzen; für
+die Ellbogen ist mit den Daten der Aufnahme keine Ebene in den Grenzen. Die Werkzeuge liegen im Scratchpad
+(`getup/gudump.c`, `spread_ell.py`, `wrists.py`).
 
 ### Überschuss der Oberschenkel an den Fuß (19. Dezember 2026)
 

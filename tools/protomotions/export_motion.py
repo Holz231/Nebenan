@@ -106,12 +106,14 @@ def angles(rotation, hinges):
 def spread(frames, bodies, chains):
     """Spreads how each chain of bones, one after the other and at rest without a turn against each other, is turned
     from its first to its last over its bones, from the first on: the last bone stays turned in the world as the file
-    has it, and every bone turns about the same axis as the whole chain, the first as far as its hinges let it about
-    that axis, the next by what is left as far as its hinges let it, and so on; past what all of them let it, each by
-    its share of the angle. For a file whose skeleton bends its back in other joints than the figure does: in CMU the
-    lower back takes most of the bend of the spine, and the head that of the upper neck, so that 55 % of the frames to
-    get up took the belly and 57 % the head more than 5 degrees past their range, while the whole bend from the pelvis
-    to the chest stayed within that of the four bones of the trunk.
+    has it, and every bone turns about the same axis as the whole chain, the first as far as its limits let it about
+    that axis, the next by what is left as far as its limits let it, and so on; past what all of them let it, each by
+    its share of the angle. Its limits are those the library checks a joint against (nbCheckPoseJoint): the swing about
+    x and y of the model within the ellipse of their ranges, the twist about z, along the bone, within its range. For a
+    file whose skeleton bends its back in other joints than the figure does: in CMU the lower back takes most of the
+    bend of the spine, and the head that of the upper neck, so that 55 % of the frames to get up took the belly and 57 %
+    the head more than 5 degrees past their range, while the whole bend from the pelvis to the chest stayed within that
+    of the four bones of the trunk.
 
     Measured on the 13 trials of export_cmu.py, 2433 frames, 15 December 2026: past their range by more than 5 degrees
     afterwards only the ribs, in 0.6 % of the frames, and neck in 0.1 %. Filled from the first bone on, the bend stays
@@ -119,7 +121,16 @@ def spread(frames, bodies, chains):
     figure, instead of 5.4 and 4.5 without the spread; spread over the bones by their ranges, 10.5 and 8.7, as the
     chest lay higher and further back. Every bone turns about one axis, so the spread changes as smoothly as the chain:
     spread angle by angle about the three hinges instead, the chest of 77_18, bent forward by 97 degrees, turned by
-    103 degrees within a frame where the two ways to give those angles changed places."""
+    103 degrees within a frame where the two ways to give those angles changed places.
+
+    Until 20 December 2026 every bone went as far as each of its three hinges let it, the corner of a box, where the
+    library takes the swing in an ellipse: the belly bent 25 degrees forward and 9 to the side where it may bend 25
+    forward or 10 to the side. Of the 3920 frames of the bank to get up a joint lay more than 5 degrees past its limits
+    in 19.2 %, now in 14.8 %: the belly in 3.01 % then and 0.26 % now, the ribs 1.68 and 1.02 %, the lower chest 0.36
+    and none, the neck 2.14 and 0.41 %, where the head above it had room. What is left lies past what the bones let
+    together: in 77_18 the trunk bends 75 to 92 degrees forward where the four bones reach 62 to 75. The chest keeps its
+    turn in the world and lies up to 47 mm elsewhere, and the hands lie 7.6 and 6.8 cm from the wrists of the file in
+    the median instead of 7.5 and 6.6. See "Aufsteh-Aufnahmen über den Grenzen" in docs/Roadmap.md."""
     for chain in chains:
         hinges = [bodies[i][1] for i in chain]
         if any(len(hs) != 3 for hs in hinges) or any(
@@ -139,9 +150,15 @@ def spread(frames, bodies, chains):
                 continue
             axis = axis / length
             angle = 2.0 * float(np.arctan2(length, total[3]))
-            # how far each bone turns about the axis before one of its hinges reaches its range
-            reach = np.array([min((high[n, k] if axis[k] >= 0.0 else -low[n, k]) / abs(axis[k])
-                                  for k in range(3) if abs(axis[k]) > 1e-6) for n in range(len(chain))])
+            # how far each bone turns about the axis before it reaches its limits: the swing about x and y within the
+            # ellipse of their ranges, the twist about z within its range
+            reach = np.zeros(len(chain))
+            for n in range(len(chain)):
+                ends = [high[n, k] if axis[k] >= 0.0 else -low[n, k] for k in range(3)]
+                swing = (axis[0] / ends[0]) ** 2 + (axis[1] / ends[1]) ** 2
+                reach[n] = 1.0 / np.sqrt(swing) if swing > 1e-12 else np.inf
+                if abs(axis[2]) > 1e-6:
+                    reach[n] = min(reach[n], ends[2] / abs(axis[2]))
             left, done = angle, np.array([0.0, 0.0, 0.0, 1.0])
             for n, i in enumerate(chain[:-1]):
                 take = min(left, reach[n]) if angle <= reach.sum() else angle * reach[n] / reach.sum()

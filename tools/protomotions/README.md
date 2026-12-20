@@ -2711,6 +2711,15 @@ Bibliothek gemessen (`nbCheckJoint`): Bauch 3,0 % der Bilder (bis 8°), Rippen 1
 Kopf 0 %. Die Hände liegen im Median 7,4 und 5,8 cm von den Handgelenken der Aufnahme (auf die Figur skaliert), vorher
 5,4 und 4,5 cm.
 
+**In der Ellipse (20. Dezember 2026):** Jeder Knochen ging bis an die Grenzen seiner drei Scharniere des Modells, ein
+Rechteck, wo die Bibliothek den Schwung in einer Ellipse prüft: der Bauch 25° vor und 9° zur Seite, wo er 25° vor oder
+10° zur Seite darf. Seitdem füllt `spread` jeden Knochen nur so weit, wie seine Ellipse und seine Drehung reichen. In
+der Bank zum Aufstehen liegt ein Gelenk mehr als 5° über seinen Grenzen in 14,8 statt 19,2 % der Bilder: Bauch 0,26
+statt 3,01 %, Rippen 1,02 statt 1,68 %, untere Brust 0 statt 0,36 %, Hals 0,41 statt 2,14 %. Die Hände liegen im Median
+7,6 und 6,8 cm von den Handgelenken der Aufnahme, vorher 7,5 und 6,6 cm. Die Arme, danach aus dem Körper gedreht
+(`arms_out`), springen in 140_04 von Bild 166 auf 167 einmal um 22,5 cm, siehe „Aufsteh-Aufnahmen über den Grenzen“ in
+docs/Roadmap.md.
+
 Verworfen: dieselbe Beugung nach den Bereichen der Knochen aufgeteilt statt von unten aufgefüllt. Die Grenzen hielten
 ebenso, aber die Brust lag höher und weiter hinten, die Hände 10,5 und 8,7 cm von denen der Aufnahme. Ebenso verworfen,
 Winkel für Winkel um die drei Achsen aufgeteilt: Bei 77_18, über 90° gebeugt, wechselte die Zerlegung zwischen zwei
