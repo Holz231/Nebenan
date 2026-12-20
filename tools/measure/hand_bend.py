@@ -10,7 +10,8 @@ of a hand with the tilt past the 45 degrees the skeleton gives it.
 Then the trials converted in each way into out_root/<way>, with the bank to get up as out_root/<way>_getup.nbbank:
   now       as export_cmu.py converts them
   straight  the hand of the figure from lwrist and rwrist, which only turn with the forearm, as until 20 December 2026;
-            writes the motions and the bank of f1af553 byte for byte
+            wrote the motions and the bank of f1af553 byte for byte at 81646d7; since the ground of the file in
+            export_cmu.touching, 77_18 and 140_03_0 lie otherwise
   tilted    the hand from lhand and rhand with the tilt to the side as the files have it
   plane     as now, but the plane of the elbow taken from the bent hand, see hands of make_clip.limb_aheads
 The stretches are those of now in every way. Per way, over the frames in which the body is low (pelvis under 0.6 m in

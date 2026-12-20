@@ -41,7 +41,12 @@ import export_motion as em  # noqa: E402
 import make_clip as mc  # noqa: E402
 
 # The body of the file touches its ground where its lowest joint, end of a bone, is less than this over the lowest it
-# comes in the stretch, in meters of the file: the joints lie within a body, 5 to 10 cm over the ground lying down
+# comes in the stretch, in meters of the file: the joints lie within a body, 5 to 10 cm over the ground lying down.
+# Lower than the ground of the file, its height 0, the lowest does not count: a bone the capture puts under the ground
+# does not show a lower ground. The left thumb of 77_18 lies 9.7 cm under it in one frame, and against that the feet of
+# the standing body, 2.8 to 4.6 cm over the ground, counted as in the air for the last 95 keyframes: the figure stood
+# 17 mm over its ground in the mean there, 30 mm before its hands bent. The stretches of subject 90 come no lower than
+# 16 to 29 cm over the height 0; for them the lowest they come stays the ground. See tools/measure/cmu_touch.py.
 TOUCH = 0.12
 # Faster than this a bone of the figure does not turn against its parent between two frames, in radians a second: a
 # person turns a limb at 20 to 40 at most in these trials
@@ -110,8 +115,9 @@ def one(job):
 
 def touching(scene):
     """For the keyframes of make_clip.retarget, whether the body of the file touches its ground: its lowest joint, the
-    end of a bone, within TOUCH of the lowest it comes. The body is that of the file as it is, with the tilt of its
-    hands that the figure does not take, see hands in asf_amc.py."""
+    end of a bone, within TOUCH of the lowest it comes, or of the ground of the file, the height 0, where the lowest
+    lies under that. The body is that of the file as it is, with the tilt of its hands that the figure does not take,
+    see hands in asf_amc.py."""
     whole = scene if hasattr(scene, 'asf') else scene.scene
     start = 0.0 if hasattr(scene, 'asf') else scene.start
     asf = whole.asf
@@ -122,7 +128,7 @@ def touching(scene):
 
     def flags(frames):
         lows = np.array([lowest(min(f['time'], scene.duration)) for f in frames])
-        return lows < lows.min() + TOUCH
+        return lows < max(float(lows.min()), 0.0) + TOUCH
     return flags
 
 

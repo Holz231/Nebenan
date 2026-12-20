@@ -20371,6 +20371,88 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Stehende Figur von 77_18 schwebt nicht mehr (20. Dezember 2026)
+
+Auftrag des Nutzers: „Ja, Schweben beheben“. Beim Handgelenk (nächster Abschnitt) war aufgefallen, dass die Figur in
+77_18 nach dem Aufstehen 3,2 s lang über ihrem Boden steht, im Mittel 17 mm. Ursache und Abhilfe liegen in der Regel,
+die sagt, wann der Körper einer Aufnahme seinen Boden berührt.
+
+**Die Regel.** `make_clip.floor` legt in jedem Bild den tiefsten Punkt der Figur auf den Boden, außer wo der Körper der
+Aufnahme in der Luft ist; dort hält es den Abstand zwischen den Bildern mit Berührung davor und danach.
+`export_cmu.touching` zählt ein Bild als Berührung, wenn das tiefste Ende eines Knochens der Datei höchstens `TOUCH` =
+0,12 m über dem tiefsten liegt, das im Stück vorkommt. Dieses Tiefste galt als Boden.
+
+**Ursache.** In 77_18 legt die Aufnahme den linken Daumen in Bild 64 9,7 cm unter den Boden der Datei (Höhe 0), im
+Liegen den Oberarm 5 bis 7 cm. Die Füße der stehenden Person liegen mit ihrem tiefsten Ende 2,8 bis 4,6 cm über der
+Höhe 0, also 12,5 bis 14,3 cm über dem Daumen. Die Bilder 119 bis 213 galten deshalb als „in der Luft“, und weil danach
+kein Bild mit Berührung mehr kommt, blieb der Abstand von Bild 118 bis zum Ende stehen.
+
+**Gemessen: Fällt der Körper dort?** Ein Körper in der Luft fällt mit −9,81 m/s². `tools/measure/cmu_touch.py` misst je
+Bild, wie die Wurzel der Datei nach oben beschleunigt (Parabel durch die Bilder der Datei innerhalb von 50 ms):
+
+| Stück | Bilder ohne Berührung, alte Regel | Wurzel nach oben, m/s² | Median | in der Luft |
+| --- | --- | --- | --- | --- |
+| 104_13_0 | 3 (56, 89, 99) | −12,6 bis −10,6 | −12,6 | ja |
+| 90_17_0, das Ausrutschen | 6 (97 bis 102) | −10,2 bis −4,5 | −7,9 | ja |
+| 90_18 | 10 (20 bis 29) | −12,2 bis −6,8 | −9,8 | ja |
+| 140_03_0, im Liegen | 11 (74 bis 83, 86) | −2,0 bis +2,8 | +0,5 | nein |
+| 77_18, kommt hoch und steht | 95 (119 bis 213) | −11,1 bis +13,7 | −0,3 | nein |
+
+In 77_18 liegen 7 der 95 Bilder unter −4,9 m/s², alle beim Hochkommen (Bilder 121 bis 132): Die Wurzel steigt von
+Bild 119 bis 132 von 0,47 auf 0,86 m und bremst, die Füße bleiben dabei auf 2,8 bis 4,2 cm, der Höhe im Stand. Die drei
+anderen Stücke beantworten, was im Abschnitt zum Handgelenk offen blieb: Ihre Bilder ohne Berührung sind echte.
+
+**Gebaut**, eine Zeile in `tools/protomotions/export_cmu.py`: Das Tiefste zählt nicht tiefer als der Boden der Datei,
+`lows < max(lows.min(), 0.0) + TOUCH`. Ein Knochen, den die Aufnahme unter ihren Boden legt, zeigt keinen tieferen
+Boden. Wo ein Stück nie bis zur Höhe 0 kommt, bleibt das Tiefste der Boden: Die drei Stücke der Person 90 kommen nicht
+tiefer als 16 bis 29 cm über der Höhe 0.
+
+Dass die Höhe 0 in den anderen Dateien der Boden ist, zeigen die Füße: Ihr tiefstes Ende liegt im Gehen und Stehen bei
+−0,4 bis +4,6 cm (104_13_0 +0,2, 140_04 −0,4, 140_03_1 +1,6, 91_59_0 +3,1, 77_16 und 77_18 im Stand 2,8 bis 4,6).
+
+| | alte Regel | jetzt |
+| --- | --- | --- |
+| Bilder ohne Berührung in den 15 Stücken | 125 | 19 |
+| 77_18, Bilder 119 bis 213: tiefster Punkt der Figur über dem Boden | −4 bis +31 mm, im Mittel +17 | −5 bis +6 mm, im Mittel 0,0 |
+| 140_03_0, Bilder 74 bis 86 | −5 bis +9 mm | −6 bis +8 mm |
+
+Mit gerader Hand, in den Daten von f1af553, waren es in 77_18 +9 bis +44 mm, im Mittel +30.
+
+**Geprüft.**
+
+- Die 19 Bilder, die ohne Berührung bleiben, sind die drei Stücke im freien Fall aus der Tabelle, unverändert.
+- Gegen die Daten von 81646d7 ändern sich 2 der 15 Bewegungen, 77_18 und 140_03_0, und in ihnen nur die Höhe der Wurzel
+  (höchstens 26 und 2 mm). Kein Knochen dreht sich anders, die anderen 13 Bewegungen sind Byte für Byte gleich.
+- In 77_18 ist in allen 95 Bildern ein Fuß der tiefste Knochen, keiner liegt mehr als 10 mm über oder unter dem Boden.
+- Aufstehen ohne Netz nach der neuen Bank (`nebenan_match_check --getup`, 48 Läufe je Saat): 48 von 48 mit den Saaten
+  9151 und 9152, im Mittel 279 und 290 Bilder bis zum Stand, am längsten 453, alles wie mit der Bank von 81646d7. In
+  der Bank liegt irgendein Gelenk in 6,4 % der Bilder über seinen Grenzen, wie vorher.
+- Daten von 8d, CMU umgerechnet und `training8.sh` (18:16 bis 18:45): Die 15 Bewegungen und die Bank zum Aufstehen
+  sind Byte für Byte die geprüften. Die 36 Bänke, die Stöße und die Quellen sind Byte für Byte gleich. In der
+  Bewegungsdatei (12 032 Bewegungen, 3 226 222 Bilder) unterscheiden sich 246 Bilder in 4 Bewegungen, 77_18, 140_03_0
+  und ihren Spiegelbildern: die Orte aller Körper in 234 Bildern, um höchstens 0,026 m, und ihre Geschwindigkeiten.
+  Drehungen, Gelenkwinkel und Kontakte sind auf das Bit gleich. Alle Werte sind endlich, die schnellsten Bewegungen
+  wie vorher.
+- Die Bibliothek ist nicht geändert, nur die Umrechnung.
+
+**Gemessen und nicht genommen: den freien Fall als zweite Bedingung.** „In der Luft“ nur, wo das tiefste Ende hoch
+liegt und die Wurzel schneller als mit −4,9 m/s² fällt. Das träfe dieselben Bilder bis auf die 7 beim Hochkommen in
+77_18. Aber im Ausrutschen von 90_17_0 fällt die Wurzel mitten im Flug nur mit −4,5 m/s² (Bild 100), weil der Körper
+sich um seinen Schwerpunkt dreht; das Bild zählte dann als Berührung. Die Abstände zu den falschen Bildern sind klein
+(140_03_0 bis −2,0 m/s²). Die Regel mit der Höhe 0 braucht keine Schwelle.
+
+**Gesehen, nicht geändert.**
+
+- In 104_13_0 fällt der Körper auch in den Bildern neben den drei ohne Berührung (54 bis 57 mit −9,2 bis −10,7 m/s²,
+  87 bis 90 mit −8,3 bis −15,2). Sie zählen als Berührung, weil das tiefste Ende unter 12 cm liegt: Von den Flugphasen
+  des Laufens bleibt nur das höchste Bild in der Luft. Der tiefste Punkt der Figur liegt in dem Stück −27 bis +35 mm um
+  den Boden. Nicht weiter untersucht.
+- Für Stücke, deren Boden über der Höhe 0 liegt (Person 90), bleibt die alte Schwäche: Ein Knochen unter dem wahren
+  Boden senkte dort den Bezug. In den heutigen Daten kommt das nicht vor.
+
+Die Daten von 81646d7 liegen daneben: `~/data/cmu/motions_81646d7`, `~/data/cmu/getup_81646d7.nbbank` und
+`~/nebenan_t8d_81646d7.pt` mit `.pushes.json` und `.sources`.
+
 ### Handgelenk von CMU beugt sich (20. Dezember 2026)
 
 Auftrag des Nutzers: „Ja, Beugung messen“. Bei der verdrehten Hand von 90_17 (nächster Abschnitt) war aufgefallen, dass
@@ -20499,7 +20581,9 @@ liegt). Die Beugung der Datei reicht dort nicht, damit die Hand der Figur flach 
 diesen Stellen innerhalb seiner 70° weiter beugen, bis die Hand nicht mehr tiefer liegt als der übrige Körper. Das
 ändert die Aufnahme über das hinaus, was sie misst, wie `feet_within` bei den Füßen. Nicht gemessen, nicht gebaut.
 
-**Im Vorbeigehen gefunden, nicht behoben: Die stehende Figur von 77_18 schwebt.** `touching` zählt ein Bild als
+**Im Vorbeigehen gefunden: Die stehende Figur von 77_18 schwebt.** Behoben am selben Tag, siehe „Stehende Figur von
+77_18 schwebt nicht mehr“ direkt darüber; dort ist auch gemessen, welche Bilder wirklich in der Luft sind. Der Stand
+bei diesem Abschnitt: `touching` zählt ein Bild als
 Berührung, wenn das tiefste Ende eines Knochens der Datei höchstens `TOUCH` = 0,12 m über dem tiefsten liegt, das im
 Stück vorkommt. In 77_18 liegt der linke Daumen der Datei in Bild 64 9,7 cm unter dem Boden der Datei, im Liegen der
 Oberarm 5 bis 7 cm. Die Füße der stehenden Person (das tiefste Ende eines ihrer Knochen) liegen 3,4 bis 4,3 cm darüber,

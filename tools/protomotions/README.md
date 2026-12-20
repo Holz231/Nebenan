@@ -2675,7 +2675,14 @@ und die doppelten 139_16 bis 139_18. Die Daten bleiben auf dem PC, nicht im Repo
   bei bis zu 90° und springt in einem Bild ans andere Ende. Jetzt ist eine Hand in 24 % der tiefen Bilder der tiefste
   Knochen und hebt den Körper höchstens 125 mm; die Hände liegen wie vorher in 0,00 und 0,04 % der Bilder über ihren
   Grenzen, das Aufstehen ohne Netz gelingt in 48 von 48 Läufen. Siehe „Handgelenk von CMU beugt sich“ in
-  docs/Roadmap.md, dort auch der Rest und die stehende Figur von 77_18, die 17 mm über ihrem Boden steht.
+  docs/Roadmap.md, dort auch der Rest.
+- **Boden der Aufnahme (20. Dezember 2026):** Ob der Körper der Datei seinen Boden berührt, misst `touching` gegen das
+  tiefste Ende eines Knochens im Stück, aber nicht tiefer als die Höhe 0 der Datei. In 77_18 legt die Aufnahme den
+  linken Daumen 9,7 cm unter ihren Boden; dagegen galten die Füße der stehenden Person als in der Luft, und die Figur
+  stand in den letzten 95 Bildern im Mittel 17 mm über ihrem Boden (mit gerader Hand 30 mm). Jetzt steht sie dort −5
+  bis +6 mm um den Boden. Ohne Berührung bleiben 19 statt 125 Bilder, die im freien Fall (104_13_0, 90_17_0, 90_18).
+  `tools/measure/cmu_touch.py` gibt die Bilder und die Beschleunigung der Wurzel aus. Siehe „Stehende Figur von 77_18
+  schwebt nicht mehr“ in docs/Roadmap.md.
 - `export_cmu.py` macht das für alle 13 Aufnahmen; `training8.sh` nimmt sie mit `CMU=<Ordner>` dazu, gespiegelt,
   geschnitten und gepackt wie die anderen, ohne Stöße.
 
@@ -3333,6 +3340,8 @@ Arbeitsordner zuerst leert; `~/nb-t8` steht für den Ordner dieses Repos:
    einmal, hier geschehen am selben Tag: Nur 90_17_0 ändert sich, CrowdDNA nicht.
    Seit dem gebeugten Handgelenk (20. Dezember 2026, siehe „Handgelenk von CMU beugt sich“ in `docs/Roadmap.md`) CMU
    noch einmal, hier geschehen am selben Tag: Alle 15 Bewegungen und die Bank zum Aufstehen ändern sich, CrowdDNA nicht.
+   Seit dem Boden der Aufnahme (20. Dezember 2026, siehe „Stehende Figur von 77_18 schwebt nicht mehr“) CMU noch
+   einmal, hier geschehen am selben Tag: 77_18, 140_03_0 und die Bank zum Aufstehen ändern sich.
 3. Die Bewegungen schreiben. `WORK` und `OUT` müssen gesetzt sein, ohne sie bricht das Skript seit dem 16. Dezember 2026
    ab; bis dahin leerte es dann `~/v8` und überschrieb `~/nebenan_t8.pt`. Neben `OUT` schreibt es die Stöße
    (`~/nebenan_t8d.pushes.json`) und welche Arten von Bewegungen in der Datei sind (`~/nebenan_t8d.sources`):
