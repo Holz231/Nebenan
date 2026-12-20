@@ -20452,7 +20452,13 @@ Füßen drehen zurück (0,72 %), 3 660 davon stehen; mehr als 5° sind es 2 330 
 (1,03 je 100) gegen 225 nach 22 822 (0,99); mehr in 69 Läufen, weniger in 55, p = 0,24, Zufall. Aufgefangen 5 422 gegen
 5 430 Mal (p = 0,95), der mittlere Abstand 0,1681 gegen 0,1680 m. Nicht gebaut: Dort stehen die Füße, und ein
 zurückgedrehter Standfuß liegt anders auf dem Boden, was nicht gemessen ist; dazu wären die Bänke, die Bewegungen nach
-den Bänken und alle Daten neu zu schreiben und jede Vergleichsmessung neu zu fahren. Zu entscheiden.
+den Bänken und alle Daten neu zu schreiben und jede Vergleichsmessung neu zu fahren.
+
+**Entschieden: Die Stile und CrowdDNA bleiben so.** Auf „was mach mehr sinn“ des Nutzers, nach der Empfehlung. Dort
+liegt ein Fuß in 0,165 und 0,064 % der Füße mehr als 5° über der Grenze, in der Bank zum Aufstehen waren es 5,41 %; mit
+dem Netz von Training 6 zeigt sich kein Unterschied; und wie ein zurückgedrehter Standfuß auf dem Boden liegt, wäre erst
+zu messen, bevor Bänke, Bewegungen und Daten dafür neu geschrieben werden. Neu zu entscheiden, wenn ein Netz von 8d in
+solchen Bildern fällt: `nbHumanoidFeetWithin` ist dann ein Aufruf in `export_motion.export` und in `export_bank.py`.
 
 **Was in der Bank zum Aufstehen bleibt:** in 9,08 % der Bilder ein anderes Gelenk mehr als 5° über seiner Grenze. Je
 Seite ein Oberschenkel in 2,73 %, ein Oberarm in 1,33 %, ein Unterarm in 0,89 %; die Rippen in 1,02 %, der Hals in
