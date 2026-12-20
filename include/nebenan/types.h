@@ -1381,6 +1381,15 @@ typedef struct nbLegsUntwistResult
 	int legsHeld;
 } nbLegsUntwistResult;
 
+/// What nbHumanoidFeetWithin did to a series of poses
+typedef struct nbFeetWithinResult
+{
+	/// The feet it turned back, counted once per pose and side, and how far, in radians: the most of them and their sum
+	int feetTurned;
+	float mostTurn;
+	float sumTurn;
+} nbFeetWithinResult;
+
 /// The clips of a figure, see nbFigureDef::clips and nbMakeHumanoidClip
 typedef enum nbFigureClip
 {

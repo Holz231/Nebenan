@@ -518,6 +518,21 @@ NB_API nbLegsOutResult nbHumanoidLegsOut( const nbRigDef* rig, b3Quat* rotations
 /// Deterministic. See "Überschuss der Oberschenkel an den Fuß" in docs/Roadmap.md.
 NB_API nbLegsUntwistResult nbHumanoidLegsUntwist( const nbRigDef* rig, b3Quat* rotations, int poseCount );
 
+/// Turn back the feet of a series of poses of the humanoid of nbMakeHumanoidBones that lie past the limits of their
+/// ankles, as recordings of lying and kneeling need: on the front with the toes tucked under, and kneeling on the heels
+/// with the toes turned in, the skeleton of a recording puts into the ankle what the toes and the foot of a person
+/// take, past its own limits too. The ankle of the figure does not give, so a figure put into such a pose has its foot
+/// thrown back at once, and one that follows it pulls against the limit. The swing of such a foot turns back about its
+/// own axis to the edge of its limits, as they stand for the bend of its knee, see nbBoneDef::lowerSwingYBent, and its
+/// twist to its range, as nbCheckPoseJoint measures both: afterwards it finds the foot within them. A foot within its
+/// limits stays as it is, bit for bit, so does every other bone: the foot is the last bone of its leg, and nothing
+/// moves with it. Every pose on its own, and the turn back changes from pose to pose as smoothly as the foot and the
+/// knee do. Rotations holds poseCount poses of rig->boneCount rotations against the rest pose, as nbCheckPose takes
+/// one, the root's unused, and is changed in place; the rig must be the humanoid with nb_humanoidBoneCount bones. Turn
+/// the feet back last, after nbHumanoidLegsUntwist and nbHumanoidLegsOut, which turn the feet with the legs.
+/// Deterministic. See "Füße an die Grenzen ihrer Knöchel" in docs/Roadmap.md.
+NB_API nbFeetWithinResult nbHumanoidFeetWithin( const nbRigDef* rig, b3Quat* rotations, int poseCount );
+
 /// The gait of the library for the humanoid of nbMakeHumanoidBones of this height at this speed straight ahead on level
 /// ground, recorded as a clip of its gait, see nbGaitClipDef: the pose its gait goes for in every update of one cycle,
 /// 60 keyframes a second up to capacity, and their rotations, the bones of each keyframe one after the other, with the

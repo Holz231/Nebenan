@@ -749,6 +749,49 @@ NBSIM_API void nbsim_legs_untwist( float* rotations, int poseCount, float* resul
 	result[3] = (float)turned.legsHeld;
 }
 
+// The feet of a series of poses of the humanoid that lie past the limits of their ankles turned back to them, see
+// nbHumanoidFeetWithin, for the motions of export_motion.py: poseCount poses of the rotations of the 19 bones against
+// their rest pose, x y z w, the root's first and unused, in the axes of the library, changed in place. Needs no figure
+// and no create. Writes the feet turned and the most and the sum of their turns in radians to result, and -1 as its
+// fourth number where it found no memory, 0 otherwise.
+NBSIM_API void nbsim_feet_within( float* rotations, int poseCount, float* result )
+{
+	result[0] = result[1] = result[2] = result[3] = 0.0f;
+	if ( poseCount <= 0 )
+	{
+		return;
+	}
+	nbBoneDef bones[N];
+	nbMakeHumanoidBones( 1.8f, 74.0f, bones, N );
+	nbRigDef rig = nbDefaultRigDef();
+	rig.bones = bones;
+	rig.boneCount = N;
+	b3Quat* poses = malloc( sizeof( b3Quat ) * N * (size_t)poseCount );
+	if ( poses == NULL )
+	{
+		result[3] = -1.0f;
+		return;
+	}
+	for ( int k = 0; k < N * poseCount; ++k )
+	{
+		const float* r = rotations + 4 * k;
+		poses[k] = (b3Quat){ { r[0], r[1], r[2] }, r[3] };
+	}
+	nbFeetWithinResult turned = nbHumanoidFeetWithin( &rig, poses, poseCount );
+	for ( int k = 0; k < N * poseCount; ++k )
+	{
+		float* r = rotations + 4 * k;
+		r[0] = poses[k].v.x;
+		r[1] = poses[k].v.y;
+		r[2] = poses[k].v.z;
+		r[3] = poses[k].s;
+	}
+	free( poses );
+	result[0] = (float)turned.feetTurned;
+	result[1] = turned.mostTurn;
+	result[2] = turned.sumTurn;
+}
+
 // The mass of every bone of a figure in kilograms, in the order of the library
 NBSIM_API void nbsim_masses( float* masses )
 {

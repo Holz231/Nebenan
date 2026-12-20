@@ -20371,6 +20371,93 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Füße an die Grenzen ihrer Knöchel (20. Dezember 2026)
+
+Auftrag des Nutzers: „was du meinst“ auf den Vorschlag, die im Liegen angezogenen Zehen zu messen. Nach der Verteilung
+des Rumpfs lag in der Bank zum Aufstehen ein Fuß in 10,8 % der Bilder mehr als 5° über seinen Grenzen: kniend die
+Fußspitze nach innen, siehe den nächsten Abschnitt, und liegend die Zehen nach oben.
+
+**Wo die Zehen angezogen sind.** Nur am rechten Fuß von 140_01 (31 Bilder zwischen 0 und 132) und 77_17 (Bilder 0 bis
+60) und in ihren Spiegelbildern: auf dem Bauch liegend mit aufgestellten Zehen, und beim Hochkommen daraus. Die
+Fußspitze steht 39 bis 57° nach oben, wo 40° die Grenze sind, und zugleich 11 bis 27° nach innen bei 7 bis 57° gebeugtem
+Knie; in der Ellipse aus beidem liegt der Fuß 5 bis 19° über der Grenze. Die Datei selbst hat dort `rfoot` rx −48 bis
+−55° bei eigener Grenze −45° und rz −39 bis −42° bei eigener Grenze −20°, dazu die Zehen (`rtoes`) 38 bis 50° gebeugt:
+Das Skelett der Aufnahme liegt über seinen eigenen Grenzen, und der Fuß der Figur hat keine Zehen, die etwas davon
+nähmen. In der Figur liegt dieser Fuß dabei 5 bis 10 cm über dem Boden.
+
+**Gemessen: jeden Fuß an seine Grenzen zurückgedreht.** In einer Messkopie der Bank: der Schwung des Fußes um seine
+eigene Achse bis an den Rand seiner Grenzen, wie sie für die Beugung des Knies stehen, die Drehung um sich selbst bis in
+ihren Bereich. Anteil der Bilder mehr als 5° über einer Grenze:
+
+| | vorher | Füße zurückgedreht |
+| --- | --- | --- |
+| Bank zum Aufstehen (3 920 Bilder): ein Fuß | 10,82 % | 0 % |
+| Bank zum Aufstehen: irgendein Gelenk | 14,85 % | 9,08 % |
+| Bewegungen von CMU in 8d (2 350 Bilder): ein Fuß | 9,11 % | 0 % |
+| Bewegungen von CMU in 8d: irgendein Gelenk | 19,96 % | 15,15 % |
+
+546 der 7 840 Füße der Bank drehen zurück, um höchstens 31,2°. Der tiefste Punkt eines solchen Fußes liegt danach
+zwischen 4,8 cm tiefer und 1,8 cm höher. Von den liegend angezogenen kommt keiner in den Boden (höchstens 0,6 cm), von
+den knienden 15 von 273 mehr als 1 cm, höchstens 2,0 cm. Die Umrechnung stellt die Bewegung erst danach auf ihren Boden
+(`make_clip.floor`): In der so gebauten Bank liegt kein Fuß mehr als 1 cm im Boden, der tiefste 0,8 cm wie vorher, und
+die Wurzel liegt in 222 Bildern höher, höchstens 13 mm. Von Bild zu Bild dreht ein Fuß höchstens 0,2° weiter als vorher.
+
+**Was es bringt: der Start einer Episode.** ProtoMotions setzt die Figur zu Beginn einer Episode in ein Bild der
+Bewegung. `tools/measure/reset_jolt.py` macht das mit dem Trainings-Simulator für jedes Bild der Bank: die Figur einen
+Meter über dem Boden, ohne Schwerkraft und in Ruhe, die Federn ziehen zur selben Haltung, so dass nur ein Gelenk über
+seiner Grenze sie bewegt. Wie weit die Koordinaten der Füße nach 1/30 s gegangen sind, einem Schritt des Netzes:
+
+| Bilder der Bank | Anzahl | vorher | Füße zurückgedreht |
+| --- | --- | --- | --- |
+| kein Fuß zurückgedreht | 1 694 | 0,2° im Mittel, höchstens 4,0° | dasselbe Bild |
+| ein Fuß bis 5° zurückgedreht | 54 | 1,1° im Mittel, höchstens 4,2° | 0,7°, höchstens 3,5° |
+| ein Fuß mehr als 5° zurückgedreht | 212 | 9,2° im Mittel, höchstens 20,8° | 1,2°, höchstens 9,1° |
+
+Die Grenze wirft den Fuß also im ersten Schritt dorthin, wohin ihn die Umrechnung jetzt dreht; nach 1/60 s dreht er
+dabei mit 6,7 rad/s im Mittel. Mit zurückgedrehten Füßen bleiben 5,5 rad/s nach 1/60 s; woher, ist nicht einzeln
+gemessen, in denselben Bildern liegen auch Oberschenkel über ihren Grenzen.
+
+**Aufstehen nach der Bank ohne Netz** (`nebenan_match_check getup`, 2 × 48 Stürze, Saaten 9151 und 9152): 96 von 96
+aufgestanden, vorher wie nachher. 95 Läufe verlaufen gleich, einer steht nach 149 statt 138 Bildern.
+
+**Gebaut:** `nbHumanoidFeetWithin` (`src/figure_check.c`, `nebenan.h`). Ein Fuß über den Grenzen seines Knöchels dreht
+zurück, der Schwung um seine eigene Achse, die Drehung um sich selbst für sich. Gesucht wird mit der Prüfung von
+`nbCheckPoseJoint` selbst, so dass sie den Fuß danach in seinen Grenzen findet: von der Drehung und dann vom Schwung der
+größte Anteil, der in den Grenzen liegt, in 24 Halbierungen; der Anteil einer Drehung ist die Einheitsquaternion auf der
+Geraden zwischen keiner und der ganzen, ohne Sinus. Ein Fuß in seinen Grenzen bleibt Bit für Bit, ebenso jeder andere
+Knochen: Der Fuß ist der letzte Knochen des Beins, mit ihm bewegt sich nichts. Die Umrechnung von CMU ruft sie über
+`nbsim_feet_within` auf (`export_motion.feet_within`, in `export()` mit `within=True`), nach den Beinen und Armen und
+vor dem Boden.
+
+**Tests:** `FeetWithinTest`, 51 Haltungen, links und rechts gespiegelt: 86 Füße drehen zurück, um höchstens 31,3°, und
+liegen danach höchstens 0,034° innerhalb ihres Rands. 55° hochgezogene Zehen kommen auf 40,4°; 20° nach innen bei
+gestrecktem Knie auf 10,2°, bei 60° gebeugtem bleiben sie; 40° nach außen auf 23,3°; 35° gekippt auf 20,0°. Der rechte
+Fuß ist auf das Bit das Spiegelbild des linken, von Haltung zu Haltung dreht ein Fuß nicht weiter als vorher, ein
+zweiter Durchgang dreht nichts. Alle 315 Tests bestehen unter Linux und unter Windows mit MinGW und MSVC, alle 26
+Prüfsummen sind auf den dreien gleich, die neue ist 0x8cf91f34.
+
+**Daten:** Die 15 Bewegungen von CMU, die Bank zum Aufstehen und damit die Daten von 8d sind neu geschrieben
+(`~/data/cmu/motions`, `~/data/cmu/getup.nbbank`, `~/nebenan_t8d.pt`; die alten liegen daneben als `*_1abc14a`).
+Geprüft: Die 36 Bänke der Stile sind Byte für Byte dieselben, Quellen und Stöße dieselben, 12 032 Bewegungen und
+3 226 222 Bilder wie vorher, alle Werte endlich. Ein Körper liegt höchstens 13 mm woanders, ein Bein in 116 Bildern mehr
+als 1 mm: Dort liegt die Wurzel höher, weil der Boden nach dem tiefsten Punkt gestellt wird. `nebenan_limit_check` auf
+der Bank: ein Gelenk mehr als 5° über seinen Grenzen in 9,1 statt 14,8 % der Bilder, ein Fuß je Seite in 0 statt 5,41 %.
+Die Umrechnung mit der Bibliothek dieses Commits gibt die Bank und alle 15 Bewegungen Byte für Byte wieder.
+
+**Die Stile und CrowdDNA: gemessen, nicht gebaut.** Dieselbe Messkopie auf den 36 Bänken der Stile: 10 187 von 1 408 670
+Füßen drehen zurück (0,72 %), 3 660 davon stehen; mehr als 5° sind es 2 330 (0,165 %), 708 davon stehen, höchstens
+25,5°, und ein Schritt von Bild zu Bild wächst um höchstens 4,4°. In CrowdDNA 825 von 499 818 Füßen (0,165 %), mehr als
+5° 322 (0,064 %), höchstens 24,0°. Mit dem Netz von Training 6 unter starken Stößen, dieselben 336 Läufe wie in
+„Überschuss der Oberschenkel an den Fuß“, nach den 12 Bänken mit zurückgedrehten Füßen: 235 Stürze nach 22 855 Stößen
+(1,03 je 100) gegen 225 nach 22 822 (0,99); mehr in 69 Läufen, weniger in 55, p = 0,24, Zufall. Aufgefangen 5 422 gegen
+5 430 Mal (p = 0,95), der mittlere Abstand 0,1681 gegen 0,1680 m. Nicht gebaut: Dort stehen die Füße, und ein
+zurückgedrehter Standfuß liegt anders auf dem Boden, was nicht gemessen ist; dazu wären die Bänke, die Bewegungen nach
+den Bänken und alle Daten neu zu schreiben und jede Vergleichsmessung neu zu fahren. Zu entscheiden.
+
+**Was in der Bank zum Aufstehen bleibt:** in 9,08 % der Bilder ein anderes Gelenk mehr als 5° über seiner Grenze. Je
+Seite ein Oberschenkel in 2,73 %, ein Oberarm in 1,33 %, ein Unterarm in 0,89 %; die Rippen in 1,02 %, der Hals in
+0,41 %, der Bauch in 0,26 %, siehe „Aufsteh-Aufnahmen über den Grenzen“.
+
 ### Fußspitze nach innen bei tief gebeugtem Knie: gemessen, die Grenze bleibt (20. Dezember 2026)
 
 Auftrag des Nutzers: „Ja, Fuß messen“. In der Bank zum Aufstehen liegt ein Fuß in 10,8 % der Bilder mehr als 5° über
@@ -20436,7 +20523,9 @@ kostet mit dem Netz von Training 6 nichts Messbares, ist aber von keiner gelesen
 in diesen Bildern selbst unsicher. 32 bis 35° wären gedeckt, bringen in der Bank zum Aufstehen aber nur 0,8
 Prozentpunkte und bräuchten eine dritte Stufe der Grenze in `nbBoneDef`, ein geändertes Modell für ProtoMotions und die
 Daten neu. `tools/measure/foot_deep.sh` wiederholt beide Messungen mit dem Netz von 8d, sobald es eines gibt; fällt die
-Figur dann beim Knien, weil der Fuß der Aufnahme nicht folgen kann, wird neu entschieden.
+Figur dann beim Knien, weil der Fuß der Aufnahme nicht folgen kann, wird neu entschieden. Seit demselben Tag dreht die
+Umrechnung von CMU diese Füße an die Grenze zurück, siehe „Füße an die Grenzen ihrer Knöchel“: Die Grenze ist dieselbe,
+die Daten liegen nicht mehr über ihr.
 
 ### Aufsteh-Aufnahmen über den Grenzen: Ursachen gemessen, Rumpf in der Ellipse verteilt (20. Dezember 2026)
 
@@ -20534,9 +20623,9 @@ hat, oder die Marker am Fuß, ist nicht gemessen.
 
 **Nicht gebaut, zu entscheiden:** weitere Grenzen, wo ein Mensch weiter geht (Außendrehung des gehobenen Arms, Spreizen
 des gebeugten Beins, Rumpf vor; die Zehen nach innen beim Knien sind gemessen und bleiben, siehe „Fußspitze nach innen
-bei tief gebeugtem Knie“); die Zehen liegend in der Umrechnung auf 40° begrenzen; für die Ellbogen ist mit den Daten der
-Aufnahme keine Ebene in den Grenzen. Die Werkzeuge liegen im Scratchpad (`getup/gudump.c`, `spread_ell.py`,
-`wrists.py`).
+bei tief gebeugtem Knie“); für die Ellbogen ist mit den Daten der Aufnahme keine Ebene in den Grenzen. Die Werkzeuge
+liegen im Scratchpad (`getup/gudump.c`, `spread_ell.py`, `wrists.py`). Die liegend angezogenen Zehen dreht die
+Umrechnung seit demselben Tag an die Grenze zurück, siehe „Füße an die Grenzen ihrer Knöchel“.
 
 ### Überschuss der Oberschenkel an den Fuß (19. Dezember 2026)
 

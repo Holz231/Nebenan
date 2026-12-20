@@ -1983,3 +1983,126 @@ nbLegsUntwistResult nbHumanoidLegsUntwist( const nbRigDef* rig, b3Quat* rotation
 	}
 	return result;
 }
+
+// A foot that the search of nbHumanoidFeetWithin left a rounding past a limit comes within in this many steps of a
+// thousandth of its share at most
+#define NB_WITHIN_TRIES 8
+
+// A rotation about the axis of q by a share of it, none of it at 0 and all of it at 1: the unit quaternion on the line
+// between the two, which needs no sine. Its angle grows with the share, and a search needs no more.
+static b3Quat nbWithinShare( b3Quat q, float share )
+{
+	return b3NormalizeQuat( ( b3Quat ){ { share * q.v.x, share * q.v.y, share * q.v.z }, 1.0f - share + share * q.s } );
+}
+
+// The rotation of a bone against its rest pose whose joint has a share of a twist and a share of a swing about its
+// limit center, shares[0] and shares[1], as nbCheckJointOf and nbCheckJointRotation take the two apart
+static b3Quat nbWithinRotation( const nbBoneDef* def, const nbCheckBone* bone, b3Quat swing, b3Quat twist, const float* shares )
+{
+	swing = nbWithinShare( swing, shares[1] );
+	twist = nbWithinShare( twist, shares[0] );
+	b3Quat q = bone->swingAfterTwist ? b3MulQuat( twist, swing ) : b3MulQuat( swing, twist );
+	if ( bone->hasLimitCenter )
+	{
+		q = b3MulQuat( bone->limitCenter, q );
+	}
+	return b3NormalizeQuat( b3MulQuat( b3MulQuat( def->jointFrame, q ), b3Conjugate( def->jointFrame ) ) );
+}
+
+nbFeetWithinResult nbHumanoidFeetWithin( const nbRigDef* rig, b3Quat* rotations, int poseCount )
+{
+	nbFeetWithinResult result = { 0, 0.0f, 0.0f };
+	if ( rig == NULL || rig->bones == NULL || rig->boneCount != nb_humanoidBoneCount || rotations == NULL || poseCount <= 0 )
+	{
+		return result;
+	}
+	const nbBoneDef* defs = rig->bones;
+	for ( int j = 0; j < poseCount; ++j )
+	{
+		b3Quat* pose = rotations + (size_t)j * nb_humanoidBoneCount;
+		for ( int side = 0; side < 2; ++side )
+		{
+			int foot = nbLegFirst( side ) + 2;
+			const nbBoneDef* def = defs + foot;
+			if ( def->joint != nb_ballJoint )
+			{
+				continue;
+			}
+
+			// The limits as they stand for the bend of the knee, see nbCheckPoseJoint
+			nbCheckBone bone = nbCheckBoneOf( def );
+			int shin = def->parent;
+			if ( bone.followsBend && shin > 0 && defs[shin].joint == nb_hingeJoint )
+			{
+				bone = nbBendCheckBone( &bone, nbHingeAngle( nbCheckJointOf( defs + shin, pose[shin] ) ) );
+			}
+			b3Quat q = nbCheckJointOf( def, pose[foot] );
+			nbJointCheck check = nbCheckJointRotation( &bone, q );
+			if ( check.swing <= 0.0f && check.twist <= 0.0f )
+			{
+				continue;
+			}
+
+			// The twist about z and the swing of the joint about its limit center, as the check takes them apart. A swing of
+			// half a turn has no axis that could be told and stays.
+			if ( bone.hasLimitCenter )
+			{
+				q = b3NormalizeQuat( b3InvMulQuat( bone.limitCenter, q ) );
+			}
+			q = q.s < 0.0f ? b3NegateQuat( q ) : q;
+			float w = sqrtf( q.v.z * q.v.z + q.s * q.s );
+			if ( w < FLT_EPSILON )
+			{
+				continue;
+			}
+			b3Quat twist = { { 0.0f, 0.0f, q.v.z / w }, q.s / w };
+			b3Quat swing = bone.swingAfterTwist ? b3MulQuat( b3Conjugate( twist ), q ) : b3MulQuat( q, b3Conjugate( twist ) );
+
+			// Of the twist and then of the swing the largest share that the check finds within, each between none of it
+			// and all: the check measures them apart, so one does not move the other past its limits, but for rounding
+			float shares[2] = { 1.0f, 1.0f };
+			for ( int part = 0; part < 2; ++part )
+			{
+				if ( ( part == 0 ? check.twist : check.swing ) <= 0.0f )
+				{
+					continue;
+				}
+				float low = 0.0f, high = 1.0f;
+				for ( int i = 0; i < 24; ++i )
+				{
+					shares[part] = 0.5f * ( low + high );
+					b3Quat turned = nbWithinRotation( def, &bone, swing, twist, shares );
+					nbJointCheck there = nbCheckJointRotation( &bone, nbCheckJointOf( def, turned ) );
+					if ( ( part == 0 ? there.twist : there.swing ) > 0.0f )
+					{
+						high = shares[part];
+					}
+					else
+					{
+						low = shares[part];
+					}
+				}
+				shares[part] = low;
+			}
+			b3Quat turned = pose[foot];
+			for ( int i = 0; i < NB_WITHIN_TRIES; ++i )
+			{
+				turned = nbWithinRotation( def, &bone, swing, twist, shares );
+				nbJointCheck there = nbCheckJointRotation( &bone, nbCheckJointOf( def, turned ) );
+				if ( there.twist <= 0.0f && there.swing <= 0.0f )
+				{
+					break;
+				}
+				shares[0] *= there.twist > 0.0f ? 0.999f : 1.0f;
+				shares[1] *= there.swing > 0.0f ? 0.999f : 1.0f;
+			}
+			b3Quat by = b3MulQuat( b3Conjugate( pose[foot] ), turned );
+			float turn = 2.0f * b3Atan2( b3Length( by.v ), b3AbsFloat( by.s ) );
+			pose[foot] = turned;
+			result.feetTurned += 1;
+			result.mostTurn = b3MaxFloat( result.mostTurn, turn );
+			result.sumTurn += turn;
+		}
+	}
+	return result;
+}

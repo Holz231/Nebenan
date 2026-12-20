@@ -2649,14 +2649,18 @@ daneben es zulassen, siehe „Beine auseinander“ und „Durchsicht vom 19. Dez
 `nbHumanoidArmsOut` auf und davor `nbHumanoidLegsUntwist`: Das dreht ein Bein, dessen Oberschenkel sich über seine
 Grenze um sich selbst dreht, um die Linie von der Hüfte zum Knöchel zurück, bis der Oberschenkel in seiner Grenze liegt;
 der Fuß bleibt, wo er war, und nimmt den Rest, soweit er selbst darf, siehe „Überschuss der Oberschenkel an den Fuß“
-dort. Ein Spiel prüft damit eigene Clips und Stände, bevor eine Figur sie spielt: Ein Clip, der von einem anderen
-Skelett umgerechnet ist, dreht oft ein Gelenk weiter, als sein Knochen kann. Anlass ist die Regel des Projekts, dass
-jede Bewegung einer Figur menschenmöglich sein muss, und die erste Messung damit. Die Figur der Bibliothek besteht im
-Stand, im Gehen mit Blick in Laufrichtung und in ihren Clips für Stand, Rudern und Abstützen. Sie besteht noch nicht
+dort. `nbHumanoidFeetWithin` dreht zuletzt die Füße zurück, die über den Grenzen ihrer Knöchel liegen: den Schwung um
+seine eigene Achse bis an den Rand, wie er für die Beugung des Knies steht, und die Drehung um sich selbst in ihren
+Bereich, so dass `nbCheckPoseJoint` den Fuß danach in seinen Grenzen findet. Die Umrechnung der Aufnahmen von CMU ruft
+sie auf, wo jemand auf dem Bauch die Zehen aufstellt oder auf den Fersen kniet, siehe „Füße an die Grenzen ihrer
+Knöchel“ dort. Ein Spiel prüft damit eigene Clips und Stände, bevor eine Figur sie spielt: Ein Clip, der von einem
+anderen Skelett umgerechnet ist, dreht oft ein Gelenk weiter, als sein Knochen kann. Anlass ist die Regel des Projekts,
+dass jede Bewegung einer Figur menschenmöglich sein muss, und die erste Messung damit. Die Figur der Bibliothek besteht
+im Stand, im Gehen mit Blick in Laufrichtung und in ihren Clips für Stand, Rudern und Abstützen. Sie besteht noch nicht
 ganz, wenn sie mit festem Blick zur Seite geht: Seit `active-ragdoll-235` dreht ihr Knie mit seinem Fuß, und bei 1,2 m/s
-liegt noch ein Fußgelenk 11 Grad über seiner Grenze und eine Hand 52 mm in dem Oberschenkel, der zu ihr dreht, bei 3,5
-m/s der Bauch 16 Grad und eine Hand 97 mm; vorher ein Fußgelenk 62 Grad und die Oberschenkel 105 mm ineinander, 95 Grad
-und 140 mm. Über 10 866 gemessene Läufe mit festem Blick hat sie in 318 statt 9003 ein Gelenk mehr als 20 Grad über
+liegt noch ein Fußgelenk 11 Grad über seiner Grenze und eine Hand 52 mm in dem Oberschenkel, der zu ihr dreht, bei
+3,5 m/s der Bauch 16 Grad und eine Hand 97 mm; vorher ein Fußgelenk 62 Grad und die Oberschenkel 105 mm ineinander, 95
+Grad und 140 mm. Über 10 866 gemessene Läufe mit festem Blick hat sie in 318 statt 9003 ein Gelenk mehr als 20 Grad über
 seiner Grenze, eine Figur im eigenen Stand in 2765 statt 10 138. Sie besteht auch noch nicht im Rennen bei 4,3 m/s (der
 Kopf 12 Grad, ein Fuß 32 mm im anderen Schienbein), eingerollt (der Kopf 9 Grad) und in ihren Clips zum Aufstehen (eine
 Hand 58 Grad, ein Knie 33 Grad, ein Fuß 125 mm im Becken). Tests halten diese Werte fest, damit sie nur besser werden

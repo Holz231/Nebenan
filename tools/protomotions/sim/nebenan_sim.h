@@ -37,6 +37,7 @@ NBSIM_API void nbsim_masses( float* masses );
 NBSIM_API void nbsim_arms_out( float* rotations, int poseCount, float tolerance, float* result );
 NBSIM_API void nbsim_legs_out( float* rotations, const unsigned char* feet, int poseCount, float tolerance, float* result );
 NBSIM_API void nbsim_legs_untwist( float* rotations, int poseCount, float* result );
+NBSIM_API void nbsim_feet_within( float* rotations, int poseCount, float* result );
 NBSIM_API void nbsim_momentum( int env, float* out );
 NBSIM_API void nbsim_read_world( int world, float seconds, float* bodyPos, float* bodyRot, float* bodyVel, float* bodySpin,
 								 float* bodyForce, float* dofPos, float* dofVel, float* dofForce );

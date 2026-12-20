@@ -2720,6 +2720,16 @@ statt 3,01 %, Rippen 1,02 statt 1,68 %, untere Brust 0 statt 0,36 %, Hals 0,41 s
 (`arms_out`), springen in 140_04 von Bild 166 auf 167 einmal um 22,5 cm, siehe „Aufsteh-Aufnahmen über den Grenzen“ in
 docs/Roadmap.md.
 
+**Füße an die Grenzen (20. Dezember 2026):** Auf dem Bauch mit aufgestellten Zehen und kniend auf den Fersen legt das
+Skelett der Aufnahme in den Knöchel, was bei einem Menschen Zehen und Fuß nehmen, auch über seine eigenen Grenzen: in
+der Bank zum Aufstehen lag ein Fuß in 10,8 % der Bilder mehr als 5° über den Grenzen der Figur, bis 31°. `export_cmu.py`
+ruft dafür `export()` mit `within=True` auf: `export_motion.feet_within` dreht über `nbsim_feet_within` mit
+`nbHumanoidFeetWithin` jeden solchen Fuß an den Rand seiner Grenzen zurück, nach den Beinen und Armen und bevor die
+Bewegung auf ihren Boden gestellt wird. Danach liegt kein Fuß mehr über seinen Grenzen und irgendein Gelenk in 9,1 statt
+14,8 % der Bilder mehr als 5°. Eine Figur, die der Trainer in so ein Bild setzt, hatte ihre Füße nach 1/30 s im Mittel
+9,2° zurückgeworfen, jetzt 1,2°. Nach der Bank steht die Figur ohne Netz in 96 von 96 Stürzen auf wie vorher. Für die
+Stile und CrowdDNA gemessen und nicht gebaut, siehe „Füße an die Grenzen ihrer Knöchel“ in docs/Roadmap.md.
+
 Verworfen: dieselbe Beugung nach den Bereichen der Knochen aufgeteilt statt von unten aufgefüllt. Die Grenzen hielten
 ebenso, aber die Brust lag höher und weiter hinten, die Hände 10,5 und 8,7 cm von denen der Aufnahme. Ebenso verworfen,
 Winkel für Winkel um die drei Achsen aufgeteilt: Bei 77_18, über 90° gebeugt, wechselte die Zerlegung zwischen zwei

@@ -45,6 +45,7 @@ ARM_BONES = (7, 8, 9, 10, 11, 12)
 # legs_out; the thighs and the feet turn, see nbHumanoidBone
 LEGS_TOLERANCE = 0.005
 LEG_TURNED_BONES = (13, 15, 16, 18)
+FOOT_BONES = (15, 18)
 # A foot stands while a corner of its sole is slower than this share of the speed of the pelvis, or this speed
 STAND_SHARE = 0.5
 STAND_SPEED = 0.2
@@ -191,6 +192,8 @@ def sim_library():
         _library.nbsim_legs_out.restype = None
         _library.nbsim_legs_untwist.argtypes = [ctypes.POINTER(ctypes.c_float), ctypes.c_int, ctypes.POINTER(ctypes.c_float)]
         _library.nbsim_legs_untwist.restype = None
+        _library.nbsim_feet_within.argtypes = [ctypes.POINTER(ctypes.c_float), ctypes.c_int, ctypes.POINTER(ctypes.c_float)]
+        _library.nbsim_feet_within.restype = None
     return _library
 
 
@@ -247,6 +250,35 @@ def legs_untwist(frames):
             if not np.array_equal(now[i], before[i]):
                 f['rotations'][i] = np.array(now[i], dtype=float)
     return int(result[0]), float(result[1]), float(result[2]), int(result[3])
+
+
+def feet_within(frames):
+    """Turns back the feet of the frames of make_clip.retarget, one motion, that lie past the limits of their ankles,
+    in place, as the library does it, nbHumanoidFeetWithin: the swing about its own axis to the edge of its limits, as
+    they stand for the bend of the knee, the twist to its range. Lying on the front with the toes tucked under and
+    kneeling on the heels, the skeleton of a recording puts into the ankle what the toes and the foot of a person take:
+    of the 3920 frames of the bank to get up of CMU a foot lay more than 5 degrees past its limits in 10.8 %, by up to 31
+    degrees, and a figure the trainer put into such a frame had its feet thrown back by 9 degrees in the mean within a
+    thirtieth of a second. Only the feet the library turned change, every other number stays as it was. Turn the feet
+    back last, after legs_untwist and legs_out, which turn them with the legs, and before the motion is put on its
+    ground. Returns the feet turned, counted per frame and side, and the most and the sum of their turns in radians, see
+    nbFeetWithinResult. Since 20 December 2026, see "Füße an die Grenzen ihrer Knöchel" in the roadmap."""
+    if not frames:
+        return 0, 0.0, 0.0
+    data = np.array([[list(r) for r in f['rotations']] for f in frames], dtype=np.float32)
+    if data.shape[1:] != (19, 4):
+        raise ValueError('the frames are not of the 19 bones of the library')
+    was = data.copy()
+    result = np.zeros(4, dtype=np.float32)
+    sim_library().nbsim_feet_within(data.ctypes.data_as(ctypes.POINTER(ctypes.c_float)), len(frames),
+                                    result.ctypes.data_as(ctypes.POINTER(ctypes.c_float)))
+    if result[3] < 0.0:
+        raise MemoryError('nbsim_feet_within found no memory for %d frames' % len(frames))
+    for f, now, before in zip(frames, data, was):
+        for i in FOOT_BONES:
+            if not np.array_equal(now[i], before[i]):
+                f['rotations'][i] = np.array(now[i], dtype=float)
+    return int(result[0]), float(result[1]), float(result[2])
 
 
 def legs_out(frames, feet, tolerance=LEGS_TOLERANCE):
@@ -336,10 +368,11 @@ def scene_of(path, calibration=None):
     return mc.BvhScene(path)
 
 
-def export(scene, model, out, on_floor=False, support=None, chains=()):
+def export(scene, model, out, on_floor=False, support=None, chains=(), within=False):
     """The motion of a scene on the model, written to out, see the top of the file. With chains the bones of each
-    spread over it, see spread. Returns the frames of make_clip.retarget, the length of the legs of the library by that
-    of the file, the hinges of the model and their angles per frame, and how far each lies past its range at most"""
+    spread over it, see spread; with within the feet past the limits of their ankles turned back to them, see
+    feet_within. Returns the frames of make_clip.retarget, the length of the legs of the library by that of the file,
+    the hinges of the model and their angles per frame, and how far each lies past its range at most"""
     bones = bones_of()
     frames, scale, _, _ = mc.retarget(scene, bones)
     bodies = model_joints(model)
@@ -350,6 +383,8 @@ def export(scene, model, out, on_floor=False, support=None, chains=()):
     legs_untwist(frames)
     legs_out(frames, stands(frames, bones))
     arms_out(frames)
+    if within:
+        feet_within(frames)
     if on_floor:
         mc.floor(frames, bones, support=support(frames) if support else None)
     hinges = [h for _, hs in bodies for h in hs]

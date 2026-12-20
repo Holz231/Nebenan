@@ -10,7 +10,8 @@ other trial stays at 42 or below.
 Such a frame and MARGIN around it are left out, and every stretch of at least SHORTEST seconds between them is written
 as <trial>_<n>.npz, counted from 0; a trial without one as <trial>.npz. Reads the files only, runs nothing from them;
 run with the Python of ProtoMotions and -I, it needs numpy. The bones of the trunk and of neck and head are spread over
-the chain as the model lets them bend, see CHAINS.
+the chain as the model lets them bend, see CHAINS, and the feet that lie past the limits of their ankles are turned back
+to them, see export_motion.feet_within: lying with the toes tucked under and kneeling on the heels.
 
 With --bank the stretches of getting up are also written as a bank of motions for the library (export_bank.py,
 nbCreateMotionBank), each also mirrored left for right (make_clip.mirror), as the figure lies on its left side as often
@@ -122,7 +123,7 @@ def touching(scene):
 def write(scene, model, out_dir, name, start, end, fastest):
     """Writes one stretch and returns a line about it"""
     frames, scale, hinges, qpos, past = em.export(scene, model, os.path.join(out_dir, name + '.npz'), on_floor=True,
-                                                  support=touching(scene), chains=CHAINS)
+                                                  support=touching(scene), chains=CHAINS, within=True)
     bones = em.bones_of()
     lows = [mc.lowest_body(bones, *mc.pose(bones, f['rotations'], f['root_p'], f['root_q'])) for f in frames]
     heights = [f['root_p'][1] for f in frames]
