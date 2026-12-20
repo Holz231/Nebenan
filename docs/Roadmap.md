@@ -20371,6 +20371,152 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Grenzen von Schulter, Hüfte und Rumpf: gemessen, zur Entscheidung (20. Dezember 2026)
+
+Auftrag des Nutzers: „Grenzen messen“. Offen waren drei Grenzen, bei denen ein Mensch weiter kommt als die Figur
+(„Aufsteh-Aufnahmen über den Grenzen“ unten): der Oberarm um sich selbst nach außen gedreht (60°), der gebeugte
+Oberschenkel zur Seite (Kegel 72,5° um die 70° gebeugte Hüfte) und der Rumpf nach vorn (25 + 25 + 15 + 10 = 75°).
+Gemessen auf dem Stand 2469a4b mit einer Messkopie der Bibliothek, die diese Grenzen aus der Umgebung nimmt
+(`tools/measure/limits_wider.patch`). Ohne Schalter läuft sie wie die Bibliothek: die Zählung der Bank gleich, 24 von 24
+Läufen mit dem Netz Byte für Byte gleich. An der Bibliothek ist nichts geändert; die Grenzen des Körpers entscheidet der
+Nutzer, die Empfehlung steht am Ende.
+
+**Wo die Aufnahmen über den Grenzen liegen.** Die Bank zum Aufstehen (3 920 Bilder, 1 960 ohne Spiegelbild), jedes
+Gelenk jedes Bilds mit `nbCheckPoseJoint` (`joint_dump.c`, `joint_past.py`), mehr als 5° über der Grenze:
+
+| Gelenk | Bilder ohne Spiegelbild | Haltung |
+| --- | --- | --- |
+| Oberarm nach außen gedreht | 52, alle rechts | 140_01 Bilder 0 bis 36: liegend, der Arm 70 bis 95° zur Seite gehoben, der Ellbogen 68 bis 95° gebeugt, 66 bis 88° nach außen gedreht. 140_02 Bilder 16 bis 28: der Arm hängt fast gestreckt (11 bis 16° gehoben, Ellbogen 11 bis 18°), 68 bis 84° nach außen. 77_17 Bilder 0 und 1: 65° |
+| Oberschenkel zur Seite | 69 links, 38 rechts | jedes Mal das Knie 122 bis 160° gebeugt und die Wurzel 0,28 bis 0,49 m hoch; der Oberschenkel 45 bis 86° von der Mittelebene des Beckens, bis 35° über dem Kegel |
+| Rumpf nach vorn | Rippen 20, Bauch 5 | 77_18 Bilder 78 bis 102: die vier Knochen zusammen 75 bis 92° vor, Bauch und Rippen je 5 bis 8° darüber |
+
+Von den 158 Armen der Bank, die mehr als 60° nach außen gedreht sind (mit Spiegelbildern), sind 128 mehr als 60° gehoben
+und 28 weniger als 30°.
+
+**Was weitere Grenzen an den Aufnahmen ändern.** `nebenan_limit_check` der Messkopie, Anteil der Bilder mit einem Gelenk
+mehr als 5° über seinen Grenzen:
+
+| Grenze | Bank zum Aufstehen, irgendein Gelenk | das Gelenk selbst, je Seite | 15 Bewegungen von CMU (2 350 Bilder), irgendein Gelenk |
+| --- | --- | --- | --- |
+| heute | 9,1 % | Oberarm 1,33 %, Oberschenkel 2,73 %, Bauch 0,26 %, Rippen 1,02 % | 15,1 % |
+| Oberarm 70° nach außen | 8,5 % | 1,02 % | |
+| Oberarm 80° | 7,8 % | 0,69 % | |
+| Oberarm 90° | 6,4 % | 0,00 % | 9,8 % (Oberarm links 2,68, rechts 3,06 % → 0,09 und 0,00 %) |
+| Oberschenkel 80° zur Seite | 7,7 % | 1,71 % | |
+| Oberschenkel 85° | 7,2 % | 1,28 % | 13,6 % |
+| Oberschenkel 90° | 6,9 % | 0,94 % | 13,4 % |
+| Oberschenkel 100° | 6,3 % | 0,38 % | |
+| Rumpf 85° vor (28, 28, 17, 12) | 8,2 % | Bauch 0,10 %, Rippen 0,15 % | |
+| Rumpf 92° vor (31, 31, 18, 12) | 8,1 % | Bauch und Rippen 0,00 % | 14,3 % |
+| alle drei (90°, 90°, 92°) | 3,3 % | | |
+
+In den 36 Bänken der Stile (704 335 Bilder) sind es 3,0 % mit jeder Variante, in den Bewegungen von CrowdDNA (249 909
+Bilder) 0,3 %, mit dem Oberarm bei 90° 0,2 %. Nur die Aufnahmen von CMU brauchen diese Grenzen. Eine Grenze des
+Oberarms, die dem Heben folgt (`joint_past.py`, Bilder der Bank mit einem Oberarm mehr als 5° darüber, von 3 920): 60°
+überall 104, 70° 80, 80° 54, 90° keines; 70° hängend bis 100° bei 90° gehoben 14 (der hängende Arm von 140_02), 75° bis
+100° keines.
+
+**Die Hüfte: ein weiterer Kegel weitet auch das gestreckte Bein.** Der größte Winkel des Oberschenkels zur Mittelebene,
+bei dem `nbCheckPoseJoint` den Schwung noch im Kegel findet (`hip_side.c`):
+
+| Hüfte gebeugt | Kegel heute, 72,5° | 80° | 85° | 90° |
+| --- | --- | --- | --- | --- |
+| 0° (Stand) | 51,5° | 64,8° | 76,5° | 90° |
+| 30° | 68,2° | 77,5° | 83,8° | 90° |
+| 60° | 72,5° | 80,0° | 85,0° | 90° |
+| 90° | 71,5° | 79,5° | 84,8° | 90° |
+| 120° | 62,0° | 73,8° | 82,2° | 90° |
+| 130° | 51,8° | 67,2° | 79,5° | 90° |
+
+Mit 80, 85 und 90° spreizt das gestreckte Standbein 65, 77 und 90° ab, wo ein Mensch 37 bis 53° erreicht (unten). Den
+Kegel zur Seite zu weiten geht also nicht, ohne dem stehenden Bein mehr zu geben, als ein Mensch kann.
+
+**Was ein Mensch kann.** Nachgeschlagen von einem Hilfsagenten im Netz; bei jeder Quelle steht, ob der Volltext oder nur
+die Zusammenfassung gelesen ist. Die Zahlen von Vairo, Cejudo 2015 und Mannion sind ein zweites Mal an der Quelle
+gegengelesen und stimmen. Schulter, Außendrehung in Grad, Mittel ± Streuung:
+
+| Quelle | Gruppe | Arm an der Seite | Arm 90° zur Seite gehoben | gelesen |
+| --- | --- | --- | --- | --- |
+| McCully u. a., J Shoulder Elbow Surg 14 (2005) 602 | 16 Gesunde, 23 Jahre | aktiv 67 ± 17, passiv 72 ± 17 | aktiv 107 ± 19, passiv 118 ± 21 | Volltext |
+| Vairo u. a., Sports Med Arthrosc Rehabil Ther Technol 4 (2012) 33 | 622 Kadetten, 19 Jahre | aktiv 76,5 ± 12,0, passiv 82,3 ± 12,3; 95. Perzentil passiv 100 (Männer) und 105 (Frauen) | aktiv 98,8 ± 10,9, passiv 104,6 ± 10,8; 95. Perzentil passiv 120 und 131 | Volltext |
+| Roy u. a., Sports Med Arthrosc Rehabil Ther Technol 1 (2009) 4 | 55, 18 bis 39 Jahre | aktiv 67,3 ± 13,8 | passiv 91,1 ± 11,1 | Volltext |
+| Gill u. a., BMC Musculoskelet Disord 21 (2020) 676 | 196, 20 bis 24 Jahre | aktiv 62,3 ± 15,9 (Männer), 73,8 ± 14,7 (Frauen) | nicht gemessen | Volltext |
+
+An der Seite dreht ein junger Erwachsener den Oberarm also 62 bis 82° nach außen, 90° zur Seite gehoben 91 bis 118°. Die
+Figur lässt überall 60°: an der Seite am unteren Rand, gehoben 30 bis 60° zu wenig. Hüfte, passiv zur Seite:
+
+| Quelle | Gruppe | Hüfte 90° gebeugt | Bein gestreckt | gelesen |
+| --- | --- | --- | --- | --- |
+| Cejudo u. a., Int J Sports Phys Ther 10 (2015) 976 | 50 Studierende, 21 bis 22 Jahre | 64,4° | 52,5° | Volltext |
+| Cejudo u. a., Int J Environ Res Public Health 17 (2020) 4338 | 74 Hockeyspieler, 8 bis 15 Jahre | 65,1 ± 6,8° (51 bis 83) | 36,7 ± 2,9° | Volltext |
+| Cejudo, Int J Environ Res Public Health 18 (2021) 11956 | 64 Basketballspieler, 23 Jahre | Männer 75°, Frauen 61° | 42,8 ± 5,4° | Volltext |
+| Ganokroj u. a., BMC Musculoskelet Disord 22 (2021) 618 | 48, 18 bis 35 Jahre | im Schneidersitz 87,7° gebeugt und 28,9° (9,9 bis 45,7) abgespreizt, in der Hocke 99,7° und 8,1°: Haltungen, keine Grenzen | | Volltext |
+
+Die Figur lässt bei 90° Beugung 71,5°, gestreckt 51,5°: beides am oberen Rand dieser Messungen. Für mehr als 90° Beugung
+fand sich keine gemessene Grenze des Abspreizens. CMU legt den Oberschenkel in diesen Bildern über die Grenzen seines
+eigenen Skeletts (`lfemur` rz bis 107°, Grenze 70°, siehe unten). Rumpf, Beugung nach vorn aus dem Stand:
+
+| Quelle | Gruppe | Brustwirbelsäule | Lendenwirbelsäule | gelesen |
+| --- | --- | --- | --- | --- |
+| Hajibozorgi und Arjmand, J Biomech 49 (2016) 913 | junge Männer, Trägheitssensoren | 20,5 ± 6,5° | 50,2 ± 7,0° | Zusammenfassung |
+| Narimani und Arjmand, J Biomech 69 (2018) 169 | 22 Gesunde, Trägheitssensoren | 19,9 ± 6,4° | 55,4 ± 12,4° | Zusammenfassung |
+| Mannion u. a., Eur Spine J 13 (2004) 122 | 20, 41 Jahre, Spinal Mouse auf der Haut | 24,5 bis 27,7° | 63,2 bis 67,1° | Volltext |
+| Dreischarf u. a., PLoS One 9 (2014) e116186 | 115, 20 bis 29 Jahre, Dehnstreifen | nicht gemessen | 53,7 ± 9,0° | Volltext |
+
+Zusammengezählt (die Summen stehen so in keiner der Arbeiten) sind das 71 bis 75° mit Trägheitssensoren und 88 bis 95°
+mit der Spinal Mouse. Die Figur liegt mit 75° beim Mittel der einen Messart, ihr Lendenteil (Bauch und Rippen, 50°) am
+unteren Rand der vier Arbeiten, ihr Brustteil (25°) in ihnen. Die Aufnahme 77_18 beugt den Rumpf mit 75 bis 92° nicht
+weiter, als Menschen es tun.
+
+**Die Figur mit weiteren Grenzen, gemessen.** Messkopie mit dem Oberarm bei 90°, dem Oberschenkel bei 90° und dem Rumpf
+bei 92°, jede Grenze für sich (`limits_wider.sh`):
+
+- Tests: In einer Fassung, die nach einer geänderten Prüfsumme weiterläuft, bestehen mit jeder Variante alle Prüfungen
+  dessen, was die Figur tut. Es ändern sich nur Prüfsummen (Oberarm 3, Oberschenkel 9, Rumpf 10) und beim Oberschenkel
+  die Prüfung der Grenze selbst in `PoseCheckJointTest`.
+- Aufstehen nach der Bank ohne Netz, 48 Stürze je Saat (9151 und 9152): mit jeder Variante 48 von 48 aufgestanden. Im
+  Mittel nach 273,8 und 280,5 Bildern heute, 274,4 und 287,2 mit dem Oberarm, 275,8 und 281,8 mit dem Oberschenkel,
+  287,6 und 283,3 mit dem Rumpf.
+- Die Arme der Daten: `nbHumanoidArmsOut` nimmt keine Drehung, die eine Schulter weiter über ihre Grenze bringt. Mit 90°
+  ändern sich die Arme in einer der 15 Bewegungen von CMU (104_13_0, eine Hand höchstens 27,9 statt 26,9 mm in einem
+  Bild über der Aufnahme) und in 10 der 290 Stücke der Bänke (CrowdAvoidance, Depressed, Drunk, Strutting); die Hände
+  liegen im Mittel 5,82 mm von der Aufnahme wie vorher. Mit einer weiteren Schulter wären alle Daten neu zu schreiben.
+
+Das Netz von Training 6 unter starken Stößen, 336 Läufe je Variante (12 Stile, 14 Saaten, Gamepad und zufällig), gegen
+die Läufe von 2469a4b:
+
+| | Stürze nach einem Stoß | je 100 Stöße | Läufe mit anderer Ausgabe | mehr / weniger Stürze in | p | Auffangen |
+| --- | --- | --- | --- | --- | --- | --- |
+| heute | 213 von 22 839 | 0,93 | | | | 5 426 |
+| Oberarm 90° nach außen | 216 von 22 828 | 0,95 | 24 | 5 / 2 Läufen | 0,45 | 5 442 |
+| Oberschenkel 90° zur Seite | 232 von 22 834 | 1,02 | 273 | 57 / 39 Läufen | 0,08 | 5 423 |
+| Rumpf 92° vor | 227 von 22 848 | 0,99 | 336 | 69 / 62 Läufen | 0,60 | 5 463 |
+
+Der mittlere Abstand zur Animation ist in allen vier 0,1680 m. Mit dem Oberarm läuft fast jeder Lauf wie vorher. Mit dem
+Oberschenkel fällt die Figur eher öfter, belegt ist es nicht; mit dem Rumpf ist kein Unterschied belegt. Das Netz hat
+mit den Grenzen von damals gelernt.
+
+**Empfehlung, die Entscheidung des Nutzers steht aus.**
+
+- Schulter: auf 90° nach außen weiten. Gehoben dreht ein Mensch 91 bis 118°, die Figur 60°; die Haltung der Aufnahmen
+  (liegend, der Arm zur Seite gehoben und 66 bis 88° nach außen gedreht) kann sie heute nicht einnehmen. 90° liegt an
+  der Seite am oberen Rand (95. Perzentil passiv 100 bis 105°) und gehoben unter dem Mittel. Kein Bild der Bank liegt
+  dann mehr darüber, in den Bewegungen von CMU der linke Oberarm in 0,09 statt 2,68 % und der rechte in keinem statt
+  3,06 %, und unter Stößen fällt die Figur gleich oft (216 gegen 213 Stürze). Genauer, aber mehr zu bauen, wäre eine
+  Grenze, die dem Heben folgt wie die des Fußes dem Knie: 75° hängend bis 100° ab 90° gehoben.
+- Hüfte: bleibt. Bei 90° Beugung liegt die Figur mit 71,5° am oberen Rand der Messungen (61 bis 75°), ein weiterer Kegel
+  gäbe dem gestreckten Bein 65 bis 90°, und mit dem Netz von Training 6 fällt die Figur damit eher öfter. Die Aufnahmen
+  liegen dort über den Grenzen des Skeletts von CMU selbst.
+- Rumpf: bleibt. Die Quellen gehen auseinander (71 bis 95°), die Figur liegt mit 75° in ihnen, und es geht um 20 Bilder
+  einer Aufnahme und ihr Spiegelbild. Zweite Wahl: der Lendenteil 30 + 30 statt 25 + 25, zusammen 85°.
+
+Im Vorbeigehen gesehen, nicht weiter gemessen: In den 15 Bewegungen von CMU liegt die linke Hand in 4,4 % der Bilder
+mehr als 5° über ihrer Drehung von 90°, die rechte in 0,04 %, in der Bank zum Aufstehen keine.
+
+Werkzeuge in `tools/measure`: `limits_wider.patch` und `limits_wider.sh` (die Messkopie und ihre Läufe), `joint_dump.c`
+und `joint_past.py` (jedes Gelenk jedes Bilds einer Bank und die Haltungen über der Grenze), `hip_side.c` (wie weit der
+Oberschenkel bei welcher Beugung zur Seite darf); die Stöße wertet `foot_deep.py` aus.
+
 ### Arme heraus: um den Knochen herum (20. Dezember 2026)
 
 Auftrag des Nutzers: „Ja, Handsprung beheben“, zum Sprung der Hand in der Aufnahme 140_04, siehe „Ein Handsprung dazu,
@@ -20764,6 +20910,8 @@ des gebeugten Beins, Rumpf vor; die Zehen nach innen beim Knien sind gemessen un
 bei tief gebeugtem Knie“); für die Ellbogen ist mit den Daten der Aufnahme keine Ebene in den Grenzen. Die Werkzeuge
 liegen im Scratchpad (`getup/gudump.c`, `spread_ell.py`, `wrists.py`). Die liegend angezogenen Zehen dreht die
 Umrechnung seit demselben Tag an die Grenze zurück, siehe „Füße an die Grenzen ihrer Knöchel“.
+Schulter, Hüfte und Rumpf sind am selben Tag gegen den Menschen und mit weiteren Grenzen gemessen, siehe „Grenzen von
+Schulter, Hüfte und Rumpf“ oben; `gudump.c` liegt seitdem als `tools/measure/joint_dump.c` im Repo.
 
 ### Überschuss der Oberschenkel an den Fuß (19. Dezember 2026)
 
