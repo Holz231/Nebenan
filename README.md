@@ -2667,6 +2667,7 @@ rufen sie vor `nbHumanoidArmsOut` auf: In den Aufnahmen von 100STYLE lag ein Ell
 Grenze, bis 23,5°, siehe „Überstreckte Ellbogen“ dort. Spielt eine Figur nach einer Bank, hält die Bibliothek Ellbogen
 und Knie selbst in ihren Grenzen: Nach einem Sprung der Bank folgt ein Scharnier dem abklingenden Versatz nur bis an
 seine Grenze, siehe „Scharniere nach einem Sprung der Bank“ dort; die anderen Gelenke hält dieser Schritt noch nicht.
+Wege dafür sind gemessen und warten auf eine Entscheidung, siehe „Kugelgelenke nach einem Sprung der Bank“ dort.
 Ein Spiel prüft mit den Funktionen oben eigene Clips und Stände, bevor eine Figur
 sie spielt: Ein Clip, der von einem anderen Skelett umgerechnet ist, dreht oft ein Gelenk weiter, als sein Knochen kann.
 Anlass ist die Regel des Projekts, dass jede Bewegung einer Figur menschenmöglich sein muss, und die erste Messung

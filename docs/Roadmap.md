@@ -20371,6 +20371,166 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Kugelgelenke nach einem Sprung der Bank: gemessen, zur Entscheidung (21. Dezember 2026)
+
+Anlass ist der offene Punkt aus „Scharniere nach einem Sprung der Bank“ unten: Bauch, Oberschenkel, Hände, Oberarme,
+Füße, Kopf, Hals und Brust folgen dem abklingenden Versatz weiter über ihre Grenzen, und der dort gemessene Weg, jedem
+Gelenk nur einen Anteil seines Versatzes zu geben, verschob Knöchel um bis zu 0,33 m. Der Nutzer hat entschieden, einen
+Weg entwerfen und messen zu lassen, der die Füße an ihrem Ort lässt („Ja, messen“). Gebaut ist nichts: Die Bibliothek
+ist die von 6c2e708, die Daten von 8d sind unverändert.
+
+**Ergebnis in drei Sätzen.** Die 0,33 m kamen nicht vom Halten, sondern davon, dass der Weg von dort am Sprung auch
+abschnitt, was die Figur schon vor dem Sprung über der Grenze hatte; mit einer Regel, die diesen Rest abklingen lässt,
+liegt ein Knöchel im Median 3,4 mm woanders und höchstens 87 mm. Einen Weg, der die Oberschenkel an der Grenze der Hüfte
+hält und dabei die Knöchel an ihrem Ort lässt, gibt es nicht; das ist Geometrie und unten gemessen. Zur Entscheidung
+stehen zwei Wege: alle Kugelgelenke halten und die Knöchel dabei wenig bewegen, oder alle außer den Oberschenkeln halten
+und die Füße genau lassen, wo sie sind.
+
+**Die Messkopie.** `tools/measure/joints_hold.patch` (`git apply` auf 6c2e708) misst jedes Kugelgelenk bei jedem Update
+so, wie `nbCheckJointRotation` misst: die Verdrehung um die Achse des Knochens gegen ihren Bereich und den Schwung gegen
+die Ellipse seiner Grenzen, um die Mitte, die ein Gelenk dafür hat, und am Fuß mit der Grenze, die der Beugung des Knies
+folgt. Die Grenzen liest sie aus den Gelenken von Box3D, wie die Prüfung der Figur. Mit `NB_JOINTS_MODE=0` misst sie nur
+und spielt Byte für Byte wie die Bibliothek: 360 von 360 Aufnahmen der 90 Läufe von `training8.sh` (30 Stile, zufällig,
+hart und wie mit Gamepad gesteuert, 4 Figuren je 60 s, 1 296 000 Updates) und 12 von 12 Läufen mit dem Netz.
+
+**Woher der Überschuss kommt.** In den 1 296 000 Updates liegt ein Kugelgelenk in 20 529 Gelenk-Updates weiter über
+einer Grenze als sein Bild, um mehr als 1° in 7 801, mehr als 5° in 1 372, mehr als 20° in 30. Unten waren es 20 162,
+gemessen als Abstand zu der Drehung, die `nbLimitBoneRotation` innerhalb hält; hier zählen Verdrehung und Schwung
+getrennt.
+
+- 5 813 davon, und 1 074 der 1 372 über 5°, sind nur der Rest einer Haltung, die die Figur schon vor dem Sprung über der
+  Grenze hatte und die mit dem Versatz abklingt. In `LeanBack` liegen schon die Bilder der Bank über der Grenze der
+  Hüfte, der linke Oberschenkel bis 18,5° im Schwung: Von den 127 Sprüngen, nach denen er dort über einer Grenze liegt,
+  ging er in 118 schon so in den Sprung, bis 20,2° darüber. Diesen Rest am Sprung abzuschneiden, wie der Weg von unten,
+  lässt die Haltung springen und verschob die Knöchel.
+- 14 716 liegen darüber hinaus, um mehr als 1° in 3 080, mehr als 5° in 298, mehr als 20° in 10. In 8 123 davon wuchs
+  der Versatz beim Sprung noch (er behält dann sein Tempo), in 1 221 ist er länger als beim Sprung.
+
+Die 14 716 je Gelenk (`joints_log.py`):
+
+| Gelenk | über Bild und Rest des Sprungs | durch Verdrehung / Schwung | mehr als 1° | 5° | 20° | höchstens | am meisten in |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Bauch | 3 186 | 2 766 / 420 | 80 | 0 | 0 | 1,8° | Punch 532, BigSteps 477, ShieldedLeft 426 |
+| Oberschenkel links | 2 929 | 205 / 2 725 | 588 | 3 | 0 | 5,6° | LeanBack 1 526, BigSteps 410, Strutting 311 |
+| Hand rechts | 2 405 | 18 / 2 387 | 303 | 8 | 0 | 16,4° | Akimbo 2 353 |
+| Oberarm links | 1 411 | 1 401 / 24 | 103 | 21 | 9 | 47,6° | ArmsBehindBack 1 352, Punch 53 |
+| Hand links | 1 315 | 16 / 1 299 | 793 | 58 | 0 | 12,1° | ArmsBehindBack 1 230, Heavyset 59 |
+| Oberschenkel rechts | 1 156 | 157 / 999 | 213 | 2 | 0 | 5,2° | LeanBack 366, BigSteps 306, ArmsFolded 133 |
+| Fuß links | 989 | 287 / 769 | 549 | 142 | 1 | 21,1° | BigSteps 152, Punch 115, Angry 102 |
+| Fuß rechts | 821 | 214 / 615 | 392 | 63 | 0 | 15,4° | BigSteps 95, Elated 77, Punch 67 |
+| Kopf | 439 | 0 / 439 | 57 | 0 | 0 | 2,5° | Strutting 297, Followed 58 |
+| Hals | 37 | 0 / 37 | 0 | 0 | 0 | 0,8° | Followed 37 |
+| Brust | 26 | 0 / 26 | 0 | 0 | 0 | 0,0° | ShieldedLeft 26 |
+| Oberarm rechts | 2 | 2 / 0 | 2 | 1 | 0 | 6,2° | Punch 2 |
+| alle | 14 716 | | 3 080 | 298 | 10 | | |
+
+Die neun Updates über 20° am linken Oberarm sind ein Sprung in `Punch` (`joints_rows.py`): Der Versatz ist 83° lang und
+wächst beim Sprung mit 329° je Sekunde, die Figur war mitten im Schlag. Er wächst erst weiter und schiebt den Oberarm
+bis 35° in der Verdrehung und 48° im Schwung über die Grenzen, während das Bild innerhalb liegt. Von den 4 085 Fällen
+der Oberschenkel steht der Fuß des Beins in 3 962, und in 2 332 ist das Knie weniger als 29° gebeugt.
+
+**Die Regel, die gemessen ist.** Ein Gelenk darf so weit über einer Grenze liegen wie sein Bild, oder so weit wie der
+abklingende Rest dessen, was es in der Haltung hatte, von der die Versätze des Sprungs ausgingen: dieser Überschuss mal
+der Länge des Versatzes jetzt durch seine Länge beim Sprung, höchstens 1. Es gilt, was mehr ist, für Verdrehung und
+Schwung getrennt. Am Sprung schneidet das Halten so nichts ab, und der erlaubte Überschuss ist null, wenn der Versatz
+abgeklungen ist. `NB_JOINTS_RULE=0` ist die Regel des Wegs von unten: nur so weit wie das Bild.
+
+**Die Wege** (`NB_JOINTS_MODE`), je dieselben 90 Läufe:
+
+1. Jedes Kugelgelenk nimmt den größten Anteil seiner Verdrehung und seines Schwungs, mit dem es im Erlaubten liegt (je
+   24 Schritte einer Halbierung), so wie `nbHumanoidFeetWithin` einen Fuß zurückdreht.
+2. Wie 1, aber ein Oberschenkel dreht mit seinem Bein um die Linie von der Hüfte zum Knöchel, um die kleinste Drehung,
+   die ihn ins Erlaubte bringt, sonst um die, die am wenigsten übrig lässt. Der Knöchel bleibt, wo er ist, der Fuß
+   behält seine Lage zum Becken. Was die Drehung nicht schafft, bleibt über der Grenze.
+3. Wie 2, und für das, was bleibt, der Anteil von 1.
+4. Wie 1 ohne die Oberschenkel.
+5. Wie 1, aber die Verdrehung eines Oberschenkels nimmt zuerst die Drehung des Beins.
+
+Gegen die Bibliothek, an den Aufnahmen bei 30 Bildern je Sekunde (648 360 Bilder, `rest_bins.py`) und je Update bei 60
+(`joints_ankle.py`):
+
+| | Bibliothek | 1: alle Gelenke | 2: Bein dreht | 3: Bein dreht, Rest Anteil | 4: ohne Oberschenkel | 1, nur so weit wie das Bild |
+| --- | --- | --- | --- | --- | --- | --- |
+| Gelenk-Updates über dem Erlaubten | 14 716 | 0 | 2 393, Oberschenkel, bis 5,2° | 0 | 4 128, Oberschenkel, bis 5,6°, mehr als 1° in 801, 5° in 5 | 0 |
+| Bilder mit einem Knochen woanders | | 5 191 (0,80 %) | 5 169 | 5 217 | 2 828 (0,44 %) | 6 956 (1,07 %) |
+| Knöchel woanders: Bilder; Median, 95 %, höchstens | | 2 427; 1,8 / 25,5 / 77,4 mm | 523; 0,0 / 13,9 / 41,4 mm | 1 559; 3,9 / 28,6 / 71,7 mm | nirgends | 2 879; 3,8 / 94,8 / 268,5 mm |
+| Knöchel mehr als 20 mm / 50 mm woanders | | 242 / 13 Bilder | 14 / 0 | 191 / 12 | 0 | 613 / 273 |
+| Knie woanders, höchstens | | 39,4 mm | 46,1 mm | 46,2 mm | nirgends | 141,0 mm |
+| stehender Knöchel geht in einem Schritt mehr als 1 / 5 / 10 mm, höchstens | | 149 / 32 / 8, 14,4 mm | 0 | 110 / 29 / 1, 12,5 mm | 0 | 144 / 33 / 27, 31,5 mm |
+| Schritt eines Knöchels gegen das Becken ändert sich um mehr als 40 mm | 904-mal | 912 | 905 | 910 | 904 | 1 792, höchstens 360 statt 91 mm |
+| Oberschenkel dreht in einem Bild mehr als 15° / 30° | 870 / 0 | 870 / 0 | 964 / 3 | 962 / 3 | 870 / 0 | 922 / 0 |
+| Oberschenkel knickt um mehr als 10° / 20°, höchstens | 580 / 1, 20,7° | 580 / 1, 20,7° | 763 / 31, 33,7° | 758 / 30, 32,5° | 580 / 1, 20,7° | 770 / 1, 20,7° |
+| Rumpf und Kopf woanders, höchstens | | 9,7 mm | 9,7 mm | 9,7 mm | 9,7 mm | 40,3 mm |
+| Ellbogen woanders: Median, 95 %, höchstens | | 0,6 / 5,1 / 242,0 mm | wie 1 | wie 1 | wie 1 | 2,0 / 16,6 / 242,0 mm |
+| Handgelenk woanders: Median, 95 %, höchstens | | 0,7 / 6,1 / 471,7 mm | wie 1 | wie 1 | wie 1 | 1,9 / 22,6 / 471,7 mm |
+
+Ein stehender Knöchel ist hier einer, der in der Bibliothek von einem Update zum nächsten weniger als 1 mm in der Welt
+geht (352 919 Schritte). Weg 5 gibt dieselben Zahlen wie Weg 1 (Knöchel mehr als 20 mm woanders in 242 Bildern, 380
+Drehungen eines Beins bis 5,4°) und bringt nichts. Was ein Weg übrig lässt, ist ab 0,001° gezählt, die 14 716 ab 0,006°;
+darum stehen bei Weg 4 für die Oberschenkel 4 128 und oben 4 085.
+
+- **Weg 1** lässt kein Gelenk über dem Erlaubten. Wo ein Oberschenkel danach anders gedreht ist (4 177 Updates), sind es
+  im Median 0,28° und höchstens 5,6°; das Knie liegt dabei im Median 1,8 mm woanders und höchstens 43,8 mm, der Knöchel
+  im Median 3,4 mm, in 95 % der Fälle bis 29 mm, höchstens 86,6 mm, in 484 Updates mehr als 20 mm und in 31 davon mehr
+  als 50 mm. Ein stehender Fuß rutscht dabei in 32 von 352 919 Schritten mehr als 5 mm in einem Update. Rucke der Füße
+  sind kaum häufiger (912 statt 904), Knicke der Oberschenkel so häufig wie in der Bibliothek.
+- **Weg 4** lässt Knie und Knöchel auf das Bit, wo sie sind, und hält Rumpf, Kopf, Arme, Hände und Füße. Die
+  Oberschenkel bleiben in 4 128 Gelenk-Updates über dem Erlaubten, das sind 0,16 % ihrer Updates.
+- **Weg 2** lässt den Knöchel beim Halten selbst, wo er ist (0,0 mm in allen 4 408 Drehungen eines Beins; die 41 mm
+  entstehen, wo ein späterer Sprung von der gehaltenen Haltung ausgeht und andere Versätze bekommt). Er dreht ein Bein
+  im Median um 2,4°, in 95 % der Fälle bis 16°, höchstens um 41°, lässt damit immer noch 2 393 Gelenk-Updates statt
+  4 128 über dem Erlaubten und knickt die Oberschenkel öfter und stärker: 31 Knicke über 20° statt einem. Die Füße lässt
+  Weg 4 genauso, ohne diese Knicke.
+- **Nur so weit wie das Bild** (`NB_JOINTS_RULE=0`) bestätigt die Ursache der 0,33 m: Mit ihr liegt ein Knöchel in 95 %
+  der Fälle bis 126 mm woanders und höchstens 270 mm, und der Schritt eines Knöchels ändert sich doppelt so oft um mehr
+  als 40 mm.
+
+Rumpf, Arme, Hände und Füße halten auf allen Wegen gleich. Die Knicke dieser Knochen sind so häufig wie in der
+Bibliothek (Oberarme 824 Knicke über 20° und 33 über 40°, höchstens 45,1°; Hände 1 262 statt 1 263 und 47, höchstens
+52,7°; Füße 8 über 20°, höchstens 24,9°). Die 242 mm am Ellbogen und 472 mm am Handgelenk sind der Arm aus `Punch`, der
+jetzt an der Grenze der Schulter bleibt; in 12 Bildern sind es an einem Ellbogen mehr als 20 mm, in 14 an einem
+Handgelenk.
+
+**Warum kein Weg beides hält.** Liegen Hüfte und Knöchel fest, bleibt einem Bein eine einzige Freiheit: die Drehung um
+die Linie zwischen beiden, bei der das Knie auf einem Kreis wandert. Weg 2 schöpft sie aus und lässt trotzdem 2 393
+Gelenk-Updates übrig. Die Oberschenkel liegen meist durch ihren Schwung über der Grenze (links 2 725 von 2 929), oft an
+einem fast gestreckten Bein, und ein so geschwungener Oberschenkel kommt nur zurück, wenn der Knöchel mitgeht oder das
+Becken, das hier nicht bewegt wird.
+
+**Mit dem Netz von Training 6 unter starken Stößen**, dieselben 336 Läufe wie unten (`foot_deep.py`, Vorzeichentest über
+die Läufe gegen die Bibliothek):
+
+| | Stürze nach einem Stoß | je 100 Stöße | in mehr / weniger Läufen | p | Auffangen | p | Abstand zur Animation |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Bibliothek (6c2e708) | 283 von 22 811 | 1,24 | | | 6 133 | | 0,1676 m |
+| Weg 1: alle Gelenke | 288 von 22 743 | 1,27 | 81 / 75 | 0,69 | 6 195 | 0,86 | 0,1674 m |
+| Weg 4: ohne Oberschenkel | 283 von 22 747 | 1,24 | 75 / 68 | 0,62 | 6 175 | 0,82 | 0,1677 m |
+
+Kein belegter Unterschied. 333 und 331 der 336 Läufe ändern sich.
+
+**Aufstehen nach der Bank ohne Netz** (2 × 48 Stürze, Saaten 9151 und 9152, `getup_pairs.py`): Auf beiden Wegen stehen
+96 von 96 auf, und kein Sturz braucht eine andere Zahl von Bildern als mit der Bibliothek. Es ändern sich 87 (Weg 1) und
+86 (Weg 4) der 96 Aufnahmen.
+
+**Zur Entscheidung.** Beides ändert, wie sich die Figur bewegt, und ist darum die Entscheidung des Nutzers:
+
+- Weg 1, alle Kugelgelenke. Nur er erfüllt die Regel des Projekts, dass eine Grenze des Körpers nicht nachgibt. Der
+  Preis sind Knöchel, die in 242 von 648 360 Bildern (0,04 %) mehr als 20 mm woanders liegen.
+- Weg 4, alle außer den Oberschenkeln. Die Füße bleiben genau, wo sie sind; ein Oberschenkel liegt in 0,16 % seiner
+  Updates bis 5,6° über der Grenze der Hüfte.
+- Nichts bauen. Dann bleiben die 14 716 Gelenk-Updates, darunter der Oberarm 48° und ein Fuß 21° über der Grenze.
+
+Empfohlen ist Weg 1. Gebaut hieße das: eine Funktion in `src/figure_match.c` nach `nbMatchHoldHinges`, ein Test, neue
+Prüfsummen unter Linux, MinGW und MSVC und neu geschriebene Daten von 8d.
+
+**Nicht gemessen.** Was ein Netz tut, das mit den neuen Daten lernt. Die Rechenzeit des Haltens. Die Grenzen der
+Kugelgelenke so, wie das Trainingsmodell sie liest (drei Bereiche je Gelenk statt der Ellipse). Dass der Körper der
+Figur einem Oberschenkel über der Grenze der Hüfte ohnehin nicht folgen kann, weil sein Gelenk dort hält, ist eine
+Überlegung und nicht gemessen. Die Messkopie ist nur unter Linux gelaufen.
+
+**Werkzeuge** in `tools/measure`: `joints_hold.patch`, `joints_hold.sh`, `joints_log.py`, `joints_rows.py`,
+`joints_ankle.py`; dazu wie bisher `rest_bins.py`, `foot_deep.py` und `getup_pairs.py`.
+
 ### Scharniere nach einem Sprung der Bank: Ellbogen und Knie halten an der Grenze (21. Dezember 2026)
 
 Anlass ist der Rest aus „Überstreckte Ellbogen“ unten: In den Bewegungen, die die Bibliothek nach den Bänken spielt, lag
@@ -20530,7 +20690,9 @@ gleich.
 folgen dem Versatz weiter über ihre Grenzen: in 20 162 Gelenk-Updates der 1 296 000 Updates weiter als ihr Bild, mehr
 als 5° in 1 340, mehr als 20° in 33 (Tabelle oben). Der gemessene Weg, jedem Gelenk nur einen Anteil seines Versatzes zu
 geben, lässt keines über der Grenze, verschiebt aber Knöchel um bis zu 0,33 m; ein Weg, der dabei die Füße an ihrem Ort
-lässt, ist nicht entworfen. Das ändert Bewegungen der Figur und ist eine Entscheidung des Nutzers.
+lässt, ist nicht entworfen. Das ändert Bewegungen der Figur und ist eine Entscheidung des Nutzers. Nachtrag vom selben
+Tag: Wege dafür sind entworfen und gemessen, siehe „Kugelgelenke nach einem Sprung der Bank“ oben. Dort ist auch
+gemessen, dass die verschobenen Knöchel fast alle zu stehenden Füßen gehören.
 
 **Der über 145° gebeugte Ellbogen** der Aufnahmen bleibt, wie er ist; dazu ist nichts entschieden, siehe „Der Ellbogen
 über der Beugegrenze bleibt“ unten.

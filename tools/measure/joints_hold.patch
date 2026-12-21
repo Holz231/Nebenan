@@ -1,0 +1,514 @@
+diff --git a/src/figure.h b/src/figure.h
+index 509984d..ec78e19 100644
+--- a/src/figure.h
++++ b/src/figure.h
+@@ -625,6 +625,11 @@ typedef struct nbFigure
+ 	b3Vec3 matchFrom3[nb_humanoidBoneCount];
+ 	b3Vec3 matchRate3[nb_humanoidBoneCount];
+ 	bool matchVector;
++	// MEASURING COPY, see tools/measure/joints_hold.patch
++	bool jointsFresh;
++	nbJointCheck jointsJump[nb_humanoidBoneCount];
++	float jointsOffset[nb_humanoidBoneCount];
++	b3Quat jointsHad[nb_humanoidBoneCount];
+ 	float matchHeightFrom;
+ 	float matchHeightRate;
+ 	float matchHeightSpan;
+diff --git a/src/figure_check.c b/src/figure_check.c
+index a85d087..5531179 100644
+--- a/src/figure_check.c
++++ b/src/figure_check.c
+@@ -2450,3 +2450,60 @@ nbElbowsUnstretchResult nbHumanoidElbowsUnstretch( const nbRigDef* rig, b3Quat*
+ 	}
+ 	return result;
+ }
++
++// MEASURING COPY, see tools/measure/joints_hold.patch: what the check needs of a bone of a figure, with the limits its
++// joint has in Box3D, as nbFigure_CheckPose takes them, and for a bone whose limits follow the hinge of its parent
++// those for the angle that hinge has in a pose of the figure's own bones
++nbCheckBone nbJointsBone( const nbFigure* f, int i, const b3Quat* pose )
++{
++	const nbBone* bone = f->bones + i;
++	nbCheckBone check = { 0 };
++	check.parent = bone->parent;
++	check.joint = bone->joint;
++	check.limitCenter = b3Quat_identity;
++	if ( bone->joint == nb_fixedJoint )
++	{
++		return check;
++	}
++	if ( bone->joint == nb_hingeJoint )
++	{
++		check.lowerAngle = b3RevoluteJoint_GetLowerLimit( bone->jointId );
++		check.upperAngle = b3RevoluteJoint_GetUpperLimit( bone->jointId );
++		return check;
++	}
++	check.lowerAngle = b3SphericalJoint_GetLowerTwistLimit( bone->jointId );
++	check.upperAngle = b3SphericalJoint_GetUpperTwistLimit( bone->jointId );
++	check.coneAngle = b3SphericalJoint_GetConeLimit( bone->jointId );
++#if NB_CHECK_LIMIT_CENTER
++	check.limitCenter = b3SphericalJoint_GetLimitCenter( bone->jointId );
++	check.hasLimitCenter = check.limitCenter.v.x != 0.0f || check.limitCenter.v.y != 0.0f || check.limitCenter.v.z != 0.0f;
++#endif
++#if NB_CHECK_SWING_LIMITS
++	if ( b3SphericalJoint_IsSwingLimitEnabled( bone->jointId ) )
++	{
++		float lowerX, upperX, lowerY, upperY;
++		b3SphericalJoint_GetSwingLimits( bone->jointId, &lowerX, &upperX, &lowerY, &upperY );
++		check.swingLimits = true;
++		check.swingTans[0] = b3TanQuarter( upperX );
++		check.swingTans[1] = b3TanQuarter( -lowerX );
++		check.swingTans[2] = b3TanQuarter( upperY );
++		check.swingTans[3] = b3TanQuarter( -lowerY );
++		check.swingAfterTwist = b3SphericalJoint_IsSwingAfterTwist( bone->jointId );
++		check.followsBend = bone->followsBend;
++		check.swingY[0] = bone->swingY[0];
++		check.swingY[1] = bone->swingY[1];
++		check.swingYBent[0] = bone->swingYBent[0];
++		check.swingYBent[1] = bone->swingYBent[1];
++		check.bendFrom = bone->bendFrom;
++		check.bendTo = bone->bendTo;
++		int parent = bone->parent;
++		if ( check.followsBend && parent > 0 && f->bones[parent].joint == nb_hingeJoint )
++		{
++			b3Quat frame = f->bones[parent].jointFrame;
++			b3Quat q = b3NormalizeQuat( b3MulQuat( b3MulQuat( b3Conjugate( frame ), pose[parent] ), frame ) );
++			check = nbBendCheckBone( &check, nbHingeAngle( q ) );
++		}
++	}
++#endif
++	return check;
++}
+diff --git a/src/figure_match.c b/src/figure_match.c
+index fd04124..e834c80 100644
+--- a/src/figure_match.c
++++ b/src/figure_match.c
+@@ -370,6 +370,8 @@ static void nbMatchJump( nbFigure* f, const nbMotionBank* bank, float time, bool
+ 	f->matchGround = ground;
+ 	f->matchGroundHeading = heading;
+ 	f->matchSince = 0.0f;
++	f->jointsFresh = true;
++	memcpy( f->jointsHad, f->pose, sizeof( f->jointsHad ) );
+ }
+ 
+ // A figure that followed its animation with a network goes back to it, see nbFigure_StopTracking: its pose and root
+@@ -573,6 +575,411 @@ static void nbMatchHoldHinges( nbFigure* f, const b3Quat* frame )
+ 	}
+ }
+ 
++// MEASURING COPY, see tools/measure/joints_hold.patch: the ball joints of a figure that plays after a bank, how far the
++// fading offsets take them past their limits, and ways to hold them there.
++// NB_JOINTS_MODE  0 as the library, measured only
++//                 1 every ball joint keeps the largest shares of its twist and of its swing with which it lies no
++//                   farther past its limits than its frame
++//                 2 the same, but a thigh turns with its leg about the line from hip to ankle, the foot kept as it
++//                   lies in the frame of the pelvis, as little as brings the thigh within; what no such turn brings
++//                   within stays past
++//                 3 as 2, and a thigh such a turn does not bring within keeps the shares of 1 after it
++//                 4 as 1 without the thighs
++//                 5 as 1, but a thigh twisted past its limit first turns with its leg about the line from hip to
++//                   ankle as little as brings its twist within, the foot kept as in 2
++// NB_JOINTS_RULE  how far past a limit a joint may lie: 0 as far as its frame, 1 (default) as far as its frame or as
++//                 the fading rest of what it had in the pose the offsets started from at the jump, whichever is
++//                 more: what it had there times the length of its offset now over the length then, at most all of it
++// NB_JOINTS_LOG   a file with one line per joint and update the offsets push farther than the frame or a way changes
++#include <math.h>
++#include <stdio.h>
++nbCheckBone nbJointsBone( const nbFigure* f, int i, const b3Quat* pose );
++static FILE* nbJointsLog;
++static int nbJointsMode = -1;
++static int nbJointsRule = 1;
++static long nbJointsUpdates;
++#define NB_JOINTS_SLACK 1.0e-5f
++#define NB_JOINTS_DEGREE 0.017453292f
++#define NB_JOINTS_MOST 60
++
++typedef struct nbJointsAllow
++{
++	float twist;
++	float swing;
++} nbJointsAllow;
++
++static void nbJointsEnd( void )
++{
++	if ( nbJointsLog != NULL )
++	{
++		fprintf( nbJointsLog, "updates %ld\n", nbJointsUpdates );
++		fclose( nbJointsLog );
++	}
++}
++
++static nbJointCheck nbJointsCheck( const nbBone* bone, const nbCheckBone* check, b3Quat rotation )
++{
++	return nbCheckJointRotation( check, nbMatchJointOf( bone, rotation ) );
++}
++
++// How far a joint may lie past its limits: as far as its frame does, its twist through the same limit, or with
++// NB_JOINTS_RULE 1 the fading rest of what it had at the jump where that is more, and what rounding adds
++static nbJointsAllow nbJointsAllowed( const nbFigure* f, int i, nbJointCheck frame, nbJointCheck pose, float ratio )
++{
++	nbJointsAllow allow = { 0.0f, 0.0f };
++	if ( frame.twist > 0.0f && frame.twistLimit == pose.twistLimit )
++	{
++		allow.twist = frame.twist;
++	}
++	if ( frame.swing > 0.0f )
++	{
++		allow.swing = frame.swing;
++	}
++	if ( nbJointsRule == 1 )
++	{
++		nbJointCheck jump = f->jointsJump[i];
++		if ( jump.twist > 0.0f && jump.twistLimit == pose.twistLimit )
++		{
++			allow.twist = b3MaxFloat( allow.twist, ratio * jump.twist );
++		}
++		if ( jump.swing > 0.0f )
++		{
++			allow.swing = b3MaxFloat( allow.swing, ratio * jump.swing );
++		}
++	}
++	allow.twist += NB_JOINTS_SLACK;
++	allow.swing += NB_JOINTS_SLACK;
++	return allow;
++}
++
++// The twist about z and the swing of a joint about the center of its limits, as the check takes them apart
++static bool nbJointsApart( const nbBone* bone, const nbCheckBone* check, b3Quat rotation, b3Quat* twist, b3Quat* swing )
++{
++	b3Quat q = nbMatchJointOf( bone, rotation );
++	if ( check->hasLimitCenter )
++	{
++		q = b3NormalizeQuat( b3InvMulQuat( check->limitCenter, q ) );
++		q = q.s < 0.0f ? b3NegateQuat( q ) : q;
++	}
++	float w = sqrtf( q.v.z * q.v.z + q.s * q.s );
++	if ( w < FLT_EPSILON )
++	{
++		return false;
++	}
++	*twist = (b3Quat){ { 0.0f, 0.0f, q.v.z / w }, q.s / w };
++	*swing = check->swingAfterTwist ? b3MulQuat( b3Conjugate( *twist ), q ) : b3MulQuat( q, b3Conjugate( *twist ) );
++	return true;
++}
++
++// A rotation about the axis of q by a share of it, see nbWithinShare in figure_check.c
++static b3Quat nbJointsShare( b3Quat q, float share )
++{
++	return b3NormalizeQuat( (b3Quat){ { share * q.v.x, share * q.v.y, share * q.v.z }, 1.0f - share + share * q.s } );
++}
++
++static b3Quat nbJointsTogether( const nbBone* bone, const nbCheckBone* check, b3Quat twist, b3Quat swing, const float* shares )
++{
++	swing = nbJointsShare( swing, shares[1] );
++	twist = nbJointsShare( twist, shares[0] );
++	b3Quat q = check->swingAfterTwist ? b3MulQuat( twist, swing ) : b3MulQuat( swing, twist );
++	if ( check->hasLimitCenter )
++	{
++		q = b3MulQuat( check->limitCenter, q );
++	}
++	return b3NormalizeQuat( b3MulQuat( b3MulQuat( bone->jointFrame, q ), b3Conjugate( bone->jointFrame ) ) );
++}
++
++// The rotation with the largest share of its twist and the largest of its swing with which the joint lies no farther
++// past its limits than allowed: each turns back about its own axis, as little as it can
++static b3Quat nbJointsClamp( const nbBone* bone, const nbCheckBone* check, b3Quat rotation, nbJointsAllow allow )
++{
++	nbJointCheck now = nbJointsCheck( bone, check, rotation );
++	if ( now.twist <= allow.twist && now.swing <= allow.swing )
++	{
++		return rotation;
++	}
++	b3Quat twist, swing;
++	if ( nbJointsApart( bone, check, rotation, &twist, &swing ) == false )
++	{
++		return rotation;
++	}
++	float shares[2] = { 1.0f, 1.0f };
++	for ( int part = 0; part < 2; ++part )
++	{
++		if ( ( part == 0 ? now.twist - allow.twist : now.swing - allow.swing ) <= 0.0f )
++		{
++			continue;
++		}
++		float low = 0.0f, high = 1.0f;
++		for ( int k = 0; k < 24; ++k )
++		{
++			shares[part] = 0.5f * ( low + high );
++			nbJointCheck there = nbJointsCheck( bone, check, nbJointsTogether( bone, check, twist, swing, shares ) );
++			if ( ( part == 0 ? there.twist - allow.twist : there.swing - allow.swing ) > 0.0f )
++			{
++				high = shares[part];
++			}
++			else
++			{
++				low = shares[part];
++			}
++		}
++		shares[part] = low;
++	}
++	return nbJointsTogether( bone, check, twist, swing, shares );
++}
++
++// Where the ankle of a leg lies from its hip in the frame of the pelvis, and the rotation of its shin there. The thigh
++// hangs on the pelvis, the shin on the thigh and the foot on the shin, one after the other.
++static b3Vec3 nbJointsAnkle( const nbFigure* f, int thigh, const b3Quat* pose, b3Quat* shin )
++{
++	const nbBone* bone = f->bones + thigh;
++	b3Quat qt = b3NormalizeQuat( b3MulQuat( bone->rest.q, pose[thigh] ) );
++	*shin = b3NormalizeQuat( b3MulQuat( qt, b3MulQuat( bone[1].rest.q, pose[thigh + 1] ) ) );
++	return b3Add( b3RotateVector( qt, bone[1].rest.p ), b3RotateVector( *shin, bone[2].rest.p ) );
++}
++
++// A leg turned by angle about the line from its hip to its ankle, the foot kept as it lies in the frame of the pelvis:
++// the rotations of its thigh and its foot, the shin keeps its own
++static void nbJointsTurnLeg( const nbFigure* f, int thigh, const b3Quat* pose, float angle, b3Quat* thighTo, b3Quat* footTo )
++{
++	*thighTo = pose[thigh];
++	*footTo = pose[thigh + 2];
++	b3Quat shin;
++	b3Vec3 line = nbJointsAnkle( f, thigh, pose, &shin );
++	float length = b3Length( line );
++	if ( length < 1.0e-4f || angle == 0.0f )
++	{
++		return;
++	}
++	const nbBone* bone = f->bones + thigh;
++	b3Quat by = b3MakeQuatFromAxisAngle( b3MulSV( 1.0f / length, line ), angle );
++	b3Quat inThigh = b3MulQuat( b3MulQuat( b3Conjugate( bone->rest.q ), by ), bone->rest.q );
++	*thighTo = b3NormalizeQuat( b3MulQuat( inThigh, pose[thigh] ) );
++	b3Quat base = b3MulQuat( shin, bone[2].rest.q );
++	b3Quat inFoot = b3MulQuat( b3MulQuat( b3Conjugate( base ), b3Conjugate( by ) ), base );
++	*footTo = b3NormalizeQuat( b3MulQuat( inFoot, pose[thigh + 2] ) );
++}
++
++// How far the thigh of a leg turned so lies past what it may, twist and swing together
++static float nbJointsThighPast( const nbFigure* f, const nbCheckBone* check, int thigh, const b3Quat* pose, float angle,
++								nbJointsAllow allow )
++{
++	b3Quat thighTo, footTo;
++	nbJointsTurnLeg( f, thigh, pose, angle, &thighTo, &footTo );
++	nbJointCheck there = nbJointsCheck( f->bones + thigh, check, thighTo );
++	if ( nbJointsMode == 5 )
++	{
++		return b3MaxFloat( there.twist - allow.twist, 0.0f );
++	}
++	return b3MaxFloat( there.twist - allow.twist, 0.0f ) + b3MaxFloat( there.swing - allow.swing, 0.0f );
++}
++
++// The least turn of a leg about the line from hip to ankle that brings its thigh within, up to NB_JOINTS_MOST degrees
++// either way, searched degree by degree and then between two of them; where none does, the one that leaves it least
++// past, and what that leaves in left
++static float nbJointsLegTurn( const nbFigure* f, const nbCheckBone* check, int thigh, const b3Quat* pose, nbJointsAllow allow,
++							  float* left )
++{
++	float best = 0.0f;
++	float bestPast = nbJointsThighPast( f, check, thigh, pose, 0.0f, allow );
++	*left = bestPast;
++	if ( bestPast <= 0.0f )
++	{
++		return 0.0f;
++	}
++	for ( int k = 1; k <= NB_JOINTS_MOST; ++k )
++	{
++		for ( int s = 0; s < 2; ++s )
++		{
++			float side = s == 0 ? 1.0f : -1.0f;
++			float angle = side * (float)k * NB_JOINTS_DEGREE;
++			float past = nbJointsThighPast( f, check, thigh, pose, angle, allow );
++			if ( past <= 0.0f )
++			{
++				float low = angle - side * NB_JOINTS_DEGREE, high = angle;
++				for ( int i = 0; i < 16; ++i )
++				{
++					float mid = 0.5f * ( low + high );
++					if ( nbJointsThighPast( f, check, thigh, pose, mid, allow ) <= 0.0f )
++					{
++						high = mid;
++					}
++					else
++					{
++						low = mid;
++					}
++				}
++				*left = 0.0f;
++				return high;
++			}
++			if ( past < bestPast )
++			{
++				bestPast = past;
++				best = angle;
++			}
++		}
++	}
++	*left = bestPast;
++	return best;
++}
++
++static void nbJointsHold( nbFigure* f, const nbMotionBank* bank, const b3Quat* frame )
++{
++	if ( nbJointsMode < 0 )
++	{
++		const char* mode = getenv( "NB_JOINTS_MODE" );
++		nbJointsMode = mode != NULL ? atoi( mode ) : 0;
++		const char* rule = getenv( "NB_JOINTS_RULE" );
++		nbJointsRule = rule != NULL ? atoi( rule ) : 1;
++		const char* path = getenv( "NB_JOINTS_LOG" );
++		if ( path != NULL )
++		{
++			nbJointsLog = fopen( path, "w" );
++			atexit( nbJointsEnd );
++		}
++	}
++	nbJointsUpdates += 1;
++	bool fresh = f->jointsFresh;
++	f->jointsFresh = false;
++	if ( f->boneCount != nb_humanoidBoneCount )
++	{
++		return;
++	}
++	const int thighs[2] = { 13, 16 };
++	if ( f->bones[13].parent != 0 || f->bones[14].parent != 13 || f->bones[15].parent != 14 || f->bones[16].parent != 0 ||
++		 f->bones[17].parent != 16 || f->bones[18].parent != 17 )
++	{
++		fprintf( stderr, "nbJointsHold: not the legs of the humanoid\n" );
++		exit( 3 );
++	}
++
++	b3Quat before[nb_humanoidBoneCount];
++	memcpy( before, f->pose, sizeof( before ) );
++	nbJointCheck inFrame[nb_humanoidBoneCount], inBefore[nb_humanoidBoneCount];
++	nbJointsAllow allowed[nb_humanoidBoneCount];
++	float ratio[nb_humanoidBoneCount], length[nb_humanoidBoneCount];
++	for ( int i = 1; i < nb_humanoidBoneCount; ++i )
++	{
++		if ( f->bones[i].joint != nb_ballJoint )
++		{
++			continue;
++		}
++		nbCheckBone ofFrame = nbJointsBone( f, i, frame );
++		nbCheckBone ofPose = nbJointsBone( f, i, before );
++		inFrame[i] = nbJointsCheck( f->bones + i, &ofFrame, frame[i] );
++		inBefore[i] = nbJointsCheck( f->bones + i, &ofPose, before[i] );
++
++		// What the joint had in the pose the offsets started from at the jump: that may stay, and fades from there
++		length[i] = b3Length( nbMatchOffset( f, i ) );
++		if ( fresh )
++		{
++			nbCheckBone ofHad = nbJointsBone( f, i, f->jointsHad );
++			f->jointsJump[i] = nbJointsCheck( f->bones + i, &ofHad, f->jointsHad[i] );
++			f->jointsOffset[i] = f->matchFrom[i];
++		}
++		ratio[i] = f->jointsOffset[i] > 1.0e-6f ? b3MinFloat( length[i] / f->jointsOffset[i], 1.0f ) : 0.0f;
++		allowed[i] = nbJointsAllowed( f, i, inFrame[i], inBefore[i], ratio[i] );
++	}
++
++	float theta[2] = { 0.0f, 0.0f }, left[2] = { 0.0f, 0.0f }, clampShift[2] = { 0.0f, 0.0f };
++	for ( int i = 1; i < nb_humanoidBoneCount; ++i )
++	{
++		const nbBone* bone = f->bones + i;
++		if ( bone->joint != nb_ballJoint )
++		{
++			continue;
++		}
++
++		// A foot is checked with the limits for the knee of the pose as it is by now, and after its leg turned
++		nbCheckBone check = nbJointsBone( f, i, f->pose );
++		nbJointCheck now = nbJointsCheck( bone, &check, f->pose[i] );
++		nbJointsAllow allow = nbJointsAllowed( f, i, inFrame[i], now, ratio[i] );
++		if ( now.twist <= allow.twist && now.swing <= allow.swing )
++		{
++			continue;
++		}
++		int side = i == thighs[0] ? 0 : i == thighs[1] ? 1 : -1;
++		if ( side >= 0 )
++		{
++			// What the shares would move the ankle by
++			b3Quat shin;
++			b3Quat tried[nb_humanoidBoneCount];
++			memcpy( tried, f->pose, sizeof( tried ) );
++			tried[i] = nbJointsClamp( bone, &check, f->pose[i], allow );
++			clampShift[side] = b3Length( b3Sub( nbJointsAnkle( f, i, tried, &shin ), nbJointsAnkle( f, i, f->pose, &shin ) ) );
++			if ( nbJointsMode == 1 )
++			{
++				f->pose[i] = tried[i];
++			}
++			else if ( nbJointsMode == 2 || nbJointsMode == 3 || nbJointsMode == 5 )
++			{
++				theta[side] = nbJointsLegTurn( f, &check, i, f->pose, allow, left + side );
++				b3Quat thighTo, footTo;
++				nbJointsTurnLeg( f, i, f->pose, theta[side], &thighTo, &footTo );
++				f->pose[i] = thighTo;
++				f->pose[i + 2] = footTo;
++				if ( ( nbJointsMode == 3 && left[side] > 0.0f ) || nbJointsMode == 5 )
++				{
++					f->pose[i] = nbJointsClamp( bone, &check, f->pose[i], allow );
++				}
++			}
++			continue;
++		}
++		if ( nbJointsMode != 0 )
++		{
++			f->pose[i] = nbJointsClamp( bone, &check, f->pose[i], allow );
++		}
++	}
++
++	if ( nbJointsLog == NULL )
++	{
++		return;
++	}
++	bool feet[2] = { false, false };
++	nbBankFeet( bank, f->matchTime, feet );
++	for ( int i = 1; i < nb_humanoidBoneCount; ++i )
++	{
++		const nbBone* bone = f->bones + i;
++		if ( bone->joint != nb_ballJoint )
++		{
++			continue;
++		}
++		nbCheckBone check = nbJointsBone( f, i, f->pose );
++		nbJointCheck after = nbJointsCheck( bone, &check, f->pose[i] );
++		b3Quat by = b3MulQuat( b3Conjugate( before[i] ), f->pose[i] );
++		float turned = 2.0f * b3Atan2( b3Length( by.v ), b3AbsFloat( by.s ) );
++		// Written where the pose lies farther past than its frame alone, the rule in use aside
++		float overTwist = inFrame[i].twist > 0.0f && inFrame[i].twistLimit == inBefore[i].twistLimit ? inFrame[i].twist : 0.0f;
++		float overSwing = b3MaxFloat( inFrame[i].swing, 0.0f );
++		if ( inBefore[i].twist - overTwist <= 1.0e-4f && inBefore[i].swing - overSwing <= 1.0e-4f && turned <= 1.0e-5f )
++		{
++			continue;
++		}
++		int side = i >= 16 ? 1 : i >= 13 ? 0 : -1;
++		float shift = 0.0f, knee = 0.0f;
++		if ( side >= 0 )
++		{
++			b3Quat shin;
++			int thigh = thighs[side];
++			shift = b3Length( b3Sub( nbJointsAnkle( f, thigh, f->pose, &shin ), nbJointsAnkle( f, thigh, before, &shin ) ) );
++			knee = b3GetTwistAngle( nbMatchJointOf( f->bones + thigh + 1, f->pose[thigh + 1] ) );
++		}
++		nbJointCheck jump = f->jointsJump[i];
++		fprintf( nbJointsLog,
++				 "%ld %d %.4f %.4f %.5f %.4f %.5f %.4f %.5f %.5f %d %.5f %.5f %d %.5f %.5f %d %d %.5f %.5f %.5f %.5f %.5f "
++				 "%.5f %.5f %.5f %.4f %d %d %d\n",
++				 nbJointsUpdates, i, (double)f->matchSince, (double)f->matchSpan[i], (double)f->jointsOffset[i],
++				 (double)f->matchRate[i], (double)length[i], (double)ratio[i], (double)inFrame[i].twist,
++				 (double)inFrame[i].swing, (int)inFrame[i].twistLimit, (double)jump.twist, (double)jump.swing,
++				 (int)jump.twistLimit, (double)inBefore[i].twist, (double)inBefore[i].swing, (int)inBefore[i].twistLimit,
++				 (int)inBefore[i].swingLimit, (double)allowed[i].twist, (double)allowed[i].swing, (double)after.twist,
++				 (double)after.swing, (double)turned, (double)( side >= 0 ? theta[side] : 0.0f ), (double)shift,
++				 (double)( side >= 0 ? clampShift[side] : 0.0f ), (double)knee, side >= 0 ? (int)feet[side] : -1,
++				 (int)f->matchVector, (int)fresh );
++	}
++}
++
+ // How far the root goes so that a foot on the ground stays where it stood while the heading turns by steer on top of
+ // the recording: the figure turns about its standing foot, where both stand about the one that moves less, and about
+ // its root in the air. Turned about the root, a foot 0.2 m from it slides at 0.1 m/s while the steering turns at its
+@@ -836,6 +1243,7 @@ void nbMatchAdvance( const nbWorld* world, nbFigure* f, float timeStep )
+ 		f->pose[i] = b3NormalizeQuat( b3MulQuat( nbMatchExp( nbMatchOffset( f, i ) ), pose[i] ) );
+ 	}
+ 	nbMatchHoldHinges( f, pose );
++	nbJointsHold( f, bank, pose );
+ 	f->root.q = b3NormalizeQuat( b3MulQuat( nbMatchExp( nbMatchOffset( f, 0 ) ), root.q ) );
+ 	float height = nbMatchFade( f->matchHeightFrom, f->matchHeightRate, f->matchHeightSpan, f->matchSince );
+ 	f->root.p = (b3Vec3){ 0.0f, root.p.y * scale + height, 0.0f };
