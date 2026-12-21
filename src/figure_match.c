@@ -72,6 +72,10 @@
 #define NB_MATCH_ARM_RATE ( 350.0f * B3_PI / 180.0f )
 #define NB_MATCH_ARM_GROW 3.0f
 
+// How far past a limit of its hinge a pose with its offset lies before it is held, see nbMatchHoldHinges, as the sine of
+// half that angle: 0.0006 degrees, more than rounding makes of a frame that lies at its limit
+#define NB_MATCH_HINGE_SLACK 5.0e-6f
+
 // The fastest an offset that fades from rest goes, see nbMatchFade, against the offset over the span: 135/64, a quarter
 // of the way through the span
 #define NB_MATCH_FADE_PEAK 2.109375f
@@ -455,6 +459,97 @@ static b3Vec3 nbMatchOffset( const nbFigure* f, int slot )
 					f->matchAxis[slot] );
 }
 
+// The rotation of a joint as Box3D sees it for a bone rotated against its rest pose, see nbJointRotation in figure.c,
+// with its scalar not below zero
+static b3Quat nbMatchJointOf( const nbBone* bone, b3Quat rotation )
+{
+	b3Quat q = b3NormalizeQuat( b3MulQuat( b3MulQuat( b3Conjugate( bone->jointFrame ), rotation ), bone->jointFrame ) );
+	return q.s < 0.0f ? b3NegateQuat( q ) : q;
+}
+
+// The twist of such a rotation about the z axis of the joint frame, the axis of a hinge: the direction (s, z) of the
+// rotation, at half the angle of the hinge. False for a swing of half a turn, which has none.
+static bool nbMatchTwistOf( b3Quat q, b3Quat* twist )
+{
+	if ( q.s * q.s + q.v.z * q.v.z < 1.0e-12f )
+	{
+		return false;
+	}
+	*twist = b3NormalizeQuat( (b3Quat){ { 0.0f, 0.0f, q.v.z }, q.s } );
+	return true;
+}
+
+// A hinge follows the offset that fades after its bank went over to another frame only as far as its limits, an elbow
+// and a knee. The offset is how far the pose it had lay from the frame it went to, and it is laid on the frames that
+// follow while it fades, see nbMatchJump; one that still grows keeps how fast it goes. Where those frames turn the hinge
+// toward a limit, or the offset grows toward it, the sum lies past the limit although the pose before and every frame
+// lie within. Held here, the hinge stays at its limit until frame and offset together come back within.
+// A frame that lies past that limit itself stays as it is recorded, as an elbow a recording bends farther than the
+// figure does: the hinge then goes as far as its frame. The swing of the joint stays as it is.
+// 21 December 2026, the 360 motions of 60 s Training 8d plays after its banks, 1 296 000 updates: the offset pushed a
+// forearm farther past a limit than its frame in 12 508 updates of the two, by more than 5 degrees in 4165, 20 in 1539
+// and 174 at the most, a shin in 2, and in every one of them an offset was fading within its span; the frames of the
+// banks stretch no elbow past its limit. Held, in none: the wrists lie elsewhere in 1.1 percent of the frames, by 6 mm
+// in the median and 0.34 m at the most, an ankle in one frame by 5 mm, all else to the bit. Followed by the network of
+// Training 6 under strong pushes, twelve styles, 336 runs, steered as by a gamepad and at random: it fell after a push
+// 299 times in 22 804 where it fell 298 times in 22 750, in more runs 70 times and in fewer 79, and the animation
+// caught its body 6083 times where it did 6136. Getting up after a bank, 96 falls, took as long as before to the frame.
+// Not held: the other joints, which the offset pushed farther past their limits than their frames in 20 162 updates of
+// a joint, by more than 5 degrees in 1340 and 20 in 33. Every joint taking the largest share of its offset with which
+// it lies no farther past than its frame left none, but ankles lay up to 0.33 m from where they were, over 50 mm in
+// 360 of 648 360 frames, thighs turned up to 40 degrees in 1/30 s where they did 25, hands 76 where 62; not built, see
+// tools/measure/rest_offsets.patch.
+static void nbMatchHoldHinges( nbFigure* f, const b3Quat* frame )
+{
+	for ( int i = 1; i < nb_humanoidBoneCount; ++i )
+	{
+		const nbBone* bone = f->bones + i;
+		if ( bone->joint != nb_hingeJoint )
+		{
+			continue;
+		}
+
+		// Past a limit by the sine of half the angle between the twist and half the limit, see nbLimitSwingThenTwist in
+		// figure.c, times the cosine of half the swing, which a hinge has next to none of
+		b3Quat q = nbMatchJointOf( bone, f->pose[i] );
+		float overUpper = bone->upperHalf.cosine * q.v.z - bone->upperHalf.sine * q.s;
+		float underLower = bone->lowerHalf.sine * q.s - bone->lowerHalf.cosine * q.v.z;
+		if ( overUpper <= NB_MATCH_HINGE_SLACK && underLower <= NB_MATCH_HINGE_SLACK )
+		{
+			continue;
+		}
+		b3Quat twist, frameTwist;
+		if ( nbMatchTwistOf( q, &twist ) == false || nbMatchTwistOf( nbMatchJointOf( bone, frame[i] ), &frameTwist ) == false )
+		{
+			continue;
+		}
+
+		// Through which limit it went: an offset of half a turn puts an elbow that lay stretched nearer to its limit to
+		// bend than to the one it went through, so the angle it has does not tell. Half the angle of the frame and half
+		// of what the offset turns about the hinge, together, against the middle of the range. b3Atan2 is off by less
+		// than a thousandth of a radian, and past a limit the sum lies more than half the range from the middle.
+		b3Quat offset = nbMatchExp( nbMatchOffset( f, i ) );
+		float turn = b3InvRotateVector( bone->jointFrame, offset.v ).z;
+		float half = b3Atan2( frameTwist.v.z, frameTwist.s ) + b3Atan2( turn, offset.s );
+		float middle = 0.5f * ( b3Atan2( bone->upperHalf.sine, bone->upperHalf.cosine ) +
+								b3Atan2( bone->lowerHalf.sine, bone->lowerHalf.cosine ) );
+		b3CosSin limit = half > middle ? bone->upperHalf : bone->lowerHalf;
+		float side = half > middle ? 1.0f : -1.0f;
+		b3Quat to = { { 0.0f, 0.0f, limit.sine }, limit.cosine };
+		if ( side * ( limit.cosine * frameTwist.v.z - limit.sine * frameTwist.s ) > 0.0f )
+		{
+			// The frame lies past that limit: no farther than the frame, and as it is where the offset turns it back
+			if ( side * turn <= NB_MATCH_HINGE_SLACK )
+			{
+				continue;
+			}
+			to = frameTwist;
+		}
+		b3Quat held = b3MulQuat( b3MulQuat( q, b3Conjugate( twist ) ), to );
+		f->pose[i] = b3NormalizeQuat( b3MulQuat( b3MulQuat( bone->jointFrame, held ), b3Conjugate( bone->jointFrame ) ) );
+	}
+}
+
 // How far the root goes so that a foot on the ground stays where it stood while the heading turns by steer on top of
 // the recording: the figure turns about its standing foot, where both stand about the one that moves less, and about
 // its root in the air. Turned about the root, a foot 0.2 m from it slides at 0.1 m/s while the steering turns at its
@@ -717,6 +812,7 @@ void nbMatchAdvance( const nbWorld* world, nbFigure* f, float timeStep )
 	{
 		f->pose[i] = b3NormalizeQuat( b3MulQuat( nbMatchExp( nbMatchOffset( f, i ) ), pose[i] ) );
 	}
+	nbMatchHoldHinges( f, pose );
 	f->root.q = b3NormalizeQuat( b3MulQuat( nbMatchExp( nbMatchOffset( f, 0 ) ), root.q ) );
 	float height = nbMatchFade( f->matchHeightFrom, f->matchHeightRate, f->matchHeightSpan, f->matchSince );
 	f->root.p = (b3Vec3){ 0.0f, root.p.y * scale + height, 0.0f };

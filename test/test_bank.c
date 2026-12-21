@@ -524,6 +524,156 @@ static int MatchArmsTest( void )
 	return 0;
 }
 
+// The angle a bone of a pose is turned about its hinge above the limit of the hinge to stretch, in radians, below zero
+// past that limit: from the sine of half of it as the library compares it, see nbMatchHoldHinges in figure_match.c
+static float HingeAngleOf( const nbBoneDef* bone, b3Quat rotation )
+{
+	b3Quat q = b3NormalizeQuat( b3MulQuat( b3MulQuat( b3Conjugate( bone->jointFrame ), rotation ), bone->jointFrame ) );
+	q = q.s < 0.0f ? b3NegateQuat( q ) : q;
+	b3CosSin half = b3ComputeCosSin( 0.5f * bone->lowerAngle );
+	float sine = ( half.cosine * q.v.z - half.sine * q.s ) / sqrtf( q.s * q.s + q.v.z * q.v.z );
+	return 2.0f * asinf( fmaxf( -1.0f, fminf( sine, 1.0f ) ) );
+}
+
+// A wave between 0 and 1 that goes up over nine frames and down over three
+static float Wave( int frame )
+{
+	int k = frame % 12;
+	return k < 9 ? (float)k / 9.0f : (float)( 12 - k ) / 3.0f;
+}
+
+#define NB_EXPECTED_MATCH_HINGE_HASH 0xe73c1b86u
+
+// After a bank that walks with its elbows at their limit to stretch and stands bending them 40 degrees over 0.3 s and
+// stretching them again over 0.1 s, see nbMatchHoldHinges in figure_match.c: steered ahead and nowhere in turns of a
+// second, it goes over from walking to standing with its elbows straighter than the frame it goes to, and that offset
+// still fades while the frames it is laid on stretch to the limit. The least and the most an elbow was turned about
+// its hinge above its limit to stretch and the least in the frames of the bank it played, in radians; in how many
+// updates an elbow lay at that limit, which no frame does, and in how many past it; the fastest an elbow turned in an
+// update, in degrees a second.
+static uint32_t RunMatchHingeScenario( float* lowest, float* highest, float* bankLowest, int* held, int* past,
+									   float* fastest )
+{
+	BankFile file;
+	MakeBankFileOf( &file, 90, 60, 1.5f, false );
+	nbBoneDef bones[BANK_BONES];
+	float stand = nbMakeHumanoidBones( 1.8f, 74.0f, bones, BANK_BONES );
+	int forearms[2] = { nb_humanoidForearmLeft, nb_humanoidForearmRight };
+	float* rows = (float*)( file.data + 28 + 2 * 36 );
+	for ( int i = 0; i < 150; ++i )
+	{
+		float wave = i < 90 ? 0.0f : Wave( i - 90 + 8 );
+		for ( int k = 0; k < 2; ++k )
+		{
+			const nbBoneDef* bone = bones + forearms[k];
+			b3Vec3 hinge = b3RotateVector( bone->jointFrame, b3Vec3_axisZ );
+			b3Quat q = b3MakeQuatFromAxisAngle( hinge, bone->lowerAngle + 0.01f + 0.7f * wave );
+			float* out = rows + (size_t)i * BANK_WIDTH + 7 + 4 * ( forearms[k] - 1 );
+			out[0] = q.v.x;
+			out[1] = q.v.y;
+			out[2] = q.v.z;
+			out[3] = q.s;
+		}
+	}
+	nbMotionBank* bank = nbCreateMotionBank( file.data, file.size );
+	free( file.data );
+
+	b3WorldDef worldDef = b3DefaultWorldDef();
+	b3WorldId physics = b3CreateWorld( &worldDef );
+	b3BodyDef bodyDef = b3DefaultBodyDef();
+	bodyDef.position = ( b3Vec3 ){ 0.0f, -1.0f, 0.0f };
+	b3BoxHull box = b3MakeBoxHull( 50.0f, 1.0f, 50.0f );
+	b3ShapeDef shapeDef = b3DefaultShapeDef();
+	b3CreateHullShape( b3CreateBody( physics, &bodyDef ), &shapeDef, &box.base );
+	nbWorldDef def = nbDefaultWorldDef();
+	def.physicsWorld = physics;
+	nbWorldId world = nbCreateWorld( &def );
+
+	nbRigDef rig = nbDefaultRigDef();
+	rig.bones = bones;
+	rig.boneCount = BANK_BONES;
+	nbFigureDef figureDef = nbDefaultFigureDef();
+	figureDef.rig = &rig;
+	figureDef.standHeight = stand;
+	figureDef.steered = true;
+	nbFigureId figure = nbCreateFigure( world, &figureDef );
+	nbFigure_SetMotionBank( figure, bank );
+
+	nbSteer walk = { { 0.0f, 0.0f, 1.5f }, 0.0f, false, false };
+	nbSteer still = { { 0.0f, 0.0f, 0.0f }, 0.0f, false, false };
+	*lowest = FLT_MAX;
+	*highest = -FLT_MAX;
+	*bankLowest = FLT_MAX;
+	*held = 0;
+	*past = 0;
+	*fastest = 0.0f;
+	uint32_t hash = 2166136261u;
+	float before[2] = { 0.0f, 0.0f };
+	for ( int step = 0; step < 300; ++step )
+	{
+		nbFigure_Steer( figure, ( step / 60 ) % 2 == 0 ? &walk : &still );
+		nbWorld_Step( world, 1.0f / 60.0f, 4 );
+		const nbFigure* f = ArmsFigureOf( world, figure );
+		b3Quat frame[BANK_BONES];
+		b3Transform root;
+		b3Vec3 ground;
+		float heading;
+		nbBankSample( bank, f->matchTime, frame, &root, &ground, &heading );
+		for ( int k = 0; k < 2; ++k )
+		{
+			const nbBoneDef* bone = bones + forearms[k];
+			float angle = HingeAngleOf( bone, f->pose[forearms[k]] );
+			float bankAngle = HingeAngleOf( bone, frame[forearms[k]] );
+			*lowest = fminf( *lowest, angle );
+			*highest = fmaxf( *highest, angle );
+			*bankLowest = fminf( *bankLowest, bankAngle );
+			*held += fabsf( angle ) < 2.0e-5f ? 1 : 0;
+			*past += angle <= -2.0e-5f ? 1 : 0;
+			if ( step > 0 )
+			{
+				*fastest = fmaxf( *fastest, 60.0f * fabsf( angle - before[k] ) * 180.0f / B3_PI );
+			}
+			before[k] = angle;
+		}
+		const unsigned char* bytes = (const unsigned char*)f->pose;
+		for ( size_t k = 0; k < sizeof( b3Quat ) * BANK_BONES; ++k )
+		{
+			hash = ( hash ^ bytes[k] ) * 16777619u;
+		}
+	}
+	nbDestroyWorld( world );
+	b3DestroyWorld( physics );
+	nbDestroyMotionBank( bank );
+	return hash;
+}
+
+// An elbow follows the offset that fades after its bank went over to another frame only up to the limit of its hinge.
+// Without that, 21 December 2026, the elbows of this bank came 4.84 degrees past that limit and lay past it in 6
+// updates of the two; with it they lie at the limit in those 6.
+static int MatchHingeTest( void )
+{
+	float lowest, highest, bankLowest, fastest, lowestAgain, highestAgain, bankAgain, fastestAgain;
+	int held, heldAgain, past, pastAgain;
+	uint32_t hash = RunMatchHingeScenario( &lowest, &highest, &bankLowest, &held, &past, &fastest );
+	uint32_t again = RunMatchHingeScenario( &lowestAgain, &highestAgain, &bankAgain, &heldAgain, &pastAgain, &fastestAgain );
+	nbBoneDef bones[BANK_BONES];
+	nbMakeHumanoidBones( 1.8f, 74.0f, bones, BANK_BONES );
+	float range = bones[nb_humanoidForearmLeft].upperAngle - bones[nb_humanoidForearmLeft].lowerAngle;
+	printf( "  elbows after a bank that bends and stretches them: %.4f to %.2f degrees above their limit to stretch, their "
+			"frames no lower than %.2f; at the limit in %d updates, past it in %d, at most %.0f degrees a second, hash "
+			"0x%08x\n",
+			(double)( lowest * 180.0f / B3_PI ), (double)( highest * 180.0f / B3_PI ),
+			(double)( bankLowest * 180.0f / B3_PI ), held, past, (double)fastest, hash );
+	ENSURE( bankLowest > 0.005f );
+	ENSURE( lowest > -2.0e-5f );
+	ENSURE( highest < range );
+	ENSURE( past == 0 );
+	ENSURE( held >= 4 );
+	ENSURE( hash == again && held == heldAgain );
+	ENSURE( hash == NB_EXPECTED_MATCH_HINGE_HASH );
+	return 0;
+}
+
 // How long until a figure looks in its bank again, as the library keeps it
 static float MatchClock( nbWorldId world, nbFigureId figure )
 {
@@ -1227,6 +1377,7 @@ int BankTest( void )
 	RUN_TEST( MatchEaseTest );
 	RUN_TEST( MatchSteeredTest );
 	RUN_TEST( MatchArmsTest );
+	RUN_TEST( MatchHingeTest );
 	RUN_TEST( GetUpAfterBankTest );
 	RUN_TEST( GetUpFeetTest );
 	RUN_TEST( GetUpHitTest );
