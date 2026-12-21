@@ -20676,7 +20676,7 @@ Jetzt gegen vorher: Stürze nach einem Stoß in 86 Läufen mehr und in 89 wenige
 (p = 0,685), 158 und 154 (p = 0,865). Kein Unterschied ist belegt. Ein Lauf mit den Bänken von vorher gibt mit der
 Bibliothek dieses Stands Byte für Byte die Ausgabe des Messlaufs.
 
-**Die Bewegungen nach den Bänken: ein Rest, Ursache nicht gemessen.** `elbow_motions.py` zählt die Ellbogen in der
+**Die Bewegungen nach den Bänken: ein Rest, eingegrenzt.** `elbow_motions.py` zählt die Ellbogen in der
 Trainingsdatei je Art der Bewegung, am Scharnier des Trainingsmodells (−0,087 bis 2,53 rad):
 
 | Art | Bilder | ein Ellbogen über der Streckgrenze, vorher | jetzt |
@@ -20689,17 +20689,27 @@ Trainingsdatei je Art der Bewegung, am Scharnier des Trainingsmodells (−0,087 
 In den Bewegungen, die die Bibliothek nach den Bänken spielt, bleibt ein Rest: mehr als 5° über der Streckgrenze in
 3 978 Bildern (vorher 35 852), mehr als 20° in 1 540 (vorher 1 614), mehr als 90° in 124 (vorher 124). Über der
 Beugegrenze liegt dort ein Ellbogen in 16 270 Bildern (1,14 %), mehr als 20° in 206. Die Bilder der Bänke haben keinen
-überstreckten Ellbogen mehr, der Rest entsteht also auf dem Weg von der Bank zur gepackten Bewegung: Wiedergabe mit
-Überblenden an den Sprüngen der Bank, `export_gait.py`, Spiegeln, Schneiden. An welcher Stelle, ist nicht gemessen. Das
-ist ein offener Punkt.
+überstreckten Ellbogen mehr, der Rest entsteht also auf dem Weg von der Bank zur gepackten Bewegung.
+
+`elbow_rest.py` grenzt ihn ein. In jeder Art von Bewegung dreht der Unterarm gegen den Oberarm nur um sein Scharnier
+(höchstens 0,1° daneben), und der Winkel aus den Drehungen ist der Winkel der Datei: Das Packen fügt nichts hinzu. Der
+Rest verteilt sich auf 1 458 der 4 032 Bewegungen und auf alle drei Arten der Steuerung (wie mit Gamepad 4 630 Bilder,
+hart 5 246, zufällig 4 024), am meisten in `Angry` (3 074), `Elated` (1 938), `Stiff` (1 714), `Punch` (1 388), `Rushed`
+(1 346) und `LeanBack` (1 076). Er kommt in 3 940 Läufen von im Median 3 Bildern; 95,8 % sind höchstens 8 Bilder lang,
+der längste 28. Die 124 Ellbogen mehr als 90° darüber liegen alle in `Punch`, bei −179,5°.
+
+Meine Deutung, nicht gemessen: Nach jedem Sprung der Bank legt die Bibliothek einen Versatz auf die Haltung, der in
+0,25 s abklingt, das sind 7,5 Bilder der Trainingsdaten (`NB_MATCH_FADE` in `src/figure_match.c`), und hält dabei keine
+Grenze eines Gelenks. Die Länge der Läufe passt dazu. Belegt wäre es erst, wenn der Rest ohne den Versatz am Unterarm
+verschwindet. Das ist ein offener Punkt.
 
 **Nicht gemessen.** Was ein Netz tut, das mit den neuen Daten lernt. Ob der Anzug oder der Darsteller die Ellbogen der
-Stile überstreckt. Woher der Rest in den Bewegungen nach den Bänken kommt.
+Stile überstreckt. Ob der Rest in den Bewegungen nach den Bänken vom abklingenden Versatz nach einem Sprung kommt.
 
 **Werkzeuge** in `tools/measure`: `elbow_within.sh` (der ganze Ablauf der Messung, etwa eine Stunde mit 10 Läufen
 nebeneinander), `elbow_past.py`, `elbow_file.py`, `elbow_within.py`, `arms_in.py`, `elbow_copy.py`, `bank_diff.py`,
-`bank_from.py`, `elbow_wrists.py`; nach dem Einbau `elbow_ends.py` und `elbow_motions.py`; dazu wie bisher
-`joint_dump.c`, `getup_pairs.py` und `foot_deep.py`.
+`bank_from.py`, `elbow_wrists.py`; nach dem Einbau `elbow_ends.py`, `elbow_motions.py` und `elbow_rest.py`; dazu wie
+bisher `joint_dump.c`, `getup_pairs.py` und `foot_deep.py`.
 
 ### Handgelenk 90° nach hinten (20. Dezember 2026)
 

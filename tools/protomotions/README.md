@@ -2776,8 +2776,8 @@ sind es mehr als 20 mm, höchstens 94 mm, wo `arms_out` danach anders wählt. Na
 96 von 96 Stürzen auf wie vorher, und das Netz von Training 6 fällt unter starken Stößen 298- statt 303-mal in 336
 Läufen (p = 0,88, kein belegter Unterschied). Ein über 145° gebeugter Ellbogen bleibt, wie er ist (0,29 % der Bilder der
 Stile, bis 5,8° darüber), und CrowdDNA hat keinen überstreckten Ellbogen. In den Bewegungen, die die Bibliothek nach den
-Bänken spielt, liegt ein Ellbogen noch in 0,97 % der Bilder über der Streckgrenze (vorher 8,8 %); woher, ist nicht
-gemessen. Siehe „Überstreckte Ellbogen“ in docs/Roadmap.md.
+Bänken spielt, liegt ein Ellbogen noch in 0,97 % der Bilder über der Streckgrenze (vorher 8,8 %), in Läufen von im
+Median 3 Bildern; die Ursache ist nicht belegt. Siehe „Überstreckte Ellbogen“ in docs/Roadmap.md.
 
 Verworfen: dieselbe Beugung nach den Bereichen der Knochen aufgeteilt statt von unten aufgefüllt. Die Grenzen hielten
 ebenso, aber die Brust lag höher und weiter hinten, die Hände 10,5 und 8,7 cm von denen der Aufnahme. Ebenso verworfen,
