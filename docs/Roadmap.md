@@ -20371,6 +20371,222 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Überstreckte Ellbogen: gemessen, zur Entscheidung (21. Dezember 2026)
+
+Auftrag des Nutzers: „Ellbogen messen“, aus der Liste der offenen Punkte. Gemessen ist an Kopien. An der Bibliothek, an
+der Umrechnung und an den Daten ist nichts geändert: Eine Änderung an den Aufnahmen entscheidet der Nutzer.
+
+**Die Grenze.** Der Ellbogen der Figur ist ein Scharnier: Er beugt sich 145° und streckt sich 5° über gerade hinaus
+(`nbMakeHumanoidBones` in `src/figure.c`). Im Folgenden ist der Winkel des Ellbogens gebeugt positiv, gestreckt 0° und
+überstreckt negativ; die Grenze liegt bei −5°. Gezählt wird wie bei `nebenan_limit_check`, wenn ein Gelenk mehr als 5°
+über seiner Grenze liegt, hier also unter −10°.
+
+**Wo und wie weit.** `joint_dump` schreibt jedes Gelenk jedes Bilds, `elbow_past.py` zählt daraus die Ellbogen. Die
+Daten sind die von a3867f6; die 15 Bewegungen von CMU und CrowdDNA liegen dafür als Bänke aus den Messungen vom
+20. Dezember vor (`~/t8/wrist/cmu15_new.nbbank`, `~/t8/shoulder/crowd.nbbank`).
+
+| Daten | Bilder | Ellbogen mehr als 5° über der Grenze | wie weit darüber | Stellen |
+| --- | --- | --- | --- | --- |
+| Bank zum Aufstehen | 3 920 | 70 (1,79 %), je Seite 35 | Median 8,2°, höchstens 13,2° | fünf je Seite: 140_02 Bilder 0 bis 7, 140_04 Bild 164 und 174 bis 180, 140_08 126 bis 132, 140_09 103 bis 114, gespiegelt dieselben |
+| CMU, 15 Bewegungen | 2 350 | 35 (1,49 %), nur rechts | dieselben | dieselben, ohne die gespiegelten |
+| CrowdDNA | 249 909 | 0 | | |
+| 36 Stile | 704 335 | 5 228 (0,74 %): links 4 260 (0,60 %), rechts 1 199 (0,17 %) | links Median 7,3°, 95 % 14,5°, höchstens 23,5°; rechts 6,6°, 11,3°, 16,6° | links 810 (im Median 3 Bilder lang, die längste 113), rechts 364 (2 Bilder, die längste 73) |
+
+In den Stilen liegt der linke Ellbogen in 10,67 % der Bilder unter 0°, in 3,27 % unter −5° (über der Grenze), in
+0,60 % unter −10°, in 0,15 % unter −15° und in 0,02 % unter −20°; der rechte in 9,19, 1,46, 0,17, 0,02 und 0,00 %.
+Nach Bänken, links: `LeanBack` 7,34 % der Bilder mehr als 5° über der Grenze, `CrowdAvoidance` 5,31 %, `ArmsBySide`
+1,84 %, `Depressed` 1,46 %, `Stiff` 1,31 %, `Angry` 0,86 %, `Rushed` 0,79 %, `Followed` 0,64 %, `Elated` 0,60 %,
+`BigSteps` 0,58 %, `Zombie` 0,38 %; 16 der 36 Bänke haben solche Bilder. Rechts: `Angry` 2,35 %, `Rushed` 2,13 %,
+`CrowdAvoidance` 1,41 %, `LeanBack` 0,72 %; 17 der 36 Bänke.
+
+**Ursache in den Stilen: die Aufnahme selbst.** `elbow_file.py` liest die 288 Dateien von 100STYLE ohne die Umrechnung:
+den Unterarm im Bezug des Oberarms, die Seite, zu der sich der Ellbogen beugt, wo er 30° oder mehr gebeugt ist, und
+die Beugung mit Vorzeichen, negativ zur anderen Seite. Hat eine Datei kein so weit gebeugtes Bild (links 74, rechts 79
+der 290 Bewegungen), zählt vorn als Seite der Beugung, wie `make_clip.limb_aheads` es nimmt. Bild für Bild gegen den
+Ellbogen der Figur in den Bänken, 704 112 Bilder:
+
+- Wo der Ellbogen der Figur unter −10° liegt (links 4 231 Bilder, rechts 1 191), liegt der der Datei in jedem dieser
+  Bilder unter −8°, in 3 598 und 907 unter −10°. Die Figur liegt dort im Median 0,44 und 0,54° tiefer als die Datei,
+  höchstens 2,8 und 3,6°.
+- Wo einer der beiden unter 20° liegt (links 371 857 Bilder), liegt die Figur im Median 0,02° über der Datei, in 5 bis
+  95 % der Bilder −0,1 bis 1,1° (rechts 0,03°, −0,1 bis 1,5°).
+- Die Datei selbst hat den linken Ellbogen in 3,25 % der Bilder unter −5° und in 0,51 % unter −10°, den rechten in 1,47
+  und 0,13 %; am tiefsten −28,5° (`CrowdAvoidance_SR`, links).
+- In den 16 Bewegungen je Seite mit den meisten solchen Bildern: Der Kanal, um den sich der Ellbogen der Datei beugt
+  (Y), steht 30° oder mehr gebeugt links bei −30 bis −66° und rechts bei 34 bis 83°, in den überstreckten Bildern bei
+  10 bis 32° und −10 bis −21°, also auf der anderen Seite.
+- Das 1-%-Quantil der Beugung der Datei nach Stil, links: `CrowdAvoidance` und `LeanBack` −17°, `Depressed`, `Stiff`,
+  `ArmsBySide` und `Angry` −10°, `Neutral` −1°; rechts: `Rushed` und `Angry` −12°, `CrowdAvoidance` −11°.
+
+Die Umrechnung gibt den Ellbogen also wieder, wie die Datei ihn hat. So steht es auch in `limb_aheads`: Ein Ellbogen,
+der sich zur anderen Seite beugt, gilt als überstreckt, „wie es der Ellbogen eines Anzugs oft um 15 bis 30° tut“; er
+wird nicht an der Grenze gehalten. Nicht gemessen ist, ob der Ellbogen des Darstellers so weit überstreckt oder der
+Anzug falsch misst. Meine Auslegung, nicht gemessen: eher der Anzug, weil die Überstreckung vom Stil abhängt (das
+1-%-Quantil links in `Neutral` −1°, in `LeanBack` −17°) und bis 28,5° reicht. Ob alle Stile von demselben Darsteller
+stammen, habe ich nicht nachgeschlagen.
+
+**Ursache bei CMU: die Ebene aus der Hand.** Am 20. Dezember gemessen (im Abschnitt „Aufsteh-Aufnahmen über den
+Grenzen“): Die Datei beugt den Ellbogen in allen 35 Bildern um 7 bis 18°, die Figur überstreckt ihn dort. Fast
+gestreckt nimmt der Arm die Ebene, in der er sich beugt, aus der Hand (`arms_by_hand`), und die liegt dort der Beugung
+gegenüber. Mit der Ebene der Datei ist kein Ellbogen überstreckt, dafür liegen Oberarme und Hände öfter über ihren
+Grenzen.
+
+**Was ein Mensch kann.** Gelesen sind nur die Zusammenfassungen der Suche, nicht die Texte selbst. Norkin und White
+geben nach Physiopedia für die Streckung des Ellbogens über gerade hinaus bei Männern etwa 0° und bei Frauen 10 bis 15°
+an (https://physio-pedia.com/Goniometry:_Elbow_Extension). Der Beighton-Wert zählt einen Ellbogen, der mehr als 10°
+überstreckt, als Zeichen für überbewegliche Gelenke (https://pmc.ncbi.nlm.nih.gov/articles/PMC6744937). Eine Studie von
+2015 findet, dass die Drehung des Oberarms den gemessenen Winkel um etwa 8° verschiebt
+(https://www.mdedge.com/content/effect-humeral-rotation-elbow-range-motion-measurements/page/0/1). Die Figur ist ein
+Mann von 1,8 m und darf 5°.
+
+**Zurückdrehen an die Grenze, zwei Wege.** Beide lassen die Grenze, wie sie ist, und ändern die Aufnahme.
+
+- `clamp`: Der Ellbogen allein dreht zurück bis −5°. Unterarm und Hand gehen mit.
+- `aim`: Dazu dreht der Oberarm an der Schulter auf dem kürzesten Weg so weit, dass das Handgelenk wieder auf der Linie
+  von der Schulter zu seinem alten Ort liegt, nie weiter über die Grenzen der Schulter, als er lag (gemessen mit
+  `nbCheckPoseJoint` der Bibliothek). Die Hand behält ihre Drehung gegen den Unterarm.
+
+Zuerst auf den fertigen Bänken, also nach dem Herausdrehen der Arme (`elbow_within.py`):
+
+| | 36 Stile | Bank zum Aufstehen |
+| --- | --- | --- |
+| Arme mit dem Ellbogen über der Grenze | 33 339 in 31 012 Bildern (4,40 %) | 118 in 118 Bildern (3,01 %) |
+| der Ellbogen dreht zurück um | Median 1,9°, 95 % 8,8°, höchstens 23,5°; mehr als 5° bei 5 435 Armen, mehr als 10° bei 1 201 | Median 6,3°, höchstens 13,2°; mehr als 5° bei 70 |
+| `clamp`: das Handgelenk wandert | Median 9,1 mm, 95 % 42,3 mm, höchstens 111,9 mm | Median 30,1 mm, höchstens 63,4 mm |
+| `clamp`: das Ende der Hand wandert | Median 14,2 mm, höchstens 175,5 mm | Median 46,5 mm, höchstens 95,8 mm |
+| `clamp`: die Hand dreht in der Welt | bis 23,5° | bis 13,2° |
+| `clamp`: tiefster Punkt des Körpers | bleibt | bei 70 Armen tiefer, bis 60,6 mm |
+| `aim`: das Handgelenk wandert | Median 0,5 mm, 95 % 3,6 mm, höchstens 17,1 mm | Median 2,2 mm, höchstens 6,7 mm |
+| `aim`: das Ende der Hand wandert | Median 2,8 mm, höchstens 43,8 mm | Median 8,7 mm, höchstens 19,6 mm |
+| `aim`: die Hand dreht in der Welt | Median 1,0°, höchstens 12,3° | Median 3,3°, höchstens 6,9° |
+| `aim`: der Oberarm dreht | Median 0,9°, 95 % 4,2°, höchstens 11,2° | Median 3,0°, höchstens 6,3° |
+| `aim`: von den Grenzen der Schulter gehalten | nie | nie |
+| `aim`: tiefster Punkt des Körpers | bleibt | bei 58 Armen tiefer, bis 18,4 mm |
+
+Der Ellbogen liegt danach höchstens 0,015° über der Grenze. Auf den fertigen Bänken liegt der Arm nach `aim` aber nicht
+mehr sicher außerhalb des Körpers: `arms_in.py` schickt `LeanBack` noch einmal durch `nbHumanoidArmsOut`, und es dreht
+77 Arme um bis zu 0,1° heraus (in `LeanBack_FR` und `LeanBack_BR`), auf der Bank von heute keinen. Der Schritt gehört
+also vor das Herausdrehen der Arme.
+
+**In der Umrechnung.** `elbow_copy.py` baut eine Messkopie der Umrechnung: Kopien von `tools/protomotions` und
+`tools/mannequin`, darin `export_motion.elbows_within`, vor `arms_out` aufgerufen in `export_motion.export` (CMU und die
+Bewegungen für das Training) und in `export_bank.one` (die Bänke), mit `NB_ELBOWS=clamp` oder `aim` aus der Umgebung.
+Ohne Schalter schreibt die Kopie `LeanBack.nbbank` und `Angry.nbbank`, alle 15 Bewegungen von CMU und die Bank zum
+Aufstehen Byte für Byte wie auf der Platte.
+
+CMU, 15 Bewegungen und die Bank zum Aufstehen (`bank_diff.py`, `nebenan_limit_check`):
+
+| | heute | `aim` | `clamp` |
+| --- | --- | --- | --- |
+| Bewegungen, die sich ändern | | 5 von 15: 140_02, 140_03_1, 140_04, 140_08, 140_09 | dieselben 5 |
+| Bilder der Bank, die sich ändern | | 134 von 3 920 (3,42 %) | 122 (3,11 %) |
+| Bilder mit einem Gelenk mehr als 5° über der Grenze | 6,4 % | 5,8 % | 5,8 % |
+| davon Unterarm, je Seite | 0,89 % | 0,00 % | 0,00 % |
+| die Wurzel wandert | | in 14 Bildern, höchstens 0,1 mm | in 48 Bildern, höchstens 4,3 mm |
+| das Handgelenk wandert | | Median 2,2 mm, höchstens 45,1 mm, mehr als 20 mm in 12 Bildern | Median 30,1 mm, höchstens 61,0 mm, mehr als 20 mm in 80 |
+| die Hand dreht gegen den Unterarm | | je Seite in 34 Bildern, höchstens 17,9° | je Seite in 36 Bildern, höchstens 25,0° |
+| Oberarm, Schritte über 10° und über 20° je Bild | 151 und 21 je Seite | 151 und 21 | 151 und 21 |
+
+Alle anderen Gelenke liegen so oft über ihren Grenzen wie heute (Oberschenkel 2,73 % je Seite, Rippen 1,02 %, Hals
+0,41 %, Bauch 0,26 %). Die 12 Bilder, in denen das Handgelenk mit `aim` mehr als 20 mm wandert, sind 140_09 Bilder 110
+bis 115 und ihr Spiegelbild. Der Schritt allein bewegt das Handgelenk in der Bank höchstens 6,7 mm (Tabelle oben); den
+Rest macht `arms_out`, das den Arm danach anders aus dem Körper dreht. Nach ihm ändern nur noch `hands_flat` die
+Drehung der Hand und der Boden die Höhe der Wurzel.
+
+Gegen die Datei von CMU (`elbow_wrists.py`, die 56 Arme und Bilder mit dem Ellbogen über der Grenze, Handgelenk gegen
+die Wurzel, die Datei skaliert wie beim Export):
+
+| | heute | `aim` | `clamp` |
+| --- | --- | --- | --- |
+| Handgelenk vom Handgelenk der Datei, Median (höchstens) | 11,3 cm (20,5) | 11,4 cm (17,6) | 9,0 cm (17,0) |
+| Unterarm von dem der Datei, Median | 4,4° | 5,4° | 7,2° |
+| Linie Schulter–Handgelenk von der der Datei, Median (höchstens) | 2,1° (11,0°) | 2,0° (6,8°) | 2,8° (6,9°) |
+
+`clamp` legt das Handgelenk in 56 von 56 näher an das der Datei (im Median 1,8 cm), `aim` in 43 von 56 weiter weg (im
+Median 0,1 cm). Der Unterarm und die Linie von der Schulter zum Handgelenk zeigen mit `clamp` dagegen weiter von der
+Datei weg. Die Maße widersprechen sich; welcher Weg bei CMU näher an der Aufnahme liegt, ist damit nicht entschieden.
+
+Die 36 Stile mit `aim` (`bank_diff.py` gegen die Bänke von heute):
+
+- 39 582 der 704 335 Bilder ändern sich (5,62 %), in 24 der 36 Bänke: `LeanBack` 53 %, `ArmsBySide` 32 %, `Stiff`
+  21 %, `Angry` 19 %, `Strutting` 13 %, `Rushed`, `CrowdAvoidance` und `Depressed` je 12 %, `Elated` 10 %.
+- Es ändern sich nur Oberarme und Unterarme: der linke Oberarm in 3,48 % der Bilder (Median 0,9°, 95 % 4,5°, höchstens
+  11,2°), der linke Unterarm in 3,26 % (2,1°, 9,7°, 23,5°), der rechte Oberarm in 1,53 % (0,7°, 3,3°, 7,9°), der rechte
+  Unterarm in 1,45 % (1,6°, 7,0°, 16,5°). Wurzel, Standfüße und alle anderen Knochen bleiben in jedem Bild gleich.
+- Ein Gelenk mehr als 5° über seiner Grenze: 2,0 statt 2,7 % der Bilder. Die Unterarme 0,00 % (heute links 0,61 %,
+  rechts 0,17 %), jedes andere Gelenk wie heute.
+- 43 303 Arme ändern sich. Das Handgelenk wandert im Median 0,5 mm, bei 95 % bis 8,4 mm, höchstens 92,3 mm, mehr als
+  20 mm bei 633; das Ende der Hand im Median 2,1 mm, höchstens 117,6 mm, mehr als 50 mm bei 195; die Hand dreht in der
+  Welt im Median 0,6°, bei 95 % bis 4,4°, höchstens 15,1°. Mehr als 20 mm: `CrowdAvoidance_BW` 270 Bilder (bis 79 mm),
+  `CrowdAvoidance_ID` 93 (52 mm), `LeanBack_FW` 64 (38 mm), `LeanBack_BW` 40, `LeanBack_FR` 32 (54 mm),
+  `CrowdAvoidance_BR` 16 (92 mm).
+- Schritte von Bild zu Bild: Oberarm über 10° links 11 184 statt 11 117, rechts 9 894 statt 9 864; über 20° 1 191
+  statt 1 186 und 1 270 statt 1 265; über 30° 174 statt 173 und 356 statt 353. Unterarm über 10° links 26 125 statt
+  26 184, rechts 29 351 statt 29 489; über 20° 2 766 statt 2 768 und 4 510 statt 4 526.
+- Der tiefste Winkel eines Ellbogens ist danach in jeder der 36 Bänke −5,000°, ebenso in den Bänken zum Aufstehen
+  mit `aim` und mit `clamp`: Das Herausdrehen der Arme streckt keinen Ellbogen wieder über die Grenze.
+- Die Arme liegen außerhalb des Körpers wie heute: Ein zweiter Durchgang von `nbHumanoidArmsOut` über die 144
+  geänderten Bewegungen dreht 11 Arme, in den Bänken von heute ebenso 11, und lässt in beiden keinen Arm in einem
+  Knochen (`arms_in.py`).
+
+Der Schritt allein bewegt ein Handgelenk höchstens 17,1 mm (Tabelle oben). Die größeren Wege entstehen, weil `arms_out`
+danach andere Wege aus dem Körper wählt. Gemessen an vier Stilen (`CrowdAvoidance`, `LeanBack`, `ArmsBySide`,
+`Depressed`) gegen die Aufnahme, wie sie vor dem Herausdrehen und vor dem Zurückdrehen auf der Figur liegt (Messkopie
+mit `NB_NO_ARMS_OUT=1`, `bank_from.py`), 23 698 Arme und Bilder ändern sich:
+
+| | Arme und Bilder | Handgelenk von dem der Aufnahme, heute | mit `aim` | näher / weiter |
+| --- | --- | --- | --- | --- |
+| alle, die sich ändern | 23 698 | Median 4,3 mm, 95 % 46,7 mm | Median 4,8 mm, 95 % 43,5 mm | 7 941 / 8 804 |
+| Ellbogen der Aufnahme über der Grenze | 17 689 | Median 2,9 mm, 95 % 49,3 mm | Median 4,5 mm, 95 % 46,2 mm | 6 368 / 8 507 |
+| davon mehr als 5° darüber | 3 726 | Median 0,0 mm, 95 % 129,4 mm | Median 4,5 mm, 95 % 101,9 mm | 1 080 / 2 626 |
+| Ellbogen der Aufnahme in der Grenze | 6 009 | Median 6,0 mm, 95 % 37,2 mm | Median 5,9 mm, 95 % 37,2 mm | 1 573 / 297 |
+| das Handgelenk wandert mehr als 20 mm | 618 | Median 69,6 mm, 95 % 226,9 mm | Median 55,0 mm, 95 % 197,4 mm | 593 / 23 |
+
+Wo ein Handgelenk mehr als 20 mm wandert, hatte `arms_out` den Arm weit aus der Aufnahme gedreht, und mit `aim` liegt
+er in 593 von 618 näher an ihr. Wo der Ellbogen der Aufnahme mehr als 5° über der Grenze liegt, ist die Bank heute
+meist die Aufnahme selbst (Median 0,0 mm), und mit `aim` liegt das Handgelenk im Median 4,5 mm daneben: Das ist der
+Preis des Schritts. Wo die Aufnahme in der Grenze liegt, ändert sich ein Arm nur, weil `arms_out` anders wählt, und er
+liegt öfter näher an der Aufnahme als weiter weg (1 573 gegen 297).
+
+**Aufstehen nach der Bank ohne Netz.** `nebenan_match_check … getup`, Saaten 9151 und 9152, je 48 Stürze, mit der Bank
+von heute, mit `aim` und mit `clamp` (`getup_pairs.py`): Jedes Mal stehen 96 von 96 auf, kein Sturz dauert anders lang
+(im Mittel 285,1 und 270,8 Bilder). 18 und 14 der je 48 Aufzeichnungen unterscheiden sich in ihren Bytes, mit beiden
+Wegen. Die Läufe mit der Bank von heute geben Byte für Byte die Aufzeichnungen vom 20. Dezember wieder.
+
+**Mit dem Netz von Training 6 unter starken Stößen.** `nebenan_match_check --track … --push 1.2 0.2 1.0 1.5 4 … 6 30`
+auf den 12 Stilen mit den meisten überstreckten Ellbogen (`LeanBack`, `CrowdAvoidance`, `ArmsBySide`, `Depressed`,
+`Stiff`, `Angry`, `Rushed`, `Followed`, `BigSteps`, `Elated`, `Zombie`, `Strutting`), 14 Saaten, Gamepad und zufällig:
+336 Läufe nach den Bänken von heute und 336 nach denen mit `aim`, ausgewertet mit `foot_deep.py`.
+
+| | heute | `aim` |
+| --- | --- | --- |
+| Stürze nach einem Stoß | 303 von 22 770 Stößen (1,33 je 100) | 287 von 22 746 (1,26 je 100) |
+| alle Stürze | 307 | 291 |
+| Auffangen | 6 191 | 5 983 |
+| mittlerer Fehler | 0,1678 m | 0,1676 m |
+
+Jeder der 336 Läufe gibt etwas anderes aus. Stürze nach einem Stoß: in 78 Läufen mehr, in 86 weniger (Vorzeichentest
+p = 0,585); alle Stürze: 79 und 88 (p = 0,536); Auffangen: 153 und 157 (p = 0,865). Kein Unterschied ist belegt.
+
+**Nicht gemessen.** Was ein Netz tut, das mit den geänderten Daten lernt; das Netz von Training 6 kennt weder die
+überstreckten noch die zurückgedrehten Ellbogen aus den Daten von 8d. Ob der Anzug oder der Darsteller die Ellbogen der
+Stile überstreckt. `clamp` in der Umrechnung der Stile (nur auf den fertigen Bänken, Tabelle oben). Die Bewegungen der
+Stile für das Training: `export_100style.py` ruft `export_motion.py` auf, sie gehen also durch dieselbe Funktion wie
+CMU, sind aber nicht eigens umgerechnet.
+
+**Nicht gebaut, zu entscheiden.** An Bibliothek, Umrechnung und Daten ist nichts geändert. Meine Empfehlung: die
+überstreckten Ellbogen mit `aim` an die Grenze zurückdrehen, als Schritt vor `arms_out`, für 100STYLE und CMU. Gründe:
+Die Figur kann die Haltung der Aufnahme dort nicht einnehmen, ihr Ellbogen gibt bei −5° nicht nach, und ein Netz, das
+diesen Bildern folgt, drückt gegen die Grenze. `aim` hält das Handgelenk dabei auf seiner Linie (höchstens 17 mm), wo
+`clamp` es bis 112 mm versetzt. Danach liegt kein Ellbogen der Daten mehr über der Grenze, und das Aufstehen ändert
+sich nicht. Der Einbau schreibt die 36 Bänke, die Bank zum Aufstehen und die Daten von 8d neu. Die Grenze des Ellbogens
+auf das zu weiten, was die Aufnahmen zeigen, empfehle ich nicht: Für einen Mann sind schon die 5° reichlich, und mehr
+als 10° gelten als überbeweglich.
+
+**Werkzeuge** in `tools/measure`: `elbow_within.sh` (der ganze Ablauf, etwa eine Stunde mit 10 Läufen nebeneinander),
+`elbow_past.py`, `elbow_file.py`, `elbow_within.py`, `arms_in.py`, `elbow_copy.py`, `bank_diff.py`, `bank_from.py`,
+`elbow_wrists.py`; dazu wie bisher `joint_dump.c`, `getup_pairs.py` und `foot_deep.py`.
+
 ### Handgelenk 90° nach hinten (20. Dezember 2026)
 
 Auf die Frage, ob das Handgelenk der Figur auf 90° nach hinten geweitet werden soll (Messung im Abschnitt darunter),
@@ -21722,6 +21938,8 @@ Umrechnung seit demselben Tag an die Grenze zurück, siehe „Füße an die Gren
 Schulter, Hüfte und Rumpf sind am 20. Dezember 2026 gegen den Menschen und mit weiteren Grenzen gemessen, siehe „Grenzen
 von Schulter, Hüfte und Rumpf“ oben; `gudump.c` liegt seitdem als `tools/measure/joint_dump.c` im Repo. Die Schulter
 dreht seit demselben Tag 90° nach außen, siehe „Schulter 90° nach außen“.
+Die Ellbogen sind am 21. Dezember 2026 für sich gemessen, siehe „Überstreckte Ellbogen“ oben: In den Stilen hat die
+Aufnahme selbst sie überstreckt, und das Zurückdrehen an die Grenze ist gemessen und nicht gebaut.
 
 ### Überschuss der Oberschenkel an den Fuß (19. Dezember 2026)
 
