@@ -2312,3 +2312,141 @@ nbFeetWithinResult nbHumanoidFeetWithin( const nbRigDef* rig, b3Quat* rotations,
 	}
 	return result;
 }
+
+// How much farther past its limits than in the pose nbHumanoidElbowsUnstretch may leave a shoulder, in radians: what
+// rounding adds
+#define NB_UNSTRETCH_SLACK 1.0e-5f
+// An elbow that the turn to its limit left past it is turned this much farther, in radians, at most this many times:
+// the sine and cosine of Box3D are close, not exact, and the check is what counts
+#define NB_UNSTRETCH_STEP 0.005f
+#define NB_UNSTRETCH_TRIES 8
+// A wrist counts as off the line it lay on where its direction from the shoulder differs by more than this, the sine
+// of the angle between them, 0.06 degrees
+#define NB_UNSTRETCH_OFF 1.0e-3f
+
+// How far a forearm stretches past its limit turned about its hinge by angle, in radians, and the rotation in turned
+static float nbUnstretchElbow( const nbBoneDef* def, const nbCheckBone* bone, b3Quat rotation, float angle, b3Quat* turned )
+{
+	b3Quat by = b3MulQuat( b3MulQuat( def->jointFrame, b3MakeQuatFromAxisAngle( b3Vec3_axisZ, angle ) ),
+						   b3Conjugate( def->jointFrame ) );
+	*turned = b3NormalizeQuat( b3MulQuat( rotation, by ) );
+	return bone->lowerAngle - nbHingeAngle( nbCheckJointOf( def, *turned ) );
+}
+
+// Where the wrist lies from the shoulder in the frame of the upper arm, for a rotation of the forearm
+static b3Vec3 nbUnstretchWrist( const nbBoneDef* defs, int forearm, b3Quat rotation )
+{
+	b3Quat q = b3MulQuat( defs[forearm].restTransform.q, rotation );
+	return b3Add( defs[forearm].restTransform.p, b3RotateVector( q, defs[forearm + 1].restTransform.p ) );
+}
+
+// How far the shoulder of a pose lies past its limits with its upper arm turned by a share of arc in its own frame, and
+// the rotation of the upper arm in turned
+static float nbUnstretchShoulder( const nbBoneDef* defs, int upper, const b3Quat* pose, b3Quat arc, float share, b3Quat* turned )
+{
+	b3Quat rotations[nb_humanoidBoneCount];
+	memcpy( rotations, pose, sizeof( rotations ) );
+	rotations[upper] = b3NormalizeQuat( b3MulQuat( pose[upper], nbWithinShare( arc, share ) ) );
+	*turned = rotations[upper];
+	nbJointCheck check = nbCheckPoseJoint( defs, upper, rotations );
+	return b3MaxFloat( check.twist, check.swing );
+}
+
+nbElbowsUnstretchResult nbHumanoidElbowsUnstretch( const nbRigDef* rig, b3Quat* rotations, int poseCount )
+{
+	nbElbowsUnstretchResult result = { 0, 0.0f, 0.0f, 0 };
+	if ( rig == NULL || rig->bones == NULL || rig->boneCount != nb_humanoidBoneCount || rotations == NULL || poseCount <= 0 )
+	{
+		return result;
+	}
+	const nbBoneDef* defs = rig->bones;
+	for ( int j = 0; j < poseCount; ++j )
+	{
+		b3Quat* pose = rotations + (size_t)j * nb_humanoidBoneCount;
+		for ( int side = 0; side < 2; ++side )
+		{
+			int upper = nbArmFirst( side );
+			int forearm = upper + 1;
+			const nbBoneDef* def = defs + forearm;
+			if ( def->joint != nb_hingeJoint )
+			{
+				continue;
+			}
+			nbCheckBone bone = nbCheckBoneOf( def );
+			b3Quat elbow = pose[forearm];
+			float past = nbUnstretchElbow( def, &bone, pose[forearm], 0.0f, &elbow );
+			if ( past <= 0.0f )
+			{
+				continue;
+			}
+
+			// The smallest turn about the hinge that the check finds within: by what the elbow lies past, a little farther
+			// where that left it past, and then between a turn that leaves it past and one that does not
+			float low = 0.0f, high = past;
+			for ( int i = 0; i < NB_UNSTRETCH_TRIES && nbUnstretchElbow( def, &bone, pose[forearm], high, &elbow ) > 0.0f; ++i )
+			{
+				low = high;
+				high += NB_UNSTRETCH_STEP;
+			}
+			for ( int i = 0; i < 24; ++i )
+			{
+				float middle = 0.5f * ( low + high );
+				if ( nbUnstretchElbow( def, &bone, pose[forearm], middle, &elbow ) > 0.0f )
+				{
+					low = middle;
+				}
+				else
+				{
+					high = middle;
+				}
+			}
+			nbUnstretchElbow( def, &bone, pose[forearm], high, &elbow );
+
+			// The shortest turn of the upper arm that puts the wrist back on its line from the shoulder, in the frame of
+			// the upper arm, and of it the largest share that leaves the shoulder no farther past its limits
+			b3Vec3 was = nbUnstretchWrist( defs, forearm, pose[forearm] );
+			b3Vec3 now = nbUnstretchWrist( defs, forearm, elbow );
+			b3Quat shoulder = pose[upper];
+			bool held = false;
+			if ( b3LengthSquared( was ) > 1.0e-8f && b3LengthSquared( now ) > 1.0e-8f )
+			{
+				b3Quat arc = b3ComputeQuatBetweenUnitVectors( b3Normalize( now ), b3Normalize( was ) );
+				nbJointCheck before = nbCheckPoseJoint( defs, upper, pose );
+				float most = b3MaxFloat( b3MaxFloat( before.twist, before.swing ), 0.0f ) + NB_UNSTRETCH_SLACK;
+				if ( nbUnstretchShoulder( defs, upper, pose, arc, 1.0f, &shoulder ) > most )
+				{
+					float least = 0.0f, all = 1.0f;
+					for ( int i = 0; i < 24; ++i )
+					{
+						float middle = 0.5f * ( least + all );
+						if ( nbUnstretchShoulder( defs, upper, pose, arc, middle, &shoulder ) > most )
+						{
+							all = middle;
+						}
+						else
+						{
+							least = middle;
+						}
+					}
+					shoulder = pose[upper];
+					if ( least > 0.0f )
+					{
+						nbUnstretchShoulder( defs, upper, pose, arc, least, &shoulder );
+					}
+					b3Quat part = b3MulQuat( b3Conjugate( pose[upper] ), shoulder );
+					b3Vec3 off = b3Cross( b3RotateVector( part, b3Normalize( now ) ), b3Normalize( was ) );
+					held = b3LengthSquared( off ) > NB_UNSTRETCH_OFF * NB_UNSTRETCH_OFF;
+				}
+			}
+			b3Quat by = b3MulQuat( b3Conjugate( pose[forearm] ), elbow );
+			float turn = 2.0f * b3Atan2( b3Length( by.v ), b3AbsFloat( by.s ) );
+			pose[upper] = shoulder;
+			pose[forearm] = elbow;
+			result.elbowsTurned += 1;
+			result.mostTurn = b3MaxFloat( result.mostTurn, turn );
+			result.sumTurn += turn;
+			result.armsHeld += held ? 1 : 0;
+		}
+	}
+	return result;
+}

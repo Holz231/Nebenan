@@ -1,8 +1,9 @@
 """export_bank.py [--styles=A,B,...] [--jobs=n] dir out_dir: every style of the 100STYLE dataset as a bank of motions
 for the library, nbCreateMotionBank, F101 in the roadmap: <Style>.nbbank in out_dir, with every motion of the style cut
 as export_100style.py cuts it (Frame_Cuts.csv) and put onto the bones of the library as make_clip.py does, its thighs
-turned back within their limits, its legs turned apart and its arms out of the body of the figure as
-export_motion.legs_untwist, legs_out and arms_out do it, the same motion the network learns. dir holds the dataset as
+turned back within their limits, its legs turned apart, its elbows turned back to their limit to stretch and its arms
+out of the body of the figure as export_motion.legs_untwist, legs_out, elbows_unstretch and arms_out do it, the same
+motion the network learns. dir holds the dataset as
 its zip unpacks. A bank that is there already is not made again. With --styles only those styles, with --jobs that many
 at a time. Reads the files only, runs nothing from them. Run with python3 -I, needs numpy.
 
@@ -60,6 +61,7 @@ def one(job):
         frames = mc.retarget(scene, bones)[0]
         em.legs_untwist(frames)
         em.legs_out(frames, stands(frames, bones))
+        em.elbows_unstretch(frames)
         em.arms_out(frames)
         motions.append(('%s_%s' % (style, kind), frames, stands(frames, bones)))
     return write(out, motions, bones)

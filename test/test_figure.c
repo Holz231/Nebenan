@@ -7187,6 +7187,213 @@ static int FeetWithinTest( void )
 	return 0;
 }
 
+// nbHumanoidElbowsUnstretch turns back elbows that stretch past their limit, 21 December 2026. In 11 poses the left arm
+// is turned at its shoulder and its elbow, the right arm the mirror image of the left: at rest; the elbow stretched to
+// 15, 5.5 and 4.5 degrees past straight with the arm hanging, where 5 are the limit; to 28 with the arm lifted forward
+// 90 degrees and to 15 with it lifted 80 to the side and turned 30 about itself; bent 150, where 145 are the limit;
+// stretched to 20 with the arm swung back 40, 45 and 37 degrees, where 40 are the limit of the shoulder; and to 15 with
+// the hand bent. In 31 more the elbow comes from 30 degrees past straight to straight in steps of one, the arm lifted
+// forward and out. Afterwards nbCheckPoseJoint finds every elbow within its limit to stretch, those turned back within
+// a hundredth of a degree of it; an elbow that was within stays as it is with its upper arm, bit for bit, also the one
+// bent too far, and so does every other bone, the hands too; the wrist lies on the line from the shoulder it lay on and
+// no nearer to the shoulder, but for the arms swung back, whose shoulder holds the upper arm: those are the arms the
+// result counts as held, and no shoulder lies farther past its limits than before; the right arm is the mirror image
+// of the left; from pose to pose of the 31 the upper arm turns by less than a degree and the forearm no farther than
+// before; a second pass turns nothing. The turns are the same on every platform, see the hash: the poses are made with
+// the sine and cosine of Box3D. A rig with other bones and no poses change nothing.
+#define NB_EXPECTED_ELBOWS_UNSTRETCH_HASH 0x7b58ba1au
+
+// Where the wrist of an arm of a pose lies from its shoulder, in the frame its upper arm hangs in
+static b3Vec3 WristFromShoulder( const nbBoneDef* bones, int upper, const b3Quat* pose )
+{
+	b3Quat forearm = b3MulQuat( bones[upper + 1].restTransform.q, pose[upper + 1] );
+	b3Vec3 inUpper = b3Add( bones[upper + 1].restTransform.p, b3RotateVector( forearm, bones[upper + 2].restTransform.p ) );
+	return b3RotateVector( b3MulQuat( bones[upper].restTransform.q, pose[upper] ), inUpper );
+}
+
+static int ElbowsUnstretchTest( void )
+{
+	nbBoneDef bones[nb_humanoidBoneCount];
+	nbMakeHumanoidBones( 1.8f, 74.0f, bones, nb_humanoidBoneCount );
+	nbRigDef rig = nbDefaultRigDef();
+	rig.bones = bones;
+	rig.boneCount = nb_humanoidBoneCount;
+	const float degree = B3_PI / 180.0f;
+	enum
+	{
+		single = 11,
+		sweep = 31,
+		poseCount = single + sweep,
+		firstHeld = 7,
+		lastHeld = 9,
+		toRight = nb_humanoidUpperArmRight - nb_humanoidUpperArmLeft
+	};
+	// The bend of the elbow, the swing of the upper arm about the x and the y axis of its shoulder, forward and in, and
+	// its turn about itself, in degrees
+	static const float turns[single][4] = {
+		{ 0.0f, 0.0f, 0.0f, 0.0f },		{ -15.0f, 0.0f, 0.0f, 0.0f },  { -5.5f, 0.0f, 0.0f, 0.0f },
+		{ -4.5f, 0.0f, 0.0f, 0.0f },	{ -28.0f, 90.0f, 0.0f, 0.0f }, { -15.0f, 0.0f, -80.0f, 30.0f },
+		{ 150.0f, 0.0f, 0.0f, 0.0f },	{ -20.0f, -40.0f, 0.0f, 0.0f }, { -20.0f, -45.0f, 0.0f, 0.0f },
+		{ -20.0f, -37.0f, 0.0f, 0.0f }, { -15.0f, 20.0f, -10.0f, 0.0f },
+	};
+	static b3Quat poses[poseCount * nb_humanoidBoneCount];
+	static b3Quat recorded[poseCount * nb_humanoidBoneCount];
+	for ( int j = 0; j < poseCount; ++j )
+	{
+		b3Quat* pose = poses + j * nb_humanoidBoneCount;
+		for ( int i = 0; i < nb_humanoidBoneCount; ++i )
+		{
+			pose[i] = b3Quat_identity;
+		}
+		float bend = j < single ? turns[j][0] : -30.0f + (float)( j - single );
+		float forward = j < single ? turns[j][1] : 30.0f;
+		float in = j < single ? turns[j][2] : -20.0f;
+		float about = j < single ? turns[j][3] : 0.0f;
+		float swing = sqrtf( forward * forward + in * in );
+		b3Quat q = b3Quat_identity;
+		if ( swing > 0.0f )
+		{
+			q = b3MakeQuatFromAxisAngle( ( b3Vec3 ){ forward / swing, in / swing, 0.0f }, swing * degree );
+		}
+		q = b3MulQuat( q, b3MakeQuatFromAxisAngle( b3Vec3_axisZ, about * degree ) );
+		pose[nb_humanoidUpperArmLeft] = JointTurned( bones + nb_humanoidUpperArmLeft, q );
+		pose[nb_humanoidForearmLeft] =
+			JointTurned( bones + nb_humanoidForearmLeft, b3MakeQuatFromAxisAngle( b3Vec3_axisZ, bend * degree ) );
+		if ( j == single - 1 )
+		{
+			pose[nb_humanoidHandLeft] =
+				JointTurned( bones + nb_humanoidHandLeft, b3MakeQuatFromAxisAngle( b3Vec3_axisX, 40.0f * degree ) );
+		}
+		// The right arm as the mirror image of the left, across the plane x = 0
+		for ( int bone = nb_humanoidUpperArmLeft; bone <= nb_humanoidHandLeft; ++bone )
+		{
+			b3Quat left = pose[bone];
+			pose[bone + toRight] = ( b3Quat ){ { left.v.x, -left.v.y, -left.v.z }, left.s };
+		}
+	}
+	memcpy( recorded, poses, sizeof( poses ) );
+
+	nbElbowsUnstretchResult result = nbHumanoidElbowsUnstretch( &rig, poses, poseCount );
+	int pastBefore = 0, offLine = 0;
+	float mostTurn = 0.0f, sumTurn = 0.0f, mirrorOff = 0.0f, upperStep = 0.0f, forearmGrew = 0.0f, inside = 0.0f, onLine = 0.0f;
+	for ( int j = 0; j < poseCount; ++j )
+	{
+		const b3Quat* pose = poses + j * nb_humanoidBoneCount;
+		const b3Quat* was = recorded + j * nb_humanoidBoneCount;
+		for ( int i = 0; i < nb_humanoidBoneCount; ++i )
+		{
+			if ( i != nb_humanoidUpperArmLeft && i != nb_humanoidForearmLeft && i != nb_humanoidUpperArmRight &&
+				 i != nb_humanoidForearmRight )
+			{
+				ENSURE( memcmp( pose + i, was + i, sizeof( b3Quat ) ) == 0 );
+			}
+		}
+		for ( int side = 0; side < 2; ++side )
+		{
+			int upper = side == 0 ? nb_humanoidUpperArmLeft : nb_humanoidUpperArmRight;
+			int forearm = upper + 1;
+			nbJointCheck before = nbCheckPoseJoint( bones, forearm, was );
+			nbJointCheck after = nbCheckPoseJoint( bones, forearm, pose );
+			if ( before.twist <= 0.0f || before.twistLimit != nb_limitLowerAngle )
+			{
+				ENSURE( memcmp( pose + upper, was + upper, 2 * sizeof( b3Quat ) ) == 0 );
+				continue;
+			}
+			pastBefore += 1;
+			ENSURE( after.twist <= 0.0f && after.twist > -0.01f * degree && after.swing <= 0.0f );
+			inside = b3MaxFloat( inside, -after.twist );
+			float turn = Turned( pose[forearm], was[forearm] );
+			ENSURE( b3AbsFloat( turn - before.twist ) < 0.05f * degree );
+			mostTurn = b3MaxFloat( mostTurn, turn );
+			sumTurn += turn;
+
+			// No shoulder farther past its limits than before, and the wrist on its line where the shoulder lets it
+			nbJointCheck shoulderWas = nbCheckPoseJoint( bones, upper, was );
+			nbJointCheck shoulderNow = nbCheckPoseJoint( bones, upper, pose );
+			float pastWas = b3MaxFloat( b3MaxFloat( shoulderWas.twist, shoulderWas.swing ), 0.0f );
+			ENSURE( b3MaxFloat( shoulderNow.twist, shoulderNow.swing ) <= pastWas + 2.0e-5f );
+			b3Vec3 wristWas = WristFromShoulder( bones, upper, was );
+			b3Vec3 wristNow = WristFromShoulder( bones, upper, pose );
+			float off = b3Length( b3Cross( b3Normalize( wristWas ), b3Normalize( wristNow ) ) );
+			if ( j >= firstHeld && j <= lastHeld )
+			{
+				ENSURE( off > 0.05f );
+				offLine += 1;
+			}
+			else
+			{
+				ENSURE( off < 1.0e-4f && b3Length( wristNow ) >= b3Length( wristWas ) );
+				onLine = b3MaxFloat( onLine, off );
+			}
+		}
+		// The right arm is the mirror image of the left
+		for ( int bone = nb_humanoidUpperArmLeft; bone <= nb_humanoidForearmLeft; ++bone )
+		{
+			b3Quat left = pose[bone], right = pose[bone + toRight];
+			float off = b3AbsFloat( left.v.x - right.v.x ) + b3AbsFloat( left.v.y + right.v.y ) +
+						b3AbsFloat( left.v.z + right.v.z ) + b3AbsFloat( left.s - right.s );
+			mirrorOff = b3MaxFloat( mirrorOff, off );
+		}
+		if ( j > single )
+		{
+			const b3Quat* last = pose - nb_humanoidBoneCount;
+			const b3Quat* lastWas = was - nb_humanoidBoneCount;
+			upperStep = b3MaxFloat( upperStep, Turned( pose[nb_humanoidUpperArmLeft], last[nb_humanoidUpperArmLeft] ) );
+			float stepNow = Turned( pose[nb_humanoidForearmLeft], last[nb_humanoidForearmLeft] );
+			float stepWas = Turned( was[nb_humanoidForearmLeft], lastWas[nb_humanoidForearmLeft] );
+			forearmGrew = b3MaxFloat( forearmGrew, stepNow - stepWas );
+		}
+	}
+	ENSURE( pastBefore > 0 && result.elbowsTurned == pastBefore );
+	ENSURE( b3AbsFloat( result.mostTurn - mostTurn ) < 1.0e-3f && b3AbsFloat( result.sumTurn - sumTurn ) < 1.0e-2f );
+	ENSURE( offLine == 2 * ( lastHeld - firstHeld + 1 ) && result.armsHeld == offLine );
+	ENSURE( mirrorOff < 1.0e-5f && upperStep < 1.0f * degree && forearmGrew < 0.01f * degree );
+
+	// Stretched 15 degrees past straight the elbow comes to the 5 of its limit and the upper arm swings back by about
+	// half of what the elbow turned; with the arm lifted forward and the elbow at 28, by 11 degrees
+	b3Quat elbow = JointOf( bones + nb_humanoidForearmLeft, poses[1 * nb_humanoidBoneCount + nb_humanoidForearmLeft] );
+	float elbowAngle = 2.0f * atan2f( elbow.v.z, elbow.s ) / degree;
+	ENSURE( b3AbsFloat( elbow.v.x ) < 1.0e-5f && b3AbsFloat( elbow.v.y ) < 1.0e-5f && elbowAngle < -4.9f && elbowAngle > -5.1f );
+	float hanging = Turned( poses[1 * nb_humanoidBoneCount + nb_humanoidUpperArmLeft],
+							recorded[1 * nb_humanoidBoneCount + nb_humanoidUpperArmLeft] ) / degree;
+	float lifted = Turned( poses[4 * nb_humanoidBoneCount + nb_humanoidUpperArmLeft],
+						   recorded[4 * nb_humanoidBoneCount + nb_humanoidUpperArmLeft] ) / degree;
+	ENSURE( hanging > 4.5f && hanging < 5.2f && lifted > 10.5f && lifted < 11.6f );
+	const size_t poseSize = nb_humanoidBoneCount * sizeof( b3Quat );
+	ENSURE( memcmp( poses, recorded, poseSize ) == 0 );
+	ENSURE( memcmp( poses + 3 * nb_humanoidBoneCount, recorded + 3 * nb_humanoidBoneCount, poseSize ) == 0 );
+	ENSURE( memcmp( poses + 6 * nb_humanoidBoneCount, recorded + 6 * nb_humanoidBoneCount, poseSize ) == 0 );
+
+	uint32_t hash = 2166136261u;
+	const uint8_t* bytes = (const uint8_t*)poses;
+	for ( size_t b = 0; b < sizeof( poses ); ++b )
+	{
+		hash = ( hash ^ bytes[b] ) * 16777619u;
+	}
+	printf( "  elbows stretched past their limit: %d elbows of %d poses turned back, by %.2f degrees at most, %.4f degrees "
+			"within their limit at most; %d arms held by their shoulder; stretched 15 degrees the elbow comes to %.2f and "
+			"the upper arm turns %.2f, lifted forward and stretched 28 it turns %.2f; a wrist off its line by %.1e at most; "
+			"left and right differ by %.1e, hash 0x%08x\n",
+			result.elbowsTurned, poseCount, result.mostTurn / degree, inside / degree, result.armsHeld, elbowAngle, hanging,
+			lifted, onLine, mirrorOff, hash );
+	ENSURE( hash == NB_EXPECTED_ELBOWS_UNSTRETCH_HASH );
+
+	// A second pass finds every elbow within and turns nothing
+	static b3Quat once[poseCount * nb_humanoidBoneCount];
+	memcpy( once, poses, sizeof( poses ) );
+	nbElbowsUnstretchResult again = nbHumanoidElbowsUnstretch( &rig, poses, poseCount );
+	ENSURE( again.elbowsTurned == 0 && again.sumTurn == 0.0f && memcmp( poses, once, sizeof( poses ) ) == 0 );
+
+	nbRigDef fewer = rig;
+	fewer.boneCount = nb_humanoidBoneCount - 1;
+	memcpy( poses, recorded, sizeof( poses ) );
+	nbElbowsUnstretchResult none = nbHumanoidElbowsUnstretch( &fewer, poses, poseCount );
+	nbElbowsUnstretchResult empty = nbHumanoidElbowsUnstretch( &rig, poses, 0 );
+	ENSURE( none.elbowsTurned == 0 && empty.elbowsTurned == 0 && none.sumTurn == 0.0f );
+	ENSURE( memcmp( poses, recorded, sizeof( poses ) ) == 0 );
+	return 0;
+}
+
 // nbFigure_CheckPose checks the pose a figure has, round 234, after the rule of the user that every movement must be
 // humanly possible. A steered humanoid that stands lies within every limit, no bones in each other, and the check of
 // the figure agrees with nbCheckPose for the rotations its bones have. Facing where it goes, it walks at 1.4 m/s with
@@ -14332,6 +14539,7 @@ int FigureTest( void )
 	RUN_TEST( LegsOutTurnTest );
 	RUN_TEST( LegsUntwistTest );
 	RUN_TEST( FeetWithinTest );
+	RUN_TEST( ElbowsUnstretchTest );
 	RUN_TEST( FigurePoseCheckTest );
 	RUN_TEST( TrunkTurnLimitsTest );
 	RUN_TEST( SteerKneeOverFootTest );

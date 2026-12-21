@@ -2660,19 +2660,23 @@ dort. `nbHumanoidFeetWithin` dreht zuletzt die Füße zurück, die über den Gre
 seine eigene Achse bis an den Rand, wie er für die Beugung des Knies steht, und die Drehung um sich selbst in ihren
 Bereich, so dass `nbCheckPoseJoint` den Fuß danach in seinen Grenzen findet. Die Umrechnung der Aufnahmen von CMU ruft
 sie auf, wo jemand auf dem Bauch die Zehen aufstellt oder auf den Fersen kniet, siehe „Füße an die Grenzen ihrer
-Knöchel“ dort. Ein Spiel prüft damit eigene Clips und Stände, bevor eine Figur sie spielt: Ein Clip, der von einem
-anderen Skelett umgerechnet ist, dreht oft ein Gelenk weiter, als sein Knochen kann. Anlass ist die Regel des Projekts,
-dass jede Bewegung einer Figur menschenmöglich sein muss, und die erste Messung damit. Die Figur der Bibliothek besteht
-im Stand, im Gehen mit Blick in Laufrichtung und in ihren Clips für Stand, Rudern und Abstützen. Sie besteht noch nicht
-ganz, wenn sie mit festem Blick zur Seite geht: Seit `active-ragdoll-235` dreht ihr Knie mit seinem Fuß, und bei 1,2 m/s
-liegt noch ein Fußgelenk 11 Grad über seiner Grenze und eine Hand 52 mm in dem Oberschenkel, der zu ihr dreht, bei
-3,5 m/s der Bauch 16 Grad und eine Hand 97 mm; vorher ein Fußgelenk 62 Grad und die Oberschenkel 105 mm ineinander, 95
-Grad und 140 mm. Über 10 866 gemessene Läufe mit festem Blick hat sie in 318 statt 9003 ein Gelenk mehr als 20 Grad über
-seiner Grenze, eine Figur im eigenen Stand in 2765 statt 10 138. Sie besteht auch noch nicht im Rennen bei 4,3 m/s (der
-Kopf 12 Grad, ein Fuß 32 mm im anderen Schienbein), eingerollt (der Kopf 9 Grad) und in ihren Clips zum Aufstehen (eine
-Hand 58 Grad, ein Knie 33 Grad, ein Fuß 125 mm im Becken). Tests halten diese Werte fest, damit sie nur besser werden
-können; behoben werden sie mit F94 der [Roadmap](docs/Roadmap.md). In der Demo zeigt die Szene „Spielfigur“ die Prüfung
-als Zeile „Haltung“.
+Knöchel“ dort. `nbHumanoidElbowsUnstretch` dreht die Ellbogen zurück, die sich über ihre Grenze strecken, 5° über
+gerade: den Ellbogen um sein Scharnier an die Grenze und den Oberarm um den kürzesten Bogen, der das Handgelenk wieder
+auf die Linie von der Schulter legt, auf der es lag, nie weiter über eine Grenze der Schulter als vorher. Die Werkzeuge
+rufen sie vor `nbHumanoidArmsOut` auf: In den Aufnahmen von 100STYLE lag ein Ellbogen in 4,4 % der Bilder über der
+Grenze, bis 23,5°, siehe „Überstreckte Ellbogen“ dort. Ein Spiel prüft damit eigene Clips und Stände, bevor eine Figur
+sie spielt: Ein Clip, der von einem anderen Skelett umgerechnet ist, dreht oft ein Gelenk weiter, als sein Knochen kann.
+Anlass ist die Regel des Projekts, dass jede Bewegung einer Figur menschenmöglich sein muss, und die erste Messung
+damit. Die Figur der Bibliothek besteht im Stand, im Gehen mit Blick in Laufrichtung und in ihren Clips für Stand,
+Rudern und Abstützen. Sie besteht noch nicht ganz, wenn sie mit festem Blick zur Seite geht: Seit `active-ragdoll-235`
+dreht ihr Knie mit seinem Fuß, und bei 1,2 m/s liegt noch ein Fußgelenk 11 Grad über seiner Grenze und eine Hand 52 mm
+in dem Oberschenkel, der zu ihr dreht, bei 3,5 m/s der Bauch 16 Grad und eine Hand 97 mm; vorher ein Fußgelenk 62 Grad
+und die Oberschenkel 105 mm ineinander, 95 Grad und 140 mm. Über 10 866 gemessene Läufe mit festem Blick hat sie in 318
+statt 9003 ein Gelenk mehr als 20 Grad über seiner Grenze, eine Figur im eigenen Stand in 2765 statt 10 138. Sie besteht
+auch noch nicht im Rennen bei 4,3 m/s (der Kopf 12 Grad, ein Fuß 32 mm im anderen Schienbein), eingerollt (der Kopf 9
+Grad) und in ihren Clips zum Aufstehen (eine Hand 58 Grad, ein Knie 33 Grad, ein Fuß 125 mm im Becken). Tests halten
+diese Werte fest, damit sie nur besser werden können; behoben werden sie mit F94 der [Roadmap](docs/Roadmap.md). In der
+Demo zeigt die Szene „Spielfigur“ die Prüfung als Zeile „Haltung“.
 
 **Gelenke und Pakete.** Eine stehende Figur kostet den Löser nichts, ihre Gelenke liegen in der statischen Menge. Als
 wacher Ragdoll liegen ihre Gelenke in den Farben des Lösers. Bis `active-ragdoll-1` rechnete Box3D dann keine ganzen

@@ -792,6 +792,51 @@ NBSIM_API void nbsim_feet_within( float* rotations, int poseCount, float* result
 	result[2] = turned.sumTurn;
 }
 
+// The elbows of a series of poses of the humanoid that stretch past their limit turned back to it, the upper arm turned
+// so that the wrist stays on its line from the shoulder, see nbHumanoidElbowsUnstretch, for the motions of
+// export_motion.py and the banks of export_bank.py: poseCount poses of the rotations of the 19 bones against their rest
+// pose, x y z w, the root's first and unused, in the axes of the library, changed in place. Needs no figure and no
+// create. Writes the elbows turned, the most and the sum of their turns in radians and the arms whose shoulder held the
+// upper arm to result, -1 as the last where it found no memory.
+NBSIM_API void nbsim_elbows_unstretch( float* rotations, int poseCount, float* result )
+{
+	result[0] = result[1] = result[2] = result[3] = 0.0f;
+	if ( poseCount <= 0 )
+	{
+		return;
+	}
+	nbBoneDef bones[N];
+	nbMakeHumanoidBones( 1.8f, 74.0f, bones, N );
+	nbRigDef rig = nbDefaultRigDef();
+	rig.bones = bones;
+	rig.boneCount = N;
+	b3Quat* poses = malloc( sizeof( b3Quat ) * N * (size_t)poseCount );
+	if ( poses == NULL )
+	{
+		result[3] = -1.0f;
+		return;
+	}
+	for ( int k = 0; k < N * poseCount; ++k )
+	{
+		const float* r = rotations + 4 * k;
+		poses[k] = (b3Quat){ { r[0], r[1], r[2] }, r[3] };
+	}
+	nbElbowsUnstretchResult turned = nbHumanoidElbowsUnstretch( &rig, poses, poseCount );
+	for ( int k = 0; k < N * poseCount; ++k )
+	{
+		float* r = rotations + 4 * k;
+		r[0] = poses[k].v.x;
+		r[1] = poses[k].v.y;
+		r[2] = poses[k].v.z;
+		r[3] = poses[k].s;
+	}
+	free( poses );
+	result[0] = (float)turned.elbowsTurned;
+	result[1] = turned.mostTurn;
+	result[2] = turned.sumTurn;
+	result[3] = (float)turned.armsHeld;
+}
+
 // How far every joint of a series of poses of the humanoid lies past its limits, see nbCheckPoseJoint, for the motions of
 // export_motion.py, which turns a hand up as far as its wrist lets it, see hands_flat there: poseCount poses of the
 // rotations of the 19 bones against their rest pose, x y z w, the root's first and unused, in the axes of the library.

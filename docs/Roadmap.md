@@ -20371,10 +20371,13 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
-### Überstreckte Ellbogen: gemessen, zur Entscheidung (21. Dezember 2026)
+### Überstreckte Ellbogen: gemessen und an die Grenze zurückgedreht (21. Dezember 2026)
 
-Auftrag des Nutzers: „Ellbogen messen“, aus der Liste der offenen Punkte. Gemessen ist an Kopien. An der Bibliothek, an
-der Umrechnung und an den Daten ist nichts geändert: Eine Änderung an den Aufnahmen entscheidet der Nutzer.
+Auftrag des Nutzers: „Ellbogen messen“, aus der Liste der offenen Punkte. Gemessen ist an Kopien, ohne die Bibliothek,
+die Umrechnung oder die Daten zu ändern: Eine Änderung an den Aufnahmen entscheidet der Nutzer. Auf die Frage danach, ob
+die überstreckten Ellbogen an die Grenze zurückgedreht werden sollen, hat er am selben Tag geantwortet: „Ja,
+zurückdrehen“. Der Einbau steht am Ende des Abschnitts ab „Gebaut“. Alles davor ist die Messung, wie sie vor der
+Entscheidung stand: „heute“ meint dort die Daten von a3867f6, und `aim` und `clamp` sind die zwei Wege der Messkopie.
 
 **Die Grenze.** Der Ellbogen der Figur ist ein Scharnier: Er beugt sich 145° und streckt sich 5° über gerade hinaus
 (`nbMakeHumanoidBones` in `src/figure.c`). Im Folgenden ist der Winkel des Ellbogens gebeugt positiv, gestreckt 0° und
@@ -20574,18 +20577,129 @@ Stile überstreckt. `clamp` in der Umrechnung der Stile (nur auf den fertigen B�
 Stile für das Training: `export_100style.py` ruft `export_motion.py` auf, sie gehen also durch dieselbe Funktion wie
 CMU, sind aber nicht eigens umgerechnet.
 
-**Nicht gebaut, zu entscheiden.** An Bibliothek, Umrechnung und Daten ist nichts geändert. Meine Empfehlung: die
-überstreckten Ellbogen mit `aim` an die Grenze zurückdrehen, als Schritt vor `arms_out`, für 100STYLE und CMU. Gründe:
-Die Figur kann die Haltung der Aufnahme dort nicht einnehmen, ihr Ellbogen gibt bei −5° nicht nach, und ein Netz, das
-diesen Bildern folgt, drückt gegen die Grenze. `aim` hält das Handgelenk dabei auf seiner Linie (höchstens 17 mm), wo
+**Empfehlung und Entscheidung.** Bis hierher war an Bibliothek, Umrechnung und Daten nichts geändert. Meine
+Empfehlung: die überstreckten Ellbogen mit `aim` an die Grenze zurückdrehen, als Schritt vor `arms_out`, für 100STYLE
+und CMU. Gründe: Die Figur kann die Haltung der Aufnahme dort nicht einnehmen, ihr Ellbogen gibt bei −5° nicht nach, und
+ein Netz, das diesen Bildern folgt, drückt gegen die Grenze. `aim` hält das Handgelenk dabei auf seiner Linie (höchstens
+17 mm), wo
 `clamp` es bis 112 mm versetzt. Danach liegt kein Ellbogen der Daten mehr über der Grenze, und das Aufstehen ändert
 sich nicht. Der Einbau schreibt die 36 Bänke, die Bank zum Aufstehen und die Daten von 8d neu. Die Grenze des Ellbogens
 auf das zu weiten, was die Aufnahmen zeigen, empfehle ich nicht: Für einen Mann sind schon die 5° reichlich, und mehr
-als 10° gelten als überbeweglich.
+als 10° gelten als überbeweglich. Der Nutzer am 21. Dezember 2026: „Ja, zurückdrehen“.
 
-**Werkzeuge** in `tools/measure`: `elbow_within.sh` (der ganze Ablauf, etwa eine Stunde mit 10 Läufen nebeneinander),
-`elbow_past.py`, `elbow_file.py`, `elbow_within.py`, `arms_in.py`, `elbow_copy.py`, `bank_diff.py`, `bank_from.py`,
-`elbow_wrists.py`; dazu wie bisher `joint_dump.c`, `getup_pairs.py` und `foot_deep.py`.
+**Gebaut:** `nbHumanoidElbowsUnstretch` (`src/figure_check.c`, `nebenan.h`, Ergebnis `nbElbowsUnstretchResult`), der Weg
+`aim` der Messung. Die Funktion steht in der Bibliothek und nicht nur in der Umrechnung, wie `nbHumanoidFeetWithin`: Ein
+Spiel mit eigenen Aufnahmen braucht sie auch. Je Bild und Arm:
+
+- Ein Ellbogen über seiner Streckgrenze dreht um sein Scharnier an die Grenze zurück. Gesucht wird mit der Prüfung von
+  `nbCheckPoseJoint` selbst: die kleinste Drehung, nach der sie den Ellbogen in der Grenze findet, in 24 Halbierungen.
+  Sinus und Kosinus von Box3D sind Näherungen, darum zählt die Prüfung und nicht der gerechnete Winkel.
+- Der Oberarm dreht um den kürzesten Bogen, der das Handgelenk wieder auf die Linie von der Schulter legt, auf der es
+  lag, gerechnet im Rahmen des Oberarms. Davon nimmt die Funktion den größten Anteil, mit dem die Schulter nicht weiter
+  über ihren Grenzen liegt als im Bild, wieder in 24 Halbierungen; der Anteil ist wie bei den Füßen die
+  Einheitsquaternion auf der Geraden zwischen keiner und der ganzen Drehung, ohne Sinus. Wo die Schulter den Oberarm
+  hält, zählt das Ergebnis den Arm als gehalten (`armsHeld`), und das Handgelenk liegt um den Rest neben seiner Linie.
+- Die Hand behält ihre Drehung gegen den Unterarm. Ein Ellbogen in seiner Grenze bleibt mit seinem Oberarm Bit für Bit,
+  ebenso jeder andere Knochen. Jedes Bild wird für sich gerechnet.
+
+Die Messkopie (`elbow_copy.py`) drehte auf −5,000° und rechnete in doppelter Genauigkeit. Die Bibliothek dreht an die
+Grenze, wie Box3D sie hält (0,087 rad, das sind 4,985°), in einfacher Genauigkeit.
+
+**Umrechnung:** `export_motion.elbows_unstretch` ruft die Funktion über `nbsim_elbows_unstretch` auf
+(`tools/protomotions/sim/nebenan_sim.c`), in `export_motion.export()` und in `export_bank.one()` nach den Beinen und vor
+`arms_out`. Die Bewegungen und Bänke von 100STYLE, CMU und CrowdDNA gehen damit durch denselben Schritt.
+
+**Der Ellbogen über der Beugegrenze bleibt.** `elbow_ends.py` zählt beide Enden des Bereichs. In den Bänken der Stile
+beugt sich ein Ellbogen in 2 064 der 704 335 Bilder über 145° (0,29 %), höchstens 5,8° darüber und in 11 Bildern mehr
+als 5°; in CrowdDNA in 33 von 249 909 Bildern (0,013 %), höchstens 3,4°; in CMU in keinem. Danach war nicht gefragt, und
+der Nutzer hat darüber nicht entschieden: Die Funktion lässt einen solchen Ellbogen, wie er ist, und nach dem Einbau
+sind es dieselben 2 064 Bilder.
+
+**CrowdDNA.** Der tiefste Winkel eines Ellbogens in CrowdDNA ist −2,1° (499 818 Ellbogen). Keiner liegt über der
+Streckgrenze, der Schritt ändert dort nichts, und die Bewegungen von CrowdDNA sind nicht neu umgerechnet.
+
+**Tests:** `ElbowsUnstretchTest`, 42 Haltungen, der rechte Arm als Spiegelbild des linken: 68 Ellbogen drehen zurück, um
+höchstens 25,2°, und liegen danach an der Grenze, auf weniger als 0,0001° genau. 15° überstreckt kommt der Ellbogen des
+hängenden Arms auf −4,98°, und der Oberarm dreht um 4,87°; nach vorn gehoben und 28° überstreckt dreht er um 11,08°. Das
+Handgelenk liegt danach auf seiner Linie und nicht näher an der Schulter als vorher. Die Ausnahme sind die 6 Arme, deren
+Oberarm 37, 40 und 45° nach hinten geschwungen ist, wo 40° die Grenze der Schulter sind: Genau diese zählt das Ergebnis
+als gehalten, und keine Schulter liegt weiter über ihren Grenzen als vorher. 4,5° überstreckt und 150° gebeugt bleiben
+Bit für Bit, ebenso jeder andere Knochen und die gebeugte Hand. Der rechte Arm ist bis auf Rundung (1,7 · 10⁻⁷) das
+Spiegelbild des linken, ein zweiter Durchgang dreht nichts. Alle 317 Tests bestehen unter Linux und unter Windows mit
+MinGW und MSVC, alle 44 Prüfsummen sind auf den dreien gleich, die neue ist 0x7b58ba1a.
+
+**Daten:** Die 36 Bänke der Stile, die 15 Bewegungen von CMU, die Bank zum Aufstehen und damit die Daten von 8d sind neu
+geschrieben (`~/v8d/banks`, `~/data/cmu/motions`, `~/data/cmu/getup.nbbank`, `~/nebenan_t8d.pt`; die alten liegen
+daneben als `*_7a7ca59`, die Bänke in `~/t8/elbowb/banks_7a7ca59`). Geprüft:
+
+- 24 der 36 Bänke und 5 der 15 Bewegungen von CMU ändern sich (140_02, 140_03_1, 140_04, 140_08, 140_09). Quellen und
+  Stöße sind dieselben, 12 032 Bewegungen und 3 226 222 Bilder wie vorher, alle Werte endlich. In den Trainingsdaten
+  ändern sich 444 284 Bilder in 3 840 Bewegungen; ein Körper liegt höchstens 94 mm woanders, ein Bein nirgends mehr als
+  1 mm.
+- In keinem Bild der 36 Bänke und der Bank zum Aufstehen liegt noch ein Ellbogen über der Streckgrenze, der tiefste
+  Winkel ist −5,0° (`elbow_ends.py`).
+- `nebenan_limit_check`: Ein Gelenk liegt in 2,0 statt 2,7 % der Bilder der Stile mehr als 5° über seinen Grenzen und in
+  5,8 statt 6,4 % der Bank zum Aufstehen. Die Unterarme fallen weg (Stile links 0,61 %, rechts 0,17 %; Bank 0,89 % je
+  Seite), jedes andere Gelenk steht wie vorher.
+- Stile, vorher gegen jetzt (`bank_diff.py`): 39 825 der 704 335 Bilder ändern sich (5,65 %), nur an Oberarmen und
+  Unterarmen. Wurzel und Standflaggen sind dieselben. Ein Handgelenk wandert im Median 0,5 mm, in 95 % der Fälle
+  höchstens 8,4 mm, höchstens 94,3 mm und in 627 Arm-Bildern mehr als 20 mm; das Ende der Hand höchstens 120,1 mm.
+  Schritte des Oberarms über 10° von Bild zu Bild: 11 186 statt 11 117 links, 9 894 statt 9 864 rechts; über 30°: 174
+  statt 173 und 356 statt 353.
+- Bank zum Aufstehen, vorher gegen jetzt: 134 der 3 920 Bilder ändern sich. Ein Handgelenk wandert im Median 2,2 mm und
+  höchstens 45,1 mm, mehr als 20 mm in 12 Bildern (140_09, Bilder 110 bis 115, und ihr Spiegelbild). Die Wurzel bewegt
+  sich in 14 Bildern um höchstens 0,1 mm.
+- Gegen die Bänke der Messkopie: Die Unterarme liegen im Median 0,02° anders, das ist der Abstand zwischen −5,000° und
+  der Grenze von Box3D. In den Stilen wählt `arms_out` danach in wenigen Bildern anders: Ein Oberarm liegt höchstens
+  3,3° anders, ein Handgelenk in 5 Arm-Bildern mehr als 20 mm, höchstens 32,6 mm. In der Bank zum Aufstehen sind es
+  höchstens 0,4° und 4,1 mm.
+- Die Umrechnung dieses Stands gibt die Bänke von `LeanBack` und `Angry`, die Bank zum Aufstehen und alle 15 Bewegungen
+  von CMU Byte für Byte wieder.
+
+**Aufstehen nach der Bank ohne Netz** (`nebenan_match_check getup`, 2 × 48 Stürze, Saaten 9151 und 9152): 96 von 96
+aufgestanden, vorher wie nachher, und kein Sturz braucht eine andere Zahl von Bildern. 18 und 14 der 48 Aufzeichnungen
+unterscheiden sich in Bytes, mit der neuen Bank von `Neutral` zum Gehen dazu 19 und 16. Mit den Bänken von vorher gibt
+die Bibliothek dieses Stands alle 96 Aufzeichnungen des Messlaufs Byte für Byte wieder.
+
+**Mit dem Netz von Training 6 unter starken Stößen**, dieselben 336 Läufe wie in der Messung, jetzt nach den neu
+geschriebenen Bänken:
+
+| | Bänke vorher | Messkopie `aim` | Bänke jetzt |
+| --- | --- | --- | --- |
+| Stürze nach einem Stoß | 303 von 22 770 Stößen (1,33 je 100) | 287 von 22 746 (1,26 je 100) | 298 von 22 750 (1,31 je 100) |
+| alle Stürze | 307 | 291 | 302 |
+| Auffangen | 6 191 | 5 983 | 6 136 |
+| mittlerer Fehler | 0,1678 m | 0,1676 m | 0,1676 m |
+
+Jetzt gegen vorher: Stürze nach einem Stoß in 86 Läufen mehr und in 89 weniger (Vorzeichentest p = 0,880), alle Stürze
+87 und 91 (p = 0,822), Auffangen 140 und 168 (p = 0,124). Jetzt gegen die Messkopie: 79 und 71 (p = 0,568), 79 und 73
+(p = 0,685), 158 und 154 (p = 0,865). Kein Unterschied ist belegt. Ein Lauf mit den Bänken von vorher gibt mit der
+Bibliothek dieses Stands Byte für Byte die Ausgabe des Messlaufs.
+
+**Die Bewegungen nach den Bänken: ein Rest, Ursache nicht gemessen.** `elbow_motions.py` zählt die Ellbogen in der
+Trainingsdatei je Art der Bewegung, am Scharnier des Trainingsmodells (−0,087 bis 2,53 rad):
+
+| Art | Bilder | ein Ellbogen über der Streckgrenze, vorher | jetzt |
+| --- | --- | --- | --- |
+| Stile, die Aufnahmen | 1 293 316 | 64 766 (5,01 %) | 0 |
+| CMU | 4 700 | 118 (2,51 %) | 0 |
+| CrowdDNA | 501 886 | 0 | 0 |
+| nach den Bänken gespielt (`nebenan_match_check corpus`) | 1 426 320 | 125 294 (8,78 %) | 13 900 (0,97 %) |
+
+In den Bewegungen, die die Bibliothek nach den Bänken spielt, bleibt ein Rest: mehr als 5° über der Streckgrenze in
+3 978 Bildern (vorher 35 852), mehr als 20° in 1 540 (vorher 1 614), mehr als 90° in 124 (vorher 124). Über der
+Beugegrenze liegt dort ein Ellbogen in 16 270 Bildern (1,14 %), mehr als 20° in 206. Die Bilder der Bänke haben keinen
+überstreckten Ellbogen mehr, der Rest entsteht also auf dem Weg von der Bank zur gepackten Bewegung: Wiedergabe mit
+Überblenden an den Sprüngen der Bank, `export_gait.py`, Spiegeln, Schneiden. An welcher Stelle, ist nicht gemessen. Das
+ist ein offener Punkt.
+
+**Nicht gemessen.** Was ein Netz tut, das mit den neuen Daten lernt. Ob der Anzug oder der Darsteller die Ellbogen der
+Stile überstreckt. Woher der Rest in den Bewegungen nach den Bänken kommt.
+
+**Werkzeuge** in `tools/measure`: `elbow_within.sh` (der ganze Ablauf der Messung, etwa eine Stunde mit 10 Läufen
+nebeneinander), `elbow_past.py`, `elbow_file.py`, `elbow_within.py`, `arms_in.py`, `elbow_copy.py`, `bank_diff.py`,
+`bank_from.py`, `elbow_wrists.py`; nach dem Einbau `elbow_ends.py` und `elbow_motions.py`; dazu wie bisher
+`joint_dump.c`, `getup_pairs.py` und `foot_deep.py`.
 
 ### Handgelenk 90° nach hinten (20. Dezember 2026)
 
@@ -21939,7 +22053,8 @@ Schulter, Hüfte und Rumpf sind am 20. Dezember 2026 gegen den Menschen und mit 
 von Schulter, Hüfte und Rumpf“ oben; `gudump.c` liegt seitdem als `tools/measure/joint_dump.c` im Repo. Die Schulter
 dreht seit demselben Tag 90° nach außen, siehe „Schulter 90° nach außen“.
 Die Ellbogen sind am 21. Dezember 2026 für sich gemessen, siehe „Überstreckte Ellbogen“ oben: In den Stilen hat die
-Aufnahme selbst sie überstreckt, und das Zurückdrehen an die Grenze ist gemessen und nicht gebaut.
+Aufnahme selbst sie überstreckt. Seit demselben Tag dreht die Umrechnung sie an die Grenze zurück
+(`nbHumanoidElbowsUnstretch`), auf Entscheidung des Nutzers.
 
 ### Überschuss der Oberschenkel an den Fuß (19. Dezember 2026)
 

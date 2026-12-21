@@ -1390,6 +1390,20 @@ typedef struct nbFeetWithinResult
 	float sumTurn;
 } nbFeetWithinResult;
 
+/// What nbHumanoidElbowsUnstretch did to a series of poses
+typedef struct nbElbowsUnstretchResult
+{
+	/// The elbows it turned back, counted once per pose and side, and how far, in radians: the most of them and their
+	/// sum
+	int elbowsTurned;
+	float mostTurn;
+	float sumTurn;
+
+	/// The arms whose shoulder let the upper arm not turn all the way, counted once per pose and side: their wrist lies
+	/// off the line from the shoulder it lay on
+	int armsHeld;
+} nbElbowsUnstretchResult;
+
 /// The clips of a figure, see nbFigureDef::clips and nbMakeHumanoidClip
 typedef enum nbFigureClip
 {

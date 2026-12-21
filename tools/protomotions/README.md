@@ -2763,6 +2763,22 @@ Bewegung auf ihren Boden gestellt wird. Danach liegt kein Fuß mehr über seinen
 9,2° zurückgeworfen, jetzt 1,2°. Nach der Bank steht die Figur ohne Netz in 96 von 96 Stürzen auf wie vorher. Für die
 Stile und CrowdDNA gemessen und nicht gebaut, siehe „Füße an die Grenzen ihrer Knöchel“ in docs/Roadmap.md.
 
+**Ellbogen an die Grenze (21. Dezember 2026):** Der Ellbogen der Figur streckt sich 5° über gerade und gibt dort nicht
+nach. In den Bänken der 36 Stile lag ein Ellbogen in 4,4 % der Bilder darüber und in 0,74 % mehr als 5°, bis 23,5°, so
+wie ihn die Dateien von 100STYLE haben; in der Bank zum Aufstehen in 3,0 und 1,8 %, bis 13,2°, weil ein fast
+gestreckter Arm die Ebene seines Ellbogens aus der Hand nimmt. Auf Entscheidung des Nutzers dreht
+`export_motion.elbows_unstretch` über `nbsim_elbows_unstretch` mit `nbHumanoidElbowsUnstretch` jeden solchen Ellbogen
+an die Grenze zurück und den Oberarm so, dass das Handgelenk auf seiner Linie von der Schulter bleibt, in `export()` und
+in `export_bank.one()` nach den Beinen und vor `arms_out`. Danach liegt in keinem Bild der Bänke ein Ellbogen über der
+Streckgrenze, und irgendein Gelenk liegt in 2,0 statt 2,7 % der Bilder der Stile und in 5,8 statt 6,4 % der Bank zum
+Aufstehen mehr als 5° über seinen Grenzen. Ein Handgelenk wandert dabei im Median 0,5 mm; in 627 Arm-Bildern der Stile
+sind es mehr als 20 mm, höchstens 94 mm, wo `arms_out` danach anders wählt. Nach der Bank steht die Figur ohne Netz in
+96 von 96 Stürzen auf wie vorher, und das Netz von Training 6 fällt unter starken Stößen 298- statt 303-mal in 336
+Läufen (p = 0,88, kein belegter Unterschied). Ein über 145° gebeugter Ellbogen bleibt, wie er ist (0,29 % der Bilder der
+Stile, bis 5,8° darüber), und CrowdDNA hat keinen überstreckten Ellbogen. In den Bewegungen, die die Bibliothek nach den
+Bänken spielt, liegt ein Ellbogen noch in 0,97 % der Bilder über der Streckgrenze (vorher 8,8 %); woher, ist nicht
+gemessen. Siehe „Überstreckte Ellbogen“ in docs/Roadmap.md.
+
 Verworfen: dieselbe Beugung nach den Bereichen der Knochen aufgeteilt statt von unten aufgefüllt. Die Grenzen hielten
 ebenso, aber die Brust lag höher und weiter hinten, die Hände 10,5 und 8,7 cm von denen der Aufnahme. Ebenso verworfen,
 Winkel für Winkel um die drei Achsen aufgeteilt: Bei 77_18, über 90° gebeugt, wechselte die Zerlegung zwischen zwei
@@ -2783,7 +2799,9 @@ Bildern, die Brust drehte sich um 103° in einem Bild und fiel 13 cm.
   die die Hand mit ihrer mittleren Drehung gegen den Unterarm gibt; gebeugt, wohin der Arm beugt. Die Hand liegt dabei
   wie in der Aufnahme, die Arme drehen sich nicht schneller als vorher (in 62 und 57 statt 69 und 68 von 2335 Bildern
   um mehr als 15°), und die Bänke von 100STYLE bleiben Byte für Byte gleich. Was bleibt, ist bei gebeugtem Ellbogen
-  (71° im Median), also so in der Aufnahme, und gestreckte Arme, die leicht zur anderen Seite beugen.
+  (71° im Median), also so in der Aufnahme, und gestreckte Arme, die leicht zur anderen Seite beugen. Diese
+  überstreckten Ellbogen dreht die Umrechnung seit dem 21. Dezember 2026 an die Grenze zurück, siehe „Ellbogen an die
+  Grenze“ oben.
 - **Knie: behoben am 15. Dezember 2026.** 2,9 % der Bilder lagen bis 18° über 140°, alle beim Knien auf den Fersen
   (Knie 145 bis 158° gebeugt, Becken 0,3 bis 0,5 m hoch). Menschen beugen das Knie mit eigener Kraft um etwa 140°, mit
   dem Gewicht darauf bis etwa 160°; seitdem beugt es die Figur bis 160° (Bibliothek und Trainingsmodell, das
