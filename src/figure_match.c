@@ -72,9 +72,9 @@
 #define NB_MATCH_ARM_RATE ( 350.0f * B3_PI / 180.0f )
 #define NB_MATCH_ARM_GROW 3.0f
 
-// How far past a limit of its hinge a pose with its offset lies before it is held, see nbMatchHoldHinges, as the sine of
-// half that angle: 0.0006 degrees, more than rounding makes of a frame that lies at its limit
-#define NB_MATCH_HINGE_SLACK 5.0e-6f
+// How far past a limit of its hinge a pose with its offset lies before it is held, see nbMatchHoldHinges, in radians:
+// 0.0006 degrees, more than rounding makes of a frame that lies at its limit. Held, it lies this far within.
+#define NB_MATCH_HINGE_SLACK 1.0e-5f
 
 // The fastest an offset that fades from rest goes, see nbMatchFade, against the offset over the span: 135/64, a quarter
 // of the way through the span
@@ -479,21 +479,44 @@ static bool nbMatchTwistOf( b3Quat q, b3Quat* twist )
 	return true;
 }
 
+// The twist of a hinge that Box3D reads as an angle, see b3GetTwistAngle: by that reading its joint holds its limits
+// and nbCheckPoseJoint tells whether a pose lies within them. The sine and cosine of Box3D are close, not exact, see
+// nbBone::lowerAngle, so the angle they are asked for is corrected by what the twist they give reads, twice.
+static b3Quat nbMatchTwistAt( float angle )
+{
+	float ask = angle;
+	b3Quat twist = b3Quat_identity;
+	for ( int i = 0; i < 3; ++i )
+	{
+		b3CosSin half = b3ComputeCosSin( 0.5f * ask );
+		twist = (b3Quat){ { 0.0f, 0.0f, half.sine }, half.cosine };
+		ask += angle - b3GetTwistAngle( twist );
+	}
+	return twist;
+}
+
 // A hinge follows the offset that fades after its bank went over to another frame only as far as its limits, an elbow
 // and a knee. The offset is how far the pose it had lay from the frame it went to, and it is laid on the frames that
 // follow while it fades, see nbMatchJump; one that still grows keeps how fast it goes. Where those frames turn the hinge
 // toward a limit, or the offset grows toward it, the sum lies past the limit although the pose before and every frame
-// lie within. Held here, the hinge stays at its limit until frame and offset together come back within.
+// lie within. Held here, the hinge stays at its limit until frame and offset together come back within: at the limit
+// as the joint of Box3D reads it, by the angle of its twist, see nbMatchTwistAt.
 // A frame that lies past that limit itself stays as it is recorded, as an elbow a recording bends farther than the
 // figure does: the hinge then goes as far as its frame. The swing of the joint stays as it is.
 // 21 December 2026, the 360 motions of 60 s Training 8d plays after its banks, 1 296 000 updates: the offset pushed a
 // forearm farther past a limit than its frame in 12 508 updates of the two, by more than 5 degrees in 4165, 20 in 1539
 // and 174 at the most, a shin in 2, and in every one of them an offset was fading within its span; the frames of the
-// banks stretch no elbow past its limit. Held, in none: the wrists lie elsewhere in 1.1 percent of the frames, by 6 mm
-// in the median and 0.34 m at the most, an ankle in one frame by 5 mm, all else to the bit. Followed by the network of
-// Training 6 under strong pushes, twelve styles, 336 runs, steered as by a gamepad and at random: it fell after a push
-// 299 times in 22 804 where it fell 298 times in 22 750, in more runs 70 times and in fewer 79, and the animation
-// caught its body 6083 times where it did 6136. Getting up after a bank, 96 falls, took as long as before to the frame.
+// banks stretch no elbow past its limit. Of the 648 360 frames those motions give the training, at 30 a second, an
+// elbow lay stretched past its range in 6290, the left by more than 20 degrees in 304 and the right in 371. Held, in
+// none; an elbow lies bent past its range only as its frames do, the right in 6687 frames by up to 3.9 degrees. The
+// wrists lie elsewhere in 1.3 percent of the frames, by 4 mm in the median and 0.34 m at the most, an ankle in one
+// frame by 6 mm, all else to the bit. Followed by the network of Training 6 under strong pushes, twelve styles, 336
+// runs, steered as by a gamepad and at random: it fell after a push 283 times in 22 811 where it fell 298 times in
+// 22 750, in more runs 73 times and in fewer 81, and the animation caught its body 6133 times where it did 6136.
+// Getting up after a bank, 96 falls, took as long as before to the frame.
+// A first version held a hinge at the cosine and sine of half its limit as nbBone keeps them: 0.08 degrees past the
+// limit to stretch as the joint and the model of the training read it, in 6157 of those frames, see
+// tools/measure/hinge_npz.py.
 // Not held: the other joints, which the offset pushed farther past their limits than their frames in 20 162 updates of
 // a joint, by more than 5 degrees in 1340 and 20 in 33. Every joint taking the largest share of its offset with which
 // it lies no farther past than its frame left none, but ankles lay up to 0.33 m from where they were, over 50 mm in
@@ -508,13 +531,9 @@ static void nbMatchHoldHinges( nbFigure* f, const b3Quat* frame )
 		{
 			continue;
 		}
-
-		// Past a limit by the sine of half the angle between the twist and half the limit, see nbLimitSwingThenTwist in
-		// figure.c, times the cosine of half the swing, which a hinge has next to none of
 		b3Quat q = nbMatchJointOf( bone, f->pose[i] );
-		float overUpper = bone->upperHalf.cosine * q.v.z - bone->upperHalf.sine * q.s;
-		float underLower = bone->lowerHalf.sine * q.s - bone->lowerHalf.cosine * q.v.z;
-		if ( overUpper <= NB_MATCH_HINGE_SLACK && underLower <= NB_MATCH_HINGE_SLACK )
+		float angle = b3GetTwistAngle( q );
+		if ( angle >= bone->lowerAngle - NB_MATCH_HINGE_SLACK && angle <= bone->upperAngle + NB_MATCH_HINGE_SLACK )
 		{
 			continue;
 		}
@@ -525,25 +544,29 @@ static void nbMatchHoldHinges( nbFigure* f, const b3Quat* frame )
 		}
 
 		// Through which limit it went: an offset of half a turn puts an elbow that lay stretched nearer to its limit to
-		// bend than to the one it went through, so the angle it has does not tell. Half the angle of the frame and half
-		// of what the offset turns about the hinge, together, against the middle of the range. b3Atan2 is off by less
-		// than a thousandth of a radian, and past a limit the sum lies more than half the range from the middle.
+		// bend than to the one it went through, so the angle it has does not tell. The angle of the frame and what the
+		// offset turns about the hinge, together; where that sum lies within, as an offset about another axis leaves
+		// it, the angle it has.
 		b3Quat offset = nbMatchExp( nbMatchOffset( f, i ) );
 		float turn = b3InvRotateVector( bone->jointFrame, offset.v ).z;
-		float half = b3Atan2( frameTwist.v.z, frameTwist.s ) + b3Atan2( turn, offset.s );
-		float middle = 0.5f * ( b3Atan2( bone->upperHalf.sine, bone->upperHalf.cosine ) +
-								b3Atan2( bone->lowerHalf.sine, bone->lowerHalf.cosine ) );
-		b3CosSin limit = half > middle ? bone->upperHalf : bone->lowerHalf;
-		float side = half > middle ? 1.0f : -1.0f;
-		b3Quat to = { { 0.0f, 0.0f, limit.sine }, limit.cosine };
-		if ( side * ( limit.cosine * frameTwist.v.z - limit.sine * frameTwist.s ) > 0.0f )
+		float frameAngle = b3GetTwistAngle( frameTwist );
+		float sum = frameAngle + 2.0f * b3Atan2( turn, offset.s );
+		bool above = sum > bone->upperAngle || ( sum >= bone->lowerAngle && angle > bone->upperAngle );
+		float limit = above ? bone->upperAngle : bone->lowerAngle;
+		float side = above ? 1.0f : -1.0f;
+		b3Quat to;
+		if ( side * ( frameAngle - limit ) > 0.0f )
 		{
 			// The frame lies past that limit: no farther than the frame, and as it is where the offset turns it back
-			if ( side * turn <= NB_MATCH_HINGE_SLACK )
+			if ( side * turn <= 0.5f * NB_MATCH_HINGE_SLACK )
 			{
 				continue;
 			}
 			to = frameTwist;
+		}
+		else
+		{
+			to = nbMatchTwistAt( limit - side * NB_MATCH_HINGE_SLACK );
 		}
 		b3Quat held = b3MulQuat( b3MulQuat( q, b3Conjugate( twist ) ), to );
 		f->pose[i] = b3NormalizeQuat( b3MulQuat( b3MulQuat( bone->jointFrame, held ), b3Conjugate( bone->jointFrame ) ) );

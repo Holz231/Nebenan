@@ -13247,6 +13247,8 @@ nbFigureId nbCreateFigure( nbWorldId worldId, const nbFigureDef* def )
 		bone->lowerHalf = (b3CosSin){ 1.0f, 0.0f };
 		bone->upperHalf = (b3CosSin){ 1.0f, 0.0f };
 		bone->coneHalf = (b3CosSin){ 1.0f, 0.0f };
+		bone->lowerAngle = 0.0f;
+		bone->upperAngle = 0.0f;
 		bone->swingLimits = false;
 		for ( int k = 0; k < 4; ++k )
 		{
@@ -13416,8 +13418,10 @@ nbFigureId nbCreateFigure( nbWorldId worldId, const nbFigureDef* def )
 				jointDef.armature = bone->armature;
 #endif
 				bone->jointId = b3CreateRevoluteJoint( world->physicsWorld, &jointDef );
-				bone->lowerHalf = b3ComputeCosSin( 0.5f * b3RevoluteJoint_GetLowerLimit( bone->jointId ) );
-				bone->upperHalf = b3ComputeCosSin( 0.5f * b3RevoluteJoint_GetUpperLimit( bone->jointId ) );
+				bone->lowerAngle = b3RevoluteJoint_GetLowerLimit( bone->jointId );
+				bone->upperAngle = b3RevoluteJoint_GetUpperLimit( bone->jointId );
+				bone->lowerHalf = b3ComputeCosSin( 0.5f * bone->lowerAngle );
+				bone->upperHalf = b3ComputeCosSin( 0.5f * bone->upperAngle );
 				break;
 			}
 			case nb_ballJoint:
@@ -13459,8 +13463,10 @@ nbFigureId nbCreateFigure( nbWorldId worldId, const nbFigureDef* def )
 				jointDef.armature = bone->armature;
 #endif
 				bone->jointId = b3CreateSphericalJoint( world->physicsWorld, &jointDef );
-				bone->lowerHalf = b3ComputeCosSin( 0.5f * b3SphericalJoint_GetLowerTwistLimit( bone->jointId ) );
-				bone->upperHalf = b3ComputeCosSin( 0.5f * b3SphericalJoint_GetUpperTwistLimit( bone->jointId ) );
+				bone->lowerAngle = b3SphericalJoint_GetLowerTwistLimit( bone->jointId );
+				bone->upperAngle = b3SphericalJoint_GetUpperTwistLimit( bone->jointId );
+				bone->lowerHalf = b3ComputeCosSin( 0.5f * bone->lowerAngle );
+				bone->upperHalf = b3ComputeCosSin( 0.5f * bone->upperAngle );
 				bone->coneHalf = b3ComputeCosSin( 0.5f * b3SphericalJoint_GetConeLimit( bone->jointId ) );
 #if NB_LIMIT_CENTER
 				bone->limitCenter = b3SphericalJoint_GetLimitCenter( bone->jointId );

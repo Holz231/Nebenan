@@ -123,6 +123,12 @@ typedef struct nbBone
 	b3CosSin upperHalf;
 	b3CosSin coneHalf;
 
+	// The limits of the twist as the angles Box3D keeps, which its joint compares with b3GetTwistAngle, see
+	// nbMatchHoldHinges in figure_match.c. The halves above come from b3ComputeCosSin, which is close, not exact: the
+	// half of the 5 degrees an elbow stretches past straight is the twist of an elbow 0.08 degrees past that limit.
+	float lowerAngle;
+	float upperAngle;
+
 	// A ball joint with a limit in each of four directions in place of the cone, see nbBoneDef::lowerSwingX: one over the
 	// tangent of a quarter of the limits about +x, -x, +y and -y of the joint frame as Box3D keeps them, and the square of
 	// the sine of half the least of them, within which every swing lies inside

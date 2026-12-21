@@ -525,14 +525,11 @@ static int MatchArmsTest( void )
 }
 
 // The angle a bone of a pose is turned about its hinge above the limit of the hinge to stretch, in radians, below zero
-// past that limit: from the sine of half of it as the library compares it, see nbMatchHoldHinges in figure_match.c
+// past that limit: as the joint of Box3D reads it and the check of the library with it, see nbHingeAngle
 static float HingeAngleOf( const nbBoneDef* bone, b3Quat rotation )
 {
-	b3Quat q = b3NormalizeQuat( b3MulQuat( b3MulQuat( b3Conjugate( bone->jointFrame ), rotation ), bone->jointFrame ) );
-	q = q.s < 0.0f ? b3NegateQuat( q ) : q;
-	b3CosSin half = b3ComputeCosSin( 0.5f * bone->lowerAngle );
-	float sine = ( half.cosine * q.v.z - half.sine * q.s ) / sqrtf( q.s * q.s + q.v.z * q.v.z );
-	return 2.0f * asinf( fmaxf( -1.0f, fminf( sine, 1.0f ) ) );
+	b3Quat joint = b3MulQuat( b3MulQuat( b3Conjugate( bone->jointFrame ), rotation ), bone->jointFrame );
+	return nbHingeAngle( b3NormalizeQuat( joint ) ) - bone->lowerAngle;
 }
 
 // A wave between 0 and 1 that goes up over nine frames and down over three
@@ -542,16 +539,16 @@ static float Wave( int frame )
 	return k < 9 ? (float)k / 9.0f : (float)( 12 - k ) / 3.0f;
 }
 
-#define NB_EXPECTED_MATCH_HINGE_HASH 0xe73c1b86u
+#define NB_EXPECTED_MATCH_HINGE_HASH 0x0a270a7au
 
 // After a bank that walks with its elbows at their limit to stretch and stands bending them 40 degrees over 0.3 s and
 // stretching them again over 0.1 s, see nbMatchHoldHinges in figure_match.c: steered ahead and nowhere in turns of a
 // second, it goes over from walking to standing with its elbows straighter than the frame it goes to, and that offset
 // still fades while the frames it is laid on stretch to the limit. The least and the most an elbow was turned about
 // its hinge above its limit to stretch and the least in the frames of the bank it played, in radians; in how many
-// updates an elbow lay at that limit, which no frame does, and in how many past it; the fastest an elbow turned in an
-// update, in degrees a second.
-static uint32_t RunMatchHingeScenario( float* lowest, float* highest, float* bankLowest, int* held, int* past,
+// updates an elbow lay at that limit, which no frame does, in how many past it and in how many nbCheckPoseJoint found
+// one past a limit; the fastest an elbow turned in an update, in degrees a second.
+static uint32_t RunMatchHingeScenario( float* lowest, float* highest, float* bankLowest, int* held, int* past, int* found,
 									   float* fastest )
 {
 	BankFile file;
@@ -606,6 +603,7 @@ static uint32_t RunMatchHingeScenario( float* lowest, float* highest, float* ban
 	*bankLowest = FLT_MAX;
 	*held = 0;
 	*past = 0;
+	*found = 0;
 	*fastest = 0.0f;
 	uint32_t hash = 2166136261u;
 	float before[2] = { 0.0f, 0.0f };
@@ -627,8 +625,9 @@ static uint32_t RunMatchHingeScenario( float* lowest, float* highest, float* ban
 			*lowest = fminf( *lowest, angle );
 			*highest = fmaxf( *highest, angle );
 			*bankLowest = fminf( *bankLowest, bankAngle );
-			*held += fabsf( angle ) < 2.0e-5f ? 1 : 0;
-			*past += angle <= -2.0e-5f ? 1 : 0;
+			*held += angle >= 0.0f && angle < 3.0e-5f ? 1 : 0;
+			*past += angle < 0.0f ? 1 : 0;
+			*found += nbCheckPoseJoint( bones, forearms[k], f->pose ).twist > 0.0f ? 1 : 0;
 			if ( step > 0 )
 			{
 				*fastest = fmaxf( *fastest, 60.0f * fabsf( angle - before[k] ) * 180.0f / B3_PI );
@@ -648,26 +647,28 @@ static uint32_t RunMatchHingeScenario( float* lowest, float* highest, float* ban
 }
 
 // An elbow follows the offset that fades after its bank went over to another frame only up to the limit of its hinge.
-// Without that, 21 December 2026, the elbows of this bank came 4.84 degrees past that limit and lay past it in 6
-// updates of the two; with it they lie at the limit in those 6.
+// Without that, 21 December 2026, the elbows of this bank came 4.92 degrees past that limit and lay past it in 6
+// updates of the two, as the joint reads their angle and by nbCheckPoseJoint; with it they lie at the limit in those
+// 6, 0.0006 degrees within.
 static int MatchHingeTest( void )
 {
 	float lowest, highest, bankLowest, fastest, lowestAgain, highestAgain, bankAgain, fastestAgain;
-	int held, heldAgain, past, pastAgain;
-	uint32_t hash = RunMatchHingeScenario( &lowest, &highest, &bankLowest, &held, &past, &fastest );
-	uint32_t again = RunMatchHingeScenario( &lowestAgain, &highestAgain, &bankAgain, &heldAgain, &pastAgain, &fastestAgain );
+	int held, heldAgain, past, pastAgain, found, foundAgain;
+	uint32_t hash = RunMatchHingeScenario( &lowest, &highest, &bankLowest, &held, &past, &found, &fastest );
+	uint32_t again =
+		RunMatchHingeScenario( &lowestAgain, &highestAgain, &bankAgain, &heldAgain, &pastAgain, &foundAgain, &fastestAgain );
 	nbBoneDef bones[BANK_BONES];
 	nbMakeHumanoidBones( 1.8f, 74.0f, bones, BANK_BONES );
 	float range = bones[nb_humanoidForearmLeft].upperAngle - bones[nb_humanoidForearmLeft].lowerAngle;
 	printf( "  elbows after a bank that bends and stretches them: %.4f to %.2f degrees above their limit to stretch, their "
-			"frames no lower than %.2f; at the limit in %d updates, past it in %d, at most %.0f degrees a second, hash "
-			"0x%08x\n",
+			"frames no lower than %.2f; at the limit in %d updates, past it in %d and by the check in %d, at most %.0f "
+			"degrees a second, hash 0x%08x\n",
 			(double)( lowest * 180.0f / B3_PI ), (double)( highest * 180.0f / B3_PI ),
-			(double)( bankLowest * 180.0f / B3_PI ), held, past, (double)fastest, hash );
+			(double)( bankLowest * 180.0f / B3_PI ), held, past, found, (double)fastest, hash );
 	ENSURE( bankLowest > 0.005f );
-	ENSURE( lowest > -2.0e-5f );
+	ENSURE( lowest >= 0.0f );
 	ENSURE( highest < range );
-	ENSURE( past == 0 );
+	ENSURE( past == 0 && found == 0 );
 	ENSURE( held >= 4 );
 	ENSURE( hash == again && held == heldAgain );
 	ENSURE( hash == NB_EXPECTED_MATCH_HINGE_HASH );
