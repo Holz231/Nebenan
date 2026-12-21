@@ -20371,6 +20371,178 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Scharniere nach einem Sprung der Bank: Ellbogen und Knie halten an der Grenze (21. Dezember 2026)
+
+Anlass ist der Rest aus „Überstreckte Ellbogen“ unten: In den Bewegungen, die die Bibliothek nach den Bänken spielt, lag
+ein Ellbogen noch in 0,97 % der Bilder über der Streckgrenze, bis 174° darüber, obwohl die Bilder der Bänke keinen
+überstreckten Ellbogen mehr haben. Der Nutzer hat entschieden, die Ursache zu messen und zu beheben („Ja, Rest messen“).
+
+**Was die Bibliothek nach einem Sprung tut.** Springt die Bank zu einem anderen Bild (`nbMatchJump` in
+`src/figure_match.c`), merkt sich die Bibliothek je Knochen den Versatz zwischen der Haltung, die die Figur hatte, und
+dem neuen Bild. Diesen Versatz legt sie auf die folgenden Bilder und lässt ihn abklingen (`NB_MATCH_FADE`, 0,25 s, an
+den Armen über längere Spannen; ein Versatz, der noch wächst, behält sein Tempo). So springt die Figur nicht. Eine
+Grenze eines Gelenks hielt dieser Schritt nicht: Die Summe aus Bild und Versatz kann über einer Grenze liegen, auch wenn
+jedes Bild innerhalb liegt.
+
+**Gemessen: Der Versatz ist die Ursache.** Eine Messkopie der Bibliothek (`tools/measure/rest_offsets.patch`) schreibt
+bei jedem Update für jedes Gelenk, wie weit das Bild der Bank und wie weit die Haltung mit dem Versatz über den Grenzen
+liegt, als Abstand zu der Drehung, die `nbLimitBoneRotation` innerhalb hält. Mit `NB_REST_HOLD=0` spielt sie Byte für
+Byte die 360 Aufnahmen der Daten von 8d (Stand 69bcbe8). In den 90 Läufen von `training8.sh` (30 Stile, zufällig, hart
+und wie mit Gamepad gesteuert, 4 Figuren je 60 s, 1 296 000 Updates):
+
+- Der Versatz schiebt ein Gelenk in 32 672 Gelenk-Updates weiter über seine Grenzen als sein Bild, um mehr als 1° in
+  15 025, mehr als 5° in 5 505, mehr als 20° in 1 572.
+- In jedem dieser 32 672 Fälle klingt gerade ein Versatz innerhalb seiner Spanne ab. Von den Fällen der Unterarme liegen
+  5 771 (links) und 5 064 (rechts) in den ersten 0,25 s nach dem Sprung.
+- Die Bilder der Bänke selbst liegen in 178 688 Gelenk-Updates über einer Grenze, das ist der Stand der Aufnahmen. Am
+  rechten Unterarm sind es 14 666 (1,13 %), keines mehr als 5°: die über 145° gebeugten Ellbogen. Am linken sind es 6.
+
+| Gelenk | weiter über der Grenze als sein Bild | mehr als 1° | 5° | 20° | höchstens | am meisten in |
+| --- | --- | --- | --- | --- | --- | --- |
+| Unterarm links | 6 379 (0,49 % der Updates) | 3 211 | 1 639 | 624 | 174,2° | Angry 1 049, Punch 1 002, Stiff 846 |
+| Unterarm rechts | 6 129 (0,47 %) | 4 148 | 2 526 | 915 | 174,4° | Angry 1 530, Punch 1 175, Elated 1 025 |
+| Bauch | 5 327 | 1 657 | 33 | 0 | 9,3° | |
+| Oberschenkel links | 3 579 | 1 202 | 309 | 0 | 18,2° | LeanBack 1 747 |
+| Hand rechts | 3 196 | 1 121 | 50 | 0 | 16,4° | Akimbo 3 101 |
+| Oberarm links | 1 807 | 537 | 245 | 9 | 56,9° | ArmsBehindBack 1 748 |
+| Hand links | 1 616 | 1 033 | 175 | 23 | 56,4° | |
+| Oberschenkel rechts | 1 513 | 598 | 197 | 0 | 17,7° | |
+| Fuß links | 1 155 | 646 | 174 | 1 | 22,7° | |
+| Fuß rechts | 938 | 472 | 136 | 0 | 18,1° | |
+| Kopf | 869 | 338 | 20 | 0 | 8,3° | |
+| Hals | 122 | 60 | 0 | 0 | 4,3° | |
+| Brust | 38 | 0 | 0 | 0 | 0,1° | |
+| Oberarm rechts | 2 | 2 | 1 | 0 | 6,3° | |
+| Unterschenkel links | 2 | 0 | 0 | 0 | 0,8° | |
+| alle | 32 672 | 15 025 | 5 505 | 1 572 | | |
+
+**Drei Wege, umschaltbar gemessen**, je dieselben 90 Läufe, bevor einer gebaut wurde. „Anteil“ heißt: Das Gelenk nimmt
+den größten Anteil seines Versatzes, mit dem es nicht weiter über seinen Grenzen liegt als sein Bild (16 Schritte einer
+Halbierung, `NB_REST_MODE`). An den Aufnahmen bei 30 Bildern je Sekunde, 648 360 Bilder (`rest_bins.py`), gegen den
+Stand vorher:
+
+| | jedes Gelenk nimmt einen Anteil | nur die Scharniere, Anteil | Scharniere an der Grenze gehalten (erste Fassung) |
+| --- | --- | --- | --- |
+| Gelenk-Updates weiter über der Grenze als das Bild | 0 | 20 162, keines an Unterarm und Unterschenkel | 20 162, keines an Unterarm und Unterschenkel |
+| Aufnahmen, die sich ändern | 315 von 360 | 167 | 167 |
+| Bilder mit einem Knochen woanders | 13 784 (2,13 %) | 7 392 (1,14 %) | 7 399 (1,14 %) |
+| Handgelenk woanders: Median, 95 %, höchstens | 5,3 / 119,9 / 343,1 mm | 5,9 / 144,7 / 343,1 mm | 5,9 / 144,7 / 343,1 mm |
+| Knöchel woanders | Median 6,7 mm, 95 % 110,8, höchstens 325,4; mehr als 50 mm in 360 Bildern | in einem Bild 5,1 mm | in einem Bild 5,1 mm |
+| Knie woanders | bis 170,7 mm | nirgends | nirgends |
+| Oberschenkel drehen in einem Bild mehr als 15° | 973-mal statt 870, höchstens 40,2° statt 24,7° | wie vorher | wie vorher |
+| Hände drehen in einem Bild höchstens | 76,3° statt 62,1° | wie vorher | wie vorher |
+
+Der Anteil für die Scharniere und das Halten an der Grenze geben dieselben Haltungen: Kein Knochen liegt 0,05 mm
+woanders. Gebaut ist das Halten, es braucht keine Suche. Der Weg über jedes Gelenk lässt keines über der Grenze,
+verschiebt aber Knöchel um bis zu 0,33 m und knickt Oberschenkel und Hände stärker als heute; er ist nicht gebaut.
+
+**Mit dem Netz von Training 6 unter starken Stößen**, dieselben 336 Läufe wie in „Überstreckte Ellbogen“ (zwölf Stile,
+wie mit Gamepad und zufällig gesteuert, `foot_deep.py`, Vorzeichentest über die Läufe gegen vorher):
+
+| | Stürze nach einem Stoß | je 100 Stöße | in mehr / weniger Läufen | p | Auffangen | p |
+| --- | --- | --- | --- | --- | --- | --- |
+| vorher (69bcbe8) | 298 von 22 750 | 1,31 | | | 6 136 | |
+| jedes Gelenk nimmt einen Anteil | 266 von 22 782 | 1,17 | 79 / 93 | 0,32 | 6 226 | 0,11 |
+| nur die Scharniere, Anteil | 308 von 22 751 | 1,35 | 76 / 71 | 0,74 | 6 162 | 0,56 |
+| Scharniere gehalten, erste Fassung (dd06b2b) | 299 von 22 804 | 1,31 | 70 / 79 | 0,51 | 6 083 | 0,73 |
+| Scharniere gehalten, gebaut (8832818) | 283 von 22 811 | 1,24 | 73 / 81 | 0,57 | 6 133 | 0,96 |
+
+In keiner Zeile ein belegter Unterschied. Der mittlere Abstand zur Animation ist überall 0,167 bis 0,168 m.
+
+**Aufstehen nach der Bank ohne Netz** (`nebenan_match_check getup`, 2 × 48 Stürze, Saaten 9151 und 9152,
+`getup_pairs.py`): Auf jedem Weg stehen 96 von 96 auf, und kein Sturz braucht eine andere Zahl von Bildern als vorher.
+Es ändern sich 96 der 96 Aufnahmen (jedes Gelenk), 24 (nur die Scharniere), 24 (gebaut).
+
+**Gebaut: `nbMatchHoldHinges`** in `src/figure_match.c`, nach dem Auflegen der Versätze. Ein Scharnier, also Ellbogen
+und Knie, folgt dem Versatz nur bis an seine Grenze und bleibt dort, bis Bild und Versatz zusammen wieder innerhalb
+liegen. Ein Bild der Bank, das selbst über dieser Grenze liegt, bleibt wie aufgenommen: Das Scharnier geht dann so weit
+wie sein Bild. Der Schwung des Gelenks bleibt, der Versatz selbst auch; die gehaltene Haltung fließt wie jede andere in
+den Versatz des nächsten Sprungs. Durch welche Grenze das Scharnier ging, entscheidet der Winkel des Bilds zusammen mit
+der Drehung des Versatzes um das Scharnier: Ein Versatz von fast einer halben Drehung legt einen gestreckten Ellbogen
+näher an die Beugegrenze als an die Streckgrenze, durch die er ging.
+
+**Erste Fassung, 0,08° daneben (dd06b2b).** Sie hielt das Scharnier an Cosinus und Sinus des halben Grenzwinkels, wie
+`nbBone` sie führt (`lowerHalf`, `upperHalf`). Die kommen aus `b3ComputeCosSin`, einer Näherung: Die Hälfte der 5°, die
+ein Ellbogen über gerade streckt, ist danach die Drehung eines Ellbogens 0,08° über dieser Grenze, so wie das Gelenk von
+Box3D (`b3GetTwistAngle`) und das Trainingsmodell den Winkel lesen. Die Messkopie maß mit denselben halben Winkeln und
+fand keinen Unterarm mehr über der Grenze. Erst die damit neu geschriebenen Daten zeigten es (`elbow_motions.py`): ein
+Ellbogen in 13 590 von 1 426 320 Bildern über der Streckgrenze (0,953 %, vorher 13 900), keiner mehr als 1°, der tiefste
+Winkel −5,06° bei einer Grenze von −4,98°.
+
+**Gebaut (8832818).** Die Regel misst den Winkel wie das Gelenk (`b3GetTwistAngle` gegen `nbBone::lowerAngle` und
+`upperAngle`, neu in `src/figure.h`) und hält 0,0006° innerhalb der Grenze (`NB_MATCH_HINGE_SLACK`). `nbMatchTwistAt`
+baut die Drehung zu einem Winkel und gleicht die Näherung von Box3D in drei Schritten aus. `hinge_npz.py` zählt Ellbogen
+und Knie in den 360 Aufnahmen, umgerechnet wie für das Training (`export_gait.py`, 648 360 Bilder, die Bereiche des
+Trainingsmodells):
+
+| | vor der Regel (69bcbe8) | erste Fassung (dd06b2b) | gebaut (8832818) |
+| --- | --- | --- | --- |
+| Bilder mit einem Ellbogen über der Streckgrenze | 6 290 (0,970 %) | 6 157 (0,950 %) | 0 |
+| linker Ellbogen darüber: Bilder, mehr als 1° / 5° / 20° | 3 645, 1 505 / 737 / 304 | 3 598, 0 / 0 / 0 | 0 |
+| rechter Ellbogen darüber | 2 662, 1 690 / 1 039 / 371 | 2 576, 0 / 0 / 0 | 0 |
+| tiefster Winkel eines Ellbogens | −179,5° | −5,064° | −4,985° |
+| linker Ellbogen über der Beugegrenze (145°) | 138, 131 / 85 / 12 | 0 | 0 |
+| rechter Ellbogen über der Beugegrenze | 7 177, 3 151 / 238 / 84 | 6 687, 2 736 / 0 / 0 | 6 687, 2 736 / 0 / 0 |
+| ein Knie über der Streckgrenze | 1 Bild, bis 5,72° | 1 Bild, 5,06° | 0, höchstens 4,984° |
+
+Über der Beugegrenze liegt der rechte Ellbogen noch in 6 687 Bildern, bis 3,9° darüber. Nach der Messkopie (Stand
+dd06b2b) liegt dabei kein Unterarm weiter über der Grenze als sein Bild: Es sind Bilder, in denen die Bank selbst ihn so
+weit beugt, und die Regel lässt sie wie aufgenommen.
+
+**Gegen den Stand vor der Regel** (`rest_bins.py`, 648 360 Bilder): 175 der 360 Aufnahmen ändern sich. In 8 546 Bildern
+(1,32 %) liegt ein Knochen woanders: ein Handgelenk im Median 4,0 mm, in 95 % der Fälle bis 138,8 mm, höchstens
+343,4 mm, mehr als 20 mm in 2 383 Bildern und mehr als 50 mm in 1 477; ein Knöchel in einem Bild um 5,7 mm. Becken und
+alles andere sind auf das Bit gleich. Unterarme drehen in einem Bild 21 192-mal mehr als 15° (vorher 21 412) und 309-mal
+mehr als 30° (317). Ihre Drehung ändert sich von einem Bild zum nächsten 240-mal um mehr als 20° (vorher 184), höchstens
+um 28,9° wie vorher: Das Halten an der Grenze knickt die Bewegung des Unterarms etwas öfter, nie stärker. Die Hände
+gehen gegen das Becken 222-mal mehr als 0,2 m in einem Bild (vorher 223) und 3-mal mehr als 0,3 m (3). Gegen die erste
+Fassung liegt ein Handgelenk im Median 0,4 mm woanders, in 95 % der Fälle bis 0,8 mm, höchstens 51,2 mm (mehr als 20 mm
+in 5 Bildern).
+
+**Tests.** `MatchHingeTest` (`test/test_bank.c`): eine Bank, die mit den Ellbogen an der Streckgrenze geht und sie im
+Stand in 0,3 s um 40° beugt und in 0,1 s wieder streckt. Ohne die Regel liegt ein Ellbogen in 6 Updates über der Grenze,
+bis 4,92°, auch nach `nbCheckPoseJoint`; mit ihr in keinem, in denselben 6 an der Grenze, 0,0006° innerhalb. Vier
+Prüfsummen ändern sich: die des neuen Tests und die von `TrackCatchTest`, `TrackAnimationTest` und `TrackManyTest`. Dort
+lag ein Scharnier nach einem Sprung über der Grenze; gezählt mit einer Zeile je gehaltenem Scharnier (Stand dd06b2b,
+halbe Winkel): `TrackManyTest` 381-mal, bis 6,8° darüber, davon 15-mal ein Knie; `TrackAnimationTest` 56-mal, bis 4,25°;
+`TrackCatchTest` 27-mal, bis 3,9°. Gehalten wird auch in `TrackLeaveTest` (9), `TrackCatchAimTest` (6),
+`TrackCatchLeanTest` (4, Knie) und `GetUpFeetTest` (10). 318 Tests unter Linux, MinGW und MSVC, 45 Prüfsummen überall
+gleich.
+
+**Daten.** Die Daten von 8d sind mit 8832818 neu geschrieben (`~/nebenan_t8d.pt`; die vor der Regel liegen daneben als
+`*_69bcbe8`, die Bänke in `~/t8/rest/banks_69bcbe8`). Geprüft:
+
+- Die 36 Bänke sind Byte für Byte dieselben, Quellen und Stöße auch; 12 032 Bewegungen und 3 226 222 Bilder wie vorher,
+  alle Werte endlich. Die 360 Aufnahmen nach den Bänken sind Byte für Byte die des Messlaufs, 175 unterscheiden sich von
+  denen vorher.
+- In den Trainingsdaten ändern sich 68 021 Bilder in 1 706 Bewegungen, nur an Unterarmen und Händen und in einer
+  Handvoll Bildern an Unterschenkeln und Füßen. Ein Körper liegt höchstens 0,343 m woanders, ein Bein höchstens 6 mm
+  (mehr als 1 mm in 2 Bildern).
+- `elbow_motions.py`: In den Bewegungen nach den Bänken liegt in keinem der 1 426 320 Bilder mehr ein Ellbogen über der
+  Streckgrenze (vorher in 13 900, 0,97 %); der tiefste Winkel ist −4,99°, innerhalb von 0,0001 rad an der Grenze von
+  −0,087 rad. Über der Beugegrenze liegt einer in 14 934 Bildern (1,05 %, vorher 16 270), keiner mehr als 5° (vorher
+  678, bis 178,8°), höchstens bei 148,9°. Stile, CMU und CrowdDNA sind unverändert. `elbow_rest.py` findet keinen Lauf
+  von Bildern über der Streckgrenze mehr.
+- Die schnellste Drehung und der weiteste Schritt eines Körpers in einem Bild sind dieselben wie vorher (80° in `Punch`,
+  0,393 m in `Elated`; 12 Bewegungen mit mehr als 60°, 26 mit mehr als 0,3 m).
+
+**Offen, zu entscheiden: die anderen Gelenke.** Bauch, Oberschenkel, Hände, linker Oberarm, Füße, Kopf, Hals und Brust
+folgen dem Versatz weiter über ihre Grenzen: in 20 162 Gelenk-Updates der 1 296 000 Updates weiter als ihr Bild, mehr
+als 5° in 1 340, mehr als 20° in 33 (Tabelle oben). Der gemessene Weg, jedem Gelenk nur einen Anteil seines Versatzes zu
+geben, lässt keines über der Grenze, verschiebt aber Knöchel um bis zu 0,33 m; ein Weg, der dabei die Füße an ihrem Ort
+lässt, ist nicht entworfen. Das ändert Bewegungen der Figur und ist eine Entscheidung des Nutzers.
+
+**Der über 145° gebeugte Ellbogen** der Aufnahmen bleibt, wie er ist; dazu ist nichts entschieden, siehe „Der Ellbogen
+über der Beugegrenze bleibt“ unten.
+
+**Nicht gemessen.** Was ein Netz tut, das mit den neuen Daten lernt. Wie ein Versatz von fast einer halben Drehung am
+Ellbogen entsteht (`Punch`, bis 174° über der Grenze). Ob die Knöchel, die der Weg über jedes Gelenk verschiebt, zu
+stehenden Füßen gehören.
+
+**Werkzeuge** in `tools/measure`: `rest_offsets.patch` (`git apply` auf dd06b2b; die Messkopie misst ein Scharnier noch
+an den halben Winkeln), `rest_offsets.sh`, `rest_log.py`, `rest_bins.py`, `hinge_npz.py`; dazu wie bisher
+`foot_deep.py`, `getup_pairs.py`, `elbow_motions.py` und `elbow_rest.py`.
+
 ### Überstreckte Ellbogen: gemessen und an die Grenze zurückgedreht (21. Dezember 2026)
 
 Auftrag des Nutzers: „Ellbogen messen“, aus der Liste der offenen Punkte. Gemessen ist an Kopien, ohne die Bibliothek,
@@ -20701,10 +20873,12 @@ der längste 28. Die 124 Ellbogen mehr als 90° darüber liegen alle in `Punch`,
 Meine Deutung, nicht gemessen: Nach jedem Sprung der Bank legt die Bibliothek einen Versatz auf die Haltung, der in
 0,25 s abklingt, das sind 7,5 Bilder der Trainingsdaten (`NB_MATCH_FADE` in `src/figure_match.c`), und hält dabei keine
 Grenze eines Gelenks. Die Länge der Läufe passt dazu. Belegt wäre es erst, wenn der Rest ohne den Versatz am Unterarm
-verschwindet. Das ist ein offener Punkt.
+verschwindet. Das war ein offener Punkt; am selben Tag ist es gemessen und behoben, siehe „Scharniere nach einem Sprung
+der Bank“ oben.
 
 **Nicht gemessen.** Was ein Netz tut, das mit den neuen Daten lernt. Ob der Anzug oder der Darsteller die Ellbogen der
-Stile überstreckt. Ob der Rest in den Bewegungen nach den Bänken vom abklingenden Versatz nach einem Sprung kommt.
+Stile überstreckt. Dass der Rest in den Bewegungen nach den Bänken vom abklingenden Versatz nach einem Sprung kommt, ist
+inzwischen gemessen, siehe „Scharniere nach einem Sprung der Bank“ oben.
 
 **Werkzeuge** in `tools/measure`: `elbow_within.sh` (der ganze Ablauf der Messung, etwa eine Stunde mit 10 Läufen
 nebeneinander), `elbow_past.py`, `elbow_file.py`, `elbow_within.py`, `arms_in.py`, `elbow_copy.py`, `bank_diff.py`,
@@ -22064,7 +22238,8 @@ von Schulter, Hüfte und Rumpf“ oben; `gudump.c` liegt seitdem als `tools/meas
 dreht seit demselben Tag 90° nach außen, siehe „Schulter 90° nach außen“.
 Die Ellbogen sind am 21. Dezember 2026 für sich gemessen, siehe „Überstreckte Ellbogen“ oben: In den Stilen hat die
 Aufnahme selbst sie überstreckt. Seit demselben Tag dreht die Umrechnung sie an die Grenze zurück
-(`nbHumanoidElbowsUnstretch`), auf Entscheidung des Nutzers.
+(`nbHumanoidElbowsUnstretch`), auf Entscheidung des Nutzers, und die Bibliothek hält Ellbogen und Knie nach einem Sprung
+der Bank an ihrer Grenze (`nbMatchHoldHinges`), siehe „Scharniere nach einem Sprung der Bank“ oben.
 
 ### Überschuss der Oberschenkel an den Fuß (19. Dezember 2026)
 

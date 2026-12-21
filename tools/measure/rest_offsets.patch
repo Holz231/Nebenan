@@ -1,0 +1,134 @@
+diff --git a/src/figure.c b/src/figure.c
+index 08d6d24..94ec74f 100644
+--- a/src/figure.c
++++ b/src/figure.c
+@@ -14490,3 +14490,9 @@ nbFigureStats nbWorld_GetFigureStats( nbWorldId worldId )
+ 	}
+ 	return stats;
+ }
++
++// MEASURING COPY, see tools/measure/rest_offsets.patch
++b3Quat nbRestLimit( const nbBone* bone, b3Quat rotation )
++{
++	return nbLimitBoneRotation( bone, rotation );
++}
+diff --git a/src/figure_match.c b/src/figure_match.c
+index f0e4c7c..7cc9b7e 100644
+--- a/src/figure_match.c
++++ b/src/figure_match.c
+@@ -550,6 +550,102 @@ static void nbMatchHoldHinges( nbFigure* f, const b3Quat* frame )
+ 	}
+ }
+ 
++// MEASURING COPY, see tools/measure/rest_offsets.patch
++#include <stdio.h>
++b3Quat nbRestLimit( const nbBone* bone, b3Quat rotation );
++static FILE* nbRestLog;
++static int nbRestMode = -1;
++static long nbRestUpdates;
++static int nbRestHoldOn = -1;
++
++// Whether the hinges are held, see nbMatchHoldHinges: not with NB_REST_HOLD=0
++static bool nbRestHold( void )
++{
++	if ( nbRestHoldOn < 0 )
++	{
++		const char* hold = getenv( "NB_REST_HOLD" );
++		nbRestHoldOn = hold != NULL && atoi( hold ) == 0 ? 0 : 1;
++	}
++	return nbRestHoldOn == 1;
++}
++
++static void nbRestEnd( void )
++{
++	if ( nbRestLog != NULL )
++	{
++		fprintf( nbRestLog, "updates %ld\n", nbRestUpdates );
++		fclose( nbRestLog );
++	}
++}
++
++// How far a rotation of a bone lies from the one within the limits of its joint, in radians
++static float nbRestPast( const nbFigure* f, int bone, b3Quat rotation )
++{
++	b3Quat within = nbRestLimit( f->bones + bone, rotation );
++	b3Quat off = b3NormalizeQuat( b3MulQuat( b3Conjugate( within ), rotation ) );
++	return 2.0f * b3Atan2( b3Length( off.v ), b3AbsFloat( off.s ) );
++}
++
++static void nbRestMeasure( nbFigure* f, const b3Quat* bank )
++{
++	if ( nbRestMode < 0 )
++	{
++		const char* mode = getenv( "NB_REST_MODE" );
++		nbRestMode = mode != NULL ? atoi( mode ) : 0;
++		const char* path = getenv( "NB_REST_LOG" );
++		if ( path != NULL )
++		{
++			nbRestLog = fopen( path, "w" );
++			atexit( nbRestEnd );
++		}
++	}
++	nbRestUpdates += 1;
++	if ( nbRestMode == 0 && nbRestLog == NULL )
++	{
++		return;
++	}
++	for ( int i = 1; i < f->boneCount && i < nb_humanoidBoneCount; ++i )
++	{
++		if ( f->bones[i].joint == nb_fixedJoint )
++		{
++			continue;
++		}
++		float bankPast = nbRestPast( f, i, bank[i] );
++		float past = nbRestPast( f, i, f->pose[i] );
++		b3Vec3 offset = nbMatchOffset( f, i );
++		float allowed = bankPast + 1.0e-5f;
++		float after = past;
++		float share = 1.0f;
++		bool hinge = f->bones[i].joint == nb_hingeJoint;
++		if ( past > allowed && ( nbRestMode == 1 || ( nbRestMode == 2 && hinge ) ) )
++		{
++			float low = 0.0f, high = 1.0f;
++			for ( int k = 0; k < 16; ++k )
++			{
++				float mid = 0.5f * ( low + high );
++				b3Quat q = b3NormalizeQuat( b3MulQuat( nbMatchExp( b3MulSV( mid, offset ) ), bank[i] ) );
++				if ( nbRestPast( f, i, q ) > allowed )
++				{
++					high = mid;
++				}
++				else
++				{
++					low = mid;
++				}
++			}
++			f->pose[i] = b3NormalizeQuat( b3MulQuat( nbMatchExp( b3MulSV( low, offset ) ), bank[i] ) );
++			after = nbRestPast( f, i, f->pose[i] );
++			share = low;
++		}
++		if ( nbRestLog != NULL && ( past > 1.0e-4f || bankPast > 1.0e-4f ) )
++		{
++			fprintf( nbRestLog, "%ld %d %.4f %.5f %.5f %.5f %.5f %.4f %.4f\n", nbRestUpdates, i, (double)f->matchSince,
++					 (double)bankPast, (double)past, (double)b3Length( offset ), (double)after, (double)share,
++					 (double)f->matchSpan[i] );
++		}
++	}
++}
++
+ // How far the root goes so that a foot on the ground stays where it stood while the heading turns by steer on top of
+ // the recording: the figure turns about its standing foot, where both stand about the one that moves less, and about
+ // its root in the air. Turned about the root, a foot 0.2 m from it slides at 0.1 m/s while the steering turns at its
+@@ -812,7 +908,11 @@ void nbMatchAdvance( const nbWorld* world, nbFigure* f, float timeStep )
+ 	{
+ 		f->pose[i] = b3NormalizeQuat( b3MulQuat( nbMatchExp( nbMatchOffset( f, i ) ), pose[i] ) );
+ 	}
+-	nbMatchHoldHinges( f, pose );
++	if ( nbRestHold() )
++	{
++		nbMatchHoldHinges( f, pose );
++	}
++	nbRestMeasure( f, pose );
+ 	f->root.q = b3NormalizeQuat( b3MulQuat( nbMatchExp( nbMatchOffset( f, 0 ) ), root.q ) );
+ 	float height = nbMatchFade( f->matchHeightFrom, f->matchHeightRate, f->matchHeightSpan, f->matchSince );
+ 	f->root.p = (b3Vec3){ 0.0f, root.p.y * scale + height, 0.0f };
