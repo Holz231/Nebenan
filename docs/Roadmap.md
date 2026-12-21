@@ -20609,12 +20609,28 @@ am Bauch (20 174, bis 11,1°) und an den Oberschenkeln (15 221 und 11 266, bis 2
 kleiner (18,5 statt 19,2°). Die Kästen sind nicht die Grenzen der Bibliothek, und die Ausgabe des Netzes reicht je
 Koordinate bis zum Doppelten der größten Grenze, siehe „Korrekturen statt ganzer Winkel“ in
 `tools/protomotions/README.md`. Was davon an der Zerlegung in drei Winkel liegt und was an Bildern, die selbst über
-einer Grenze liegen, und ob ein Bereich des Modells im Training irgendwo eine Haltung abschneidet, ist nicht gemessen.
+einer Grenze liegen, ist nicht gemessen.
 
-**Nicht gemessen.** Was ein Netz tut, das mit den neuen Daten lernt.
+**Schneiden die Bereiche im Training eine Haltung ab?** Nein, am selben Abend nachgemessen mit `range_reset.py` in der
+Umgebung von 8d (Rezept `mimic_match8.py`, Simulator nebenan, 256 Figuren, je Art der Daten achtmal gesetzt, zusammen
+8 192 Starts). In 1 762 Starts lag ein Gelenk als drei Scharniere über seinem Bereich, in 870 auch in den Koordinaten,
+mit denen ProtoMotions rechnet (ein Kugelgelenk als Drehvektor). Der Simulator setzt die Figur dort so genau wie in
+allen anderen Bildern, höchstens 0,00003° von der Bewegung. Eine Begrenzung auf die Bereiche hätte ein Gelenk um bis zu
+66° gedreht (die linke Hand in 100STYLE), in CMU um bis zu 31° (der rechte Oberschenkel). Die anderen Stellen, an die
+die Bereiche reichen, sind in 8d aus, so gibt die Umgebung es selbst aus: kein Rauschen beim Setzen (die einzige
+Stelle, die auf die Bereiche begrenzt), kein Zurückholen nach einem Sturz (das zieht Ziele innerhalb der Bereiche), als
+Abbruch nur der Abstand von 0,5 m, und die Belohnungen messen Körper, keine Gelenkkoordinaten. Die Federn ziehen zum
+Gelenk der Bewegung, gedreht um die Korrektur des Netzes (`nbsim_set_targets_on`); auf dem Weg dorthin begrenzt
+nichts, das ist im Code gelesen, nicht gemessen. Die Bereiche geben nur die Größe der Korrektur, je Koordinate das
+Doppelte der weitesten Grenze, höchstens 180°: Bauch und Rippen 50°, untere Brust und Brust 30°, Hals 70°, Kopf 80°,
+Füße 100°, Schultern, Hände und Oberschenkel 180°, Ellbogen 150°, Knie 165°. Weil es das Doppelte ist, reicht sie um
+eine Achse allein von jedem Ende eines Bereichs zum anderen. Das bestätigt die Lesart vom 16. Dezember („Das Modell für
+ProtoMotions schreibt die Grenzen als Kasten“: „nichts schneidet daran ab“) mit einer Messung.
+
+**Nicht gemessen.** Was ein Netz tut, das mit den neuen Daten lernt, und ob es an die Größe seiner Korrektur stößt.
 
 **Werkzeuge** in `tools/measure`: `joints_hold.patch` hat jetzt `NB_JOINTS_EDGE`, `joints_hold.sh` reicht es durch; neu
-ist `range_npz.py`.
+sind `range_npz.py` und `range_reset.py`.
 
 ### Scharniere nach einem Sprung der Bank: Ellbogen und Knie halten an der Grenze (21. Dezember 2026)
 

@@ -3467,8 +3467,11 @@ gegenüber `mimic_match7.py`, beide für genaueres Folgen:
 - **Korrekturen statt ganzer Winkel,** wie DReCon und SuperTrack: Die Federn ziehen jedes Gelenk dorthin, wo die
   Bewegung es eine Entscheidung voraus hat (der Knochen gegen seinen Elternknochen, aus den Drehungen der Körper,
   dieselbe Haltung, die das Netz als Ziel sieht), und die Ausgabe des Netzes dreht es von dort weiter: `Ziel = Gelenk
-  der Bewegung · exp(Skala · tanh(Ausgabe))`, die Skala wie bisher (ein Scharnier seine ganze Spanne, Ellbogen und Knie
-  2,617 rad; ein Kugelgelenk je Koordinate das Doppelte seiner größten Grenze, höchstens π). Ein Netz, das nichts
+  der Bewegung · exp(Skala · tanh(Ausgabe))`, die Skala wie bisher (ein Scharnier seine ganze Spanne, der Ellbogen
+  2,617 rad, das Knie seit seinen 160° 2,877 rad; ein Kugelgelenk je Koordinate das Doppelte seiner größten Grenze,
+  höchstens π). Die Bereiche des Modells schneiden dabei keine Haltung ab, sie geben nur diese Skala (gemessen am
+  21. Dezember 2026 mit `tools/measure/range_reset.py`, siehe „Kugelgelenke nach einem Sprung der Bank“ in
+  `docs/Roadmap.md`). Ein Netz, das nichts
   ausgibt, folgt der Bewegung allein über die Federn. Bisher war das Ziel `Versatz + Skala · tanh(Ausgabe)`, das Netz
   musste jedes Detail der Bewegung selbst nachbauen. Im Training: `nbsim_set_targets_on` in `sim/nebenan_sim.c`,
   `NebenanSimParams.residual` und `sim/nebenan/residual.py`. In der Bibliothek: Version 2 der Datei `NBTRACK1`,
