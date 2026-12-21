@@ -20371,13 +20371,13 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
-### Kugelgelenke nach einem Sprung der Bank: gemessen, zur Entscheidung (21. Dezember 2026)
+### Kugelgelenke nach einem Sprung der Bank: alle gehalten (21. Dezember 2026)
 
 Anlass ist der offene Punkt aus „Scharniere nach einem Sprung der Bank“ unten: Bauch, Oberschenkel, Hände, Oberarme,
 Füße, Kopf, Hals und Brust folgen dem abklingenden Versatz weiter über ihre Grenzen, und der dort gemessene Weg, jedem
 Gelenk nur einen Anteil seines Versatzes zu geben, verschob Knöchel um bis zu 0,33 m. Der Nutzer hat entschieden, einen
-Weg entwerfen und messen zu lassen, der die Füße an ihrem Ort lässt („Ja, messen“). Gebaut ist nichts: Die Bibliothek
-ist die von 6c2e708, die Daten von 8d sind unverändert.
+Weg entwerfen und messen zu lassen, der die Füße an ihrem Ort lässt („Ja, messen“). Gemessen ist auf 6c2e708. Danach
+hat er Weg 1 gewählt, und die Bibliothek hält seitdem alle Kugelgelenke, siehe „Gebaut: `nbMatchHoldJoints`“ unten.
 
 **Ergebnis in drei Sätzen.** Die 0,33 m kamen nicht vom Halten, sondern davon, dass der Weg von dort am Sprung auch
 abschnitt, was die Figur schon vor dem Sprung über der Grenze hatte; mit einer Regel, die diesen Rest abklingen lässt,
@@ -20526,10 +20526,95 @@ Prüfsummen unter Linux, MinGW und MSVC und neu geschriebene Daten von 8d.
 **Nicht gemessen.** Was ein Netz tut, das mit den neuen Daten lernt. Die Rechenzeit des Haltens. Die Grenzen der
 Kugelgelenke so, wie das Trainingsmodell sie liest (drei Bereiche je Gelenk statt der Ellipse). Dass der Körper der
 Figur einem Oberschenkel über der Grenze der Hüfte ohnehin nicht folgen kann, weil sein Gelenk dort hält, ist eine
-Überlegung und nicht gemessen. Die Messkopie ist nur unter Linux gelaufen.
+Überlegung und nicht gemessen. Die Messkopie ist nur unter Linux gelaufen. Die Rechenzeit, die
+Bereiche des Trainingsmodells und Windows sind seitdem gemessen, siehe „Gebaut“ unten.
 
 **Werkzeuge** in `tools/measure`: `joints_hold.patch`, `joints_hold.sh`, `joints_log.py`, `joints_rows.py`,
 `joints_ankle.py`; dazu wie bisher `rest_bins.py`, `foot_deep.py` und `getup_pairs.py`.
+
+**Entschieden: Weg 1.** Auf die Frage „Welchen Weg soll ich in die Bibliothek bauen?“ hat der Nutzer geantwortet „was du
+denkst am besten ist“, also mit der Empfehlung.
+
+**Gebaut: `nbMatchHoldJoints`** in `src/figure_match.c`, nach `nbMatchHoldHinges`. Jedes Kugelgelenk, also Rumpf, Hals,
+Kopf, Schultern, Handgelenke, Hüften und Knöchel, folgt dem abklingenden Versatz nur so weit über seine Grenzen, wie es
+darf: so weit wie sein Bild, eine Verdrehung nur durch dieselbe Grenze, oder so weit wie der abklingende Rest dessen,
+was es in der Haltung am Sprung über der Grenze hatte, je nachdem, was mehr ist. Der Rest ist das am Sprung mal die
+Länge des Versatzes jetzt durch seine Länge damals, höchstens alles. Liegt ein Gelenk mehr als 0,00001 rad
+(`NB_MATCH_JOINT_SLACK`) darüber, behält es den größten Anteil seiner Verdrehung und den größten seines Schwungs, mit
+dem es 0,00001 rad innerhalb liegt, jeden Teil für sich, durch 24 Halbierungen gesucht und um seine eigene Achse
+zurückgedreht, wie `nbHumanoidFeetWithin` einen Fuß dreht. Am Sprung merkt sich die Figur je Gelenk, wie weit es über
+seinen Grenzen lag und wie lang sein Versatz war (`matchJumpPast`, `matchJumpOffset` in `nbFigure`). Die Grenzen liest
+`nbFigureCheckBone` in `src/figure_check.c` aus Box3D, wie die Prüfung der Figur; dafür ist das Lesen in
+`nbCheckLimitsOf` herausgezogen, und `nbFigure_CheckPose` rechnet damit dasselbe wie vorher.
+
+**Anders als `NB_JOINTS_MODE=1` oben** setzt die Bibliothek erst 0,00001 rad über dem Erlaubten an und hält dann 0,00001
+rad innerhalb, wie `nbMatchHoldHinges` ein Scharnier hält. Die Messkopie hat das seitdem als `NB_JOINTS_EDGE=1` und
+spielt damit alle 360 Aufnahmen der 90 Läufe Byte für Byte wie die gebaute Bibliothek. Gegen `NB_JOINTS_MODE=1` ohne den
+Rand ändern sich 298 der 360 Aufnahmen, aber kein Knochen um 0,05 mm oder mehr (`rest_bins.py`). Die Zahlen oben gelten
+darum auch für die Bibliothek: Ein Knöchel liegt im Median 3,4 mm und höchstens 87 mm woanders, in 242 Bildern mehr als
+20 mm, ein stehender Knöchel geht in 32 Schritten mehr als 5 mm, höchstens 14,5 mm, und kein Kugelgelenk bleibt über dem
+Erlaubten.
+
+**Test.** `MatchJointTest` in `test/test_bank.c`, gebaut wie `MatchHingeTest`: In einer Bank geht die Figur mit beiden
+Oberarmen, die um die x-Achse ihres Gelenks bis 0,01 rad an die Grenze der Schulter geschwungen sind, und schwingt sie
+im Stand um 40° zurück und wieder vor. Ohne das Halten lagen die Oberarme dabei bis 4,58° über der Grenze, in 6 Updates;
+mit ihm liegen sie in diesen 6 an der Grenze, 0,0006° innerhalb. Keine andere Prüfsumme ändert sich. 319 Tests unter
+Linux, MinGW und MSVC, alle 46 Prüfsummen gleich; MSVC warnt in keiner der geänderten Dateien.
+
+**Rechenzeit.** In reinen Bank-Läufen ohne Physik (`nebenan_match_check corpus`, 4 Figuren je 60 s, sechs Stile, je der
+schnellste von drei Durchgängen) braucht die Bibliothek mit dem Halten 11,7 % mehr Zeit, 1,81 statt 1,62 s, etwa 2,2 µs
+je Figur und Update. Mit Physik, Netz und Stößen ist das nicht zu sehen: Sechs Läufe der Netzprüfung brauchen 36,93
+statt 37,05 s. Einzelne Läufe liegen bis 9 % auseinander, in beide Richtungen, aber derselbe Lauf mit demselben Programm
+schwankt zwischen zwei Durchgängen schon um bis zu 0,57 s (9,6 %). Das Halten prüft jedes Kugelgelenk in jedem Update;
+eine Abkürzung für Gelenke ohne Versatz ist darum nicht gebaut.
+
+**Mit dem Netz von Training 6 unter starken Stößen** (`foot_deep.py`, Vorzeichentest über die Läufe), die 336 Läufe von
+oben und dazu dieselben zwölf Stile mit weiteren Saaten:
+
+| Saaten | Läufe | Stürze nach einem Stoß, 6c2e708 | mit Halten | in mehr / weniger Läufen | p | Auffangen, 6c2e708 / mit Halten | in mehr / weniger Läufen | p |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 12007 bis 12143, die von oben | 336 | 283 von 22 811 (1,24 je 100) | 318 von 22 721 (1,40) | 88 / 74 | 0,31 | 6 133 / 5 997 | 142 / 158 | 0,39 |
+| 12149 bis 12269 | 336 | 328 von 22 503 (1,46) | 351 von 22 433 (1,56) | 86 / 73 | 0,34 | 6 325 / 6 268 | 147 / 157 | 0,61 |
+| 12277 bis 12517 | 672 | 616 von 46 148 (1,33) | 608 von 46 175 (1,32) | 154 / 154 | 1,00 | 12 661 / 12 479 | 277 / 329 | 0,038 |
+| alle | 1 344 | 1 227 von 91 462 (1,34) | 1 277 von 91 329 (1,40) | 328 / 301 | 0,30 | 25 119 / 24 744 | 566 / 644 | 0,027 |
+
+Die ersten beiden Sätze zeigten mit dem Halten mehr Stürze, zusammen 669 statt 611 (p = 0,15); darum sind 672 Läufe mit
+weiteren Saaten dazugekommen, und in ihnen fällt die Figur mit dem Halten nicht öfter (608 statt 616). Über alle 1 344
+Läufe ist bei den Stürzen kein Unterschied belegt (1,40 statt 1,34 je 100 Stöße, p = 0,30). Belegt ist, dass die Figur
+ihren Körper seltener auffängt, also seltener die Animation auf die Haltung der Körper setzt und von dort in der Bank
+sucht: 24 744 statt 25 119 Mal (−1,5 %), p = 0,027. Warum, ist nicht gemessen; eine Vermutung ist, dass der Körper einer
+gehaltenen Haltung, die wie er in den Grenzen liegt, öfter nah genug bleibt. Der mittlere Abstand zur Animation ist in
+beiden 0,1680 m. Wie weit die Stürze schon ohne echten Unterschied streuen, zeigt die Messkopie von Weg 1 oben: Sie
+unterscheidet sich von der Bibliothek in den Bank-Läufen um weniger als 0,05 mm und fiel in denselben ersten 336 Läufen
+288-mal statt 318-mal. `foot_deep.py` brach den Vorzeichentest ab 1 024 Läufen ab, weil 2,0 hoch n überläuft; behoben,
+für weniger Läufe gibt es Byte für Byte dasselbe aus.
+
+**Aufstehen nach der Bank ohne Netz** (2 × 48 Stürze, Saaten 9151 und 9152): 96 von 96 stehen auf, kein Sturz braucht
+eine andere Zahl von Bildern; es ändern sich 87 der 96 Aufnahmen, wie mit Weg 1 oben.
+
+**Daten von 8d neu geschrieben** mit `training8.sh` (die alten als `~/nebenan_t8d_6c2e708.*`): Die Bänke bleiben Byte
+für Byte (36 von 36), die 360 Aufnahmen nach den Bänken sind die des geprüften Laufs oben, 298 davon anders als vorher.
+Quellen, Stöße, Zahl und Länge der Bewegungen bleiben (12 032 Bewegungen, 3 226 222 Bilder), alle Werte endlich. In
+101 432 Bildern aus 2 482 Bewegungen ändert sich eine Zahl; ein Bein bewegt sich in 3 152 Bildern um mehr als 1 mm (0,1
+%), höchstens um 0,077 m, ein anderer Körper höchstens um 0,472 m, der Arm aus `Punch`. Die schnellste Drehung und der
+weiteste Schritt eines Körpers in einem Bild bleiben (80° in `Punch`, 0,393 m in `Elated`). Ellbogen und Knie bleiben in
+allen vier Teilen, wie sie waren (`elbow_motions.py`, `elbow_rest.py`, `hinge_npz.py`).
+
+**Die Bereiche des Trainingsmodells** (`range_npz.py`): Das Modell für ProtoMotions führt ein Kugelgelenk als drei
+Scharniere um die x-, die y- und die z-Achse, jedes mit einem eigenen Bereich, ein Kasten, wo die Bibliothek ihre
+Ellipse und ihre Drehgrenze hat. Schon mit 6c2e708 liegt in 106 645 der 648 360 Bilder nach den Bänken (16,45 %) eines
+davon über seinem Bereich, am häufigsten an den Händen (links 37 946 Bilder, bis 43,2°, rechts 27 083, bis 24,3°), dann
+am Bauch (20 174, bis 11,1°) und an den Oberschenkeln (15 221 und 11 266, bis 20,3° und 26,1°). Mit dem Halten sind es
+106 350 (16,40 %), kein Gelenk öfter, die Füße 2 157 und 1 794 statt 2 229 und 1 842; das Höchste wird nur am linken Fuß
+kleiner (18,5 statt 19,2°). Die Kästen sind nicht die Grenzen der Bibliothek, und die Ausgabe des Netzes reicht je
+Koordinate bis zum Doppelten der größten Grenze, siehe „Korrekturen statt ganzer Winkel“ in
+`tools/protomotions/README.md`. Was davon an der Zerlegung in drei Winkel liegt und was an Bildern, die selbst über
+einer Grenze liegen, und ob ein Bereich des Modells im Training irgendwo eine Haltung abschneidet, ist nicht gemessen.
+
+**Nicht gemessen.** Was ein Netz tut, das mit den neuen Daten lernt.
+
+**Werkzeuge** in `tools/measure`: `joints_hold.patch` hat jetzt `NB_JOINTS_EDGE`, `joints_hold.sh` reicht es durch; neu
+ist `range_npz.py`.
 
 ### Scharniere nach einem Sprung der Bank: Ellbogen und Knie halten an der Grenze (21. Dezember 2026)
 
@@ -20686,13 +20771,14 @@ gleich.
 - Die schnellste Drehung und der weiteste Schritt eines Körpers in einem Bild sind dieselben wie vorher (80° in `Punch`,
   0,393 m in `Elated`; 12 Bewegungen mit mehr als 60°, 26 mit mehr als 0,3 m).
 
-**Offen, zu entscheiden: die anderen Gelenke.** Bauch, Oberschenkel, Hände, linker Oberarm, Füße, Kopf, Hals und Brust
+**Die anderen Gelenke, am selben Tag entschieden.** Bauch, Oberschenkel, Hände, linker Oberarm, Füße, Kopf, Hals und Brust
 folgen dem Versatz weiter über ihre Grenzen: in 20 162 Gelenk-Updates der 1 296 000 Updates weiter als ihr Bild, mehr
 als 5° in 1 340, mehr als 20° in 33 (Tabelle oben). Der gemessene Weg, jedem Gelenk nur einen Anteil seines Versatzes zu
 geben, lässt keines über der Grenze, verschiebt aber Knöchel um bis zu 0,33 m; ein Weg, der dabei die Füße an ihrem Ort
 lässt, ist nicht entworfen. Das ändert Bewegungen der Figur und ist eine Entscheidung des Nutzers. Nachtrag vom selben
-Tag: Wege dafür sind entworfen und gemessen, siehe „Kugelgelenke nach einem Sprung der Bank“ oben. Dort ist auch
-gemessen, dass die verschobenen Knöchel fast alle zu stehenden Füßen gehören.
+Tag: Wege dafür sind entworfen und gemessen, und seitdem hält die Bibliothek alle Kugelgelenke (`nbMatchHoldJoints`),
+auf Entscheidung des Nutzers, siehe „Kugelgelenke nach einem Sprung der Bank“ oben. Dort ist auch gemessen, dass die
+verschobenen Knöchel fast alle zu stehenden Füßen gehören.
 
 **Der über 145° gebeugte Ellbogen** der Aufnahmen bleibt, wie er ist; dazu ist nichts entschieden, siehe „Der Ellbogen
 über der Beugegrenze bleibt“ unten.
@@ -22401,7 +22487,9 @@ dreht seit demselben Tag 90° nach außen, siehe „Schulter 90° nach außen“
 Die Ellbogen sind am 21. Dezember 2026 für sich gemessen, siehe „Überstreckte Ellbogen“ oben: In den Stilen hat die
 Aufnahme selbst sie überstreckt. Seit demselben Tag dreht die Umrechnung sie an die Grenze zurück
 (`nbHumanoidElbowsUnstretch`), auf Entscheidung des Nutzers, und die Bibliothek hält Ellbogen und Knie nach einem Sprung
-der Bank an ihrer Grenze (`nbMatchHoldHinges`), siehe „Scharniere nach einem Sprung der Bank“ oben.
+der Bank an ihrer Grenze (`nbMatchHoldHinges`), siehe „Scharniere nach einem Sprung der Bank“ oben. Seit demselben Tag
+hält sie auch die Kugelgelenke so (`nbMatchHoldJoints`), ebenfalls auf Entscheidung des Nutzers, siehe „Kugelgelenke
+nach einem Sprung der Bank“ oben.
 
 ### Überschuss der Oberschenkel an den Fuß (19. Dezember 2026)
 

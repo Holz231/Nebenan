@@ -675,6 +675,137 @@ static int MatchHingeTest( void )
 	return 0;
 }
 
+#define NB_EXPECTED_MATCH_JOINT_HASH 0x9b8db33eu
+
+// After a bank that walks with its upper arms swung up near the limit of the shoulder about the x axis of its joint and
+// stands swinging them back 40 degrees over 0.3 s and up again over 0.1 s, see nbMatchHoldJoints in figure_match.c: as
+// RunMatchHingeScenario with the shoulders, a ball joint. How far an upper arm lay past the limits of its shoulder at the
+// most, by nbCheckPoseJoint, in radians, in how many updates of the two past them and in how many held, less than twice
+// NB_MATCH_JOINT_SLACK within them; how far its frames lay past them at the most, below zero within; and the fastest an
+// upper arm turned in an update, in degrees a second.
+static uint32_t RunMatchJointScenario( float* most, int* past, int* held, float* bankMost, float* fastest )
+{
+	BankFile file;
+	MakeBankFileOf( &file, 90, 60, 1.5f, false );
+	nbBoneDef bones[BANK_BONES];
+	float stand = nbMakeHumanoidBones( 1.8f, 74.0f, bones, BANK_BONES );
+	int arms[2] = { nb_humanoidUpperArmLeft, nb_humanoidUpperArmRight };
+	float* rows = (float*)( file.data + 28 + 2 * 36 );
+	for ( int i = 0; i < 150; ++i )
+	{
+		float wave = i < 90 ? 0.0f : Wave( i - 90 + 8 );
+		for ( int k = 0; k < 2; ++k )
+		{
+			const nbBoneDef* bone = bones + arms[k];
+			b3Quat center = bone->limitCenter;
+			if ( center.v.x == 0.0f && center.v.y == 0.0f && center.v.z == 0.0f )
+			{
+				center = b3Quat_identity;
+			}
+			b3Quat swing = b3MakeQuatFromAxisAngle( b3Vec3_axisX, bone->upperSwingX - 0.01f - 0.7f * wave );
+			b3Quat joint = b3MulQuat( center, swing );
+			b3Quat q = b3NormalizeQuat( b3MulQuat( b3MulQuat( bone->jointFrame, joint ), b3Conjugate( bone->jointFrame ) ) );
+			float* out = rows + (size_t)i * BANK_WIDTH + 7 + 4 * ( arms[k] - 1 );
+			out[0] = q.v.x;
+			out[1] = q.v.y;
+			out[2] = q.v.z;
+			out[3] = q.s;
+		}
+	}
+	nbMotionBank* bank = nbCreateMotionBank( file.data, file.size );
+	free( file.data );
+
+	b3WorldDef worldDef = b3DefaultWorldDef();
+	b3WorldId physics = b3CreateWorld( &worldDef );
+	b3BodyDef bodyDef = b3DefaultBodyDef();
+	bodyDef.position = ( b3Vec3 ){ 0.0f, -1.0f, 0.0f };
+	b3BoxHull box = b3MakeBoxHull( 50.0f, 1.0f, 50.0f );
+	b3ShapeDef shapeDef = b3DefaultShapeDef();
+	b3CreateHullShape( b3CreateBody( physics, &bodyDef ), &shapeDef, &box.base );
+	nbWorldDef def = nbDefaultWorldDef();
+	def.physicsWorld = physics;
+	nbWorldId world = nbCreateWorld( &def );
+
+	nbRigDef rig = nbDefaultRigDef();
+	rig.bones = bones;
+	rig.boneCount = BANK_BONES;
+	nbFigureDef figureDef = nbDefaultFigureDef();
+	figureDef.rig = &rig;
+	figureDef.standHeight = stand;
+	figureDef.steered = true;
+	nbFigureId figure = nbCreateFigure( world, &figureDef );
+	nbFigure_SetMotionBank( figure, bank );
+
+	nbSteer walk = { { 0.0f, 0.0f, 1.5f }, 0.0f, false, false };
+	nbSteer still = { { 0.0f, 0.0f, 0.0f }, 0.0f, false, false };
+	*most = -FLT_MAX;
+	*bankMost = -FLT_MAX;
+	*past = 0;
+	*held = 0;
+	*fastest = 0.0f;
+	uint32_t hash = 2166136261u;
+	b3Quat before[2] = { b3Quat_identity, b3Quat_identity };
+	for ( int step = 0; step < 300; ++step )
+	{
+		nbFigure_Steer( figure, ( step / 60 ) % 2 == 0 ? &walk : &still );
+		nbWorld_Step( world, 1.0f / 60.0f, 4 );
+		const nbFigure* f = ArmsFigureOf( world, figure );
+		b3Quat frame[BANK_BONES];
+		b3Transform root;
+		b3Vec3 ground;
+		float heading;
+		nbBankSample( bank, f->matchTime, frame, &root, &ground, &heading );
+		for ( int k = 0; k < 2; ++k )
+		{
+			nbJointCheck check = nbCheckPoseJoint( bones, arms[k], f->pose );
+			nbJointCheck bankCheck = nbCheckPoseJoint( bones, arms[k], frame );
+			float over = fmaxf( check.twist, check.swing );
+			*most = fmaxf( *most, over );
+			*bankMost = fmaxf( *bankMost, fmaxf( bankCheck.twist, bankCheck.swing ) );
+			*past += over > 0.0f ? 1 : 0;
+			*held += over <= 0.0f && over > -2.0e-5f ? 1 : 0;
+			b3Quat turn = b3MulQuat( b3Conjugate( before[k] ), f->pose[arms[k]] );
+			if ( step > 0 )
+			{
+				float angle = 2.0f * atan2f( b3Length( turn.v ), fabsf( turn.s ) );
+				*fastest = fmaxf( *fastest, 60.0f * angle * 180.0f / B3_PI );
+			}
+			before[k] = f->pose[arms[k]];
+		}
+		const unsigned char* bytes = (const unsigned char*)f->pose;
+		for ( size_t k = 0; k < sizeof( b3Quat ) * BANK_BONES; ++k )
+		{
+			hash = ( hash ^ bytes[k] ) * 16777619u;
+		}
+	}
+	nbDestroyWorld( world );
+	b3DestroyWorld( physics );
+	nbDestroyMotionBank( bank );
+	return hash;
+}
+
+// An upper arm follows the offset that fades after its bank went over to another frame only up to the limits of its
+// shoulder, as an elbow up to the limit of its hinge, see MatchHingeTest. Without that, 21 December 2026, the upper arms
+// of this bank came 4.58 degrees past the limits of the shoulder and lay past them in 6 updates of the two, by
+// nbCheckPoseJoint; with it they lie at the limit in those 6, 0.0006 degrees within.
+static int MatchJointTest( void )
+{
+	float most, bankMost, fastest, mostAgain, bankAgain, fastestAgain;
+	int past, held, pastAgain, heldAgain;
+	uint32_t hash = RunMatchJointScenario( &most, &past, &held, &bankMost, &fastest );
+	uint32_t again = RunMatchJointScenario( &mostAgain, &pastAgain, &heldAgain, &bankAgain, &fastestAgain );
+	printf( "  upper arms after a bank that swings them back and up to the limit of the shoulder: %.4f degrees past it at "
+			"the most, their frames %.2f; past it in %d updates, held at it in %d, at most %.0f degrees a second, hash "
+			"0x%08x\n",
+			(double)( most * 180.0f / B3_PI ), (double)( bankMost * 180.0f / B3_PI ), past, held, (double)fastest, hash );
+	ENSURE( bankMost < -0.005f );
+	ENSURE( past == 0 && most <= 0.0f );
+	ENSURE( held >= 4 );
+	ENSURE( hash == again && held == heldAgain && most == mostAgain );
+	ENSURE( hash == NB_EXPECTED_MATCH_JOINT_HASH );
+	return 0;
+}
+
 // How long until a figure looks in its bank again, as the library keeps it
 static float MatchClock( nbWorldId world, nbFigureId figure )
 {
@@ -1379,6 +1510,7 @@ int BankTest( void )
 	RUN_TEST( MatchSteeredTest );
 	RUN_TEST( MatchArmsTest );
 	RUN_TEST( MatchHingeTest );
+	RUN_TEST( MatchJointTest );
 	RUN_TEST( GetUpAfterBankTest );
 	RUN_TEST( GetUpFeetTest );
 	RUN_TEST( GetUpHitTest );

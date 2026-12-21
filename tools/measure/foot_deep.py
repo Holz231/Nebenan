@@ -1,4 +1,4 @@
-"""netsum2.py dirA dirB: the runs of both, A now and B the measuring copy: the falls after a push, pushes, all falls,
+"""foot_deep.py dirA dirB: the runs of both, A now and B the measuring copy: the falls after a push, pushes, all falls,
 catches and the mean error, the runs whose output differs at all, and those with more and fewer falls after a push, with
 the exact two-sided sign test"""
 import glob, math, os, re, sys
@@ -22,7 +22,8 @@ def sign(more, fewer):
     if n == 0:
         return 1.0
     k = min(more, fewer)
-    return min(1.0, 2.0 * sum(math.comb(n, i) for i in range(k + 1)) / 2.0 ** n)
+    # in whole numbers, divided at the end: 2.0 ** n and the sum as a float overflow past 1023 runs
+    return min(1.0, 2 * sum(math.comb(n, i) for i in range(k + 1)) / 2 ** n)
 
 
 both = sorted(r for v, r in rows if v == 'A' and ('B', r) in rows)

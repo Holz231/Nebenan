@@ -474,6 +474,67 @@ nbPoseCheck nbCheckClip( const nbRigDef* rig, const nbClipDef* clip, float* past
 	return nbCheckRigPoses( rig, clip->keyframes, NULL, clip->keyframeCount, past, capacity );
 }
 
+// The limits of the joint of a bone of a figure as Box3D keeps them, as the check takes them, for a hinge or a ball joint
+static void nbCheckLimitsOf( const nbBone* bone, nbCheckBone* check )
+{
+	if ( bone->joint == nb_hingeJoint )
+	{
+		check->lowerAngle = b3RevoluteJoint_GetLowerLimit( bone->jointId );
+		check->upperAngle = b3RevoluteJoint_GetUpperLimit( bone->jointId );
+		return;
+	}
+	check->lowerAngle = b3SphericalJoint_GetLowerTwistLimit( bone->jointId );
+	check->upperAngle = b3SphericalJoint_GetUpperTwistLimit( bone->jointId );
+	check->coneAngle = b3SphericalJoint_GetConeLimit( bone->jointId );
+#if NB_CHECK_LIMIT_CENTER
+	check->limitCenter = b3SphericalJoint_GetLimitCenter( bone->jointId );
+	check->hasLimitCenter = check->limitCenter.v.x != 0.0f || check->limitCenter.v.y != 0.0f || check->limitCenter.v.z != 0.0f;
+#endif
+#if NB_CHECK_SWING_LIMITS
+	if ( b3SphericalJoint_IsSwingLimitEnabled( bone->jointId ) )
+	{
+		float lowerX, upperX, lowerY, upperY;
+		b3SphericalJoint_GetSwingLimits( bone->jointId, &lowerX, &upperX, &lowerY, &upperY );
+		check->swingLimits = true;
+		check->swingTans[0] = b3TanQuarter( upperX );
+		check->swingTans[1] = b3TanQuarter( -lowerX );
+		check->swingTans[2] = b3TanQuarter( upperY );
+		check->swingTans[3] = b3TanQuarter( -lowerY );
+		check->swingAfterTwist = b3SphericalJoint_IsSwingAfterTwist( bone->jointId );
+		// Box3D has those about y for the hinge of the parent before the last step, the check takes them for it now
+		check->followsBend = bone->followsBend;
+		check->swingY[0] = bone->swingY[0];
+		check->swingY[1] = bone->swingY[1];
+		check->swingYBent[0] = bone->swingYBent[0];
+		check->swingYBent[1] = bone->swingYBent[1];
+		check->bendFrom = bone->bendFrom;
+		check->bendTo = bone->bendTo;
+	}
+#endif
+}
+
+nbCheckBone nbFigureCheckBone( const nbFigure* f, int i, const b3Quat* pose )
+{
+	const nbBone* bone = f->bones + i;
+	nbCheckBone check = { 0 };
+	check.parent = bone->parent;
+	check.joint = bone->joint;
+	check.limitCenter = b3Quat_identity;
+	if ( bone->joint == nb_fixedJoint )
+	{
+		return check;
+	}
+	nbCheckLimitsOf( bone, &check );
+	int parent = bone->parent;
+	if ( check.followsBend && parent > 0 && f->bones[parent].joint == nb_hingeJoint )
+	{
+		b3Quat frame = f->bones[parent].jointFrame;
+		b3Quat q = b3NormalizeQuat( b3MulQuat( b3MulQuat( b3Conjugate( frame ), pose[parent] ), frame ) );
+		check = nbBendCheckBone( &check, nbHingeAngle( q ) );
+	}
+	return check;
+}
+
 // The bones where the physics has them, in the frame of the root, with the joints and the shapes Box3D keeps for them:
 // what is past a limit or in another bone here is what Box3D would push back if the bones were dynamic. It stands
 // here and not in figure.c so that file compiles to what it was: a function more in it changed what the compiler
@@ -532,41 +593,7 @@ nbPoseCheck nbFigure_CheckPose( nbFigureId figureId, float* past, int capacity )
 		b3Quat frameA = b3MulQuat( transforms[bone->parent].q, b3Joint_GetLocalFrameA( bone->jointId ).q );
 		b3Quat frameB = b3MulQuat( transforms[i].q, b3Joint_GetLocalFrameB( bone->jointId ).q );
 		joints[i] = b3NormalizeQuat( b3InvMulQuat( frameA, frameB ) );
-		if ( bone->joint == nb_hingeJoint )
-		{
-			check->lowerAngle = b3RevoluteJoint_GetLowerLimit( bone->jointId );
-			check->upperAngle = b3RevoluteJoint_GetUpperLimit( bone->jointId );
-			continue;
-		}
-		check->lowerAngle = b3SphericalJoint_GetLowerTwistLimit( bone->jointId );
-		check->upperAngle = b3SphericalJoint_GetUpperTwistLimit( bone->jointId );
-		check->coneAngle = b3SphericalJoint_GetConeLimit( bone->jointId );
-#if NB_CHECK_LIMIT_CENTER
-		check->limitCenter = b3SphericalJoint_GetLimitCenter( bone->jointId );
-		check->hasLimitCenter =
-			check->limitCenter.v.x != 0.0f || check->limitCenter.v.y != 0.0f || check->limitCenter.v.z != 0.0f;
-#endif
-#if NB_CHECK_SWING_LIMITS
-		if ( b3SphericalJoint_IsSwingLimitEnabled( bone->jointId ) )
-		{
-			float lowerX, upperX, lowerY, upperY;
-			b3SphericalJoint_GetSwingLimits( bone->jointId, &lowerX, &upperX, &lowerY, &upperY );
-			check->swingLimits = true;
-			check->swingTans[0] = b3TanQuarter( upperX );
-			check->swingTans[1] = b3TanQuarter( -lowerX );
-			check->swingTans[2] = b3TanQuarter( upperY );
-			check->swingTans[3] = b3TanQuarter( -lowerY );
-			check->swingAfterTwist = b3SphericalJoint_IsSwingAfterTwist( bone->jointId );
-			// Box3D has those about y for the hinge of the parent before the last step, the check takes them for it now
-			check->followsBend = bone->followsBend;
-			check->swingY[0] = bone->swingY[0];
-			check->swingY[1] = bone->swingY[1];
-			check->swingYBent[0] = bone->swingYBent[0];
-			check->swingYBent[1] = bone->swingYBent[1];
-			check->bendFrom = bone->bendFrom;
-			check->bendTo = bone->bendTo;
-		}
-#endif
+		nbCheckLimitsOf( bone, check );
 	}
 
 	nbPoseCheck check = nbCheckBones( bones, count, joints, transforms, rest, past, capacity );
@@ -2196,7 +2223,7 @@ nbLegsUntwistResult nbHumanoidLegsUntwist( const nbRigDef* rig, b3Quat* rotation
 
 // A rotation about the axis of q by a share of it, none of it at 0 and all of it at 1: the unit quaternion on the line
 // between the two, which needs no sine. Its angle grows with the share, and a search needs no more.
-static b3Quat nbWithinShare( b3Quat q, float share )
+b3Quat nbWithinShare( b3Quat q, float share )
 {
 	return b3NormalizeQuat( ( b3Quat ){ { share * q.v.x, share * q.v.y, share * q.v.z }, 1.0f - share + share * q.s } );
 }

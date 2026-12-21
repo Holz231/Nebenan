@@ -625,6 +625,10 @@ typedef struct nbFigure
 	b3Vec3 matchFrom3[nb_humanoidBoneCount];
 	b3Vec3 matchRate3[nb_humanoidBoneCount];
 	bool matchVector;
+	// How far each ball joint lay past its limits in the pose its offset started from at the last jump, and how long
+	// that offset was then, see nbMatchHoldJoints
+	nbJointCheck matchJumpPast[nb_humanoidBoneCount];
+	float matchJumpOffset[nb_humanoidBoneCount];
 	float matchHeightFrom;
 	float matchHeightRate;
 	float matchHeightSpan;
@@ -1329,6 +1333,14 @@ void nbBendLimits( const float straight[2], const float bent[2], float bendFrom,
 // A bone of the check with the swing limits about y it has for an angle of the hinge of its parent, see
 // nbBoneDef::lowerSwingYBent, a bone whose limits follow no hinge as it is
 nbCheckBone nbBendCheckBone( const nbCheckBone* bone, float parentAngle );
+
+// A bone of the check for a bone of a figure, with the limits its joint has in Box3D as nbFigure_CheckPose takes
+// them, those about y that follow the hinge of its parent for the angle that hinge has in pose, see
+// nbMatchHoldJoints in figure_match.c
+nbCheckBone nbFigureCheckBone( const nbFigure* f, int bone, const b3Quat* pose );
+
+// A rotation about the axis of q by a share of it, none at 0 and all of it at 1, see nbHumanoidFeetWithin
+b3Quat nbWithinShare( b3Quat q, float share );
 
 // Checks a pose of count bones: the rotation of every joint as Box3D sees it, the bones in a frame of their own, and
 // the same at rest, where bones may lie in each other already, see nbPoseCheck. Past may be null.

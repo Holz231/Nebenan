@@ -76,6 +76,14 @@
 // 0.0006 degrees, more than rounding makes of a frame that lies at its limit. Held, it lies this far within.
 #define NB_MATCH_HINGE_SLACK 1.0e-5f
 
+// How far past what nbMatchHoldJoints lets it a ball joint of a pose with its offset may lie before it is held there, in
+// radians, as NB_MATCH_HINGE_SLACK. Held, it lies this far within that, and the twist or the swing that lies within
+// stays as it is.
+#define NB_MATCH_JOINT_SLACK 1.0e-5f
+
+// Steps of the search for the share of its twist or its swing a held ball joint keeps, each halving what is left
+#define NB_MATCH_JOINT_STEPS 24
+
 // The fastest an offset that fades from rest goes, see nbMatchFade, against the offset over the span: 135/64, a quarter
 // of the way through the span
 #define NB_MATCH_FADE_PEAK 2.109375f
@@ -332,6 +340,9 @@ static void nbMatchFadeRotation( nbFigure* f, int slot, b3Quat had, b3Quat befor
 	f->matchSpan[slot] = span;
 }
 
+// How far each ball joint lies past its limits in the pose its offset starts from, see nbMatchHoldJoints
+static void nbMatchKeepJumpPast( nbFigure* f );
+
 // Go over to a frame: the offsets of the pose, root and height from the bank as they are now and how fast they went,
 // which fade from here, see nbMatchFade; that of the velocity of the capsule follows in the next update. Those of the
 // arms fade no faster than armRate where it is not zero, see NB_MATCH_ARM_RATE.
@@ -370,6 +381,7 @@ static void nbMatchJump( nbFigure* f, const nbMotionBank* bank, float time, bool
 	f->matchGround = ground;
 	f->matchGroundHeading = heading;
 	f->matchSince = 0.0f;
+	nbMatchKeepJumpPast( f );
 }
 
 // A figure that followed its animation with a network goes back to it, see nbFigure_StopTracking: its pose and root
@@ -517,11 +529,7 @@ static b3Quat nbMatchTwistAt( float angle )
 // A first version held a hinge at the cosine and sine of half its limit as nbBone keeps them: 0.08 degrees past the
 // limit to stretch as the joint and the model of the training read it, in 6157 of those frames, see
 // tools/measure/hinge_npz.py.
-// Not held: the other joints, which the offset pushed farther past their limits than their frames in 20 162 updates of
-// a joint, by more than 5 degrees in 1340 and 20 in 33. Every joint taking the largest share of its offset with which
-// it lies no farther past than its frame left none, but ankles lay up to 0.33 m from where they were, over 50 mm in
-// 360 of 648 360 frames, thighs turned up to 40 degrees in 1/30 s where they did 25, hands 76 where 62; not built, see
-// tools/measure/rest_offsets.patch.
+// The ball joints are held after this, see nbMatchHoldJoints.
 static void nbMatchHoldHinges( nbFigure* f, const b3Quat* frame )
 {
 	for ( int i = 1; i < nb_humanoidBoneCount; ++i )
@@ -570,6 +578,163 @@ static void nbMatchHoldHinges( nbFigure* f, const b3Quat* frame )
 		}
 		b3Quat held = b3MulQuat( b3MulQuat( q, b3Conjugate( twist ) ), to );
 		f->pose[i] = b3NormalizeQuat( b3MulQuat( b3MulQuat( bone->jointFrame, held ), b3Conjugate( bone->jointFrame ) ) );
+	}
+}
+
+static void nbMatchKeepJumpPast( nbFigure* f )
+{
+	for ( int i = 1; i < nb_humanoidBoneCount; ++i )
+	{
+		const nbBone* bone = f->bones + i;
+		if ( bone->joint != nb_ballJoint )
+		{
+			continue;
+		}
+		nbCheckBone check = nbFigureCheckBone( f, i, f->pose );
+		f->matchJumpPast[i] = nbCheckJointRotation( &check, nbMatchJointOf( bone, f->pose[i] ) );
+		f->matchJumpOffset[i] = f->matchFrom[i];
+	}
+}
+
+// The twist about z and the swing of a ball joint about the center of its limits, as nbCheckJointRotation takes them
+// apart, for a bone rotated against its rest pose. False for a swing of half a turn, which has no twist to take apart.
+static bool nbMatchJointApart( const nbBone* bone, const nbCheckBone* check, b3Quat rotation, b3Quat* twist, b3Quat* swing )
+{
+	b3Quat q = nbMatchJointOf( bone, rotation );
+	if ( check->hasLimitCenter )
+	{
+		q = b3NormalizeQuat( b3InvMulQuat( check->limitCenter, q ) );
+		q = q.s < 0.0f ? b3NegateQuat( q ) : q;
+	}
+	float w = sqrtf( q.v.z * q.v.z + q.s * q.s );
+	if ( w < FLT_EPSILON )
+	{
+		return false;
+	}
+	*twist = (b3Quat){ { 0.0f, 0.0f, q.v.z / w }, q.s / w };
+	*swing = check->swingAfterTwist ? b3MulQuat( b3Conjugate( *twist ), q ) : b3MulQuat( q, b3Conjugate( *twist ) );
+	return true;
+}
+
+// The rotation of a bone against its rest pose whose ball joint has shares[0] of a twist and shares[1] of a swing, see
+// nbMatchJointApart
+static b3Quat nbMatchJointTogether( const nbBone* bone, const nbCheckBone* check, b3Quat twist, b3Quat swing,
+									const float* shares )
+{
+	swing = nbWithinShare( swing, shares[1] );
+	twist = nbWithinShare( twist, shares[0] );
+	b3Quat q = check->swingAfterTwist ? b3MulQuat( twist, swing ) : b3MulQuat( swing, twist );
+	if ( check->hasLimitCenter )
+	{
+		q = b3MulQuat( check->limitCenter, q );
+	}
+	return b3NormalizeQuat( b3MulQuat( b3MulQuat( bone->jointFrame, q ), b3Conjugate( bone->jointFrame ) ) );
+}
+
+// A ball joint that lies more than NB_MATCH_JOINT_SLACK past most[0] in its twist or most[1] in its swing, as now tells:
+// the largest share of that twist or swing with which it lies that far within them, turned back about its own axis
+static b3Quat nbMatchJointWithin( const nbBone* bone, const nbCheckBone* check, b3Quat rotation, nbJointCheck now,
+								  const float* most )
+{
+	b3Quat twist, swing;
+	if ( nbMatchJointApart( bone, check, rotation, &twist, &swing ) == false )
+	{
+		return rotation;
+	}
+	float shares[2] = { 1.0f, 1.0f };
+	for ( int part = 0; part < 2; ++part )
+	{
+		if ( ( part == 0 ? now.twist : now.swing ) <= most[part] + NB_MATCH_JOINT_SLACK )
+		{
+			continue;
+		}
+		float low = 0.0f, high = 1.0f;
+		for ( int k = 0; k < NB_MATCH_JOINT_STEPS; ++k )
+		{
+			shares[part] = 0.5f * ( low + high );
+			b3Quat q = nbMatchJointOf( bone, nbMatchJointTogether( bone, check, twist, swing, shares ) );
+			nbJointCheck there = nbCheckJointRotation( check, q );
+			if ( ( part == 0 ? there.twist : there.swing ) > most[part] - NB_MATCH_JOINT_SLACK )
+			{
+				high = shares[part];
+			}
+			else
+			{
+				low = shares[part];
+			}
+		}
+		shares[part] = low;
+	}
+	return nbMatchJointTogether( bone, check, twist, swing, shares );
+}
+
+// A ball joint follows the offset that fades after its bank went over to another frame only as far past its limits as
+// it may, as nbMatchHoldHinges holds a hinge: as far as its frame lies past them, a twist through the same limit, or as
+// far as the fading rest of what it had in the pose the offset started from, that times the length of its offset now
+// over its length then, whichever is more. Held, it keeps the largest share of its twist and the largest of its swing
+// with which it lies NB_MATCH_JOINT_SLACK within that, each turned back about its own axis as nbHumanoidFeetWithin
+// turns a foot: trunk, neck, head, shoulders, wrists, hips and ankles alike. The rest of the pose before the jump may
+// stay: cut off at the jump, a pose that lay past its limits already jumps, as LeanBack records its thighs up to 18
+// degrees past the hip, and ankles went up to 0.27 m elsewhere.
+// 21 December 2026, the 360 motions of 60 s Training 8d plays after its banks, 1 296 000 updates: the offsets pushed a
+// ball joint farther past its limits than its frame and the rest of the jump in 14 716 updates of a joint, by more than
+// 5 degrees in 298 and 20 in 10, the left upper arm of Punch 48 degrees in its swing with an offset that still grew at
+// 329 degrees a second. Held, in none. Where a thigh is turned otherwise, by 0.28 degrees in the median and 5.6 at the
+// most, its ankle lies 3.4 mm elsewhere in the median and 87 mm at the most; in 242 of the 648 360 frames those motions
+// give the training an ankle lies more than 20 mm elsewhere, and of the 352 919 steps in which an ankle stands it goes
+// more than 5 mm in 32. Followed by the network of Training 6 under strong pushes, twelve styles, 1344 runs: it fell
+// after a push 1277 times in 91 329 where it fell 1227 times in 91 462, in more runs 328 and in fewer 301 (p = 0.30),
+// and caught its body 24 744 times where it did 25 119 (p = 0.027); getting up after a bank, 96 falls, took as long as
+// before to the frame.
+// No way holds a thigh at the limit of the hip and leaves its ankle where it is: with hip and ankle fixed a leg turns
+// only about the line between them. Turning it so left 2393 of those updates past and kinked the thighs by more than
+// 20 degrees in 1/30 s 31 times where they did once; holding all but the thighs left the feet to the bit and thighs up
+// to 5.6 degrees past. See tools/measure/joints_hold.patch.
+static void nbMatchHoldJoints( nbFigure* f, const b3Quat* frame )
+{
+	for ( int i = 1; i < nb_humanoidBoneCount; ++i )
+	{
+		const nbBone* bone = f->bones + i;
+		if ( bone->joint != nb_ballJoint )
+		{
+			continue;
+		}
+		// A foot with the limits for the angle of its knee by now
+		nbCheckBone check = nbFigureCheckBone( f, i, f->pose );
+		nbJointCheck now = nbCheckJointRotation( &check, nbMatchJointOf( bone, f->pose[i] ) );
+		if ( now.twist <= NB_MATCH_JOINT_SLACK && now.swing <= NB_MATCH_JOINT_SLACK )
+		{
+			continue;
+		}
+
+		// As far past as its frame, a twist through the same limit, or as the fading rest of what it had at the jump
+		nbCheckBone ofFrame = nbFigureCheckBone( f, i, frame );
+		nbJointCheck inFrame = nbCheckJointRotation( &ofFrame, nbMatchJointOf( bone, frame[i] ) );
+		nbJointCheck jump = f->matchJumpPast[i];
+		float had = f->matchJumpOffset[i];
+		float rest = had > 1.0e-6f ? b3MinFloat( b3Length( nbMatchOffset( f, i ) ) / had, 1.0f ) : 0.0f;
+		float most[2] = { 0.0f, 0.0f };
+		if ( inFrame.twist > 0.0f && inFrame.twistLimit == now.twistLimit )
+		{
+			most[0] = inFrame.twist;
+		}
+		if ( inFrame.swing > 0.0f )
+		{
+			most[1] = inFrame.swing;
+		}
+		if ( jump.twist > 0.0f && jump.twistLimit == now.twistLimit )
+		{
+			most[0] = b3MaxFloat( most[0], rest * jump.twist );
+		}
+		if ( jump.swing > 0.0f )
+		{
+			most[1] = b3MaxFloat( most[1], rest * jump.swing );
+		}
+		if ( now.twist <= most[0] + NB_MATCH_JOINT_SLACK && now.swing <= most[1] + NB_MATCH_JOINT_SLACK )
+		{
+			continue;
+		}
+		f->pose[i] = nbMatchJointWithin( bone, &check, f->pose[i], now, most );
 	}
 }
 
@@ -836,6 +1001,7 @@ void nbMatchAdvance( const nbWorld* world, nbFigure* f, float timeStep )
 		f->pose[i] = b3NormalizeQuat( b3MulQuat( nbMatchExp( nbMatchOffset( f, i ) ), pose[i] ) );
 	}
 	nbMatchHoldHinges( f, pose );
+	nbMatchHoldJoints( f, pose );
 	f->root.q = b3NormalizeQuat( b3MulQuat( nbMatchExp( nbMatchOffset( f, 0 ) ), root.q ) );
 	float height = nbMatchFade( f->matchHeightFrom, f->matchHeightRate, f->matchHeightSpan, f->matchSince );
 	f->root.p = (b3Vec3){ 0.0f, root.p.y * scale + height, 0.0f };

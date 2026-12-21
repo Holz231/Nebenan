@@ -80,7 +80,7 @@ index a85d087..5531179 100644
 +	return check;
 +}
 diff --git a/src/figure_match.c b/src/figure_match.c
-index fd04124..e834c80 100644
+index fd04124..cd9e2c9 100644
 --- a/src/figure_match.c
 +++ b/src/figure_match.c
 @@ -370,6 +370,8 @@ static void nbMatchJump( nbFigure* f, const nbMotionBank* bank, float time, bool
@@ -92,7 +92,7 @@ index fd04124..e834c80 100644
  }
  
  // A figure that followed its animation with a network goes back to it, see nbFigure_StopTracking: its pose and root
-@@ -573,6 +575,411 @@ static void nbMatchHoldHinges( nbFigure* f, const b3Quat* frame )
+@@ -573,6 +575,466 @@ static void nbMatchHoldHinges( nbFigure* f, const b3Quat* frame )
  	}
  }
  
@@ -112,12 +112,16 @@ index fd04124..e834c80 100644
 +//                 the fading rest of what it had in the pose the offsets started from at the jump, whichever is
 +//                 more: what it had there times the length of its offset now over the length then, at most all of it
 +// NB_JOINTS_LOG   a file with one line per joint and update the offsets push farther than the frame or a way changes
++// NB_JOINTS_EDGE  1: mode 1 turns a twist or a swing back where it lies more than NB_JOINTS_SLACK past what it may, to
++//                 NB_JOINTS_SLACK within that, as nbMatchHoldHinges holds a hinge; 0 (default) where it lies past what
++//                 it may and the slack, to there
 +#include <math.h>
 +#include <stdio.h>
 +nbCheckBone nbJointsBone( const nbFigure* f, int i, const b3Quat* pose );
 +static FILE* nbJointsLog;
 +static int nbJointsMode = -1;
 +static int nbJointsRule = 1;
++static int nbJointsEdge = 0;
 +static long nbJointsUpdates;
 +#define NB_JOINTS_SLACK 1.0e-5f
 +#define NB_JOINTS_DEGREE 0.017453292f
@@ -168,8 +172,11 @@ index fd04124..e834c80 100644
 +			allow.swing = b3MaxFloat( allow.swing, ratio * jump.swing );
 +		}
 +	}
-+	allow.twist += NB_JOINTS_SLACK;
-+	allow.swing += NB_JOINTS_SLACK;
++	if ( nbJointsEdge == 0 )
++	{
++		allow.twist += NB_JOINTS_SLACK;
++		allow.swing += NB_JOINTS_SLACK;
++	}
 +	return allow;
 +}
 +
@@ -237,6 +244,43 @@ index fd04124..e834c80 100644
 +			shares[part] = 0.5f * ( low + high );
 +			nbJointCheck there = nbJointsCheck( bone, check, nbJointsTogether( bone, check, twist, swing, shares ) );
 +			if ( ( part == 0 ? there.twist - allow.twist : there.swing - allow.swing ) > 0.0f )
++			{
++				high = shares[part];
++			}
++			else
++			{
++				low = shares[part];
++			}
++		}
++		shares[part] = low;
++	}
++	return nbJointsTogether( bone, check, twist, swing, shares );
++}
++
++// With NB_JOINTS_EDGE 1: a twist or a swing that lies more than the slack past what it may turns back to the slack
++// within that, as little as it can
++static b3Quat nbJointsClampEdge( const nbBone* bone, const nbCheckBone* check, b3Quat rotation, nbJointCheck now,
++								 nbJointsAllow allow )
++{
++	b3Quat twist, swing;
++	if ( nbJointsApart( bone, check, rotation, &twist, &swing ) == false )
++	{
++		return rotation;
++	}
++	float shares[2] = { 1.0f, 1.0f };
++	for ( int part = 0; part < 2; ++part )
++	{
++		float most = part == 0 ? allow.twist : allow.swing;
++		if ( ( part == 0 ? now.twist : now.swing ) <= most + NB_JOINTS_SLACK )
++		{
++			continue;
++		}
++		float low = 0.0f, high = 1.0f;
++		for ( int k = 0; k < 24; ++k )
++		{
++			shares[part] = 0.5f * ( low + high );
++			nbJointCheck there = nbJointsCheck( bone, check, nbJointsTogether( bone, check, twist, swing, shares ) );
++			if ( ( part == 0 ? there.twist : there.swing ) > most - NB_JOINTS_SLACK )
 +			{
 +				high = shares[part];
 +			}
@@ -353,6 +397,8 @@ index fd04124..e834c80 100644
 +		nbJointsMode = mode != NULL ? atoi( mode ) : 0;
 +		const char* rule = getenv( "NB_JOINTS_RULE" );
 +		nbJointsRule = rule != NULL ? atoi( rule ) : 1;
++		const char* edge = getenv( "NB_JOINTS_EDGE" );
++		nbJointsEdge = edge != NULL ? atoi( edge ) : 0;
 +		const char* path = getenv( "NB_JOINTS_LOG" );
 +		if ( path != NULL )
 +		{
@@ -416,7 +462,14 @@ index fd04124..e834c80 100644
 +		nbCheckBone check = nbJointsBone( f, i, f->pose );
 +		nbJointCheck now = nbJointsCheck( bone, &check, f->pose[i] );
 +		nbJointsAllow allow = nbJointsAllowed( f, i, inFrame[i], now, ratio[i] );
-+		if ( now.twist <= allow.twist && now.swing <= allow.swing )
++		if ( nbJointsEdge == 1 )
++		{
++			if ( now.twist <= allow.twist + NB_JOINTS_SLACK && now.swing <= allow.swing + NB_JOINTS_SLACK )
++			{
++				continue;
++			}
++		}
++		else if ( now.twist <= allow.twist && now.swing <= allow.swing )
 +		{
 +			continue;
 +		}
@@ -427,7 +480,8 @@ index fd04124..e834c80 100644
 +			b3Quat shin;
 +			b3Quat tried[nb_humanoidBoneCount];
 +			memcpy( tried, f->pose, sizeof( tried ) );
-+			tried[i] = nbJointsClamp( bone, &check, f->pose[i], allow );
++			tried[i] = nbJointsEdge == 1 ? nbJointsClampEdge( bone, &check, f->pose[i], now, allow )
++										 : nbJointsClamp( bone, &check, f->pose[i], allow );
 +			clampShift[side] = b3Length( b3Sub( nbJointsAnkle( f, i, tried, &shin ), nbJointsAnkle( f, i, f->pose, &shin ) ) );
 +			if ( nbJointsMode == 1 )
 +			{
@@ -449,7 +503,8 @@ index fd04124..e834c80 100644
 +		}
 +		if ( nbJointsMode != 0 )
 +		{
-+			f->pose[i] = nbJointsClamp( bone, &check, f->pose[i], allow );
++			f->pose[i] = nbJointsEdge == 1 && nbJointsMode == 1 ? nbJointsClampEdge( bone, &check, f->pose[i], now, allow )
++																 : nbJointsClamp( bone, &check, f->pose[i], allow );
 +		}
 +	}
 +
@@ -504,7 +559,7 @@ index fd04124..e834c80 100644
  // How far the root goes so that a foot on the ground stays where it stood while the heading turns by steer on top of
  // the recording: the figure turns about its standing foot, where both stand about the one that moves less, and about
  // its root in the air. Turned about the root, a foot 0.2 m from it slides at 0.1 m/s while the steering turns at its
-@@ -836,6 +1243,7 @@ void nbMatchAdvance( const nbWorld* world, nbFigure* f, float timeStep )
+@@ -836,6 +1298,7 @@ void nbMatchAdvance( const nbWorld* world, nbFigure* f, float timeStep )
  		f->pose[i] = b3NormalizeQuat( b3MulQuat( nbMatchExp( nbMatchOffset( f, i ) ), pose[i] ) );
  	}
  	nbMatchHoldHinges( f, pose );

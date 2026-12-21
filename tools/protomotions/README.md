@@ -2779,8 +2779,11 @@ Stile, bis 5,8° darüber), und CrowdDNA hat keinen überstreckten Ellbogen. In 
 Bänken spielt, lag ein Ellbogen danach noch in 0,97 % der Bilder über der Streckgrenze (vorher 8,8 %), in Läufen von im
 Median 3 Bildern. Ursache war der Versatz, der nach einem Sprung der Bank abklingt: Die Bibliothek hielt dabei keine
 Grenze. Seit 8832818 hält sie Ellbogen und Knie an ihrer Grenze (`nbMatchHoldHinges`), und in den damit neu
-geschriebenen Daten liegt auch nach den Bänken kein Ellbogen mehr über der Streckgrenze. Siehe „Überstreckte Ellbogen“
-und „Scharniere nach einem Sprung der Bank“ in docs/Roadmap.md.
+geschriebenen Daten liegt auch nach den Bänken kein Ellbogen mehr über der Streckgrenze. Seit dem 21. Dezember 2026 hält
+sie auch jedes Kugelgelenk nach einem Sprung der Bank (`nbMatchHoldJoints`): nur so weit über seinen Grenzen, wie sein
+Bild liegt oder der abklingende Rest der Haltung vor dem Sprung. Die Daten von 8d sind damit neu geschrieben. Siehe
+„Überstreckte Ellbogen“, „Scharniere nach einem Sprung der Bank“ und „Kugelgelenke nach einem Sprung der Bank“ in
+docs/Roadmap.md.
 
 Verworfen: dieselbe Beugung nach den Bereichen der Knochen aufgeteilt statt von unten aufgefüllt. Die Grenzen hielten
 ebenso, aber die Brust lag höher und weiter hinten, die Hände 10,5 und 8,7 cm von denen der Aufnahme. Ebenso verworfen,

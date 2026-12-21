@@ -13,6 +13,8 @@
 #         thighs, 5 as 1 with the turn of the leg for the twist of the thigh
 # RULE    NB_JOINTS_RULE: 1 a joint may lie as far past a limit as its frame or as the fading rest of what it had in
 #         the pose the offsets started from (default), 0 as far as its frame only
+# NB_JOINTS_EDGE from the environment: 1 holds mode 1 at the edge, as nbMatchHoldJoints in the library does; the
+#         library plays as NB_JOINTS_EDGE=1 MODE=1 to the byte
 # JOBS    runs at a time, default 10
 O=$1
 ALL=Neutral,Angry,Proud,Strutting,Depressed,Elated,Old,Rushed,Heavyset,Followed,CrowdAvoidance,BigSteps,ArmsBySide
