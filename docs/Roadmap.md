@@ -20371,6 +20371,33 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Grenzen der Gelenke einmal gelesen (22. Dezember 2026)
+
+Das Halten nach einem Sprung der Bank (`nbMatchHoldJoints`, `nbMatchKeepJumpPast`) las für jedes Kugelgelenk in jedem
+Update die Grenzen aus Box3D, für das Bild der Bank noch einmal. Jetzt liest eine Figur sie einmal (`nbFigureReadLimits`
+in `src/figure_check.c`), beim ersten Halten, und `nbFigureCheckBone` nimmt sie von dort.
+
+Warum das bitgleich ist: Box3D bekommt die Grenzen, wenn `nbCreateFigure` die Gelenke baut. Danach ändert die Bibliothek
+nur die Grenzen der Füße um y, mit der Beugung des Knies (`nbFollowBends`). Genau diese nimmt die Prüfung aber nicht aus
+Box3D, sondern rechnet sie aus dem Winkel des Knies in der Haltung. Ein Knochen, dessen Grenzen einem Gelenk folgen
+sollen, das kein Scharnier ist, wird weiter frisch gelesen. Die Grenzen für die Ziele der Gelenke hält die Figur schon
+seit dem Erstellen genauso fest (`nbBone::coneHalf`): Ändert ein Programm die Grenzen über `nbFigure_GetJoint` in Box3D,
+hielt die Figur ihre Ziele schon vorher in den alten.
+
+Gemessen mit einem eigenen kleinen Programm, das nur die öffentliche Schnittstelle nutzt, gegen die Bibliothek von
+bae35f5 und die neue gelinkt: 32 Figuren auf der Bank von `Neutral`, gesteuert nach Saat 3, ein Kern, 1 800 Schritte, je
+acht Läufe abwechselnd. Vorher 0,579 bis 0,603 ms je Schritt (Mittel 0,592), jetzt 0,496 bis 0,565 ms (Mittel 0,544), 8
+% weniger. Die Figuren laufen in beiden gleich weit (5,86 m im Mittel).
+
+Neuer Test `MatchLimitsOnceTest` (`test/test_bank.c`): Eine Figur geht nach einer Bank, deren Knie sich beugen und
+strecken, und bleibt stehen. Die untere Grenze des linken Fußes um y wandert dabei in Box3D zwischen −45° und −23°. In
+jedem der 300 Updates sind die einmal gelesenen Grenzen jedes Knochens, in seiner Haltung und im Bild der Bank, Bit für
+Bit die frisch gelesenen: 0 von 10 800 anders. Gegenprobe: Werden die gespeicherten Grenzen eines Fußes nicht nach dem
+Knie gebogen, sind 1 200 anders, und der Test schlägt fehl.
+
+Alle 325 Tests bestehen unter Linux, MinGW und MSVC. Die 51 Prüfsummen sind dieselben wie bei bae35f5 und auf allen drei
+gleich. Die Ausgaben sind bis auf den neuen Test dieselben.
+
 ### Durchsicht vom 22. Dezember 2026: Halten nach Sprüngen der Bank, Beine, Weg der Daten
 
 Auf Wunsch des Nutzers („Code durchsehen“). Drei Prüfer lasen unabhängig voneinander die Commits seit der Durchsicht vom
@@ -20461,7 +20488,7 @@ Update die Grenzen aus Box3D, für das Bild noch einmal. 32 Figuren auf der Bank
 Läufe von 1 800 Schritten: 0,456 ms je Schritt, mit zwischengespeicherten Grenzen 0,423 ms (7 % weniger), ganz ohne
 Halten 0,384 ms. Mit dem Zwischenspeicher des Prüfers bestehen alle Tests mit denselben Prüfsummen. Er war nur zum
 Messen gebaut (feste Tabellen, nicht für Threads); ein richtiger muss wissen, wann sich die Grenzen in Box3D ändern.
-Vorgemerkt in `docs/Optimierungen.md`.
+Vorgemerkt in `docs/Optimierungen.md`. Am selben Tag gebaut, siehe „Grenzen der Gelenke einmal gelesen“.
 
 **Die Daten von 8d** sind damit neu geschrieben, die von fb901f3 liegen daneben (`~/nebenan_t8d_fb901f3.*`; Bänke,
 Aufnahmen nach den Bänken und Bewegungen der Stile in `~/t8/boxes/data/*_fb901f3`; CrowdDNA als `motions_e16_fb901f3`).

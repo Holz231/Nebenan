@@ -588,6 +588,7 @@ static void nbMatchHoldHinges( nbFigure* f, const b3Quat* frame )
 
 static void nbMatchKeepJumpPast( nbFigure* f )
 {
+	nbFigureReadLimits( f );
 	for ( int i = 1; i < nb_humanoidBoneCount; ++i )
 	{
 		const nbBone* bone = f->bones + i;
@@ -697,6 +698,7 @@ static b3Quat nbMatchJointWithin( const nbBone* bone, const nbCheckBone* check, 
 // to 5.6 degrees past. See tools/measure/joints_hold.patch.
 static void nbMatchHoldJoints( nbFigure* f, const b3Quat* frame )
 {
+	nbFigureReadLimits( f );
 	for ( int i = 1; i < nb_humanoidBoneCount; ++i )
 	{
 		const nbBone* bone = f->bones + i;

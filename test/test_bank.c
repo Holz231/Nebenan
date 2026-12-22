@@ -881,6 +881,118 @@ static int MatchJointTest( void )
 
 #define NB_EXPECTED_MATCH_TWIST_HASH 0x2bdf65a2u
 
+// Two bones of the check the same to the bit, see MatchLimitsOnceTest
+static bool SameCheckBone( const nbCheckBone* a, const nbCheckBone* b )
+{
+	bool flags = a->parent == b->parent && a->joint == b->joint && a->swingLimits == b->swingLimits &&
+				 a->swingAfterTwist == b->swingAfterTwist && a->hasLimitCenter == b->hasLimitCenter &&
+				 a->followsBend == b->followsBend && a->hull == b->hull;
+	return flags && memcmp( &a->lowerAngle, &b->lowerAngle, sizeof( float ) ) == 0 &&
+		   memcmp( &a->upperAngle, &b->upperAngle, sizeof( float ) ) == 0 &&
+		   memcmp( &a->coneAngle, &b->coneAngle, sizeof( float ) ) == 0 &&
+		   memcmp( a->swingTans, b->swingTans, sizeof( a->swingTans ) ) == 0 &&
+		   memcmp( &a->limitCenter, &b->limitCenter, sizeof( b3Quat ) ) == 0 &&
+		   memcmp( a->swingY, b->swingY, sizeof( a->swingY ) ) == 0 &&
+		   memcmp( a->swingYBent, b->swingYBent, sizeof( a->swingYBent ) ) == 0 &&
+		   memcmp( &a->bendFrom, &b->bendFrom, sizeof( float ) ) == 0 &&
+		   memcmp( &a->bendTo, &b->bendTo, sizeof( float ) ) == 0 &&
+		   memcmp( &a->capsule, &b->capsule, sizeof( b3Capsule ) ) == 0;
+}
+
+// The hold after a jump of the bank takes the limits of the joints a figure read from Box3D once, see
+// nbFigureReadLimits. A figure walks after a bank whose knees bend and stretch, so that Box3D moves the limits of the
+// feet about y with them, see nbFollowBends, and stands: in every update the limits of every bone, in its pose and in
+// the frame of the bank, are to the bit those read from Box3D then. Until 22 December 2026 the hold read them anew for
+// every ball joint in every update, and again for its frame.
+static int MatchLimitsOnceTest( void )
+{
+	BankFile file;
+	MakeBankFileOf( &file, 90, 60, 1.5f, false );
+	nbBoneDef bones[BANK_BONES];
+	float stand = nbMakeHumanoidBones( 1.8f, 74.0f, bones, BANK_BONES );
+	int shins[2] = { nb_humanoidShinLeft, nb_humanoidShinRight };
+	float* rows = (float*)( file.data + 28 + 2 * 36 );
+	for ( int i = 0; i < 150; ++i )
+	{
+		for ( int k = 0; k < 2; ++k )
+		{
+			const nbBoneDef* bone = bones + shins[k];
+			b3Quat joint = b3MakeQuatFromAxisAngle( b3Vec3_axisZ, -0.8f * Wave( i + 6 * k ) );
+			b3Quat q = b3NormalizeQuat( b3MulQuat( b3MulQuat( bone->jointFrame, joint ), b3Conjugate( bone->jointFrame ) ) );
+			float* out = rows + (size_t)i * BANK_WIDTH + 7 + 4 * ( shins[k] - 1 );
+			out[0] = q.v.x;
+			out[1] = q.v.y;
+			out[2] = q.v.z;
+			out[3] = q.s;
+		}
+	}
+	nbMotionBank* bank = nbCreateMotionBank( file.data, file.size );
+	free( file.data );
+
+	b3WorldDef worldDef = b3DefaultWorldDef();
+	b3WorldId physics = b3CreateWorld( &worldDef );
+	b3BodyDef bodyDef = b3DefaultBodyDef();
+	bodyDef.position = ( b3Vec3 ){ 0.0f, -1.0f, 0.0f };
+	b3BoxHull box = b3MakeBoxHull( 50.0f, 1.0f, 50.0f );
+	b3ShapeDef shapeDef = b3DefaultShapeDef();
+	b3CreateHullShape( b3CreateBody( physics, &bodyDef ), &shapeDef, &box.base );
+	nbWorldDef def = nbDefaultWorldDef();
+	def.physicsWorld = physics;
+	nbWorldId world = nbCreateWorld( &def );
+
+	nbRigDef rig = nbDefaultRigDef();
+	rig.bones = bones;
+	rig.boneCount = BANK_BONES;
+	nbFigureDef figureDef = nbDefaultFigureDef();
+	figureDef.rig = &rig;
+	figureDef.standHeight = stand;
+	figureDef.steered = true;
+	nbFigureId figure = nbCreateFigure( world, &figureDef );
+	nbFigure_SetMotionBank( figure, bank );
+
+	nbSteer walk = { { 0.0f, 0.0f, 1.5f }, 0.0f, false, false };
+	nbSteer still = { { 0.0f, 0.0f, 0.0f }, 0.0f, false, false };
+	int compared = 0, other = 0;
+	bool read = false;
+	float lowest = FLT_MAX, highest = -FLT_MAX;
+	for ( int step = 0; step < 300; ++step )
+	{
+		nbFigure_Steer( figure, ( step / 60 ) % 2 == 0 ? &walk : &still );
+		nbWorld_Step( world, 1.0f / 60.0f, 4 );
+		const nbFigure* f = ArmsFigureOf( world, figure );
+		read = f->checkLimitsRead;
+		b3Quat frame[BANK_BONES];
+		b3Transform root;
+		b3Vec3 ground;
+		float heading;
+		nbBankSample( bank, f->matchTime, frame, &root, &ground, &heading );
+		for ( int i = 1; i < BANK_BONES; ++i )
+		{
+			const b3Quat* poses[2] = { f->pose, frame };
+			for ( int k = 0; k < 2; ++k )
+			{
+				nbCheckBone once = nbFigureCheckBone( f, i, poses[k] );
+				nbCheckBone now = nbFigureReadCheckBone( f, i, poses[k] );
+				other += SameCheckBone( &once, &now ) ? 0 : 1;
+				compared += 1;
+			}
+		}
+		float lowerX, upperX, lowerY, upperY;
+		b3SphericalJoint_GetSwingLimits( f->bones[nb_humanoidFootLeft].jointId, &lowerX, &upperX, &lowerY, &upperY );
+		lowest = fminf( lowest, lowerY );
+		highest = fmaxf( highest, lowerY );
+	}
+	printf( "  limits read once against read from Box3D in each update: %d of %d bones and poses other, read %d; the lower "
+			"limit of the left foot about y went from %.1f to %.1f degrees in Box3D\n",
+			other, compared, read ? 1 : 0, lowest * 180.0f / B3_PI, highest * 180.0f / B3_PI );
+	nbDestroyWorld( world );
+	b3DestroyWorld( physics );
+	nbDestroyMotionBank( bank );
+	ENSURE( read && compared == 2 * 300 * ( BANK_BONES - 1 ) && other == 0 );
+	ENSURE( highest - lowest > 5.0f * B3_PI / 180.0f );
+	return 0;
+}
+
 // An upper arm turned about its own axis follows the offset after a jump only up to the limit of its twist, as
 // MatchJointTest holds its swing: RunMatchJointScenario in mode 1. The review of 22 December 2026 found that no test
 // reached the twist of nbMatchHoldJoints: leaving it out left all tests as they were.
@@ -1636,6 +1748,7 @@ int BankTest( void )
 	RUN_TEST( MatchJointTest );
 	RUN_TEST( MatchJointTwistTest );
 	RUN_TEST( MatchJointFadeTest );
+	RUN_TEST( MatchLimitsOnceTest );
 	RUN_TEST( GetUpAfterBankTest );
 	RUN_TEST( GetUpFeetTest );
 	RUN_TEST( GetUpHitTest );

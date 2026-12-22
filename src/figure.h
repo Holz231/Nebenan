@@ -362,6 +362,31 @@ typedef enum nbBalanceResult
 	nb_balanceSettled,
 } nbBalanceResult;
 
+// What the check of a pose needs of a bone, see figure_check.c: its parent, its joint with the limits as Box3D keeps
+// them, the tangents of a quarter of the four swing limits about +x, -x, +y and -y where it has them, where those about
+// y follow the hinge of its parent their angles at either end of it, see nbBoneDef::lowerSwingYBent, and its shape in
+// its frame, a hull or else a capsule
+typedef struct nbCheckBone
+{
+	int parent;
+	nbJointType joint;
+	float lowerAngle;
+	float upperAngle;
+	float coneAngle;
+	bool swingLimits;
+	float swingTans[4];
+	bool swingAfterTwist;
+	b3Quat limitCenter;
+	bool hasLimitCenter;
+	bool followsBend;
+	float swingY[2];
+	float swingYBent[2];
+	float bendFrom;
+	float bendTo;
+	const b3HullData* hull;
+	b3Capsule capsule;
+} nbCheckBone;
+
 // A figure, see nbCreateFigure
 // As a steered figure turns, a planted foot turns on the ground with the body once the heading is more than
 // NB_FOOT_TWIST in radians from it, see nbSteerFeet, and in one stance no farther than NB_FOOT_PIVOT, as people turn on
@@ -629,6 +654,10 @@ typedef struct nbFigure
 	// that offset was then, see nbMatchHoldJoints
 	nbJointCheck matchJumpPast[nb_humanoidBoneCount];
 	float matchJumpOffset[nb_humanoidBoneCount];
+	// The limits of the joints of its bones as Box3D keeps them, read once by nbFigureReadLimits for the hold after a
+	// jump of the bank, and whether they are read
+	nbCheckBone checkLimits[nb_humanoidBoneCount];
+	bool checkLimitsRead;
 	float matchHeightFrom;
 	float matchHeightRate;
 	float matchHeightSpan;
@@ -1298,31 +1327,6 @@ float nbBalanceGround( const nbFigure* f );
 // foot with faces no steeper than walkable ground that carry it, and their mean height
 bool nbFootOnGround( const nbWorld* world, int index, const nbFigure* f, int foot, b3Vec3 up, float* height );
 
-// What the check of a pose needs of a bone, see figure_check.c: its parent, its joint with the limits as Box3D keeps
-// them, the tangents of a quarter of the four swing limits about +x, -x, +y and -y where it has them, where those about
-// y follow the hinge of its parent their angles at either end of it, see nbBoneDef::lowerSwingYBent, and its shape in
-// its frame, a hull or else a capsule
-typedef struct nbCheckBone
-{
-	int parent;
-	nbJointType joint;
-	float lowerAngle;
-	float upperAngle;
-	float coneAngle;
-	bool swingLimits;
-	float swingTans[4];
-	bool swingAfterTwist;
-	b3Quat limitCenter;
-	bool hasLimitCenter;
-	bool followsBend;
-	float swingY[2];
-	float swingYBent[2];
-	float bendFrom;
-	float bendTo;
-	const b3HullData* hull;
-	b3Capsule capsule;
-} nbCheckBone;
-
 // How far a rotation of a joint as Box3D sees it, joint frame B against joint frame A, lies past the limits of a bone
 nbJointCheck nbCheckJointRotation( const nbCheckBone* bone, b3Quat relative );
 
@@ -1341,6 +1345,14 @@ nbCheckBone nbBendCheckBone( const nbCheckBone* bone, float parentAngle );
 // them, those about y that follow the hinge of its parent for the angle that hinge has in pose, see
 // nbMatchHoldJoints in figure_match.c
 nbCheckBone nbFigureCheckBone( const nbFigure* f, int bone, const b3Quat* pose );
+
+// Read the limits of the joints of a figure from Box3D once, for nbFigureCheckBone to take from then on, see there;
+// again it does nothing
+void nbFigureReadLimits( nbFigure* f );
+
+// The same as nbFigureCheckBone with the limits read from Box3D now, as it took them until 22 December 2026; the
+// tests weigh the limits read once against it
+nbCheckBone nbFigureReadCheckBone( const nbFigure* f, int bone, const b3Quat* pose );
 
 // A rotation about the axis of q by a share of it, none at 0 and all of it at 1, see nbHumanoidFeetWithin
 b3Quat nbWithinShare( b3Quat q, float share );

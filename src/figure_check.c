@@ -513,26 +513,66 @@ static void nbCheckLimitsOf( const nbBone* bone, nbCheckBone* check )
 #endif
 }
 
-nbCheckBone nbFigureCheckBone( const nbFigure* f, int i, const b3Quat* pose )
+// The limits of the joint of a bone of a figure as Box3D keeps them now, those about y before they follow a hinge
+static nbCheckBone nbFigureLimitsOf( const nbFigure* f, int i )
 {
 	const nbBone* bone = f->bones + i;
 	nbCheckBone check = { 0 };
 	check.parent = bone->parent;
 	check.joint = bone->joint;
 	check.limitCenter = b3Quat_identity;
-	if ( bone->joint == nb_fixedJoint )
+	if ( bone->joint != nb_fixedJoint )
 	{
-		return check;
+		nbCheckLimitsOf( bone, &check );
 	}
-	nbCheckLimitsOf( bone, &check );
+	return check;
+}
+
+// The joints of a figure get their limits in Box3D as nbCreateFigure makes them, and only those about y of a bone that
+// follows the hinge of its parent change after that, with the angle of that hinge, see nbFollowBends in figure.c:
+// the check takes those from the angle the hinge has in the pose instead. So the limits read once are the limits Box3D
+// has, bit for bit, but for a bone that would follow a joint that is no hinge, which is read anew. The figure keeps the
+// limits it holds its targets within the same way, see nbBone::coneHalf. Reading them for every ball joint in every
+// update, and again for its frame, took 7 % of a step of 32 figures after a bank, see "Durchsicht vom 22. Dezember
+// 2026" in docs/Roadmap.md
+void nbFigureReadLimits( nbFigure* f )
+{
+	if ( f->checkLimitsRead )
+	{
+		return;
+	}
+	int count = b3MinInt( f->boneCount, nb_humanoidBoneCount );
+	for ( int i = 0; i < count; ++i )
+	{
+		f->checkLimits[i] = nbFigureLimitsOf( f, i );
+	}
+	f->checkLimitsRead = true;
+}
+
+static nbCheckBone nbFigureCheckBoneWith( const nbFigure* f, int i, const b3Quat* pose, bool readNow )
+{
+	const nbBone* bone = f->bones + i;
 	int parent = bone->parent;
-	if ( check.followsBend && parent > 0 && f->bones[parent].joint == nb_hingeJoint )
+	bool bends = parent > 0 && f->bones[parent].joint == nb_hingeJoint;
+	bool kept = readNow == false && f->checkLimitsRead && i < nb_humanoidBoneCount && ( bone->followsBend == false || bends );
+	nbCheckBone check = kept ? f->checkLimits[i] : nbFigureLimitsOf( f, i );
+	if ( check.followsBend && bends )
 	{
 		b3Quat frame = f->bones[parent].jointFrame;
 		b3Quat q = b3NormalizeQuat( b3MulQuat( b3MulQuat( b3Conjugate( frame ), pose[parent] ), frame ) );
 		check = nbBendCheckBone( &check, nbHingeAngle( q ) );
 	}
 	return check;
+}
+
+nbCheckBone nbFigureCheckBone( const nbFigure* f, int i, const b3Quat* pose )
+{
+	return nbFigureCheckBoneWith( f, i, pose, false );
+}
+
+nbCheckBone nbFigureReadCheckBone( const nbFigure* f, int i, const b3Quat* pose )
+{
+	return nbFigureCheckBoneWith( f, i, pose, true );
 }
 
 // The bones where the physics has them, in the frame of the root, with the joints and the shapes Box3D keeps for them:
