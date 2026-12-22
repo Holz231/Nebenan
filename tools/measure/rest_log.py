@@ -10,7 +10,9 @@ of the offset it took, the span the offset fades over. Only joints past by more 
 21 December 2026, the 90 runs of Training 8d, 1 296 000 updates. Without the hold of the hinges (NB_REST_HOLD=0, the
 library of 69bcbe8) the offset pushes a joint farther past its limits than its frame in 32 672 joint-updates, by more
 than 1 degree in 15 025, 5 in 5505, 20 in 1572, in every one while an offset fades within its span: the forearms in
-6379 and 6129 (174 degrees at the most), a shin in 2, belly 5327, thighs 3579 and 1513, hands 1616 and 3196, left
+6379 and 6129 (174 degrees at the most as read here, of
+elbows bent past half a turn; 77 past the stretch and 46 past the bend, see elbow_jumps.py), a shin in 2,
+belly 5327, thighs 3579 and 1513, hands 1616 and 3196, left
 upper arm 1807, feet 1155 and 938, head 869, neck 122, chest 38. With the hold of the library the patch applies to
 (dd06b2b): forearms and shins in none, the others as before, 20 162 (over 5 degrees 1340, 20: 33). With NB_REST_MODE=1
 no joint is left past. The log measures a hinge at the half angles the library keeps, as that hold did: 0.08 degrees

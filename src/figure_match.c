@@ -522,8 +522,9 @@ static b3Quat nbMatchTwistAt( float angle )
 // figure does: the hinge then goes as far as its frame. The swing of the joint stays as it is.
 // 21 December 2026, the 360 motions of 60 s Training 8d plays after its banks, 1 296 000 updates: the offset pushed a
 // forearm farther past a limit than its frame in 12 508 updates of the two, by more than 5 degrees in 4165, 20 in 1539
-// and 174 at the most, a shin in 2, and in every one of them an offset was fading within its span; the frames of the
-// banks stretch no elbow past its limit. Of the 648 360 frames those motions give the training, at 30 a second, an
+// and 77 at the most, a shin in 2, and in every one of them an offset was fading within its span: the frames went on
+// toward the limit under it, by 85 degrees in the mean where it was more than 20, see tools/measure/elbow_jumps.py. The
+// frames of the banks stretch no elbow past its limit. Of the 648 360 frames those motions give the training, at 30 a second, an
 // elbow lay stretched past its range in 6290, the left by more than 20 degrees in 304 and the right in 371. Held, in
 // none; an elbow lies bent past its range only as its frames do, the right in 6687 frames by up to 3.9 degrees. The
 // wrists lie elsewhere in 1.3 percent of the frames, by 4 mm in the median and 0.34 m at the most, an ankle in one
@@ -556,8 +557,8 @@ static void nbMatchHoldHinges( nbFigure* f, const b3Quat* frame )
 			continue;
 		}
 
-		// Through which limit it went: an offset of half a turn puts an elbow that lay stretched nearer to its limit to
-		// bend than to the one it went through, so the angle it has does not tell. The angle of the frame and what the
+		// Through which limit it went: an elbow that was bent, over frames that bend it again while its offset fades,
+		// comes past half a turn and reads as stretched, so the angle it has does not tell. The angle of the frame and what the
 		// offset turns about the hinge, together; where that sum lies within, as an offset about another axis leaves
 		// it, the angle it has.
 		b3Quat offset = nbMatchExp( nbMatchOffset( f, i ) );

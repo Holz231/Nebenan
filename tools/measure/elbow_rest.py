@@ -11,7 +11,8 @@ adds nothing. In the motions played after the banks 13 944 elbows of 13 900 fram
 (3074), Elated (1938), Stiff (1714), Punch (1388), Rushed (1346) and LeanBack (1076). They come in 3940 runs of 3
 frames in the median, 95.8 % of them of 8 frames or fewer, the longest of 28; the library fades its offset after a jump
 of the bank over 0.25 s, 7.5 of these frames (NB_MATCH_FADE). The 124 elbows more than 90 degrees past are all in
-Punch, at -179.5 degrees. That the fading offset is the cause is not measured.
+Punch, at -179.5 degrees: bent past half a turn, see elbow_jumps.py. That the fading offset is the cause was measured
+the same day, see rest_log.py.
 See "Überstreckte Ellbogen" in docs/Roadmap.md."""
 import os
 import sys

@@ -20371,6 +20371,52 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Punch: woher der große Versatz am Ellbogen kommt (22. Dezember 2026)
+
+Offen war aus „Scharniere nach einem Sprung der Bank“ unten, wie am Ellbogen von `Punch` ein Versatz von fast einer
+halben Drehung entsteht, „bis 174° über der Grenze“. Auf Wunsch des Nutzers („Punch messen“) schreibt eine Messkopie
+(`tools/measure/elbow_jumps.patch`) jeden Sprung der Bank und in jedem Update beide Ellbogen. Sie spielt die 90 Läufe
+von 8d, 1 296 000 Updates oder 6 Stunden Bewegung; ihre 360 Aufnahmen sind Byte für Byte die von 8d.
+
+**Ursache: Die Aufnahme läuft weiter, während der alte Versatz noch auf ihr liegt.** Der Versatz ist, wie weit der
+Ellbogen beim Sprung vom neuen Bild entfernt ist, und er liegt auf den Bildern danach. Ist der Arm gestreckt, das neue
+Bild gebeugt, und schlägt die Aufnahme gleich zu, dann streckt sie den Ellbogen selbst, und der Versatz streckt ihn noch
+einmal. Beispiel linker Arm: vor dem Sprung 8°, das neue Bild 118°, Versatz −110°. 0,17 s später steht das Bild bei 11°,
+der Versatz noch bei −93°, zusammen −82°. Nach 204 Sprüngen liegt die Summe um mehr als 20° über einer Grenze (`Punch`
+101, `Angry` 64, `Elated` 34, `Rushed` 5). In allen 204 bringt das Bild den größeren Teil, im Mittel 85° zur Grenze hin;
+der Versatz selbst geht dabei um 40° zurück. Er wächst also nicht, und er entsteht auch nicht über mehrere Sprünge.
+
+**Die 174° waren falsch gelesen.** Ohne das Halten liegt ein Ellbogen höchstens 77° über der Streckgrenze und 46° über
+der Beugegrenze. In 108 Updates, alle in `Punch`, beugen Bild und Versatz ihn zusammen über eine halbe Drehung: vor dem
+Sprung 130°, das neue Bild 2°, und 0,12 s später zieht die Aufnahme die Faust zurück, 64° und 117° Versatz. 180,5°
+Beugung liest Box3D als −179,5°, also als 174° zu weit gestreckt. In Wahrheit waren es 35° zu weit gebeugt. Ebenso die
+124 Ellbogen „mehr als 90° über der Streckgrenze“ unter „Überstreckte Ellbogen“.
+
+**Das Halten ist richtig.** `nbMatchHoldHinges` hält den Ellbogen in 11 420 von 11 420 Updates an der Grenze, durch die
+er ging, auch in den 108, weil es Bild und Versatz zusammenzählt statt den gelesenen Winkel zu nehmen.
+
+**Was davon zu sehen ist: fast nichts.** Ein Ellbogen wird 2 041-mal gehalten, höchstens 0,65 s. Meist streckt dann auch
+die Aufnahme den Arm. Gestreckt an der Grenze, während das Bild ihn um mehr als 45° beugt, liegt er in den 6 Stunden
+36-mal länger als 0,1 s, höchstens 0,25 s.
+
+**Gemessen und nicht gebaut: vom Halten aus neu ausblenden** (`NB_ELBOW_HOLD=2`). Der Versatz wird beim Halten auf das
+gesetzt, was noch zu sehen ist, und klingt von dort ab, statt dass der verdeckte Rest erst vergehen muss.
+
+| | wie heute | neu ausblenden |
+| --- | --- | --- |
+| gehalten, längstes Mal | 2 041-mal, 0,65 s | 2 738-mal, 0,15 s |
+| gestreckt an der Grenze, das Bild über 45° gebeugt: länger als 0,1 s, längstes Mal | 36, 0,25 s | 34, 0,25 s |
+| Drehung des Unterarms ändert sich um mehr als 20° je 1/30 s, höchstens | 240-mal, 28,9° | 213-mal, 28,9° |
+| Handgelenk woanders als heute | | 2,0 % der Bilder, im Median 0,8 mm, über 20 mm in 1 308, höchstens 250 mm |
+
+Was stört, ändert sich also kaum, und dafür wären die Bewegungen nach den Bänken und die Daten von 8d neu zu schreiben.
+Mit dem Netz ist es nicht gemessen. Seltener würden die großen Versätze nur, wenn die Suche der Bank die Arme vergliche;
+das ist am 16. und 17. Dezember gemessen und verworfen, siehe „Die Hände in der Suche der Bank“: Die Figur folgt der
+Steuerung dann schlechter.
+
+**Werkzeuge** in `tools/measure`: `elbow_jumps.patch` (`git apply` auf 589e1a6), `elbow_jumps.sh`, `elbow_jumps.py`. Am
+Code der Bibliothek ändern sich nur zwei Kommentare.
+
 ### Grenzen der Gelenke einmal gelesen (22. Dezember 2026)
 
 Das Halten nach einem Sprung der Bank (`nbMatchHoldJoints`, `nbMatchKeepJumpPast`) las für jedes Kugelgelenk in jedem
@@ -20810,6 +20856,9 @@ und wie mit Gamepad gesteuert, 4 Figuren je 60 s, 1 296 000 Updates):
 | Kopf | 869 | 338 | 20 | 0 | 8,3° | |
 | Hals | 122 | 60 | 0 | 0 | 4,3° | |
 | Brust | 38 | 0 | 0 | 0 | 0,1° | |
+
+Nachtrag vom 22. Dezember 2026: Die 174° der Unterarme sind falsch gelesen, es waren rund 35° zu weit gebeugte Ellbogen;
+über der Streckgrenze lag einer höchstens 77°, siehe „Punch: woher der große Versatz am Ellbogen kommt“ oben.
 | Oberarm rechts | 2 | 2 | 1 | 0 | 6,3° | |
 | Unterschenkel links | 2 | 0 | 0 | 0 | 0,8° | |
 | alle | 32 672 | 15 025 | 5 505 | 1 572 | | |
@@ -20937,8 +20986,8 @@ verschobenen Knöchel fast alle zu stehenden Füßen gehören.
 über der Beugegrenze bleibt“ unten.
 
 **Nicht gemessen.** Was ein Netz tut, das mit den neuen Daten lernt. Wie ein Versatz von fast einer halben Drehung am
-Ellbogen entsteht (`Punch`, bis 174° über der Grenze). Ob die Knöchel, die der Weg über jedes Gelenk verschiebt, zu
-stehenden Füßen gehören.
+Ellbogen entsteht (`Punch`, bis 174° über der Grenze): am 22. Dezember gemessen, siehe „Punch: woher der große Versatz
+am Ellbogen kommt“ oben. Ob die Knöchel, die der Weg über jedes Gelenk verschiebt, zu stehenden Füßen gehören.
 
 **Werkzeuge** in `tools/measure`: `rest_offsets.patch` (`git apply` auf dd06b2b; die Messkopie misst ein Scharnier noch
 an den halben Winkeln), `rest_offsets.sh`, `rest_log.py`, `rest_bins.py`, `hinge_npz.py`; dazu wie bisher
@@ -21269,7 +21318,8 @@ Beugegrenze liegt dort ein Ellbogen in 16 270 Bildern (1,14 %), mehr als 20° in
 Rest verteilt sich auf 1 458 der 4 032 Bewegungen und auf alle drei Arten der Steuerung (wie mit Gamepad 4 630 Bilder,
 hart 5 246, zufällig 4 024), am meisten in `Angry` (3 074), `Elated` (1 938), `Stiff` (1 714), `Punch` (1 388), `Rushed`
 (1 346) und `LeanBack` (1 076). Er kommt in 3 940 Läufen von im Median 3 Bildern; 95,8 % sind höchstens 8 Bilder lang,
-der längste 28. Die 124 Ellbogen mehr als 90° darüber liegen alle in `Punch`, bei −179,5°.
+der längste 28. Die 124 Ellbogen mehr als 90° darüber liegen alle in `Punch`, bei −179,5°. (Nachtrag vom 22. Dezember
+2026: Das sind gut 180° gebeugte Ellbogen, die der Winkel verkehrt herum angibt.)
 
 Meine Deutung, nicht gemessen: Nach jedem Sprung der Bank legt die Bibliothek einen Versatz auf die Haltung, der in
 0,25 s abklingt, das sind 7,5 Bilder der Trainingsdaten (`NB_MATCH_FADE` in `src/figure_match.c`), und hält dabei keine

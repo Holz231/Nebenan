@@ -1,0 +1,179 @@
+diff --git a/src/figure.h b/src/figure.h
+index c4d18cc..dedc214 100644
+--- a/src/figure.h
++++ b/src/figure.h
+@@ -645,6 +645,7 @@ typedef struct nbFigure
+ 	float matchFrom[nb_humanoidBoneCount];
+ 	float matchRate[nb_humanoidBoneCount];
+ 	float matchSpan[nb_humanoidBoneCount];
++	float matchStart[nb_humanoidBoneCount];
+ 	// Back from a network, see nbMatchFromBody: the offsets as rotation vectors, every component fading on its own from
+ 	// how fast it went, over NB_MATCH_STOP_FADE
+ 	b3Vec3 matchFrom3[nb_humanoidBoneCount];
+diff --git a/src/figure_match.c b/src/figure_match.c
+index a8a8589..8979e9f 100644
+--- a/src/figure_match.c
++++ b/src/figure_match.c
+@@ -338,11 +338,48 @@ static void nbMatchFadeRotation( nbFigure* f, int slot, b3Quat had, b3Quat befor
+ 	f->matchFrom[slot] = x0;
+ 	f->matchRate[slot] = v0;
+ 	f->matchSpan[slot] = span;
++	f->matchStart[slot] = 0.0f;
+ }
+ 
+ // How far each ball joint lies past its limits in the pose its offset starts from, see nbMatchHoldJoints
+ static void nbMatchKeepJumpPast( nbFigure* f );
+ 
++// MEASURING COPY
++#include <stdio.h>
++static b3Quat nbMatchJointOf( const nbBone* bone, b3Quat rotation );
++static FILE* nbElbowLog;
++static int nbElbowState, nbElbowAll;
++static long nbElbowUpdates;
++#define NB_ELBOW_DEG 57.29578f
++static void nbElbowEnd( void )
++{
++	if ( nbElbowLog != NULL )
++	{
++		fprintf( nbElbowLog, "updates %ld\n", nbElbowUpdates );
++		fclose( nbElbowLog );
++	}
++}
++static bool nbElbowOpen( void )
++{
++	if ( nbElbowState == 0 )
++	{
++		nbElbowState = 1;
++		const char* path = getenv( "NB_ELBOW_LOG" );
++		const char* all = getenv( "NB_ELBOW_ALL" );
++		nbElbowAll = all != NULL ? atoi( all ) : 0;
++		if ( path != NULL )
++		{
++			nbElbowLog = fopen( path, "w" );
++			atexit( nbElbowEnd );
++		}
++	}
++	return nbElbowLog != NULL;
++}
++static float nbElbowAngle( const nbBone* bone, b3Quat q )
++{
++	return NB_ELBOW_DEG * b3GetTwistAngle( nbMatchJointOf( bone, q ) );
++}
++
+ // Go over to a frame: the offsets of the pose, root and height from the bank as they are now and how fast they went,
+ // which fade from here, see nbMatchFade; that of the velocity of the capsule follows in the next update. Those of the
+ // arms fade no faster than armRate where it is not zero, see NB_MATCH_ARM_RATE.
+@@ -366,6 +403,15 @@ static void nbMatchJump( nbFigure* f, const nbMotionBank* bank, float time, bool
+ 							 arm ? armRate : 0.0f );
+ 	}
+ 	nbMatchFadeRotation( f, 0, f->root.q, f->matchBefore[0], root.q, rootBefore.q, fresh, timeStep, fade, 0.0f );
++	for ( int i = nb_humanoidForearmLeft; nbElbowOpen() && i <= nb_humanoidForearmRight; i += 3 )
++	{
++		const nbBone* bone = f->bones + i;
++		b3Vec3 axis = b3RotateVector( bone->jointFrame, b3Vec3_axisZ );
++		fprintf( nbElbowLog, "J %p %d %d %d %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.1f %.4f %.4f\n", (void*)f, f->matchUpdate, i,
++				 fresh ? 1 : 0, f->matchTime, time, nbElbowAngle( bone, f->pose[i] ), nbElbowAngle( bone, f->matchBefore[i] ),
++				 nbElbowAngle( bone, pose[i] ), nbElbowAngle( bone, poseBefore[i] ), NB_ELBOW_DEG * f->matchFrom[i],
++				 NB_ELBOW_DEG * f->matchRate[i], f->matchSpan[i], b3Dot( axis, f->matchAxis[i] ) );
++	}
+ 	float x0 = f->root.p.y - root.p.y * scale;
+ 	float earlier = fresh ? x0 : f->matchHeightBefore - rootBefore.p.y * scale;
+ 	float v0 = timeStep > 0.0f ? ( x0 - earlier ) / timeStep : 0.0f;
+@@ -467,7 +513,7 @@ static b3Vec3 nbMatchOffset( const nbFigure* f, int slot )
+ 		return (b3Vec3){ nbMatchFade( x0.x, v0.x, span, t ), nbMatchFade( x0.y, v0.y, span, t ),
+ 						 nbMatchFade( x0.z, v0.z, span, t ) };
+ 	}
+-	return b3MulSV( nbMatchFade( f->matchFrom[slot], f->matchRate[slot], f->matchSpan[slot], f->matchSince ),
++	return b3MulSV( nbMatchFade( f->matchFrom[slot], f->matchRate[slot], f->matchSpan[slot], f->matchSince - f->matchStart[slot] ),
+ 					f->matchAxis[slot] );
+ }
+ 
+@@ -586,6 +632,49 @@ static void nbMatchHoldHinges( nbFigure* f, const b3Quat* frame )
+ 	}
+ }
+ 
++static void nbElbowRebase( nbFigure* f, const nbMotionBank* bank, const b3Quat* frame, const b3Quat* raw, float timeStep )
++{
++	b3Quat before[nb_humanoidBoneCount];
++	bool sampled = false;
++	for ( int i = 1; i < nb_humanoidBoneCount && f->matchVector == false && timeStep > 0.0f; ++i )
++	{
++		const nbBone* bone = f->bones + i;
++		if ( bone->joint != nb_hingeJoint || memcmp( raw + i, f->pose + i, sizeof( b3Quat ) ) == 0 )
++		{
++			continue;
++		}
++		if ( sampled == false )
++		{
++			b3Transform root;
++			b3Vec3 ground;
++			float heading;
++			int first = nbMotionBank_GetMotionStart( bank, nbBankMotionOf( bank, (int)f->matchTime ) );
++			float rate = nbMotionBank_GetInfo( bank ).frameRate;
++			nbBankSample( bank, b3MaxFloat( f->matchTime - rate * timeStep, (float)first ), before, &root, &ground, &heading );
++			sampled = true;
++		}
++		float at = b3GetTwistAngle( nbMatchJointOf( bone, frame[i] ) );
++		float was = b3GetTwistAngle( nbMatchJointOf( bone, before[i] ) );
++		float x0 = b3GetTwistAngle( nbMatchJointOf( bone, f->pose[i] ) ) - at;
++		float v0 = -( at - was ) / timeStep;
++		float span = b3MaxFloat( f->matchSpan[i] - ( f->matchSince - f->matchStart[i] ), 0.0f );
++		if ( i >= nb_humanoidUpperArmLeft && i <= nb_humanoidHandRight )
++		{
++			span = b3MaxFloat( span, NB_MATCH_FADE_PEAK * b3AbsFloat( x0 ) / NB_MATCH_ARM_RATE );
++			if ( x0 * v0 > 0.0f )
++			{
++				span = b3MinFloat( span, b3MaxFloat( NB_MATCH_FADE, NB_MATCH_ARM_GROW * x0 / v0 ) );
++			}
++		}
++		nbMatchFadeStart( x0, &v0, &span );
++		f->matchAxis[i] = b3RotateVector( bone->jointFrame, b3Vec3_axisZ );
++		f->matchFrom[i] = x0;
++		f->matchRate[i] = v0;
++		f->matchSpan[i] = span;
++		f->matchStart[i] = f->matchSince;
++	}
++}
++
+ static void nbMatchKeepJumpPast( nbFigure* f )
+ {
+ 	nbFigureReadLimits( f );
+@@ -1007,7 +1096,37 @@ void nbMatchAdvance( const nbWorld* world, nbFigure* f, float timeStep )
+ 	{
+ 		f->pose[i] = b3NormalizeQuat( b3MulQuat( nbMatchExp( nbMatchOffset( f, i ) ), pose[i] ) );
+ 	}
+-	nbMatchHoldHinges( f, pose );
++	float raw[2] = { nbElbowAngle( f->bones + nb_humanoidForearmLeft, f->pose[nb_humanoidForearmLeft] ),
++					 nbElbowAngle( f->bones + nb_humanoidForearmRight, f->pose[nb_humanoidForearmRight] ) };
++	static int hold = -1;
++	if ( hold < 0 )
++	{
++		hold = getenv( "NB_ELBOW_HOLD" ) != NULL ? atoi( getenv( "NB_ELBOW_HOLD" ) ) : 1;
++	}
++	if ( hold != 0 )
++	{
++		b3Quat rawPose[nb_humanoidBoneCount];
++		memcpy( rawPose, f->pose, sizeof( rawPose ) );
++		nbMatchHoldHinges( f, pose );
++		if ( hold == 2 )
++		{
++			nbElbowRebase( f, bank, pose, rawPose, timeStep );
++		}
++	}
++	nbElbowUpdates += 1;
++	for ( int k = 0; nbElbowOpen() && k < 2; ++k )
++	{
++		int i = k == 0 ? nb_humanoidForearmLeft : nb_humanoidForearmRight;
++		const nbBone* bone = f->bones + i;
++		float at = nbElbowAngle( bone, pose[i] );
++		float off = NB_ELBOW_DEG * b3Dot( b3RotateVector( bone->jointFrame, b3Vec3_axisZ ), nbMatchOffset( f, i ) );
++		float low = NB_ELBOW_DEG * bone->lowerAngle - 0.1f, high = NB_ELBOW_DEG * bone->upperAngle + 0.1f;
++		if ( nbElbowAll || at + off < low || at + off > high )
++		{
++			fprintf( nbElbowLog, "U %p %d %d %.4f %.2f %.2f %.2f %.2f %.2f\n", (void*)f, f->matchUpdate, i, f->matchSince, f->matchTime,
++					 at, off, raw[k], nbElbowAngle( bone, f->pose[i] ) );
++		}
++	}
+ 	nbMatchHoldJoints( f, pose );
+ 	f->root.q = b3NormalizeQuat( b3MulQuat( nbMatchExp( nbMatchOffset( f, 0 ) ), root.q ) );
+ 	float height = nbMatchFade( f->matchHeightFrom, f->matchHeightRate, f->matchHeightSpan, f->matchSince );
