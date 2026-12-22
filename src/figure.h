@@ -1182,6 +1182,9 @@ void nbMatchOwnFeatures( const nbFigure* f, float scale, float* out );
 // animation of a figure that catches its body starts from it, see nbMatchAdvance
 void nbTakeBodyPose( nbFigure* f );
 void nbMatchFromBody( nbFigure* f );
+// How far the offset of a bone has turned by now as it fades after its bank went over to another frame, in radians,
+// slot 0 the root; the tests weigh what nbMatchHoldJoints lets a ball joint have against it
+float nbMatchOffsetLength( const nbFigure* f, int slot );
 
 // Play a motion of a bank through from a frame, the pose and root the figure has fading into it over a time, and walk
 // after the bank it has again at its end, see nbFigure_SetGetUp

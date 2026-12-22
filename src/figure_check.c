@@ -1794,14 +1794,14 @@ nbLegsOutResult nbHumanoidLegsOut( const nbRigDef* rig, b3Quat* rotations, const
 	}
 
 	// need: what each leg needs in each pose; turns: the turn it gets; reach: the need of a swinging leg widened; curve
-	// and shelf: the turns of one swing
+	// and shelf: the turns of one swing; seen: the turns of the stances as the swinging legs first passed them
 	size_t floats = sizeof( float ) * 2 * (size_t)poseCount;
 	float* need = nbAlloc( floats );
 	float* turns = nbAlloc( floats );
 	float* reach = nbAlloc( floats );
 	float* curve = nbAlloc( sizeof( float ) * (size_t)poseCount );
 	float* shelf = nbAlloc( sizeof( float ) * (size_t)poseCount );
-	float* unheld = nbAlloc( floats );
+	float* seen = nbAlloc( floats );
 	memset( need, 0, floats );
 	memset( turns, 0, floats );
 	memset( reach, 0, floats );
@@ -1846,6 +1846,7 @@ nbLegsOutResult nbHumanoidLegsOut( const nbRigDef* rig, b3Quat* rotations, const
 	}
 
 	// On one foot, the swinging leg passes the standing one as it stands turned
+	memcpy( seen, turns, floats );
 	nbLegsOutSwingNeed( body, rotations, feet, poseCount, turns, NULL, axes, need );
 
 	// What a swinging leg needs, widened by NB_LEGS_OUT_REACH poses within its swing; a stance keeps at least what the
@@ -1885,7 +1886,6 @@ nbLegsOutResult nbHumanoidLegsOut( const nbRigDef* rig, b3Quat* rotations, const
 
 	// Where a hip lies at its limits in a pose of a stance, the stance turns no farther than that pose lets it, so that
 	// the foot stays where it stands: the least over the stance of the most each pose can take
-	memcpy( unheld, turns, floats );
 	for ( int side = 0; side < 2; ++side )
 	{
 		for ( int j = 0; j < poseCount; )
@@ -1919,10 +1919,13 @@ nbLegsOutResult nbHumanoidLegsOut( const nbRigDef* rig, b3Quat* rotations, const
 	}
 
 	// A swinging leg on one foot passes the standing one as that stands after the hold: what it needs again where the
-	// hold lowered the stance, the more of before and now, and widened again. Until 19 December 2026 only the need
-	// with the stance before the hold counted, and the swinging leg stayed in the standing one in 53 poses of the banks
-	// of 100STYLE where it could get out within its limits, see "Durchsicht vom 19. Dezember 2026" in docs/Roadmap.md
-	nbLegsOutSwingNeed( body, rotations, feet, poseCount, turns, unheld, axes, need );
+	// stance turns otherwise than it first passed it, raised to the swings next to it or lowered by the hold, the more
+	// of before and now, and widened again. Until 19 December 2026 only the need with the stance before the hold
+	// counted, and the swinging leg stayed in the standing one in 53 poses of the banks of 100STYLE where it could get
+	// out within its limits, see "Durchsicht vom 19. Dezember 2026" in docs/Roadmap.md; until 22 December 2026 not where
+	// the stance was raised, and the legs lay 9.4 mm deep in pose 36 of Neutral_ID, see "Durchsicht vom 22. Dezember
+	// 2026" there
+	nbLegsOutSwingNeed( body, rotations, feet, poseCount, turns, seen, axes, need );
 	for ( int side = 0; side < 2; ++side )
 	{
 		nbLegsOutWiden( feet, poseCount, side, need, reach );
@@ -2051,7 +2054,7 @@ nbLegsOutResult nbHumanoidLegsOut( const nbRigDef* rig, b3Quat* rotations, const
 			b3DestroyHull( body->hulls[i] );
 		}
 	}
-	nbFree( unheld, floats );
+	nbFree( seen, floats );
 	nbFree( shelf, sizeof( float ) * (size_t)poseCount );
 	nbFree( curve, sizeof( float ) * (size_t)poseCount );
 	nbFree( axes, sizeof( b3Vec3 ) * 2 * (size_t)poseCount );
@@ -2157,13 +2160,13 @@ nbLegsUntwistResult nbHumanoidLegsUntwist( const nbRigDef* rig, b3Quat* rotation
 			nbJointCheck ankleCheck = nbCheckPoseJoint( defs, foot, pose );
 			leg.footPast = b3MaxFloat( b3MaxFloat( ankleCheck.twist, ankleCheck.swing ), 0.0f );
 
-			// The way that lowers the twist, then in steps of a degree up to where the thigh comes within, the foot or the
-			// swing of the thigh would go farther past, or the most for the bend; then between the last two steps the
-			// smallest turn that brings the thigh within or the largest that keeps the rest, so the turn changes
-			// smoothly from pose to pose
+			// The way that lowers the twist, by a hundredth of a degree, then in steps of a degree up to where the thigh
+			// comes within, the foot or the swing of the thigh would go farther past, the twist no longer goes down, or
+			// the most for the bend; then between the last two steps the smallest turn that brings the thigh within or the
+			// largest that keeps the rest, so the turn changes smoothly from pose to pose
 			bool keeps;
-			float way = nbUntwistTwist( defs, &leg, thigh, step, pose, &keeps ) < hip.twist ? 1.0f : -1.0f;
-			float low = 0.0f, high = 0.0f;
+			float way = nbUntwistTwist( defs, &leg, thigh, 0.01f * step, pose, &keeps ) < hip.twist ? 1.0f : -1.0f;
+			float low = 0.0f, high = 0.0f, lowTwist = hip.twist;
 			int ends = 0;
 			for ( int a = 1; ends == 0; ++a )
 			{
@@ -2179,9 +2182,14 @@ nbLegsUntwistResult nbHumanoidLegsUntwist( const nbRigDef* rig, b3Quat* rotation
 					ends = 1;
 					high = angle;
 				}
+				else if ( twist >= lowTwist )
+				{
+					ends = 3;
+				}
 				else
 				{
 					low = angle;
+					lowTwist = twist;
 					ends = (float)a * step >= most ? 3 : 0;
 				}
 			}
@@ -2204,7 +2212,12 @@ nbLegsUntwistResult nbHumanoidLegsUntwist( const nbRigDef* rig, b3Quat* rotation
 				turn = ends == 1 ? high : low;
 			}
 			result.legsHeld += ends != 1 ? 1 : 0;
-			if ( turn == 0.0f )
+			// Near half a turn the twist goes over from one limit to the other and may grow within a step, also where
+			// the whole step lowers it: no turn that leaves the thigh farther past than the pose. Until 22 December
+			// 2026 the way came from a whole degree, and a thigh twisted 139 degrees past its limit, whose twist went
+			// over at 0.75 degrees, ended 0.06 degrees farther past instead of turning the other way, see "Durchsicht
+			// vom 22. Dezember 2026" in docs/Roadmap.md
+			if ( turn == 0.0f || nbUntwistTwist( defs, &leg, thigh, turn, pose, &keeps ) > hip.twist )
 			{
 				continue;
 			}

@@ -471,6 +471,11 @@ static b3Vec3 nbMatchOffset( const nbFigure* f, int slot )
 					f->matchAxis[slot] );
 }
 
+float nbMatchOffsetLength( const nbFigure* f, int slot )
+{
+	return b3Length( nbMatchOffset( f, slot ) );
+}
+
 // The rotation of a joint as Box3D sees it for a bone rotated against its rest pose, see nbJointRotation in figure.c,
 // with its scalar not below zero
 static b3Quat nbMatchJointOf( const nbBone* bone, b3Quat rotation )

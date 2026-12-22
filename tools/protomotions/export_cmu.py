@@ -96,11 +96,13 @@ def stretches(scene):
 
 
 def one(job):
-    """Writes the clean stretches of one trial and returns lines about them"""
+    """Writes the clean stretches of one trial and returns lines about them and its motions for the getup bank. A
+    trial that is missing gives a line and no motion; until 22 December 2026 it gave the line alone, and main, which
+    takes two values from each, stopped the whole export there"""
     cmu_dir, model, out_dir, trial = job
     path = os.path.join(cmu_dir, trial + '.amc')
     if not os.path.exists(path):
-        return '%s: missing' % trial
+        return '%s: missing' % trial, []
     scene = em.scene_of(path)
     parts, fastest = stretches(scene)
     whole = len(parts) == 1 and parts[0][0] == 0.0 and parts[0][1] >= scene.duration - 1e-9

@@ -547,9 +547,12 @@ static float Wave( int frame )
 // still fades while the frames it is laid on stretch to the limit. The least and the most an elbow was turned about
 // its hinge above its limit to stretch and the least in the frames of the bank it played, in radians; in how many
 // updates an elbow lay at that limit, which no frame does, in how many past it and in how many nbCheckPoseJoint found
-// one past a limit; the fastest an elbow turned in an update, in degrees a second.
-static uint32_t RunMatchHingeScenario( float* lowest, float* highest, float* bankLowest, int* held, int* past, int* found,
-									   float* fastest )
+// one past a limit; the fastest an elbow turned in an update, in degrees a second. With framePast the frames it stands
+// in stretch 0.03 rad past that limit instead, as a frame of a bank may: an elbow may then lie as far past as its frame
+// and no farther, beyondFrame the most it lay farther past in radians, and is not to be pulled in toward the limit where
+// its frame lies past it, pulledIn the updates it lay more than 0.001 rad less past than such a frame.
+static uint32_t RunMatchHingeScenario( bool framePast, float* lowest, float* highest, float* bankLowest, int* held, int* past,
+									   int* found, float* fastest, float* beyondFrame, int* pulledIn )
 {
 	BankFile file;
 	MakeBankFileOf( &file, 90, 60, 1.5f, false );
@@ -564,7 +567,9 @@ static uint32_t RunMatchHingeScenario( float* lowest, float* highest, float* ban
 		{
 			const nbBoneDef* bone = bones + forearms[k];
 			b3Vec3 hinge = b3RotateVector( bone->jointFrame, b3Vec3_axisZ );
-			b3Quat q = b3MakeQuatFromAxisAngle( hinge, bone->lowerAngle + 0.01f + 0.7f * wave );
+			float angle =
+				framePast && i >= 90 ? bone->lowerAngle - 0.03f + 0.7f * wave : bone->lowerAngle + 0.01f + 0.7f * wave;
+			b3Quat q = b3MakeQuatFromAxisAngle( hinge, angle );
 			float* out = rows + (size_t)i * BANK_WIDTH + 7 + 4 * ( forearms[k] - 1 );
 			out[0] = q.v.x;
 			out[1] = q.v.y;
@@ -605,6 +610,8 @@ static uint32_t RunMatchHingeScenario( float* lowest, float* highest, float* ban
 	*past = 0;
 	*found = 0;
 	*fastest = 0.0f;
+	*beyondFrame = -FLT_MAX;
+	*pulledIn = 0;
 	uint32_t hash = 2166136261u;
 	float before[2] = { 0.0f, 0.0f };
 	for ( int step = 0; step < 300; ++step )
@@ -628,6 +635,8 @@ static uint32_t RunMatchHingeScenario( float* lowest, float* highest, float* ban
 			*held += angle >= 0.0f && angle < 3.0e-5f ? 1 : 0;
 			*past += angle < 0.0f ? 1 : 0;
 			*found += nbCheckPoseJoint( bones, forearms[k], f->pose ).twist > 0.0f ? 1 : 0;
+			*beyondFrame = fmaxf( *beyondFrame, fmaxf( -angle, 0.0f ) - fmaxf( -bankAngle, 0.0f ) );
+			*pulledIn += bankAngle < -0.001f && angle > bankAngle + 0.001f ? 1 : 0;
 			if ( step > 0 )
 			{
 				*fastest = fmaxf( *fastest, 60.0f * fabsf( angle - before[k] ) * 180.0f / B3_PI );
@@ -652,11 +661,12 @@ static uint32_t RunMatchHingeScenario( float* lowest, float* highest, float* ban
 // 6, 0.0006 degrees within.
 static int MatchHingeTest( void )
 {
-	float lowest, highest, bankLowest, fastest, lowestAgain, highestAgain, bankAgain, fastestAgain;
-	int held, heldAgain, past, pastAgain, found, foundAgain;
-	uint32_t hash = RunMatchHingeScenario( &lowest, &highest, &bankLowest, &held, &past, &found, &fastest );
-	uint32_t again =
-		RunMatchHingeScenario( &lowestAgain, &highestAgain, &bankAgain, &heldAgain, &pastAgain, &foundAgain, &fastestAgain );
+	float lowest, highest, bankLowest, fastest, beyond, lowestAgain, highestAgain, bankAgain, fastestAgain, beyondAgain;
+	int held, heldAgain, past, pastAgain, found, foundAgain, pulled, pulledAgain;
+	uint32_t hash =
+		RunMatchHingeScenario( false, &lowest, &highest, &bankLowest, &held, &past, &found, &fastest, &beyond, &pulled );
+	uint32_t again = RunMatchHingeScenario( false, &lowestAgain, &highestAgain, &bankAgain, &heldAgain, &pastAgain,
+											&foundAgain, &fastestAgain, &beyondAgain, &pulledAgain );
 	nbBoneDef bones[BANK_BONES];
 	nbMakeHumanoidBones( 1.8f, 74.0f, bones, BANK_BONES );
 	float range = bones[nb_humanoidForearmLeft].upperAngle - bones[nb_humanoidForearmLeft].lowerAngle;
@@ -675,6 +685,34 @@ static int MatchHingeTest( void )
 	return 0;
 }
 
+#define NB_EXPECTED_MATCH_HINGE_PAST_HASH 0xdbb03beeu
+
+// An elbow whose frame lies past the limit of its hinge, as a frame of a bank may, follows the offset after a jump no
+// farther past than its frame and is not pulled in toward the limit there, see nbMatchHoldHinges: RunMatchHingeScenario
+// with the frames it stands in stretched 0.03 rad past that limit. The review of 22 December 2026 found that no test
+// reached this path: holding such an elbow at the limit instead of at its frame left all tests as they were.
+static int MatchHingeFramePastTest( void )
+{
+	float lowest, highest, bankLowest, fastest, beyond, lowestAgain, highestAgain, bankAgain, fastestAgain, beyondAgain;
+	int held, heldAgain, past, pastAgain, found, foundAgain, pulled, pulledAgain;
+	uint32_t hash =
+		RunMatchHingeScenario( true, &lowest, &highest, &bankLowest, &held, &past, &found, &fastest, &beyond, &pulled );
+	uint32_t again = RunMatchHingeScenario( true, &lowestAgain, &highestAgain, &bankAgain, &heldAgain, &pastAgain,
+											&foundAgain, &fastestAgain, &beyondAgain, &pulledAgain );
+	printf( "  elbows after a bank whose frames stretch past their limit: %.2f degrees past it at the most, their frames "
+			"%.2f; past it in %d updates, %.4f degrees farther past than their frame at the most, pulled in toward the "
+			"limit in %d, hash 0x%08x\n",
+			(double)( -lowest * 180.0f / B3_PI ), (double)( -bankLowest * 180.0f / B3_PI ), past,
+			(double)( beyond * 180.0f / B3_PI ), pulled, hash );
+	ENSURE( bankLowest < -0.025f );
+	ENSURE( past >= 4 );
+	ENSURE( beyond <= 3.0e-5f );
+	ENSURE( pulled == 0 );
+	ENSURE( hash == again && beyond == beyondAgain && pulled == pulledAgain );
+	ENSURE( hash == NB_EXPECTED_MATCH_HINGE_PAST_HASH );
+	return 0;
+}
+
 #define NB_EXPECTED_MATCH_JOINT_HASH 0x9b8db33eu
 
 // After a bank that walks with its upper arms swung up near the limit of the shoulder about the x axis of its joint and
@@ -682,8 +720,14 @@ static int MatchHingeTest( void )
 // RunMatchHingeScenario with the shoulders, a ball joint. How far an upper arm lay past the limits of its shoulder at the
 // most, by nbCheckPoseJoint, in radians, in how many updates of the two past them and in how many held, less than twice
 // NB_MATCH_JOINT_SLACK within them; how far its frames lay past them at the most, below zero within; and the fastest an
-// upper arm turned in an update, in degrees a second.
-static uint32_t RunMatchJointScenario( float* most, int* past, int* held, float* bankMost, float* fastest )
+// upper arm turned in an update, in degrees a second. mode 1 turns the upper arms about their own axis near the limit of
+// their twist instead of swinging them; mode 2 walks with them swung 0.03 rad past the limit of their swing, so that the
+// pose it jumps from lies past it and the frames it stands in do not. worst is how far an upper arm lay past what
+// nbMatchHoldJoints lets it have at the most, in radians: as far past as its frame, a twist through the same limit, or the
+// rest of how far it lay past at the jump, that times the length of its offset now over its length then; atAllowance the
+// updates in which it lay at what only that rest gives it.
+static uint32_t RunMatchJointScenario( int mode, float* most, int* past, int* held, float* bankMost, float* fastest,
+									   float* worst, int* atAllowance )
 {
 	BankFile file;
 	MakeBankFileOf( &file, 90, 60, 1.5f, false );
@@ -702,8 +746,16 @@ static uint32_t RunMatchJointScenario( float* most, int* past, int* held, float*
 			{
 				center = b3Quat_identity;
 			}
-			b3Quat swing = b3MakeQuatFromAxisAngle( b3Vec3_axisX, bone->upperSwingX - 0.01f - 0.7f * wave );
-			b3Quat joint = b3MulQuat( center, swing );
+			b3Quat joint;
+			if ( mode == 1 )
+			{
+				joint = b3MulQuat( center, b3MakeQuatFromAxisAngle( b3Vec3_axisZ, bone->upperAngle - 0.01f - 0.7f * wave ) );
+			}
+			else
+			{
+				float angle = mode == 2 && i < 90 ? bone->upperSwingX + 0.03f : bone->upperSwingX - 0.01f - 0.7f * wave;
+				joint = b3MulQuat( center, b3MakeQuatFromAxisAngle( b3Vec3_axisX, angle ) );
+			}
 			b3Quat q = b3NormalizeQuat( b3MulQuat( b3MulQuat( bone->jointFrame, joint ), b3Conjugate( bone->jointFrame ) ) );
 			float* out = rows + (size_t)i * BANK_WIDTH + 7 + 4 * ( arms[k] - 1 );
 			out[0] = q.v.x;
@@ -743,6 +795,8 @@ static uint32_t RunMatchJointScenario( float* most, int* past, int* held, float*
 	*past = 0;
 	*held = 0;
 	*fastest = 0.0f;
+	*worst = -FLT_MAX;
+	*atAllowance = 0;
 	uint32_t hash = 2166136261u;
 	b3Quat before[2] = { b3Quat_identity, b3Quat_identity };
 	for ( int step = 0; step < 300; ++step )
@@ -764,6 +818,23 @@ static uint32_t RunMatchJointScenario( float* most, int* past, int* held, float*
 			*bankMost = fmaxf( *bankMost, fmaxf( bankCheck.twist, bankCheck.swing ) );
 			*past += over > 0.0f ? 1 : 0;
 			*held += over <= 0.0f && over > -2.0e-5f ? 1 : 0;
+			nbJointCheck jump = f->matchJumpPast[arms[k]];
+			float had = f->matchJumpOffset[arms[k]];
+			float rest = had > 1.0e-6f ? fminf( nbMatchOffsetLength( f, arms[k] ) / had, 1.0f ) : 0.0f;
+			float mayTwist = bankCheck.twist > 0.0f && bankCheck.twistLimit == check.twistLimit ? bankCheck.twist : 0.0f;
+			float maySwing = fmaxf( bankCheck.swing, 0.0f );
+			float frameMay = fmaxf( mayTwist, maySwing );
+			if ( jump.twist > 0.0f && jump.twistLimit == check.twistLimit )
+			{
+				mayTwist = fmaxf( mayTwist, rest * jump.twist );
+			}
+			if ( jump.swing > 0.0f )
+			{
+				maySwing = fmaxf( maySwing, rest * jump.swing );
+			}
+			float beyond = fmaxf( check.twist - mayTwist, check.swing - maySwing );
+			*worst = fmaxf( *worst, beyond );
+			*atAllowance += beyond > -2.0e-5f && fmaxf( mayTwist, maySwing ) > frameMay + 2.0e-5f ? 1 : 0;
 			b3Quat turn = b3MulQuat( b3Conjugate( before[k] ), f->pose[arms[k]] );
 			if ( step > 0 )
 			{
@@ -790,10 +861,11 @@ static uint32_t RunMatchJointScenario( float* most, int* past, int* held, float*
 // nbCheckPoseJoint; with it they lie at the limit in those 6, 0.0006 degrees within.
 static int MatchJointTest( void )
 {
-	float most, bankMost, fastest, mostAgain, bankAgain, fastestAgain;
-	int past, held, pastAgain, heldAgain;
-	uint32_t hash = RunMatchJointScenario( &most, &past, &held, &bankMost, &fastest );
-	uint32_t again = RunMatchJointScenario( &mostAgain, &pastAgain, &heldAgain, &bankAgain, &fastestAgain );
+	float most, bankMost, fastest, worst, mostAgain, bankAgain, fastestAgain, worstAgain;
+	int past, held, at, pastAgain, heldAgain, atAgain;
+	uint32_t hash = RunMatchJointScenario( 0, &most, &past, &held, &bankMost, &fastest, &worst, &at );
+	uint32_t again =
+		RunMatchJointScenario( 0, &mostAgain, &pastAgain, &heldAgain, &bankAgain, &fastestAgain, &worstAgain, &atAgain );
 	printf( "  upper arms after a bank that swings them back and up to the limit of the shoulder: %.4f degrees past it at "
 			"the most, their frames %.2f; past it in %d updates, held at it in %d, at most %.0f degrees a second, hash "
 			"0x%08x\n",
@@ -801,8 +873,58 @@ static int MatchJointTest( void )
 	ENSURE( bankMost < -0.005f );
 	ENSURE( past == 0 && most <= 0.0f );
 	ENSURE( held >= 4 );
+	ENSURE( worst <= 2.0e-5f );
 	ENSURE( hash == again && held == heldAgain && most == mostAgain );
 	ENSURE( hash == NB_EXPECTED_MATCH_JOINT_HASH );
+	return 0;
+}
+
+#define NB_EXPECTED_MATCH_TWIST_HASH 0x2bdf65a2u
+
+// An upper arm turned about its own axis follows the offset after a jump only up to the limit of its twist, as
+// MatchJointTest holds its swing: RunMatchJointScenario in mode 1. The review of 22 December 2026 found that no test
+// reached the twist of nbMatchHoldJoints: leaving it out left all tests as they were.
+static int MatchJointTwistTest( void )
+{
+	float most, bankMost, fastest, worst, mostAgain, bankAgain, fastestAgain, worstAgain;
+	int past, held, at, pastAgain, heldAgain, atAgain;
+	uint32_t hash = RunMatchJointScenario( 1, &most, &past, &held, &bankMost, &fastest, &worst, &at );
+	uint32_t again =
+		RunMatchJointScenario( 1, &mostAgain, &pastAgain, &heldAgain, &bankAgain, &fastestAgain, &worstAgain, &atAgain );
+	printf( "  upper arms after a bank that turns them about their axis up to the limit of their twist: %.4f degrees past "
+			"it at the most, their frames %.2f; past it in %d updates, held at it in %d, at most %.0f degrees a second, "
+			"hash 0x%08x\n",
+			(double)( most * 180.0f / B3_PI ), (double)( bankMost * 180.0f / B3_PI ), past, held, (double)fastest, hash );
+	ENSURE( bankMost < -0.005f );
+	ENSURE( past == 0 && most <= 0.0f );
+	ENSURE( held >= 4 );
+	ENSURE( worst <= 2.0e-5f );
+	ENSURE( hash == again && held == heldAgain && most == mostAgain );
+	ENSURE( hash == NB_EXPECTED_MATCH_TWIST_HASH );
+	return 0;
+}
+
+#define NB_EXPECTED_MATCH_FADE_HASH 0x53c10df4u
+
+// An upper arm that lay past the limit of its shoulder in the pose its offset starts from, as its frame did, may lie past
+// it after the jump only by the rest of that, as the offset fades: RunMatchJointScenario in mode 2. The review of 22
+// December 2026 found that no test reached that fading: keeping the whole of what it had at the jump left all tests as
+// they were.
+static int MatchJointFadeTest( void )
+{
+	float most, bankMost, fastest, worst, mostAgain, bankAgain, fastestAgain, worstAgain;
+	int past, held, at, pastAgain, heldAgain, atAgain;
+	uint32_t hash = RunMatchJointScenario( 2, &most, &past, &held, &bankMost, &fastest, &worst, &at );
+	uint32_t again =
+		RunMatchJointScenario( 2, &mostAgain, &pastAgain, &heldAgain, &bankAgain, &fastestAgain, &worstAgain, &atAgain );
+	printf( "  upper arms that walk past the limit of the shoulder and stand within it: %.4f degrees past what they may "
+			"have at the most, at the rest of the jump in %d updates, their frames %.2f past at the most, hash 0x%08x\n",
+			(double)( worst * 180.0f / B3_PI ), at, (double)( bankMost * 180.0f / B3_PI ), hash );
+	ENSURE( bankMost > 0.025f );
+	ENSURE( worst <= 2.0e-5f );
+	ENSURE( at >= 4 );
+	ENSURE( hash == again && worst == worstAgain && at == atAgain );
+	ENSURE( hash == NB_EXPECTED_MATCH_FADE_HASH );
 	return 0;
 }
 
@@ -1510,7 +1632,10 @@ int BankTest( void )
 	RUN_TEST( MatchSteeredTest );
 	RUN_TEST( MatchArmsTest );
 	RUN_TEST( MatchHingeTest );
+	RUN_TEST( MatchHingeFramePastTest );
 	RUN_TEST( MatchJointTest );
+	RUN_TEST( MatchJointTwistTest );
+	RUN_TEST( MatchJointFadeTest );
 	RUN_TEST( GetUpAfterBankTest );
 	RUN_TEST( GetUpFeetTest );
 	RUN_TEST( GetUpHitTest );

@@ -353,7 +353,7 @@ def hands_flat(frames, bones, support=None):
     points down and whose lowest point lies more than HAND_LOWER under that of every bone that is no hand turns about
     its wrist, in the upright plane it points in, until it lies no lower, or level, whichever comes first, and no
     farther than the limits of its wrist let it, as the library measures them, nbCheckPoseJoint; a hand that is past
-    them already stays as it is.
+    them already turns only where the whole turn brings it within them, else it stays as it is.
 
     A person propped on a hand has it flat on the ground, the wrist bent back under the weight of the body. The files
     of CMU bend the hand less and tilt it to the side instead, by up to 90 degrees, which no wrist does and the figure

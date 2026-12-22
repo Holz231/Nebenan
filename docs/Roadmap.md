@@ -20371,6 +20371,112 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Durchsicht vom 22. Dezember 2026: Halten nach Sprüngen der Bank, Beine, Weg der Daten
+
+Auf Wunsch des Nutzers („Code durchsehen“). Drei Prüfer lasen unabhängig voneinander die Commits seit der Durchsicht vom
+19. Dezember: das Halten der Gelenke nach einem Sprung der Bank (`nbMatchHoldHinges`, `nbMatchHoldJoints`) und was es
+kostet; das Bearbeiten der Bewegungen (`nbHumanoidLegsOut`, `nbHumanoidLegsUntwist`, `nbHumanoidFeetWithin`,
+`nbHumanoidElbowsUnstretch`, `nbHumanoidArmsOut`, die Brücke des Simulators, `limit_check`); den Weg der Daten in
+Python. Jeder Befund unten ist nachgemessen. Ohne Befund blieben das Zurückdrehen der Füße und der Ellbogen, das
+Herausdrehen der Arme, die Brücke, `limit_check` und die Bitgleichheit.
+
+**Drei Wege des Haltens ohne Test (Tests neu).** Der erste Prüfer baute drei Fehler ein, und alle Tests bestanden: ein
+Ellbogen, dessen Bild selbst über der Grenze liegt, an der Grenze statt an seinem Bild gehalten; die Verdrehung eines
+Kugelgelenks nicht gehalten; nach dem Sprung der ganze Überschuss erlaubt statt seines abklingenden Rests. Neu:
+
+- `MatchHingeFramePastTest`: Die Bilder strecken die Ellbogen 0,03 rad über ihre Grenze. Sie liegen nach den Sprüngen
+  bis 1,82° darüber, nie weiter als ihr Bild (0,0000°), und werden dort nicht zur Grenze gezogen.
+- `MatchJointTwistTest`: Die Oberarme drehen nahe der Grenze ihrer Verdrehung um ihre eigene Achse. Sie kommen bis
+  0,0006° an die Grenze, nie darüber, und werden in 6 Updates an ihr gehalten.
+- `MatchJointFadeTest`: Die Oberarme gehen 0,03 rad über der Grenze ihres Schwungs (die Bilder bis 1,51° darüber) und
+  stehen dann in Bildern innerhalb. Nach dem Sprung liegt ein Oberarm in keinem Update weiter darüber, als sein Bild
+  oder der Rest seines Überschusses beim Sprung erlaubt, dieser mal die Länge seines Versatzes jetzt durch die beim
+  Sprung; in 6 Updates genau an diesem Rest.
+
+Jeder der drei eingebauten Fehler lässt jetzt seinen Test fehlschlagen. Für die Tests gibt `nbMatchOffsetLength` die
+Länge des abklingenden Versatzes eines Knochens; am Halten selbst ändert sich nichts, alle Prüfsummen bleiben.
+
+**Ein angehobener Stand wurde nicht neu geprüft (behoben).** `nbHumanoidLegsOut` hebt einen Stand auf die Drehung, die
+die Schwünge davor und danach brauchen, und rechnet danach, was ein Schwungbein am Stand vorbei braucht. Dieses zweite
+Rechnen lief nur dort, wo eine Hüfte an ihrer Grenze den Stand niedriger hielt, nicht dort, wo die Schwünge daneben ihn
+anhoben. Der zweite Prüfer fand es im ganzen `Neutral_ID` (1 052 Haltungen): eine Drehung auf der Stelle von 91° auf
+185°, der rechte Fuß tritt hinter dem linken vorbei. Der linke Stand blieb nach dem ersten Rechnen bei 0°, wurde dann
+auf 1,21° gehoben, das rechte Schwungbein blieb bei 0°, und in Haltung 36 lagen die Beine 9,4 mm ineinander, in der
+Aufnahme 1,4 mm. Jetzt rechnet das zweite Mal überall, wo ein Stand anders dreht, als die Schwünge ihn zuerst sahen:
+3,1 mm, keine Haltung mehr ineinander, 111 statt 95 Beine gedreht.
+
+Neu `LegsOutRaisedTest`: eine Drehung auf der Stelle um 180° über 60 Haltungen; der rechte Fuß schwingt mit 17° nach
+hinten und 11° nach innen gedrehtem Oberschenkel dicht hinter dem linken vorbei, dessen Stand um eine Achse fest in der
+Welt dreht. Mit dem alten Code liegen die Beine in 3 Haltungen bis 18,8 mm ineinander, wo die Aufnahme sie getrennt
+hält, jetzt in keiner (höchstens 5,0 mm, die Toleranz). Wird das zweite Rechnen wieder gegen die Drehungen vor dem
+Halten geprüft, schlägt der Test fehl. Gitter ohne den Fuß dicht hinter dem Stand fanden keinen Unterschied: Dort
+musste das Schwungbein ohnehin selbst weit drehen.
+
+**Ein Oberschenkel fast eine halbe Drehung über seiner Grenze drehte weiter hinaus (behoben).**
+`nbHumanoidLegsUntwist` wählte die Richtung nach einem ganzen Grad. In einer Haltung aus den Zufallsversuchen des
+zweiten Prüfers ist der linke Oberschenkel 139,22° über der Grenze seiner Verdrehung, das Knie fast gestreckt. In die
+eine Richtung steigt die Verdrehung erst (139,94° bei 0,7°) und springt bei 0,75° zur anderen Grenze (134,95° bei
+0,8°), ein ganzes Grad senkte sie also; aber schon ab 0,1° läge der Fuß über seinen Grenzen, und die Suche endete bei
+etwa 0,05°, wo die Verdrehung höher ist: 139,28°. In die andere Richtung sinkt sie, der Fuß bleibt in seinen Grenzen.
+Jetzt wählt ein Hundertstelgrad die Richtung, die Suche hört auf, sobald die Verdrehung nicht mehr sinkt, und eine
+Drehung, die sie höher ließe, unterbleibt. Dieselbe Haltung: 131,59°, der Fuß an seiner Grenze (0,0006° darüber, in der
+Toleranz). In den 20 000 Zufallshaltungen des Prüfers drehte der alte Code 3 Oberschenkel weiter hinaus (bis 0,059°),
+jetzt keinen; 13 674 statt 13 676 werden gedreht. Neu `LegsUntwistHalfTest` mit genau dieser Haltung; mit der Wahl nach
+einem ganzen Grad schlägt er fehl.
+
+**Die Achse eines Stands in der Welt kann Beine tiefer legen (gemessen, bleibt).** Seit dem 19. Dezember dreht ein
+stehendes Bein um eine Achse fest in der Welt. Wo die Beine schon in der Aufnahme ineinander liegen und die Achse weit
+neben der Achse vor dem Becken liegt, kann die Drehung das Bein zum anderen hin nehmen. Gemessen mit
+`nbHumanoidLegsOut` auf den Bewegungen der Stile, wie sie in die Bänke gehen (240 Stücke der 30 Stile von 8d, 585 343
+Haltungen, und 32 Stücke von `CrossOver`, `Kick` und `March`, die nicht in 8d sind); „ineinander“ heißt mehr als 6 mm,
+„tiefer“ mehr als 6 mm und 1 mm tiefer als aufgenommen:
+
+| | um die Achse vor dem Becken (bis 19. Dezember) | Achse in der Welt (fb901f3) | jetzt |
+|---|---|---|---|
+| 8d: Haltungen tiefer als aufgenommen | 5 | 12 (bis 35,4 mm) | 12 |
+| 8d: Haltungen noch ineinander | 475 | 422 | 421 |
+| 8d: ein stehender Fuß wandert über seinen Stand gegen die Aufnahme | bis 241,2 mm | bis 55,1 mm | bis 55,1 mm |
+| `CrossOver`, `Kick`, `March`: tiefer / ineinander | 40 / 104 | 143 / 202 | 139 / 198 |
+| dort der Fuß | bis 315 mm | bis 124 mm | bis 124 mm |
+
+Von den 12 tieferen Haltungen in 8d liegen 4 auch um die Achse vor dem Becken tiefer (`Drunk_TR1` zwei mit 35,4 mm, die
+Beine kreuzen im Schwung; `Tiptoe_FW` 3,3 mm; `Swat_SR` 3,1 statt 4,4 mm). 6 kommen von der Achse in der Welt, alle wo
+die Beine schon aufgenommen ineinander liegen: `StartStop_BW` drei bis 6,4 mm (aufgenommen 33 bis 45 mm),
+`Heavyset_FW` zwei mit 6,9 mm (die Achse des rechten Stands 67° neben der vor dem Becken), `LeanBack_FW` eine mit 8,7
+mm (26°). `Depressed_FW` (2,9 mm) und `HandsInPockets_BW` (3,6 mm) sind nicht aufgeschlüsselt. Für 8d bleibt die Achse
+in der Welt also klar besser: 7 Haltungen mehr wenige Millimeter tiefer gegen 54 weniger ineinander und Füße, die über
+einen Stand höchstens 55 statt 241 mm wandern. Schlechter wird es nur bei Stilen, die die Beine kreuzen.
+
+Verworfen auf dem Weg: Jeder Stand für sich nicht tiefer als aufgenommen gehalten, das andere Bein dabei ungedreht. In
+8d 9 statt 12 tiefere Haltungen, aber 546 statt 422 noch ineinander, und `CrossOver_ID` 393 statt 0 tiefere, bis 48,7
+mm: Zwei Drehungen, die einzeln nichts tiefer legen, tun es zusammen, wo beide Füße stehen.
+
+**Weg der Daten (behoben).** `export_cmu.py` gab für eine fehlende Aufnahme nur eine Zeile zurück, `main` nimmt zwei
+Werte aus jedem Ergebnis und brach die ganze Umrechnung dort ab; jetzt eine Zeile und keine Bewegung. Und die
+Beschreibung von `export_motion.hands_flat` sagte, eine Hand schon über den Grenzen ihres Handgelenks bleibe, wie sie
+ist; sie dreht, wo die ganze Drehung sie in die Grenzen bringt. Sonst fand der dritte Prüfer am Weg der Daten nichts.
+
+**Die Grenzen der Gelenke zwischenspeichern (gemessen, nicht gebaut).** Das Halten liest für jedes Kugelgelenk in jedem
+Update die Grenzen aus Box3D, für das Bild noch einmal. 32 Figuren auf der Bank von `Neutral`, ein Thread, je sechs
+Läufe von 1 800 Schritten: 0,456 ms je Schritt, mit zwischengespeicherten Grenzen 0,423 ms (7 % weniger), ganz ohne
+Halten 0,384 ms. Mit dem Zwischenspeicher des Prüfers bestehen alle Tests mit denselben Prüfsummen. Er war nur zum
+Messen gebaut (feste Tabellen, nicht für Threads); ein richtiger muss wissen, wann sich die Grenzen in Box3D ändern.
+Vorgemerkt in `docs/Optimierungen.md`.
+
+**Die Daten von 8d** sind damit neu geschrieben, die von fb901f3 liegen daneben (`~/nebenan_t8d_fb901f3.*`; Bänke,
+Aufnahmen nach den Bänken und Bewegungen der Stile in `~/t8/boxes/data/*_fb901f3`; CrowdDNA als `motions_e16_fb901f3`).
+CMU und die Aufsteh-Bank bleiben Byte für Byte gleich. Es ändern sich 3 der 242 Bewegungen der Stile (`LimpLeft_FW`,
+`Neutral_BR`, `StartStop_BR`, an Beinen und Armen bis 0,06, 0,04 und 0,45°), die 3 Bänke dieser Stile, 5 der 360
+Aufnahmen nach den Bänken und 2 der 2 443 Bewegungen von CrowdDNA (`S4_SI_PH180_2` und `S8_SI_PH180_2`, an den Beinen
+bis 0,12 und 0,82°). In `StartStop_BR` liegen die Beine danach in keiner Haltung mehr ineinander, vorher in einer. Die
+neue Prüfung der Stände allein ändert die drei Stile, nachgemessen an denselben Haltungen vor dem Auseinanderdrehen; ob
+das Zurückdrehen der Oberschenkel dort auch etwas ändert, ist nicht getrennt gemessen. Im Paket: dieselben 12 032
+Bewegungen mit denselben Bildern und Stößen, 5 880 Bilder in 34 Bewegungen anders, Beine höchstens 11 mm, der Rest
+höchstens 4 mm verschoben; die Ellbogen wie vorher.
+
+**Tests.** 324 Tests bestehen unter Linux, mit MinGW und mit MSVC, alle 51 Prüfsummen sind auf den drei gleich, ohne
+Warnung. Die vier neuen Prüfsummen gehören zu den neuen Tests; keine alte ändert sich.
+
 ### Kugelgelenke nach einem Sprung der Bank: alle gehalten (21. Dezember 2026)
 
 Anlass ist der offene Punkt aus „Scharniere nach einem Sprung der Bank“ unten: Bauch, Oberschenkel, Hände, Oberarme,
