@@ -593,7 +593,9 @@ NB_API int nbFigure_GetBoneCount( nbFigureId figureId );
 /// The Box3D body of a bone.
 NB_API b3BodyId nbFigure_GetBody( nbFigureId figureId, int bone );
 
-/// The Box3D joint of a bone to its parent, null for the root.
+/// The Box3D joint of a bone to its parent, null for the root. Its limits come from the rig: a program that sets others
+/// on it in Box3D binds the body with them, but the figure goes on aiming its joints within those it was created with,
+/// and holds its pose after a jump of a motion bank within those it read at the first one.
 NB_API b3JointId nbFigure_GetJoint( nbFigureId figureId, int bone );
 
 /// The cycles per second of the spring of the joint of a bone that make it as stiff as a stiffness in newton meters per

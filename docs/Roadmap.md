@@ -20381,13 +20381,17 @@ Warum das bitgleich ist: Box3D bekommt die Grenzen, wenn `nbCreateFigure` die Ge
 nur die Grenzen der Füße um y, mit der Beugung des Knies (`nbFollowBends`). Genau diese nimmt die Prüfung aber nicht aus
 Box3D, sondern rechnet sie aus dem Winkel des Knies in der Haltung. Ein Knochen, dessen Grenzen einem Gelenk folgen
 sollen, das kein Scharnier ist, wird weiter frisch gelesen. Die Grenzen für die Ziele der Gelenke hält die Figur schon
-seit dem Erstellen genauso fest (`nbBone::coneHalf`): Ändert ein Programm die Grenzen über `nbFigure_GetJoint` in Box3D,
-hielt die Figur ihre Ziele schon vorher in den alten.
+seit dem Erstellen genauso fest (`nbBone::coneHalf`).
+
+Was sich damit ändert: Setzt ein Programm über `nbFigure_GetJoint` selbst andere Grenzen in Box3D, folgte das Halten
+ihnen bisher, jetzt nach dem ersten Lesen nicht mehr. Die Ziele der Gelenke blieben schon vorher in den alten. Die
+Bibliothek und ihre Werkzeuge setzen keine Grenzen von außen; die Beschreibung von `nbFigure_GetJoint` sagt es jetzt.
 
 Gemessen mit einem eigenen kleinen Programm, das nur die öffentliche Schnittstelle nutzt, gegen die Bibliothek von
 bae35f5 und die neue gelinkt: 32 Figuren auf der Bank von `Neutral`, gesteuert nach Saat 3, ein Kern, 1 800 Schritte, je
-acht Läufe abwechselnd. Vorher 0,579 bis 0,603 ms je Schritt (Mittel 0,592), jetzt 0,496 bis 0,565 ms (Mittel 0,544), 8
-% weniger. Die Figuren laufen in beiden gleich weit (5,86 m im Mittel).
+acht Läufe abwechselnd. Vorher 0,579 bis 0,603 ms je Schritt (Mittel 0,592), jetzt 0,496 bis 0,565 ms (Mittel 0,544),
+also 8 % weniger. Die Figuren laufen in beiden gleich weit (5,86 m im Mittel). Die Nachricht des Commits 7817846 nennt
+die zwei Mittel vertauscht.
 
 Neuer Test `MatchLimitsOnceTest` (`test/test_bank.c`): Eine Figur geht nach einer Bank, deren Knie sich beugen und
 strecken, und bleibt stehen. Die untere Grenze des linken Fußes um y wandert dabei in Box3D zwischen −45° und −23°. In
