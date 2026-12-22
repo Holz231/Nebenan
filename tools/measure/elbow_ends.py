@@ -4,13 +4,14 @@ bend (2.53 rad, 145 degrees), by how much at most and in how many by more than 5
 angle of the set. Reads the lines of joint_dump.c as elbow_past.py does, one file a bank, <set>_<bank>.tsv, the set
 getup, cmu, crowd or style. python3 -I, no packages.
 
-21 December 2026, the data of 8d as a3867f6 wrote them, before nbHumanoidElbowsUnstretch: an elbow stretches past its
+21 December 2026, the data of 8d as a3867f6 wrote them, before nbHumanoidElbowsWithin: an elbow stretches past its
 limit in 31 176 of the 704 335 frames of the 36 styles (4.43 %; 5467 elbows by more than 5 degrees, by 23.5 at most)
 and in 118 of the 3920 frames of the bank to get up (3.01 %, by 13.2 at most), in none of the 249 909 of CrowdDNA, whose
 lowest angle is -2.1 degrees; it bends past its limit to bend in 2064 frames of the styles (0.29 %, by 5.8 degrees at
 most, by more than 5 in 11) and in 33 of CrowdDNA (0.013 %, by 3.4 at most), in none of CMU. With the elbows turned back
 in the conversion, the banks written the same day: no elbow stretches past its limit in any frame of the styles or of
-the bank to get up, the lowest angle is -5.0 degrees; those bent past their limit to bend are the same 2064.
+the bank to get up, the lowest angle is -5.0 degrees; those bent past their limit to bend are the same 2064,
+until the 22nd, see elbow_bent.py.
 See "Überstreckte Ellbogen" in docs/Roadmap.md."""
 import glob
 import math

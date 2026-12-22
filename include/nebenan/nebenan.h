@@ -536,22 +536,23 @@ NB_API nbLegsUntwistResult nbHumanoidLegsUntwist( const nbRigDef* rig, b3Quat* r
 /// Deterministic. See "Füße an die Grenzen ihrer Knöchel" in docs/Roadmap.md.
 NB_API nbFeetWithinResult nbHumanoidFeetWithin( const nbRigDef* rig, b3Quat* rotations, int poseCount );
 
-/// Turn back the elbows of a series of poses of the humanoid of nbMakeHumanoidBones that stretch past their limit, as
-/// recordings need: the elbow of the figure stretches 5 degrees past straight and does not give, a recorded one lies
-/// up to 24 degrees past it, in the file of the recording already, as a suit measures it or a loose elbow goes, and
-/// where a nearly straight arm took the plane of its elbow from the hand. A figure that follows such a pose pulls
-/// against the limit. Such an elbow turns about its hinge to its limit, and the upper arm turns about the shoulder by
-/// the shortest way that puts the wrist back on the line from the shoulder it lay on, so the hand stays where it
-/// pointed and comes a little farther out, by what the straighter arm is longer; the upper arm goes no farther past
-/// the limits of the shoulder than in the pose, and where they hold it the wrist lies off that line by the rest. The
-/// hand keeps its rotation against the forearm. Afterwards nbCheckPoseJoint finds the elbow within its limit to
-/// stretch. An elbow within it stays as it is with its upper arm, bit for bit, so does every other bone, and so does
-/// an elbow bent past its limit to bend. Every pose on its own, and the turn back changes from pose to pose as
-/// smoothly as the arm does. Rotations holds poseCount poses of rig->boneCount rotations against the rest pose, as
-/// nbCheckPose takes one, the root's unused, and is changed in place; the rig must be the humanoid with
+/// Turn back the elbows of a series of poses of the humanoid of nbMakeHumanoidBones that lie past their limits, as
+/// recordings need: the elbow of the figure stretches 5 degrees past straight and bends 145 and gives at neither, a
+/// recorded one lies up to 24 degrees past the one, in the file of the recording already, as a suit measures it or a
+/// loose elbow goes, and where a nearly straight arm took the plane of its elbow from the hand, and up to 6 degrees
+/// past the other. A figure that follows such a pose pulls against the limit. Such an elbow turns about its hinge to
+/// the limit it lies past, and the upper arm turns about the shoulder by the shortest way that puts the wrist back on
+/// the line from the shoulder it lay on, so the hand stays where it pointed and comes a little farther out, by what
+/// the straighter or less bent arm is longer; the upper arm goes no farther past the limits of the shoulder than in
+/// the pose, and where they hold it the wrist lies off that line by the rest. The hand keeps its rotation against the
+/// forearm. Afterwards nbCheckPoseJoint finds the elbow within its limits. An elbow within them stays as it is with
+/// its upper arm, bit for bit, and so does every other bone. Every pose on its own, and the turn back changes from
+/// pose to pose as smoothly as the arm does. Rotations holds poseCount poses of rig->boneCount rotations against the
+/// rest pose, as nbCheckPose takes one, the root's unused, and is changed in place; the rig must be the humanoid with
 /// nb_humanoidBoneCount bones. Turn the elbows back before turning the arms out, see nbHumanoidArmsOut, which finds
-/// the least turns from where the arms then lie. Deterministic. See "Überstreckte Ellbogen" in docs/Roadmap.md.
-NB_API nbElbowsUnstretchResult nbHumanoidElbowsUnstretch( const nbRigDef* rig, b3Quat* rotations, int poseCount );
+/// the least turns from where the arms then lie. Deterministic. See "Überstreckte Ellbogen" and "Zu weit gebeugte
+/// Ellbogen" in docs/Roadmap.md.
+NB_API nbElbowsWithinResult nbHumanoidElbowsWithin( const nbRigDef* rig, b3Quat* rotations, int poseCount );
 
 /// The gait of the library for the humanoid of nbMakeHumanoidBones of this height at this speed straight ahead on level
 /// ground, recorded as a clip of its gait, see nbGaitClipDef: the pose its gait goes for in every update of one cycle,

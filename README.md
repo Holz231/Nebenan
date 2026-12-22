@@ -2660,11 +2660,12 @@ dort. `nbHumanoidFeetWithin` dreht zuletzt die Füße zurück, die über den Gre
 seine eigene Achse bis an den Rand, wie er für die Beugung des Knies steht, und die Drehung um sich selbst in ihren
 Bereich, so dass `nbCheckPoseJoint` den Fuß danach in seinen Grenzen findet. Die Umrechnung der Aufnahmen von CMU ruft
 sie auf, wo jemand auf dem Bauch die Zehen aufstellt oder auf den Fersen kniet, siehe „Füße an die Grenzen ihrer
-Knöchel“ dort. `nbHumanoidElbowsUnstretch` dreht die Ellbogen zurück, die sich über ihre Grenze strecken, 5° über
-gerade: den Ellbogen um sein Scharnier an die Grenze und den Oberarm um den kürzesten Bogen, der das Handgelenk wieder
-auf die Linie von der Schulter legt, auf der es lag, nie weiter über eine Grenze der Schulter als vorher. Die Werkzeuge
-rufen sie vor `nbHumanoidArmsOut` auf: In den Aufnahmen von 100STYLE lag ein Ellbogen in 4,4 % der Bilder über der
-Grenze, bis 23,5°, siehe „Überstreckte Ellbogen“ dort. Spielt eine Figur nach einer Bank, hält die Bibliothek alle
+Knöchel“ dort. `nbHumanoidElbowsWithin` dreht die Ellbogen zurück, die sich über ihre Grenzen strecken oder beugen,
+5° über gerade und 145°: den Ellbogen um sein Scharnier an die Grenze und den Oberarm um den kürzesten Bogen, der das
+Handgelenk wieder auf die Linie von der Schulter legt, auf der es lag, nie weiter über eine Grenze der Schulter als
+vorher. Die Werkzeuge rufen sie vor `nbHumanoidArmsOut` auf: In den Aufnahmen von 100STYLE lag ein Ellbogen in 4,4 % der
+Bilder überstreckt, bis 23,5°, und in 0,3 % zu weit gebeugt, bis 5,8°, siehe „Überstreckte Ellbogen“ und „Zu weit
+gebeugte Ellbogen“ dort. Spielt eine Figur nach einer Bank, hält die Bibliothek alle
 Gelenke selbst in ihren Grenzen: Nach einem Sprung der Bank folgt ein Scharnier dem abklingenden Versatz nur bis an
 seine Grenze, siehe „Scharniere nach einem Sprung der Bank“ dort, und ein Kugelgelenk nur so weit darüber, wie sein
 Bild liegt oder der abklingende Rest der Haltung vor dem Sprung, siehe „Kugelgelenke nach einem Sprung der Bank“ dort.

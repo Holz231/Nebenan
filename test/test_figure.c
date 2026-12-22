@@ -7326,21 +7326,23 @@ static int FeetWithinTest( void )
 	return 0;
 }
 
-// nbHumanoidElbowsUnstretch turns back elbows that stretch past their limit, 21 December 2026. In 11 poses the left arm
-// is turned at its shoulder and its elbow, the right arm the mirror image of the left: at rest; the elbow stretched to
-// 15, 5.5 and 4.5 degrees past straight with the arm hanging, where 5 are the limit; to 28 with the arm lifted forward
-// 90 degrees and to 15 with it lifted 80 to the side and turned 30 about itself; bent 150, where 145 are the limit;
-// stretched to 20 with the arm swung back 40, 45 and 37 degrees, where 40 are the limit of the shoulder; and to 15 with
-// the hand bent. In 31 more the elbow comes from 30 degrees past straight to straight in steps of one, the arm lifted
-// forward and out. Afterwards nbCheckPoseJoint finds every elbow within its limit to stretch, those turned back within
-// a hundredth of a degree of it; an elbow that was within stays as it is with its upper arm, bit for bit, also the one
-// bent too far, and so does every other bone, the hands too; the wrist lies on the line from the shoulder it lay on and
-// no nearer to the shoulder, but for the arms swung back, whose shoulder holds the upper arm: those are the arms the
-// result counts as held, and no shoulder lies farther past its limits than before; the right arm is the mirror image
-// of the left; from pose to pose of the 31 the upper arm turns by less than a degree and the forearm no farther than
-// before; a second pass turns nothing. The turns are the same on every platform, see the hash: the poses are made with
+// nbHumanoidElbowsWithin turns back elbows that lie past their limits, 21 December 2026, the bent ones since the 22nd. In
+// 15 poses the left arm is turned at its shoulder and its elbow, the right arm the mirror image of the left: at rest;
+// the elbow stretched to 15, 5.5 and 4.5 degrees past straight with the arm hanging, where 5 are the limit; to 28 with
+// the arm lifted forward 90 degrees and to 15 with it lifted 80 to the side and turned 30 about itself; bent 150, where
+// 145 are the limit; stretched to 20 with the arm swung back 40, 45 and 37 degrees, where 40 are the limit of the
+// shoulder; to 15 with the hand bent; and bent 144.5, 145.5, 155 with the arm lifted forward 90 degrees and 151 with it
+// lifted 80 to the side and turned 30 about itself. In 31 more the elbow comes from 30 degrees past straight to
+// straight in steps of one, and in 21 it bends from 140 to 160, the arm lifted forward and out. Afterwards
+// nbCheckPoseJoint finds every elbow within its limits, those turned back within a hundredth of a degree of the one
+// they lay past; an elbow that was within stays as it is with its upper arm, bit for bit, and so does every other bone,
+// the hands too; the wrist lies on the line from the shoulder it lay on and no nearer to the shoulder, but for the arms
+// swung back, whose shoulder holds the upper arm: those are the arms the result counts as held, and no shoulder lies
+// farther past its limits than before; the right arm is the mirror image of the left; from pose to pose of the 31 and
+// of the 21 the upper arm turns by less than a degree and the forearm no farther than before; a second pass turns
+// nothing. The turns are the same on every platform, see the hash: the poses are made with
 // the sine and cosine of Box3D. A rig with other bones and no poses change nothing.
-#define NB_EXPECTED_ELBOWS_UNSTRETCH_HASH 0x7b58ba1au
+#define NB_EXPECTED_ELBOWS_WITHIN_HASH 0xfa6b062bu
 
 // Where the wrist of an arm of a pose lies from its shoulder, in the frame its upper arm hangs in
 static b3Vec3 WristFromShoulder( const nbBoneDef* bones, int upper, const b3Quat* pose )
@@ -7350,7 +7352,7 @@ static b3Vec3 WristFromShoulder( const nbBoneDef* bones, int upper, const b3Quat
 	return b3RotateVector( b3MulQuat( bones[upper].restTransform.q, pose[upper] ), inUpper );
 }
 
-static int ElbowsUnstretchTest( void )
+static int ElbowsWithinTest( void )
 {
 	nbBoneDef bones[nb_humanoidBoneCount];
 	nbMakeHumanoidBones( 1.8f, 74.0f, bones, nb_humanoidBoneCount );
@@ -7360,9 +7362,11 @@ static int ElbowsUnstretchTest( void )
 	const float degree = B3_PI / 180.0f;
 	enum
 	{
-		single = 11,
+		single = 15,
 		sweep = 31,
-		poseCount = single + sweep,
+		bent = 21,
+		poseCount = single + sweep + bent,
+		handBent = 10,
 		firstHeld = 7,
 		lastHeld = 9,
 		toRight = nb_humanoidUpperArmRight - nb_humanoidUpperArmLeft
@@ -7373,7 +7377,8 @@ static int ElbowsUnstretchTest( void )
 		{ 0.0f, 0.0f, 0.0f, 0.0f },		{ -15.0f, 0.0f, 0.0f, 0.0f },  { -5.5f, 0.0f, 0.0f, 0.0f },
 		{ -4.5f, 0.0f, 0.0f, 0.0f },	{ -28.0f, 90.0f, 0.0f, 0.0f }, { -15.0f, 0.0f, -80.0f, 30.0f },
 		{ 150.0f, 0.0f, 0.0f, 0.0f },	{ -20.0f, -40.0f, 0.0f, 0.0f }, { -20.0f, -45.0f, 0.0f, 0.0f },
-		{ -20.0f, -37.0f, 0.0f, 0.0f }, { -15.0f, 20.0f, -10.0f, 0.0f },
+		{ -20.0f, -37.0f, 0.0f, 0.0f }, { -15.0f, 20.0f, -10.0f, 0.0f }, { 144.5f, 0.0f, 0.0f, 0.0f },
+		{ 145.5f, 0.0f, 0.0f, 0.0f },	{ 155.0f, 90.0f, 0.0f, 0.0f },	 { 151.0f, 0.0f, -80.0f, 30.0f },
 	};
 	static b3Quat poses[poseCount * nb_humanoidBoneCount];
 	static b3Quat recorded[poseCount * nb_humanoidBoneCount];
@@ -7384,7 +7389,8 @@ static int ElbowsUnstretchTest( void )
 		{
 			pose[i] = b3Quat_identity;
 		}
-		float bend = j < single ? turns[j][0] : -30.0f + (float)( j - single );
+		float swept = j < single + sweep ? -30.0f + (float)( j - single ) : 140.0f + (float)( j - single - sweep );
+		float bend = j < single ? turns[j][0] : swept;
 		float forward = j < single ? turns[j][1] : 30.0f;
 		float in = j < single ? turns[j][2] : -20.0f;
 		float about = j < single ? turns[j][3] : 0.0f;
@@ -7398,7 +7404,7 @@ static int ElbowsUnstretchTest( void )
 		pose[nb_humanoidUpperArmLeft] = JointTurned( bones + nb_humanoidUpperArmLeft, q );
 		pose[nb_humanoidForearmLeft] =
 			JointTurned( bones + nb_humanoidForearmLeft, b3MakeQuatFromAxisAngle( b3Vec3_axisZ, bend * degree ) );
-		if ( j == single - 1 )
+		if ( j == handBent )
 		{
 			pose[nb_humanoidHandLeft] =
 				JointTurned( bones + nb_humanoidHandLeft, b3MakeQuatFromAxisAngle( b3Vec3_axisX, 40.0f * degree ) );
@@ -7412,8 +7418,8 @@ static int ElbowsUnstretchTest( void )
 	}
 	memcpy( recorded, poses, sizeof( poses ) );
 
-	nbElbowsUnstretchResult result = nbHumanoidElbowsUnstretch( &rig, poses, poseCount );
-	int pastBefore = 0, offLine = 0;
+	nbElbowsWithinResult result = nbHumanoidElbowsWithin( &rig, poses, poseCount );
+	int pastBefore = 0, bentBefore = 0, offLine = 0;
 	float mostTurn = 0.0f, sumTurn = 0.0f, mirrorOff = 0.0f, upperStep = 0.0f, forearmGrew = 0.0f, inside = 0.0f, onLine = 0.0f;
 	for ( int j = 0; j < poseCount; ++j )
 	{
@@ -7433,12 +7439,16 @@ static int ElbowsUnstretchTest( void )
 			int forearm = upper + 1;
 			nbJointCheck before = nbCheckPoseJoint( bones, forearm, was );
 			nbJointCheck after = nbCheckPoseJoint( bones, forearm, pose );
-			if ( before.twist <= 0.0f || before.twistLimit != nb_limitLowerAngle )
+			if ( before.twist <= 0.0f )
 			{
 				ENSURE( memcmp( pose + upper, was + upper, 2 * sizeof( b3Quat ) ) == 0 );
 				continue;
 			}
 			pastBefore += 1;
+			bentBefore += before.twistLimit == nb_limitUpperAngle ? 1 : 0;
+			b3Quat hinge = JointOf( bones + forearm, pose[forearm] );
+			float limit = before.twistLimit == nb_limitUpperAngle ? bones[forearm].upperAngle : bones[forearm].lowerAngle;
+			ENSURE( b3AbsFloat( 2.0f * atan2f( hinge.v.z, hinge.s ) - limit ) < 0.01f * degree );
 			ENSURE( after.twist <= 0.0f && after.twist > -0.01f * degree && after.swing <= 0.0f );
 			inside = b3MaxFloat( inside, -after.twist );
 			float turn = Turned( pose[forearm], was[forearm] );
@@ -7473,7 +7483,7 @@ static int ElbowsUnstretchTest( void )
 						b3AbsFloat( left.v.z + right.v.z ) + b3AbsFloat( left.s - right.s );
 			mirrorOff = b3MaxFloat( mirrorOff, off );
 		}
-		if ( j > single )
+		if ( j > single && j != single + sweep )
 		{
 			const b3Quat* last = pose - nb_humanoidBoneCount;
 			const b3Quat* lastWas = was - nb_humanoidBoneCount;
@@ -7483,7 +7493,8 @@ static int ElbowsUnstretchTest( void )
 			forearmGrew = b3MaxFloat( forearmGrew, stepNow - stepWas );
 		}
 	}
-	ENSURE( pastBefore > 0 && result.elbowsTurned == pastBefore );
+	// Bent past 145 degrees are the 150, 145.5, 155 and 151 of the 15 poses and 15 of the 21, on both sides
+	ENSURE( pastBefore > bentBefore && bentBefore == 2 * ( 4 + 15 ) && result.elbowsTurned == pastBefore );
 	ENSURE( b3AbsFloat( result.mostTurn - mostTurn ) < 1.0e-3f && b3AbsFloat( result.sumTurn - sumTurn ) < 1.0e-2f );
 	ENSURE( offLine == 2 * ( lastHeld - firstHeld + 1 ) && result.armsHeld == offLine );
 	ENSURE( mirrorOff < 1.0e-5f && upperStep < 1.0f * degree && forearmGrew < 0.01f * degree );
@@ -7501,7 +7512,17 @@ static int ElbowsUnstretchTest( void )
 	const size_t poseSize = nb_humanoidBoneCount * sizeof( b3Quat );
 	ENSURE( memcmp( poses, recorded, poseSize ) == 0 );
 	ENSURE( memcmp( poses + 3 * nb_humanoidBoneCount, recorded + 3 * nb_humanoidBoneCount, poseSize ) == 0 );
-	ENSURE( memcmp( poses + 6 * nb_humanoidBoneCount, recorded + 6 * nb_humanoidBoneCount, poseSize ) == 0 );
+	ENSURE( memcmp( poses + 11 * nb_humanoidBoneCount, recorded + 11 * nb_humanoidBoneCount, poseSize ) == 0 );
+
+	// Bent 150 the elbow comes to 145, the wrist farther from the shoulder by some 2 cm, and the upper arm hardly turns
+	b3Quat bentElbow = JointOf( bones + nb_humanoidForearmLeft, poses[6 * nb_humanoidBoneCount + nb_humanoidForearmLeft] );
+	float bentAngle = 2.0f * atan2f( bentElbow.v.z, bentElbow.s ) / degree;
+	float bentUpper = Turned( poses[6 * nb_humanoidBoneCount + nb_humanoidUpperArmLeft],
+							  recorded[6 * nb_humanoidBoneCount + nb_humanoidUpperArmLeft] ) / degree;
+	b3Vec3 nearer = WristFromShoulder( bones, nb_humanoidUpperArmLeft, recorded + 6 * nb_humanoidBoneCount );
+	b3Vec3 farther = WristFromShoulder( bones, nb_humanoidUpperArmLeft, poses + 6 * nb_humanoidBoneCount );
+	float bentOut = b3Length( farther ) - b3Length( nearer );
+	ENSURE( bentAngle > 144.9f && bentAngle < 145.1f && bentUpper < 2.0f && bentOut > 0.01f && bentOut < 0.04f );
 
 	uint32_t hash = 2166136261u;
 	const uint8_t* bytes = (const uint8_t*)poses;
@@ -7509,25 +7530,26 @@ static int ElbowsUnstretchTest( void )
 	{
 		hash = ( hash ^ bytes[b] ) * 16777619u;
 	}
-	printf( "  elbows stretched past their limit: %d elbows of %d poses turned back, by %.2f degrees at most, %.4f degrees "
-			"within their limit at most; %d arms held by their shoulder; stretched 15 degrees the elbow comes to %.2f and "
-			"the upper arm turns %.2f, lifted forward and stretched 28 it turns %.2f; a wrist off its line by %.1e at most; "
-			"left and right differ by %.1e, hash 0x%08x\n",
-			result.elbowsTurned, poseCount, result.mostTurn / degree, inside / degree, result.armsHeld, elbowAngle, hanging,
-			lifted, onLine, mirrorOff, hash );
-	ENSURE( hash == NB_EXPECTED_ELBOWS_UNSTRETCH_HASH );
+	printf( "  elbows past their limits: %d elbows of %d poses turned back, %d of them bent, by %.2f degrees at most, %.4f "
+			"degrees within their limit at most; %d arms held by their shoulder; stretched 15 degrees the elbow comes to "
+			"%.2f and the upper arm turns %.2f, lifted forward and stretched 28 it turns %.2f; bent 150 the elbow comes to "
+			"%.2f, the upper arm turns %.2f and the wrist comes %.1f mm out; a wrist off its line by %.1e at most; left and "
+			"right differ by %.1e, hash 0x%08x\n",
+			result.elbowsTurned, poseCount, bentBefore, result.mostTurn / degree, inside / degree, result.armsHeld, elbowAngle,
+			hanging, lifted, bentAngle, bentUpper, 1000.0f * bentOut, onLine, mirrorOff, hash );
+	ENSURE( hash == NB_EXPECTED_ELBOWS_WITHIN_HASH );
 
 	// A second pass finds every elbow within and turns nothing
 	static b3Quat once[poseCount * nb_humanoidBoneCount];
 	memcpy( once, poses, sizeof( poses ) );
-	nbElbowsUnstretchResult again = nbHumanoidElbowsUnstretch( &rig, poses, poseCount );
+	nbElbowsWithinResult again = nbHumanoidElbowsWithin( &rig, poses, poseCount );
 	ENSURE( again.elbowsTurned == 0 && again.sumTurn == 0.0f && memcmp( poses, once, sizeof( poses ) ) == 0 );
 
 	nbRigDef fewer = rig;
 	fewer.boneCount = nb_humanoidBoneCount - 1;
 	memcpy( poses, recorded, sizeof( poses ) );
-	nbElbowsUnstretchResult none = nbHumanoidElbowsUnstretch( &fewer, poses, poseCount );
-	nbElbowsUnstretchResult empty = nbHumanoidElbowsUnstretch( &rig, poses, 0 );
+	nbElbowsWithinResult none = nbHumanoidElbowsWithin( &fewer, poses, poseCount );
+	nbElbowsWithinResult empty = nbHumanoidElbowsWithin( &rig, poses, 0 );
 	ENSURE( none.elbowsTurned == 0 && empty.elbowsTurned == 0 && none.sumTurn == 0.0f );
 	ENSURE( memcmp( poses, recorded, sizeof( poses ) ) == 0 );
 	return 0;
@@ -14680,7 +14702,7 @@ int FigureTest( void )
 	RUN_TEST( LegsUntwistTest );
 	RUN_TEST( LegsUntwistHalfTest );
 	RUN_TEST( FeetWithinTest );
-	RUN_TEST( ElbowsUnstretchTest );
+	RUN_TEST( ElbowsWithinTest );
 	RUN_TEST( FigurePoseCheckTest );
 	RUN_TEST( TrunkTurnLimitsTest );
 	RUN_TEST( SteerKneeOverFootTest );

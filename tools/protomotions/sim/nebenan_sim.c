@@ -792,13 +792,13 @@ NBSIM_API void nbsim_feet_within( float* rotations, int poseCount, float* result
 	result[2] = turned.sumTurn;
 }
 
-// The elbows of a series of poses of the humanoid that stretch past their limit turned back to it, the upper arm turned
-// so that the wrist stays on its line from the shoulder, see nbHumanoidElbowsUnstretch, for the motions of
+// The elbows of a series of poses of the humanoid that lie past a limit turned back to it, the upper arm turned
+// so that the wrist stays on its line from the shoulder, see nbHumanoidElbowsWithin, for the motions of
 // export_motion.py and the banks of export_bank.py: poseCount poses of the rotations of the 19 bones against their rest
 // pose, x y z w, the root's first and unused, in the axes of the library, changed in place. Needs no figure and no
 // create. Writes the elbows turned, the most and the sum of their turns in radians and the arms whose shoulder held the
 // upper arm to result, -1 as the last where it found no memory.
-NBSIM_API void nbsim_elbows_unstretch( float* rotations, int poseCount, float* result )
+NBSIM_API void nbsim_elbows_within( float* rotations, int poseCount, float* result )
 {
 	result[0] = result[1] = result[2] = result[3] = 0.0f;
 	if ( poseCount <= 0 )
@@ -821,7 +821,7 @@ NBSIM_API void nbsim_elbows_unstretch( float* rotations, int poseCount, float* r
 		const float* r = rotations + 4 * k;
 		poses[k] = (b3Quat){ { r[0], r[1], r[2] }, r[3] };
 	}
-	nbElbowsUnstretchResult turned = nbHumanoidElbowsUnstretch( &rig, poses, poseCount );
+	nbElbowsWithinResult turned = nbHumanoidElbowsWithin( &rig, poses, poseCount );
 	for ( int k = 0; k < N * poseCount; ++k )
 	{
 		float* r = rotations + 4 * k;

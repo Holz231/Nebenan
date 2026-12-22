@@ -20371,6 +20371,66 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Zu weit gebeugte Ellbogen: an die Grenze zurückgedreht (22. Dezember 2026)
+
+Der letzte offene Punkt aus „Überstreckte Ellbogen“ unten: In den Aufnahmen beugt sich ein Ellbogen in 0,29 % der Bilder
+weiter, als der der Figur kann, 145°. Meine Empfehlung war, auch ihn zurückzudrehen, weil die Figur dort nicht hinkommt
+und ein Netz, das einem solchen Bild folgt, gegen die Grenze drückt. Der Nutzer hat mir die Entscheidung überlassen
+(„was denkst du“).
+
+**Gebaut:** Die Funktion der überstreckten Ellbogen dreht jetzt an beiden Enden zurück und heißt deshalb
+`nbHumanoidElbowsWithin` statt `nbHumanoidElbowsUnstretch`, wie ihr Gegenstück `nbHumanoidFeetWithin` (Ergebnis
+`nbElbowsWithinResult`, Brücke `nbsim_elbows_within`, in Python `export_motion.elbows_within`). Der Weg ist derselbe:
+der Ellbogen um sein Scharnier an die Grenze, der Oberarm so, dass das Handgelenk auf seiner Linie von der Schulter
+bleibt. Bei 150° Beugung rückt es dabei 23 mm nach außen, und der Oberarm dreht um 1,1°.
+
+**Wirkung auf die Bänke** (`elbow_bent.py`, alle 36 Stile, 704 335 Bilder). Vorher lag ein Ellbogen in 2 046 Armen und
+Bildern über 145°, 2 044 davon rechts und 2 037 davon in `Swat`, höchstens 5,8° darüber, 125 Stellen von im Median 4
+Bildern; jetzt keiner. Das Handgelenk dieser Arme wandert im Median 10,5 mm, höchstens 37 mm. Fünf Bänke ändern sich:
+`Swat`, `OnPhoneLeft`, `March`, `Punch` und `Drunk`; die anderen 31, die 15 Bewegungen von CMU und die Bank zum
+Aufstehen sind Byte für Byte gleich. Kein anderes Gelenk liegt öfter über seinen Grenzen (`nebenan_limit_check`), kein
+Arm tiefer im Körper (`nebenan_arms_check`), und die Arme springen von Bild zu Bild gleich oft (über 10° einmal mehr und
+einmal weniger, `bank_diff.py`).
+
+**Mehr Bilder ändern sich als erwartet, und warum.** 5 331 weitere Arme ändern sich, deren Ellbogen im fertigen Bild gar
+nicht über der Grenze lag. Gemessen gegen die Aufnahme (`elbow_rec.py`): In `OnPhoneLeft_BW`, die Hand am Ohr, beugt die
+Aufnahme den linken Ellbogen in 2 322 von 3 615 Bildern über 145°. Das Herausdrehen der Arme öffnete ihn bisher
+nebenbei, als es die Hand aus dem Kopf nahm. Es beginnt jetzt von einer anderen Haltung und findet einen anderen Weg;
+ein Handgelenk liegt dort bis zu 82 mm woanders.
+
+| Abstand von der Aufnahme, Median und 95 % | vorher | jetzt |
+| --- | --- | --- |
+| `OnPhoneLeft_BW`, Ellbogen | 36 und 88 mm | 25 und 49 mm |
+| `OnPhoneLeft_BW`, Handgelenk | 61 und 82 mm | 63 und 75 mm |
+| `Swat_FW`, Handgelenk | 11 und 29 mm | 19 und 33 mm |
+| `Swat_BR`, Handgelenk | 0,7 und 11 mm | 5,6 und 20 mm |
+
+Bei `OnPhoneLeft` ist der neue Weg also nicht schlechter. In `Swat` liegt die Hand im Median 2 bis 8 mm weiter von der
+Aufnahme: Das ist der Preis der Grenze, denn der gebeugtere Arm der Aufnahme war für die Figur nicht erreichbar.
+
+**Mit dem Netz von Training 6 unter starken Stößen** (`--push 1.2 0.2 1.0 1.5 4 … 6 30`, die fünf geänderten Bänke, 14
+Saaten, Gamepad und zufällig, 140 Läufe je Stand): 138 statt 151 Stürze nach einem Stoß, mehr in 12 und weniger in 22
+Läufen, p = 0,12, kein belegter Unterschied; Auffangen 2 952 statt 2 925 (p = 0,81); mittlerer Fehler 0,191 m wie
+vorher. Das Aufstehen ist nicht neu gemessen: Seine Bank und der Code, der dabei läuft, sind dieselben.
+
+**Tests:** `ElbowsWithinTest` hat 67 statt 42 Haltungen, dazu sind gebeugte Ellbogen von 140 bis 160° in Schritten von
+1° gekommen und einzelne mit gehobenem Arm. 106 Ellbogen drehen zurück, 38 davon gebeugte, und liegen danach an ihrer
+Grenze; das Handgelenk liegt auf seiner Linie, links und rechts sind spiegelgleich, und ein zweiter Durchgang dreht
+nichts. Alle 325 Tests bestehen unter Linux und unter Windows mit MinGW und MSVC, die 51 Prüfsummen sind auf den dreien
+gleich. Geändert hat sich nur die dieses Tests (0xfa6b062b).
+
+**Daten:** Die Daten von 8d sind neu geschrieben (`~/nebenan_t8d.pt`, die alten als `~/nebenan_t8d_acb3477.*`): 12 032
+Bewegungen und 3 226 222 Bilder wie vorher, alle Werte endlich, Quellen und Stöße dieselben. In keinem Bild liegt noch
+ein Ellbogen über einer seiner Grenzen (`elbow_motions.py`). Vorher waren zu weit gebeugt: 4 524 Bilder der Stile (0,35
+%), 14 934 der Bewegungen nach den Bänken (1,05 %, höchstens 3,9° darüber) und 66 von CrowdDNA. 320 Bewegungen ändern
+sich in 41 266 Bildern, 262 davon aus `Swat` (39 525 Bilder), 50 aus `Punch`, 6 aus `Drunk`; ein Körper liegt höchstens
+37 mm woanders, ein Bein nirgends. Von CrowdDNA ändert sich eine Aufnahme, `S10_NI_PL180_1`, mit ihrem Spiegelbild.
+
+**Nicht gemessen.** Was ein Netz tut, das mit den neuen Daten lernt. Ob der Darsteller den Ellbogen wirklich so weit
+beugt oder der Anzug falsch misst.
+
+**Werkzeuge** in `tools/measure`: `elbow_bent.py`, `elbow_rec.py`.
+
 ### Punch: woher der große Versatz am Ellbogen kommt (22. Dezember 2026)
 
 Offen war aus „Scharniere nach einem Sprung der Bank“ unten, wie am Ellbogen von `Punch` ein Versatz von fast einer
@@ -20983,7 +21043,8 @@ auf Entscheidung des Nutzers, siehe „Kugelgelenke nach einem Sprung der Bank�
 verschobenen Knöchel fast alle zu stehenden Füßen gehören.
 
 **Der über 145° gebeugte Ellbogen** der Aufnahmen bleibt, wie er ist; dazu ist nichts entschieden, siehe „Der Ellbogen
-über der Beugegrenze bleibt“ unten.
+über der Beugegrenze bleibt“ unten. Nachtrag vom 22. Dezember 2026: Er dreht jetzt auch zurück, siehe „Zu weit gebeugte
+Ellbogen“ oben.
 
 **Nicht gemessen.** Was ein Netz tut, das mit den neuen Daten lernt. Wie ein Versatz von fast einer halben Drehung am
 Ellbogen entsteht (`Punch`, bis 174° über der Grenze): am 22. Dezember gemessen, siehe „Punch: woher der große Versatz
@@ -21236,6 +21297,9 @@ beugt sich ein Ellbogen in 2 064 der 704 335 Bilder über 145° (0,29 %), höchs
 als 5°; in CrowdDNA in 33 von 249 909 Bildern (0,013 %), höchstens 3,4°; in CMU in keinem. Danach war nicht gefragt, und
 der Nutzer hat darüber nicht entschieden: Die Funktion lässt einen solchen Ellbogen, wie er ist, und nach dem Einbau
 sind es dieselben 2 064 Bilder.
+
+Nachtrag vom 22. Dezember 2026: Jetzt dreht die Funktion auch diese Ellbogen zurück und heißt `nbHumanoidElbowsWithin`,
+siehe „Zu weit gebeugte Ellbogen“ oben. Die Namen in diesem Abschnitt sind die von damals.
 
 **CrowdDNA.** Der tiefste Winkel eines Ellbogens in CrowdDNA ist −2,1° (499 818 Ellbogen). Keiner liegt über der
 Streckgrenze, der Schritt ändert dort nichts, und die Bewegungen von CrowdDNA sind nicht neu umgerechnet.

@@ -7,7 +7,7 @@ Reads the files only, runs nothing from them.
 
 The motion goes onto the 19 bones as make_clip.py does it, at 30 frames per second, with --from and --to only that part
 of it in seconds, thighs that twist past their limits turned back, see legs_untwist, its legs turned apart, see
-legs_out, elbows that stretch past their limit turned back, see elbows_unstretch, and its arms out of the body of the
+legs_out, elbows past their limits turned back, see elbows_within, and its arms out of the body of the
 figure, see arms_out, and is written in the axes of the model, x ahead and z up. With --floor the lowest point of the
 whole
 body stands on the ground in every frame, for a motion that lies, kneels or falls, see make_clip.floor; without, the
@@ -42,7 +42,7 @@ import make_clip as mc  # noqa: E402
 ARMS_TOLERANCE = 0.005
 # The arm bones, upper arm, forearm and hand, left and right, see nbHumanoidBone
 ARM_BONES = (7, 8, 9, 10, 11, 12)
-# The upper arms and forearms, which turn where an elbow stretches past its limit, see elbows_unstretch
+# The upper arms and forearms, which turn where an elbow lies past a limit, see elbows_within
 ELBOW_TURNED_BONES = (7, 8, 10, 11)
 # The legs of a motion turn apart where a bone of one lies deeper than this in a bone of the other, in meters, see
 # legs_out; the thighs and the feet turn, see nbHumanoidBone
@@ -204,9 +204,9 @@ def sim_library():
         _library.nbsim_legs_untwist.restype = None
         _library.nbsim_feet_within.argtypes = [ctypes.POINTER(ctypes.c_float), ctypes.c_int, ctypes.POINTER(ctypes.c_float)]
         _library.nbsim_feet_within.restype = None
-        _library.nbsim_elbows_unstretch.argtypes = [ctypes.POINTER(ctypes.c_float), ctypes.c_int,
-                                                    ctypes.POINTER(ctypes.c_float)]
-        _library.nbsim_elbows_unstretch.restype = None
+        _library.nbsim_elbows_within.argtypes = [ctypes.POINTER(ctypes.c_float), ctypes.c_int,
+                                                 ctypes.POINTER(ctypes.c_float)]
+        _library.nbsim_elbows_within.restype = None
         _library.nbsim_joints_past.argtypes = [ctypes.POINTER(ctypes.c_float), ctypes.c_int,
                                                ctypes.POINTER(ctypes.c_float)]
         _library.nbsim_joints_past.restype = None
@@ -297,24 +297,25 @@ def feet_within(frames):
     return int(result[0]), float(result[1]), float(result[2])
 
 
-def elbows_unstretch(frames):
+def elbows_within(frames):
     """Turns back the elbows of the frames of make_clip.retarget, one motion, that stretch past their limit, 5 degrees
-    past straight, in place, as the library does it, nbHumanoidElbowsUnstretch: the elbow to its limit about its hinge,
-    and the upper arm about the shoulder by the shortest way that puts the wrist back on the line from the shoulder it
-    lay on, no farther past the limits of the shoulder than it lay; the hand keeps its rotation against the forearm.
-    The elbow of the figure does not give, and one that follows such a frame pulls against its limit. In the banks of
-    the 36 styles of 100STYLE an elbow lay past the limit in 4.4 % of the 704 335 frames and more than 5 degrees past
-    it in 0.74 %, by up to 23.5, as the files of the recordings have it (LeanBack in 7.3 % of its frames,
-    CrowdAvoidance in 5.3 %); in the bank to get up of CMU in 3.0 and 1.8 % of the 3920 frames, by up to 13.2, where a
-    nearly straight arm took the plane of its elbow from the hand, see make_clip.limb_aheads. Turned back so, a wrist
-    moves by 0.5 mm in the median and by 17 mm at most; with the elbow alone turned back it would move by up to 112
-    mm. In the recordings of CrowdDNA no elbow lies past the limit. An elbow bent past its limit to bend, 145 degrees,
-    stays: in 0.29 % of the frames of the styles, by up to 5.8 degrees. Only the upper arms and forearms the library
-    turned change, every other number stays as it was. Turn the elbows back before turning the arms out, see arms_out,
-    which finds the least turns from where the arms then lie. Returns the elbows turned, counted per frame and side,
-    the most and the sum of their turns in radians, and the arms whose shoulder held the upper arm, see
-    nbElbowsUnstretchResult. Since 21 December 2026, on the decision of the user, see "Überstreckte Ellbogen" in the
-    roadmap."""
+    past straight, or bend past it, 145, in place, as the library does it, nbHumanoidElbowsWithin: the elbow to that
+    limit about its hinge, and the upper arm about the shoulder by the shortest way that puts the wrist back on the
+    line from the shoulder it lay on, no farther past the limits of the shoulder than it lay; the hand keeps its
+    rotation against the forearm. The elbow of the figure does not give, and one that follows such a frame pulls
+    against its limit. In the banks of the 36 styles of 100STYLE an elbow lay past the limit in 4.4 % of the 704 335
+    frames and more than 5 degrees past it in 0.74 %, by up to 23.5, as the files of the recordings have it (LeanBack
+    in 7.3 % of its frames, CrowdAvoidance in 5.3 %); in the bank to get up of CMU in 3.0 and 1.8 % of the 3920
+    frames, by up to 13.2, where a nearly straight arm took the plane of its elbow from the hand, see
+    make_clip.limb_aheads. Turned back so, a wrist moves by 0.5 mm in the median and by 17 mm at most; with the elbow
+    alone turned back it would move by up to 112 mm. In the recordings of CrowdDNA no elbow stretches past the limit.
+    An elbow lay bent past 145 degrees in 0.29  % of the frames of the styles, by up to 5.8 degrees, and in 33 frames
+    of CrowdDNA by up to 3.4. Only the upper arms and forearms the library turned change, every other number stays as
+    it was. Turn the elbows back before turning the arms out, see arms_out, which finds the least turns from where
+    the arms then lie. Returns the elbows turned, counted per frame and side, the most and the sum of their turns in
+    radians, and the arms whose shoulder held the upper arm, see nbElbowsWithinResult. Since 21 December 2026, the
+    bent ones since the 22nd, on the decision of the user, see "Überstreckte Ellbogen" and "Zu weit gebeugte
+    Ellbogen" in the roadmap."""
     if not frames:
         return 0, 0.0, 0.0, 0
     data = np.array([[list(r) for r in f['rotations']] for f in frames], dtype=np.float32)
@@ -322,10 +323,10 @@ def elbows_unstretch(frames):
         raise ValueError('the frames are not of the 19 bones of the library')
     was = data.copy()
     result = np.zeros(4, dtype=np.float32)
-    sim_library().nbsim_elbows_unstretch(data.ctypes.data_as(ctypes.POINTER(ctypes.c_float)), len(frames),
-                                         result.ctypes.data_as(ctypes.POINTER(ctypes.c_float)))
+    sim_library().nbsim_elbows_within(data.ctypes.data_as(ctypes.POINTER(ctypes.c_float)), len(frames),
+                                      result.ctypes.data_as(ctypes.POINTER(ctypes.c_float)))
     if result[3] < 0.0:
-        raise MemoryError('nbsim_elbows_unstretch found no memory for %d frames' % len(frames))
+        raise MemoryError('nbsim_elbows_within found no memory for %d frames' % len(frames))
     for f, now, before in zip(frames, data, was):
         for i in ELBOW_TURNED_BONES:
             if not np.array_equal(now[i], before[i]):
@@ -567,7 +568,7 @@ def export(scene, model, out, on_floor=False, support=None, chains=(), within=Fa
     spread(frames, bodies, chains)
     legs_untwist(frames)
     legs_out(frames, stands(frames, bones))
-    elbows_unstretch(frames)
+    elbows_within(frames)
     arms_out(frames)
     if within:
         feet_within(frames)

@@ -2767,15 +2767,16 @@ Stile und CrowdDNA gemessen und nicht gebaut, siehe „Füße an die Grenzen ihr
 nach. In den Bänken der 36 Stile lag ein Ellbogen in 4,4 % der Bilder darüber und in 0,74 % mehr als 5°, bis 23,5°, so
 wie ihn die Dateien von 100STYLE haben; in der Bank zum Aufstehen in 3,0 und 1,8 %, bis 13,2°, weil ein fast
 gestreckter Arm die Ebene seines Ellbogens aus der Hand nimmt. Auf Entscheidung des Nutzers dreht
-`export_motion.elbows_unstretch` über `nbsim_elbows_unstretch` mit `nbHumanoidElbowsUnstretch` jeden solchen Ellbogen
+`export_motion.elbows_within` über `nbsim_elbows_within` mit `nbHumanoidElbowsWithin` jeden solchen Ellbogen
 an die Grenze zurück und den Oberarm so, dass das Handgelenk auf seiner Linie von der Schulter bleibt, in `export()` und
 in `export_bank.one()` nach den Beinen und vor `arms_out`. Danach liegt in keinem Bild der Bänke ein Ellbogen über der
 Streckgrenze, und irgendein Gelenk liegt in 2,0 statt 2,7 % der Bilder der Stile und in 5,8 statt 6,4 % der Bank zum
 Aufstehen mehr als 5° über seinen Grenzen. Ein Handgelenk wandert dabei im Median 0,5 mm; in 627 Arm-Bildern der Stile
 sind es mehr als 20 mm, höchstens 94 mm, wo `arms_out` danach anders wählt. Nach der Bank steht die Figur ohne Netz in
 96 von 96 Stürzen auf wie vorher, und das Netz von Training 6 fällt unter starken Stößen 298- statt 303-mal in 336
-Läufen (p = 0,88, kein belegter Unterschied). Ein über 145° gebeugter Ellbogen bleibt, wie er ist (0,29 % der Bilder der
-Stile, bis 5,8° darüber), und CrowdDNA hat keinen überstreckten Ellbogen. In den Bewegungen, die die Bibliothek nach den
+Läufen (p = 0,88, kein belegter Unterschied). Ein über 145° gebeugter Ellbogen (0,29 % der Bilder der Stile, bis 5,8°
+darüber, fast nur in `Swat`) dreht seit dem 22. Dezember 2026 ebenso zurück, siehe „Zu weit gebeugte Ellbogen“ in
+docs/Roadmap.md, und CrowdDNA hat keinen überstreckten Ellbogen. In den Bewegungen, die die Bibliothek nach den
 Bänken spielt, lag ein Ellbogen danach noch in 0,97 % der Bilder über der Streckgrenze (vorher 8,8 %), in Läufen von im
 Median 3 Bildern. Ursache war der Versatz, der nach einem Sprung der Bank abklingt: Die Bibliothek hielt dabei keine
 Grenze. Seit 8832818 hält sie Ellbogen und Knie an ihrer Grenze (`nbMatchHoldHinges`), und in den damit neu

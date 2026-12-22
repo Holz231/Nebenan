@@ -4,7 +4,7 @@ of motion (the folder it was packed from): in how many frames the hinge of an el
 20 and 90 degrees, and the lowest and the highest angle. With a second file the same for it. Needs the torch of
 ProtoMotions; python -I.
 
-21 December 2026, the data of 8d before and after nbHumanoidElbowsUnstretch (~/nebenan_t8d_7a7ca59.pt and
+21 December 2026, the data of 8d before and after nbHumanoidElbowsWithin (~/nebenan_t8d_7a7ca59.pt and
 ~/nebenan_t8d.pt). Of the 1 293 316 frames of the styles an elbow lay past its range to stretch in 64 766 (5.01 %), now
 in none, the lowest angle -4.98 degrees; of the 4700 of CMU in 118 (2.51 %), now in none; of the 501 886 of CrowdDNA in
 none either way. Of the 1 426 320 frames of the motions the library plays after the banks in 125 294 (8.78 %), now in
