@@ -3307,11 +3307,14 @@ in `~/v8d/banks`, Ergebnis `nebenan_mimic_t8d`); `~/nb-t8` steht für den Ordner
 4. Trainieren wie Training 8, mit `--motion-file ~/nebenan_t9.pt --experiment-name nebenan_mimic_t9 --checkpoint
    ~/t9_start.ckpt`. `~/nebenan_t9.pushes.json` liegt daneben, die Stöße von CrowdDNA bleiben an.
 
-**Offen:** Ob das Netz Bauch und Kopf so weit beugen kann, wie die Aufnahmen von CMU es verlangen; seit dem 15. Dezember
-2026 liegen Rumpf und Hals der Bank in ihren Grenzen, Hüfte, Knie, Füße und gestreckte Arme noch nicht (siehe den
-Befund bei der Bank zum Aufstehen). Ob die Stürze im Training oft genug gezogen werden: rund 1,5 h gegen 31 h; wenn
-nicht, bekommen sie ein höheres Gewicht. Und ob die Auswertung mit den zusätzlichen Bewegungen noch in die 12 GB der
-Grafikkarte passt: nicht gemessen (Training 8 belegte 8,4 GB).
+**Offen:** Ob das Netz Bauch und Kopf so weit beugen kann, wie die Aufnahmen von CMU es verlangen. In der Bank zum
+Aufstehen liegt am 22. Dezember 2026 noch in 5,8 % der Bilder ein Gelenk mehr als 5° über seiner Grenze
+(`nebenan_limit_check`): die Oberschenkel zur Seite in je 2,7 %, die Rippen in 1,0, der Hals in 0,4 und der Bauch in 0,3
+%; Knie, Füße, Arme und Hände in keinem. Hüfte und Rumpf bleiben so, siehe „Grenzen von Schulter, Hüfte und Rumpf“ in
+`docs/Roadmap.md`. Ob die Stürze im Training oft genug gezogen werden: rund 1,5 h gegen 31 h; wenn nicht, bekommen sie
+ein höheres Gewicht. Und ob die Auswertung mit den zusätzlichen Bewegungen von Training 9 noch in die 12 GB der
+Grafikkarte passt: Für die 12 032 Stücke von 8d ist es gemessen, die Karte belegt mit der sparsamen Auswertung 9,8 GB
+(siehe „Speicher der Grafikkarte“), für die von Training 9 nicht.
 
 ## Training 8: Korrekturen auf die Animation, Hände und Füße
 
