@@ -44,7 +44,8 @@ def main():
     for b in range(1, 19):
         far = every[every[:, BONE] == b, FAR]
         if len(far):
-            print('%-12s %s %6.1f' % (NAMES[b], ' '.join('%7d' % (far > t).sum() for t in (0, 2, 5, 10, 20)), far.max()))
+            counts = ' '.join('%7d' % (far > t).sum() for t in (0, 2, 5, 10, 20))
+            print('%-12s %s %6.1f' % (NAMES[b], counts, far.max()))
     for t in (0, 2, 5, 10, 20):
         n = len(np.unique(frame[every[:, FAR] > t]))
         print('any joint past by more than %2d: %d frames, %.2f %%' % (t, n, 100.0 * n / total))
