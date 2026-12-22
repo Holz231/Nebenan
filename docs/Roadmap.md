@@ -20371,6 +20371,85 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Übrige Gelenke über den Grenzen: gemessen, zur Entscheidung (22. Dezember 2026)
+
+Nach den Ellbogen lag in den 36 Bänken der Stile noch in 2,02 % der 704 335 Bilder ein anderes Gelenk mehr als 5° über
+seiner Grenze. Auf „Ja, messen“ des Nutzers ist gezählt, wo, woher es kommt und was eine Abhilfe ändert. An der
+Umrechnung und den Daten von 8d ist nichts geändert.
+
+**Woher es kommt** (`limit_rows.c`, `limit_where.py`, `bvh_drift.py`):
+
+| Gelenk | Bilder über 5° | wo vor allem | Ursache |
+| --- | ---: | --- | --- |
+| Hand links | 1 203 | `Akimbo_SW` 919, `LimpLeft_BR` 138 | Fehler des Anzugs: das Handgelenk läuft weg |
+| Hand rechts | 1 980 | `Akimbo` 1 791, im Median 5,9° | die Hand auf der Hüfte, so aufgenommen |
+| Kopf | 3 464 | `LeanLeft` 2 619, `Followed` 363 | der Kopf neigt sich allein, der Hals darunter hat meist Platz |
+| Bauch | 1 576 | `CrowdAvoidance` 940, `Followed` 306 | die Aufnahme dreht den Rücken unten am meisten, darüber ist Platz |
+| Oberschenkel links / rechts | 2 132 / 1 573 | `LeanBack` 1 818, `BigSteps` 727, `Strutting` 679 | das Becken kippt weiter zurück als die Brust |
+| Oberarm links | 902 | `ArmsBehindBack` 894 | die linke Hand hält die rechte hinter dem Rücken |
+| Fuß links / rechts | 1 125 / 1 124 | viele Stile, höchstens 11 Bilder am Stück | siehe „Füße an die Grenzen ihrer Knöchel“, bleiben |
+
+**Zwei kaputte Handgelenke.** In allen 288 Aufnahmen der 36 Stile, 6 336 Gelenken, dreht sich das Mittel über vier
+Sekunden nur an zweien um mehr als 100° von der Haltung weg, die das Gelenk sonst hat: am linken Handgelenk von
+`LimpLeft_BR` (179°, mehr als 30° in den Bildern 1 756 bis 3 616 der Datei) und am linken von `Akimbo_SW` (179°, Bilder
+2 176 bis 5 056). Es läuft über 15 bis 25 Sekunden langsam weg und kommt wieder zurück; so weit dreht keine Hand.
+`skip_frames.py` lässt dort bisher nur die Sekunden mit den harten Sprüngen aus (2 600 bis 3 100 und 3 140 bis 3 240).
+Unter den 38 nächsten sind Ellbogen, die eine Weile gebeugt sind (bis 96°), Köpfe, die sich umsehen (bis 59°), Schultern
+(bis 51°), ein Knie und zwei Handgelenke bis 40°.
+
+**Die Hüfte.** In der Datei von `LeanBack_ID`, im Stehen, kippt das Becken 47° zurück und die Brust nur 27°; die Hüfte
+streckt sich um 38°, wo die Figur 20° lässt. In `Strutting_ID` sind es 28° und 5°, die Hüfte 26 und 29°. Der Rücken der
+Figur bleibt dabei fast gerade: Der Bauch beugt in `LeanBack` in 99 % der Bilder höchstens 5° zurück, wo er 12° darf.
+Das steht so in der Aufnahme, es ist kein Fehler der Umrechnung. Ob die Person so stand oder der Sensor am Becken schief
+saß, ist nicht gemessen.
+
+**Abhilfe in einer Messkopie der Umrechnung** (`limit_share.py`; ohne Schalter schreibt sie `LeanBack` und `Akimbo` Byte
+für Byte wie in 8d):
+
+- **W:** Das linke Handgelenk der beiden Aufnahmen bleibt, wo es wegläuft, in seiner mittleren Haltung.
+- **P:** Streckt sich eine Hüfte zu weit, kippt das Becken um die Linie durch beide Hüften so weit vor, bis sie in der
+  Grenze ist, und der Rücken beugt sich dafür zurück. Beine und Brust bleiben in der Welt gedreht wie vorher.
+- **T:** Rumpf und Hals mit Kopf: Ein Knochen behält, was er darf, und gibt den Rest an den nächsten weiter.
+- **H:** Hände drehen an die Grenze des Handgelenks zurück.
+
+| Bilder mit einem Gelenk über der Grenze | heute | mit W, P, T und H |
+| --- | ---: | ---: |
+| um mehr als 5° | 2,02 % | 0,57 % |
+| um mehr als 2° | 5,95 % | 1,58 % |
+| überhaupt | 11,67 % | 3,29 % |
+| Hände, um mehr als 5° (Bilder links / rechts) | 1 203 / 1 980 | 0 / 0 |
+| Kopf / Hals / Bauch | 3 464 / 5 / 1 576 | 0 / 590 / 0 |
+| Oberschenkel links / rechts | 2 132 / 1 573 | 133 / 159 |
+
+**Was sich bewegt** (`limit_move.py`): 74 911 Bilder ändern sich (10,6 %). Die Brust rückt in 19 768 Bildern, im Median
+4 mm, 95 % höchstens 18 mm, am weitesten 35 mm; sie und der Kopf bleiben gedreht wie aufgenommen. Ein Fuß rückt in rund
+2 400 Bildern, im Median 0,4 mm, am weitesten 24 mm: P selbst lässt die Beine stehen, aber die Schritte danach drehen
+sie von dort zurück und auseinander. Die linke Hand rückt in `Akimbo` bis 146 mm: W ändert am Arm nur die Hand, aber
+`nbHumanoidArmsOut` dreht den Oberarm danach, wie sie am Körper liegt, und das ist jetzt anders. Drehungen über 10° von
+Bild zu Bild gibt es fast gleich viele, außer am Hals (380 statt 313, höchstens 18 statt 14°), der jetzt für den Kopf
+mitgeht. Kein Arm liegt tiefer im Körper; Kinn und Brust, die sich in der Messung ohnehin überdecken, liegen in `Drunk`
+bis 5,2 statt 3,9 cm ineinander (`nebenan_arms_check`).
+
+**Mit dem Netz von Training 6 unter starken Stößen** (`--push 1.2 0.2 1.0 1.5 4 … 6 30`, die acht Stile `Akimbo`,
+`LeanBack`, `BigSteps`, `CrowdAvoidance`, `Followed`, `Strutting`, `LimpLeft` und `Drunk`, 9 Saaten, Gamepad und
+zufällig, 144 Läufe je Stand): 108 statt 119 Stürze nach einem Stoß, mehr in 30 und weniger in 36 Läufen, p = 0,54, kein
+belegter Unterschied; Auffangen 2 439 statt 2 377 (p = 0,73); mittlerer Fehler 0,160 statt 0,161 m.
+
+**Verworfen: auch den Oberarm zurückdrehen** (U). In `ArmsBehindBack` läge dann kein Oberarm mehr darüber, aber die
+linke Hand rückt in 5 % der geänderten Bilder mehr als 141 mm, höchstens 193 mm. Sie hält dort die rechte fest.
+
+**Empfehlung, die Entscheidung des Nutzers steht aus:** W, P, T und H bauen. W behebt einen Fehler der Aufnahme. P und T
+ändern die Haltung kaum und lassen die Füße fast genau stehen, und H dreht Hände, die sonst gegen ihre Grenze drücken,
+im Median um wenige Grad. Oberarm und Füße bleiben. Danach wären die Bänke und die Daten von 8d neu zu schreiben.
+
+**Nicht gemessen.** Was ein Netz tut, das mit solchen Daten lernt. Die Bewegungen von CrowdDNA und CMU mit P und H
+(Rumpf und Hals von CMU verteilt `export_motion.spread` schon). Jede Änderung einzeln mit dem Netz.
+
+**Werkzeuge** in `tools/measure`: `limit_rows.c`, `limit_where.py`, `limit_share.py`, `limit_move.py`, `bvh_drift.py`.
+Die Zahlen sind mit der ersten Fassung von `limit_share.py`; die aufgeräumte rundet anders. `Akimbo`, `LimpLeft` und
+`Drunk` sind mit ihr auf 0,05 mm gleich, in `LeanBack` liegen 70 von 19 156 Bildern anders, eine Hand in einem Bild um
+23 mm.
+
 ### Zu weit gebeugte Ellbogen: an die Grenze zurückgedreht (22. Dezember 2026)
 
 Der letzte offene Punkt aus „Überstreckte Ellbogen“ unten: In den Aufnahmen beugt sich ein Ellbogen in 0,29 % der Bilder
