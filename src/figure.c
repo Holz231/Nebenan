@@ -4964,7 +4964,9 @@ static float nbRollForAnkle( const nbFigure* f, int thigh, b3Transform pelvis, b
 static float nbLowerSteered( nbFigure* f, b3Transform root, const int* thighs, b3Vec3* ankles, b3Quat* rotations,
 							 const float* reaches, float planted, float timeStep )
 {
+	// With what the gait lowered it by already, over the lower foot
 	float limit = NB_MAX_DROP * nbFigureScale( f );
+	limit = b3ClampFloat( limit + f->gaitBelow - f->gaitCrouch, 0.0f, limit );
 	float unroll = nbDecay( timeStep / NB_FOOT_UNROLL );
 	nbPath path = nbMakePath( f, true );
 	nbPath level = nbMakePath( f, false );
@@ -8447,6 +8449,7 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
 	f->gaitSpeed += b3MinFloat( 1.0f, NB_GAIT_FOLLOW * timeStep ) * ( speed - f->gaitSpeed );
 	float crouchBefore = f->gaitCrouch;
 	f->gaitCrouch = 0.0f;
+	f->gaitBelow = 0.0f;
 	f->gaitBob = 0.0f;
 
 	// In the air the gait ends at once, before it crouches the root for this update, the clip takes the legs back, see
@@ -10161,6 +10164,15 @@ static void nbSteerFeet( const nbWorld* world, int index, nbFigure* f, const nbC
 		// The stick just jumped, and where a foot lands may have jumped with it, see NB_CROUCH_EASE_RATE
 		crouch = b3MinFloat( crouch, crouchBefore + NB_CROUCH_EASE_RATE * scale * timeStep );
 	}
+	// Over the lower of the places of its feet it goes down no farther than nbLowerSteered takes it: where a box pushed a
+	// walking figure a meter away from where its foot was to land, the pelvis went from 0.96 m to 10 cm under the ground and
+	// came back up at 45 m/s
+	for ( int k = 0; k < 2; ++k )
+	{
+		b3Pos place = f->footSwings[k] ? f->feet[k].target : f->feet[k].plant;
+		f->gaitBelow = b3MaxFloat( f->gaitBelow, clips[k].ankle.y - b3Dot( b3SubPos( place, f->frame.p ), up ) );
+	}
+	crouch = b3MinFloat( crouch, NB_MAX_DROP * scale + f->gaitBelow );
 	f->root.p.y -= f->gaitBlend * ( crouch + bob * b3ComputeCosSin( 4.0f * B3_PI * ( f->gaitPhase - 0.5f * bobStance ) ).cosine );
 	f->gaitCrouch = crouch;
 	f->gaitBob = bob;
@@ -11173,6 +11185,54 @@ static float nbMassAtPoint( const nbFigure* f, int hitBone, b3Pos point )
 	return total / most;
 }
 
+// A body heavier than what it hits of a figure keeps the momentum the figure did not take. Its bones are kinematic when it
+// hits, as heavy as the world, so in the step even a ton stopped dead at a hand. It gets back what the contacts took of
+// it, without what they gave the figure, see nbMassAtPoint, and without what came from the bones, which moved toward
+// it: a figure that runs into it goes on pushing it as before.
+static void nbKeepMomentum( nbWorld* world, const b3ContactEvents* events )
+{
+	for ( int i = 0; i < events->hitCount; ++i )
+	{
+		const b3ContactHitEvent* event = events->hitEvents + i;
+		if ( b3Shape_IsValid( event->shapeIdA ) == false || b3Shape_IsValid( event->shapeIdB ) == false )
+		{
+			continue;
+		}
+
+		b3BodyId bodyA = b3Shape_GetBody( event->shapeIdA );
+		b3BodyId bodyB = b3Shape_GetBody( event->shapeIdB );
+		for ( int side = 0; side < 2; ++side )
+		{
+			int index = nbFigureOfBody( world, side == 0 ? bodyA : bodyB, NULL );
+			const nbFigure* f = index == NB_NULL_INDEX ? NULL : world->figures.data + index;
+			b3BodyId bone = side == 0 ? bodyA : bodyB;
+			b3BodyId other = side == 0 ? bodyB : bodyA;
+			if ( f == NULL || f->debrisGoesOn == false || B3_ID_EQUALS( f->debrisBody, other ) == false ||
+				 event->approachSpeed <= 0.0f )
+			{
+				continue;
+			}
+
+			b3Vec3 toOther = side == 0 ? event->normal : b3Neg( event->normal );
+			float approach = event->approachSpeed - b3Dot( b3Body_GetWorldPointVelocity( bone, event->point ), toOther );
+			float own = b3ClampFloat( approach / event->approachSpeed, 0.0f, 1.0f );
+			float took = own * nbContactImpulse( bone, event->shapeIdA, event->shapeIdB );
+
+			// No more than brings it back to the speed it came with there: where it stuck between a hand and the ground, both
+			// pushed four times as hard as it had come, and with all of the push of the hand it shot up at 23 m/s
+			b3Vec3 turn = b3Cross( b3SubPos( event->point, b3Body_GetWorldCenter( other ) ), toOther );
+			b3Vec3 spin = b3MulMV( b3Body_GetWorldInverseRotationalInertia( other ), turn );
+			float speed = -b3Dot( b3Body_GetWorldPointVelocity( other, event->point ), toOther );
+			float lost = ( approach - speed ) / ( b3Body_GetInverseMass( other ) + b3Dot( turn, spin ) );
+			float back = b3MinFloat( took, lost ) - ( i == f->debrisEvent ? f->debrisImpulse : 0.0f );
+			if ( back > 0.0f )
+			{
+				b3Body_ApplyLinearImpulse( other, b3MulSV( -back, toOther ), event->point, true );
+			}
+		}
+	}
+}
+
 // The strongest hit of debris on every standing figure and every figure that gets up in the last step, from the hit
 // events of Box3D. A kinematic bone is as heavy as the world, so the debris bounced off it with about its momentum toward
 // the bone. The figure takes no more of it than brings the bones at the point to the speed of the debris: with all of
@@ -11182,7 +11242,9 @@ static void nbCollectDebrisHits( nbWorld* world )
 	for ( int index = 0; index < world->figures.count; ++index )
 	{
 		world->figures.data[index].debrisImpulse = 0.0f;
+		world->figures.data[index].debrisGoesOn = false;
 	}
+	bool anyGoesOn = false;
 
 	b3ContactEvents events = b3World_GetContactEvents( world->physicsWorld );
 	for ( int i = 0; i < events.hitCount; ++i )
@@ -11220,6 +11282,7 @@ static void nbCollectDebrisHits( nbWorld* world )
 			// The dynamic bones of a figure that follows its clip took the hit: the impulse of the contact in the step,
 			// with the mass and the drive behind what hit them.
 			float impulse;
+			bool goesOn = false;
 			if ( f->following )
 			{
 				impulse = nbContactImpulse( boneBody, event->shapeIdA, event->shapeIdB );
@@ -11237,7 +11300,10 @@ static void nbCollectDebrisHits( nbWorld* world )
 				impulse = b3Body_GetMass( other ) * approach;
 				if ( impulse > f->debrisImpulse )
 				{
-					impulse = b3MinFloat( impulse, nbMassAtPoint( f, bone, event->point ) * approach );
+					// The bones a network drives are dynamic, the body lost no more to them than they took
+					float most = nbMassAtPoint( f, bone, event->point ) * approach;
+					goesOn = impulse > most && f->state != nb_figureTracked;
+					impulse = b3MinFloat( impulse, most );
 				}
 			}
 			if ( impulse > f->debrisImpulse )
@@ -11246,8 +11312,17 @@ static void nbCollectDebrisHits( nbWorld* world )
 				f->debrisDirection = side == 0 ? b3Neg( event->normal ) : event->normal;
 				f->debrisPoint = event->point;
 				f->debrisBone = bone;
+				f->debrisBody = other;
+				f->debrisEvent = i;
+				f->debrisGoesOn = goesOn;
+				anyGoesOn = anyGoesOn || goesOn;
 			}
 		}
+	}
+
+	if ( anyGoesOn )
+	{
+		nbKeepMomentum( world, &events );
 	}
 }
 

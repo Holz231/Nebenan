@@ -14669,6 +14669,131 @@ static int FigureHeavyHitTest( void )
 	return 0;
 }
 
+// A frictionless box of the given half widths and mass, that runs toward -z
+static b3BodyId AddRunningBox( FigureScene* scene, b3Vec3 position, b3Vec3 half, float mass, float speed )
+{
+	b3BodyDef bodyDef = b3DefaultBodyDef();
+	bodyDef.type = b3_dynamicBody;
+	bodyDef.position = b3ToPos( position );
+	bodyDef.linearVelocity = (b3Vec3){ 0.0f, 0.0f, -speed };
+	b3BodyId body = b3CreateBody( scene->physicsWorld, &bodyDef );
+	b3BoxHull box = b3MakeBoxHull( half.x, half.y, half.z );
+	b3ShapeDef shapeDef = b3DefaultShapeDef();
+	shapeDef.density = mass / ( 8.0f * half.x * half.y * half.z );
+	shapeDef.baseMaterial.friction = 0.0f;
+	b3CreateHullShape( body, &shapeDef, &box.base );
+	return body;
+}
+
+// A heavy box keeps the momentum the figure it hits does not take: a ton at 6 m/s stopped dead at a hand, as the bones
+// of a figure that stands are kinematic. Now it goes on at a good part of its speed and takes the figure off its feet.
+// It never gets faster than it came, also where it sticks between a hand and the ground, and a slow one does not go
+// through a figure that stays standing.
+static int FigureHeavyGoesOnTest( void )
+{
+	const float speeds[2] = { 1.3f, 6.0f };
+	for ( int m = 0; m < 2; ++m )
+	{
+		float speed = speeds[m];
+		float sum = 0.0f;
+		float top = 0.0f;
+		float worst = 0.0f;
+		float deepest = 0.0f;
+		int stayed = 0;
+		for ( int k = 0; k < 32; ++k )
+		{
+			FigureScene scene;
+			CreateFigureScene( &scene, 1 );
+			nbFigureId figure = AddFigure( &scene, b3Vec3_zero, 0.0625f * B3_PI * (float)k );
+			StepFigures( &scene, 10 );
+			b3Vec3 half = { 0.25f + 0.05f * (float)( k % 7 ), 0.3f + 0.1f * (float)( k % 6 ), 0.4f };
+			b3Vec3 start = { 0.1f * (float)( k % 5 ) - 0.2f, half.y + 0.01f, 1.0f };
+			b3BodyId body = AddRunningBox( &scene, start, half, 1000.0f, speed );
+
+			int hit = -1;
+			bool stands = true;
+			float after = 0.0f;
+			for ( int step = 0; step < 90; ++step )
+			{
+				StepFigures( &scene, 1 );
+				b3Vec3 velocity = b3Body_GetLinearVelocity( body );
+				top = b3MaxFloat( top, b3Length( velocity ) / speed );
+				hit = hit < 0 && b3AbsFloat( velocity.z + speed ) > 0.02f ? step : hit;
+				after = hit >= 0 && step == hit + 8 ? -velocity.z : after;
+				stands = stands && nbFigure_GetState( figure ) == nb_figureAnimated;
+				for ( int i = 0; i < nb_humanoidBoneCount; ++i )
+				{
+					b3BodyId bone = nbFigure_GetBody( figure, i );
+					worst = b3MaxFloat( worst, b3Length( b3Body_GetLinearVelocity( bone ) ) );
+					if ( stands && i <= nb_humanoidHead )
+					{
+						b3Vec3 p = b3InvTransformWorldPoint( b3Body_GetTransform( body ), b3Body_GetPosition( bone ) );
+						float in = b3MinFloat( half.x - b3AbsFloat( p.x ), half.y - b3AbsFloat( p.y ) );
+						deepest = b3MaxFloat( deepest, b3MinFloat( in, half.z - b3AbsFloat( p.z ) ) );
+					}
+				}
+			}
+			ENSURE( hit >= 0 );
+			sum += after;
+			stayed += stands ? 1 : 0;
+			DestroyFigureScene( &scene );
+		}
+		printf( "  a ton at %.1f m/s goes on at %.2f in the mean, at most %.2f times as fast; the fastest bone at %.1f m/s, "
+				"%d of 32 stay standing, %.2f m deep\n",
+				speed, sum / 32.0f, top, worst, stayed, deepest );
+		ENSURE( sum / 32.0f >= ( m == 0 ? 0.1f : 0.5f ) * speed );
+		ENSURE( top <= 1.2f );
+		ENSURE( worst <= 3.0f * speed + 6.0f );
+		ENSURE( deepest <= 0.02f );
+	}
+	return 0;
+}
+
+// Boxes of a ton shove figures that walk toward them aside, up to a meter from where their foot was to land. The gait
+// lowered the pelvis by all its leg needed to reach that place, down to the ground and under it, and it came back up at
+// 45 m/s. Now it goes no lower than the legs may lower it over the lower foot.
+static int FigureShovedAsideTest( void )
+{
+	const float speeds[5] = { 3.0f, 4.0f, 4.0f, 3.0f, 3.0f };
+	const b3Vec3 halves[5] = { { 0.5000f, 0.7828f, 0.4410f },
+							   { 0.2527f, 0.7401f, 0.5069f },
+							   { 0.3738f, 0.7690f, 0.5982f },
+							   { 0.5947f, 0.6782f, 0.4359f },
+							   { 0.5901f, 0.7481f, 0.4386f } };
+	const float asides[5] = { 0.2865f, 0.1987f, 0.2559f, 0.2125f, 0.2733f };
+	for ( int k = 0; k < 5; ++k )
+	{
+		FigureScene scene;
+		CreateFigureScene( &scene, 1 );
+		nbFigureDef def = nbDefaultFigureDef();
+		def.rig = &scene.rig;
+		def.standHeight = scene.standHeight;
+		def.steered = true;
+		nbFigureId figure = nbCreateFigure( scene.world, &def );
+		nbSteer steer = { 0 };
+		steer.velocity = (b3Vec3){ 0.0f, 0.0f, 1.4f };
+		nbFigure_Steer( figure, &steer );
+		StepFigures( &scene, 60 );
+		b3Vec3 pelvis = b3ToVec3( b3Body_GetPosition( nbFigure_GetBody( figure, 0 ) ) );
+		b3Vec3 start = { pelvis.x + asides[k], halves[k].y + 0.01f, pelvis.z + halves[k].z + 1.02f };
+		AddRunningBox( &scene, start, halves[k], 1000.0f, speeds[k] );
+
+		float lowest = FLT_MAX;
+		for ( int step = 0; step < 90; ++step )
+		{
+			StepFigures( &scene, 1 );
+			if ( nbFigure_GetState( figure ) == nb_figureAnimated )
+			{
+				lowest = b3MinFloat( lowest, b3ToVec3( b3Body_GetPosition( nbFigure_GetBody( figure, 0 ) ) ).y );
+			}
+		}
+		printf( "  shoved aside by a ton at %.0f m/s, the pelvis of a walking figure goes down to %.2f m\n", speeds[k], lowest );
+		ENSURE( lowest >= 0.5f );
+		DestroyFigureScene( &scene );
+	}
+	return 0;
+}
+
 // Gravity turns by 90 degrees and the program puts a steered figure on the new up at once. The ground its feet found
 // before is a wall then, and no foot keeps it, see nbFollowGround: the height of the ground under a sole divides by the
 // height of its normal. Where a sole came down within 2 cm of where it had looked for its ground, seen along the new up,
@@ -14873,7 +14998,7 @@ static int ThinBoardTest( void )
 }
 
 // The hash of the figure scenario on every platform, see RunFigureScenario
-#define NB_EXPECTED_FIGURE_HASH 0x39b4b87fu
+#define NB_EXPECTED_FIGURE_HASH 0xa9d7a02fu
 
 // See RunFollowScenario. Round 202: the knees of the punch that plays bend to where its pose has them, see nbKneeSide
 // in figure.c, which is ahead to the last bit but one.
@@ -15169,6 +15294,8 @@ int FigureTest( void )
 	RUN_TEST( GaitClipSwitchTest );
 	RUN_TEST( FigureWallTest );
 	RUN_TEST( FigureHeavyHitTest );
+	RUN_TEST( FigureHeavyGoesOnTest );
+	RUN_TEST( FigureShovedAsideTest );
 	RUN_TEST( FigureTurnedGroundTest );
 	RUN_TEST( FigureWallDebrisTest );
 	RUN_TEST( ThinBoardTest );

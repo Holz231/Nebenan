@@ -20371,6 +20371,71 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Schwere Körper behalten ihren Schwung, das Becken bleibt über dem Boden (23. Dezember 2026)
+
+Der Nutzer hat auf die offene Entscheidung des nächsten Abschnitts geantwortet: „Ja, einbauen“. Gemessen gegen 1c30dc4,
+mit eigenen Messprogrammen, die nicht im Repo liegen.
+
+**1. Ein schwerer Körper behält, was die Figur nicht nimmt** (`nbKeepMomentum`, gleich nach `nbCollectDebrisHits`). Die
+Knochen einer stehenden, gesteuerten oder aufstehenden Figur sind für Box3D so schwer wie die Welt, deshalb blieb auch
+eine Tonne an einer Hand stehen. Jetzt bekommt der Körper nach dem Schritt zurück, was ihm die Kontakte genommen haben,
+ohne den Teil, den die Figur nimmt. Das gilt nur für Körper, die mehr Schwung haben, als die Figur am Treffpunkt nehmen
+kann. Leichtere prallen ab wie bisher. Je 150 Kisten verschiedener Größe, gekippt, die Figur jedes Mal anders gedreht;
+„schlaff“ ist eine Figur, die schon vor dem Treffer fällt und bei der Box3D beides selbst rechnet:
+
+| Kiste | Figur | Tempo der Kiste danach, vorher | jetzt | schlaff | schnellster Knochen im Mittel, vorher | jetzt | schlaff | gefallen vorher | jetzt |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 10 kg, 10 m/s | steht | 0,8 m/s | 1,1 | 1,6 | 6,4 m/s | 7,0 | 7,4 | 9 | 17 |
+| 100 kg, 10 m/s | steht | 1,0 | 4,0 | 5,3 | 9,3 | 12,5 | 13,4 | 52 | 134 |
+| 1 000 kg, 3 m/s | steht | 0,0 | 0,3 | 0,5 | 1,2 | 1,8 | 5,8 | 12 | 23 |
+| 1 000 kg, 10 m/s | steht | 1,2 | 5,8 | 8,6 | 9,7 | 16,0 | 20,1 | 53 | 144 |
+| 1 000 kg, 10 m/s | gesteuert | 5,7 | 7,4 | – | 11,5 | 14,0 | – | 77 | 101 |
+
+Der schnellste Knochen in allen Läufen mit 1 000 kg und 10 m/s kam auf 31 m/s, bei einer schlaffen Figur auf 35.
+
+*Zwei Grenzen, die die erste Messkopie nicht hatte:* Sie gab den ganzen Impuls der Kontakte zurück, damit fiel jede
+Figur. Klemmt eine Kiste zwischen einer Hand und dem Boden, drücken beide bis zu viermal so stark, wie sie kam: In 15
+von 400 Läufen mit 100 kg und 2 m/s schoss sie danach davon, in einem mit 23 m/s nach oben, und Knochen flogen mit bis
+zu 67 m/s. Jetzt bekommt sie höchstens so viel, dass sie am Treffpunkt wieder so schnell ist, wie sie kam. Und was von
+der Bewegung der Knochen kommt, zählt nicht mit: Eine Figur, die selbst in eine Kiste läuft, schiebt sie weiter fort.
+Mit dem ganzen Impuls fielen von je 100 Figuren, die mit 1,4 m/s auf eine Kiste mit 0,3 m/s zugingen, 87 (100 kg) und 90
+(1 000 kg), vorher 2 und 5. Gegen eine Tonne mit 1 m/s läuft die Kiste jetzt mit 1,7 statt 1,9 m/s von ihr weg, und von
+1 600 Figuren fallen 209 statt 139.
+
+*Langsame Kisten* (100 und 1 000 kg, 1,3 m/s) schieben die Figur jetzt an, statt an ihr stehen zu bleiben: Von 400
+bleiben 69 und 30 stehen (vorher 183 und 166), der Rest fängt sich, keine fällt. Durch eine stehende Figur ging keine
+der Kisten. In 15 000 weiteren Läufen mit 3 bis 1 000 kg lag ein Gelenk des Rumpfs vorher und jetzt in 4 mehr als 2 cm
+tief in der Kiste, höchstens 3 cm.
+
+**2. Das Becken einer gehenden Figur sinkt nicht mehr in den Boden** (`nbSteerFeet`, `nbLowerSteered`). Beim Messen
+gefunden, der Fehler war schon vorher da. Der Gang senkt das Becken so weit, wie das Bein bis zum nächsten Tritt
+braucht, und das ohne Grenze. Schiebt eine Kiste die Figur zur Seite, wuchs es mit dem Abstand: Vorher sank das Becken
+bis 2 cm unter den Boden. Mit Punkt 1 geschah es öfter, in einer halben Sekunde ging es von 0,96 m bis 10 cm unter den
+Boden und schnellte mit 45 m/s zurück. Jetzt gilt für den Gang und das Absenken für die Beine zusammen die Grenze, die
+es für die Beine schon gab (0,3 m), gemessen über dem tieferen der beiden Tritte. Je 1 600 Figuren gehen mit 1,4 m/s auf
+eine Kiste zu:
+
+| Kiste | Becken unter 0,5 m, vorher | nur mit Punkt 1 | jetzt | Knochen über 30 m/s, vorher | nur mit Punkt 1 | jetzt |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 000 kg, 2 m/s | 3 | nicht gezählt | 0 | 0 | 5 | 0 |
+| 1 000 kg, 3 m/s | 13 | 144 | 0 | 1 | 33 | 0 |
+| 1 000 kg, 4 m/s | 39 | nicht gezählt | 0 | 2 | 0 | 0 |
+
+*Nicht genommen:* dieselbe Grenze über dem Boden der Figur statt über dem tieferen Tritt. Auf Schutt und an Kanten liegt
+der nächste Tritt tiefer, der Gang geht dort in den Tests bis über 0,7 m hinunter. Mit der Grenze über dem Boden
+verlieren die Füße ihn, und `SteerRubbleTest` scheitert. Über dem tieferen Tritt gemessen ging es in allen Tests
+höchstens 0,35 m hinunter, und keine Prüfsumme ändert sich.
+
+**Geprüft.** Zwei neue Tests (`FigureHeavyGoesOnTest`, `FigureShovedAsideTest`), beide scheitern mit der Bibliothek von
+1c30dc4. Alle 332 Tests bestehen unter Linux und unter Windows mit MinGW und MSVC mit denselben 53 Prüfsummen, von den
+alten ändert sich eine (`figure`, wegen Punkt 1). Mit Adress-, Überlauf- und Thread-Prüfung (ASan, UBSan, TSan) bestehen
+sie ebenfalls ohne Fund. 400 Zufallsszenen enden auf sechs Arten zu rechnen (1, 4 und 8 Threads, auch im Hintergrund)
+und mit verschieden gefülltem Speicher gleich.
+
+**Nicht gelöst:** Treffen zwei schwere Körper dieselbe Figur im selben Schritt, geht nur der mit dem stärkeren Treffer
+weiter, der andere bleibt wie bisher stehen. In 700 Zufallsszenen dreht sich weiter in 7 ein Knochen schneller als 100
+rad/s (vorher 6).
+
 ### Durchsicht der Physik: drei Fehler behoben, große Explosionen schneller (23. Dezember 2026)
 
 Der Nutzer wollte die Physik durchgesehen haben und hat auf die vier Befunde geantwortet: „Ja, alle vier“. Gemessen
@@ -20399,12 +20464,12 @@ In 700 Zufallsszenen drehte sich vorher in 60 ein Knochen schneller als 100 rad/
 schneller als das Doppelte der Kiste, mit 1 000 kg), und die Massen von Kiste und Treffpunkt zusammen gerechnet: Das
 schwächt auch leichte Treffer, 3 kg mit 10 m/s im Mittel 3,0 statt 5,0 m/s.
 
-*Offen, zur Entscheidung:* Die Knochen einer stehenden Figur sind für Box3D so schwer wie die Welt, eine Kiste bleibt an
-ihr stehen, auch eine von 1 000 kg (1,2 von 10 m/s bleiben). Bisher fiel die Figur bei 1 000 kg mit 10 m/s trotzdem
-jedes Mal, weggeschleudert. Jetzt fallen 53 von 150, 56 fangen sich und 41 bleiben stehen. Gäbe man der Kiste zurück,
-was die Figur nicht nimmt, fielen 150 von 150, der schnellste Knochen käme auf 19,5 m/s im Mittel und höchstens 32, und
-die Kiste behielte 7,4 m/s. Zum Vergleich eine schlaffe Figur, bei der Box3D beides selbst rechnet: 19,8, höchstens 35
-und 8,6 m/s. In einer Kopie gemessen, nicht gebaut.
+*Danach entschieden und gebaut, siehe den Abschnitt darüber:* Die Knochen einer stehenden Figur sind für Box3D so schwer
+wie die Welt, eine Kiste bleibt an ihr stehen, auch eine von 1 000 kg (1,2 von 10 m/s bleiben). Bisher fiel die Figur
+bei 1 000 kg mit 10 m/s trotzdem jedes Mal, weggeschleudert. Jetzt fallen 53 von 150, 56 fangen sich und 41 bleiben
+stehen. Gäbe man der Kiste zurück, was die Figur nicht nimmt, fielen 150 von 150, der schnellste Knochen käme auf
+19,5 m/s im Mittel und höchstens 32, und die Kiste behielte 7,4 m/s. Zum Vergleich eine schlaffe Figur, bei der Box3D
+beides selbst rechnet: 19,8, höchstens 35 und 8,6 m/s. In einer Kopie gemessen.
 
 **2. Geladene Häuser tragen mit den richtigen Zahlen** (`nbLoadDestructibles`). Ein Haus, das ohne Lastprüfung
 gespeichert und in eine Welt mit Lastprüfung geladen wurde, hatte an seinen Verbindungen keine Flächenmomente. Die

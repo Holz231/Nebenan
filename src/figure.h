@@ -568,6 +568,11 @@ typedef struct nbFigure
 	b3Pos debrisPoint;
 	int debrisBone;
 
+	// The body of that hit, its hit event, and whether it had more momentum than the figure took, see nbKeepMomentum
+	b3BodyId debrisBody;
+	int debrisEvent;
+	bool debrisGoesOn;
+
 	// Whether bodies of others pushed a bone of the figure sideways at the last check, see nbFigureDef::pushForce, and
 	// the strongest push on a bone of each arm of a humanoid then, in newtons
 	bool pushed;
@@ -855,6 +860,8 @@ typedef struct nbFigure
 	float gaitTurnSize;
 	float gaitSway;
 	float gaitCrouch;
+	// How far below the ground under the figure the lower of the two places of its feet lies, see nbSteerFeet
+	float gaitBelow;
 	// How far each foot swings out round the other one in this swing, fixed as it lifts, see NB_SWING_CLEAR in figure.c
 	b3Vec3 swingAside[2];
 	bool swingAsideSet[2];
