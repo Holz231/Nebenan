@@ -2295,6 +2295,81 @@ static b3Quat nbWithinRotation( const nbBoneDef* def, const nbCheckBone* bone, b
 	return b3NormalizeQuat( b3MulQuat( b3MulQuat( def->jointFrame, q ), b3Conjugate( def->jointFrame ) ) );
 }
 
+// The rotation of a bone turned back to the limits of its ball joint as they stand in bone: the twist to its range and
+// the swing about its limit center to the edge of its limits, each about its own axis, so that the check finds both
+// within afterwards. False, and turned the rotation as it is, where it lies within them already and where the swing is
+// half a turn, whose axis cannot be told.
+static bool nbWithinJoint( const nbBoneDef* def, const nbCheckBone* bone, b3Quat rotation, b3Quat* turned )
+{
+	*turned = rotation;
+	b3Quat q = nbCheckJointOf( def, rotation );
+	nbJointCheck check = nbCheckJointRotation( bone, q );
+	if ( check.swing <= 0.0f && check.twist <= 0.0f )
+	{
+		return false;
+	}
+
+	// The twist about z and the swing of the joint about its limit center, as the check takes them apart
+	if ( bone->hasLimitCenter )
+	{
+		q = b3NormalizeQuat( b3InvMulQuat( bone->limitCenter, q ) );
+	}
+	q = q.s < 0.0f ? b3NegateQuat( q ) : q;
+	float w = sqrtf( q.v.z * q.v.z + q.s * q.s );
+	if ( w < FLT_EPSILON )
+	{
+		return false;
+	}
+	b3Quat twist = { { 0.0f, 0.0f, q.v.z / w }, q.s / w };
+	b3Quat swing = bone->swingAfterTwist ? b3MulQuat( b3Conjugate( twist ), q ) : b3MulQuat( q, b3Conjugate( twist ) );
+
+	// Of the twist and then of the swing the largest share that the check finds within, each between none of it and
+	// all: the check measures them apart, so one does not move the other past its limits, but for rounding
+	float shares[2] = { 1.0f, 1.0f };
+	for ( int part = 0; part < 2; ++part )
+	{
+		if ( ( part == 0 ? check.twist : check.swing ) <= 0.0f )
+		{
+			continue;
+		}
+		float low = 0.0f, high = 1.0f;
+		for ( int i = 0; i < 24; ++i )
+		{
+			shares[part] = 0.5f * ( low + high );
+			nbJointCheck there =
+				nbCheckJointRotation( bone, nbCheckJointOf( def, nbWithinRotation( def, bone, swing, twist, shares ) ) );
+			if ( ( part == 0 ? there.twist : there.swing ) > 0.0f )
+			{
+				high = shares[part];
+			}
+			else
+			{
+				low = shares[part];
+			}
+		}
+		shares[part] = low;
+	}
+	for ( int i = 0; i < NB_WITHIN_TRIES; ++i )
+	{
+		*turned = nbWithinRotation( def, bone, swing, twist, shares );
+		nbJointCheck there = nbCheckJointRotation( bone, nbCheckJointOf( def, *turned ) );
+		if ( there.twist <= 0.0f && there.swing <= 0.0f )
+		{
+			break;
+		}
+		shares[0] *= there.twist > 0.0f ? 0.999f : 1.0f;
+		shares[1] *= there.swing > 0.0f ? 0.999f : 1.0f;
+	}
+	return true;
+}
+
+// How far a rotation is turned from another, in radians
+static float nbWithinTurn( b3Quat from, b3Quat to )
+{
+	b3Quat by = b3MulQuat( b3Conjugate( from ), to );
+	return 2.0f * b3Atan2( b3Length( by.v ), b3AbsFloat( by.s ) );
+}
+
 nbFeetWithinResult nbHumanoidFeetWithin( const nbRigDef* rig, b3Quat* rotations, int poseCount )
 {
 	nbFeetWithinResult result = { 0, 0.0f, 0.0f };
@@ -2322,73 +2397,284 @@ nbFeetWithinResult nbHumanoidFeetWithin( const nbRigDef* rig, b3Quat* rotations,
 			{
 				bone = nbBendCheckBone( &bone, nbHingeAngle( nbCheckJointOf( defs + shin, pose[shin] ) ) );
 			}
-			b3Quat q = nbCheckJointOf( def, pose[foot] );
-			nbJointCheck check = nbCheckJointRotation( &bone, q );
-			if ( check.swing <= 0.0f && check.twist <= 0.0f )
+			b3Quat turned;
+			if ( nbWithinJoint( def, &bone, pose[foot], &turned ) == false )
 			{
 				continue;
 			}
-
-			// The twist about z and the swing of the joint about its limit center, as the check takes them apart. A swing of
-			// half a turn has no axis that could be told and stays.
-			if ( bone.hasLimitCenter )
-			{
-				q = b3NormalizeQuat( b3InvMulQuat( bone.limitCenter, q ) );
-			}
-			q = q.s < 0.0f ? b3NegateQuat( q ) : q;
-			float w = sqrtf( q.v.z * q.v.z + q.s * q.s );
-			if ( w < FLT_EPSILON )
-			{
-				continue;
-			}
-			b3Quat twist = { { 0.0f, 0.0f, q.v.z / w }, q.s / w };
-			b3Quat swing = bone.swingAfterTwist ? b3MulQuat( b3Conjugate( twist ), q ) : b3MulQuat( q, b3Conjugate( twist ) );
-
-			// Of the twist and then of the swing the largest share that the check finds within, each between none of it
-			// and all: the check measures them apart, so one does not move the other past its limits, but for rounding
-			float shares[2] = { 1.0f, 1.0f };
-			for ( int part = 0; part < 2; ++part )
-			{
-				if ( ( part == 0 ? check.twist : check.swing ) <= 0.0f )
-				{
-					continue;
-				}
-				float low = 0.0f, high = 1.0f;
-				for ( int i = 0; i < 24; ++i )
-				{
-					shares[part] = 0.5f * ( low + high );
-					b3Quat turned = nbWithinRotation( def, &bone, swing, twist, shares );
-					nbJointCheck there = nbCheckJointRotation( &bone, nbCheckJointOf( def, turned ) );
-					if ( ( part == 0 ? there.twist : there.swing ) > 0.0f )
-					{
-						high = shares[part];
-					}
-					else
-					{
-						low = shares[part];
-					}
-				}
-				shares[part] = low;
-			}
-			b3Quat turned = pose[foot];
-			for ( int i = 0; i < NB_WITHIN_TRIES; ++i )
-			{
-				turned = nbWithinRotation( def, &bone, swing, twist, shares );
-				nbJointCheck there = nbCheckJointRotation( &bone, nbCheckJointOf( def, turned ) );
-				if ( there.twist <= 0.0f && there.swing <= 0.0f )
-				{
-					break;
-				}
-				shares[0] *= there.twist > 0.0f ? 0.999f : 1.0f;
-				shares[1] *= there.swing > 0.0f ? 0.999f : 1.0f;
-			}
-			b3Quat by = b3MulQuat( b3Conjugate( pose[foot] ), turned );
-			float turn = 2.0f * b3Atan2( b3Length( by.v ), b3AbsFloat( by.s ) );
+			float turn = nbWithinTurn( pose[foot], turned );
 			pose[foot] = turned;
 			result.feetTurned += 1;
 			result.mostTurn = b3MaxFloat( result.mostTurn, turn );
 			result.sumTurn += turn;
 		}
+	}
+	return result;
+}
+
+nbHandsWithinResult nbHumanoidHandsWithin( const nbRigDef* rig, b3Quat* rotations, int poseCount )
+{
+	nbHandsWithinResult result = { 0, 0.0f, 0.0f };
+	if ( rig == NULL || rig->bones == NULL || rig->boneCount != nb_humanoidBoneCount || rotations == NULL || poseCount <= 0 )
+	{
+		return result;
+	}
+	for ( int side = 0; side < 2; ++side )
+	{
+		int hand = nbArmFirst( side ) + 2;
+		const nbBoneDef* def = rig->bones + hand;
+		if ( def->joint != nb_ballJoint )
+		{
+			continue;
+		}
+		nbCheckBone bone = nbCheckBoneOf( def );
+		for ( int j = 0; j < poseCount; ++j )
+		{
+			b3Quat* rotation = rotations + (size_t)j * nb_humanoidBoneCount + hand;
+			b3Quat turned;
+			if ( nbWithinJoint( def, &bone, *rotation, &turned ) )
+			{
+				float turn = nbWithinTurn( *rotation, turned );
+				*rotation = turned;
+				result.handsTurned += 1;
+				result.mostTurn = b3MaxFloat( result.mostTurn, turn );
+				result.sumTurn += turn;
+			}
+		}
+	}
+	return result;
+}
+
+// The chains of nbHumanoidTrunkWithin, from the pelvis up, the last bone of each keeps its turn in the world
+#define NB_TRUNK_CHAINS 2
+#define NB_TRUNK_MOST 4
+static const int nb_trunkChains[NB_TRUNK_CHAINS][NB_TRUNK_MOST] = {
+	{ nb_humanoidBelly, nb_humanoidRibs, nb_humanoidLowerChest, nb_humanoidChest },
+	{ nb_humanoidNeck, nb_humanoidHead, 0, 0 },
+};
+static const int nb_trunkLengths[NB_TRUNK_CHAINS] = { 4, 2 };
+// Up the chain and down again this often: what a bone hands on comes to the next about another axis than its own limits
+// have, so a bone within them may lie past them after it
+#define NB_TRUNK_ROUNDS 4
+// A chain counts as still past its limits from this on, in radians: more than rounding leaves
+#define NB_TRUNK_SLACK 1.0e-3f
+
+// How far a bone of the trunk or the neck lies past its limits, in radians, none within them
+static float nbTrunkPast( const nbBoneDef* defs, const b3Quat* pose, int bone )
+{
+	nbJointCheck check = nbCheckPoseJoint( defs, bone, pose );
+	return b3MaxFloat( b3MaxFloat( check.twist, check.swing ), 0.0f );
+}
+
+// Hand a turn a bone gives up, about its own axes, on to the next bone up its chain
+static void nbTrunkHandUp( const nbBoneDef* defs, b3Quat* pose, int to, b3Quat turn )
+{
+	b3Quat rest = defs[to].restTransform.q;
+	pose[to] = b3NormalizeQuat( b3MulQuat( b3InvMulQuat( rest, b3MulQuat( turn, rest ) ), pose[to] ) );
+}
+
+nbTrunkWithinResult nbHumanoidTrunkWithin( const nbRigDef* rig, b3Quat* rotations, int poseCount )
+{
+	nbTrunkWithinResult result = { 0, 0.0f, 0.0f, 0 };
+	if ( rig == NULL || rig->bones == NULL || rig->boneCount != nb_humanoidBoneCount || rotations == NULL || poseCount <= 0 )
+	{
+		return result;
+	}
+	const nbBoneDef* defs = rig->bones;
+	for ( int c = 0; c < NB_TRUNK_CHAINS; ++c )
+	{
+		const int* chain = nb_trunkChains[c];
+		const int length = nb_trunkLengths[c];
+		nbCheckBone bones[NB_TRUNK_MOST];
+		bool balls = true;
+		for ( int n = 0; n < length; ++n )
+		{
+			bones[n] = nbCheckBoneOf( defs + chain[n] );
+			balls = balls && defs[chain[n]].joint == nb_ballJoint && ( n == 0 || defs[chain[n]].parent == chain[n - 1] );
+		}
+		if ( balls == false )
+		{
+			continue;
+		}
+		for ( int j = 0; j < poseCount; ++j )
+		{
+			b3Quat* pose = rotations + (size_t)j * nb_humanoidBoneCount;
+			float past = 0.0f;
+			for ( int n = 0; n < length; ++n )
+			{
+				past = b3MaxFloat( past, nbTrunkPast( defs, pose, chain[n] ) );
+			}
+			if ( past <= 0.0f )
+			{
+				continue;
+			}
+			b3Quat was[NB_TRUNK_MOST];
+			for ( int n = 0; n < length; ++n )
+			{
+				was[n] = pose[chain[n]];
+			}
+			b3Quat kept;
+			for ( int round = 0; round < NB_TRUNK_ROUNDS; ++round )
+			{
+				bool any = false;
+				for ( int n = 0; n + 1 < length; ++n )
+				{
+					int i = chain[n];
+					if ( nbWithinJoint( defs + i, bones + n, pose[i], &kept ) )
+					{
+						nbTrunkHandUp( defs, pose, chain[n + 1], b3InvMulQuat( kept, pose[i] ) );
+						pose[i] = kept;
+						any = true;
+					}
+				}
+				for ( int n = length - 1; n > 0; --n )
+				{
+					int i = chain[n];
+					if ( nbWithinJoint( defs + i, bones + n, pose[i], &kept ) )
+					{
+						// and down to the bone before it, which turns with what this one gives up
+						b3Quat rest = defs[i].restTransform.q;
+						b3Quat turn = b3MulQuat( pose[i], b3Conjugate( kept ) );
+						b3Quat by = b3MulQuat( b3MulQuat( rest, turn ), b3Conjugate( rest ) );
+						pose[chain[n - 1]] = b3NormalizeQuat( b3MulQuat( pose[chain[n - 1]], by ) );
+						pose[i] = kept;
+						any = true;
+					}
+				}
+				if ( any == false )
+				{
+					break;
+				}
+			}
+
+			// What the bones do not have room for together lies with the first now: every bone takes the same of it
+			for ( int n = 0; n + 1 < length; ++n )
+			{
+				int i = chain[n];
+				if ( nbWithinJoint( defs + i, bones + n, pose[i], &kept ) == false )
+				{
+					break;
+				}
+				b3Quat over = b3InvMulQuat( kept, pose[i] );
+				over = over.s < 0.0f ? b3NegateQuat( over ) : over;
+				b3Quat part = nbWithinShare( over, 1.0f / (float)( length - n ) );
+				pose[i] = b3NormalizeQuat( b3MulQuat( kept, part ) );
+				nbTrunkHandUp( defs, pose, chain[n + 1], b3InvMulQuat( part, over ) );
+			}
+			float turn = 0.0f, left = 0.0f;
+			for ( int n = 0; n < length; ++n )
+			{
+				turn = b3MaxFloat( turn, nbWithinTurn( was[n], pose[chain[n]] ) );
+				left = b3MaxFloat( left, nbTrunkPast( defs, pose, chain[n] ) );
+			}
+			result.chainsShared += 1;
+			result.mostTurn = b3MaxFloat( result.mostTurn, turn );
+			result.sumTurn += turn;
+			result.chainsPast += left > NB_TRUNK_SLACK ? 1 : 0;
+		}
+	}
+	return result;
+}
+
+// nbHumanoidHipsWithin tilts the pelvis all the way where that takes up to so many times what the thigh lies past its
+// limit, not at all from the second number on, and by a share between them. A thigh stretched back comes within by 1.0
+// to 1.12 times that in 999 of the 1000 poses it tilts of the 36 styles of 100STYLE and by 1.34 at most, but a thigh
+// that lies past to its side, as in kneeling up in 77_17 and 140_04 of CMU, by more than three times that or not at
+// all: there the pelvis tilted by 26 to 40 degrees for two to four frames, and in 140_04 the thigh still lay past
+#define NB_HIPS_WORTH 1.2f
+#define NB_HIPS_WASTE 1.5f
+
+// A pose with its pelvis tilted forward by an angle about its x axis and every bone that hangs on it turned back by as
+// much, so that all of them stay turned in the world as they were; returns how far the thighs marked swing past the
+// limits of their hips then, the farther of them, in radians
+static float nbHipsPast( const nbBoneDef* defs, const b3Quat* pose, const bool* marked, float angle, b3Quat* tilted )
+{
+	memcpy( tilted, pose, nb_humanoidBoneCount * sizeof( b3Quat ) );
+	b3Quat back = b3MakeQuatFromAxisAngle( b3Vec3_axisX, -angle );
+	for ( int i = 1; i < nb_humanoidBoneCount; ++i )
+	{
+		if ( defs[i].parent == nb_humanoidPelvis )
+		{
+			b3Quat rest = defs[i].restTransform.q;
+			tilted[i] = b3NormalizeQuat( b3MulQuat( b3InvMulQuat( rest, b3MulQuat( back, rest ) ), pose[i] ) );
+		}
+	}
+	float past = -B3_PI;
+	for ( int side = 0; side < 2; ++side )
+	{
+		if ( marked[side] )
+		{
+			past = b3MaxFloat( past, nbCheckPoseJoint( defs, nbLegFirst( side ), tilted ).swing );
+		}
+	}
+	return past;
+}
+
+nbHipsWithinResult nbHumanoidHipsWithin( const nbRigDef* rig, b3Quat* rotations, b3Transform* roots, int poseCount )
+{
+	nbHipsWithinResult result = { 0, 0.0f, 0.0f, 0 };
+	if ( rig == NULL || rig->bones == NULL || rig->boneCount != nb_humanoidBoneCount || rotations == NULL || roots == NULL ||
+		 poseCount <= 0 )
+	{
+		return result;
+	}
+	const nbBoneDef* defs = rig->bones;
+	b3Vec3 hips = b3Lerp( defs[nbLegFirst( 0 )].restTransform.p, defs[nbLegFirst( 1 )].restTransform.p, 0.5f );
+	for ( int j = 0; j < poseCount; ++j )
+	{
+		b3Quat* pose = rotations + (size_t)j * nb_humanoidBoneCount;
+
+		// The thighs past the swing of their hips that point behind the pelvis
+		bool marked[2] = { false, false };
+		for ( int side = 0; side < 2; ++side )
+		{
+			int thigh = nbLegFirst( side );
+			b3Quat q = b3MulQuat( defs[thigh].restTransform.q, pose[thigh] );
+			marked[side] = defs[thigh].joint == nb_ballJoint && nbCheckPoseJoint( defs, thigh, pose ).swing > 0.0f &&
+						   b3RotateVector( q, defs[thigh + 1].restTransform.p ).z < 0.0f;
+		}
+		if ( marked[0] == false && marked[1] == false )
+		{
+			continue;
+		}
+
+		// The smallest tilt that brings them within, no farther than one that is worth it
+		b3Quat tilted[nb_humanoidBoneCount];
+		float past = nbHipsPast( defs, pose, marked, 0.0f, tilted );
+		float low = 0.0f, tilt = NB_HIPS_WASTE * past;
+		if ( nbHipsPast( defs, pose, marked, tilt, tilted ) > 0.0f )
+		{
+			result.posesHeld += 1;
+			continue;
+		}
+		for ( int i = 0; i < 24; ++i )
+		{
+			float middle = 0.5f * ( low + tilt );
+			if ( nbHipsPast( defs, pose, marked, middle, tilted ) > 0.0f )
+			{
+				low = middle;
+			}
+			else
+			{
+				tilt = middle;
+			}
+		}
+		if ( tilt > NB_HIPS_WORTH * past )
+		{
+			tilt *= ( NB_HIPS_WASTE - tilt / past ) / ( NB_HIPS_WASTE - NB_HIPS_WORTH );
+			result.posesHeld += 1;
+		}
+		nbHipsPast( defs, pose, marked, tilt, tilted );
+		memcpy( pose + 1, tilted + 1, ( nb_humanoidBoneCount - 1 ) * sizeof( b3Quat ) );
+		b3Quat q = roots[j].q;
+		roots[j].q = b3NormalizeQuat( b3MulQuat( q, b3MakeQuatFromAxisAngle( b3Vec3_axisX, tilt ) ) );
+		roots[j].p = b3Add( roots[j].p, b3Sub( b3RotateVector( q, hips ), b3RotateVector( roots[j].q, hips ) ) );
+
+		// As far as it turned: the sine and cosine of Box3D are close, not exact, 24.9 degrees for 24.7
+		tilt = nbWithinTurn( q, roots[j].q );
+		result.posesTilted += 1;
+		result.mostTilt = b3MaxFloat( result.mostTilt, tilt );
+		result.sumTilt += tilt;
 	}
 	return result;
 }

@@ -1,11 +1,12 @@
 """export_bank.py [--styles=A,B,...] [--jobs=n] dir out_dir: every style of the 100STYLE dataset as a bank of motions
 for the library, nbCreateMotionBank, F101 in the roadmap: <Style>.nbbank in out_dir, with every motion of the style cut
-as export_100style.py cuts it (Frame_Cuts.csv) and put onto the bones of the library as make_clip.py does, its thighs
-turned back within their limits, its legs turned apart, its elbows turned back within their limits and its arms
-out of the body of the figure as export_motion.legs_untwist, legs_out, elbows_within and arms_out do it, the same
-motion the network learns. dir holds the dataset as
-its zip unpacks. A bank that is there already is not made again. With --styles only those styles, with --jobs that many
-at a time. Reads the files only, runs nothing from them. Run with python3 -I, needs numpy.
+as export_100style.py cuts it (Frame_Cuts.csv) and put onto the bones of the library as make_clip.py does it.
+A wrist whose sensor drifts is held, hips, trunk, neck and wrists are brought within their limits, the thighs turned
+back within theirs, the legs turned apart, the elbows turned back within their limits and the arms out of the body of
+the figure, as export_motion.hold_drifting, joints_within, legs_untwist, legs_out, elbows_within and arms_out do it: the
+same motion the network learns. dir holds the dataset as its zip unpacks. A bank that is there already is not made
+again. With --styles only those styles, with --jobs that many at a time. Reads the files only, runs nothing from them.
+Run with python3 -I, needs numpy.
 
 The file, every number little-endian, int32 or float32:
   "NBBANK01"; version 1, bones, motions, 0; the frames a second;
@@ -57,8 +58,9 @@ def one(job):
     bones = json.load(open(os.path.join(HERE, '..', 'mannequin', 'bones.json')))['bones']
     motions = []
     for kind, source, start, stop in kinds:
-        scene = mc.Window(mc.BvhScene(source), start / SOURCE_FPS, stop / SOURCE_FPS)
+        scene = mc.Window(em.scene_of(source), start / SOURCE_FPS, stop / SOURCE_FPS)
         frames = mc.retarget(scene, bones)[0]
+        em.joints_within(frames)
         em.legs_untwist(frames)
         em.legs_out(frames, stands(frames, bones))
         em.elbows_within(frames)

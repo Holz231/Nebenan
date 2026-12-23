@@ -10,13 +10,14 @@ other trial stays at 42 or below.
 Such a frame and MARGIN around it are left out, and every stretch of at least SHORTEST seconds between them is written
 as <trial>_<n>.npz, counted from 0; a trial without one as <trial>.npz. Reads the files only, runs nothing from them;
 run with the Python of ProtoMotions and -I, it needs numpy. The bones of the trunk and of neck and head are spread over
-the chain as the model lets them bend, see CHAINS, and the feet that lie past the limits of their ankles are turned back
-to them, see export_motion.feet_within: lying with the toes tucked under and kneeling on the heels. A hand the capture
-has half round about its forearm for a stretch is turned back, see export_motion.hands_round: the left hand of the
-first stretch of 90_17, until the glitch of its wrist. The hands bend at the wrist forward and back as the files have
-it; their tilt to the side, which is not that of a wrist in these files, is left out, see hands in asf_amc.py. A hand
-that lies lower than the rest of the body where it touches its ground, propped on it, is turned up at the wrist until
-it lies flat, as far as the wrist bends, see export_motion.hands_flat.
+the chain as the model lets them bend, see CHAINS, what they and the wrists still have past their limits is shared with
+the next bones or turned back, see export_motion.joints_within, and the feet that lie past the limits of their ankles
+are turned back to them, see export_motion.feet_within: lying with the toes tucked under and kneeling on the heels. A
+hand the capture has half round about its forearm for a stretch is turned back, see export_motion.hands_round: the left
+hand of the first stretch of 90_17, until the glitch of its wrist. The hands bend at the wrist forward and back as the
+files have it; their tilt to the side, which is not that of a wrist in these files, is left out, see hands in
+asf_amc.py. A hand that lies lower than the rest of the body where it touches its ground, propped on it, is turned up at
+the wrist until it lies flat, as far as the wrist bends, see export_motion.hands_flat.
 
 With --bank the stretches of getting up are also written as a bank of motions for the library (export_bank.py,
 nbCreateMotionBank), each also mirrored left for right (make_clip.mirror), as the figure lies on its left side as often

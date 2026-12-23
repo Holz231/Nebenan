@@ -7555,6 +7555,265 @@ static int ElbowsWithinTest( void )
 	return 0;
 }
 
+// nbHumanoidHipsWithin, nbHumanoidTrunkWithin and nbHumanoidHandsWithin take from a pose what lies past the limits of
+// hips, trunk, neck and wrists, 23 December 2026, one after the other as the converter of the recordings calls them.
+// In the first 46 poses the left thigh stretches back from straight to 45 degrees in steps of one, where 20 are the
+// limit, the right one 10 less; in 111 the belly bends forward from straight to 110 degrees, where it may 25 and the
+// four bones of the trunk 75 together; in 71 the head turns about itself from 0 to 70 degrees, where it may 40 and
+// neck and head 70 together, and tilts to the side by half of that; and in 6 single ones the left thigh lies back by
+// 15 and out by 75, past its limit to the side, the left hand is twisted 120 degrees, bent up 100 and tilted 45 to the
+// thumb, the right one the mirror image, and a pose is at rest. The root of each pose is turned and stands elsewhere.
+// Afterwards every thigh stretched back lies within the swing of its hip, legs and feet lie in the world where they
+// lay, chest and head are turned in the world as they were, a chain whose bones had room together has none past its
+// limits and the others each the same past, no hand lies past its wrist, and what was within stays bit for bit. From
+// pose to pose of the three sweeps no bone turns by more than half a degree farther than the recorded one does. A
+// second pass turns nothing by more than a hundredth of a degree. The turns are the same on every platform, see the
+// hash: the poses are made with the sine and cosine of Box3D. A rig with other bones, no roots and no poses change
+// nothing.
+#define NB_EXPECTED_JOINTS_WITHIN_HASH 0x109e6245u
+
+// A turn about an axis of the parent, laid on a bone at rest, as a rotation against its rest pose
+static b3Quat TurnedInParent( const nbBoneDef* bone, b3Vec3 axis, float degrees )
+{
+	b3Quat rest = bone->restTransform.q;
+	return b3InvMulQuat( rest, b3MulQuat( b3MakeQuatFromAxisAngle( axis, degrees * B3_PI / 180.0f ), rest ) );
+}
+
+// Where the bones of a pose lie in the world
+static void PoseInWorld( const nbBoneDef* bones, b3Transform root, const b3Quat* pose, b3Transform* world )
+{
+	world[0] = root;
+	for ( int i = 1; i < nb_humanoidBoneCount; ++i )
+	{
+		b3Transform up = world[bones[i].parent];
+		world[i].p = b3Add( up.p, b3RotateVector( up.q, bones[i].restTransform.p ) );
+		world[i].q = b3NormalizeQuat( b3MulQuat( up.q, b3MulQuat( bones[i].restTransform.q, pose[i] ) ) );
+	}
+}
+
+// How far two nearly equal rotations are turned from each other, in radians: Turned, by the arc cosine, tells none
+// below a thousandth
+static float TurnedALittle( b3Quat a, b3Quat b )
+{
+	return 2.0f * b3Length( b3InvMulQuat( a, b ).v );
+}
+
+static float JointPast( const nbBoneDef* bones, int bone, const b3Quat* pose )
+{
+	nbJointCheck check = nbCheckPoseJoint( bones, bone, pose );
+	return b3MaxFloat( b3MaxFloat( check.twist, check.swing ), 0.0f );
+}
+
+static int JointsWithinTest( void )
+{
+	nbBoneDef bones[nb_humanoidBoneCount];
+	nbMakeHumanoidBones( 1.8f, 74.0f, bones, nb_humanoidBoneCount );
+	nbRigDef rig = nbDefaultRigDef();
+	rig.bones = bones;
+	rig.boneCount = nb_humanoidBoneCount;
+	const float degree = B3_PI / 180.0f;
+	enum
+	{
+		hips = 46,
+		trunk = 111,
+		neck = 71,
+		single = 6,
+		firstTrunk = hips,
+		firstNeck = hips + trunk,
+		firstSingle = hips + trunk + neck,
+		poseCount = hips + trunk + neck + single
+	};
+	static b3Quat poses[poseCount * nb_humanoidBoneCount];
+	static b3Quat recorded[poseCount * nb_humanoidBoneCount];
+	static b3Transform roots[poseCount];
+	static b3Transform stood[poseCount];
+	for ( int j = 0; j < poseCount; ++j )
+	{
+		b3Quat* pose = poses + j * nb_humanoidBoneCount;
+		for ( int i = 0; i < nb_humanoidBoneCount; ++i )
+		{
+			pose[i] = b3Quat_identity;
+		}
+		b3Quat heading = b3MakeQuatFromAxisAngle( b3Vec3_axisY, (float)( 7 * j ) * degree );
+		roots[j].q = b3MulQuat( heading, b3MakeQuatFromAxisAngle( b3Vec3_axisX, -8.0f * degree ) );
+		roots[j].p = ( b3Vec3 ){ 0.01f * (float)j, 0.95f, -0.02f * (float)j };
+		if ( j < firstTrunk )
+		{
+			pose[nb_humanoidThighLeft] = TurnedInParent( bones + nb_humanoidThighLeft, b3Vec3_axisX, (float)j );
+			pose[nb_humanoidThighRight] = TurnedInParent( bones + nb_humanoidThighRight, b3Vec3_axisX, (float)( j - 10 ) );
+		}
+		else if ( j < firstNeck )
+		{
+			pose[nb_humanoidBelly] = TurnedInParent( bones + nb_humanoidBelly, b3Vec3_axisX, (float)( j - firstTrunk ) );
+		}
+		else if ( j < firstSingle )
+		{
+			float turn = (float)( j - firstNeck );
+			pose[nb_humanoidHead] = b3MulQuat( TurnedInParent( bones + nb_humanoidHead, b3Vec3_axisZ, 0.5f * turn ),
+											   TurnedInParent( bones + nb_humanoidHead, b3Vec3_axisY, turn ) );
+		}
+	}
+	b3Quat* sideways = poses + firstSingle * nb_humanoidBoneCount;
+	sideways[nb_humanoidThighLeft] = b3MulQuat( TurnedInParent( bones + nb_humanoidThighLeft, b3Vec3_axisX, 15.0f ),
+												TurnedInParent( bones + nb_humanoidThighLeft, b3Vec3_axisZ, 75.0f ) );
+	static const float hands[3][3] = { { 0.0f, 0.0f, 120.0f }, { 0.0f, 100.0f, 0.0f }, { 45.0f, 0.0f, 0.0f } };
+	for ( int k = 0; k < 3; ++k )
+	{
+		b3Quat* pose = poses + ( firstSingle + 1 + k ) * nb_humanoidBoneCount;
+		b3Quat q = b3MulQuat( b3MakeQuatFromAxisAngle( b3Vec3_axisX, hands[k][0] * degree ),
+							  b3MulQuat( b3MakeQuatFromAxisAngle( b3Vec3_axisY, hands[k][1] * degree ),
+										 b3MakeQuatFromAxisAngle( b3Vec3_axisZ, hands[k][2] * degree ) ) );
+		b3Quat left = JointTurned( bones + nb_humanoidHandLeft, q );
+		pose[nb_humanoidHandLeft] = left;
+		pose[nb_humanoidHandRight] = ( b3Quat ){ { left.v.x, -left.v.y, -left.v.z }, left.s };
+	}
+	memcpy( recorded, poses, sizeof( poses ) );
+	memcpy( stood, roots, sizeof( roots ) );
+
+	nbHipsWithinResult tilted = nbHumanoidHipsWithin( &rig, poses, roots, poseCount );
+	nbTrunkWithinResult shared = nbHumanoidTrunkWithin( &rig, poses, poseCount );
+	nbHandsWithinResult turned = nbHumanoidHandsWithin( &rig, poses, poseCount );
+
+	float legOff = 0.0f, legTurn = 0.0f, faceTurn = 0.0f, chestOff = 0.0f, grew = 0.0f, uneven = 0.0f, trunkMost = 0.0f;
+	float mostTilt = 0.0f;
+	int tiltedPoses = 0, past = 0, handsPast = 0;
+	for ( int j = 0; j < poseCount; ++j )
+	{
+		const b3Quat* pose = poses + j * nb_humanoidBoneCount;
+		const b3Quat* was = recorded + j * nb_humanoidBoneCount;
+		b3Transform now[nb_humanoidBoneCount], before[nb_humanoidBoneCount];
+		PoseInWorld( bones, roots[j], pose, now );
+		PoseInWorld( bones, stood[j], was, before );
+		for ( int i = nb_humanoidThighLeft; i <= nb_humanoidFootRight; ++i )
+		{
+			legOff = b3MaxFloat( legOff, b3Distance( now[i].p, before[i].p ) );
+			legTurn = b3MaxFloat( legTurn, TurnedALittle( now[i].q, before[i].q ) );
+		}
+		faceTurn = b3MaxFloat( faceTurn, TurnedALittle( now[nb_humanoidChest].q, before[nb_humanoidChest].q ) );
+		faceTurn = b3MaxFloat( faceTurn, TurnedALittle( now[nb_humanoidHead].q, before[nb_humanoidHead].q ) );
+		chestOff = b3MaxFloat( chestOff, b3Distance( now[nb_humanoidChest].p, before[nb_humanoidChest].p ) );
+
+		// The pelvis tilts by what the left thigh lies past the 20 degrees of its hip, forward
+		bool stretched = j < firstTrunk && j > 20;
+		ENSURE( stretched == ( j < firstTrunk && JointPast( bones, nb_humanoidThighLeft, was ) > 0.0f ) );
+		if ( stretched )
+		{
+			tiltedPoses += 1;
+			float tilt = Turned( roots[j].q, stood[j].q );
+			ENSURE( b3AbsFloat( tilt - JointPast( bones, nb_humanoidThighLeft, was ) ) < 0.02f * degree );
+			mostTilt = b3MaxFloat( mostTilt, tilt );
+			ENSURE( b3RotateVector( b3InvMulQuat( stood[j].q, roots[j].q ), b3Vec3_axisY ).z > 0.0f );
+			ENSURE( JointPast( bones, nb_humanoidThighLeft, pose ) == 0.0f );
+			ENSURE( JointPast( bones, nb_humanoidThighRight, pose ) == 0.0f );
+		}
+		else
+		{
+			ENSURE( memcmp( roots + j, stood + j, sizeof( b3Transform ) ) == 0 );
+			ENSURE( memcmp( pose + nb_humanoidThighLeft, was + nb_humanoidThighLeft, 6 * sizeof( b3Quat ) ) == 0 );
+		}
+
+		// Trunk and neck: none past, or every bone of the chain the same
+		static const int ends[2][2] = { { nb_humanoidBelly, nb_humanoidChest }, { nb_humanoidNeck, nb_humanoidHead } };
+		for ( int c = 0; c < 2; ++c )
+		{
+			float least = B3_PI, most = 0.0f, first = 0.0f;
+			for ( int i = ends[c][0]; i <= ends[c][1]; ++i )
+			{
+				least = b3MinFloat( least, JointPast( bones, i, pose ) );
+				most = b3MaxFloat( most, JointPast( bones, i, pose ) );
+				first = b3MaxFloat( first, JointPast( bones, i, was ) );
+			}
+			if ( first == 0.0f && stretched == false )
+			{
+				size_t length = (size_t)( ends[c][1] - ends[c][0] + 1 );
+				ENSURE( memcmp( pose + ends[c][0], was + ends[c][0], length * sizeof( b3Quat ) ) == 0 );
+			}
+			past += most > 1.0e-3f ? 1 : 0;
+			uneven = b3MaxFloat( uneven, most > 1.0e-3f ? most - least : 0.0f );
+			trunkMost = c == 0 ? b3MaxFloat( trunkMost, most ) : trunkMost;
+		}
+		for ( int side = 0; side < 2; ++side )
+		{
+			int hand = side == 0 ? nb_humanoidHandLeft : nb_humanoidHandRight;
+			ENSURE( JointPast( bones, hand, pose ) == 0.0f );
+			bool wasPast = JointPast( bones, hand, was ) > 0.0f;
+			handsPast += wasPast ? 1 : 0;
+			ENSURE( wasPast || memcmp( pose + hand, was + hand, sizeof( b3Quat ) ) == 0 );
+			ENSURE( memcmp( pose + hand - 2, was + hand - 2, 2 * sizeof( b3Quat ) ) == 0 );
+		}
+		if ( j > 0 && j != firstTrunk && j != firstNeck && j < firstSingle )
+		{
+			float step = 0.0f, recordedStep = 0.0f;
+			for ( int i = 1; i < nb_humanoidBoneCount; ++i )
+			{
+				step = b3MaxFloat( step, Turned( pose[i], pose[i - nb_humanoidBoneCount] ) );
+				recordedStep = b3MaxFloat( recordedStep, Turned( was[i], was[i - nb_humanoidBoneCount] ) );
+			}
+			grew = b3MaxFloat( grew, step - recordedStep );
+		}
+	}
+	uint32_t hash = 2166136261u;
+	const uint8_t* bytes = (const uint8_t*)poses;
+	for ( size_t b = 0; b < sizeof( poses ); ++b )
+	{
+		hash = ( hash ^ bytes[b] ) * 16777619u;
+	}
+	bytes = (const uint8_t*)roots;
+	for ( size_t b = 0; b < sizeof( roots ); ++b )
+	{
+		hash = ( hash ^ bytes[b] ) * 16777619u;
+	}
+	printf( "  joints past their limits: the pelvis tilts in %d of %d poses by up to %.2f degrees, %d held; legs %.1e m and "
+			"%.1e degrees elsewhere, chest and head turned by %.1e, the chest %.0f mm beside; %d chains shared, %d with a "
+			"bone past, by %.2f degrees at most in the trunk, uneven by %.1e; %d hands turned back by up to %.1f; a step "
+			"grows by %.2f degrees at most, hash 0x%08x\n",
+			tilted.posesTilted, poseCount, tilted.mostTilt / degree, tilted.posesHeld, legOff, legTurn / degree,
+			faceTurn / degree, 1000.0f * chestOff, shared.chainsShared, shared.chainsPast, trunkMost / degree,
+			uneven / degree, turned.handsTurned, turned.mostTurn / degree, grew / degree, hash );
+	ENSURE( tilted.posesTilted == tiltedPoses && tiltedPoses == 25 && tilted.posesHeld == 1 );
+	ENSURE( b3AbsFloat( tilted.mostTilt - mostTilt ) < 0.05f * degree );
+	ENSURE( b3AbsFloat( mostTilt - 25.0f * degree ) < 0.2f * degree );
+	ENSURE( legOff < 1.0e-5f && legTurn < 1.0e-5f && faceTurn < 1.0e-5f );
+	ENSURE( shared.chainsPast == past && past > 0 && uneven < 0.1f * degree );
+	ENSURE( handsPast == 6 && turned.handsTurned == handsPast );
+	ENSURE( grew < 0.5f * degree );
+
+	// Bent forward by 60 degrees the four bones share it with none past, by 110 each lies past by a quarter of what is
+	// too much, 34 degrees: the check finds the four within 76, a little farther than their limits sum up to
+	const b3Quat* sixty = poses + ( firstTrunk + 60 ) * nb_humanoidBoneCount;
+	const b3Quat* most = poses + ( firstTrunk + 110 ) * nb_humanoidBoneCount;
+	for ( int i = nb_humanoidBelly; i <= nb_humanoidChest; ++i )
+	{
+		ENSURE( JointPast( bones, i, sixty ) < 1.0e-4f );
+		ENSURE( b3AbsFloat( JointPast( bones, i, most ) - 8.5f * degree ) < 0.1f * degree );
+	}
+
+	ENSURE( hash == NB_EXPECTED_JOINTS_WITHIN_HASH );
+
+	// A second pass finds hips and hands within; the chains that lie past share the same again
+	static b3Quat once[poseCount * nb_humanoidBoneCount];
+	memcpy( once, poses, sizeof( poses ) );
+	nbHipsWithinResult tiltedAgain = nbHumanoidHipsWithin( &rig, poses, roots, poseCount );
+	nbTrunkWithinResult sharedAgain = nbHumanoidTrunkWithin( &rig, poses, poseCount );
+	nbHandsWithinResult turnedAgain = nbHumanoidHandsWithin( &rig, poses, poseCount );
+	ENSURE( tiltedAgain.posesTilted == 0 && turnedAgain.handsTurned == 0 && sharedAgain.chainsPast == shared.chainsPast );
+	ENSURE( sharedAgain.mostTurn < 0.05f * degree );
+
+	nbRigDef fewer = rig;
+	fewer.boneCount = nb_humanoidBoneCount - 1;
+	memcpy( poses, recorded, sizeof( poses ) );
+	memcpy( roots, stood, sizeof( roots ) );
+	ENSURE( nbHumanoidHipsWithin( &fewer, poses, roots, poseCount ).posesTilted == 0 );
+	ENSURE( nbHumanoidHipsWithin( &rig, poses, NULL, poseCount ).posesTilted == 0 );
+	ENSURE( nbHumanoidHipsWithin( &rig, poses, roots, 0 ).posesTilted == 0 );
+	ENSURE( nbHumanoidTrunkWithin( &fewer, poses, poseCount ).chainsShared == 0 );
+	ENSURE( nbHumanoidTrunkWithin( &rig, poses, 0 ).chainsShared == 0 );
+	ENSURE( nbHumanoidHandsWithin( &fewer, poses, poseCount ).handsTurned == 0 );
+	ENSURE( nbHumanoidHandsWithin( &rig, NULL, poseCount ).handsTurned == 0 );
+	ENSURE( memcmp( poses, recorded, sizeof( poses ) ) == 0 && memcmp( roots, stood, sizeof( roots ) ) == 0 );
+	return 0;
+}
+
 // nbFigure_CheckPose checks the pose a figure has, round 234, after the rule of the user that every movement must be
 // humanly possible. A steered humanoid that stands lies within every limit, no bones in each other, and the check of
 // the figure agrees with nbCheckPose for the rotations its bones have. Facing where it goes, it walks at 1.4 m/s with
@@ -14703,6 +14962,7 @@ int FigureTest( void )
 	RUN_TEST( LegsUntwistHalfTest );
 	RUN_TEST( FeetWithinTest );
 	RUN_TEST( ElbowsWithinTest );
+	RUN_TEST( JointsWithinTest );
 	RUN_TEST( FigurePoseCheckTest );
 	RUN_TEST( TrunkTurnLimitsTest );
 	RUN_TEST( SteerKneeOverFootTest );

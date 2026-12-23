@@ -6,12 +6,12 @@ the place of the root and the rotation of every body against its parent, as Prot
 Reads the files only, runs nothing from them.
 
 The motion goes onto the 19 bones as make_clip.py does it, at 30 frames per second, with --from and --to only that part
-of it in seconds, thighs that twist past their limits turned back, see legs_untwist, its legs turned apart, see
-legs_out, elbows past their limits turned back, see elbows_within, and its arms out of the body of the
-figure, see arms_out, and is written in the axes of the model, x ahead and z up. With --floor the lowest point of the
-whole
-body stands on the ground in every frame, for a motion that lies, kneels or falls, see make_clip.floor; without, the
-soles stand on it on average. In out.npz:
+of it in seconds. A wrist of 100STYLE whose sensor drifts is held, see hold_drifting. Then what lies past the limits of
+hips, trunk, neck and wrists is taken from them, see joints_within, thighs that twist past their limits are turned back,
+see legs_untwist, the legs turned apart, see legs_out, elbows past their limits turned back, see elbows_within, and the
+arms turned out of the body of the figure, see arms_out. The motion is written in the axes of the model, x ahead and z
+up. With --floor the lowest point of the whole body stands on the ground in every frame, for a motion that lies, kneels
+or falls, see make_clip.floor; without, the soles stand on it on average. In out.npz:
   fps         frames per second
   bodies      the names of the bodies, in the order of the model
   joints      the names of the hinges, in the order of the model
@@ -36,6 +36,8 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', 'mannequin'))
 import make_clip as mc  # noqa: E402
+sys.path.insert(0, HERE)
+from skip_frames import DRIFT  # noqa: E402
 
 # The arms of a motion turn out of the body of the figure where they lie deeper than this in a bone, in meters, see
 # arms_out
@@ -207,6 +209,9 @@ def sim_library():
         _library.nbsim_elbows_within.argtypes = [ctypes.POINTER(ctypes.c_float), ctypes.c_int,
                                                  ctypes.POINTER(ctypes.c_float)]
         _library.nbsim_elbows_within.restype = None
+        _library.nbsim_joints_within.argtypes = [ctypes.POINTER(ctypes.c_float), ctypes.POINTER(ctypes.c_float),
+                                                 ctypes.c_int, ctypes.c_int, ctypes.POINTER(ctypes.c_float)]
+        _library.nbsim_joints_within.restype = None
         _library.nbsim_joints_past.argtypes = [ctypes.POINTER(ctypes.c_float), ctypes.c_int,
                                                ctypes.POINTER(ctypes.c_float)]
         _library.nbsim_joints_past.restype = None
@@ -332,6 +337,39 @@ def elbows_within(frames):
             if not np.array_equal(now[i], before[i]):
                 f['rotations'][i] = np.array(now[i], dtype=float)
     return int(result[0]), float(result[1]), float(result[2]), int(result[3])
+
+
+def joints_within(frames, parts=7):
+    """Takes from the frames of make_clip.retarget what lies past the limits of hips, trunk, neck and wrists, in place:
+    the pelvis tilts forward where a thigh stretches back past its hip, legs as they were and the back bending instead
+    (nbHumanoidHipsWithin), a bone of trunk or neck hands what is too much for it to the next ones, chest and head
+    turned as they were (nbHumanoidTrunkWithin), and a hand past its wrist turns back to the edge
+    (nbHumanoidHandsWithin). parts tells which: 1 the hips, 2 trunk and neck, 4 the hands, summed. Before legs_untwist,
+    legs_out, elbows_within and arms_out, which look at how thighs, chest and hands lie. A bone that stays within keeps
+    its rotation as it is. Returns 11 numbers, angles in radians: the poses tilted, the most and the sum of their tilts
+    and the poses held back; the chains of trunk and neck shared, the most a bone of them turns, the sum of those and
+    the chains with a bone still past; the hands turned back, the most and the sum of their turns. See "Übrige Gelenke
+    an ihre Grenzen" in docs/Roadmap.md."""
+    if not frames:
+        return np.zeros(11)
+    data = np.array([[list(r) for r in f['rotations']] for f in frames], dtype=np.float32)
+    if data.shape[1:] != (19, 4):
+        raise ValueError('the frames are not of the 19 bones of the library')
+    roots = np.array([list(f['root_p']) + list(f['root_q']) for f in frames], dtype=np.float32)
+    was, stood = data.copy(), roots.copy()
+    result = np.zeros(11, dtype=np.float32)
+    sim_library().nbsim_joints_within(data.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
+                                      roots.ctypes.data_as(ctypes.POINTER(ctypes.c_float)), len(frames), parts,
+                                      result.ctypes.data_as(ctypes.POINTER(ctypes.c_float)))
+    if result[0] < 0.0:
+        raise MemoryError('nbsim_joints_within found no memory for %d frames' % len(frames))
+    for f, now, before, root, at in zip(frames, data, was, roots, stood):
+        for i in range(1, 19):
+            if not np.array_equal(now[i], before[i]):
+                f['rotations'][i] = np.array(now[i], dtype=float)
+        if not np.array_equal(root, at):
+            f['root_p'], f['root_q'] = np.array(root[:3], dtype=float), np.array(root[3:], dtype=float)
+    return result
 
 
 def joints_past(rotations):
@@ -537,6 +575,30 @@ def bones_of():
     return json.load(open(os.path.join(HERE, '..', 'mannequin', 'bones.json')))['bones']
 
 
+# A joint held in place of its drift comes to its held pose and leaves it over this many frames of the file, see
+# hold_drifting
+DRIFT_BLEND = 60
+
+
+def hold_drifting(scene, name):
+    """Holds a joint of a BVH file of 100STYLE where its sensor drifts, in place, name the file without its end: from
+    the first to the last frame DRIFT in skip_frames.py gives, the joint stays in the mean of its rotations against its
+    parent in the rest of the cut, blended in and out over DRIFT_BLEND frames. Every other joint and every other file
+    stays as it is."""
+    if name not in DRIFT:
+        return
+    joint, first, start, stop, last = DRIFT[name]
+    i = scene.name[joint]
+    q = np.array([turns[i] for turns in scene.turns])
+    at = np.arange(len(q))
+    good = q[(at >= first) & (at <= last) & ((at < start) | (at > stop))]
+    # q and -q are the same rotation, so the mean is the axis most of them lie along
+    held = np.linalg.eigh(good.T @ good)[1][:, -1]
+    share = np.clip(np.minimum((at - start) / DRIFT_BLEND, (stop - at) / DRIFT_BLEND), 0.0, 1.0)
+    for k in np.flatnonzero(share > 0.0):
+        scene.turns[k][i] = mc.unit(mc.slerp(q[k], held if q[k] @ held >= 0.0 else -held, share[k]))
+
+
 def scene_of(path, calibration=None):
     """The scene of a BVH file, or of a C3D file of CrowdDNA, with calibration the turns of its series as
     markers.calibrate gives them"""
@@ -546,7 +608,9 @@ def scene_of(path, calibration=None):
     if path.lower().endswith('.amc'):
         import asf_amc
         return asf_amc.AmcScene(asf_amc.asf_of(path), path)
-    return mc.BvhScene(path)
+    scene = mc.BvhScene(path)
+    hold_drifting(scene, os.path.splitext(os.path.basename(path))[0])
+    return scene
 
 
 def export(scene, model, out, on_floor=False, support=None, chains=(), within=False, hands=None, flat=None):
@@ -566,6 +630,7 @@ def export(scene, model, out, on_floor=False, support=None, chains=(), within=Fa
     if hands is not None:
         hands += hands_round(frames, bodies)
     spread(frames, bodies, chains)
+    joints_within(frames)
     legs_untwist(frames)
     legs_out(frames, stands(frames, bones))
     elbows_within(frames)

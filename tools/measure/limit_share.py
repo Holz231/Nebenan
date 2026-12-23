@@ -9,8 +9,9 @@ its limits handed to the joints next to it, to measure that before it is built. 
   H  hands turned back into the limits of their wrists
   U  upper arms turned back into the limits of their shoulders
 
-With any other word the banks come out as export_bank.py writes them, byte for byte. The frames of make_clip.retarget
-are kept in cache, so another run is quick. Needs numpy; python -I.
+With any other word the banks come out as export_bank.py wrote them until 23 December 2026, byte for byte: since then
+it takes these steps itself, see export_motion.joints_within, so run this in a checkout of 0f1a028. The frames of
+make_clip.retarget are kept in cache, so another run is quick. Needs numpy; python -I.
 
 22 December 2026, WPTH on the 36 styles: a joint more than 5 degrees past in 0.57 instead of 2.02 % of the frames. See
 "Übrige Gelenke über den Grenzen" in docs/Roadmap.md, limit_where.py and limit_move.py."""

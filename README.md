@@ -2665,7 +2665,12 @@ Knöchel“ dort. `nbHumanoidElbowsWithin` dreht die Ellbogen zurück, die sich 
 Handgelenk wieder auf die Linie von der Schulter legt, auf der es lag, nie weiter über eine Grenze der Schulter als
 vorher. Die Werkzeuge rufen sie vor `nbHumanoidArmsOut` auf: In den Aufnahmen von 100STYLE lag ein Ellbogen in 4,4 % der
 Bilder überstreckt, bis 23,5°, und in 0,3 % zu weit gebeugt, bis 5,8°, siehe „Überstreckte Ellbogen“ und „Zu weit
-gebeugte Ellbogen“ dort. Spielt eine Figur nach einer Bank, hält die Bibliothek alle
+gebeugte Ellbogen“ dort. Vor all diesen kommen `nbHumanoidHipsWithin`, das das Becken vorkippt, wo sich ein Oberschenkel
+über die Grenze seiner Hüfte nach hinten streckt, die Beine dabei stehen lässt und den Rücken zurückbeugt,
+`nbHumanoidTrunkWithin`, das an Rumpf und Hals verteilt, was ein Knochen allein nicht darf, Brust und Kopf gedreht wie
+vorher, und `nbHumanoidHandsWithin`, das Hände an die Grenze ihrer Handgelenke zurückdreht: In den Aufnahmen von
+100STYLE liegt ein Gelenk danach in 0,5 statt 2,0 % der Bilder mehr als 5° über seinen Grenzen, siehe „Übrige Gelenke an
+ihre Grenzen“ dort. Spielt eine Figur nach einer Bank, hält die Bibliothek alle
 Gelenke selbst in ihren Grenzen: Nach einem Sprung der Bank folgt ein Scharnier dem abklingenden Versatz nur bis an
 seine Grenze, siehe „Scharniere nach einem Sprung der Bank“ dort, und ein Kugelgelenk nur so weit darüber, wie sein
 Bild liegt oder der abklingende Rest der Haltung vor dem Sprung, siehe „Kugelgelenke nach einem Sprung der Bank“ dort.

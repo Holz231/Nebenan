@@ -2786,6 +2786,17 @@ Bild liegt oder der abklingende Rest der Haltung vor dem Sprung. Die Daten von 8
 „Überstreckte Ellbogen“, „Scharniere nach einem Sprung der Bank“ und „Kugelgelenke nach einem Sprung der Bank“ in
 docs/Roadmap.md.
 
+**Hüfte, Rumpf, Hals und Hände an die Grenze (23. Dezember 2026):** Auf Entscheidung des Nutzers nimmt
+`export_motion.joints_within` über `nbsim_joints_within` weg, was dort über den Grenzen der Figur liegt, in `export()`
+und in `export_bank.one()`, vor `legs_untwist`, `legs_out`, `elbows_within` und `arms_out`: Das Becken kippt vor, wo
+sich ein Oberschenkel zu weit nach hinten streckt (`nbHumanoidHipsWithin`), Rumpf und Hals verteilen, was ein Knochen
+allein nicht darf (`nbHumanoidTrunkWithin`), und Hände drehen an die Grenze zurück (`nbHumanoidHandsWithin`). In
+`Akimbo_SW` und `LimpLeft_BR` lief der Sensor des linken Handgelenks über Sekunden weg; `scene_of` hält es dort in
+seiner mittleren Haltung (`hold_drifting`, die Bilder stehen als `DRIFT` in `skip_frames.py`). Mehr als 5° über einer
+Grenze liegt ein Gelenk danach in 0,49 statt 2,02 % der Bilder der Stile, in 0,14 statt 0,22 % von CrowdDNA und in 4,64
+statt 5,82 % der Bank zum Aufstehen, wo `spread` Rumpf und Hals schon verteilt; nach ihr steht die Figur ohne Netz in 96
+von 96 Stürzen auf wie vorher. Siehe „Übrige Gelenke an ihre Grenzen“ in docs/Roadmap.md.
+
 Verworfen: dieselbe Beugung nach den Bereichen der Knochen aufgeteilt statt von unten aufgefüllt. Die Grenzen hielten
 ebenso, aber die Brust lag höher und weiter hinten, die Hände 10,5 und 8,7 cm von denen der Aufnahme. Ebenso verworfen,
 Winkel für Winkel um die drei Achsen aufgeteilt: Bei 77_18, über 90° gebeugt, wechselte die Zerlegung zwischen zwei
@@ -3308,8 +3319,8 @@ in `~/v8d/banks`, Ergebnis `nebenan_mimic_t8d`); `~/nb-t8` steht für den Ordner
    ~/t9_start.ckpt`. `~/nebenan_t9.pushes.json` liegt daneben, die Stöße von CrowdDNA bleiben an.
 
 **Offen:** Ob das Netz Bauch und Kopf so weit beugen kann, wie die Aufnahmen von CMU es verlangen. In der Bank zum
-Aufstehen liegt am 22. Dezember 2026 noch in 5,8 % der Bilder ein Gelenk mehr als 5° über seiner Grenze
-(`nebenan_limit_check`): die Oberschenkel zur Seite in je 2,7 %, die Rippen in 1,0, der Hals in 0,4 und der Bauch in 0,3
+Aufstehen liegt am 23. Dezember 2026 noch in 4,6 % der Bilder ein Gelenk mehr als 5° über seiner Grenze
+(`limit_where.py`): die Oberschenkel zur Seite in je 2,7 %, Hals und Kopf in 0,15 und die vier Knochen des Rumpfs in 0,1
 %; Knie, Füße, Arme und Hände in keinem. Hüfte und Rumpf bleiben so, siehe „Grenzen von Schulter, Hüfte und Rumpf“ in
 `docs/Roadmap.md`. Ob die Stürze im Training oft genug gezogen werden: rund 1,5 h gegen 31 h; wenn nicht, bekommen sie
 ein höheres Gewicht. Und ob die Auswertung mit den zusätzlichen Bewegungen von Training 9 noch in die 12 GB der

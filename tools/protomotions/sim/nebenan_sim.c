@@ -837,6 +837,96 @@ NBSIM_API void nbsim_elbows_within( float* rotations, int poseCount, float* resu
 	result[3] = (float)turned.armsHeld;
 }
 
+// What a series of poses of the humanoid lies past the limits of its hips, its trunk, its neck and its wrists taken
+// from them, for the motions of export_motion.py and the banks of export_bank.py: the pelvis tilted where a thigh
+// stretches back too far, nbHumanoidHipsWithin, then what a bone of trunk, neck and head lies past its limits handed to
+// the bones next to it, nbHumanoidTrunkWithin, then the hands turned back, nbHumanoidHandsWithin. PoseCount poses of
+// the rotations of the 19 bones against their rest pose, x y z w, the root's first and unused, and of the root in the
+// world, its place x y z and its rotation x y z w, in the axes of the library, all changed in place. parts tells which:
+// 1 the hips, 2 the trunk, 4 the hands, summed. Needs no figure and no create. Writes 11 numbers to result: the poses
+// tilted, the most and the sum of their tilts in radians and the poses held back; the chains shared along,
+// the most and the sum of their turns and the chains still past; the hands turned, the most and the sum of their turns;
+// and -1 as the first where it found no memory.
+NBSIM_API void nbsim_joints_within( float* rotations, float* roots, int poseCount, int parts, float* result )
+{
+	for ( int i = 0; i < 11; ++i )
+	{
+		result[i] = 0.0f;
+	}
+	if ( poseCount <= 0 )
+	{
+		return;
+	}
+	nbBoneDef bones[N];
+	nbMakeHumanoidBones( 1.8f, 74.0f, bones, N );
+	nbRigDef rig = nbDefaultRigDef();
+	rig.bones = bones;
+	rig.boneCount = N;
+	b3Quat* poses = malloc( sizeof( b3Quat ) * N * (size_t)poseCount );
+	b3Transform* frames = malloc( sizeof( b3Transform ) * (size_t)poseCount );
+	if ( poses == NULL || frames == NULL )
+	{
+		free( poses );
+		free( frames );
+		result[0] = -1.0f;
+		return;
+	}
+	for ( int k = 0; k < N * poseCount; ++k )
+	{
+		const float* r = rotations + 4 * k;
+		poses[k] = (b3Quat){ { r[0], r[1], r[2] }, r[3] };
+	}
+	for ( int k = 0; k < poseCount; ++k )
+	{
+		const float* r = roots + 7 * k;
+		frames[k] = (b3Transform){ { r[0], r[1], r[2] }, { { r[3], r[4], r[5] }, r[6] } };
+	}
+	if ( ( parts & 1 ) != 0 )
+	{
+		nbHipsWithinResult hips = nbHumanoidHipsWithin( &rig, poses, frames, poseCount );
+		result[0] = (float)hips.posesTilted;
+		result[1] = hips.mostTilt;
+		result[2] = hips.sumTilt;
+		result[3] = (float)hips.posesHeld;
+	}
+	if ( ( parts & 2 ) != 0 )
+	{
+		nbTrunkWithinResult trunk = nbHumanoidTrunkWithin( &rig, poses, poseCount );
+		result[4] = (float)trunk.chainsShared;
+		result[5] = trunk.mostTurn;
+		result[6] = trunk.sumTurn;
+		result[7] = (float)trunk.chainsPast;
+	}
+	if ( ( parts & 4 ) != 0 )
+	{
+		nbHandsWithinResult hands = nbHumanoidHandsWithin( &rig, poses, poseCount );
+		result[8] = (float)hands.handsTurned;
+		result[9] = hands.mostTurn;
+		result[10] = hands.sumTurn;
+	}
+	for ( int k = 0; k < N * poseCount; ++k )
+	{
+		float* r = rotations + 4 * k;
+		r[0] = poses[k].v.x;
+		r[1] = poses[k].v.y;
+		r[2] = poses[k].v.z;
+		r[3] = poses[k].s;
+	}
+	for ( int k = 0; k < poseCount; ++k )
+	{
+		float* r = roots + 7 * k;
+		r[0] = frames[k].p.x;
+		r[1] = frames[k].p.y;
+		r[2] = frames[k].p.z;
+		r[3] = frames[k].q.v.x;
+		r[4] = frames[k].q.v.y;
+		r[5] = frames[k].q.v.z;
+		r[6] = frames[k].q.s;
+	}
+	free( poses );
+	free( frames );
+}
+
 // How far every joint of a series of poses of the humanoid lies past its limits, see nbCheckPoseJoint, for the motions of
 // export_motion.py, which turns a hand up as far as its wrist lets it, see hands_flat there: poseCount poses of the
 // rotations of the 19 bones against their rest pose, x y z w, the root's first and unused, in the axes of the library.

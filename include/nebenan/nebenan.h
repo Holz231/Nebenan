@@ -536,6 +536,45 @@ NB_API nbLegsUntwistResult nbHumanoidLegsUntwist( const nbRigDef* rig, b3Quat* r
 /// Deterministic. See "Füße an die Grenzen ihrer Knöchel" in docs/Roadmap.md.
 NB_API nbFeetWithinResult nbHumanoidFeetWithin( const nbRigDef* rig, b3Quat* rotations, int poseCount );
 
+/// Tilt the pelvis of a series of poses of the humanoid of nbMakeHumanoidBones forward where a thigh stretches back
+/// past the limit of its hip, as recordings need: a suit may put the bend of a person who leans back into the hip
+/// alone, 38 degrees of it in LeanBack of 100STYLE where the hip of the figure stretches 20, while the back above
+/// stays straight. The pelvis turns about the line through both hips by as little as brings such a thigh within, and
+/// what hangs on it turns back by as much: both legs stay where they are in the world, turned as they were, and the
+/// trunk bends back at the belly instead and keeps its turn in the world, a little beside where it was, as far as the
+/// pelvis below it swung. A thigh that lies past its limit to the side comes within only by a far larger tilt or not
+/// at all; its pelvis tilts by a share of it or stays, see nbHipsWithinResult::posesHeld. Every pose on its own, and
+/// the tilt changes from pose to pose as smoothly as the thighs do. Rotations holds poseCount poses of rig->boneCount
+/// rotations against the rest pose, as nbCheckPose takes one, the root's unused, and roots the place and rotation of
+/// the root in the world of each; both are changed in place, a pose without such a thigh stays as it is, bit for bit.
+/// The rig must be the humanoid with nb_humanoidBoneCount bones. Tilt the pelvis first and share along the trunk after
+/// it, see nbHumanoidTrunkWithin. Deterministic. See "Übrige Gelenke an ihre Grenzen" in docs/Roadmap.md.
+NB_API nbHipsWithinResult nbHumanoidHipsWithin( const nbRigDef* rig, b3Quat* rotations, b3Transform* roots, int poseCount );
+
+/// Share a turn that a bone of the trunk or the neck lies past its limits by among its neighbours, in a series of
+/// poses of the humanoid of nbMakeHumanoidBones, as recordings need whose skeleton bends its back and its neck in
+/// other joints than the figure: belly, ribs, lower chest and chest are one chain, neck and head the other. A bone
+/// past its limits keeps what it may of its twist and its swing, as nbCheckPoseJoint measures both, and hands the rest
+/// to the next bone, up the chain and down again; what all bones of a chain have no room for together, each takes the
+/// same share of and lies past by that, see nbTrunkWithinResult::chainsPast. The last bone of a chain keeps its turn
+/// in the world, so chest and head face as they were recorded; they lie elsewhere by some millimeters. A chain within
+/// its limits stays as it is, bit for bit, and so does every other bone. Every pose on its own, and the shares change
+/// from pose to pose as smoothly as the chain does. Rotations holds poseCount poses of rig->boneCount rotations
+/// against the rest pose, as nbCheckPose takes one, the root's unused, and is changed in place; the rig must be the
+/// humanoid with nb_humanoidBoneCount bones. Before the arms are turned out, see nbHumanoidArmsOut, since they move
+/// with the chest. Deterministic. See "Übrige Gelenke an ihre Grenzen" in docs/Roadmap.md.
+NB_API nbTrunkWithinResult nbHumanoidTrunkWithin( const nbRigDef* rig, b3Quat* rotations, int poseCount );
+
+/// Turn back the hands of a series of poses of the humanoid of nbMakeHumanoidBones that lie past the limits of their
+/// wrists, as recordings need: a hand propped on the hip lies up to 10 degrees past the tilt of the wrist to the
+/// thumb. Such a hand turns back as nbHumanoidFeetWithin turns a foot, its twist to its range and its swing about its
+/// own axis to the edge of its limits; nothing hangs on it, so nothing else moves. A hand within its limits stays as
+/// it is, bit for bit. Rotations holds poseCount poses of rig->boneCount rotations against the rest pose, as
+/// nbCheckPose takes one, the root's unused, and is changed in place; the rig must be the humanoid with
+/// nb_humanoidBoneCount bones. Before the arms are turned out, see nbHumanoidArmsOut, which looks at how the hand
+/// lies. Deterministic. See "Übrige Gelenke an ihre Grenzen" in docs/Roadmap.md.
+NB_API nbHandsWithinResult nbHumanoidHandsWithin( const nbRigDef* rig, b3Quat* rotations, int poseCount );
+
 /// Turn back the elbows of a series of poses of the humanoid of nbMakeHumanoidBones that lie past their limits, as
 /// recordings need: the elbow of the figure stretches 5 degrees past straight and bends 145 and gives at neither, a
 /// recorded one lies up to 24 degrees past the one, in the file of the recording already, as a suit measures it or a

@@ -10,10 +10,19 @@ Akimbo_SW.bvh, frames 3172 to about 3215: the left wrist speeds up to 20 degrees
 frame 3179 to 3180 and back over 35 frames, 9 to 26 degrees a frame. Found on 13 December 2026 by turning every joint
 of the 288 files of the 36 styles of training 8 frame by frame: these two files are the only ones where a joint turns
 by more than 45 degrees in 1/60 s, LimpLeft_BR at chest, neck, head and left wrist, Akimbo_SW at the left wrist. The
-bank of Akimbo and the motions of the trainings 5 to 8 had those frames."""
+bank of Akimbo and the motions of the trainings 5 to 8 had those frames.
+
+In both files the left wrist also drifts, for a minute around those frames, out of what a wrist can and back: DRIFT.
+Found on 22 December 2026 with tools/measure/bvh_drift.py: of the 6336 joints of the 288 files only these two turn away
+by more than 100 degrees from the pose they hold most."""
 
 # style, kind of motion: frames of the file, from and to, with a margin
 SKIP = {('LimpLeft', 'BR'): [(2600, 3100)], ('Akimbo', 'SW'): [(3140, 3240)]}
+
+# file: the joint whose sensor drifts and frames of the file, the first of its cut, from and to where the joint is held
+# in the pose it has in the rest of the cut, with a margin, and the last of its cut; see hold_drifting in
+# export_motion.py
+DRIFT = {'Akimbo_SW': ('LeftWrist', 376, 1800, 5080, 6230), 'LimpLeft_BR': ('LeftWrist', 316, 1620, 3640, 6274)}
 
 # The shortest piece worth keeping, in frames of the file
 LEAST = 120

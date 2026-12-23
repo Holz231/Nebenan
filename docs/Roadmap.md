@@ -20371,6 +20371,102 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Übrige Gelenke an ihre Grenzen (23. Dezember 2026)
+
+Der Nutzer hat am 23. Dezember auf die Empfehlung des nächsten Abschnitts geantwortet: „Ja, einbauen“. Die vier Schritte
+stehen in der Umrechnung, für 100STYLE, CrowdDNA und CMU. Der linke Oberarm in `ArmsBehindBack` und die Füße der Stile
+und von CrowdDNA bleiben, wie sie sind.
+
+**Gebaut** (`src/figure_check.c`, Brücke `nbsim_joints_within`, in Python `export_motion.joints_within`; es läuft vor
+dem Zurück- und Auseinanderdrehen der Beine, den Ellbogen und den Armen, weil die auf Hüfte, Brust und Hände sehen):
+
+- **P, `nbHumanoidHipsWithin`:** Streckt sich ein Oberschenkel über die Grenze seiner Hüfte nach hinten, kippt das
+  Becken um die Linie durch beide Hüften so wenig wie nötig vor. Beine und Rumpf bleiben in der Welt gedreht, wie sie
+  waren, die Beine auch an ihrem Ort, und der Bauch beugt sich dafür zurück.
+- **T, `nbHumanoidTrunkWithin`:** Bauch bis Brust sind eine Kette, Hals und Kopf die andere. Ein Knochen behält, was er
+  darf, und gibt den Rest an den nächsten, die Kette hinauf und wieder hinunter. Brust und Kopf bleiben in der Welt
+  gedreht wie aufgenommen.
+- **H, `nbHumanoidHandsWithin`:** Eine Hand über der Grenze ihres Handgelenks dreht zurück, wie `nbHumanoidFeetWithin`
+  einen Fuß.
+- **W, `DRIFT` in `skip_frames.py` und `export_motion.hold_drifting`:** Das linke Handgelenk von `Akimbo_SW` (Bilder
+  1 800 bis 5 080 der Datei) und `LimpLeft_BR` (1 620 bis 3 640) bleibt dort in seiner mittleren Haltung aus dem Rest
+  der Aufnahme, über 60 Bilder ein- und ausgeblendet.
+
+**Anders als in der Messkopie, zweimal:**
+
+- *Der Rest wird geteilt.* Was Hals und Kopf zusammen nicht aufnehmen, ließ die Messkopie ganz am Hals, bis 18,1° über
+  seiner Grenze. Jetzt nimmt jeder Knochen der Kette den gleichen Teil davon: höchstens 9,1° an beiden.
+- *Das Becken kippt nur, wo es hilft.* Die erste Fassung kippte es in der Bank zum Aufstehen in 140_04 um 40,1° und in
+  77_17 um 32,8°, für zwei bis vier Bilder. Der Oberschenkel liegt dort zur Seite über seiner Grenze, nicht nach hinten;
+  gekippt lag er in 140_04 immer noch bis 18,5° darüber. In den Stilen braucht das Becken in 99,9 % der 9 310 Bilder, in
+  denen es um mehr als 0,3° kippt, höchstens das 1,12-Fache dessen, was der Oberschenkel darüber liegt, und nie mehr als
+  das 1,34-Fache; in 77_17 war es mehr als das Dreifache, und in 140_04 reichten auch 40° nicht. Jetzt kippt es bis zum
+  1,2-Fachen ganz, ab dem 1,5-Fachen gar nicht und dazwischen anteilig (`NB_HIPS_WORTH`, `NB_HIPS_WASTE`). In den Stilen
+  bleiben es 9 310 Bilder, bei CMU keines.
+
+**Wirkung** (`limit_rows.c`, `limit_where.py`):
+
+| Bilder mit einem Gelenk über der Grenze | | vorher | Messkopie | jetzt |
+| --- | --- | ---: | ---: | ---: |
+| 36 Bänke der Stile, 704 335 Bilder | um mehr als 5° | 2,02 % | 0,57 % | 0,49 % |
+| | um mehr als 2° | 5,95 % | 1,58 % | 1,27 % |
+| | überhaupt | 11,67 % | 3,29 % | 3,28 % |
+| CrowdDNA, 249 909 Bilder | um mehr als 5° | 0,22 % | | 0,14 % |
+| | überhaupt | 1,19 % | | 0,52 % |
+| Bank zum Aufstehen, 3 920 Bilder | um mehr als 5° | 5,82 % | | 4,64 % |
+| | überhaupt | 53,6 % | | 12,8 % |
+
+In den Stilen liegen jetzt noch der linke Oberarm (902 Bilder über 5°), die Füße (1 125 und 1 124), die Oberschenkel zur
+Seite oder verdreht (133 und 159) und Hals und Kopf (50 und 56) darüber, keine Hand und kein Knochen des Rumpfs mehr.
+Was in CrowdDNA über 5° bleibt, sind fast nur Füße (links 250, rechts 72 Bilder), in der Bank zum Aufstehen vor allem
+die Oberschenkel zur Seite.
+
+**Was sich bewegt** (`limit_move.py`). In den Stilen ändern sich 74 895 Bilder (10,6 %). Die Brust rückt in 19 768, im
+Median 3,8 mm, 95 % höchstens 17,5 mm, am weitesten 35 mm; das Becken kippt in 9 777 um mehr als 0,1°, im Median um
+2,9°, höchstens 20,2°. Ein Fuß rückt im Median 0,4 mm, 95 % höchstens 5 mm, am weitesten 24 mm, die linke Hand in
+`Akimbo` bis 146 mm (warum, steht im nächsten Abschnitt). Drehungen über 10° von Bild zu Bild gibt es fast gleich viele,
+außer am Hals: 375 statt 313. Kinn und Brust, die sich in der Messung ohnehin überdecken, liegen in `Drunk` bis 4,4
+statt 3,9 cm ineinander, kein Arm liegt tiefer im Körper (`nebenan_arms_check`). In CrowdDNA ändern sich 0,8 % der
+Bilder, und jeder Stoß trifft denselben Knochen. In der Bank zum Aufstehen dreht sich vor allem der Hals anders, im
+Median um 0,2°; die Brust rückt höchstens 28,5 mm, und kein Fuß bewegt sich mehr als 0,1 mm.
+
+**Aufstehen ohne Netz** (`nebenan_match_check … getup`, Saaten 9151 und 9152): 96 von 96 Stürzen mit der alten und der
+neuen Bank, jeder nach gleich vielen Bildern (`getup_pairs.py`).
+
+**Mit dem Netz von Training 6 unter starken Stößen** (wie im nächsten Abschnitt: acht Stile, 18 Saaten, Gamepad und
+zufällig, 288 Läufe je Stand) ändert sich nichts Messbares: 227 Stürze nach 19 476 Stößen statt 234 nach 19 507 (p =
+0,86), alle Stürze 228 statt 238 (p = 0,66), 4 851 Auffangen statt 4 831 (in 141 Läufen mehr, in 132 weniger, p = 0,63),
+mittlerer Abstand zur Animation 0,159 statt 0,160 m. Die ersten neun Saaten allein sahen nach mehr Auffangen aus (2 504
+statt 2 377, p = 0,06), die zweiten neun nach weniger (2 347 statt 2 454, p = 0,27).
+
+**Tests:** `JointsWithinTest` hat 234 Haltungen: ein Oberschenkel, der sich bis 45° nach hinten streckt, ein Rücken, der
+sich bis 110° beugt, ein Kopf, der sich bis 70° dreht und dabei neigt, dazu einzelne Hände und ein Oberschenkel zur
+Seite. Das Becken kippt auf 0,02° um das, was der Oberschenkel darüber liegt, Beine und Füße bleiben auf 0,4 µm stehen,
+Brust und Kopf gedreht wie vorher, der Rest einer Kette ist auf 0,07° gleich verteilt, was in den Grenzen lag, bleibt
+bitgleich, und kein Knochen dreht sich von Haltung zu Haltung mehr als 0,05° weiter als aufgenommen. Alle 326 Tests
+bestehen unter Linux und unter Windows mit MinGW und MSVC, die 52 Prüfsummen sind auf den dreien gleich und die 51 alten
+unverändert.
+
+**Daten.** Bänke, CrowdDNA, CMU und die Bewegungen von 8d sind neu geschrieben (`~/nebenan_t8d.pt`, die alte Datei heißt
+`~/nebenan_t8d_0f1a028.pt`): 12 032 Bewegungen und 3 226 222 Bilder wie vorher, in 11,4 % der Bilder ist ein Knochen
+anders gedreht. Die 36 Bänke sind bitgleich mit denen, an denen oben gemessen wurde. In der gepackten Datei
+(`limit_motions.py`) liegt ein Gelenk über seiner Grenze:
+
+| Anteil der Bilder, vorher und jetzt | überhaupt | mehr als 2° | mehr als 5° | mehr als 10° |
+| --- | ---: | ---: | ---: | ---: |
+| 100STYLE | 10,82 → 2,32 % | 5,20 → 1,27 % | 1,86 → 0,52 % | 0,47 → 0,11 % |
+| nach den Bänken | 9,93 → 2,13 % | 5,62 → 1,52 % | 2,85 → 1,18 % | 0,82 → 0,27 % |
+| CrowdDNA | 1,14 → 0,38 % | 0,52 → 0,24 % | 0,22 → 0,14 % | 0,06 → 0,06 % |
+| CMU | 43,15 → 11,23 % | 7,62 → 7,02 % | 4,98 → 3,96 % | 2,51 → 2,51 % |
+| zusammen | 8,97 → 1,94 % | 4,66 → 1,23 % | 2,04 → 0,76 % | 0,57 → 0,18 % |
+
+Über 5° bleiben die Oberarme (0,24 % der Bilder je Seite, `ArmsBehindBack` und sein Spiegelbild), die Füße (0,11 %) und
+die Oberschenkel (0,03 %).
+
+**Nicht gemessen.** Was ein Netz tut, das mit den neuen Daten lernt. Jeder Schritt einzeln mit dem Netz.
+
+**Werkzeug** in `tools/measure`: `limit_motions.py`, die Gelenke der gepackten Daten gegen die Grenzen der Figur.
+
 ### Übrige Gelenke über den Grenzen: gemessen, zur Entscheidung (22. Dezember 2026)
 
 Nach den Ellbogen lag in den 36 Bänken der Stile noch in 2,02 % der 704 335 Bilder ein anderes Gelenk mehr als 5° über
@@ -20438,7 +20534,8 @@ belegter Unterschied; Auffangen 2 439 statt 2 377 (p = 0,73); mittlerer Fehler 0
 **Verworfen: auch den Oberarm zurückdrehen** (U). In `ArmsBehindBack` läge dann kein Oberarm mehr darüber, aber die
 linke Hand rückt in 5 % der geänderten Bilder mehr als 141 mm, höchstens 193 mm. Sie hält dort die rechte fest.
 
-**Empfehlung, die Entscheidung des Nutzers steht aus:** W, P, T und H bauen. W behebt einen Fehler der Aufnahme. P und T
+**Empfehlung, am 23. Dezember angenommen und gebaut, siehe „Übrige Gelenke an ihre Grenzen“ oben:** W, P, T und H
+bauen. W behebt einen Fehler der Aufnahme. P und T
 ändern die Haltung kaum und lassen die Füße fast genau stehen, und H dreht Hände, die sonst gegen ihre Grenze drücken,
 im Median um wenige Grad. Oberarm und Füße bleiben. Danach wären die Bänke und die Daten von 8d neu zu schreiben.
 

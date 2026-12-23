@@ -1390,6 +1390,42 @@ typedef struct nbFeetWithinResult
 	float sumTurn;
 } nbFeetWithinResult;
 
+/// What nbHumanoidHandsWithin did to a series of poses
+typedef struct nbHandsWithinResult
+{
+	/// The hands it turned back, counted once per pose and side, and how far, in radians: the most of them and their
+	/// sum
+	int handsTurned;
+	float mostTurn;
+	float sumTurn;
+} nbHandsWithinResult;
+
+/// What nbHumanoidTrunkWithin did to a series of poses
+typedef struct nbTrunkWithinResult
+{
+	/// The chains it shared a turn along, the trunk and the neck with the head, counted once per pose each, and how far
+	/// the bone of each that turned farthest did, in radians: the most of them and their sum
+	int chainsShared;
+	float mostTurn;
+	float sumTurn;
+
+	/// The chains bent farther than all their bones may bend together, counted once per pose: a bone still lies past
+	int chainsPast;
+} nbTrunkWithinResult;
+
+/// What nbHumanoidHipsWithin did to a series of poses
+typedef struct nbHipsWithinResult
+{
+	/// The poses whose pelvis it tilted and how far, in radians: the most of them and their sum
+	int posesTilted;
+	float mostTilt;
+	float sumTilt;
+
+	/// The poses in which a tilt helps too little, since a thigh lies past to its side: tilted by a share, or left as
+	/// they were
+	int posesHeld;
+} nbHipsWithinResult;
+
 /// What nbHumanoidElbowsWithin did to a series of poses
 typedef struct nbElbowsWithinResult
 {
