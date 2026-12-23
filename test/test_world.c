@@ -422,6 +422,51 @@ static uint32_t HashBonds( uint32_t hash, const nbWorld* world )
 	return ( hash ^ (uint32_t)count ) * 16777619u;
 }
 
+#define NB_EXPECTED_BLAST_HASH 0x8aba0d73u
+
+// A blast over hundreds of loose pieces and a wall that stands ends in the same bits as before its chunks were sorted a
+// byte at a time and the frames of their actors looked up in a table, see NB_MANY_CHUNKS in impact.c
+static int LargeBlastTest( void )
+{
+	TestScene scene = CreateScene();
+	b3Vec3 halfExtents = { 2.5f, 1.5f, 0.12f };
+	nbDestructibleId walls[7];
+	for ( int i = 0; i < 7; ++i )
+	{
+		walls[i] = CreateWall( &scene, halfExtents, (uint32_t)( 5 + i ) );
+		nbImpactDef impact = { 0 };
+		impact.point = (b3Vec3){ 0.0f, 1.5f, 0.12f };
+		impact.radius = 3.0f;
+		impact.damage = 1.0e9f;
+		impact.ejectSpeed = 1.0f;
+		if ( i < 6 )
+		{
+			nbWorld_ApplyImpact( scene.world, &impact );
+		}
+	}
+	int pieces = nbWorld_GetStats( scene.world ).chunkCount;
+	int bodies = nbWorld_GetStats( scene.world ).dynamicBodyCount;
+
+	nbImpactDef blast = { 0 };
+	blast.point = (b3Vec3){ 0.4f, 1.0f, 0.5f };
+	blast.radius = 5.0f;
+	blast.damage = 3.0e5f;
+	blast.ejectSpeed = 9.0f;
+	nbWorld_ApplyImpact( scene.world, &blast );
+	Step( &scene, 30 );
+
+	uint32_t hash = HashBonds( 2166136261u, nbGetWorldFromId( scene.world ) );
+	for ( int i = 0; i < 7; ++i )
+	{
+		hash = HashDestructible( hash, walls[i] );
+	}
+	printf( "  %d pieces, %d of them loose, blast hash: 0x%08x\n", pieces, bodies, hash );
+	DestroyScene( &scene );
+	ENSURE( pieces > 200 && bodies > 100 );
+	ENSURE( hash == NB_EXPECTED_BLAST_HASH );
+	return 0;
+}
+
 static uint32_t RunDeterminismScenarioWith( TestScene scene )
 {
 	nbDestructibleId wall = CreateWall( &scene, (b3Vec3){ 2.5f, 1.5f, 0.12f }, 5 );
@@ -4829,7 +4874,7 @@ static int LeaningStoneTest( void )
 
 // A brick wall 3 m wide and 0.3 m thick, pre-fractured into one layer of cells, under a concrete block. Without collision
 // damage every fragment comes from a chunk crushed under the load.
-static void CreateLoadedWall( TestScene* scene )
+static nbDestructibleId CreateLoadedWall( TestScene* scene )
 {
 	nbMaterial concrete = nbDefaultMaterial();
 	concrete.density = 2400.0f;
@@ -4848,7 +4893,7 @@ static void CreateLoadedWall( TestScene* scene )
 	def.material.strength = 6.0e5f;
 	def.cellSize = 0.35f;
 	def.enableCollisionDamage = false;
-	nbCreateDestructible( scene->world, &def, pieces, 2 );
+	return nbCreateDestructible( scene->world, &def, pieces, 2 );
 }
 
 // A grenade: an impact and the push of its blast
@@ -6687,6 +6732,51 @@ static uint8_t* SaveToBuffer( const nbDestructibleId* ids, int count, size_t* si
 	return buffer;
 }
 
+// A wall under a block saved in a world without the load check and loaded into one that has it gives way to a hit as if
+// the check came on after it was loaded: its bonds get their moments when it is loaded, the check read what lay in memory
+// else. Loaded, it is checked once something changes on it, like all that is saved, so the hit comes first.
+static int SaveSupportTest( void )
+{
+	TestScene first = CreateScene();
+	nbWorld_SetSupportScale( first.world, 0.0f );
+	nbDestructibleId wall = CreateLoadedWall( &first );
+	Step( &first, 10 );
+	size_t size;
+	uint8_t* bytes = SaveToBuffer( &wall, 1, &size );
+	ENSURE( bytes != NULL );
+	DestroyScene( &first );
+
+	uint32_t moments[2];
+	uint32_t hashes[2];
+	for ( int pass = 0; pass < 2; ++pass )
+	{
+		TestScene scene = CreateScene();
+		nbWorld_SetSupportScale( scene.world, pass == 0 ? 0.0f : 0.03f );
+		nbDestructibleId loaded;
+		ENSURE( nbLoadDestructibles( scene.world, bytes, size, &loaded ) );
+		if ( pass == 0 )
+		{
+			nbWorld_SetSupportScale( scene.world, 0.03f );
+		}
+		const nbWorld* world = nbGetWorldFromId( scene.world );
+		ENSURE( world->destructibles.data[loaded.index1 - 1].bondMoments && world->bondMoments.count > 0 );
+		moments[pass] = HashMoments( &scene );
+		nbImpactDef impact = { 0 };
+		impact.point = (b3Vec3){ 0.3f, 0.8f, 0.15f };
+		impact.radius = 0.25f;
+		impact.damage = 3.0e5f;
+		ENSURE( nbWorld_ApplyImpact( scene.world, &impact ).brokenBondCount > 0 );
+		Step( &scene, 60 );
+		ENSURE( nbWorld_GetStats( scene.world ).overloadedBondCount > 0 );
+		hashes[pass] = HashCreated( &scene, &loaded, 1 );
+		DestroyScene( &scene );
+	}
+	free( bytes );
+	printf( "  moments 0x%08x and 0x%08x, after the hit 0x%08x and 0x%08x\n", moments[0], moments[1], hashes[0], hashes[1] );
+	ENSURE( moments[0] == moments[1] && hashes[0] == hashes[1] );
+	return 0;
+}
+
 // Damaged houses at rest go out of the world and come back to the bit, see nbSaveDestructibles
 static int SaveLoadTest( void )
 {
@@ -7938,6 +8028,7 @@ int WorldTest( void )
 {
 	RUN_TEST( CreateTest );
 	RUN_TEST( ImpactTest );
+	RUN_TEST( LargeBlastTest );
 	RUN_TEST( KillDepthTest );
 	RUN_TEST( CastImpactTest );
 	RUN_TEST( CollapseTest );
@@ -7995,6 +8086,7 @@ int WorldTest( void )
 	RUN_TEST( StreamTest );
 	RUN_TEST( BackgroundCreateTest );
 	RUN_TEST( SaveLoadTest );
+	RUN_TEST( SaveSupportTest );
 	RUN_TEST( TaskSystemTest );
 	RUN_TEST( SettleWorkersTest );
 	RUN_TEST( BudgetWorkersTest );

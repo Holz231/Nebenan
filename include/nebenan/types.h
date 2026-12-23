@@ -1674,7 +1674,8 @@ typedef struct nbFigureDef
 	nbFigureMotors motors;
 
 	/// A hit of at least this many newton seconds makes the bones of a standing figure dynamic, and it catches itself with
-	/// steps or falls, see nb_figureBalancing. A weaker one makes it flinch.
+	/// steps or falls, see nb_figureBalancing. A weaker one makes it flinch. A body that runs into the figure counts with
+	/// its momentum, but no more than brings the bones it hits to its own speed.
 	float knockdownImpulse;
 
 	/// How far the trunk of a standing figure flinches from a hit, in radians per newton second, up to flinchLimit, and

@@ -7633,7 +7633,7 @@ static void nbEnforceDebrisBudget( nbWorld* world, b3Vec3 up )
 				}
 
 				support = look->support;
-				if ( keeps )
+				if ( keeps && look->unsupportedCount > 0 )
 				{
 					memcpy( unsupported + unsupportedCount, look->unsupported, sizeof( int ) * (size_t)look->unsupportedCount );
 					unsupportedCount += look->unsupportedCount;

@@ -3678,6 +3678,12 @@ static void nbFollowGround( const nbWorld* world, int index, nbFigure* f, const 
 		b3Pos sole = b3TransformWorldPoint( f->frame, clip->sole );
 		b3Vec3 moved = b3SubPos( sole, foot->castAt );
 		moved = b3MulSub( moved, b3Dot( moved, up ), up );
+		if ( foot->hasGround && b3Dot( foot->groundNormal, up ) < NB_STEP_FLATNESS )
+		{
+			// Gravity turned and the figure with it, see nbFigure_Move: what it stood on is a wall now
+			foot->hasGround = false;
+			foot->cast = false;
+		}
 		if ( f->balancing == false &&
 			 ( due || foot->cast == false || b3LengthSquared( moved ) > NB_FOOT_RECAST * NB_FOOT_RECAST * scale * scale ) )
 		{
@@ -11013,9 +11019,6 @@ float nbPassFigureThrough( nbWorld* world, int index, b3Vec3 normal, float keep 
 	return b3ClampFloat( ( now + scale * added ) / before, 0.0f, 1.0f );
 }
 
-// The strongest hit of debris on every standing figure and every figure that gets up in the last step, from the hit
-// events of Box3D: a kinematic bone is as heavy as the world, so the debris bounced off it with about its momentum toward
-// the bone
 // The normal impulse that the contact of two shapes gave a body in the last step
 static float nbContactImpulse( b3BodyId bodyId, b3ShapeId shapeA, b3ShapeId shapeB )
 {
@@ -11154,6 +11157,26 @@ static void nbLandStrikes( nbWorld* world )
 	}
 }
 
+// The mass a body has to push where it hits a bone: the impulse over the speed it gives the fastest bone, as nbSpreadHit
+// spreads it. With the masses of the bones themselves, those of the bodies are zero while they are kinematic.
+static float nbMassAtPoint( const nbFigure* f, int hitBone, b3Pos point )
+{
+	float total = 0.0f;
+	float most = 0.0f;
+	for ( int i = 0; i < f->boneCount; ++i )
+	{
+		float distance = nbSkeletonDistance( f, hitBone, point, i );
+		float share = 1.0f / ( distance * distance + 0.01f );
+		total += f->bones[i].mass * share;
+		most = b3MaxFloat( most, share );
+	}
+	return total / most;
+}
+
+// The strongest hit of debris on every standing figure and every figure that gets up in the last step, from the hit
+// events of Box3D. A kinematic bone is as heavy as the world, so the debris bounced off it with about its momentum toward
+// the bone. The figure takes no more of it than brings the bones at the point to the speed of the debris: with all of
+// the momentum of a ton at 10 m/s, bones flew off at up to 400 m/s, see docs/Roadmap.md, 23 December 2026.
 static void nbCollectDebrisHits( nbWorld* world )
 {
 	for ( int index = 0; index < world->figures.count; ++index )
@@ -11212,6 +11235,10 @@ static void nbCollectDebrisHits( nbWorld* world )
 				b3Vec3 boneVelocity = b3Body_GetWorldPointVelocity( boneBody, event->point );
 				float approach = event->approachSpeed - b3Dot( boneVelocity, toOther );
 				impulse = b3Body_GetMass( other ) * approach;
+				if ( impulse > f->debrisImpulse )
+				{
+					impulse = b3MinFloat( impulse, nbMassAtPoint( f, bone, event->point ) * approach );
+				}
 			}
 			if ( impulse > f->debrisImpulse )
 			{

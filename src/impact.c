@@ -17,6 +17,10 @@
 // 3 us, waking the workers costs more for fewer.
 #define NB_PARALLEL_OVERLAPS 32
 
+// From this many chunks in reach on, they are sorted a byte at a time and the frame of an actor is looked up in a table.
+// Fewer are sorted and searched faster one after the other.
+#define NB_MANY_CHUNKS 64
+
 // A contact lies on the surface of the chunk it pushes, within this distance in meters
 #define NB_PUSH_REACH 0.05f
 
@@ -72,8 +76,36 @@ static bool nbQueryCallback( b3ShapeId shapeId, void* context )
 	return true;
 }
 
-static void nbSortInts( int* values, int count )
+// Sort indices, which are never negative
+static void nbSortInts( nbArena* arena, int* values, int count )
 {
+	if ( count >= NB_MANY_CHUNKS )
+	{
+		// Four passes, so the last one ends in the array it began in
+		int* from = values;
+		int* to = nbArena_AllocArray( arena, int, count );
+		for ( int shift = 0; shift < 32; shift += 8 )
+		{
+			int starts[257] = { 0 };
+			for ( int i = 0; i < count; ++i )
+			{
+				starts[( ( from[i] >> shift ) & 0xff ) + 1] += 1;
+			}
+			for ( int d = 0; d < 256; ++d )
+			{
+				starts[d + 1] += starts[d];
+			}
+			for ( int i = 0; i < count; ++i )
+			{
+				to[starts[( from[i] >> shift ) & 0xff]++] = from[i];
+			}
+			int* swap = from;
+			from = to;
+			to = swap;
+		}
+		return;
+	}
+
 	for ( int i = 1; i < count; ++i )
 	{
 		int key = values[i];
@@ -87,8 +119,17 @@ static void nbSortInts( int* values, int count )
 	}
 }
 
-static const nbImpactFrame* nbFindFrame( const nbImpactFrame* frames, int count, int actorIndex )
+// The frame of an actor, NULL if the impact does not reach it. With places, the index of the frame of each of the first
+// placeCount actors or NB_NULL_INDEX.
+static const nbImpactFrame* nbFindFrame( const nbImpactFrame* frames, int count, const int* places, int placeCount,
+										 int actorIndex )
 {
+	if ( places != NULL )
+	{
+		int place = 0 <= actorIndex && actorIndex < placeCount ? places[actorIndex] : NB_NULL_INDEX;
+		return place == NB_NULL_INDEX ? NULL : frames + place;
+	}
+
 	for ( int i = 0; i < count; ++i )
 	{
 		if ( frames[i].actorIndex == actorIndex )
@@ -573,7 +614,7 @@ nbImpactResult nbApplyImpact( nbWorld* world, const nbImpactDef* def, int actorF
 	}
 
 	// Box3D reports in tree order. Sort for a deterministic result.
-	nbSortInts( world->scratchList.data, queryCount );
+	nbSortInts( &world->arena, world->scratchList.data, queryCount );
 
 	int seedDestructible = world->chunks.data[world->scratchList.data[0]].destructibleIndex;
 	int* candidates = nbArena_AllocArray( &world->arena, int, queryCount );
@@ -582,6 +623,17 @@ nbImpactResult nbApplyImpact( nbWorld* world, const nbImpactDef* def, int actorF
 	int* hitActors = nbArena_AllocArray( &world->arena, int, queryCount );
 	int candidateCount = 0;
 	int frameCount = 0;
+	int* places = NULL;
+	int placeCount = 0;
+	if ( queryCount >= NB_MANY_CHUNKS )
+	{
+		placeCount = world->actors.count;
+		places = nbArena_AllocArray( &world->arena, int, placeCount );
+		for ( int i = 0; i < placeCount; ++i )
+		{
+			places[i] = NB_NULL_INDEX;
+		}
+	}
 
 	for ( int i = 0; i < queryCount; ++i )
 	{
@@ -592,7 +644,7 @@ nbImpactResult nbApplyImpact( nbWorld* world, const nbImpactDef* def, int actorF
 		}
 
 		nbChunk* chunk = world->chunks.data + chunkIndex;
-		const nbImpactFrame* frame = nbFindFrame( frames, frameCount, chunk->actorIndex );
+		const nbImpactFrame* frame = nbFindFrame( frames, frameCount, places, placeCount, chunk->actorIndex );
 		if ( frame == NULL )
 		{
 			nbActor* actor = world->actors.data + chunk->actorIndex;
@@ -602,6 +654,10 @@ nbImpactResult nbApplyImpact( nbWorld* world, const nbImpactDef* def, int actorF
 			newFrame->localPoint = b3InvTransformWorldPoint( transform, point );
 			newFrame->localDirection = b3InvRotateVector( transform.q, def->direction );
 			hitActors[frameCount] = chunk->actorIndex;
+			if ( places != NULL )
+			{
+				places[chunk->actorIndex] = frameCount;
+			}
 			frameCount += 1;
 			frame = newFrame;
 		}
@@ -646,7 +702,7 @@ nbImpactResult nbApplyImpact( nbWorld* world, const nbImpactDef* def, int actorF
 		if ( canRefine )
 		{
 			polys[i] = nbArena_AllocArray( &world->arena, nbPoly, 1 );
-			points[i] = nbFindFrame( frames, frameCount, chunk->actorIndex )->localPoint;
+			points[i] = nbFindFrame( frames, frameCount, places, placeCount, chunk->actorIndex )->localPoint;
 			overlapItems[overlapCount++] = i;
 		}
 	}
@@ -756,7 +812,7 @@ nbImpactResult nbApplyImpact( nbWorld* world, const nbImpactDef* def, int actorF
 			continue;
 		}
 
-		const nbImpactFrame* frame = nbFindFrame( frames, frameCount, chunk->actorIndex );
+		const nbImpactFrame* frame = nbFindFrame( frames, frameCount, places, placeCount, chunk->actorIndex );
 		if ( frame == NULL )
 		{
 			continue;

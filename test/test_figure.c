@@ -14618,6 +14618,104 @@ static int FigureWallTest( void )
 	return 0;
 }
 
+// A box of 1 kg to a ton runs at 10 m/s into figures that stand, turned to it from all sides. No bone comes off faster
+// than three times the box: with all of the momentum of the box, one of 10 kg threw a hand at 66 m/s and one of a ton
+// at 400 m/s. The limit grows with the box up to the mass of the figure around the point, so a light one still counts.
+static int FigureHeavyHitTest( void )
+{
+	const float speed = 10.0f;
+	const float masses[4] = { 1.0f, 10.0f, 100.0f, 1000.0f };
+	float means[4];
+	for ( int m = 0; m < 4; ++m )
+	{
+		float sum = 0.0f;
+		float worst = 0.0f;
+		for ( int k = 0; k < 16; ++k )
+		{
+			FigureScene scene;
+			CreateFigureScene( &scene, 1 );
+			nbFigureId figure = AddFigure( &scene, b3Vec3_zero, 0.125f * B3_PI * (float)k );
+			StepFigures( &scene, 10 );
+
+			b3BodyDef bodyDef = b3DefaultBodyDef();
+			bodyDef.type = b3_dynamicBody;
+			bodyDef.position = (b3Vec3){ 0.1f * (float)( k % 5 ) - 0.2f, 0.45f + 0.1f * (float)( k % 7 ), 1.5f };
+			bodyDef.linearVelocity = (b3Vec3){ 0.0f, 0.0f, -speed };
+			b3BodyId body = b3CreateBody( scene.physicsWorld, &bodyDef );
+			b3BoxHull box = b3MakeBoxHull( 0.4f, 0.4f, 0.4f );
+			b3ShapeDef shapeDef = b3DefaultShapeDef();
+			shapeDef.density = masses[m] / 0.512f;
+			b3CreateHullShape( body, &shapeDef, &box.base );
+
+			float fastest = 0.0f;
+			for ( int step = 0; step < 45; ++step )
+			{
+				StepFigures( &scene, 1 );
+				for ( int i = 0; i < nb_humanoidBoneCount; ++i )
+				{
+					fastest = b3MaxFloat( fastest, b3Length( b3Body_GetLinearVelocity( nbFigure_GetBody( figure, i ) ) ) );
+				}
+			}
+			sum += fastest;
+			worst = b3MaxFloat( worst, fastest );
+			DestroyFigureScene( &scene );
+		}
+		means[m] = sum / 16.0f;
+		printf( "  %4.0f kg at %.0f m/s: the fastest bone at %.1f m/s in the mean, %.1f at worst\n", masses[m], speed, means[m],
+				worst );
+		ENSURE( worst <= 3.0f * speed );
+	}
+	ENSURE( means[0] < means[1] && means[1] < means[2] );
+	return 0;
+}
+
+// Gravity turns by 90 degrees and the program puts a steered figure on the new up at once. The ground its feet found
+// before is a wall then, and no foot keeps it, see nbFollowGround: the height of the ground under a sole divides by the
+// height of its normal. Where a sole came down within 2 cm of where it had looked for its ground, seen along the new up,
+// it kept the wall as its ground, and 142 of 5184 such turns put the bones nowhere.
+static int FigureTurnedGroundTest( void )
+{
+	const b3Vec3 gravities[4] = {
+		{ 10.0f, 0.0f, 0.0f },
+		{ -10.0f, 0.0f, 0.0f },
+		{ 0.0f, 0.0f, 10.0f },
+		{ 0.0f, 0.0f, -10.0f },
+	};
+	int broken = 0;
+	for ( int k = 0; k < 4 * 36; ++k )
+	{
+		FigureScene scene;
+		CreateFigureScene( &scene, 1 );
+		nbFigureDef def = nbDefaultFigureDef();
+		def.rig = &scene.rig;
+		def.standHeight = scene.standHeight;
+		def.steered = true;
+		nbFigureId figure = nbCreateFigure( scene.world, &def );
+		StepFigures( &scene, 9 );
+		b3World_SetGravity( scene.physicsWorld, gravities[k / 36] );
+		bool lost = false;
+		for ( int step = 0; step < 6; ++step )
+		{
+			nbFigure_Move( figure, nbFigure_GetFrame( figure ).p, B3_PI / 18.0f * (float)( k % 36 ) + 0.002f * (float)step );
+			StepFigures( &scene, 1 );
+			const nbFigure* f = nbGetWorldFromId( scene.world )->figures.data;
+			for ( int i = 0; i < 2; ++i )
+			{
+				lost = lost || ( b3AbsFloat( f->feet[i].lift ) < 0.5f ) == false;
+			}
+			for ( int i = 0; i < nb_humanoidBoneCount; ++i )
+			{
+				lost = lost || b3IsValidVec3( BonePosition( figure, i ) ) == false;
+			}
+		}
+		broken += lost ? 1 : 0;
+		DestroyFigureScene( &scene );
+	}
+	printf( "  %d of 144 turns broke the figure\n", broken );
+	ENSURE( broken == 0 );
+	return 0;
+}
+
 // A figure that broke through a wall of boards lies behind it among the pieces, its bones touch them again, and no bone
 // ends up inside the wall that stands. It gets up there once nothing lies on it. A block that falls on it while it gets
 // up breaks that off, and it gets up again later, see the roadmap of the game, 26.15, 26.19 C and 28.5 (E). Both turns
@@ -14775,7 +14873,7 @@ static int ThinBoardTest( void )
 }
 
 // The hash of the figure scenario on every platform, see RunFigureScenario
-#define NB_EXPECTED_FIGURE_HASH 0xfd16170eu
+#define NB_EXPECTED_FIGURE_HASH 0x39b4b87fu
 
 // See RunFollowScenario. Round 202: the knees of the punch that plays bend to where its pose has them, see nbKneeSide
 // in figure.c, which is ahead to the last bit but one.
@@ -15070,6 +15168,8 @@ int FigureTest( void )
 	RUN_TEST( GaitClipHitTest );
 	RUN_TEST( GaitClipSwitchTest );
 	RUN_TEST( FigureWallTest );
+	RUN_TEST( FigureHeavyHitTest );
+	RUN_TEST( FigureTurnedGroundTest );
 	RUN_TEST( FigureWallDebrisTest );
 	RUN_TEST( ThinBoardTest );
 	RUN_TEST( FigureWallDeterminismTest );

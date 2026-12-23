@@ -20371,6 +20371,76 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Durchsicht der Physik: drei Fehler behoben, große Explosionen schneller (23. Dezember 2026)
+
+Der Nutzer wollte die Physik durchgesehen haben und hat auf die vier Befunde geantwortet: „Ja, alle vier“. Gemessen
+gegen b1cd8fa, mit eigenen Messprogrammen, die nicht im Repo liegen.
+
+**1. Schwere Körper schleudern stehende Figuren nicht mehr weg** (`nbMassAtPoint` in `nbCollectDebrisHits`). Eine
+stehende, gesteuerte oder aufstehende Figur bekam den ganzen Impuls dessen, was sie trifft, auf ihre 74 kg: Bei 1 000 kg
+mit 10 m/s flogen Knochen mit bis zu 400 m/s davon, der Höchstgeschwindigkeit von Box3D. Jetzt nimmt sie höchstens so
+viel, dass die Knochen am Treffpunkt so schnell werden wie der Körper. Die Masse, die er dort anschieben muss, folgt aus
+der Verteilung in `nbSpreadHit`. Je 150 Kisten verschiedener Größe, die Figur jedes Mal anders gedreht, der schnellste
+Knochen:
+
+| Kiste | Figur | im Mittel vorher | jetzt | höchstens vorher | jetzt | gefallen vorher | jetzt |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 kg, 10 m/s | steht | 1,7 m/s | 1,7 | 5 m/s | 5 | 6 | 6 |
+| 3 kg, 10 m/s | steht | 5,0 | 4,4 | 17 | 17 | 6 | 6 |
+| 10 kg, 10 m/s | steht | 24,8 | 6,4 | 66 | 17 | 11 | 9 |
+| 100 kg, 10 m/s | steht | 204,7 | 9,3 | 400 | 26 | 150 | 52 |
+| 1 000 kg, 3 m/s | steht | 124,7 | 1,2 | 400 | 8 | 60 | 12 |
+| 1 000 kg, 10 m/s | steht | 383,8 | 9,7 | 400 | 30 | 150 | 53 |
+| 1 000 kg, 10 m/s | gesteuert | 233,8 | 11,5 | 400 | 23 | 116 | 77 |
+
+In 700 Zufallsszenen drehte sich vorher in 60 ein Knochen schneller als 100 rad/s, jetzt in 6.
+
+*Nicht genommen:* die Massen von Kiste und ganzer Figur zusammen gerechnet (immer noch in 191 von 200 Läufen ein Knochen
+schneller als das Doppelte der Kiste, mit 1 000 kg), und die Massen von Kiste und Treffpunkt zusammen gerechnet: Das
+schwächt auch leichte Treffer, 3 kg mit 10 m/s im Mittel 3,0 statt 5,0 m/s.
+
+*Offen, zur Entscheidung:* Die Knochen einer stehenden Figur sind für Box3D so schwer wie die Welt, eine Kiste bleibt an
+ihr stehen, auch eine von 1 000 kg (1,2 von 10 m/s bleiben). Bisher fiel die Figur bei 1 000 kg mit 10 m/s trotzdem
+jedes Mal, weggeschleudert. Jetzt fallen 53 von 150, 56 fangen sich und 41 bleiben stehen. Gäbe man der Kiste zurück,
+was die Figur nicht nimmt, fielen 150 von 150, der schnellste Knochen käme auf 19,5 m/s im Mittel und höchstens 32, und
+die Kiste behielte 7,4 m/s. Zum Vergleich eine schlaffe Figur, bei der Box3D beides selbst rechnet: 19,8, höchstens 35
+und 8,6 m/s. In einer Kopie gemessen, nicht gebaut.
+
+**2. Geladene Häuser tragen mit den richtigen Zahlen** (`nbLoadDestructibles`). Ein Haus, das ohne Lastprüfung
+gespeichert und in eine Welt mit Lastprüfung geladen wurde, hatte an seinen Verbindungen keine Flächenmomente. Die
+Prüfung las, was zufällig im Speicher lag: Eine Zufallsszene endete mit mehreren Threads bei jedem Lauf anders. Die
+Momente werden jetzt beim Laden gerechnet. 400 Zufallsszenen enden mit verschieden gefülltem Speicher gleich und auf
+sechs Arten zu rechnen (1, 4 und 8 Threads, auch im Hintergrund) ebenso. Wie jedes geladene Haus wird es erst geprüft,
+wenn sich etwas an ihm ändert.
+
+**3. Kein Boden unter den Füßen, der zur Wand wurde** (`nbFollowGround`). Dreht die Schwerkraft und stellt das Spiel die
+Figur mit `nbFigure_Move` gleich auf das neue Oben, behielt ein Fuß seinen alten Boden, wenn er dabei weniger als 2 cm
+zur Seite kam. Die Höhe unter der Sohle teilt durch die Höhe der Normalen, und die ist dann null. Auf je 5 184 Drehungen
+hatte vorher die gesteuerte Figur in 142 und eine Figur am Hang in 122 keine gültige Lage mehr, jetzt in keiner. Eine
+Figur, die auf ebenem Boden nur steht, traf es nicht, sie sucht ihren Boden alle acht Updates neu.
+
+**4. Große Explosionen** (`src/impact.c`). Ab 64 Teilen in Reichweite sortiert `nbApplyImpact` sie byteweise und schlägt
+die Lage ihres Körpers in einer Tabelle nach. Vorher wuchs beides mit dem Quadrat der Teile. Auf dem Ryzen 7 7800X3D mit
+8 Threads, bitgleich:
+
+| lose Teile in Reichweite | vorher | jetzt |
+| ---: | ---: | ---: |
+| 558 | 0,39 ms | 0,26 ms |
+| 2 139 | 2,4 ms | 0,60 ms |
+| 5 130 | 11,0 ms | 1,2 ms |
+| 10 104 | 41,5 ms | 2,3 ms |
+
+**Geprüft.** Vier neue Tests (`FigureHeavyHitTest`, `SaveSupportTest`, `FigureTurnedGroundTest`, `LargeBlastTest`), die
+ersten drei scheitern mit der Bibliothek von b1cd8fa, der vierte gibt mit ihr dieselbe Prüfsumme. Alle 330 Tests
+bestehen unter Linux und unter Windows mit MinGW und MSVC mit denselben 53 Prüfsummen. Von den 52 alten ändert sich eine
+(`figure`, wegen Punkt 1). Mit Adress-, Überlauf- und Thread-Prüfung (ASan, UBSan, TSan) bestehen sie ebenfalls ohne
+Fund.
+
+**Durchgesehen und nicht geändert:** Die Zahl der Threads für Box3D auch nach der Zahl der Körper zu wählen, statt nur
+nach Kontakten und Gelenken, bringt 8 000 fliegende Körper ohne Kontakte von 2,6 auf 1,0 ms je Schritt, in den Szenen
+des Benchmarks war nichts zu messen. Nur getestet und nicht gelesen sind `fracture.c`, `stream.c`, `figure_balance.c`
+und große Teile von `figure.c`.
+
 ### Übrige Gelenke an ihre Grenzen (23. Dezember 2026)
 
 Der Nutzer hat am 23. Dezember auf die Empfehlung des nächsten Abschnitts geantwortet: „Ja, einbauen“. Die vier Schritte

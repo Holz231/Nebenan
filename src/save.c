@@ -1096,6 +1096,12 @@ bool nbLoadDestructibles( nbWorldId worldId, const void* buffer, size_t size, nb
 		}
 	}
 
+	// Saved without the load check and loaded into a world with it, the bonds have no moments yet
+	if ( world->def.supportScale > 0.0f )
+	{
+		nbComputeBondMoments( world );
+	}
+
 	// Carriers and hold sources, now that all chunks and actors have their slots. A reference to what went still refers
 	// to nothing: a slot of the set with a generation it no longer has.
 	for ( int a = 0; a < header.actorCount; ++a )
