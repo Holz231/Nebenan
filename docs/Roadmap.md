@@ -20371,6 +20371,51 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Zwei schwere Körper zugleich: Beide behalten ihren Schwung (24. Dezember 2026)
+
+Der Nutzer wollte auch das gelöst haben, was im nächsten Abschnitt offen blieb: „zwei Kisten zugleich auch beheben“.
+Gemessen gegen a35246b, mit eigenen Messprogrammen, die nicht im Repo liegen.
+
+**Gebaut** (`nbGoesOn` in `nbKeepMomentum`). Die Figur nimmt in einem Schritt nur den stärksten Treffer. Bisher bekam
+auch nur dieser Körper seinen übrigen Schwung zurück, jeder andere blieb an der Figur stehen wie an einer Wand. Jetzt
+behält jeder andere, der schwerer ist als das, was er an der Figur trifft, seinen ganzen Schwung, denn die Figur hat ihm
+nichts davon genommen, und trifft sie im nächsten Schritt wieder. Leichtere prallen ab wie bisher. Je 200 Läufe mit zwei
+Kisten verschiedener Größe, die nebeneinander auf eine stehende Figur zulaufen. Gezählt sind die Läufe, in denen beide
+sie im selben Schritt trafen. „Bleibt stehen“ heißt, eine der beiden hat 8 Schritte nach ihrem Treffer weniger als ein
+Fünftel ihres Tempos:
+
+| Zwei Kisten nebeneinander | Tempo danach, vorher | jetzt | schlaffe Figur | eine bleibt stehen, vorher | jetzt | schlaffe Figur | Figur fällt, vorher | jetzt | schnellster Knochen im Mittel, vorher | jetzt | schlaffe Figur |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 000 und 1 000 kg, 10 m/s | 5,9 und 5,7 m/s | 8,5 und 8,4 | 9,5 und 9,5 | 54 von 173 | 1 | 0 von 195 | 158 | 172 | 14,2 m/s | 16,9 | 19,0 |
+| 1 000 und 100 kg, 10 m/s | 5,9 und 4,8 | 8,5 und 7,0 | 9,5 und 7,7 | 62 von 173 | 0 | 0 von 200 | 151 | 170 | 13,3 | 15,2 | 17,2 |
+| 100 und 100 kg, 10 m/s | 5,0 und 4,9 | 7,0 und 6,9 | 7,5 und 7,4 | 65 von 173 | 1 | 0 von 198 | 145 | 169 | 11,9 | 13,4 | 13,9 |
+| 1 000 und 1 000 kg, 4 m/s | 2,1 und 2,1 | 3,0 und 3,1 | 3,8 und 3,8 | 68 von 185 | 11 | 0 von 194 | 102 | 164 | 8,1 | 9,3 | 10,4 |
+| 1 000 und 1 000 kg, 1,3 m/s | 0,5 und 0,4 | 0,6 und 0,6 | 1,2 und 1,2 | 61 von 114 | 32 | 0 von 113 | 0 | 1 | 3,4 | 3,8 | 7,8 |
+
+In keinem der gezählten Läufe, auch von vorn und hinten und im rechten Winkel, lag ein Gelenk des Rumpfs einer stehenden
+Figur mehr als 3 cm tief in einer Kiste, wie vorher. Bei einer Kiste allein ändert sich nichts.
+
+*Von vorn und hinten zugleich* klatschen zwei Tonnen mit je 10 m/s jetzt mit der Figur dazwischen zusammen. In 78 von
+693 Läufen wurde dabei ein Knochen schneller als 30 m/s (vorher 17, bei der schlaffen Figur 24 von 800), der schnellste
+59 m/s (vorher 37, schlaff 47). In den drei Läufen mit den schnellsten war es eine Hand oder ein Fuß, der zwischen den
+Kisten herausgequetscht wird.
+
+*Verglichen:* jeden anderen Körper weiterlaufen lassen, auch leichtere. Mit Kisten ab 100 kg endet jede Reihe gleich.
+Mit leichteren ist es nicht gemessen, deshalb bleibt es für sie wie bisher.
+
+**Geprüft.** Ein neuer Test (`FigureTwoHeavyTest`): Mit der Bibliothek von a35246b bleiben 19 von 70 Kisten stehen,
+jetzt keine von 88. Alle 333 Tests bestehen unter Linux und unter Windows mit MinGW und MSVC mit denselben 53
+Prüfsummen, keine ändert sich. Mit Adress-, Überlauf- und Thread-Prüfung (ASan, UBSan, TSan) bestehen sie ebenfalls ohne
+Fund. 400 Zufallsszenen enden auf sechs Arten zu rechnen und mit verschieden gefülltem Speicher gleich (in Szene 337
+dreht sich vorher wie jetzt ein loser Körper von 1 kg an zwei zufälligen Gelenken mit über 8 000 rad/s, nicht
+untersucht), und in 700 dreht sich wie vorher in 7 ein Knochen schneller als 100 rad/s. Mit 1 500 kleinen Steinen, die
+auf 8 stehende Figuren regnen (28 Treffer je Schritt), dauert ein Schritt wie vorher 2,7 ms.
+
+**Nicht gelöst:** Läuft eine Kiste direkt hinter einer anderen, bleibt die hintere stehen, wenn die vordere eine
+stehende Figur trifft, und nur die vordere geht weiter. Sie berührt die Figur nicht, sie verliert ihren Schwung an die
+vordere. Je 150 Läufe mit zwei Tonnen und 10 m/s: Die vordere geht mit 9,0 m/s weiter, die hintere im Mittel mit 0,5
+(bei einer schlaffen Figur beide mit 9,5), und in 108 bleibt sie stehen.
+
 ### Schwere Körper behalten ihren Schwung, das Becken bleibt über dem Boden (23. Dezember 2026)
 
 Der Nutzer hat auf die offene Entscheidung des nächsten Abschnitts geantwortet: „Ja, einbauen“. Gemessen gegen 1c30dc4,
@@ -20433,8 +20478,8 @@ sie ebenfalls ohne Fund. 400 Zufallsszenen enden auf sechs Arten zu rechnen (1, 
 und mit verschieden gefülltem Speicher gleich.
 
 **Nicht gelöst:** Treffen zwei schwere Körper dieselbe Figur im selben Schritt, geht nur der mit dem stärkeren Treffer
-weiter, der andere bleibt wie bisher stehen. In 700 Zufallsszenen dreht sich weiter in 7 ein Knochen schneller als 100
-rad/s (vorher 6).
+weiter, der andere bleibt wie bisher stehen (danach gebaut, siehe den Abschnitt darüber). In 700 Zufallsszenen dreht
+sich weiter in 7 ein Knochen schneller als 100 rad/s (vorher 6).
 
 ### Durchsicht der Physik: drei Fehler behoben, große Explosionen schneller (23. Dezember 2026)
 

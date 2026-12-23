@@ -14749,6 +14749,77 @@ static int FigureHeavyGoesOnTest( void )
 	return 0;
 }
 
+// Two heavy boxes that hit a figure in the same step both go on. The figure takes the stronger hit alone, and the other
+// box stopped dead, as if the figure were a wall. Side by side, a ton and a tenth of it, 10 cm apart, so that they do
+// not lean on each other, both keep a good part of their speed in the step in which both hit the figure while it stood.
+static int FigureTwoHeavyTest( void )
+{
+	const float speed = 6.0f;
+	const float masses[2] = { 1000.0f, 100.0f };
+	int both = 0;
+	int stopped = 0;
+	float slowest = FLT_MAX;
+	float top = 0.0f;
+	float worst = 0.0f;
+	for ( int k = 0; k < 32; ++k )
+	{
+		FigureScene scene;
+		CreateFigureScene( &scene, 1 );
+		nbFigureId figure = AddFigure( &scene, b3Vec3_zero, 0.0625f * B3_PI * (float)k );
+		StepFigures( &scene, 10 );
+		b3BodyId boxes[2];
+		for ( int b = 0; b < 2; ++b )
+		{
+			b3Vec3 half = { 0.2f + 0.05f * (float)( k % 3 ), 0.5f + 0.05f * (float)( ( k + 3 * b ) % 7 ), 0.4f };
+			b3Vec3 start = { ( b == 0 ? -1.0f : 1.0f ) * ( half.x + 0.05f ), half.y + 0.01f, 1.0f + 0.01f * (float)( k % 10 ) };
+			boxes[b] = AddRunningBox( &scene, start, half, masses[( k + b ) % 2], speed );
+		}
+
+		for ( int step = 0; step < 60; ++step )
+		{
+			bool stood = nbFigure_GetState( figure ) == nb_figureAnimated;
+			StepFigures( &scene, 1 );
+			b3ContactEvents events = b3World_GetContactEvents( scene.physicsWorld );
+			bool hit[2] = { false, false };
+			for ( int i = 0; i < events.hitCount; ++i )
+			{
+				b3BodyId bodyA = b3Shape_GetBody( events.hitEvents[i].shapeIdA );
+				b3BodyId bodyB = b3Shape_GetBody( events.hitEvents[i].shapeIdB );
+				for ( int b = 0; b < 2; ++b )
+				{
+					b3BodyId other = B3_ID_EQUALS( bodyA, boxes[b] ) ? bodyB : bodyA;
+					bool touched = B3_ID_EQUALS( bodyA, boxes[b] ) || B3_ID_EQUALS( bodyB, boxes[b] );
+					hit[b] = hit[b] || ( touched && NB_IS_NON_NULL( nbWorld_GetFigureFromBody( scene.world, other, NULL ) ) );
+				}
+			}
+			for ( int b = 0; b < 2; ++b )
+			{
+				b3Vec3 velocity = b3Body_GetLinearVelocity( boxes[b] );
+				top = b3MaxFloat( top, b3Length( velocity ) / speed );
+				if ( stood && hit[0] && hit[1] )
+				{
+					slowest = b3MinFloat( slowest, -velocity.z );
+					stopped += -velocity.z < 0.3f * speed ? 1 : 0;
+				}
+			}
+			both += stood && hit[0] && hit[1] ? 1 : 0;
+			for ( int i = 0; i < nb_humanoidBoneCount; ++i )
+			{
+				worst = b3MaxFloat( worst, b3Length( b3Body_GetLinearVelocity( nbFigure_GetBody( figure, i ) ) ) );
+			}
+		}
+		DestroyFigureScene( &scene );
+	}
+	printf( "  two boxes at %.0f m/s hit a standing figure in the same step %d times, %d of them stopped, the slowest goes on at "
+			"%.2f, at most %.2f times as fast; the fastest bone at %.1f m/s\n",
+			speed, both, stopped, slowest, top, worst );
+	ENSURE( both >= 16 );
+	ENSURE( stopped == 0 );
+	ENSURE( top <= 1.2f );
+	ENSURE( worst <= 3.0f * speed + 6.0f );
+	return 0;
+}
+
 // Boxes of a ton shove figures that walk toward them aside, up to a meter from where their foot was to land. The gait
 // lowered the pelvis by all its leg needed to reach that place, down to the ground and under it, and it came back up at
 // 45 m/s. Now it goes no lower than the legs may lower it over the lower foot.
@@ -15295,6 +15366,7 @@ int FigureTest( void )
 	RUN_TEST( FigureWallTest );
 	RUN_TEST( FigureHeavyHitTest );
 	RUN_TEST( FigureHeavyGoesOnTest );
+	RUN_TEST( FigureTwoHeavyTest );
 	RUN_TEST( FigureShovedAsideTest );
 	RUN_TEST( FigureTurnedGroundTest );
 	RUN_TEST( FigureWallDebrisTest );

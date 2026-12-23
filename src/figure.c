@@ -11185,10 +11185,29 @@ static float nbMassAtPoint( const nbFigure* f, int hitBone, b3Pos point )
 	return total / most;
 }
 
+// Whether a body that hit a bone of a figure goes on, see nbKeepMomentum: the one whose hit the figure takes if it had
+// more momentum than that, any other that is heavier than what it hits there. None at the dynamic bones of a figure
+// that follows its clip or that a network moves, they took what it lost.
+static bool nbGoesOn( const nbWorld* world, int index, int hitBone, b3BodyId other, b3Pos point )
+{
+	const nbFigure* f = world->figures.data + index;
+	if ( f->debrisImpulse <= 0.0f || f->following || f->state == nb_figureTracked )
+	{
+		return false;
+	}
+	if ( B3_ID_EQUALS( f->debrisBody, other ) )
+	{
+		return f->debrisGoesOn;
+	}
+	return b3Body_GetType( other ) == b3_dynamicBody && nbFigureOfBody( world, other, NULL ) != index &&
+		   b3Body_GetMass( other ) > nbMassAtPoint( f, hitBone, point );
+}
+
 // A body heavier than what it hits of a figure keeps the momentum the figure did not take. Its bones are kinematic when it
 // hits, as heavy as the world, so in the step even a ton stopped dead at a hand. It gets back what the contacts took of
 // it, without what they gave the figure, see nbMassAtPoint, and without what came from the bones, which moved toward
-// it: a figure that runs into it goes on pushing it as before.
+// it: a figure that runs into it goes on pushing it as before. The figure takes only the strongest hit of a step, so
+// every other heavy body that hits it in the same step keeps all of its momentum, and hits it again in the next.
 static void nbKeepMomentum( nbWorld* world, const b3ContactEvents* events )
 {
 	for ( int i = 0; i < events->hitCount; ++i )
@@ -11203,12 +11222,12 @@ static void nbKeepMomentum( nbWorld* world, const b3ContactEvents* events )
 		b3BodyId bodyB = b3Shape_GetBody( event->shapeIdB );
 		for ( int side = 0; side < 2; ++side )
 		{
-			int index = nbFigureOfBody( world, side == 0 ? bodyA : bodyB, NULL );
-			const nbFigure* f = index == NB_NULL_INDEX ? NULL : world->figures.data + index;
+			int hitBone;
 			b3BodyId bone = side == 0 ? bodyA : bodyB;
 			b3BodyId other = side == 0 ? bodyB : bodyA;
-			if ( f == NULL || f->debrisGoesOn == false || B3_ID_EQUALS( f->debrisBody, other ) == false ||
-				 event->approachSpeed <= 0.0f )
+			int index = nbFigureOfBody( world, bone, &hitBone );
+			if ( index == NB_NULL_INDEX || event->approachSpeed <= 0.0f ||
+				 nbGoesOn( world, index, hitBone, other, event->point ) == false )
 			{
 				continue;
 			}
@@ -11224,6 +11243,7 @@ static void nbKeepMomentum( nbWorld* world, const b3ContactEvents* events )
 			b3Vec3 spin = b3MulMV( b3Body_GetWorldInverseRotationalInertia( other ), turn );
 			float speed = -b3Dot( b3Body_GetWorldPointVelocity( other, event->point ), toOther );
 			float lost = ( approach - speed ) / ( b3Body_GetInverseMass( other ) + b3Dot( turn, spin ) );
+			const nbFigure* f = world->figures.data + index;
 			float back = b3MinFloat( took, lost ) - ( i == f->debrisEvent ? f->debrisImpulse : 0.0f );
 			if ( back > 0.0f )
 			{
@@ -11298,11 +11318,12 @@ static void nbCollectDebrisHits( nbWorld* world )
 				b3Vec3 boneVelocity = b3Body_GetWorldPointVelocity( boneBody, event->point );
 				float approach = event->approachSpeed - b3Dot( boneVelocity, toOther );
 				impulse = b3Body_GetMass( other ) * approach;
-				if ( impulse > f->debrisImpulse )
+				if ( impulse > 0.0f )
 				{
 					// The bones a network drives are dynamic, the body lost no more to them than they took
 					float most = nbMassAtPoint( f, bone, event->point ) * approach;
 					goesOn = impulse > most && f->state != nb_figureTracked;
+					anyGoesOn = anyGoesOn || goesOn;
 					impulse = b3MinFloat( impulse, most );
 				}
 			}
@@ -11315,7 +11336,6 @@ static void nbCollectDebrisHits( nbWorld* world )
 				f->debrisBody = other;
 				f->debrisEvent = i;
 				f->debrisGoesOn = goesOn;
-				anyGoesOn = anyGoesOn || goesOn;
 			}
 		}
 	}
