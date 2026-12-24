@@ -185,24 +185,6 @@
 #define NB_RISE_REST 1.0f
 #define NB_RISE_TRIES 5
 
-// A figure that pulls itself free, see nbPullFree, moves away from what pins it at most this fast in meters per second,
-// with a force that rises over this time, for so many seconds a try, and the rest of its body with this part of its
-// weight, the grip of its shapes on the ground. It tries where the friction on what is pinned is less than this many
-// times its pull: round limbs roll along, and under blocks and beams of concrete of 60 to 300 kg it got free of 80 % of
-// those that held it with up to 1.2 times its pull, and of half with up to twice. A try that moved it less than this
-// many meters failed, and after so many in a row it waits until this part of that holds it. It lets go once a joint of
-// it comes apart by this many meters, for a humanoid of 1.8 m: an arm that jams under a heavy block tore open at the
-// elbow by up to 31 cm otherwise, and its forearm flew off at 13 m/s.
-#define NB_PULL_SPEED 0.5f
-#define NB_PULL_RAMP 0.3f
-#define NB_PULL_TIME 3.0f
-#define NB_PULL_GRIP 0.6f
-#define NB_PULL_HOPE 2.0f
-#define NB_PULL_MOVED 0.1f
-#define NB_PULL_TRIES 3
-#define NB_PULL_LESS 0.8f
-#define NB_PULL_GAP 0.03f
-
 // Room to get up: a capsule of this radius from this high over the ground up to the height of the figure, and one this far
 // ahead of it, where the figure kneels
 #define NB_ROOM_RADIUS 0.22f
@@ -655,9 +637,6 @@ nbFigureDef nbDefaultFigureDef( void )
 	def.stepReach = 0.45f;
 	def.stepZone = 0.6f;
 	def.crushForce = 600.0f;
-	// What a person who braces against something firm pushes or pulls with, up to 675 N, see "Pushing and Pulling" of
-	// the Canadian Centre for Occupational Health and Safety
-	def.pullForce = 675.0f;
 	def.pushForce = 40.0f;
 	def.restSpeed = 0.4f;
 	def.getUpDelay = 1.0f;
@@ -3153,7 +3132,6 @@ static void nbFall( nbWorld* world, nbFigure* f, bool stunned )
 		f->loadCount = 0;
 		f->loadCrushes = false;
 		f->riseTries = 0;
-		f->pullTries = 0;
 		f->knockdownCount += 1;
 		f->state = nb_figureRagdoll;
 		f->stateTime = 0.0f;
@@ -13217,248 +13195,6 @@ static void nbFindLoads( const nbWorld* world, int index, nbFigure* f, b3Vec3 up
 	}
 }
 
-// What holds a lying humanoid by its arms and legs
-typedef struct nbPin
-{
-	// The body that presses hardest on a bone of an arm or a leg, and that bone
-	b3BodyId bodyId;
-	int bone;
-
-	// What presses down on the arms and legs and on the rest, in newtons, and the friction on all bones it presses on
-	float limbs;
-	float trunk;
-	float friction;
-} nbPin;
-
-// Whether a figure can brace against a body to pull itself free of it: a thing that moves or a ragdoll, not a figure
-// that stands on it
-static bool nbBracesOn( const nbWorld* world, b3BodyId bodyId )
-{
-	int figure = nbFigureOfBody( world, bodyId, NULL );
-	return b3Body_GetType( bodyId ) == b3_dynamicBody &&
-		   ( figure == NB_NULL_INDEX || world->figures.data[figure].state == nb_figureRagdoll );
-}
-
-static nbPin nbFindPin( const nbWorld* world, int index, const nbFigure* f, float timeStep, b3Vec3 up )
-{
-	nbPin pin = { b3_nullBodyId, 0, 0.0f, 0.0f, 0.0f };
-	b3ContactData contacts[NB_CONTACT_CAPACITY];
-	float most = 0.0f;
-	for ( int i = 0; i < f->boneCount; ++i )
-	{
-		bool limb = i >= nb_humanoidUpperArmLeft;
-		b3BodyId bodyId = f->bones[i].bodyId;
-		int count = b3Body_GetContactData( bodyId, contacts, NB_CONTACT_CAPACITY );
-		float pressed = 0.0f;
-		float friction = 0.0f;
-		for ( int c = 0; c < count; ++c )
-		{
-			const b3ContactData* contact = contacts + c;
-			b3BodyId bodyA = b3Shape_GetBody( contact->shapeIdA );
-			bool boneIsA = B3_ID_EQUALS( bodyA, bodyId );
-			b3BodyId other = boneIsA ? b3Shape_GetBody( contact->shapeIdB ) : bodyA;
-			if ( nbFigureOfBody( world, other, NULL ) == index )
-			{
-				continue;
-			}
-
-			// Box3D mixes the friction of two shapes so, see nbBoneDef::friction
-			float grip = sqrtf( b3Shape_GetFriction( contact->shapeIdA ) * b3Shape_GetFriction( contact->shapeIdB ) );
-			float down = 0.0f;
-			for ( int m = 0; m < contact->manifoldCount; ++m )
-			{
-				// The normal points from A to B
-				const b3Manifold* manifold = contact->manifolds + m;
-				float along = b3Dot( manifold->normal, up );
-				float force = 0.0f;
-				for ( int p = 0; p < manifold->pointCount; ++p )
-				{
-					force += manifold->points[p].totalNormalImpulse / timeStep;
-				}
-				friction += grip * force;
-				down += ( boneIsA ? -along : along ) <= -0.3f ? force : 0.0f;
-			}
-			if ( b3Body_GetType( other ) != b3_dynamicBody )
-			{
-				continue;
-			}
-
-			pressed += down;
-			if ( limb && down > most && nbBracesOn( world, other ) )
-			{
-				most = down;
-				pin.bodyId = nbLoadBody( world, other );
-				pin.bone = i;
-			}
-		}
-		if ( pressed > 0.0f )
-		{
-			pin.friction += friction;
-			pin.limbs += limb ? pressed : 0.0f;
-			pin.trunk += limb ? 0.0f : pressed;
-		}
-	}
-	return pin;
-}
-
-// A lying figure held down by more than it can push off begins to pull itself free if that pins its arms or legs and it
-// can hope to, see NB_PULL_HOPE. Until 24 December 2026 it waited, for good if need be: of 98 blocks of concrete of
-// 100 kg on an arm or a leg 95 held it so.
-static void nbTryPullFree( nbWorld* world, int index, nbFigure* f, float timeStep, b3Vec3 up )
-{
-	if ( f->def.pullForce <= 0.0f || f->boneCount != nb_humanoidBoneCount )
-	{
-		return;
-	}
-	nbPin pin = nbFindPin( world, index, f, timeStep, up );
-	if ( B3_IS_NULL( pin.bodyId ) || pin.trunk > pin.limbs || pin.friction > NB_PULL_HOPE * f->def.pullForce ||
-		 ( f->pullTries >= NB_PULL_TRIES && pin.friction > NB_PULL_LESS * f->pullNeed ) )
-	{
-		return;
-	}
-	f->pullTime = timeStep;
-	f->pullBody = pin.bodyId;
-	f->pullRoot = pin.bone >= nb_humanoidThighLeft ? nb_humanoidPelvis : nb_humanoidChest;
-	f->pullFrom = b3SubPos( b3Body_GetPosition( f->bones[f->pullRoot].bodyId ), b3Body_GetPosition( f->pullBody ) );
-	f->pullNeed = pin.friction;
-	f->pullCount += 1;
-	for ( int i = 0; i < NB_PULL_BONES; ++i )
-	{
-		f->pullJoints[i] = b3_nullJointId;
-	}
-}
-
-// The figure stops pulling itself free, and the motors that pull its limbs go
-static void nbEndPull( nbFigure* f )
-{
-	if ( f->pullTime <= 0.0f )
-	{
-		return;
-	}
-	for ( int i = 0; i < NB_PULL_BONES; ++i )
-	{
-		if ( b3Joint_IsValid( f->pullJoints[i] ) )
-		{
-			b3DestroyJoint( f->pullJoints[i], true );
-		}
-		f->pullJoints[i] = b3_nullJointId;
-	}
-	f->pullTime = 0.0f;
-	f->restTime = 0.0f;
-}
-
-// How hard a load, see nbLoadBody, presses on a bone, in newtons, from any side
-static float nbTouchForce( const nbWorld* world, b3BodyId boneId, b3BodyId loadId, float timeStep )
-{
-	b3ContactData contacts[NB_CONTACT_CAPACITY];
-	int count = b3Body_GetContactData( boneId, contacts, NB_CONTACT_CAPACITY );
-	float force = 0.0f;
-	for ( int c = 0; c < count; ++c )
-	{
-		const b3ContactData* contact = contacts + c;
-		b3BodyId bodyA = b3Shape_GetBody( contact->shapeIdA );
-		b3BodyId other = B3_ID_EQUALS( bodyA, boneId ) ? b3Shape_GetBody( contact->shapeIdB ) : bodyA;
-		if ( B3_ID_EQUALS( nbLoadBody( world, other ), loadId ) == false )
-		{
-			continue;
-		}
-		for ( int m = 0; m < contact->manifoldCount; ++m )
-		{
-			for ( int p = 0; p < contact->manifolds[m].pointCount; ++p )
-			{
-				force += contact->manifolds[m].points[p].totalNormalImpulse / timeStep;
-			}
-		}
-	}
-	return force;
-}
-
-// A figure pulls itself free, away from what pins it: it draws a pinned arm in by its bones, and pushes its pelvis off
-// a pinned leg, that comes after. The whole body goes along at the same speed over the ground with the force of its
-// grip there. The pull is a motor between those bones and what pins them, as the figure pushes off that with the free
-// leg or the other hand, so the two together gain no momentum from nothing. Pulled by the chest, an arm stretched out
-// with its hand held flat and its forearm became a lever: in 11 of 71 runs with 150 kg on it its elbow came apart by
-// more than 6 cm. Drawn in by its bones, a leg caught with its foot under a beam.
-static void nbPullFree( nbWorld* world, int index, nbFigure* f, float timeStep, b3Vec3 up )
-{
-	b3BodyId rootId = f->bones[f->pullRoot].bodyId;
-	bool isFree = b3Body_IsValid( f->pullBody ) == false || nbBracesOn( world, f->pullBody ) == false ||
-				  ( ( world->figureUpdates + index ) % NB_CRUSH_PERIOD == 0 &&
-					nbPressingForce( world, index, f, timeStep, up, NULL, NULL, NULL ) <= 0.0f );
-	float gap = 0.0f;
-	for ( int i = 1; i < f->boneCount; ++i )
-	{
-		gap = b3MaxFloat( gap, b3Joint_GetLinearSeparation( f->bones[i].jointId ) );
-	}
-	if ( isFree || gap > NB_PULL_GAP * nbFigureScale( f ) || f->pullTime > NB_PULL_TIME || f->stun > 0.0f ||
-		 f->def.canGetUp == false )
-	{
-		bool moved = isFree || b3Length( b3Sub( b3SubPos( b3Body_GetPosition( rootId ), b3Body_GetPosition( f->pullBody ) ),
-												f->pullFrom ) ) > NB_PULL_MOVED;
-		f->pullTries = moved ? 0 : f->pullTries + 1;
-		nbEndPull( f );
-		return;
-	}
-
-	// From the pinned bones, by how hard they are pressed, toward the trunk, or away from the middle of what pins them
-	// where that is right at the trunk
-	float loads[NB_PULL_BONES] = { 0 };
-	float load = 0.0f;
-	b3Pos root = b3Body_GetWorldCenter( rootId );
-	b3Vec3 away = b3Vec3_zero;
-	for ( int i = nb_humanoidUpperArmLeft; i < nb_humanoidBoneCount; ++i )
-	{
-		b3BodyId boneId = f->bones[i].bodyId;
-		float touch = nbTouchForce( world, boneId, f->pullBody, timeStep );
-		loads[b3MinInt( i - nb_humanoidUpperArmLeft, NB_PULL_BONES - 1 )] += touch;
-		load += touch;
-		away = b3MulAdd( away, touch, b3SubPos( root, b3Body_GetWorldCenter( boneId ) ) );
-	}
-	away = b3MulSV( load > 0.0f ? 1.0f / load : 0.0f, away );
-	away = b3MulSub( away, b3Dot( away, up ), up );
-	if ( b3Length( away ) < NB_PULL_MOVED * nbFigureScale( f ) )
-	{
-		away = b3SubPos( root, b3Body_GetWorldCenter( f->pullBody ) );
-		away = b3MulSub( away, b3Dot( away, up ), up );
-	}
-	away = b3Normalize( away );
-
-	// The whole body goes along over the ground: all of its grip up to half the speed, none from the speed on
-	float ramp = b3MinFloat( 1.0f, f->pullTime / NB_PULL_RAMP );
-	for ( int i = 0; i < f->boneCount; ++i )
-	{
-		b3BodyId bodyId = f->bones[i].bodyId;
-		float speed = b3Dot( b3Body_GetLinearVelocity( bodyId ), away );
-		float part = ramp * b3ClampFloat( 2.0f - 2.0f * speed / NB_PULL_SPEED, 0.0f, 1.0f );
-		b3Body_ApplyForceToCenter( bodyId, b3MulSV( part * NB_PULL_GRIP * NB_FOLLOW_GRAVITY * f->bones[i].mass, away ), true );
-	}
-
-	for ( int i = 0; i < NB_PULL_BONES; ++i )
-	{
-		bool isValid = b3Joint_IsValid( f->pullJoints[i] );
-		if ( isValid == false && loads[i] <= 0.0f )
-		{
-			continue;
-		}
-		if ( isValid == false )
-		{
-			int bone = i == NB_PULL_BONES - 1 ? nb_humanoidPelvis : nb_humanoidUpperArmLeft + i;
-			b3BodyId bodyId = f->bones[bone].bodyId;
-			b3MotorJointDef def = b3DefaultMotorJointDef();
-			def.base.bodyIdA = f->pullBody;
-			def.base.bodyIdB = bodyId;
-			def.base.localFrameA.p = b3Body_GetLocalPoint( f->pullBody, b3Body_GetWorldCenter( bodyId ) );
-			def.base.localFrameB.p = b3Body_GetLocalCenter( bodyId );
-			def.base.collideConnected = true;
-			f->pullJoints[i] = b3CreateMotorJoint( world->physicsWorld, &def );
-		}
-		float part = load > 0.0f ? loads[i] / load : 0.0f;
-		b3MotorJoint_SetLinearVelocity( f->pullJoints[i], b3MulSV( NB_PULL_SPEED, away ) );
-		b3MotorJoint_SetMaxVelocityForce( f->pullJoints[i], ramp * part * f->def.pullForce );
-	}
-	f->pullTime += timeStep;
-}
-
 // Can a lying figure get up where it lies? Ground under its pelvis, room to rise and kneel, nothing on it that it
 // cannot push off, see NB_LOAD_PART. Without room the humanoid looks for room near where it lies and moves there, see
 // nbFindRoom.
@@ -13844,13 +13580,6 @@ static void nbUpdateRagdoll( nbWorld* world, int index, nbFigure* f, float timeS
 		}
 	}
 
-	if ( f->pullTime > 0.0f )
-	{
-		nbSetDamping( f, 0.0f );
-		nbPullFree( world, index, f, timeStep, up );
-		return;
-	}
-
 	// Getting up, checked every eighth update in turn with the other figures
 	if ( f->def.canGetUp == false )
 	{
@@ -13883,11 +13612,6 @@ static void nbUpdateRagdoll( nbWorld* world, int index, nbFigure* f, float timeS
 	b3Pos ground;
 	nbShift shift;
 	f->wait = nbCheckGetUp( world, index, f, up, timeStep, &ground, &shift );
-	if ( f->wait == nb_waitDebris )
-	{
-		nbTryPullFree( world, index, f, timeStep, up );
-		return;
-	}
 	if ( f->wait == nb_waitNone && nbGetsUpAfterBank( f, shift ) && nbStartGetUpAfterBank( world, f, ground, up ) )
 	{
 		return;
@@ -14837,7 +14561,6 @@ nbFigureInfo nbFigure_GetInfo( nbFigureId figureId )
 	info.flinch = b3RotateVector( f->frame.q, f->flinch );
 	info.stepping = ( f->state == nb_figureAnimated && f->balancing ) || nbBalanceStepping( f );
 	info.shifting = f->state == nb_figureGettingUp && f->shiftLeft > 0.0f;
-	info.pulling = f->state == nb_figureRagdoll && f->pullTime > 0.0f;
 	info.following = f->following;
 	info.hitCount = f->hitCount;
 	info.knockdownCount = f->knockdownCount;
@@ -14848,7 +14571,6 @@ nbFigureInfo nbFigure_GetInfo( nbFigureId figureId )
 	info.catchCount = f->catchCount;
 	info.pushCount = f->pushCount;
 	info.letGoCount = f->letGoCount;
-	info.pullCount = f->pullCount;
 	info.matchSwitches = f->matchSwitches;
 	info.matchCatches = f->matchCatches;
 	return info;
@@ -15267,7 +14989,6 @@ void nbFigure_Knockdown( nbFigureId figureId )
 // tools/protomotions/sim/nebenan_sim.c: what the state before left goes
 static void nbLeaveForTracking( nbWorld* world, nbFigure* f )
 {
-	nbEndPull( f );
 	nbEndFollowing( world, f, false );
 	if ( f->state == nb_figureBalancing )
 	{
@@ -15625,7 +15346,6 @@ nbFigureStats nbWorld_GetFigureStats( nbWorldId worldId )
 		stats.catchCount += f->catchCount;
 		stats.pushCount += f->pushCount;
 		stats.letGoCount += f->letGoCount;
-		stats.pullCount += f->pullCount;
 	}
 	return stats;
 }

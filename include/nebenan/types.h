@@ -1709,13 +1709,6 @@ typedef struct nbFigureDef
 	/// nb_waitDebris.
 	float crushForce;
 
-	/// A lying humanoid pinned by its arms or legs under more than it can push off pulls itself free, away from what
-	/// pins it, with at most this many newtons, and what pins it takes the same force the other way: it braces against
-	/// it. The rest of its body moves over the ground with no more than its grip there. It tries only where the
-	/// friction on what is pinned lets it hope to, and gives up after three tries that did not move it, see
-	/// nb_waitDebris. Zero turns it off.
-	float pullForce;
-
 	/// Bodies that push a bone of a standing humanoid sideways, or an arm from any side, with at least this many newtons
 	/// for a few steps make it catch itself, so a slow push moves it instead of meeting a wall: its bones dynamic, its
 	/// joints at full strength toward its pose and its steps after its balance, see nb_figureBalancing. An arm carries no
@@ -1917,8 +1910,7 @@ typedef enum nbFigureWait
 	/// Something stands where it would get up, and near it as well, see nbFigureInfo::shifting
 	nb_waitRoom,
 
-	/// Something too heavy to push off lies on it, see nbFigureDef::crushForce. If that pins an arm or a leg, it may
-	/// pull itself free meanwhile, see nbFigureInfo::pulling.
+	/// Something too heavy to push off lies on it, see nbFigureDef::crushForce
 	nb_waitDebris,
 
 	/// It may not, see nbFigureDef::canGetUp
@@ -1972,9 +1964,6 @@ typedef struct nbFigureInfo
 	/// spine, to its sides and turned about its pelvis, see the roadmap of the game, 26.15
 	bool shifting;
 
-	/// A lying figure pulls an arm or a leg out from under what pins it, see nbFigureDef::pullForce
-	bool pulling;
-
 	/// A standing figure follows its clip with dynamic bones near another figure, see nbFigureDef::engageRadius, or one
 	/// that gets up does beside something loose, see nb_figureGettingUp, until it stands and its bones are on its clip
 	bool following;
@@ -1987,8 +1976,7 @@ typedef struct nbFigureInfo
 	/// Hits that landed, how often the figure was knocked down, got up and broke off getting up, the steps it took to
 	/// catch hits, how often it moved to get up, how often it caught itself and stood again, see nb_figureBalancing, and
 	/// how often a push made it catch itself, see nbFigureDef::pushForce, and how often it was pushed off its clip while
-	/// it followed it and caught itself, see nbFigureDef::engageRadius, and how often it began to pull itself free, see
-	/// nbFigureDef::pullForce
+	/// it followed it and caught itself, see nbFigureDef::engageRadius
 	int hitCount;
 	int knockdownCount;
 	int getUpCount;
@@ -1998,7 +1986,6 @@ typedef struct nbFigureInfo
 	int catchCount;
 	int pushCount;
 	int letGoCount;
-	int pullCount;
 
 	/// How often a figure that walks after a bank of motions went over to another frame, see nbFigure_SetMotionBank
 	int matchSwitches;
@@ -2092,8 +2079,7 @@ typedef struct nbFigureStats
 
 	/// Since the figures were made: hits that landed, knockdowns, get-ups, get-ups broken off, steps to catch hits, moves
 	/// to get up where there was room, how often a figure caught itself and stood again, how often a push made a
-	/// standing figure catch itself, how often a figure was pushed off the clip it followed, and how often one began to
-	/// pull itself free
+	/// standing figure catch itself, and how often a figure was pushed off the clip it followed
 	int hitCount;
 	int knockdownCount;
 	int getUpCount;
@@ -2103,7 +2089,6 @@ typedef struct nbFigureStats
 	int catchCount;
 	int pushCount;
 	int letGoCount;
-	int pullCount;
 
 	/// How often a strike of a clip landed on another figure, see nbFigure_Strike
 	int strikeCount;

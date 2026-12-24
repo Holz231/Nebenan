@@ -2611,16 +2611,6 @@ höchstens 5 s. Bis 24. Dezember 2026 hielt sie jede Last am Boden, schon eine K
 nichts auf. Nur wer einen schlafenden Körper mit `b3Body_SetTransform` von ihr wegversetzt, weckt ihn danach mit
 `b3Body_SetAwake`, sonst behält Box3D die Berührung, und sie wartet weiter.
 
-**Ein eingeklemmtes Glied herausziehen.** Klemmt eine zu schwere Last einem liegenden Menschen der Bibliothek Arme oder
-Beine ein, zieht er sie heraus, statt nur zu warten. Er stützt sich an dem ab, was ihn einklemmt, und zieht mit
-höchstens `pullForce`, 675 N. Einen Arm zieht er zu sich heran, von einem Bein schiebt er sein Becken weg. Der übrige
-Körper rutscht gleich schnell mit, höchstens 0,5 m/s, und nur mit der Kraft, mit der er am Boden Halt hat. Er versucht
-es nur, wo die Reibung am eingeklemmten Glied höchstens doppelt so groß ist wie seine Kraft. Ein Versuch dauert
-höchstens 3 s. Nach drei Versuchen ohne Fortschritt wartet er, bis weniger auf ihm lastet. Gibt ein Gelenk 3 cm nach,
-lässt er los. `nbFigureInfo::pulling` sagt, dass er zieht, `pullCount`, wie oft er es versucht hat. Von 689 Figuren mit
-60 bis 150 kg Beton auf Arm oder Bein standen 25 s später 399, vorher 20, siehe die Roadmap. 300 kg und mehr halten fast
-jede fest. Mit `pullForce` = 0 wartet er wie bisher.
-
 **Platz zum Aufstehen suchen.** Fehlt einem Menschen der Bibliothek nur der Platz, etwa mit dem Kopf unter einem Tisch
 oder an der Kante einer Platte über ihm, rückt er, statt zu warten, nach Kapitel 26.15 der Roadmap des Spiels. Er sucht
 in fester Reihenfolge: 30 und 60 cm zurück entlang seiner Wirbelsäule, 30 und 60 cm zu jeder Seite, dann um eine
@@ -3296,7 +3286,6 @@ beim Einbinden nicht gebaut.
 | `knockdownImpulse` | 50 N s | Ab diesem Treffer werden die Knochen einer stehenden Figur dynamisch, und sie fängt sich mit Schritten oder fällt, darunter zuckt sie zurück und tritt nach. Beim Aufstehen fällt sie schon ab einem Viertel |
 | `flinchScale`, `flinchLimit`, `flinchHertz` | 0,008 rad pro N s, 0,5 rad, 2 Hz | Wie weit der Rumpf bei einem schwachen Treffer zurückzuckt und wie schnell er sich wieder aufrichtet. Trifft der Stoß Knochen mit eigener Feder, nur mit dem, was ihr Gelenk weitergibt. Die Grenze gilt auch für jede Feder eines Knochens. Um die Achse die Wirbelsäule hinauf dreht sich der Oberkörper des Menschen der Bibliothek 2,5-mal so weit und so viel schneller zurück, bis zu der Drehung, die seine Wirbelsäule erlaubt, siehe Drehung um die Längsachse |
 | `crushForce` | 600 N | Eine Last von oben ab dieser Kraft wirft eine stehende Figur um, beim Aufstehen und Abfangen ab einem Viertel. Was ihre Knochen beiseiteschieben, zählt nicht. Unter einer Last bis zu zwei Dritteln davon steht eine liegende Figur auf und wirft sie ab, siehe Aufstehen unter einer Last |
-| `pullForce` | 675 N | Mit höchstens dieser Kraft zieht ein liegender Mensch Arme und Beine unter einer Last heraus, die er nicht abwerfen kann, siehe Ein eingeklemmtes Glied herausziehen. So viel drückt oder zieht ein Mensch, der sich an etwas Festem abstützt, laut dem kanadischen Zentrum für Arbeitsschutz (CCOHS). Null schaltet es ab |
 | `pushForce` | 40 N | Drückt ein Körper einen Knochen eines stehenden Menschen ein paar Schritte lang mit dieser Kraft seitlich, fängt er sich, statt eine Wand zu bleiben, und bleibt dynamisch, solange es mit der Hälfte drückt, siehe Drücken. Null schaltet es ab |
 | `engageRadius` | 0 m | Steht das Becken einer anderen Figur näher, folgt eine stehende Figur ihrem Clip mit dynamischen Knochen: Der Clip gibt die Haltung, Gelenke und Antriebe machen die Bewegung, siehe Kämpfer machen die Bewegung selbst. Null lässt sie kinematisch |
 | `restSpeed` | 0,4 m/s | Bewegen sich die Knochen eines Ragdolls im Mittel langsamer, liegt er still |
@@ -4216,7 +4205,7 @@ lange die Threads im Löser rechnen und worauf sie sonst warten.
 ## Tests und Benchmark
 
 ```sh
-build/bin/nebenan_test            # 348 Tests: Geometrie, Voronoi, Hüllen, Öffnungen, Stöße, Stützgraph, Etagen, Lastprüfung, Mauern, Schutt, Ruhe, Durchschlagen, Threads, Knoten, große Blöcke, Gelenke in Paketen und Gebieten, Suchbaum, Kontaktlisten, Streaming, Stream, Laden im Hintergrund, Speichern und Zurückholen, gemeinsamer Thread-Pool, Ruhe-Prüfung auf den Workern, Schritt auf eigenem Thread, Schritte pro Bild, Takt der Physik, Wahl der Threads, Profil und Skalierung, Figuren, Ausgleichsschritt, Abfangen, rudernde Arme, Muskeln, Treffer entlang des Skeletts, Kegel je Richtung, Gelenke wie beim Menschen, Drehung um die Längsachse, Armature, ruhiger Kopf, Drücken, Füße auf dem Boden, Platz zum Aufstehen, Aufstehen unter einer Last, ein eingeklemmtes Glied herausziehen, Ragdoll durch die Wand, dünne Bretter, Bank der Bewegungen, Steuerung über die Bank, Determinismus …
+build/bin/nebenan_test            # 346 Tests: Geometrie, Voronoi, Hüllen, Öffnungen, Stöße, Stützgraph, Etagen, Lastprüfung, Mauern, Schutt, Ruhe, Durchschlagen, Threads, Knoten, große Blöcke, Gelenke in Paketen und Gebieten, Suchbaum, Kontaktlisten, Streaming, Stream, Laden im Hintergrund, Speichern und Zurückholen, gemeinsamer Thread-Pool, Ruhe-Prüfung auf den Workern, Schritt auf eigenem Thread, Schritte pro Bild, Takt der Physik, Wahl der Threads, Profil und Skalierung, Figuren, Ausgleichsschritt, Abfangen, rudernde Arme, Muskeln, Treffer entlang des Skeletts, Kegel je Richtung, Gelenke wie beim Menschen, Drehung um die Längsachse, Armature, ruhiger Kopf, Drücken, Füße auf dem Boden, Platz zum Aufstehen, Aufstehen unter einer Last, Ragdoll durch die Wand, dünne Bretter, Bank der Bewegungen, Steuerung über die Bank, Determinismus …
 build/bin/nebenan_benchmark 4     # Zahl = Threads für Bruch und Physik, 0 = so viele, wie ein Spiel nähme
 build/bin/nebenan_benchmark scaling   # die Städte unter Beschuss mit 1, 2, 4 … Threads und die Tabelle der Skalierung
 build/bin/nebenan_benchmark rates     # die Städte unter Beschuss mit 30, 60 und 120 Hz, was eine simulierte Sekunde kostet
@@ -4352,10 +4341,11 @@ glslang und SPIRV-Cross geprüft. Ein Lauf von sokol-shdc schreibt ihn neu.
   seinen Füßen, wacht er seit `active-ragdoll-21` stehend auf, siehe Aufwachen im Stand, aber nur, wenn Rumpf und Kopf
   dort Platz haben.
 - Lastet Schutt mit mehr als 400 N auf einem Ragdoll, wartet er, bis er fort ist (`nb_waitDebris`), wie Kapitel 26.15
-  der Roadmap des Spiels es will, notfalls für immer. Leichteres wirft er ab, siehe Aufstehen unter einer Last, und ein
-  eingeklemmtes Glied zieht er heraus, wenn seine Kraft reicht. Liegt der Schutt auf Rumpf oder Kopf, wiegt er 300 kg
-  oder mehr, oder hängt der Fuß hinter einem Balken fest, kommt er meist nicht frei. Den Block mit dem freien Bein
-  wegzudrücken oder anzuheben, versucht er nicht; das soll später das Netz nach Aufnahmen lernen, siehe E17 der Roadmap.
+  der Roadmap des Spiels es will, notfalls für immer: Er zieht kein Glied heraus. Das soll später das Netz nach
+  Aufnahmen lernen, siehe E17 der Roadmap. Leichteres wirft er ab, siehe Aufstehen unter einer Last. In der Szene der
+  Tests bleibt ein Block von 154 kg, der auf eine Figur fällt, die hinter einer Wand aus Brettern aufsteht, in 4 der 11
+  von 32 Bruchmustern, in denen sie durchbricht, auf ihr liegen, dreimal halb auf dem Boden auf einem Arm oder Bein,
+  einmal ganz auf dem Bauch, auf `active-ragdoll-26` in 6 von 13, siehe F51 der Roadmap.
 - Box3D hält Kontakte weich. Presst ein Ragdoll, der mit 1 000 N s gegen Beton fliegt, eine Hand mit 13 m/s an die
   Wand, kann sie für einen Schritt mit ihrem Mittelpunkt 5 mm in ihr liegen, bevor ihr Kontakt sie herausdrückt. Im Test
   der Wand bleibt kein Knochen zwei Schritte in Folge in ihr.
