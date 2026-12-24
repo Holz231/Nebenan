@@ -58,9 +58,7 @@ class RecordedPushes:
         at = (seconds * self.rate[rows]).clamp(0.0, float(self.integral.shape[1] - 1))
         low = at.floor().long().clamp(max=self.integral.shape[1] - 2)
         part = at - low
-        values = self.integral[rows]
-        below = values.gather(1, low[:, None])[:, 0]
-        above = values.gather(1, (low + 1)[:, None])[:, 0]
+        below, above = self.integral[rows, low], self.integral[rows, low + 1]
         return below + part * (above - below)
 
     def forces(self, ids, times, seconds):

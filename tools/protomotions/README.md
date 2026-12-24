@@ -28,6 +28,8 @@ ist hier nicht gelaufen.
 | `sim/sim_check.c` | prüft sie ohne Python: Ein zweiter Lauf und ein Lauf mit allen Figuren in einer Welt enden bitgleich |
 | `sim/nebenan/env.py` | der Zugang dazu aus Python, braucht nur numpy |
 | `sim/nebenan/simulator.py` | der Simulator `nebenan` für ProtoMotions |
+| `sim/nebenan/faster.py` | rechnet eine Umrechnung von ProtoMotions, die über ein Drittel jeder Epoche kostete, mit demselben Ergebnis schneller; der Simulator setzt sie beim Anmelden ein |
+| `sim/test_faster.py` | stellt sie neben die von ProtoMotions, auf der CPU und der Grafikkarte |
 | `sim/run.py` | startet ein Skript von ProtoMotions mit diesem Simulator |
 | `sim/test_sim.py`, `sim/rate_sim.py` | stellen die gemeinsame Bibliothek neben die Kinematik von ProtoMotions und messen ihr Tempo |
 | `export_tracker.py` | schreibt das trainierte Netz aus einem Checkpoint als Datei für die Bibliothek (`nbCreateTracker`) und eine Bewegung dazu, und stellt die Rechnung der Bibliothek neben die von ProtoMotions; läuft in dessen Umgebung über `sim/run.py` |
@@ -3298,6 +3300,10 @@ Netz im Spiel nach einem Sturz folgt. `training9.sh` macht das für die 30 Stile
 rechnet die Aufnahmen auf das Modell um (`export_gait.py`), spiegelt, schneidet, packt und legt sie hinter die
 Bewegungen von Training 8c.
 
+**Seit dem 24. Dezember 2026** hält das Skript an, wenn das Aufnahmeprogramm bei einem Stil abbricht; vorher lief es
+weiter und meldete Erfolg. Es verlangt `WORK` und `OUT`, prüft vorher Bänke, Grunddatei und Stöße und schreibt die Arten
+der Bewegungen als `.sources` neben die neue Datei.
+
 **Hier geprüft** (mit der Bank von CMU und den Bänken der 30 Stile): 60 von 60 Stürzen aufgestanden und aufgenommen; die
 Aufnahmen beginnen flach in der Lage der Ragdoll (Becken meist 0,11 m hoch), gehen in einer halben Sekunde in die
 Aufnahme über und enden stehend; 4,1 bis 5,6 s lang. `export_gait.py` stellt die Knochen aus dem Geschriebenen wieder
@@ -3314,7 +3320,7 @@ in `~/v8d/banks`, Ergebnis `nebenan_mimic_t8d`); `~/nb-t8` steht für den Ordner
 2. Die Bewegungen schreiben (mit 20 Stürzen je Stil etwa 600 Stürze, rund 2 × 46 min Aufnahme):
 
    ```
-   BANKS=~/v8d/banks GETUP=~/data/cmu/getup.nbbank BASE=~/nebenan_t8d.pt OUT=~/nebenan_t9.pt \
+   BANKS=~/v8d/banks GETUP=~/data/cmu/getup.nbbank BASE=~/nebenan_t8d.pt WORK=~/v9 OUT=~/nebenan_t9.pt \
      bash ~/nb-t8/tools/protomotions/training9.sh
    ```
 

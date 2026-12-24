@@ -39,6 +39,8 @@ class Sim:
             self.lib.nbsim_momentum.argtypes = [ctypes.c_int, FLOATS]
         if hasattr(self.lib, 'nbsim_force'):
             self.lib.nbsim_force.argtypes = [ctypes.c_int, INTS, INTS, FLOATS, FLOATS]
+        if hasattr(self.lib, 'nbsim_read_envs'):
+            self.lib.nbsim_read_envs.argtypes = [ctypes.c_int, INTS] + [FLOATS] * 6
         self.lib.nbsim_set_targets.argtypes = [FLOATS]
         if hasattr(self.lib, 'nbsim_set_targets_on'):
             self.lib.nbsim_set_targets_on.argtypes = [FLOATS] * 2
@@ -122,14 +124,14 @@ class Sim:
         self.lib.nbsim_reset(len(ids), ids.ctypes.data_as(INTS), *[floats(a) for a in arrays])
         self.body_force[ids] = 0.0
         self.dof_force[ids] = 0.0
-        self.read(0.0)
+        self._read_envs(ids)
 
     def push(self, envs, velocity, spin):
         """Adds a velocity and an angular velocity about the root, in the world, to the whole figures of envs"""
         ids = np.ascontiguousarray(envs, np.int32)
         arrays = [np.ascontiguousarray(a, np.float32) for a in (velocity, spin)]
         self.lib.nbsim_push(len(ids), ids.ctypes.data_as(INTS), *[floats(a) for a in arrays])
-        self.read(0.0)
+        self._read_envs(ids)
 
     def hit(self, envs, bones, impulses, spots=None):
         """A hit on one bone of each figure of envs, as a game hits a figure a network drives: the bones in the order of
@@ -188,6 +190,16 @@ class Sim:
     def read(self, seconds):
         for world in range(self.worlds):
             self.lib.nbsim_read_world(world, seconds, *self._arrays())
+
+    def _read_envs(self, ids):
+        """Reads the figures of ids alone: the others stand where they stood after the last step. Until 24 December
+        2026 every reset and every push read all of them again on one core, 1.2 ms for 1024, as with a library built
+        before that"""
+        if hasattr(self.lib, 'nbsim_read_envs'):
+            self.lib.nbsim_read_envs(len(ids), ids.ctypes.data_as(INTS), *[floats(a) for a in (
+                self.body_pos, self.body_rot, self.body_vel, self.body_spin, self.dof_pos, self.dof_vel)])
+        else:
+            self.read(0.0)
 
     def _step_world(self, world, seconds, substeps, times):
         self.lib.nbsim_step_world(world, seconds, substeps, times)

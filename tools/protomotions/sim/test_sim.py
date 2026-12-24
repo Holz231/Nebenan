@@ -162,5 +162,22 @@ again = all(np.array_equal(runs[0][k], runs[2][k]) for k in (1, 2))
 print('a force held on one bone for %d steps: the pushed figures take it as momentum within %.2e N s of %.1f; the others '
       'step bit for bit as without it: %s (two worlds without it: %s)' % (
           steps, float(np.abs(runs[1][0][pushed] - expected).max()), float(np.abs(expected).max()), same, again))
+# after a reset or a push the library gives only the figures it moved anew: every array has to be what a reading of all
+# figures gives
 sim = Sim(sys.argv[1], envs, worlds=4, gravity=False)
+sim.reset(np.arange(envs), root_pos, root_rot, zero3, zero3, dof_pos, zerod)
+whole = True
+for k in range(steps):
+    sim.set_targets(0.1 * np.roll(dof_pos, k, axis=1))
+    sim.step(seconds=seconds, substeps=4)
+    some = np.arange(k, envs, 7)
+    if k % 2 == 0:
+        sim.reset(some, root_pos[some], root_rot[some], zero3[some], zero3[some], dof_pos[some], zerod[some])
+    else:
+        sim.push(some, forces[some] * 0.02, forces[some] * 0.01)
+    had = [a.copy() for a in (sim.body_pos, sim.body_rot, sim.body_vel, sim.body_spin, sim.dof_pos, sim.dof_vel)]
+    sim.read(0.0)
+    now = (sim.body_pos, sim.body_rot, sim.body_vel, sim.body_spin, sim.dof_pos, sim.dof_vel)
+    whole = whole and all(np.array_equal(a, b) for a, b in zip(had, now))
+print('figures read alone after a reset or a push are those of a reading of all: %s' % whole)
 sim.close()

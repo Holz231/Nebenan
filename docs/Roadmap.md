@@ -20389,6 +20389,97 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Was offen ist: Proto und Häuser (24. Dezember 2026)
+
+Auf Wunsch des Nutzers („alles in die Roadmap“) an einer Stelle gesammelt. Getrennt, weil der Nutzer gerade nur das Netz
+und sein Training vorbereitet.
+
+**Proto: Netz, Trainingsdaten, Trainings-Simulator.** Die Bewegungen und der Simulator für 8d sind fertig; wann das
+Training neu beginnt, sagt der Nutzer. Was darüber hinaus fehlt:
+
+| Punkt | Was fehlt | Wann |
+| --- | --- | --- |
+| Aufstehen (E11 R3) | Die Bewegungen für Training 9 sind nicht geschrieben. `training9.sh` macht das ohne Training: 600 Stürze der Figur und wie sie aufsteht. Danach ist zu messen, ob die Auswertung mit den zusätzlichen Bewegungen in die 12 GB der Grafikkarte passt; mit denen von 8d belegt sie 9,8 GB. | jederzeit |
+| Fallen und Auffangen im Netz (E11) | Heute verlässt eine Figur, die zu weit von ihrer Animation liegt, das Netz und wird schlaff. Das Netz muss lernen, zu fallen, sich abzufangen und selbst aufzustehen. | mit Training 9 |
+| Treppen, Hänge, Schutt (F97) | Das Netz sieht den Boden nicht. Weg 2 aus „Die Figur bleibt immer im Netz“: eine Höhenkarte um die Figur als Eingabe, geübt auf dem Gelände von `mlp_complex_terrain.py`. Der Simulator nimmt Gelände schon an. | nach 8d |
+| Blick und Hand zu einem Ziel | Eine Eingabe „schau dorthin“, keine IK (Entscheidung vom 16. Dezember). Dafür braucht es keine neuen Aufnahmen. | nach 8d |
+| Tritte, Klettern, Springen (E13, E14) | Aufnahmen oder erzeugte Clips mit passender Lizenz. | wenn es sie gibt |
+| Sich befreien, eine Last wegdrücken (E17) | Eigene Aufnahmen des Nutzers. Im Code ist davon nichts mehr. | wenn es sie gibt |
+
+Bekannt und so gelassen: In 4,6 % der Bilder der Bank zum Aufstehen liegt ein Gelenk mehr als 5° über seiner Grenze,
+meist ein Oberschenkel zur Seite (Entscheidung des Nutzers, Hüfte und Rumpf bleiben). Das Überblenden zwischen zwei
+Stellen der Bank legte zuletzt in 2,0 % (HandsInPockets) und 2,6 % (ArmsFolded) der Bilder einen Arm in den Körper; so
+zeigt es auch das Spiel.
+
+**Häuser: nur für das Spiel, nicht für Proto.** In `fracture.c` und `stream.c` ist kein Fehler mehr bekannt. Offen sind
+Grenzen:
+
+- **Beschädigte Häuser bleiben geladen, solange etwas an ihnen lose ist.** Von 192 Mauern, je eine Granate, waren 21
+  nach 60 s noch da, wegen 30 verkeilter Stücke. Falsch ist daran nichts, es kostet Speicher, rund 0,37 MB je Haus aus
+  240 Stücken. Abhilfe: schlafende Stücke mitspeichern.
+- **Decken klappen nicht als Rampe herunter** (Kapitel 17.4 der Roadmap des Spiels).
+- **Der Einsturz ist ein Modell.** Er zählt, wie viel Wand noch steht, nicht was sie trägt. Schutt auf einem Haus zählt
+  nicht mit, und ein Haus ohne flache Decken stürzt nie ganz ein.
+- **Gespeicherte Häuser liest nur derselbe Build.** Der Puffer von `nbSaveDestructibles` taugt für den Stream, nicht für
+  Spielstände.
+- **Große Trümmer können durch dünne Wände,** wenn sie in einem Schritt weiter fliegen, als die Wand dick ist, und unter
+  `debrisSweepDistance` bleiben.
+
+`figure_balance.c` ist nicht gelesen. Mit dem Netz läuft es nie.
+
+### Trainings-Code durchgesehen: eine Epoche ein Drittel schneller (24. Dezember 2026)
+
+Der Nutzer wollte Fehler und Optimierungen für Proto und das Training gesucht haben. Gelesen sind der Simulator
+(`nebenan_sim.c` und alles in `sim/nebenan`), das Rezept von 8d, die Skripte für Daten, Checkpoints und Export und die
+Stellen in ProtoMotions, die sie benutzen. Trainiert wurde nicht, nur je ein paar Epochen zum Messen.
+
+**Wo die Zeit blieb.** Im größten Posten steckte eine Umrechnung, die niemand braucht: ProtoMotions rechnet in jedem
+Schritt zweimal die Gelenkwinkel der Animation in Drehungen um (`mimic.ref_lr`), ein Gelenk nach dem anderen. Kein Teil
+von ProtoMotions und kein Rezept hier liest das Ergebnis. Weglassen geht nicht, ProtoMotions prüft, dass es da ist.
+
+| Teil, 1 024 Figuren, je Epoche | vorher | jetzt |
+| --- | ---: | ---: |
+| Animation für das Netz bereitstellen (`publish`) | 2,2 s | 0,5 s |
+| Ziele der Gelenke setzen | 0,15 s | 0,06 s |
+| Figuren zurücksetzen (`Sim.reset`) | 0,05 s | 0,02 s |
+| Physik (`Sim.step`), unverändert | 0,36 s | 0,41 s |
+| **ganze Epoche, ohne Messpunkte** | 3,5 bis 4,4 s | 2,3 bis 2,8 s |
+
+Gemessen mit den 2 432 Stücken von CrowdDNA auf dem freien Rechner. Die Spannen sind die mittleren Epochen von drei
+Läufen vorher und vier jetzt. Zwei davon und die Teile in der Tabelle rechneten noch mit den Zielen auf mehreren Kernen
+(unten). Ein Schritt der Auswertung braucht 82 statt 154 ms, gemessen neben anderen Läufen. Die zwei Auswertungen von
+Training 8 hatten 11 seiner 41 Minuten gekostet.
+
+**Gebaut**, die Dateien von ProtoMotions bleiben, wie sie sind:
+
+- `sim/nebenan/faster.py` rechnet dieselbe Umrechnung für alle Gelenke zugleich: 1,2 statt 16,2 ms.
+- Der Simulator fragte die Animation in jedem Schritt ein zweites Mal ab, für eine Haltung, die das Netz gerade gesehen
+  hatte. Er nimmt jetzt diese (`residual.py`).
+- Nach jedem Zurücksetzen und jedem Stoß las er alle Figuren neu. Er liest nur noch die bewegten (`nbsim_read_envs`).
+
+**Nichts ändert sich am Training.** Alt und neu zur selben Zeit mit derselben Saat gestartet, sind nach vier Epochen mit
+512 Figuren alle Zahlen des Simulators, alle Ziele und alle Gewichte des Netzes auf das Bit dieselben. Auch ein Teil
+einer Auswertung endet gleich. Zu verschiedenen Zeiten gestartet, endete derselbe alte Stand allerdings mit einem von
+zwei Netzen, bei gleichem Simulator in der ersten Epoche. Woran das liegt, ist nicht untersucht; mit der Änderung hat es
+nichts zu tun.
+
+**Gemessen und nicht gebaut:** die Ziele der Gelenke auf allen Kernen zugleich setzen. Das dauert 1,45 statt 1,09 ms,
+die Arbeit ist zu klein für die Threads.
+
+**Ein Fehler in `training9.sh` (behoben).** Das Skript schreibt die Bewegungen zum Aufstehen. Stürzte das
+Aufnahmeprogramm mittendrin ab, lief es weiter und meldete Erfolg, nachgestellt mit einem Programm, das bei einem Stil
+abbricht. Jetzt hält es an. Es schreibt auch die Arten der Bewegungen neben die Datei; ohne sie hätte `mimic_match8.py`
+nicht gemerkt, wenn die Stöße von CrowdDNA fehlen. Es prüft vorher, ob alles da ist, und verlangt `WORK` und `OUT` wie
+`training8.sh`. Ein Durchlauf mit einem Sturz je Stil geht ganz durch.
+
+**Verdacht, der sich nicht bestätigt hat:** Eine Figur kann etwas anders enden, wenn mehr Figuren in ihrer Welt sind,
+auch 100 m entfernte. In der Luft stimmten alle 768 Figuren überein; tief im Boden steckend wichen 4 von 768 ab, die
+erste um 1,4 cm. Das gab es auch mit dem Simulator vom 16. Dezember. Es braucht also Berührungen, ein Stoß zwischen
+Figuren ist es nicht. Bei gleich vielen Welten ist jeder Lauf auf das Bit gleich, für das Training ist es ohne Folgen.
+
+Geprüft unter Linux, MinGW und MSVC (`nebenan_sim_check`), dazu `test_sim.py` mit einer neuen Prüfung, das neue
+`test_faster.py` und `smoke_env.py` mit dem Rezept von 8d.
+
 ### Der Fuß zitterte an seiner Grenze: im Löser behoben (24. Dezember 2026)
 
 Der Nutzer ließ den Trainings-Simulator neu bauen („Ja, neu bauen“). Der gebaute war vom 16. Dezember, älter als

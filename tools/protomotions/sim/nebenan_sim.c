@@ -1010,91 +1010,110 @@ NBSIM_API void nbsim_momentum( int env, float* out )
 	out[2] = model.z;
 }
 
-// Reads the figures of a world into the rows of the arrays that are theirs: of every body its place, rotation, velocity
-// and angular velocity in the world, and the coordinates of the joints and their speeds. With seconds above 0, the
-// length of the last step, also the force the ground pushes every body with, averaged over that step, and the torque
-// the spring of every joint pulled with, along its coordinates; with 0 these two arrays stay as they are.
+// Reads a figure into the rows of the arrays that are its own: of every body its place, rotation, velocity and angular
+// velocity in the world, and the coordinates of the joints and their speeds. With seconds above 0, the length of the
+// last step, also the force the ground pushes every body with, averaged over that step, and the torque the spring of
+// every joint pulled with, along its coordinates; with 0 these two arrays stay as they are.
+static void ReadFigure( int e, float seconds, float* bodyPos, float* bodyRot, float* bodyVel, float* bodySpin,
+						float* bodyForce, float* dofPos, float* dofVel, float* dofForce )
+{
+	const Env* env = s.envs + e;
+	b3Vec3 p[N], spin[N];
+	b3Quat q[N];
+	for ( int i = 0; i < N; ++i )
+	{
+		size_t row = (size_t)e * N + (size_t)i;
+		b3Pos place = b3Body_GetPosition( env->body[i] );
+		p[i] = b3SubPos( place, b3ToPos( b3Vec3_zero ) );
+		q[i] = b3Body_GetRotation( env->body[i] );
+		spin[i] = b3Body_GetAngularVelocity( env->body[i] );
+		b3Vec3 arm = b3SubPos( b3Body_GetWorldCenter( env->body[i] ), place );
+		b3Vec3 v = b3Sub( b3Body_GetLinearVelocity( env->body[i] ), b3Cross( spin[i], arm ) );
+		Put( bodyPos + 3 * row, p[i] );
+		Put( bodyRot + 4 * row, q[i].v );
+		bodyRot[4 * row + 3] = q[i].s;
+		Put( bodyVel + 3 * row, v );
+		Put( bodySpin + 3 * row, spin[i] );
+		if ( seconds > 0.0f )
+		{
+			b3Vec3 force = b3Vec3_zero;
+			b3ContactData contacts[8];
+			int count = b3Body_GetContactData( env->body[i], contacts, 8 );
+			for ( int c = 0; c < count; ++c )
+			{
+				// Only report the ground pushing on this body. Bones of the same figure can touch too.
+				// The normal points from A to B, so the impulse on the body is positive when A is the ground.
+				b3ShapeId ground = s.ground[e % s.worldCount];
+				bool groundIsA = B3_ID_EQUALS( contacts[c].shapeIdA, ground );
+				if ( groundIsA == false && B3_ID_EQUALS( contacts[c].shapeIdB, ground ) == false )
+				{
+					continue;
+				}
+				for ( int m = 0; m < contacts[c].manifoldCount; ++m )
+				{
+					const b3Manifold* manifold = contacts[c].manifolds + m;
+					float impulse = 0.0f;
+					for ( int k = 0; k < manifold->pointCount; ++k )
+					{
+						impulse += manifold->points[k].totalNormalImpulse;
+					}
+					force = b3Add( force, b3MulSV( ( groundIsA ? impulse : -impulse ) / seconds, manifold->normal ) );
+				}
+			}
+			Put( bodyForce + 3 * row, force );
+		}
+	}
+	float* pos = dofPos + (size_t)e * (size_t)s.dofCount;
+	float* vel = dofVel + (size_t)e * (size_t)s.dofCount;
+	float* pull = seconds > 0.0f ? dofForce + (size_t)e * (size_t)s.dofCount : NULL;
+	for ( int i = 1; i < N; ++i )
+	{
+		int up = s.bones[i].parent;
+		b3Quat frame = b3MulQuat( q[up], s.bones[i].restTransform.q );
+		b3Vec3 turned = ToVector( b3MulQuat( b3Conjugate( frame ), q[i] ) );
+		b3Vec3 turning = b3RotateVector( b3Conjugate( frame ), b3Sub( spin[i], spin[up] ) );
+		if ( s.dofs[i] == 1 )
+		{
+			pos[s.dofStart[i]] = b3Dot( turned, s.hinge[i] );
+			vel[s.dofStart[i]] = b3Dot( turning, s.hinge[i] );
+			if ( seconds > 0.0f )
+			{
+				pull[s.dofStart[i]] = s.hingeSign[i] * b3RevoluteJoint_GetSpringTorque( env->joint[i] );
+			}
+		}
+		else if ( s.dofs[i] == 3 )
+		{
+			Put( pos + s.dofStart[i], turned );
+			Put( vel + s.dofStart[i], turning );
+			if ( seconds > 0.0f )
+			{
+				// Box3D has the torque on the second body of the joint, in the world
+				b3Vec3 torque = b3SphericalJoint_GetSpringTorque( env->joint[i] );
+				torque = b3RotateVector( b3Conjugate( frame ), s.boneIsB[i] ? torque : b3Neg( torque ) );
+				Put( pull + s.dofStart[i], torque );
+			}
+		}
+	}
+}
+
+// Reads the figures of a world, see ReadFigure. Different worlds may be read at the same time.
 NBSIM_API void nbsim_read_world( int world, float seconds, float* bodyPos, float* bodyRot, float* bodyVel, float* bodySpin,
 								 float* bodyForce, float* dofPos, float* dofVel, float* dofForce )
 {
 	for ( int e = world; e < s.envCount; e += s.worldCount )
 	{
-		const Env* env = s.envs + e;
-		b3Vec3 p[N], spin[N];
-		b3Quat q[N];
-		for ( int i = 0; i < N; ++i )
-		{
-			size_t row = (size_t)e * N + (size_t)i;
-			b3Pos place = b3Body_GetPosition( env->body[i] );
-			p[i] = b3SubPos( place, b3ToPos( b3Vec3_zero ) );
-			q[i] = b3Body_GetRotation( env->body[i] );
-			spin[i] = b3Body_GetAngularVelocity( env->body[i] );
-			b3Vec3 arm = b3SubPos( b3Body_GetWorldCenter( env->body[i] ), place );
-			b3Vec3 v = b3Sub( b3Body_GetLinearVelocity( env->body[i] ), b3Cross( spin[i], arm ) );
-			Put( bodyPos + 3 * row, p[i] );
-			Put( bodyRot + 4 * row, q[i].v );
-			bodyRot[4 * row + 3] = q[i].s;
-			Put( bodyVel + 3 * row, v );
-			Put( bodySpin + 3 * row, spin[i] );
-			if ( seconds > 0.0f )
-			{
-				b3Vec3 force = b3Vec3_zero;
-				b3ContactData contacts[8];
-				int count = b3Body_GetContactData( env->body[i], contacts, 8 );
-				for ( int c = 0; c < count; ++c )
-				{
-					// Only report the ground pushing on this body. Bones of the same figure can touch too.
-					// The normal points from A to B, so the impulse on the body is positive when A is the ground.
-					bool groundIsA = B3_ID_EQUALS( contacts[c].shapeIdA, s.ground[world] );
-					if ( groundIsA == false && B3_ID_EQUALS( contacts[c].shapeIdB, s.ground[world] ) == false )
-					{
-						continue;
-					}
-					for ( int m = 0; m < contacts[c].manifoldCount; ++m )
-					{
-						const b3Manifold* manifold = contacts[c].manifolds + m;
-						float impulse = 0.0f;
-						for ( int k = 0; k < manifold->pointCount; ++k )
-						{
-							impulse += manifold->points[k].totalNormalImpulse;
-						}
-						force = b3Add( force, b3MulSV( ( groundIsA ? impulse : -impulse ) / seconds, manifold->normal ) );
-					}
-				}
-				Put( bodyForce + 3 * row, force );
-			}
-		}
-		float* pos = dofPos + (size_t)e * (size_t)s.dofCount;
-		float* vel = dofVel + (size_t)e * (size_t)s.dofCount;
-		float* pull = dofForce + (size_t)e * (size_t)s.dofCount;
-		for ( int i = 1; i < N; ++i )
-		{
-			int up = s.bones[i].parent;
-			b3Quat frame = b3MulQuat( q[up], s.bones[i].restTransform.q );
-			b3Vec3 turned = ToVector( b3MulQuat( b3Conjugate( frame ), q[i] ) );
-			b3Vec3 turning = b3RotateVector( b3Conjugate( frame ), b3Sub( spin[i], spin[up] ) );
-			if ( s.dofs[i] == 1 )
-			{
-				pos[s.dofStart[i]] = b3Dot( turned, s.hinge[i] );
-				vel[s.dofStart[i]] = b3Dot( turning, s.hinge[i] );
-				if ( seconds > 0.0f )
-				{
-					pull[s.dofStart[i]] = s.hingeSign[i] * b3RevoluteJoint_GetSpringTorque( env->joint[i] );
-				}
-			}
-			else if ( s.dofs[i] == 3 )
-			{
-				Put( pos + s.dofStart[i], turned );
-				Put( vel + s.dofStart[i], turning );
-				if ( seconds > 0.0f )
-				{
-					// Box3D has the torque on the second body of the joint, in the world
-					b3Vec3 torque = b3SphericalJoint_GetSpringTorque( env->joint[i] );
-					torque = b3RotateVector( b3Conjugate( frame ), s.boneIsB[i] ? torque : b3Neg( torque ) );
-					Put( pull + s.dofStart[i], torque );
-				}
-			}
-		}
+		ReadFigure( e, seconds, bodyPos, bodyRot, bodyVel, bodySpin, bodyForce, dofPos, dofVel, dofForce );
+	}
+}
+
+// Reads the given figures alone, after a reset or a push of them, but for the forces of a step: the others stand where
+// they stood when they were read last.
+NBSIM_API void nbsim_read_envs( int count, const int* envs, float* bodyPos, float* bodyRot, float* bodyVel,
+								float* bodySpin, float* dofPos, float* dofVel )
+{
+	for ( int n = 0; n < count; ++n )
+	{
+		ReadFigure( envs[n], 0.0f, bodyPos, bodyRot, bodyVel, bodySpin, NULL, dofPos, dofVel, NULL );
 	}
 }
 

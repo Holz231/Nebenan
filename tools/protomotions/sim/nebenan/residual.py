@@ -27,13 +27,32 @@ class ResidualMimicControlConfig(MimicControlConfig):
 class ResidualMimicControl(MimicControl):
     def __init__(self, config, inputs):
         super().__init__(config, inputs)
+        # the clip and the time of every figure when the window was published last, and the rotations of its first pose
+        self._published = None
         global source
         source = self
+
+    def publish(self, env_ids):
+        """What MimicControl publishes; keeps the first pose of the window for reference_rotations"""
+        published = super().publish(env_ids)
+        reference, rotations = self.inputs.reference, published["mimic.future_rot"][:, 0]
+        if env_ids is None:
+            self._published = [reference.ids.clone(), reference.times.clone(), rotations.clone()]
+        elif self._published is not None:
+            for kept, now in zip(self._published, (reference.ids[env_ids], reference.times[env_ids], rotations)):
+                kept[env_ids] = now
+        return published
 
     def reference_rotations(self) -> torch.Tensor:
         """The rotations of the bodies of the motion one decision ahead, [envs, bodies, 4], as the motion library has
         them. Asked before the clock of the step ticks, so it is the first pose of the window the observation of the
-        network was built from."""
+        network was built from, and mostly that window still is at hand; where a figure follows another clip or stands
+        at another time since, as after an evaluation, the motion library is asked again."""
+        reference = self.inputs.reference
+        if self._published is not None:
+            ids, times, rotations = self._published
+            if torch.equal(ids, reference.ids) and torch.equal(times, reference.times):
+                return rotations
         _, future = self.inputs.reference.current_and_window(None, self.future_time_offsets[:1])
         return future.rot[:, 0]
 
