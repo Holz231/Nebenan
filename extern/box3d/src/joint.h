@@ -272,6 +272,16 @@ typedef struct b3SphericalJoint
 	b3Vec3 swingAxis;
 	b3Vec3 twistJacobian;
 
+	// Added for Nebenan: what the cone with its own angle in each direction holds back along its edge, see
+	// b3TurnSwingLimit: the axis of a turn along the edge, by how many radians the axis of the limit turns with a radian
+	// of it, the mass of that turn and the impulse about it in this substep. And whether this substep has the axis of the
+	// limit yet.
+	b3Vec3 swingSideAxis;
+	float swingSideTurn;
+	float swingSideMass;
+	float swingSideImpulse;
+	bool swingAxisReady;
+
 	b3Matrix3 rotationMass;
 	float swingMass;
 	float twistMass;

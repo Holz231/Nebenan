@@ -571,18 +571,8 @@ void b3PrepareSphericalJoint( b3JointSim* base, b3StepContext* context, int doma
 	// Twist axis is the z-axis of body B.
 	b3Vec3 twistAxis = b3RotateVector( joint->frameB.q, b3Vec3_axisZ );
 
-	if ( joint->enableSwingLimit )
-	{
-		// Added for Nebenan: the cone with its own angle in each direction pushes about its outward normal at the swing
-		b3Vec3 normal;
-		b3GetOrderedSwingLimitSeparation( b3InvMulQuat( limitA, joint->frameB.q ), joint->swingTans, joint->swingAfterTwist,
-										  &normal );
-		b3Vec3 swingAxis = b3RotateVector( limitA, normal );
-		float k = b3Dot( swingAxis, b3MulMV( invInertiaSum, swingAxis ) );
-		joint->swingMass = k > 0.0f ? 1.0f / k : 0.0f;
-		joint->swingAxis = swingAxis;
-	}
-	else if ( joint->enableConeLimit )
+	// Added for Nebenan: the cone with its own angle in each direction takes its axis where it pushes, see b3TurnSwingLimit
+	if ( joint->enableConeLimit && joint->enableSwingLimit == false )
 	{
 		// Swing axis may be zero
 		b3Vec3 swingAxis = b3Normalize( b3Cross( coneAxis, twistAxis ) );
@@ -626,7 +616,7 @@ void b3PrepareSphericalJoint( b3JointSim* base, b3StepContext* context, int doma
 		b3Matrix3 invHeavier = b3InvertMatrix( heavier );
 		joint->rotationMass = heavier;
 
-		if ( joint->enableSwingLimit || joint->enableConeLimit )
+		if ( joint->enableConeLimit && joint->enableSwingLimit == false )
 		{
 			float k = b3Dot( joint->swingAxis, b3MulMV( invHeavier, joint->swingAxis ) );
 			joint->swingMass = k > 0.0f ? 1.0f / k : 0.0f;
@@ -663,6 +653,83 @@ void b3PrepareSphericalJoint( b3JointSim* base, b3StepContext* context, int doma
 	}
 }
 
+// Added for Nebenan: how many radians the axis of the swing limit turns while the swing goes a radian along the edge of
+// the cone, the inverse of the radius of the ellipse there, see b3GetSwingLimitSeparation. For a cone of 50 degrees about
+// one axis and 10 about the other it is 29 at the end of the long axis: the axis turns by 45 degrees within 2.
+static float b3GetSwingLimitTurn( b3Quat relQ, const float limits[4], bool afterTwist )
+{
+	// With the twist first the limits trade places, see b3GetOrderedSwingLimitSeparation
+	b3Quat q = afterTwist ? b3Conjugate( relQ ) : relQ;
+	int trade = afterTwist ? 1 : 0;
+
+	float w = sqrtf( q.v.z * q.v.z + q.s * q.s );
+	if ( w < FLT_EPSILON )
+	{
+		return 0.0f;
+	}
+	float invScalar = 1.0f / ( w * ( 1.0f + w ) );
+	float tx = ( q.s * q.v.x - q.v.z * q.v.y ) * invScalar;
+	float ty = ( q.v.z * q.v.x + q.s * q.v.y ) * invScalar;
+	float invX = 1.0f / limits[( tx >= 0.0f ? 0 : 1 ) ^ trade];
+	float invY = 1.0f / limits[2 + ( ( ty >= 0.0f ? 0 : 1 ) ^ trade )];
+	float ex = tx * invX;
+	float ey = ty * invY;
+	float gx = ex * invX;
+	float gy = ey * invY;
+	float g2 = gx * gx + gy * gy;
+	if ( g2 < 1.0e-12f )
+	{
+		return 0.0f;
+	}
+	// The curvature of the ellipse through t, from t to radians as the swing grows
+	float curvature = ( ex * ex + ey * ey ) * ( invX * invX * invY * invY ) / ( g2 * sqrtf( g2 ) );
+	return 0.25f * ( 1.0f + tx * tx + ty * ty ) * curvature;
+}
+
+// Added for Nebenan: the inverse of the mass of the turn of body B against body A about an axis. With an armature the turn
+// is as heavy as rotationMass has it, see b3PrepareSphericalJoint.
+static float b3GetSwingInverseMass( const b3JointSim* base, b3Vec3 axis )
+{
+	const b3SphericalJoint* joint = &base->sphericalJoint;
+	return b3Dot( axis, joint->armature > 0.0f ? b3Solve3( joint->rotationMass, axis )
+											   : b3MulMV( b3AddMM( base->invIA, base->invIB ), axis ) );
+}
+
+// Added for Nebenan: the cone with its own angle in each direction pushes about its outward normal at the swing, taken
+// in every substep it may push in, where the bodies are then. The ends of a thin cone are sharp, see b3GetSwingLimitTurn: the
+// normal turns fast there as the swing goes a little to the side. Taken once a step, as until 24 December 2026, it pushed
+// what was pressed into such an end from side to side: a foot of the humanoid of Nebenan with the knee straight, held to
+// 23 and 10 degrees to the sides, swayed by up to 10 degrees and went up to 21 past its limit under 120 newton meters.
+//
+// A limit that pushes about an axis that turns with the swing is a spring along the edge, as stiff as its torque times
+// that turn, and too stiff for a substep where the torque is large and the end sharp. So the limit also holds back the
+// turn along the edge as the step of that spring taken at its end would, see b3SolveSphericalJoint: a damping of that
+// stiffness times the substep, nothing at rest. With both the foot lies still, 2 degrees past.
+static void b3TurnSwingLimit( b3JointSim* base, b3Quat frameA, b3Quat frameB )
+{
+	b3SphericalJoint* joint = &base->sphericalJoint;
+	b3Quat limitA = b3SphericalLimitFrame( joint, frameA );
+	b3Quat relQ = b3InvMulQuat( limitA, frameB );
+	b3Vec3 normal;
+	b3GetOrderedSwingLimitSeparation( relQ, joint->swingTans, joint->swingAfterTwist, &normal );
+	b3Vec3 axis = b3RotateVector( limitA, normal );
+	float k = b3GetSwingInverseMass( base, axis );
+	joint->swingMass = k > 0.0f ? 1.0f / k : 0.0f;
+	joint->swingAxis = axis;
+	joint->swingAxisReady = true;
+
+	if ( joint->swingImpulse > 0.0f )
+	{
+		// A turn along the edge goes about the axis square to the normal and to the axis of the twist, which the normal is
+		// square to: that of frame B, or that of frame A with the twist first
+		b3Vec3 side = b3Cross( b3RotateVector( joint->swingAfterTwist ? limitA : frameB, b3Vec3_axisZ ), axis );
+		k = b3GetSwingInverseMass( base, side );
+		joint->swingSideAxis = side;
+		joint->swingSideMass = k > 0.0f ? 1.0f / k : 0.0f;
+		joint->swingSideTurn = b3GetSwingLimitTurn( relQ, joint->swingTans, joint->swingAfterTwist );
+	}
+}
+
 void b3WarmStartSphericalJoint( b3JointSim* base, b3StepContext* context )
 {
 	B3_ASSERT( base->type == b3_sphericalJoint );
@@ -694,6 +761,19 @@ void b3WarmStartSphericalJoint( b3JointSim* base, b3StepContext* context )
 	{
 		joint->armatureRate = b3Sub( wB, wA );
 		joint->armatureReset = false;
+	}
+
+	if ( joint->enableSwingLimit && base->fixedRotation == false )
+	{
+		// A limit that does not push yet takes its axis when it has to, see b3SolveSphericalJoint
+		joint->swingAxisReady = false;
+		joint->swingSideTurn = 0.0f;
+		joint->swingSideImpulse = 0.0f;
+		if ( joint->swingImpulse > 0.0f )
+		{
+			b3TurnSwingLimit( base, b3MulQuat( stateA->deltaRotation, joint->frameA.q ),
+							  b3MulQuat( stateB->deltaRotation, joint->frameB.q ) );
+		}
 	}
 
 	b3Vec3 angularImpulse = b3Add( joint->springImpulse, joint->motorImpulse );
@@ -905,12 +985,28 @@ void b3SolveSphericalJoint( b3JointSim* base, b3StepContext* context, bool useBi
 		}
 	}
 
-	if ( ( joint->enableConeLimit || joint->enableSwingLimit ) && fixedRotation == false )
+	// Added for Nebenan: a cone with its own angle in each direction whose edge the joint cannot reach in this substep,
+	// however it turns, has nothing to push
+	bool pushSwing = fixedRotation == false && ( joint->enableConeLimit || joint->enableSwingLimit );
+	float swingRoom = 0.0f;
+	if ( pushSwing && joint->enableSwingLimit )
+	{
+		swingRoom = b3GetOrderedSwingLimitSeparation( limitQ, joint->swingTans, joint->swingAfterTwist, NULL );
+		float most = swingRoom * context->inv_h;
+		if ( swingRoom > 0.0f && joint->swingImpulse == 0.0f && most * most > b3LengthSquared( b3Sub( wB, wA ) ) )
+		{
+			pushSwing = false;
+		}
+		else if ( joint->swingAxisReady == false )
+		{
+			b3TurnSwingLimit( base, quatA, quatB );
+		}
+	}
+
+	if ( pushSwing )
 	{
 		// Added for Nebenan: the cone with its own angle in each direction measures how far inside the swing lies
-		float swingAngle = joint->enableSwingLimit
-							   ? -b3GetOrderedSwingLimitSeparation( limitQ, joint->swingTans, joint->swingAfterTwist, NULL )
-							   : b3GetSwingAngle( limitQ );
+		float swingAngle = joint->enableSwingLimit ? -swingRoom : b3GetSwingAngle( limitQ );
 		float coneAngle = joint->enableSwingLimit ? 0.0f : joint->coneAngle;
 
 		// todo does an updated swing axis help?
@@ -950,6 +1046,23 @@ void b3SolveSphericalJoint( b3JointSim* base, b3StepContext* context, bool useBi
 		if ( armature )
 		{
 			b3SyncSphericalArmature( joint, iA, iB, &wA, &wB );
+		}
+
+		// Added for Nebenan: along the edge of the cone with its own angle in each direction, see b3TurnSwingLimit
+		float damping = joint->enableSwingLimit ? context->h * joint->swingSideTurn * joint->swingImpulse : 0.0f;
+		if ( damping > 0.0f )
+		{
+			b3Vec3 side = joint->swingSideAxis;
+			float share = damping / ( damping + joint->swingSideMass );
+			float rate = b3Dot( b3Sub( wB, wA ), side );
+			deltaImpulse = -share * joint->swingSideMass * rate - ( 1.0f - share ) * joint->swingSideImpulse;
+			joint->swingSideImpulse += deltaImpulse;
+			wA = b3MulSub( wA, deltaImpulse, b3MulMV( iA, side ) );
+			wB = b3MulAdd( wB, deltaImpulse, b3MulMV( iB, side ) );
+			if ( armature )
+			{
+				b3SyncSphericalArmature( joint, iA, iB, &wA, &wB );
+			}
 		}
 	}
 

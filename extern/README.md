@@ -840,6 +840,15 @@ Kegels haben auch PhysX, Jolt und der Fork VPhysics-Box3D von DMS-in-Gmod, dort 
 Schritt F47 der [Roadmap](../docs/Roadmap.md), siehe „Gelenke wie beim Menschen“ in
 [`docs/Optimierungen.md`](../docs/Optimierungen.md).
 
+**Die Grenze drückt in jedem Teilschritt neu.** Bis zum 24. Dezember 2026 nahm der Kegel mit eigener Grenze je Richtung
+die Achse, um die er drückt, einmal je Schritt. Ist er in einer Richtung schmal, läuft er in der anderen spitz zu, und
+dort dreht sich diese Achse schnell: Ein Fuß der Figur, 50 und 40° in die eine Richtung und 23 und 10° in die andere,
+schwankte mit 120 Nm an seiner Grenze um bis zu 10° und ging bis 21° darüber. Jetzt nimmt `b3TurnSwingLimit` die Achse
+in jedem Teilschritt neu und bremst die Bewegung entlang der Kante so, wie es die Feder verlangt, als die eine sich
+drehende Grenze dort wirkt, am Ende des Teilschritts gerechnet. Der Fuß liegt still, 2° über der Grenze. Kann ein Gelenk
+seine Grenze in einem Teilschritt nicht erreichen, lässt der Löser sie aus. Der runde Kegel von Box3D ist davon nicht
+berührt. Gemessen unter „Der Fuß zitterte an seiner Grenze“ in der [Roadmap](../docs/Roadmap.md).
+
 **Gelenke mit Armature.** Eine steife Feder auf einem leichten Körper zwischen zwei schweren dreht ihn schneller, als die
 Teilschritte folgen: Der Hals des Menschen der Bibliothek, ein Kilogramm zwischen Brust und Kopf, schüttelte den Kopf,
 sobald seine zwei Federn mit der vollen Steifigkeit zogen. Mit `b3RevoluteJointDef::armature` und

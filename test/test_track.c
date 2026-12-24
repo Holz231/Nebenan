@@ -456,8 +456,9 @@ static uint32_t RunTrackScenario( int threadCount )
 }
 
 // The made-up network of MakeTrackNet drives a figure that stood with heading 0.4 toward its standing pose for two
-// seconds, in the same bits with one thread and with four, on every platform. Round 249.
-#define NB_EXPECTED_TRACK_HASH 0x4098caa7u
+// seconds, in the same bits with one thread and with four, on every platform. Round 249. Since 24 December 2026 the
+// swing limits turn their axis in every substep, see SwingLimitThinTest. That changed it from 0x4098caa7.
+#define NB_EXPECTED_TRACK_HASH 0x13dc00d9u
 
 static int TrackFigureTest( void )
 {
@@ -526,7 +527,9 @@ static int TrackGroundTest( void )
 // see TrackCatchAimTest: as many catches as far apart, the ghost as close to the pose. That changed it from 0xae376ff2.
 // Since 15 December 2026 a body caught leaning more than 75 degrees over is measured against the aim from before the
 // catch, see TrackCatchLeanTest: as many catches as far apart, the ghost as close. That changed it from 0xe244f7cf.
-#define NB_EXPECTED_TRACK_CATCH_HASH 0xa4d1589bu
+// Since 24 December 2026 the swing limits turn their axis in every substep, see SwingLimitThinTest. That changed it
+// from 0xa4d1589b.
+#define NB_EXPECTED_TRACK_CATCH_HASH 0x50d3b049u
 
 // A bank of one motion of frames at 30 frames a second in the rest pose, both feet down, its root standing for the
 // first frames given and then going ahead along +z, faster by 2 m/s every second up to speed, in the format of
@@ -658,8 +661,9 @@ static int TrackCatchTest( void )
 }
 
 // Since 15 December 2026 a figure that falls out of the network gets the armature of its joints back and its bones may
-// sleep, see TrackLeaveTest. That changed it from 0xb7a6c542.
-#define NB_EXPECTED_TRACK_STOP_HASH 0x229c30dcu
+// sleep, see TrackLeaveTest. That changed it from 0xb7a6c542. Since 24 December 2026 the swing limits turn their axis
+// in every substep, see SwingLimitThinTest. That changed it from 0x229c30dc.
+#define NB_EXPECTED_TRACK_STOP_HASH 0x47522284u
 
 // The largest step of a bone between two sets of transforms, in meters
 static float TrackMost( const b3WorldTransform* a, const b3WorldTransform* b )
@@ -1332,8 +1336,9 @@ static int TrackCatchArmTest( void )
 // the figure falls in the same step after three catches, but right after its first catch the farthest bone measures
 // 0.24 instead of 0.56 m, which the ghost goes after, see nbTrackPullWeight. That changed it from 0xb03fcac9. Since 15
 // December 2026 a figure that falls out of the network gets the armature of its joints back, see TrackLeaveTest. That
-// changed it from 0x5086a2c9.
-#define NB_EXPECTED_TRACK_ANIMATION_HASH 0x78b650fbu
+// changed it from 0x5086a2c9. Since 24 December 2026 the swing limits turn their axis in every substep, see
+// SwingLimitThinTest. That changed it from 0x78b650fb.
+#define NB_EXPECTED_TRACK_ANIMATION_HASH 0x36fc0f6eu
 
 // A figure that follows its animation falls where a bone stays past half a meter for 0.3 s, at once where a bone goes
 // past 0.75 m or its anchor bone past half a meter, and the time starts again where the bone comes back. The bones of
@@ -1816,8 +1821,9 @@ static int TrackAnimationTest( void )
 // 2026 one that gets up beside another that lies there does so with dynamic bones, see nbDriveGettingUp, as many falls
 // and as many times tracking again. That changed it from 0x964b2499. And since then one gets up under another that
 // presses on it with less than 400 N, see nbFindLoads, here at step 856 under 312 N, as many falls and as many times
-// tracking again. That changed it from 0x08117ad1.
-#define NB_EXPECTED_TRACK_MANY_HASH 0xdf89eeedu
+// tracking again. That changed it from 0x08117ad1. Since 24 December 2026 the swing limits turn their axis in every
+// substep, see SwingLimitThinTest. That changed it from 0xdf89eeed.
+#define NB_EXPECTED_TRACK_MANY_HASH 0x9657d19eu
 
 static uint32_t RunTrackManyScenario( int threadCount, int* fellCount, int* trackedAgain )
 {

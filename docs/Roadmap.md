@@ -20389,6 +20389,62 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Der Fuß zitterte an seiner Grenze: im Löser behoben (24. Dezember 2026)
+
+Der Nutzer ließ den Trainings-Simulator neu bauen („Ja, neu bauen“). Der gebaute war vom 16. Dezember, älter als
+Schulter und Handgelenk bis 90° und als „Fuß folgt dem Knie“. Zur Prüfung des neuen zog eine starke Feder Schulter,
+Ellbogen, Handgelenk und Fuß einzeln weit über ihre Grenze hinaus. Schulter und Handgelenk bleiben im neuen bei 91°
+stehen, im alten bei 61° und 71°. Der Fuß aber kam bei gestrecktem Knie nicht zur Ruhe.
+
+**Gemessen** an der ganzen Figur ohne Schwerkraft, der Fuß bei gestrecktem Knie nach oben und nach unten gezogen. Wie
+weit er zwischen 1 und 5 s höchstens über seiner Grenze lag und wie weit er seitlich schwankte:
+
+| Kraft der Feder | Simulator vom 16. Dezember | Stand 78c2e0e | jetzt |
+| --- | ---: | ---: | ---: |
+| 20 Nm | 0,6°, 0° | 3,6°, 7,0° | 0,6°, 0° |
+| 60 Nm | 1,1°, 0° | 11,4°, 7,7° | 1,1°, 0° |
+| 120 Nm, die volle Kraft des Fußes | 1,9°, 0° | 21,2°, 9,8° | 1,9°, 0° |
+
+**Ursache.** Seit dem 19. Dezember dreht der Fuß bei gestrecktem Knie nur 23° nach außen und 10° nach innen, nach oben
+und unten aber 40 und 50°. Die Grenze dazwischen ist eine Ellipse, und die läuft jetzt oben und unten spitz zu: Rückt
+der Fuß dort 2° zur Seite, dreht sich die Richtung, in die die Grenze drückt, um 45°. Box3D nahm diese Richtung einmal
+am Anfang des Schritts und behielt sie in allen vier Teilschritten. So stieß die Grenze den Fuß von einer Seite auf die
+andere. Gegenprobe: Mit 45 und 25° zur Seite liegt der Fuß auch mit dem alten Löser still, mit 10° auf beiden Seiten
+geht er bis 35° zu weit.
+
+**Behoben** in `extern/box3d/src/spherical_joint.c` (`b3TurnSwingLimit`), mit zwei Schritten:
+
+- **Die Richtung gilt je Teilschritt,** dort, wo der Knochen dann ist. Das allein genügte bei der Figur, aber nicht im
+  strengeren Test mit einem Stab, den die Feder etwas schräg zieht: Dort blieben mit 120 Nm bis 9,6° über der Grenze.
+- **Die Grenze bremst die Bewegung entlang ihrer Kante.** Eine Grenze, deren Richtung sich mit dem Knochen dreht, wirkt
+  entlang der Kante wie eine Feder, so steif wie ihre Kraft mal der Krümmung. An einer spitzen Kante ist sie für einen
+  Teilschritt zu steif. Darum rechnet der Löser diese Feder am Ende des Teilschritts statt am Anfang. In Ruhe ändert das
+  nichts. Im Test bleiben mit der Zusatzträgheit des Trainings höchstens 2,2° statt 17,7° und 0,9° Schwanken statt
+  11,8°.
+
+**Was es kostet.** 256 Figuren mit den Federn des Trainings, ein Thread: 14,2 statt 13,7 ms je Schritt. Zuerst waren es
+8 % mehr. Ist ein Knochen so weit von seiner Grenze weg, dass er sie in diesem Teilschritt nicht erreichen kann, lässt
+der Löser die Grenze jetzt aus.
+
+**Mit dem Netz von Training 6** unter starken Stößen, je 336 Läufe mit denselben Saaten: Nach 22 853 Stößen mit dem
+Stand von vorher fiel die Figur 224-mal, nach 22 889 mit dem neuen 220-mal; in 65 Läufen öfter, in 63 seltener, also
+kein Unterschied. Der mittlere Abstand zur Animation ist beide Male 0,168 m. Ohne Netz steht sie nach der Bank von CMU
+mit beiden in 192 von 192 Stürzen wieder auf.
+
+**Was es für das Training heißt.** Ein Netz, das mit 78c2e0e gelernt hätte, hätte mit einem zitternden Fuß gelernt,
+sobald er bei gestrecktem Knie an der Grenze stand. Trainiert wurde damit nie: Training 8 hielt am 13. Dezember an. Die
+Bewegungen von 8d bleiben, wie sie sind, denn keine Umrechnung benutzt den Löser. Drei nach den Bänken neu geschriebene
+sind mit beiden Lösern Byte für Byte gleich. Der Simulator in `~/nebenan_train8` ist aus diesem Stand neu gebaut. Der
+vom 16. Dezember liegt daneben als `libnebenan_sim_bis_24_12.so`. Die Umgebung des Trainings lief mit dem Rezept von 8d
+60 Schritte mit 64 Figuren, mit den Bewegungen von CMU und von CrowdDNA samt ihren Stößen, ohne Fehler. In 4 096 Starts
+aus beiden lagen die Gelenke höchstens 0,00002° neben der Aufnahme.
+
+**Geprüft.** Der neue Test `SwingLimitThinTest` fällt mit dem alten Löser durch. 347 Tests bestehen unter Linux, MinGW
+und MSVC, die 53 Prüfsummen sind überall gleich. 13 davon sind neu. Die Prüfung auf Speicherfehler und die auf Wettläufe
+zwischen Threads melden in allen 347 Tests nichts. `FigureWallDebrisTest` nimmt ein anderes Bruchmuster: Dort wird eine
+Figur durch eine Wand geworfen und steht zweimal wieder auf. Das hängt vom Zufall ab und gelingt jetzt in 42 von 96
+Mustern, vorher in 26, nur in dem des Tests nicht mehr.
+
 ### Wegdrücken mit dem freien Bein: gebaut, gemessen, wieder herausgenommen (24. Dezember 2026)
 
 Offen war im nächsten Abschnitt, dass eine eingeklemmte Figur die Last nicht mit dem freien Bein wegdrückt. Es ist

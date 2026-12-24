@@ -1202,8 +1202,9 @@ static void MakeGetUpBankFile( BankFile* file )
 // get-up clips of the library, stands again with its pelvis high, walks after its bank afterwards, steered at 1 m/s
 // for two seconds two seconds after it stood, and its bones end alike to the bit in a second run and with four
 // threads. Without the bank it gets up with the clips as before. It gets up facing as it lay, so the walk goes as far
-// but not along +z: the distance over the ground counts.
-#define NB_EXPECTED_GETUP_HASH 0xbb0b6ca0u
+// but not along +z: the distance over the ground counts. Since 24 December 2026 the swing limits turn their axis in
+// every substep, see SwingLimitThinTest. That changed it from 0xbb0b6ca0.
+#define NB_EXPECTED_GETUP_HASH 0xbc84cfb7u
 
 unsigned char* MakeTestTrackerFile( size_t* size );
 unsigned char* MakeTestTrackerFileIn( const float physics[5], size_t* size );

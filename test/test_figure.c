@@ -366,6 +366,83 @@ static int SwingLimitTest( void )
 	return 0;
 }
 
+// A thin cone holds still what is pressed into its sharp end, as the ankle of the humanoid has it with the knee straight:
+// a rod on a spherical joint that swings 50 degrees about -x, 40 about +x, 23 about -y and 10 about +y, and a spring that
+// pulls it 80 degrees about -x or +x, straight or a little to the side, with 60 or 120 newton meters, with the armature of
+// a joint in the training or without. From the second second on it lies within 4.5 degrees of the edge, with the armature
+// within 2.5, and sways by less than one. Until 24 December 2026 the limit pushed for a whole step about the axis it had
+// at its start, which turns fast at the sharp end: the rod went up to 18 degrees past and swayed by up to 12.
+static int SwingLimitThinTest( void )
+{
+#if defined( B3_HAS_SWING_LIMITS )
+	const float degree = B3_PI / 180.0f;
+	const float ends[2] = { -50.0f * degree, 40.0f * degree };
+	const float limits[4] = { b3TanQuarter( ends[1] ), b3TanQuarter( -ends[0] ), b3TanQuarter( 10.0f * degree ),
+							  b3TanQuarter( 23.0f * degree ) };
+	float farthest = 0.0f, widest = 0.0f;
+	for ( int k = 0; k < 24; ++k )
+	{
+		b3WorldDef worldDef = b3DefaultWorldDef();
+		worldDef.gravity = b3Vec3_zero;
+		b3WorldId worldId = b3CreateWorld( &worldDef );
+		b3BodyDef anchorDef = b3DefaultBodyDef();
+		b3BodyId anchor = b3CreateBody( worldId, &anchorDef );
+		b3BodyDef bodyDef = b3DefaultBodyDef();
+		bodyDef.type = b3_dynamicBody;
+		bodyDef.enableSleep = false;
+		b3BodyId rod = b3CreateBody( worldId, &bodyDef );
+		b3ShapeDef shapeDef = b3DefaultShapeDef();
+		b3Capsule capsule = { { 0.0f, 0.0f, 0.05f }, { 0.0f, 0.0f, 0.2f }, 0.04f };
+		b3CreateCapsuleShape( rod, &shapeDef, &capsule );
+
+		b3SphericalJointDef jointDef = b3DefaultSphericalJointDef();
+		jointDef.base.bodyIdA = anchor;
+		jointDef.base.bodyIdB = rod;
+		jointDef.enableSwingLimit = true;
+		jointDef.lowerSwingX = ends[0];
+		jointDef.upperSwingX = ends[1];
+		jointDef.lowerSwingY = -23.0f * degree;
+		jointDef.upperSwingY = 10.0f * degree;
+		jointDef.enableTwistLimit = true;
+		jointDef.lowerTwistAngle = -30.0f * degree;
+		jointDef.upperTwistAngle = 20.0f * degree;
+		jointDef.enableSpring = true;
+		jointDef.hertz = 20.0f;
+		jointDef.dampingRatio = 1.0f;
+		jointDef.maxSpringTorque = k < 12 ? 60.0f : 120.0f;
+		bool heavy = k / 6 % 2 == 0;
+		jointDef.armature = heavy ? 0.02f : 0.0f;
+		b3Vec3 toward = b3Normalize( (b3Vec3){ k / 3 % 2 == 0 ? -1.0f : 1.0f, 0.02f * (float)( k % 3 - 1 ), 0.0f } );
+		jointDef.targetRotation = b3MakeQuatFromAxisAngle( toward, 80.0f * degree );
+		b3CreateSphericalJoint( worldId, &jointDef );
+
+		float beyond = 0.0f, least = B3_PI, most = -B3_PI;
+		for ( int i = 0; i < 240; ++i )
+		{
+			b3World_Step( worldId, 1.0f / 60.0f, 4 );
+			if ( i < 60 )
+			{
+				continue;
+			}
+			b3Quat q = b3Body_GetRotation( rod );
+			beyond = b3MaxFloat( beyond, -b3GetSwingLimitSeparation( q, limits, NULL ) );
+			// where the rod points, across the way it is pulled
+			float across = b3RotateVector( q, b3Vec3_axisZ ).x;
+			least = b3MinFloat( least, across );
+			most = b3MaxFloat( most, across );
+		}
+		ENSURE( beyond < ( heavy ? 2.5f : 4.5f ) * degree );
+		ENSURE( most - least < 1.0f * degree );
+		farthest = b3MaxFloat( farthest, beyond );
+		widest = b3MaxFloat( widest, most - least );
+		b3DestroyWorld( worldId );
+	}
+	printf( "  pressed into the ends of a thin cone: at most %.2f degrees past its edge, swaying by %.2f\n", farthest / degree,
+			widest / degree );
+#endif
+	return 0;
+}
+
 // The limits about a center, see b3SphericalJointDef::limitCenter, as the hip of the humanoid has them: a rod on a
 // spherical joint whose cone of 20 degrees all round and twist of 10 each way lie about the rod swung 70 degrees about
 // +x. Let go at rest, 70 degrees from the center, the limits push it into that cone: after a second it lies within a
@@ -1507,8 +1584,10 @@ static uint32_t MuscleCatch( int threadCount, float impulse )
 	return hash;
 }
 
-// The throw of 90 N s on a figure with muscles ends in the same bits with one thread and with four, on every platform
-#define NB_EXPECTED_MUSCLE_HASH 0xde2c85e2u
+// The throw of 90 N s on a figure with muscles ends in the same bits with one thread and with four, on every platform.
+// Since 24 December 2026 the swing limits turn their axis in every substep, see SwingLimitThinTest. That changed it
+// from 0xde2c85e2.
+#define NB_EXPECTED_MUSCLE_HASH 0x6a4b10c9u
 
 // The muscles, see nbFigureMotors::muscles and nbUpdateMuscles. A figure with muscles hit while it stands catches itself
 // with the strength the balance asks for at once: every joint of its trunk and its legs at the full torque of the motors,
@@ -2833,8 +2912,9 @@ static int FigurePushTest( void )
 // lay over it and was dragged along, and it slipped off only because the figure swayed: a version of round 40 whose legs
 // stood stiller kept the arm on the stick for good. The same with one and four threads, and on every platform: until 13
 // December 2026 the stick took its path from sinf and cosf, and its hash was 0x82d31181 on Linux and 0x529e0010 on
-// Windows while every hash checked against a value was the same on both.
-#define NB_EXPECTED_HOLD_ARM_HASH 0xa8eb4650u
+// Windows while every hash checked against a value was the same on both. Since 24 December 2026 the swing limits turn
+// their axis in every substep, see SwingLimitThinTest. That changed it from 0xa8eb4650.
+#define NB_EXPECTED_HOLD_ARM_HASH 0x4312bbc9u
 
 typedef struct LiftResult
 {
@@ -15494,12 +15574,14 @@ static int FigureTurnedGroundTest( void )
 // eleventh, from round 44 the second again, from round 53 the third, from round 57 the second again, from round 59 the
 // fifth, and from round 60 the second again, where it gets up in both. Since 24 December 2026, when heavy bodies go on
 // after they hit a figure, see nbKeepMomentum, the block stays on its legs in the second. Of the first ten it gets up
-// in both in the third, fourth, fifth and tenth, before in the second too, and the test takes the third.
+// in both in the third, fourth, fifth and tenth, before in the second too, and the test took the third. Since the same
+// day the swing limits turn their axis in every substep, see SwingLimitThinTest: of 96 patterns it gets up in both in 42
+// instead of 26, the third no longer among them, and the test takes the fourth.
 static int FigureWallDebrisTest( void )
 {
 	FigureScene scene;
 	CreateFigureScene( &scene, 1 );
-	nbDestructibleId wall = AddWall( &scene, true, 0.05f, 2 );
+	nbDestructibleId wall = AddWall( &scene, true, 0.05f, 3 );
 	nbFigureDef def = nbDefaultFigureDef();
 	def.rig = &scene.rig;
 	def.standHeight = scene.standHeight;
@@ -15567,8 +15649,9 @@ static int FigureWallDebrisTest( void )
 }
 
 // The throw through the wall of boards ends in the same bits with one thread and with four, on every platform, in the
-// second fracture pattern, which the figure breaks through
-#define NB_EXPECTED_WALL_HASH 0x8ba7220bu
+// second fracture pattern, which the figure breaks through. Since 24 December 2026 the swing limits turn their axis in
+// every substep, see SwingLimitThinTest. That changed it from 0x8ba7220b.
+#define NB_EXPECTED_WALL_HASH 0xcba50c52u
 
 static int FigureWallDeterminismTest( void )
 {
@@ -15627,12 +15710,14 @@ static int ThinBoardTest( void )
 	return 0;
 }
 
-// The hash of the figure scenario on every platform, see RunFigureScenario
-#define NB_EXPECTED_FIGURE_HASH 0x1f94a043u
+// The hash of the figure scenario on every platform, see RunFigureScenario. Since 24 December 2026 the swing limits
+// turn their axis in every substep, see SwingLimitThinTest. That changed it from 0x1f94a043.
+#define NB_EXPECTED_FIGURE_HASH 0x837b184fu
 
 // See RunFollowScenario. Round 202: the knees of the punch that plays bend to where its pose has them, see nbKneeSide
-// in figure.c, which is ahead to the last bit but one.
-#define NB_EXPECTED_FOLLOW_HASH 0xcc065ba0u
+// in figure.c, which is ahead to the last bit but one. Since 24 December 2026 the swing limits turn their axis in
+// every substep, see SwingLimitThinTest. That changed it from 0xcc065ba0.
+#define NB_EXPECTED_FOLLOW_HASH 0xfd766e3eu
 
 // See RunSteerScenario. Since round 97 the figure that walks sideways sets its foot before the side of the stairs, 45
 // cm high where it meets them, instead of on top of it. Since round 99 a swing that hurries keeps its aim before it
@@ -15656,8 +15741,9 @@ static int ThinBoardTest( void )
 // Round 235: the knee turns with its foot, see nbKneeWithFoot. Round 237: the gait keeps arms, trunk and head within
 // their joints, see nbSwingRoom and nbLeanShared. Round 238: a foot on the ground rolls over its toes for its hip, see
 // nbRollForHip. Round 239: and for its ankle, see nbRollForAnkle. Round 252: the trunk turns by what each joint has
-// room for, see nbTurnTrunk.
-#define NB_EXPECTED_STEER_HASH 0x407a8634u
+// room for, see nbTurnTrunk. Since 24 December 2026 the swing limits turn their axis in every substep, see
+// SwingLimitThinTest. That changed it from 0x407a8634.
+#define NB_EXPECTED_STEER_HASH 0x7df95242u
 
 // See RunGaitClipScenario. Since round 99 as for RunSteerScenario. Since round 100 the figure that is told to turn on
 // the spot while it still walks, not facing where it moves, keeps its legs where they face as its heading turns, and
@@ -15674,8 +15760,9 @@ static int ThinBoardTest( void )
 // lets it; RunSteerScenario stays. Round 245: a clip the library makes of its gait comes round evenly, see
 // nbMakeHumanoidGaitClip, so the clips of this scenario are others; the legs after them stay as the gait has them, to
 // the bit, see nbTurnLegAsClips; RunSteerScenario stays. Round 252: the trunk turns by what each joint has room for,
-// see nbTurnTrunk.
-#define NB_EXPECTED_GAIT_CLIP_HASH 0x563ca50au
+// see nbTurnTrunk. Since 24 December 2026 the swing limits turn their axis in every substep, see SwingLimitThinTest.
+// That changed it from 0x563ca50a.
+#define NB_EXPECTED_GAIT_CLIP_HASH 0xd753630cu
 
 static int FigureFollowDeterminismTest( void )
 {
@@ -15737,6 +15824,7 @@ int FigureTest( void )
 	RUN_TEST( HingeTargetTest );
 	RUN_TEST( ParallelJointTorqueTest );
 	RUN_TEST( SwingLimitTest );
+	RUN_TEST( SwingLimitThinTest );
 	RUN_TEST( SwingAfterTwistTest );
 	RUN_TEST( LimitCenterTest );
 	RUN_TEST( ArmatureTest );
