@@ -7904,6 +7904,186 @@ static void ReleaseTestSite( int site, void* context )
 	sites->releases += 1;
 }
 
+// The store of a program that keeps the damaged sites and then loses some of them
+typedef struct StreamTestStore
+{
+	StreamTestSites sites;
+	void* data[32];
+	size_t sizes[32];
+	bool lost[32];
+	int fetches;
+} StreamTestStore;
+
+static bool StoreTestSite( int site, const void* data, size_t size, void* context )
+{
+	StreamTestStore* store = context;
+	store->data[site] = malloc( size );
+	store->sizes[site] = size;
+	memcpy( store->data[site], data, size );
+	return true;
+}
+
+static bool FetchTestSite( int site, void* buffer, size_t size, void* context )
+{
+	StreamTestStore* store = context;
+	store->fetches += 1;
+	if ( store->lost[site] || size != store->sizes[site] )
+	{
+		return false;
+	}
+	memcpy( buffer, store->data[site], size );
+	free( store->data[site] );
+	store->data[site] = NULL;
+	return true;
+}
+
+// Walls along a road, every second one damaged, go with their rubble to the store of the program, and it loses the
+// first three it got, more than a stream loads in an update. The viewer comes back to them: every other wall comes
+// back, the stream asks for the lost ones a few times a second, and once the store finds them again they come back as
+// well. And a body loads a wall within its load radius where the program gave a smaller hold radius.
+static int StreamLostTest( void )
+{
+	enum
+	{
+		siteCount = 24
+	};
+	int64_t baseBytes = nbGetByteCount();
+	TestScene scene = CreateScene();
+	StreamTestStore store = { 0 };
+	nbStreamDef def = nbDefaultStreamDef();
+	def.loadRadius = 1000.0f;
+	def.holdTime = 0.5f;
+	def.margin = 0.2f;
+	def.prepareFcn = PrepareTestSite;
+	def.releaseFcn = ReleaseTestSite;
+	def.storeFcn = StoreTestSite;
+	def.fetchFcn = FetchTestSite;
+	def.userContext = &store;
+	nbStreamId stream = nbCreateStream( scene.world, &def );
+	for ( int i = 0; i < siteCount; ++i )
+	{
+		float x = 20.0f * (float)i;
+		nbStream_AddSite( stream, (b3AABB){ { x - 2.0f, 0.0f, -0.15f }, { x + 2.0f, 3.0f, 0.15f } } );
+	}
+
+	b3Vec3 viewer = { 0.0f, 1.5f, 0.0f };
+	nbStream_LoadAround( stream, &viewer, 1 );
+	for ( int i = 0; i < siteCount; i += 2 )
+	{
+		Grenade( &scene, (b3Vec3){ 20.0f * (float)i, 1.5f, 0.3f } );
+	}
+	for ( int frame = 0; frame < 1500; ++frame )
+	{
+		viewer.x = frame < 600 ? 0.0f : 5000.0f;
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		nbStream_Update( stream, &viewer, 1 );
+	}
+
+	// The statistics wait for the steps in the background, what the store holds is there after them
+	nbStreamStats stats = nbStream_GetStats( stream );
+	int lost = 0;
+	for ( int i = 0; i < siteCount && lost < 3; ++i )
+	{
+		store.lost[i] = store.data[i] != NULL;
+		lost += store.lost[i] ? 1 : 0;
+	}
+	ENSURE( lost == 3 && stats.savedCount > lost && def.loadBudget < lost );
+
+	// 5 s back at the lost ones
+	viewer.x = 0.0f;
+	for ( int frame = 0; frame < 300; ++frame )
+	{
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		nbStream_Update( stream, &viewer, 1 );
+	}
+	int saved = stats.savedCount;
+	stats = nbStream_GetStats( stream );
+	int asked = store.fetches - ( saved - lost );
+	printf( "  %d walls lost: %d of the others back, asked for the lost ones %d times\n", lost, stats.loadedCount, asked );
+	ENSURE( stats.loadedCount == siteCount - lost && stats.savedCount == lost );
+	ENSURE( lost <= asked && asked <= lost * 11 );
+
+	memset( store.lost, 0, sizeof( store.lost ) );
+	for ( int frame = 0; frame < 60; ++frame )
+	{
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		nbStream_Update( stream, &viewer, 1 );
+	}
+	ENSURE( nbStream_GetStats( stream ).loadedCount == siteCount );
+	DestroyScene( &scene );
+	ENSURE( store.sites.prepares == store.sites.releases );
+
+	// A ball 20 m from a wall that no viewer is near
+	scene = CreateScene();
+	def.storeFcn = NULL;
+	def.fetchFcn = NULL;
+	def.loadRadius = 30.0f;
+	def.activeLoadRadius = 25.0f;
+	def.activeHoldRadius = 10.0f;
+	stream = nbCreateStream( scene.world, &def );
+	nbStream_AddSite( stream, (b3AABB){ { -2.0f, 0.0f, -0.15f }, { 2.0f, 3.0f, 0.15f } } );
+	b3BodyDef ballDef = b3DefaultBodyDef();
+	ballDef.type = b3_dynamicBody;
+	ballDef.position = b3ToPos( (b3Vec3){ 22.0f, 6.0f, 0.0f } );
+	b3BodyId ball = b3CreateBody( scene.physicsWorld, &ballDef );
+	b3Sphere sphere = { b3Vec3_zero, 0.3f };
+	b3ShapeDef ballShape = b3DefaultShapeDef();
+	b3CreateSphereShape( ball, &ballShape, &sphere );
+	viewer.x = 1000.0f;
+	for ( int frame = 0; frame < 30; ++frame )
+	{
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		nbStream_Update( stream, &viewer, 1 );
+	}
+	ENSURE( nbStream_GetStats( stream ).loadedCount == 1 && nbStream_GetStats( stream ).urgentLoads == 1 );
+	DestroyScene( &scene );
+	ENSURE( nbGetByteCount() == baseBytes );
+	return 0;
+}
+
+// A viewer jumps right after an update began to load the walls next to it in the background: nbStream_LoadAround
+// returns with every wall in the load radius in the world, those in the background too, whatever the load delay
+static int StreamAroundTest( void )
+{
+	int64_t baseBytes = nbGetByteCount();
+	for ( int delay = 1; delay <= 4; ++delay )
+	{
+		TestScene scene = CreateScene();
+		StreamTestSites sites = { 0 };
+		nbStreamDef def = nbDefaultStreamDef();
+		def.prepareFcn = PrepareTestSite;
+		def.releaseFcn = ReleaseTestSite;
+		def.userContext = &sites;
+		def.loadDelay = delay;
+		nbStreamId stream = nbCreateStream( scene.world, &def );
+		for ( int i = 0; i < 12; ++i )
+		{
+			float x = 20.0f * (float)i;
+			nbStream_AddSite( stream, (b3AABB){ { x - 2.0f, 0.0f, -0.15f }, { x + 2.0f, 3.0f, 0.15f } } );
+		}
+
+		b3Vec3 viewer = { 0.0f, 1.5f, 0.0f };
+		for ( int frame = 0; frame < 2; ++frame )
+		{
+			nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+			nbStream_Update( stream, &viewer, 1 );
+		}
+		ENSURE( nbStream_GetStats( stream ).loadingCount > 0 );
+		nbStream_LoadAround( stream, &viewer, 1 );
+
+		// The sixth one stands right at the load radius of 100 m
+		ENSURE( nbStream_GetStats( stream ).loadedCount == 6 && nbStream_GetStats( stream ).loadingCount == 0 );
+		for ( int i = 0; i < 12; ++i )
+		{
+			ENSURE( NB_IS_NON_NULL( nbStream_GetDestructible( stream, i ) ) == ( i < 6 ) );
+		}
+		DestroyScene( &scene );
+		ENSURE( sites.prepares == sites.releases );
+	}
+	ENSURE( nbGetByteCount() == baseBytes );
+	return 0;
+}
+
 // A stream loads the walls along a road around a viewer that drives down it and back, a wall far away as soon as a falling
 // ball comes near it, and lets the walls go behind the viewer, a damaged one with its rubble, which comes back with the
 // same chunks. With the step on a thread of its own the stream runs after the steps and ends the same to the bit.
@@ -8098,6 +8278,8 @@ int WorldTest( void )
 	RUN_TEST( ScalingFitTest );
 	RUN_TEST( WorkerCountTest );
 	RUN_TEST( StreamSiteTest );
+	RUN_TEST( StreamLostTest );
+	RUN_TEST( StreamAroundTest );
 	RUN_TEST( RestTest );
 	RUN_TEST( PartHolderTest );
 	RUN_TEST( SideSupportTest );

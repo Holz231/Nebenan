@@ -374,7 +374,8 @@ NB_API void nbDestroyStream( nbStreamId streamId );
 /// it as it is built. Returns its number, counting from zero. It loads once a viewer or a moving body comes near.
 NB_API int nbStream_AddSite( nbStreamId streamId, b3AABB bounds );
 
-/// Load every site within the load radius of the viewers at once, with nbCreateDestructibles, for the start of a level.
+/// Load every site within the load radius of the viewers at once, with nbCreateDestructibles, for the start of a level
+/// or after a viewer jumped far. Those the workers prepare already are built in first.
 NB_API void nbStream_LoadAround( nbStreamId streamId, const b3Vec3* viewers, int viewerCount );
 
 /// Stream around the viewers, once per frame: the sites that can go go, the ones the workers prepared come into the
@@ -386,7 +387,8 @@ NB_API void nbStream_Update( nbStreamId streamId, const b3Vec3* viewers, int vie
 /// Change the load radius, see nbStreamDef::loadRadius. Applies to the next update.
 NB_API void nbStream_SetLoadRadius( nbStreamId streamId, float radius );
 
-/// The destructible of a site, null while it is not in the world.
+/// The destructible of a site, null while it is not in the world. It belongs to the stream: if the application destroys
+/// it, the site stays empty for good and counts as a damaged one in the world.
 NB_API nbDestructibleId nbStream_GetDestructible( nbStreamId streamId, int site );
 
 /// Get counters and timings.

@@ -20371,6 +20371,53 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Häuser: `fracture.c` und `stream.c` gelesen, drei Fehler im Stream (24. Dezember 2026)
+
+Der Nutzer fragte, ob auch die Häuser geprüft sind. Bei der Durchsicht vom 23. Dezember waren `fracture.c` und
+`stream.c` nur getestet und nicht gelesen. Jetzt sind beide ganz gelesen, und jeder Verdacht ist nachgestellt. Gemessen
+gegen 2429e54, mit eigenen Messprogrammen, die nicht im Repo liegen.
+
+**Bruch (`fracture.c`): kein Fehler gefunden.** 5 416 zufällige Stücke, die Hälfte mit Fenstern, zerfielen in 116 296
+Zellen. Ohne Fenster weicht das Volumen aller Zellen höchstens um 0,0006 % von dem des Stücks ab, und je zwei Nachbarn
+haben dieselbe gemeinsame Fläche. Von 6,6 Millionen Punkten in den Stücken lag jeder in genau einer Zelle, oder in
+keiner, wenn er in einem Fenster lag, auf 1 mm genau.
+
+**Verlorene Häuser hielten alle anderen auf (behoben).** Gibt `fetchFcn` ein gespeichertes Haus nicht zurück, etwa weil
+die Datei fehlt, fragte der Stream in jedem Update wieder, und jede Frage zählte im `loadBudget`. Die nächsten Plätze
+kommen zuerst: Lagen so viele verlorene Häuser bei der Kamera, wie das Budget groß ist, lud der Stream kein anderes
+mehr. Mit zwei verlorenen von 24 Mauern und dem Budget 2 standen nach 10 s 3 von 22 möglichen da, jetzt 22. Ein
+verlorenes Haus zählt nicht mehr im Budget, und der Stream fragt erst nach `retryTime` wieder: 49-mal statt 1 198-mal in
+diesen 10 s. Findet das Programm die Daten wieder, kommt das Haus zurück.
+
+**Nach einem Sprung fehlten die nächsten Häuser (behoben).** `nbStream_LoadAround` soll alles um die Kamera auf einmal
+laden. Was gerade im Hintergrund lud, ließ es aus, und das sind die nächsten Plätze: Direkt nach einem Update mit dem
+Budget 4 standen 2 von 6 Mauern da, die übrigen erst nach `loadDelay` weiteren Updates. In 40 zufälligen Streams fehlten
+nach 220 Sprüngen zusammen 82 Mauern. Jetzt baut der Aufruf zuerst ein, was schon lädt: In 150 Streams fehlte nach 744
+Sprüngen keine.
+
+**Bewegte Körper luden nur so weit, wie sie festhalten (behoben).** Ein Körper suchte die Plätze um sich nur in
+`activeHoldRadius`. War `activeLoadRadius` größer, blieben die Plätze dazwischen aus, obwohl `types.h` sie verspricht:
+Mit 30 m und 10 m fehlte eine Mauer 20 m neben einer fallenden Kugel. Jetzt ist der Halteabstand mindestens so groß wie
+der Ladeabstand. Mit den Standardwerten, 10 und 20 m, war nichts davon zu sehen.
+
+**Kein Fehler.** Zufallsszenen meldeten einen Unterschied nach Speichern und Laden, auch mit 441ee21: Vom Haus kommt
+alles gleich zurück. Es fehlt nur der leere statische Körper, wenn vom Haus nichts mehr steht, und die Bibliothek legt
+ihn neu an, sobald sie ihn braucht. Und zerstört ein Programm das Haus eines Platzes selbst, bleibt der Platz leer und
+zählt weiter als beschädigt. Das steht jetzt bei `nbStream_GetDestructible`.
+
+**Geprüft.** Die neuen Tests `StreamLostTest` und `StreamAroundTest` fallen mit 2429e54 durch: Dort kommen 3 statt 21
+Mauern zurück. 340 Tests unter Linux, MinGW und MSVC, alle 53 Prüfsummen wie vorher. Die Prüfung auf Speicherfehler und
+die auf Wettläufe zwischen Threads melden in allen Tests nichts. In 150 zufälligen Streams fahren und springen Kameras,
+fliegen Granaten und Kugeln, und der Speicher des Programms verliert zeitweise Plätze: Am Ende steht jeder Platz bei
+einer Kamera, kein Byte bleibt übrig, und der Schritt im Hintergrund endet wie der ohne. 15 davon liefen auch mit
+eingeschalteten Prüfungen (`Debug`) ohne Meldung.
+
+*Offen:* Speichern lässt sich ein Haus nur, wenn alles an ihm steht oder erstarrt ist. Von 192 Mauern, je eine Granate,
+blieben 21 auch 60 s später geladen. An jeder schliefen lose Stücke, zusammen 30, alle höher als 0,6 m. Nach der Regel
+aus F21 erstarrt ein Stück mit Absicht nicht, das nur verkeilt ist; ob jedes der 30 deshalb schläft, ist nicht einzeln
+geprüft. Solche Häuser kosten Speicher, falsch ist an ihnen nichts. Abhilfe wäre, schlafende Stücke mitzuspeichern. Noch
+nie gelesen sind `figure_balance.c` und große Teile von `figure.c`.
+
 ### Aufstehen zwischen schwerem Schutt (24. Dezember 2026)
 
 Der Nutzer wollte auch das gelöst haben, was im nächsten Abschnitt offen blieb: „Ja, beheben“. Gemessen gegen 441ee21,
@@ -20853,7 +20900,7 @@ Fund.
 **Durchgesehen und nicht geändert:** Die Zahl der Threads für Box3D auch nach der Zahl der Körper zu wählen, statt nur
 nach Kontakten und Gelenken, bringt 8 000 fliegende Körper ohne Kontakte von 2,6 auf 1,0 ms je Schritt, in den Szenen
 des Benchmarks war nichts zu messen. Nur getestet und nicht gelesen sind `fracture.c`, `stream.c`, `figure_balance.c`
-und große Teile von `figure.c`.
+und große Teile von `figure.c`. *`fracture.c` und `stream.c` sind seitdem gelesen, siehe „Häuser“ weiter oben.*
 
 ### Übrige Gelenke an ihre Grenzen (23. Dezember 2026)
 

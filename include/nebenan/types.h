@@ -866,7 +866,7 @@ typedef void nbSiteReleaseFcn( int site, void* context );
 typedef bool nbSiteStoreFcn( int site, const void* data, size_t size, void* context );
 
 /// Write the bytes kept for a site into the buffer, as many as the store got. Return false if they are gone, then the
-/// stream asks again the next time it wants the site.
+/// stream asks again after nbStreamDef::retryTime if it still wants the site, and loads the other ones meanwhile.
 typedef bool nbSiteFetchFcn( int site, void* buffer, size_t size, void* context );
 
 /// How a stream loads and unloads the destructibles of its sites, see nbCreateStream. The distances are in meters and
@@ -882,13 +882,14 @@ typedef struct nbStreamDef
 	/// A body that moves loads the sites whose bounds lie within this distance of its center, before it can reach them.
 	float activeLoadRadius;
 
-	/// A body that moves keeps the sites whose bounds lie within this distance of its center from going.
+	/// A body that moves keeps the sites whose bounds lie within this distance of its center from going, at least
+	/// activeLoadRadius.
 	float activeHoldRadius;
 
 	/// How long no body may have moved within activeHoldRadius of a site before it goes.
 	float holdTime;
 
-	/// A site that could not go yet is asked again after this time.
+	/// A site that could not go yet is asked again after this time, and the store for one it could not give back.
 	float retryTime;
 
 	/// Nothing that moves or can be moved may lie within this distance of a site that goes, see nbDestructible_CanUnload

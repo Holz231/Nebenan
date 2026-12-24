@@ -22,7 +22,8 @@ typedef struct nbSite
 	b3AABB reach;
 	nbDestructibleId id;
 
-	// When a moving body last came near, and when to ask again whether the site can go, in seconds of the world
+	// When a moving body last came near, and when to ask again whether the site can go, or the store of the program for
+	// a saved one it could not give back, in seconds of the world
 	double activeTime;
 	double nextCheck;
 
@@ -254,6 +255,9 @@ nbStreamId nbCreateStream( nbWorldId worldId, const nbStreamDef* def )
 	memset( stream, 0, sizeof( nbStream ) );
 	stream->def = *def;
 	stream->def.loadDelay = def->loadDelay < 1 ? 1 : def->loadDelay;
+
+	// A site a body asked for would go again while the body is still there, and bodies search within the hold radius
+	stream->def.activeHoldRadius = b3MaxFloat( def->activeHoldRadius, def->activeLoadRadius );
 	stream->world = world;
 	stream->tree = b3DynamicTree_Create( 1024 );
 	stream->batches = nbAlloc( sizeof( nbStreamBatch ) * (size_t)stream->def.loadDelay );
@@ -973,17 +977,33 @@ static void nbUpdateStream( nbStream* stream, const b3Vec3* viewers, int viewerC
 	stream->batchIndex = ( stream->batchIndex + 1 ) % stream->def.loadDelay;
 	nbFinishBatch( stream, batch );
 
+	// One the store of the program lost takes nothing of the budget and waits for the retry time: the nearest ones come
+	// first, so as many lost ones as the budget would keep every other site out of the world for good.
 	nbPickSites( stream, viewers, viewerCount, up );
-	for ( int k = 0; k < stream->candidates.count && k < stream->def.loadBudget; ++k )
+	int count = 0;
+	for ( int k = 0; k < stream->candidates.count && count < stream->def.loadBudget; ++k )
 	{
 		nbCandidate candidate = stream->candidates.data[k];
-		stream->stats.urgentLoads += candidate.distance < 0.0f ? 1 : 0;
-		if ( stream->sites.data[candidate.site].state == nb_siteSaved )
+		nbSite* site = stream->sites.data + candidate.site;
+		if ( site->state == nb_siteSaved )
 		{
-			nbRestoreSite( stream, candidate.site );
-			continue;
+			if ( stream->world->time < site->nextCheck )
+			{
+				continue;
+			}
+
+			if ( nbRestoreSite( stream, candidate.site ) == false )
+			{
+				site->nextCheck = stream->world->time + stream->def.retryTime;
+				continue;
+			}
 		}
-		nbArray_Push( batch->sites, candidate.site );
+		else
+		{
+			nbArray_Push( batch->sites, candidate.site );
+		}
+		stream->stats.urgentLoads += candidate.distance < 0.0f ? 1 : 0;
+		count += 1;
 	}
 
 	if ( batch->sites.count > 0 )
@@ -1030,6 +1050,13 @@ void nbStream_LoadAround( nbStreamId streamId, const b3Vec3* viewers, int viewer
 		return;
 	}
 
+	// What the workers prepare already is built in first, in the order it began: those are the nearest ones, and they
+	// would miss until the load delay is over
+	for ( int k = 0; k < stream->def.loadDelay; ++k )
+	{
+		nbFinishBatch( stream, stream->batches + ( stream->batchIndex + k ) % stream->def.loadDelay );
+	}
+
 	// All of them at once, like an update without a budget, built in right away
 	nbPickSites( stream, viewers, viewerCount, nbStreamUp( stream ) );
 	nbStreamBatch batch = { 0 };
@@ -1038,7 +1065,10 @@ void nbStream_LoadAround( nbStreamId streamId, const b3Vec3* viewers, int viewer
 		int index = stream->candidates.data[k].site;
 		if ( stream->sites.data[index].state == nb_siteSaved )
 		{
-			nbRestoreSite( stream, index );
+			if ( nbRestoreSite( stream, index ) == false )
+			{
+				stream->sites.data[index].nextCheck = stream->world->time + stream->def.retryTime;
+			}
 			continue;
 		}
 		nbArray_Push( batch.sites, index );
