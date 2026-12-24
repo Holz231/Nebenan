@@ -721,6 +721,11 @@ eigenen Operation (`0x8E` und `0x8F` in `src/recording_ops.inl`), ihr Format hat
 (`src/recording.h`). Gebaut für die Figuren von `active-ragdoll-1`, siehe „Figuren“ in der
 [Roadmap](../docs/Roadmap.md).
 
+**Ziel eines Scharniers über eine halbe Drehung.** `b3RevoluteJoint_SetTargetAngle` ließ nur Ziele bis 180° zu und brach
+mit eingeschalteten Prüfungen (`Debug`) sonst ab. Das Netz einer taumelnden Figur verlangt vom Knie bis zu 212°, damit
+die Feder es kräftiger beugt, und hat es im Training ohne diese Prüfung so gelernt. Jetzt sind Ziele bis 360° erlaubt.
+Gerechnet wird wie zuvor, bis aufs Bit (24. Dezember 2026).
+
 **Gelenke in Paketen und Gebieten.** Ein einziges waches Gelenk in den Farben nahm allen Inseln die Pakete aus „Ganze
 Inseln pro Thread“ und den großen Inseln ihre Gebiete aus „Gebiete großer Inseln“. Solange ein Ragdoll lag, rechnete
 Box3D die ganze Welt Farbe für Farbe mit einer Sperre nach jeder Stufe, auch die Trümmer weit weg. Jetzt rechnet ein

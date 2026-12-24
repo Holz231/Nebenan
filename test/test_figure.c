@@ -206,6 +206,51 @@ static int SpringTorqueLimitTest( void )
 	return 0;
 }
 
+// The target of a hinge may lie past half a turn, up to a full one: its spring pulls harder toward that side, as the
+// network that drives a figure asks of the knees where it stumbles. Until 24 December 2026 Box3D built with its checks
+// stopped the program there.
+static int HingeTargetTest( void )
+{
+	const float degrees[3] = { 170.0f, 200.0f, -200.0f };
+	float torques[3];
+	for ( int pass = 0; pass < 3; ++pass )
+	{
+		b3WorldDef worldDef = b3DefaultWorldDef();
+		worldDef.gravity = b3Vec3_zero;
+		b3WorldId worldId = b3CreateWorld( &worldDef );
+		b3BodyDef anchorDef = b3DefaultBodyDef();
+		b3BodyId anchor = b3CreateBody( worldId, &anchorDef );
+		b3BodyDef bodyDef = b3DefaultBodyDef();
+		bodyDef.type = b3_dynamicBody;
+		bodyDef.position = ( b3Vec3 ){ 0.5f, 0.0f, 0.0f };
+		b3BodyId rod = b3CreateBody( worldId, &bodyDef );
+		b3ShapeDef shapeDef = b3DefaultShapeDef();
+		b3Capsule capsule = { { -0.45f, 0.0f, 0.0f }, { 0.45f, 0.0f, 0.0f }, 0.05f };
+		b3CreateCapsuleShape( rod, &shapeDef, &capsule );
+
+		b3RevoluteJointDef jointDef = b3DefaultRevoluteJointDef();
+		jointDef.base.bodyIdA = anchor;
+		jointDef.base.bodyIdB = rod;
+		jointDef.base.localFrameA = ( b3Transform ){ b3Vec3_zero, b3Quat_identity };
+		jointDef.base.localFrameB = ( b3Transform ){ { -0.5f, 0.0f, 0.0f }, b3Quat_identity };
+		jointDef.enableSpring = true;
+		jointDef.hertz = 1.0f;
+		jointDef.dampingRatio = 1.0f;
+		b3JointId joint = b3CreateRevoluteJoint( worldId, &jointDef );
+		float target = degrees[pass] * B3_PI / 180.0f;
+		b3RevoluteJoint_SetTargetAngle( joint, target );
+		ENSURE( b3RevoluteJoint_GetTargetAngle( joint ) == target );
+		b3World_Step( worldId, 1.0f / 60.0f, 4 );
+		torques[pass] = b3RevoluteJoint_GetSpringTorque( joint );
+		ENSURE( b3RevoluteJoint_GetAngle( joint ) * target > 0.0f );
+		b3DestroyWorld( worldId );
+	}
+	// As much harder as the target lies farther, and alike to both sides
+	ENSURE_SMALL( torques[1] / torques[0] - 200.0f / 170.0f, 1.0e-3f );
+	ENSURE_SMALL( torques[2] / torques[1] + 1.0f, 1.0e-3f );
+	return 0;
+}
+
 // A parallel joint applies the torque its limit says, see b3ParallelJointDef::maxTorque: a rod tilted 0.3 rad from its
 // target, with a spring stiff enough to want hundreds of times more, turns back in one step as fast as its limit turns
 // it, the cosine of half the angle short of the full limit, and the joint reports that torque. Up to active-ragdoll-41
@@ -15599,6 +15644,7 @@ int FigureTest( void );
 int FigureTest( void )
 {
 	RUN_TEST( SpringTorqueLimitTest );
+	RUN_TEST( HingeTargetTest );
 	RUN_TEST( ParallelJointTorqueTest );
 	RUN_TEST( SwingLimitTest );
 	RUN_TEST( SwingAfterTwistTest );

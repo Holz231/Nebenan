@@ -2888,6 +2888,12 @@ Bis ein Netz das Aufstehen gelernt hat (R3), ohne Netz aufrufen: `nbFigure_SetGe
 nimmt auch `nbFigure_TrackAnimation` die Figur erst, wenn sie steht. Bis zum 15. Dezember 2026 tat es das sofort, und
 die Demo, die das Netz jedes Bild anbietet, gab so das Aufstehen doch dem Netz.
 
+**Nur Bewegungen, die stehend enden (24. Dezember 2026):** Der erste Teil von 140_03 endet liegend, weil die Aufnahme
+dort geschnitten ist. Er und sein Spiegelbild bleiben in der Bank, die Bibliothek nimmt sie aber nicht mehr. Bis dahin
+tat sie es bei jedem siebten Aufstehen, und an ihrem Ende schoss die Figur hoch. Das galt auch für die Aufnahmen von
+`nebenan_match_check getup` für Training 9: 12 von 80 hatten den Ruck, jetzt keine. Siehe „`figure.c` gelesen“ in
+docs/Roadmap.md.
+
 **In der Demo:** `getup.nbbank` in den Ordner `banks` neben der Demo legen, zu den Bänken der Stile. Die Demo nimmt
 sie nicht als Stil, sondern gibt sie der Spielfigur zum Aufstehen, ohne Netz; im Menü unter dem Stil schaltet
 „Aufstehen nach Aufnahmen“ es ab und an. Fehlt die Datei, steht dort „(keine getup.nbbank)“, und die Figur steht mit den

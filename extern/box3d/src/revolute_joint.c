@@ -126,7 +126,9 @@ bool b3RevoluteJoint_IsSpringEnabled( b3JointId jointId )
 
 void b3RevoluteJoint_SetTargetAngle( b3JointId jointId, float targetRadians )
 {
-	B3_ASSERT( b3IsValidFloat( targetRadians ) && -B3_PI <= targetRadians && targetRadians <= B3_PI );
+	// Added for Nebenan: up to a full turn instead of half a turn. The network of a figure that stumbles asks a knee for
+	// as much as 212 degrees, to bend it as hard as it can, and learnt with a spring that takes it as it is.
+	B3_ASSERT( b3IsValidFloat( targetRadians ) && -2.0f * B3_PI <= targetRadians && targetRadians <= 2.0f * B3_PI );
 	b3World* world = b3GetWorld( jointId.world0 );
 	B3_REC( world, RevoluteJointSetTargetAngle, jointId, targetRadians );
 	b3JointSim* base = b3GetJointSimCheckType( jointId, b3_revoluteJoint );

@@ -719,26 +719,29 @@ NB_API void nbFigure_SetGaitClips( nbFigureId figureId, const nbGaitClipDef* cli
 /// another frame its pose fades into the new one over a quarter of a second. A clip the game plays it plays as without
 /// the bank. The bank must outlive the figure or be taken away first. Null goes back to the gait of the library, but
 /// not while the network drives the figure after its animation, see nbFigure_TrackAnimation: then it keeps its bank,
-/// as the gait of the library is no animation the network follows. Nothing for a figure that is not a steered
-/// humanoid. Rounds 257 to 261, with no IK yet; and none under the network, 14 December 2026.
+/// as the gait of the library is no animation the network follows. Taken away while the figure gets up after
+/// recordings, see nbFigure_SetGetUp, it falls and gets up again with the clips. Nothing for a figure that is not a
+/// steered humanoid. Rounds 257 to 261, with no IK yet; and none under the network, 14 December 2026.
 NB_API void nbFigure_SetMotionBank( nbFigureId figureId, const nbMotionBank* bank );
 
 /// A bank of motions a fallen steered humanoid gets up after, and the network that drives it while it does, E11 in the
 /// roadmap. Where it lies still with room to get up, the library looks in the bank for the frame whose pose and pelvis
-/// lie nearest how the body lies, in the first half of each motion, puts that frame on the ground under the pelvis,
-/// facing as the pelvis faces, and plays its motion through to the end, the pose it lies in fading into it over half a
-/// second; then it walks after its bank, see nbFigure_SetMotionBank, from the frame that fits its body. With a network
-/// the network drives the bones after that animation, see nbFigure_TrackAnimation, and drives the figure on after it
-/// stands, as if it was given by nbFigure_TrackAnimation, until nbFigure_StopTracking or a fall. Without a network, or
-/// with one that does not take the figure, see nbFigure_CheckTracker, the bones follow the animation kinematically and
-/// the figure gets up as after the clips, nb_figureGettingUp: a hit of a quarter of nbFigureDef::knockdownImpulse or
-/// what presses on it with a quarter of nbFigureDef::crushForce makes it fall, it follows no other figure, a clip the
-/// game plays meanwhile it does not play, and nbFigure_TrackAnimation does not take it until it stands, see
-/// nbFigureInfo::getUpAfterBank. Needs a bank to walk after; a figure that has to move to find room, or plays a clip,
-/// gets up with the clips of the library as before. tools/protomotions/export_cmu.py --bank writes such a bank from the
-/// recordings of getting up of CMU. The bank and the network must outlive the figure or be taken away first: taken away
-/// here while the figure gets up after them, it falls and gets up again after what it is given; a network that drives
-/// it after it stood goes with nbFigure_StopTracking. Null for both gets up as before.
+/// lie nearest how the body lies, in the first half of each motion that ends standing, its pelvis at least 0.6 of
+/// nbFigureDef::standHeight high, puts that frame on the ground under the pelvis, facing as the pelvis faces, and plays
+/// its motion through to the end, the pose it lies in fading into it over half a second; a clip the game played as it
+/// fell ends there; then it walks after its bank, see nbFigure_SetMotionBank, from the frame that fits its body. With a
+/// network the network drives the bones after that animation, see nbFigure_TrackAnimation, and drives the figure on
+/// after it stands, as if it was given by nbFigure_TrackAnimation, until nbFigure_StopTracking or a fall. Without a
+/// network, or with one that does not take the figure, see nbFigure_CheckTracker, the bones follow the animation
+/// kinematically and the figure gets up as after the clips, nb_figureGettingUp: a hit of a quarter of
+/// nbFigureDef::knockdownImpulse or what presses on it with a quarter of nbFigureDef::crushForce makes it fall, it
+/// follows no other figure, a clip the game plays meanwhile it does not play, and nbFigure_TrackAnimation does not take
+/// it until it stands, see nbFigureInfo::getUpAfterBank. Needs a bank to walk after; a figure that has to move to find
+/// room, or a bank where no motion ends standing, gets up with the clips of the library as before.
+/// tools/protomotions/export_cmu.py --bank writes such a bank from the recordings of getting up of CMU. The bank and
+/// the network must outlive the figure or be taken away first: taken away here while the figure gets up after them, it
+/// falls and gets up again after what it is given; a network that drives it after it stood goes with
+/// nbFigure_StopTracking. Null for both gets up as before.
 NB_API void nbFigure_SetGetUp( nbFigureId figureId, const nbMotionBank* bank, const nbTracker* tracker );
 
 /// Whether the left and the right foot of a standing steered humanoid stand on the ground now: walking after a bank of

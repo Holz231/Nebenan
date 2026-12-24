@@ -1136,8 +1136,9 @@ static int MatchSteeredTest( void )
 }
 
 // A bank to get up after, see nbFigure_SetGetUp, made of the get-up clips of the library, on the back and on the front,
-// sampled at 30 frames a second: no recording needed, as tools/protomotions/export_cmu.py --bank writes one of CMU
-static void MakeGetUpBankFile( BankFile* file )
+// sampled at 30 frames a second: no recording needed, as tools/protomotions/export_cmu.py --bank writes one of CMU. Of
+// each clip only the given share of its frames, from its start.
+static void MakeGetUpBankFileOf( BankFile* file, const float shares[2] )
 {
 	nbFigureClip which[2] = { nb_clipGetUpBack, nb_clipGetUpFront };
 	static nbKeyframe keyframes[2][NB_HUMANOID_CLIP_KEYFRAMES];
@@ -1147,7 +1148,7 @@ static void MakeGetUpBankFile( BankFile* file )
 	for ( int m = 0; m < 2; ++m )
 	{
 		int count = nbMakeHumanoidClip( which[m], 1.8f, keyframes[m], rotations[m], NB_HUMANOID_CLIP_KEYFRAMES, &clips[m] );
-		frames[m] = (int)( keyframes[m][count - 1].time * 30.0f ) + 1;
+		frames[m] = (int)( shares[m] * keyframes[m][count - 1].time * 30.0f ) + 1;
 	}
 	file->frames[0] = frames[0];
 	file->frames[1] = frames[1];
@@ -1188,6 +1189,12 @@ static void MakeGetUpBankFile( BankFile* file )
 			}
 		}
 	}
+}
+
+static void MakeGetUpBankFile( BankFile* file )
+{
+	const float whole[2] = { 1.0f, 1.0f };
+	MakeGetUpBankFileOf( file, whole );
 }
 
 // A steered figure knocked down that gets up after a bank to get up after, see nbFigure_SetGetUp, E11: without a network
@@ -1542,6 +1549,136 @@ static int GetUpHitTest( void )
 	return 0;
 }
 
+// What a blast does 30 updates into getting up after the bank, half a meter beside the chest, as strong as given
+static nbFigureState RunGetUpBlast( float explosionImpulse )
+{
+	GetUpScene s;
+	MakeGetUpScene( &s, 1 );
+	nbFigure_SetGetUp( s.figure, s.getUp, NULL );
+	nbFigureState after = nb_figureAnimated;
+	if ( StepUntilGettingUp( &s, true ) )
+	{
+		nbSteer still = { { 0.0f, 0.0f, 0.0f }, 0.0f, true, false };
+		for ( int k = 0; k < 30; ++k )
+		{
+			StepGetUpScene( &s, &still );
+		}
+		nbImpactDef blast = { 0 };
+		blast.point = b3OffsetPos( b3Body_GetPosition( nbFigure_GetBody( s.figure, nb_humanoidChest ) ),
+								   ( b3Vec3 ){ 0.5f, 0.0f, 0.0f } );
+		blast.radius = 1.0f;
+		blast.explosionImpulse = explosionImpulse;
+		nbWorld_ApplyImpact( s.world, &blast );
+		StepGetUpScene( &s, &still );
+		after = nbFigure_GetState( s.figure );
+	}
+	DestroyGetUpScene( &s );
+	return after;
+}
+
+// And a blast it takes as a hit: from a quarter of nbFigureDef::knockdownImpulse on the whole body it falls, below that
+// it goes on getting up. Until 24 December 2026 it went on up to four times as much.
+static int GetUpBlastTest( void )
+{
+	nbFigureState soft = RunGetUpBlast( 10.0f ), hard = RunGetUpBlast( 80.0f );
+	printf( "  a blast of 10 N s per square meter while it gets up: state %d, of 80: %d\n", (int)soft, (int)hard );
+	ENSURE( soft == nb_figureGettingUp && hard == nb_figureRagdoll );
+	return 0;
+}
+
+// How fast the pelvis of the figure rises at most, in meters a second, from its first update getting up until two
+// seconds after it stood, and whether it got up after the bank to get up after and stood
+static float RunGetUpRise( const float shares[2], bool* after, bool* stood )
+{
+	GetUpScene s;
+	MakeGetUpScene( &s, 1 );
+	BankFile file;
+	MakeGetUpBankFileOf( &file, shares );
+	nbMotionBank* cut = nbCreateMotionBank( file.data, file.size );
+	free( file.data );
+	nbFigure_SetGetUp( s.figure, cut, NULL );
+	nbSteer still = { { 0.0f, 0.0f, 0.0f }, 0.0f, true, false };
+	float most = 0.0f, high = 0.0f;
+	bool up = false;
+	int since = 0;
+	*after = false;
+	for ( int step = 0; step < 1500 && since < 120; ++step )
+	{
+		if ( step == 60 )
+		{
+			nbFigure_Knockdown( s.figure );
+		}
+		StepGetUpScene( &s, &still );
+		nbFigureInfo info = nbFigure_GetInfo( s.figure );
+		float now = (float)b3Body_GetPosition( nbFigure_GetBody( s.figure, 0 ) ).y;
+		up = up || info.state == nb_figureGettingUp;
+		*after = *after || info.getUpAfterBank;
+		since += up && info.state == nb_figureAnimated ? 1 : 0;
+		most = up ? b3MaxFloat( most, 60.0f * ( now - high ) ) : most;
+		high = now;
+	}
+	*stood = since == 120 && high > 0.8f;
+	DestroyGetUpScene( &s );
+	nbDestroyMotionBank( cut );
+	return most;
+}
+
+// A motion of the bank to get up after that ends lying gets nobody up: the first third of the clips of the library, of
+// one of them or of both. The figure takes the other motion, or where none ends standing the clips. Until 24 December
+// 2026 it played such a motion through and shot up where it ended, as one in seven did after the recordings of CMU.
+static int GetUpLyingMotionTest( void )
+{
+	const float shares[4][2] = { { 1.0f, 1.0f }, { 0.33f, 1.0f }, { 1.0f, 0.33f }, { 0.33f, 0.33f } };
+	for ( int k = 0; k < 4; ++k )
+	{
+		bool after, stood;
+		float rise = RunGetUpRise( shares[k], &after, &stood );
+		printf( "  %.2f and %.2f of the two motions: after the bank %d, stood %d, the pelvis rose by up to %.2f m/s\n",
+				(double)shares[k][0], (double)shares[k][1], (int)after, (int)stood, (double)rise );
+		ENSURE( stood && after == ( k < 3 ) );
+		ENSURE( rise < 2.0f );
+	}
+	return 0;
+}
+
+// A clip the game played as the figure fell does not keep it from getting up after the bank, driven by its network or
+// not, and it has ended then. It counts as up where the motion ends, not where it begins, and one that falls out of
+// getting up has broken it off, also where the network drove it. Until 24 December 2026 it got up after the clips of
+// the library, counted as up at its first update, and out of the network nothing broke off.
+static int GetUpClipTest( void )
+{
+	nbSteer still = { { 0.0f, 0.0f, 0.0f }, 0.0f, true, false };
+	nbKeyframe keyframes[NB_HUMANOID_CLIP_KEYFRAMES];
+	b3Quat rotations[NB_HUMANOID_CLIP_KEYFRAMES * BANK_BONES];
+	nbClipDef clip;
+	nbMakeHumanoidClip( nb_clipIdle, 1.8f, keyframes, rotations, NB_HUMANOID_CLIP_KEYFRAMES, &clip );
+	clip.loop = true;
+	for ( int driven = 0; driven < 2; ++driven )
+	{
+		GetUpScene s;
+		MakeGetUpScene( &s, 1 );
+		nbFigure_SetGetUp( s.figure, s.getUp, driven ? s.probe : NULL );
+		nbFigure_PlayClip( s.figure, &clip, 1.0f );
+		ENSURE( nbFigure_GetClipLeft( s.figure ) > 0.0f );
+		ENSURE( StepUntilGettingUp( &s, true ) );
+		nbFigureInfo info = nbFigure_GetInfo( s.figure );
+		ENSURE( info.state == ( driven ? nb_figureTracked : nb_figureGettingUp ) && info.getUpAfterBank );
+		ENSURE( nbFigure_GetClipLeft( s.figure ) == 0.0f );
+		ENSURE( info.getUpCount == 0 && info.abortCount == 0 );
+		nbFigure_Knockdown( s.figure );
+		info = nbFigure_GetInfo( s.figure );
+		ENSURE( info.getUpCount == 0 && info.abortCount == 1 && info.knockdownCount == 2 );
+		for ( int step = 0; step < 1500 && info.getUpCount == 0 && driven == 0; ++step )
+		{
+			StepGetUpScene( &s, &still );
+			info = nbFigure_GetInfo( s.figure );
+		}
+		ENSURE( driven || ( info.getUpCount == 1 && info.abortCount == 1 && info.state == nb_figureAnimated ) );
+		DestroyGetUpScene( &s );
+	}
+	return 0;
+}
+
 // The bank to get up after, or the network that drives the figure as it gets up, taken away while it gets up: it falls,
 // so that neither is read again, and gets up again with the clips; the bank freed after that. A network that does not
 // take the figure, learnt in another gravity, leaves it getting up kinematic, and then no other network takes it either
@@ -1576,6 +1713,35 @@ static int GetUpTakenTest( void )
 	ENSURE( clips && stood );
 	nbFigureId none = { 0 };
 	ENSURE( nbFigure_CheckTracker( none, s.probe ) == nb_trackNoFigure );
+	DestroyGetUpScene( &s );
+
+	// Kinematic, the bank to walk after taken away: it falls where it is. Until 24 December 2026 it went on getting up
+	// with a clip from a pose it never lay in, and its pelvis jumped to it.
+	MakeGetUpScene( &s, 1 );
+	nbFigure_SetGetUp( s.figure, s.getUp, NULL );
+	ENSURE( StepUntilGettingUp( &s, true ) );
+	for ( int k = 0; k < 30; ++k )
+	{
+		StepGetUpScene( &s, &still );
+	}
+	b3Pos lay = b3Body_GetPosition( nbFigure_GetBody( s.figure, 0 ) );
+	nbFigure_SetMotionBank( s.figure, NULL );
+	f = GetUpFigureOf( s.world, s.figure );
+	ENSURE( nbFigure_GetState( s.figure ) == nb_figureRagdoll && f->matchThrough == false && f->bank == NULL );
+	StepGetUpScene( &s, &still );
+	float jump = b3Length( b3SubPos( b3Body_GetPosition( nbFigure_GetBody( s.figure, 0 ) ), lay ) );
+	printf( "  the bank to walk after taken away while it gets up: the pelvis moved %.3f m in the update after\n", (double)jump );
+	ENSURE( jump < 0.05f );
+	clips = false;
+	stood = false;
+	for ( int step = 0; step < 1500 && stood == false; ++step )
+	{
+		StepGetUpScene( &s, &still );
+		nbFigureInfo info = nbFigure_GetInfo( s.figure );
+		clips = clips || ( info.state == nb_figureGettingUp && info.getUpAfterBank == false );
+		stood = clips && info.state == nb_figureAnimated;
+	}
+	ENSURE( clips && stood );
 	DestroyGetUpScene( &s );
 
 	// Driven by its network, the network taken away
@@ -1752,6 +1918,9 @@ int BankTest( void )
 	RUN_TEST( GetUpAfterBankTest );
 	RUN_TEST( GetUpFeetTest );
 	RUN_TEST( GetUpHitTest );
+	RUN_TEST( GetUpBlastTest );
+	RUN_TEST( GetUpLyingMotionTest );
+	RUN_TEST( GetUpClipTest );
 	RUN_TEST( GetUpTakenTest );
 	return 0;
 }

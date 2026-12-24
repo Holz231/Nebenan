@@ -721,7 +721,7 @@ static float nbBankApart( b3Quat a, b3Quat b )
 #define NB_LYING_HEIGHT 10.0f
 #define NB_LYING_ROOT 4.0f
 
-int nbBankFindLying( const nbMotionBank* bank, const b3Quat* pose, b3Transform root, float scale, float* cost )
+int nbBankFindLying( const nbMotionBank* bank, const b3Quat* pose, b3Transform root, float scale, float stands, float* cost )
 {
 	int best = -1;
 	float least = FLT_MAX;
@@ -731,11 +731,19 @@ int nbBankFindLying( const nbMotionBank* bank, const b3Quat* pose, b3Transform r
 	{
 		int first = bank->starts[m];
 		int half = first + ( bank->starts[m + 1] - first ) / 2;
+		// A motion that ends lying gets nobody up. The recording 140_03 of CMU is cut where the capture lost a foot,
+		// and its first part ends with the pelvis 0.25 m high: until 24 December 2026 one in seven get-ups took it, and
+		// where it ended the figure shot up by 0.65 m in 0.15 s to walk after its bank.
+		b3Transform there;
+		b3Vec3 ground;
+		float heading;
+		nbBankSample( bank, (float)( bank->starts[m + 1] - 1 ), sample, &there, &ground, &heading );
+		if ( there.p.y * scale < stands )
+		{
+			continue;
+		}
 		for ( int frame = first; frame < half; ++frame )
 		{
-			b3Transform there;
-			b3Vec3 ground;
-			float heading;
 			nbBankSample( bank, (float)frame, sample, &there, &ground, &heading );
 			float d = there.p.y * scale - root.p.y;
 			float c = NB_LYING_HEIGHT * d * d + NB_LYING_ROOT * nbBankApart( there.q, root.q );

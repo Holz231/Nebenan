@@ -20371,6 +20371,76 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### `figure.c` gelesen, soweit das Netz sie benutzt: fünf Fehler (24. Dezember 2026)
+
+Der Nutzer wollte nach den Häusern auch `figure_balance.c` und `figure.c` gelesen haben und fragte dann: „ne moment mal,
+das brauchne wir doch garnicht für proto oder?“ Er hat recht, und es ist gemessen: In 90 s mit acht Figuren, die das
+Netz führt, mit Treffern und Stürzen, liefen von `figure_balance.c` 12 von 71 Funktionen, nur das Einrichten und die
+Fragen nach dem Boden. Das alte Gleichgewicht läuft mit dem Netz nie. `figure_balance.c` ist deshalb nicht weiter
+gelesen. Von `figure.c` liefen 177 von 380 Funktionen; diese sind gelesen. Gemessen gegen 300ba4c, mit eigenen
+Messprogrammen, die nicht im Repo liegen.
+
+**Eine Aufnahme zum Aufstehen endet liegend (behoben).** Die Aufnahme 140_03 von CMU ist dort geschnitten, wo die Kamera
+einen Fuß verlor. Ihr erster Teil, 3,9 s lang, endet mit dem Becken in 0,25 m Höhe. Er und sein Spiegelbild sind 2 der
+20 Bewegungen in `getup.nbbank`, die anderen 18 enden bei 0,82 bis 0,96 m. `nbBankFindLying` nahm die Bewegung, die am
+besten zur Lage passt, ohne auf ihr Ende zu sehen: 29 von 205 Malen, etwa jedes siebte Aufstehen, war es eine von den
+beiden. An ihrem Ende übernahm die Bank zum Gehen, und das Becken schoss in 0,15 s um 0,65 m hoch. Jetzt nimmt die
+Bibliothek nur Bewegungen, die stehend enden, das Becken mindestens auf 0,6 der Standhöhe. Hat die Bank keine, steht die
+Figur mit den Clips der Bibliothek auf.
+
+Auch die vorbereiteten Bewegungen für ein Netz, das aufstehen lernen soll (E11 R3), kommen aus dieser Suche: Von 80
+Aufnahmen mit `nebenan_match_check getup` hatten 12 den Ruck, mit bis zu 6 m/s, jetzt keine, höchstens 2,2 m/s. In
+`getup.nbbank` und in den Daten von CMU bleiben die beiden Bewegungen, wie sie sind. In 60 s mit acht Figuren, die das
+Netz nach dem Aufstehen übernimmt, vier Läufe: Innerhalb 1 s nach dem Aufstehen fielen vorher 78 von 205 wieder um,
+jetzt 42 von 162.
+
+**Bank zum Gehen beim Aufstehen weggenommen (behoben).** Nahm ein Programm sie mit `nbFigure_SetMotionBank` weg, während
+die Figur ohne Netz nach der Aufnahme aufstand, rechnete die Bibliothek mit einer Lage weiter, die sie nie gemerkt
+hatte: Das Becken sprang um 2,06 m. Jetzt fällt die Figur und steht mit den Clips auf, wie wenn man ihr die Bank zum
+Aufstehen wegnimmt. Das Becken bewegt sich im Update danach um 3 mm.
+
+**Explosion beim Aufstehen (behoben).** Ein Treffer wirft eine aufstehende Figur ab 12,5 N s um, ein Viertel von
+`knockdownImpulse`. Eine Explosion tat bis 50 N s nichts, außer dass die Arme schwangen, sobald sie stand. Jetzt gilt
+für beide dieselbe Schwelle.
+
+**Sturz, während ein Clip des Spiels läuft (geändert).** Wer dabei umfiel, stand mit den alten Clips der Bibliothek auf
+statt nach den Aufnahmen und mit dem Netz. So stand es auch in der Beschreibung. Der Clip war danach ohnehin zu Ende.
+Jetzt endet er, wenn das Aufstehen beginnt, und die Figur steht nach den Aufnahmen auf.
+
+**Gezählt wird richtig (behoben).** `getUpCount` zählte nach der Bank schon beim Beginn des Aufstehens, nach den Clips
+erst am Ende. Und fiel eine Figur, die das Netz aufstehen ließ, zählte `abortCount` nicht.
+
+**Abbruch im Debug-Bau (behoben).** Mit eingeschalteten Prüfungen beendete Box3D das Programm, wenn das Netz von einem
+Knie mehr als 180° verlangte. In 40 s mit acht Figuren kommt das ohne Treffer nie vor, mit Treffern in 0,4 bis 1,1 %
+ihrer Schritte im Netz, bis 212°. Die Feder zieht dann kräftiger, und genau so hat es das Netz im Training gelernt. Das
+fertige Programm rechnete deshalb schon richtig, falsch war nur die Prüfung. Sie lässt jetzt Ziele bis 360° zu
+(`extern/README.md`).
+
+**Kein Fehler.** In der Messung lagen die Figuren mehr als die Hälfte der Zeit am Boden. Das lag am Messprogramm: Es gab
+ihnen das Netz von Training 6 auch zum Aufstehen, und das hat es nie gelernt. Acht Figuren versuchten es 202- bis
+283-mal je Minute und standen nie. Ohne Netz beim Aufstehen, wie in der Demo, liegen sie 13 bis 15 % der Zeit.
+
+**Geprüft.** Drei neue Tests (`GetUpBlastTest`, `GetUpLyingMotionTest`, `GetUpClipTest`) und ein neuer Fall in
+`GetUpTakenTest` fallen mit 300ba4c durch, `HingeTargetTest` bricht dort im Debug-Bau ab. 344 Tests unter Linux, MinGW
+und MSVC, alle 53 Prüfsummen wie vorher. Die Prüfung auf Speicherfehler und die auf Wettläufe zwischen Threads melden in
+allen Tests nichts.
+
+Dazu 200 Zufallsszenen, 20 s lang, mit fünf Figuren, die gehen, fallen und aufstehen und dabei getroffen, gesprengt und
+umgestellt werden: Vorher sprang das Becken in 67 davon um mehr als 30 cm in einem Update, um bis zu 6,7 m, jetzt in
+einer um 31 cm. Mit einem und mit vier Threads enden alle gleich, 48 liefen auch mit der Prüfung auf Speicherfehler,
+ohne Meldung.
+
+Die 31 cm sind das Update, nachdem einer Figur ohne Netz im Stehen oder Gehen die Bank weggenommen wurde und der
+berechnete Gang übernahm. Mit dem Netz behält die Figur ihre Bank, dort kommt es nicht vor.
+
+**Zwischen 300 kg schweren Steinen,** wo die Figur nach dem Aufstehen oft wieder umfiel (siehe „Aufstehen zwischen
+schwerem Schutt“), erklärt die liegend endende Aufnahme nur einen Teil: In 100 Läufen von 18 s fällt sie 21-mal statt
+29-mal. In 40 s sind es noch 30 Stürze, und alle 30 kommen aus dem alten Gleichgewicht (`nb_figureBalancing`), mit dem
+sich eine Figur ohne Netz abfängt. Mit dem Netz läuft es nie.
+
+*Offen:* Eine Kiste von 20 kg, die auf der liegenden Figur ruht, hält sie weiter am Boden, bis sie jemand wegnimmt
+(F51).
+
 ### Häuser: `fracture.c` und `stream.c` gelesen, drei Fehler im Stream (24. Dezember 2026)
 
 Der Nutzer fragte, ob auch die Häuser geprüft sind. Bei der Durchsicht vom 23. Dezember waren `fracture.c` und
@@ -20416,7 +20486,8 @@ eingeschalteten Prüfungen (`Debug`) ohne Meldung.
 blieben 21 auch 60 s später geladen. An jeder schliefen lose Stücke, zusammen 30, alle höher als 0,6 m. Nach der Regel
 aus F21 erstarrt ein Stück mit Absicht nicht, das nur verkeilt ist; ob jedes der 30 deshalb schläft, ist nicht einzeln
 geprüft. Solche Häuser kosten Speicher, falsch ist an ihnen nichts. Abhilfe wäre, schlafende Stücke mitzuspeichern. Noch
-nie gelesen sind `figure_balance.c` und große Teile von `figure.c`.
+nie gelesen sind `figure_balance.c` und große Teile von `figure.c`. *`figure.c` ist seitdem gelesen, soweit das Netz sie
+benutzt, siehe oben.*
 
 ### Aufstehen zwischen schwerem Schutt (24. Dezember 2026)
 
@@ -20454,6 +20525,8 @@ Eine Tonne ohne Reibung, die mit 0,7 m/s in eine aufstehende Figur rutscht, pral
 öfter hängen als nach den Clips der Bibliothek. Je 100 Läufe ohne Netz: Mit 5 kg stehen nach 18 s 98 (vorher 96), mit
 20 kg 98 (97) und mit 300 kg 75 (96), nach 40 s sind es mit 300 kg 92 (97). Vorher schob sie die 300 kg weg, mit bis zu
 5,5 Millionen N. Mit 300 kg fällt sie nach dem Aufstehen 23-mal wieder um, vorher nie. Warum, ist nicht gemessen.
+*Seitdem gemessen: eine Aufnahme, die liegend endet, und das alte Gleichgewicht, siehe „`figure.c` gelesen“ weiter
+oben.*
 
 **Ohne Berührung** liegt sie beim Aufstehen im Median 4,3 mm neben der bisherigen Bewegung, in 95 % der Fälle unter
 3,5 cm. Größer ist der Abstand an den Händen: Der Clip führt sie bis zu 18 cm durch den Boden, dynamische Hände liegen
@@ -20900,7 +20973,8 @@ Fund.
 **Durchgesehen und nicht geändert:** Die Zahl der Threads für Box3D auch nach der Zahl der Körper zu wählen, statt nur
 nach Kontakten und Gelenken, bringt 8 000 fliegende Körper ohne Kontakte von 2,6 auf 1,0 ms je Schritt, in den Szenen
 des Benchmarks war nichts zu messen. Nur getestet und nicht gelesen sind `fracture.c`, `stream.c`, `figure_balance.c`
-und große Teile von `figure.c`. *`fracture.c` und `stream.c` sind seitdem gelesen, siehe „Häuser“ weiter oben.*
+und große Teile von `figure.c`. *Seitdem gelesen: `fracture.c` und `stream.c`
+(„Häuser“ weiter oben) und `figure.c`, soweit das Netz sie benutzt.*
 
 ### Übrige Gelenke an ihre Grenzen (23. Dezember 2026)
 

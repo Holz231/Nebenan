@@ -1571,7 +1571,8 @@ B3_API float b3RevoluteJoint_GetArmature( b3JointId jointId );
 /// tells how hard the spring works. Added for Nebenan.
 B3_API float b3RevoluteJoint_GetSpringTorque( b3JointId jointId );
 
-/// Set the revolute joint target angle in radians
+/// Set the revolute joint target angle in radians, at most a full turn to either side. The joint angle stays within
+/// half a turn, a target past that pulls harder toward its side. Up to a full turn: added for Nebenan.
 B3_API void b3RevoluteJoint_SetTargetAngle( b3JointId jointId, float targetRadians );
 
 /// Get the revolute joint target angle in radians

@@ -3055,6 +3055,7 @@ static void nbFall( nbWorld* world, nbFigure* f, bool stunned )
 		f->fellTracked = f->state == nb_figureTracked;
 	}
 	// Falling while it got up after the bank to get up after, it walks after its bank again once it stands
+	bool gettingUp = f->state == nb_figureGettingUp || f->matchThrough;
 	if ( f->matchThrough )
 	{
 		f->bank = f->walkBank;
@@ -3086,7 +3087,7 @@ static void nbFall( nbWorld* world, nbFigure* f, bool stunned )
 			nbMakeDynamic( f );
 		}
 
-		if ( f->state == nb_figureGettingUp )
+		if ( gettingUp )
 		{
 			f->abortCount += 1;
 		}
@@ -10988,7 +10989,13 @@ void nbBlastFigures( nbWorld* world, const nbImpactDef* def )
 		}
 
 		f->hitCount += 1;
-		if ( magnitude < f->def.knockdownImpulse )
+		// One that gets up breaks off from much less, as from a hit, see nbTakeHit, and does not flinch: until 24
+		// December 2026 a blast below the knockdown impulse did nothing to it but swing its arms once it stood
+		if ( f->state == nb_figureGettingUp && magnitude < NB_ABORT_PART * f->def.knockdownImpulse )
+		{
+			continue;
+		}
+		if ( f->state == nb_figureAnimated && magnitude < f->def.knockdownImpulse )
 		{
 			// The blast does not reach kinematic bones, the figure flinches from it at its strongest bone and steps to catch
 			// it, see nbPush
@@ -13318,12 +13325,13 @@ static void nbUpdateBalancing( nbWorld* world, int index, nbFigure* f, float tim
 static bool nbTrackAnimationOf( nbWorld* world, nbFigure* f, const nbTracker* tracker );
 
 // Whether a lying figure gets up after the bank to get up after, see nbFigure_SetGetUp: a steered humanoid with that
-// bank and one to walk after, playing no clip, where it lies with room to get up. One that has to move for room gets up
-// as before.
+// bank and one to walk after, where it lies with room to get up. One that has to move for room gets up as before. A
+// clip the game played as it fell ends here, as it does where it stands after the clips of the library, see nbStand:
+// until 24 December 2026 it made the figure get up after those.
 static bool nbGetsUpAfterBank( const nbFigure* f, nbShift shift )
 {
 	return f->getUpBank != NULL && f->steered && f->bank != NULL && f->boneCount == nb_humanoidBoneCount &&
-		   f->playing == false && b3LengthSquared( shift.offset ) == 0.0f && shift.turn == 0.0f;
+		   b3LengthSquared( shift.offset ) == 0.0f && shift.turn == 0.0f;
 }
 
 // A lying figure starts to get up after the bank to get up after, E11 in the roadmap: its frame on the ground under its
@@ -13353,11 +13361,13 @@ static bool nbStartGetUpAfterBank( nbWorld* world, nbFigure* f, b3Pos ground, b3
 	b3Transform root = b3InvMulWorldTransforms( frame, pelvis );
 
 	float cost;
-	int best = nbBankFindLying( f->getUpBank, f->pose, root, nbFigureScale( f ), &cost );
+	int best = nbBankFindLying( f->getUpBank, f->pose, root, nbFigureScale( f ), NB_WAKE_HEIGHT * f->def.standHeight, &cost );
 	if ( best < 0 )
 	{
 		return false;
 	}
+	f->playing = false;
+	f->clipTime = 0.0f;
 	f->heading = heading;
 	f->frame = frame;
 	f->root = root;
@@ -13376,7 +13386,6 @@ static bool nbStartGetUpAfterBank( nbWorld* world, nbFigure* f, b3Pos ground, b3
 	f->state = nb_figureAnimated;
 	f->stateTime = 0.0f;
 	f->wait = nb_waitNone;
-	f->getUpCount += 1;
 	if ( f->getUpTracker != NULL )
 	{
 		nbTrackAnimationOf( world, f, f->getUpTracker );
@@ -14592,7 +14601,8 @@ void nbFigure_Strike( nbFigureId figureId, const nbStrikeDef* strike )
 
 void nbFigure_SetMotionBank( nbFigureId figureId, const nbMotionBank* bank )
 {
-	nbFigure* f = nbGetFigureFromId( figureId, NULL );
+	nbWorld* world;
+	nbFigure* f = nbGetFigureFromId( figureId, &world );
 	if ( f == NULL || f->steered == false || f->boneCount != nb_humanoidBoneCount )
 	{
 		return;
@@ -14605,7 +14615,8 @@ void nbFigure_SetMotionBank( nbFigureId figureId, const nbMotionBank* bank )
 		return;
 	}
 	// Getting up after the bank to get up after it walks after the new bank at the end, see nbFigure_SetGetUp; without
-	// one it ends there
+	// one it falls and gets up again after the clips of the library. Until 24 December 2026 it went on as if it got up
+	// after those already, from a pose it never lay in: the pelvis jumped by 2 m.
 	if ( f->matchThrough )
 	{
 		if ( bank != NULL )
@@ -14613,8 +14624,7 @@ void nbFigure_SetMotionBank( nbFigureId figureId, const nbMotionBank* bank )
 			f->walkBank = bank;
 			return;
 		}
-		f->walkBank = NULL;
-		f->matchThrough = false;
+		nbFall( world, f, false );
 	}
 	f->bank = bank;
 	// It looks for a frame in its next update, starting from the pose it has, see nbMatchAdvance

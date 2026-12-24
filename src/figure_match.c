@@ -851,6 +851,7 @@ void nbMatchAdvance( const nbWorld* world, nbFigure* f, float timeStep )
 		if ( f->matchTime + throughRate * timeStep >= (float)nbBankLastFrame( through, (int)f->matchTime ) )
 		{
 			f->matchThrough = false;
+			f->getUpCount += 1;
 			f->bank = f->walkBank;
 			f->walkBank = NULL;
 			f->matchUpdate = -2;
