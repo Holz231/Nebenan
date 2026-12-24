@@ -20389,6 +20389,56 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Aufsteh-Daten geschrieben, der Übergang in die Aufnahme geht durch den Boden (25. Dezember 2026)
+
+Der Nutzer wollte die Bewegungen zum Aufstehen („Ja, Aufsteh-Daten“, E11 R3). Zählt für Proto, der Übergang auch für das
+Spiel. Trainiert wurde nicht.
+
+**Geschrieben:** `~/nebenan_t9.pt` mit `training9.sh`, in 80 s. 600 von 600 Stürzen sind aufgestanden, 20 je Stil. Mit
+den Spiegelbildern sind das 1 200 Bewegungen, 103 Minuten, hinter den 12 032 Stücken von 8d. Deren Teil der Datei ist
+Bit für Bit der von `~/nebenan_t8d.pt`, die Stöße sind dieselben. Alle Aufnahmen beginnen im Liegen und enden im Stehen.
+`smoke_env.py` läuft mit dem Rezept von 8d.
+
+**Der Mangel.** Die Figur blendet in einer halben Sekunde aus der Lage, in der sie liegt, in die Aufnahme. Jedes Gelenk
+dreht sich dabei für sich, und niemand prüft den Weg. In 514 der 1 200 Bewegungen liegt dabei ein Körperteil tiefer als
+5 cm im Boden, einmal ein Fuß 63 cm. Das kommt nur in den ersten 0,4 s vor, meist sind es Hände und Füße. Ellbogen und
+Oberarme liegen auch nur dort mehr als 5° über ihren Grenzen, in 1 008 und 40 von 185 270 Bildern. So sieht es auch im
+Spiel aus, und ein Netz soll das nicht üben. **Mit dieser Datei also noch nicht trainieren.**
+
+Die Oberschenkel liegen in 9,5 % der Bilder mehr als 5° über ihrer Grenze. Das steckt in den Aufnahmen von CMU und
+bleibt nach der Entscheidung zur Hüfte so.
+
+**Die Abhilfe, in einer Kopie gemessen** (`tools/measure/getup_way.patch`), in der Bibliothek noch nicht gebaut:
+
+1. Bei der Wahl des Bilds zählt der Weg mit: 1 m Tiefe im Boden so viel wie 30 Punkte Abstand der Haltung, 1 rad Drehung
+   des Gelenks mit dem weitesten Weg so viel wie einer.
+2. Was dann noch in den Boden ginge, hebt das Becken weich an.
+
+| 600 Stürze, die ersten 0,6 s | heute | Weg zählt mit | dazu anheben, weich | hart |
+| --- | ---: | ---: | ---: | ---: |
+| tiefster Punkt im Boden, Median | 3,6 cm | 1,8 cm | 0,8 cm | 0,6 cm |
+| tiefer als 5 cm | 44 % | 16 % | 2 % | 2 % |
+| tiefer als 10 cm | 31 % | 3 % | 0 % | 0 % |
+| Becken auf und ab, höchstens | 1,7 m/s | 1,5 m/s | 2,5 m/s | 13 m/s |
+| Länge der Aufnahme | 5,14 s | 5,09 s | 5,09 s | 5,09 s |
+
+Mit frischen Saaten (7601 bis 7630) liegt heute in 42 % etwas tiefer als 5 cm, mit der Abhilfe in 3 %. Alle 600 stehen
+in jeder Fassung auf. Nur anheben, ohne den Weg zu prüfen, reißt das Becken mit bis zu 29 m/s hoch (100 Stürze). Länger
+blenden, 0,8 statt 0,5 s, macht das Becken ruhiger, höchstens 2,0 m/s, und lässt mehr knapp im Boden: 14 statt 8 %
+tiefer als 2 cm.
+
+**Beim Einbau zu lösen:**
+
+- Die Kopie sieht im Mittel 744 von 3 920 Bildern an und braucht dafür überschlagen 11 ms je Aufstehen. Das ist für ein
+  Bild des Spiels zu viel.
+- In 6 von 600 Stürzen dreht sich eine Hand oder ein Oberarm kurz schneller als 2 000° in der Sekunde, heute in 8. Woher
+  das kommt, ist nicht gemessen.
+
+**Speicher der Grafikkarte: nicht gemessen.** Der Nutzer spielte, die Messung ist abgebrochen. Gerechnet kommen zu den
+9,8 GB von 8d rund 0,4 GB dazu, 0,25 für die Bewegungen und 0,15 für die Auswertung.
+
+Werkzeuge: `getup_file.py` prüft eine gepackte Datei, `getup_way.sh` und `getup_fade.py` messen den Übergang.
+
 ### Was offen ist: Proto und Häuser (24. Dezember 2026)
 
 Auf Wunsch des Nutzers („alles in die Roadmap“) an einer Stelle gesammelt. Getrennt, weil der Nutzer gerade nur das Netz
@@ -20399,7 +20449,7 @@ Training neu beginnt, sagt der Nutzer. Was darüber hinaus fehlt:
 
 | Punkt | Was fehlt | Wann |
 | --- | --- | --- |
-| Aufstehen (E11 R3) | Die Bewegungen für Training 9 sind nicht geschrieben. `training9.sh` macht das ohne Training: 600 Stürze der Figur und wie sie aufsteht. Danach ist zu messen, ob die Auswertung mit den zusätzlichen Bewegungen in die 12 GB der Grafikkarte passt; mit denen von 8d belegt sie 9,8 GB. | jederzeit |
+| Aufstehen (E11 R3) | Die Bewegungen für Training 9 sind seit dem 25. Dezember geschrieben, aber der Übergang vom Liegen in die Aufnahme geht durch den Boden, siehe „Aufsteh-Daten geschrieben“. Nach der Abhilfe in der Bibliothek schreibt `training9.sh` sie in 80 s neu. Dann ist zu messen, ob die Auswertung mit ihnen in die 12 GB der Grafikkarte passt; mit denen von 8d belegt sie 9,8 GB. | jederzeit |
 | Fallen und Auffangen im Netz (E11) | Heute verlässt eine Figur, die zu weit von ihrer Animation liegt, das Netz und wird schlaff. Das Netz muss lernen, zu fallen, sich abzufangen und selbst aufzustehen. | mit Training 9 |
 | Treppen, Hänge, Schutt (F97) | Das Netz sieht den Boden nicht. Weg 2 aus „Die Figur bleibt immer im Netz“: eine Höhenkarte um die Figur als Eingabe, geübt auf dem Gelände von `mlp_complex_terrain.py`. Der Simulator nimmt Gelände schon an. | nach 8d |
 | Blick und Hand zu einem Ziel | Eine Eingabe „schau dorthin“, keine IK (Entscheidung vom 16. Dezember). Dafür braucht es keine neuen Aufnahmen. | nach 8d |

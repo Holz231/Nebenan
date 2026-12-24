@@ -1,0 +1,309 @@
+diff --git a/src/figure.c b/src/figure.c
+index 0afa84e..c1f5477 100644
+--- a/src/figure.c
++++ b/src/figure.c
+@@ -25,6 +25,7 @@
+ #include <math.h>
+ #include <stddef.h>
+ #include <stdint.h>
++#include <stdlib.h>
+ #include <string.h>
+ 
+ // Damping ratio of the joint constraints of a figure. Measured on the ragdoll of ragdoll-1: the knees and elbows then
+@@ -13473,7 +13474,13 @@ static bool nbStartGetUpAfterBank( nbWorld* world, nbFigure* f, b3Pos ground, b3
+ 	b3Transform root = b3InvMulWorldTransforms( frame, pelvis );
+ 
+ 	float cost;
+-	int best = nbBankFindLying( f->getUpBank, f->pose, root, nbFigureScale( f ), NB_WAKE_HEIGHT * f->def.standHeight, &cost );
++	(void)cost;
++	b3Transform hadRoot = f->root;
++	f->root = root;
++	int nbMatchFindLying( const nbFigure* f, const nbMotionBank* bank, float scale, float stands, float fade );
++	float fade = getenv( "NB_FADE" ) != NULL ? (float)atof( getenv( "NB_FADE" ) ) : NB_GETUP_FADE;
++	int best = nbMatchFindLying( f, f->getUpBank, nbFigureScale( f ), NB_WAKE_HEIGHT * f->def.standHeight, fade );
++	f->root = hadRoot;
+ 	if ( best < 0 )
+ 	{
+ 		return false;
+@@ -13485,7 +13492,7 @@ static bool nbStartGetUpAfterBank( nbWorld* world, nbFigure* f, b3Pos ground, b3
+ 	f->root = root;
+ 	nbResetFeet( f );
+ 	nbResetSteering( f );
+-	nbMatchStartThrough( world, f, f->getUpBank, (float)best, NB_GETUP_FADE );
++	nbMatchStartThrough( world, f, f->getUpBank, (float)best, fade );
+ 	for ( int i = 0; i < f->boneCount; ++i )
+ 	{
+ 		b3Body_SetType( f->bones[i].bodyId, b3_kinematicBody );
+diff --git a/src/figure_match.c b/src/figure_match.c
+index ed76c6d..b705bfe 100644
+--- a/src/figure_match.c
++++ b/src/figure_match.c
+@@ -298,6 +298,10 @@ static void nbMatchFadeStart( float x0, float* v0, float* span )
+ 	}
+ }
+ 
++#define NB_LIFTS 32
++static float nbLiftFrom[1], nbLifts[NB_LIFTS + 1];
++static float nbLowestOf( const nbFigure* f, const b3Quat* pose, b3Transform root );
++static float nbEnv( const char* name, float other );
+ static float nbMatchFade( float x0, float v0, float span, float t )
+ {
+ 	if ( t >= span || span <= 0.0f )
+@@ -440,6 +444,178 @@ void nbMatchFromBody( nbFigure* f )
+ 	f->matchVector = true;
+ }
+ 
++#include <stdio.h>
++#include <stdlib.h>
++static float nbEnv( const char* name, float other )
++{
++	const char* s = getenv( name );
++	return s != NULL ? (float)atof( s ) : other;
++}
++
++// How low the lowest point of the body is in the frame of its root, for a pose
++static float nbLowestOf( const nbFigure* f, const b3Quat* pose, b3Transform root )
++{
++	b3Transform at[nb_humanoidBoneCount];
++	float lowest = FLT_MAX;
++	for ( int i = 0; i < nb_humanoidBoneCount; ++i )
++	{
++		const nbBone* b = f->bones + i;
++		if ( i == 0 )
++		{
++			at[0] = root;
++		}
++		else
++		{
++			b3Transform local = { b->rest.p, b3NormalizeQuat( b3MulQuat( b->rest.q, pose[i] ) ) };
++			at[i] = b3MulTransforms( at[b->parent], local );
++		}
++		float low;
++		if ( b->shape == nb_capsuleBone )
++		{
++			low = b3MinFloat( b3TransformPoint( at[i], b->start ).y, b3TransformPoint( at[i], b->end ).y ) - b->radius;
++		}
++		else
++		{
++			b3Vec3 h = b->halfExtents;
++			float round = b->shape == nb_roundedBoxBone ? b3ClampFloat( b->radius, 0.0f, 0.95f * b3MinFloat( h.x, b3MinFloat( h.y, h.z ) ) ) : 0.0f;
++			b3Vec3 x = b3RotateVector( at[i].q, b3Vec3_axisX );
++			b3Vec3 y = b3RotateVector( at[i].q, b3Vec3_axisY );
++			b3Vec3 z = b3RotateVector( at[i].q, b3Vec3_axisZ );
++			low = b3TransformPoint( at[i], b->center ).y - fabsf( x.y ) * ( h.x - round ) - fabsf( y.y ) * ( h.y - round ) -
++				  fabsf( z.y ) * ( h.z - round ) - round;
++		}
++		lowest = b3MinFloat( lowest, low );
++	}
++	return lowest;
++}
++
++static void nbPathAt( const nbFigure* f, const nbMotionBank* bank, float time, float share, const b3Vec3* offsets, float height,
++					  b3Quat* pose, b3Transform* root )
++{
++	b3Vec3 ground;
++	float heading;
++	nbBankSample( bank, time, pose, root, &ground, &heading );
++	root->p.y = root->p.y * nbMatchScale( f ) + share * height;
++	root->q = b3NormalizeQuat( b3MulQuat( nbMatchExp( b3MulSV( share, offsets[0] ) ), root->q ) );
++	for ( int i = 1; i < nb_humanoidBoneCount; ++i )
++	{
++		pose[i] = b3NormalizeQuat( b3MulQuat( nbMatchExp( b3MulSV( share, offsets[i] ) ), pose[i] ) );
++	}
++}
++
++static float nbPathDepth( const nbFigure* f, const nbMotionBank* bank, float time, float fade, float* turn )
++{
++	b3Quat pose[nb_humanoidBoneCount];
++	b3Transform root;
++	b3Vec3 ground, offsets[nb_humanoidBoneCount];
++	float heading;
++	nbBankSample( bank, time, pose, &root, &ground, &heading );
++	*turn = 0.0f;
++	for ( int i = 0; i < nb_humanoidBoneCount; ++i )
++	{
++		b3Quat had = i == 0 ? f->root.q : f->pose[i], now = i == 0 ? root.q : pose[i];
++		offsets[i] = nbMatchLog( b3NormalizeQuat( b3MulQuat( had, b3Conjugate( now ) ) ) );
++		*turn = b3MaxFloat( *turn, b3Length( offsets[i] ) );
++	}
++	float height = f->root.p.y - root.p.y * nbMatchScale( f );
++	float rate = nbMotionBank_GetInfo( bank ).frameRate;
++	float deepest = 0.0f;
++	for ( int k = 1; k < 8; ++k )
++	{
++		float t = fade * (float)k / 8.0f;
++		nbPathAt( f, bank, time + rate * t, nbMatchFade( 1.0f, 0.0f, fade, t ), offsets, height, pose, &root );
++		deepest = b3MaxFloat( deepest, -nbLowestOf( f, pose, root ) );
++	}
++	return deepest;
++}
++
++// What the root has to rise at each of NB_LIFTS + 1 times of the fade so that the body stays on the ground, evened out
++static void nbPlanLifts( const nbFigure* f, const nbMotionBank* bank, float time, float fade )
++{
++	b3Quat pose[nb_humanoidBoneCount];
++	b3Transform root;
++	b3Vec3 ground, offsets[nb_humanoidBoneCount];
++	float heading, need[NB_LIFTS + 1], wide[NB_LIFTS + 1];
++	nbBankSample( bank, time, pose, &root, &ground, &heading );
++	for ( int i = 0; i < nb_humanoidBoneCount; ++i )
++	{
++		offsets[i] = nbMatchLog( b3NormalizeQuat( b3MulQuat( i == 0 ? f->root.q : f->pose[i], b3Conjugate( i == 0 ? root.q : pose[i] ) ) ) );
++	}
++	float height = f->root.p.y - root.p.y * nbMatchScale( f );
++	float rate = nbMotionBank_GetInfo( bank ).frameRate;
++	float from = b3MinFloat( nbLowestOf( f, f->pose, f->root ), 0.0f );
++	for ( int k = 0; k <= NB_LIFTS; ++k )
++	{
++		float t = fade * (float)k / (float)NB_LIFTS, share = nbMatchFade( 1.0f, 0.0f, fade, t );
++		nbPathAt( f, bank, time + rate * t, 0.0f, offsets, height, pose, &root );
++		float wanted = share * from + ( 1.0f - share ) * b3MinFloat( nbLowestOf( f, pose, root ), 0.0f );
++		nbPathAt( f, bank, time + rate * t, share, offsets, height, pose, &root );
++		need[k] = b3MaxFloat( wanted - nbLowestOf( f, pose, root ), 0.0f );
++	}
++	int reach = (int)nbEnv( "NB_REACH", 5.0f );
++	for ( int k = 0; k <= NB_LIFTS; ++k )
++	{
++		wide[k] = 0.0f;
++		for ( int j = b3MaxInt( k - reach, 0 ); j <= b3MinInt( k + reach, NB_LIFTS ); ++j )
++		{
++			wide[k] = b3MaxFloat( wide[k], need[j] );
++		}
++	}
++	for ( int k = 0; k <= NB_LIFTS; ++k )
++	{
++		float sum = 0.0f;
++		for ( int j = k - reach; j <= k + reach; ++j )
++		{
++			sum += j >= 0 && j <= NB_LIFTS ? wide[j] : 0.0f;
++		}
++		float ramp = b3MinFloat( b3MinFloat( (float)k, (float)( NB_LIFTS - k ) ) / (float)reach, 1.0f );
++		nbLifts[k] = sum / (float)( 2 * reach + 1 ) * ramp * ramp * ( 3.0f - 2.0f * ramp );
++	}
++}
++
++int nbMatchFindLying( const nbFigure* f, const nbMotionBank* bank, float scale, float stands, float fade )
++{
++	float weight = nbEnv( "NB_PATH", 0.0f ), turning = nbEnv( "NB_TURN", 0.0f );
++	float cost;
++	int frames = nbMotionBank_GetInfo( bank ).frameCount;
++	float* costs = malloc( sizeof( float ) * (size_t)frames );
++	int best = nbBankFindLying( bank, f->pose, f->root, scale, stands, &cost, costs );
++	float turn, depth = nbPathDepth( f, bank, (float)best, fade, &turn );
++	float first = depth, firstTurn = turn, firstCost = cost, least = cost + weight * depth + turning * turn;
++	int looked = 1, was = best;
++	while ( weight > 0.0f || turning > 0.0f )
++	{
++		int next = -1;
++		for ( int i = 0; i < frames; ++i )
++		{
++			next = costs[i] < FLT_MAX && ( next < 0 || costs[i] < costs[next] ) ? i : next;
++		}
++		if ( next < 0 || costs[next] >= least )
++		{
++			break;
++		}
++		float c = costs[next];
++		costs[next] = FLT_MAX;
++		float d = nbPathDepth( f, bank, (float)next, fade, &turn );
++		looked += 1;
++		if ( c + weight * d + turning * turn < least )
++		{
++			least = c + weight * d + turning * turn;
++			best = next;
++			depth = d;
++			firstTurn = turn;
++			cost = c;
++		}
++	}
++	if ( getenv( "NB_SAY" ) != NULL )
++	{
++		printf( "path: frame %d cost %.3f depth %.3f, now %d cost %.3f depth %.3f turn %.2f, looked at %d of %d\n", was, firstCost,
++				first, best, cost, depth, firstTurn, looked, frames );
++	}
++	free( costs );
++	return best;
++}
++
+ void nbMatchStartThrough( const nbWorld* world, nbFigure* f, const nbMotionBank* bank, float time, float fade )
+ {
+ 	if ( f->matchThrough == false )
+@@ -453,6 +629,8 @@ void nbMatchStartThrough( const nbWorld* world, nbFigure* f, const nbMotionBank*
+ 	f->matchClock = 0.0f;
+ 	// From the pose and root it has, at rest
+ 	nbMatchJump( f, bank, time, true, 0.0f, fade, 0.0f );
++	nbLiftFrom[0] = b3MinFloat( nbLowestOf( f, f->pose, f->root ), 0.0f );
++	nbPlanLifts( f, bank, time, fade );
+ 	// Not fresh in the update it starts in or the next, so it does not look for a frame of its own, see nbMatchAdvance
+ 	f->matchUpdate = world->figureUpdates;
+ }
+@@ -1013,5 +1191,22 @@ void nbMatchAdvance( const nbWorld* world, nbFigure* f, float timeStep )
+ 	nbMatchHoldJoints( f, pose );
+ 	f->root.q = b3NormalizeQuat( b3MulQuat( nbMatchExp( nbMatchOffset( f, 0 ) ), root.q ) );
+ 	float height = nbMatchFade( f->matchHeightFrom, f->matchHeightRate, f->matchHeightSpan, f->matchSince );
++	b3Transform frameRoot = { { 0.0f, root.p.y * scale, 0.0f }, root.q };
+ 	f->root.p = (b3Vec3){ 0.0f, root.p.y * scale + height, 0.0f };
++	if ( f->matchThrough && f->matchSince < f->matchHeightSpan && nbEnv( "NB_LIFT", 0.0f ) > 0.0f )
++	{
++		float share = nbMatchFade( 1.0f, 0.0f, f->matchHeightSpan, f->matchSince );
++		float wanted = share * nbLiftFrom[0] + ( 1.0f - share ) * b3MinFloat( nbLowestOf( f, pose, frameRoot ), 0.0f );
++		float low = nbLowestOf( f, f->pose, f->root );
++		if ( nbEnv( "NB_LIFT", 0.0f ) > 1.0f )
++		{
++			float at = f->matchSince / f->matchHeightSpan * NB_LIFTS;
++			int k = b3ClampInt( (int)at, 0, NB_LIFTS - 1 );
++			f->root.p.y += nbLifts[k] + ( at - (float)k ) * ( nbLifts[k + 1] - nbLifts[k] );
++		}
++		else if ( low < wanted )
++		{
++			f->root.p.y += wanted - low;
++		}
++	}
+ }
+diff --git a/src/motion_bank.c b/src/motion_bank.c
+index 2f95c54..422e844 100644
+--- a/src/motion_bank.c
++++ b/src/motion_bank.c
+@@ -721,12 +721,17 @@ static float nbBankApart( b3Quat a, b3Quat b )
+ #define NB_LYING_HEIGHT 10.0f
+ #define NB_LYING_ROOT 4.0f
+ 
+-int nbBankFindLying( const nbMotionBank* bank, const b3Quat* pose, b3Transform root, float scale, float stands, float* cost )
++int nbBankFindLying( const nbMotionBank* bank, const b3Quat* pose, b3Transform root, float scale, float stands, float* cost,
++					 float* costs )
+ {
+ 	int best = -1;
+ 	float least = FLT_MAX;
+ 	b3Quat sample[nb_humanoidBoneCount];
+ 	int bones = bank->bones < nb_humanoidBoneCount ? bank->bones : nb_humanoidBoneCount;
++	for ( int i = 0; i < bank->frameCount; ++i )
++	{
++		costs[i] = FLT_MAX;
++	}
+ 	for ( int m = 0; m < bank->motionCount; ++m )
+ 	{
+ 		int first = bank->starts[m];
+@@ -747,10 +752,11 @@ int nbBankFindLying( const nbMotionBank* bank, const b3Quat* pose, b3Transform r
+ 			nbBankSample( bank, (float)frame, sample, &there, &ground, &heading );
+ 			float d = there.p.y * scale - root.p.y;
+ 			float c = NB_LYING_HEIGHT * d * d + NB_LYING_ROOT * nbBankApart( there.q, root.q );
+-			for ( int i = 1; i < bones && c < least; ++i )
++			for ( int i = 1; i < bones; ++i )
+ 			{
+ 				c += nbBankApart( sample[i], pose[i] );
+ 			}
++			costs[frame] = c;
+ 			if ( c < least )
+ 			{
+ 				least = c;
+diff --git a/src/motion_bank.h b/src/motion_bank.h
+index f4b5fe7..93b2089 100644
+--- a/src/motion_bank.h
++++ b/src/motion_bank.h
+@@ -47,4 +47,5 @@ void nbBankFeet( const nbMotionBank* bank, float time, bool* feet );
+ // a lying pose and its root in the same kind of frame, among the frames in the first half of each motion that ends with
+ // its root at least stands high, for a figure scale times as large as the bank: a figure that lies gets up after it,
+ // see nbFigure_SetGetUp. -1 for a bank without such a motion.
+-int nbBankFindLying( const nbMotionBank* bank, const b3Quat* pose, b3Transform root, float scale, float stands, float* cost );
++int nbBankFindLying( const nbMotionBank* bank, const b3Quat* pose, b3Transform root, float scale, float stands, float* cost,
++					 float* costs );

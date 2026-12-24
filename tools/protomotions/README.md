@@ -3311,13 +3311,18 @@ auf: in 13 von 60 Aufnahmen liegen sie in einzelnen Bildern mehr als 1 cm danebe
 Überblenden aus der Lage (Box3D dreht einen kinematischen Körper nicht ganz genau so weit). Das ganze Skript lief hier
 mit 2 Stürzen je Stil von Anfang bis Ende durch: 60 Stürze, 120 Bewegungen mit den Spiegelbildern, 556 s.
 
+**Geschrieben am 25. Dezember 2026, vorläufig:** `~/nebenan_t9.pt`, 600 von 600 Stürzen aufgestanden, 13 232 Bewegungen
+mit denen von 8d. In 514 der 1 200 neuen liegt im Übergang aus der Lage in die Aufnahme ein Körperteil tiefer als 5 cm
+im Boden. Die Abhilfe ist gemessen und noch nicht gebaut, siehe „Aufsteh-Daten geschrieben“ in `docs/Roadmap.md`. Erst
+danach neu schreiben und trainieren. `tools/measure/getup_file.py` prüft die Datei.
+
 **Auf dem PC, wenn Training 8c gut genug ist:**
 
 Die Pfade unten setzen den Neustart von Training 8 unter „Training 8“ voraus (Bewegungen in `~/nebenan_t8d.pt`, Bänke
 in `~/v8d/banks`, Ergebnis `nebenan_mimic_t8d`); `~/nb-t8` steht für den Ordner dieses Repos.
 
 1. Die Bank zum Aufstehen schreiben, falls noch nicht geschehen (siehe „Die Aufnahmen von CMU auf der Figur“).
-2. Die Bewegungen schreiben (mit 20 Stürzen je Stil etwa 600 Stürze, rund 2 × 46 min Aufnahme):
+2. Die Bewegungen schreiben (mit 20 Stürzen je Stil 600 Stürze, mit den Spiegelbildern 103 min Aufnahme, in 80 s):
 
    ```
    BANKS=~/v8d/banks GETUP=~/data/cmu/getup.nbbank BASE=~/nebenan_t8d.pt WORK=~/v9 OUT=~/nebenan_t9.pt \
