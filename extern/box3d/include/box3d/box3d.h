@@ -238,6 +238,13 @@ B3_API bool b3World_IsWarmStartingEnabled( b3WorldId worldId );
 /// Get the number of awake bodies
 B3_API int b3World_GetAwakeBodyCount( b3WorldId worldId );
 
+/// Copy the velocities of the awake dynamic bodies, of the first capacity of them, and return how many it copied, no
+/// more than b3World_GetAwakeBodyCount. Added for Nebenan.
+B3_API int b3World_GetAwakeVelocities( b3WorldId worldId, b3BodyVelocity* velocities, int capacity );
+
+/// This Box3D has b3World_GetAwakeVelocities
+#define B3_HAS_AWAKE_VELOCITIES 1
+
 /// Get the current world performance profile
 B3_API b3Profile b3World_GetProfile( b3WorldId worldId );
 

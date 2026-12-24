@@ -14820,6 +14820,158 @@ static int FigureTwoHeavyTest( void )
 	return 0;
 }
 
+// Three boxes that run right behind each other at a figure all go on. Only the first hits it, and the others lost their
+// momentum to that one and stopped. Eight steps after the first hit all of them keep a good part of their speed, and
+// none ever goes more than twice as fast as it came, not even the lightest between a hand and a ton.
+static int FigureHeavyRowTest( void )
+{
+	const float speed = 10.0f;
+	const float masses[3] = { 1000.0f, 100.0f, 300.0f };
+	int hits = 0;
+	int stopped = 0;
+	float slowest = FLT_MAX;
+	float top = 0.0f;
+	float worst = 0.0f;
+	for ( int k = 0; k < 32; ++k )
+	{
+		FigureScene scene;
+		CreateFigureScene( &scene, 1 );
+		nbFigureId figure = AddFigure( &scene, b3Vec3_zero, 0.0625f * B3_PI * (float)k );
+		StepFigures( &scene, 10 );
+		b3BodyId boxes[3];
+		b3Vec3 half = { 0.2f + 0.05f * (float)( k % 5 ), 0.5f + 0.05f * (float)( k % 7 ), 0.3f };
+		for ( int b = 0; b < 3; ++b )
+		{
+			b3Vec3 start = { 0.0f, half.y + 0.01f, 1.0f + 0.01f * (float)( k % 10 ) + 0.61f * (float)b };
+			boxes[b] = AddRunningBox( &scene, start, half, masses[( k + b ) % 3], speed );
+		}
+
+		int hit = -1;
+		for ( int step = 0; step < 60; ++step )
+		{
+			StepFigures( &scene, 1 );
+			b3ContactEvents events = b3World_GetContactEvents( scene.physicsWorld );
+			for ( int i = 0; i < events.hitCount && hit < 0; ++i )
+			{
+				b3BodyId bodyA = b3Shape_GetBody( events.hitEvents[i].shapeIdA );
+				b3BodyId bodyB = b3Shape_GetBody( events.hitEvents[i].shapeIdB );
+				b3BodyId other = B3_ID_EQUALS( bodyA, boxes[0] ) ? bodyB : bodyA;
+				bool touched = B3_ID_EQUALS( bodyA, boxes[0] ) || B3_ID_EQUALS( bodyB, boxes[0] );
+				hit = touched && NB_IS_NON_NULL( nbWorld_GetFigureFromBody( scene.world, other, NULL ) ) ? step : hit;
+			}
+			for ( int b = 0; b < 3; ++b )
+			{
+				b3Vec3 velocity = b3Body_GetLinearVelocity( boxes[b] );
+				top = b3MaxFloat( top, b3Length( velocity ) / speed );
+				if ( hit >= 0 && step == hit + 8 )
+				{
+					slowest = b3MinFloat( slowest, -velocity.z );
+					stopped += -velocity.z < 0.3f * speed ? 1 : 0;
+				}
+			}
+			for ( int i = 0; i < nb_humanoidBoneCount; ++i )
+			{
+				worst = b3MaxFloat( worst, b3Length( b3Body_GetLinearVelocity( nbFigure_GetBody( figure, i ) ) ) );
+			}
+		}
+		hits += hit >= 0 ? 1 : 0;
+		DestroyFigureScene( &scene );
+	}
+	printf( "  three boxes in a row at %.0f m/s hit a standing figure %d times, %d of them stopped, the slowest goes on at %.2f, "
+			"at most %.2f times as fast; the fastest bone at %.1f m/s\n",
+			speed, hits, stopped, slowest, top, worst );
+	ENSURE( hits == 32 );
+	ENSURE( stopped == 0 );
+	ENSURE( top <= 2.0f );
+	ENSURE( worst <= 3.0f * speed + 6.0f );
+	return 0;
+}
+
+// The kinetic energy a body has with velocities
+static float MotionEnergy( b3BodyId bodyId, b3Vec3 velocity, b3Vec3 turn )
+{
+	b3Vec3 local = b3InvRotateVector( b3Body_GetRotation( bodyId ), turn );
+	b3Vec3 spin = b3MulMV( b3Body_GetLocalRotationalInertia( bodyId ), local );
+	return 0.5f * b3Body_GetMass( bodyId ) * b3Dot( velocity, velocity ) + 0.5f * b3Dot( local, spin );
+}
+
+#define NB_HEAP_STONES 24
+
+// A block of five tons shoves a heap of stones into a standing figure. What the update gives back to those that hit it
+// and to those behind them never gives one more energy than it had right before the step or right after it. A heap
+// carries itself with large impulses between stones that hardly move, and with those given back one by one, 89 of 366
+// had more, up to 18 times as much. With only those of the bones given back 26 of 125 had, up to twice as much.
+static int FigureHeavyHeapTest( void )
+{
+	int given = 0;
+	int more = 0;
+	float worst = 0.0f;
+	for ( int k = 0; k < 24; ++k )
+	{
+		FigureScene scene;
+		CreateFigureScene( &scene, 1 );
+		b3BodyId stones[NB_HEAP_STONES];
+		for ( int i = 0; i < NB_HEAP_STONES; ++i )
+		{
+			uint32_t mix = 2654435761u * (uint32_t)( NB_HEAP_STONES * k + i + 1 );
+			float half = 0.12f + 0.05f * (float)( ( mix >> 28 ) % 6 );
+			b3BodyDef bodyDef = b3DefaultBodyDef();
+			bodyDef.type = b3_dynamicBody;
+			bodyDef.position = (b3Vec3){ 0.7f * (float)( i % 3 - 1 ) + 0.01f * (float)( ( mix >> 8 ) % 16 ),
+										 0.5f + 0.7f * (float)( i / 6 ),
+										 0.85f + 0.7f * (float)( i / 3 % 2 ) + 0.01f * (float)( ( mix >> 16 ) % 16 ) };
+			stones[i] = b3CreateBody( scene.physicsWorld, &bodyDef );
+			b3BoxHull box = b3MakeBoxHull( half, 0.8f * half, 1.1f * half );
+			b3ShapeDef shapeDef = b3DefaultShapeDef();
+			shapeDef.density = 2400.0f;
+			b3CreateHullShape( stones[i], &shapeDef, &box.base );
+		}
+
+		// They lie by the time the figure stands there and the block comes
+		StepFigures( &scene, 60 );
+		AddFigure( &scene, b3Vec3_zero, 0.25f * (float)k );
+		AddRunningBox( &scene, (b3Vec3){ 0.0f, 0.71f, 2.8f }, (b3Vec3){ 1.0f, 0.7f, 0.3f }, 5000.0f, 8.0f );
+		for ( int step = 0; step < 90; ++step )
+		{
+			b3Vec3 before[NB_HEAP_STONES], beforeTurn[NB_HEAP_STONES], after[NB_HEAP_STONES], afterTurn[NB_HEAP_STONES];
+			nbWorld_LayHits( scene.world, 1.0f / 60.0f );
+			for ( int i = 0; i < NB_HEAP_STONES; ++i )
+			{
+				before[i] = b3Body_GetLinearVelocity( stones[i] );
+				beforeTurn[i] = b3Body_GetAngularVelocity( stones[i] );
+			}
+			b3World_Step( scene.physicsWorld, 1.0f / 60.0f, 4 );
+			for ( int i = 0; i < NB_HEAP_STONES; ++i )
+			{
+				after[i] = b3Body_GetLinearVelocity( stones[i] );
+				afterTurn[i] = b3Body_GetAngularVelocity( stones[i] );
+			}
+			nbWorld_Update( scene.world, 1.0f / 60.0f );
+			for ( int i = 0; i < NB_HEAP_STONES; ++i )
+			{
+				b3Vec3 velocity = b3Body_GetLinearVelocity( stones[i] );
+				b3Vec3 turn = b3Body_GetAngularVelocity( stones[i] );
+				if ( b3Distance( velocity, after[i] ) > 0.001f || b3Distance( turn, afterTurn[i] ) > 0.001f )
+				{
+					float most = b3MaxFloat( MotionEnergy( stones[i], before[i], beforeTurn[i] ),
+											 MotionEnergy( stones[i], after[i], afterTurn[i] ) );
+					float energy = MotionEnergy( stones[i], velocity, turn );
+					given += 1;
+					more += energy > 1.001f * most + 0.1f ? 1 : 0;
+					worst = b3MaxFloat( worst, energy / b3MaxFloat( most, 1.0f ) );
+				}
+			}
+		}
+		DestroyFigureScene( &scene );
+	}
+	printf( "  stones of heaps shoved into a standing figure go on %d times, %d of them with more energy than before and after "
+			"the step, at most %.2f times as much\n",
+			given, more, worst );
+	ENSURE( given >= 200 );
+	ENSURE( more == 0 );
+	return 0;
+}
+
 // Boxes of a ton shove figures that walk toward them aside, up to a meter from where their foot was to land. The gait
 // lowered the pelvis by all its leg needed to reach that place, down to the ground and under it, and it came back up at
 // 45 m/s. Now it goes no lower than the legs may lower it over the lower foot.
@@ -14935,12 +15087,14 @@ static int FigureTurnedGroundTest( void )
 // nbBoneDef::hitStiffness, gets up behind the wall in 12 and again after the block in 8, the second pattern among them
 // again and the fifth no longer after the block. Until round 40 the test took the second pattern, from round 41 the
 // eleventh, from round 44 the second again, from round 53 the third, from round 57 the second again, from round 59 the
-// fifth, and since round 60 the second again, where it gets up in both.
+// fifth, and from round 60 the second again, where it gets up in both. Since 24 December 2026, when heavy bodies go on
+// after they hit a figure, see nbKeepMomentum, the block stays on its legs in the second. Of the first ten it gets up
+// in both in the third, fourth, fifth and tenth, before in the second too, and the test takes the third.
 static int FigureWallDebrisTest( void )
 {
 	FigureScene scene;
 	CreateFigureScene( &scene, 1 );
-	nbDestructibleId wall = AddWall( &scene, true, 0.05f, 1 );
+	nbDestructibleId wall = AddWall( &scene, true, 0.05f, 2 );
 	nbFigureDef def = nbDefaultFigureDef();
 	def.rig = &scene.rig;
 	def.standHeight = scene.standHeight;
@@ -15069,7 +15223,7 @@ static int ThinBoardTest( void )
 }
 
 // The hash of the figure scenario on every platform, see RunFigureScenario
-#define NB_EXPECTED_FIGURE_HASH 0xa9d7a02fu
+#define NB_EXPECTED_FIGURE_HASH 0x3b9a823fu
 
 // See RunFollowScenario. Round 202: the knees of the punch that plays bend to where its pose has them, see nbKneeSide
 // in figure.c, which is ahead to the last bit but one.
@@ -15367,6 +15521,8 @@ int FigureTest( void )
 	RUN_TEST( FigureHeavyHitTest );
 	RUN_TEST( FigureHeavyGoesOnTest );
 	RUN_TEST( FigureTwoHeavyTest );
+	RUN_TEST( FigureHeavyRowTest );
+	RUN_TEST( FigureHeavyHeapTest );
 	RUN_TEST( FigureShovedAsideTest );
 	RUN_TEST( FigureTurnedGroundTest );
 	RUN_TEST( FigureWallDebrisTest );

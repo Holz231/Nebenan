@@ -904,6 +904,12 @@ aufs Bit wie zuvor. `B3_HAS_SET_SWING_LIMITS` zeigt die Ergänzung an. Nebenan l
 gestreckt weniger weit drehen als gebeugt. Gebaut am 19. Dezember 2026, siehe „Fuß folgt dem Knie“ in der
 [Roadmap](../docs/Roadmap.md).
 
+**Tempo der wachen Körper auf einmal.** `b3World_GetAwakeVelocities` kopiert die Geschwindigkeiten aller wachen
+dynamischen Körper mit ihren Ids in ein Feld des Aufrufers, ohne für jeden die Welt und den Körper nachzuschlagen.
+Nebenan ruft es vor einem Schritt auf, wenn eine stehende Figur in der Welt ist, und lässt schwere Körper, die sie
+treffen, danach von dort aus weitergehen, siehe `nbKeepMomentum` in `src/figure.c`. Am Ergebnis eines Schritts ändert es
+nichts.
+
 Die erste, die zweite, die vierte bis achte, die zehnte, die dreizehnte bis einunddreißigste, die dreiunddreißigste bis
 fünfunddreißigste, die neununddreißigste bis dreiundvierzigste, die fünfundvierzigste bis siebenundvierzigste, die
 neunundvierzigste bis neunundfünfzigste, die sechsundsechzigste und die siebenundsechzigste ändern an den Ergebnissen

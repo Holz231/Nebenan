@@ -20371,6 +20371,97 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Hintereinander: Auch die hintere Kiste läuft weiter (24. Dezember 2026)
+
+Der Nutzer wollte auch das gelöst haben, was im nächsten Abschnitt offen blieb: „Ja, beheben“. Gemessen gegen fe02ec0,
+mit eigenen Messprogrammen, die nicht im Repo liegen.
+
+**Ursache.** Die hintere Kiste verliert ihren Schwung im Kontakt mit der vorderen, nicht an der Figur: bei einer Tonne
+mit 10 m/s 10 660 N s. Die vordere bekam bisher nur zurück, was die Knochen ihr selbst genommen hatten.
+
+**Gebaut** (`nbKeepMomentum`, `nbFindBehind`, in Box3D neu `b3World_GetAwakeVelocities`). Steht eine Figur in der Welt,
+merkt sich die Bibliothek vor jedem Schritt, wie sich die wachen Körper bewegen. Trifft ein schwerer Körper die Figur,
+geht er nach dem Schritt zu dieser Bewegung zurück, so weit, wie die Knochen ihn aufgehalten haben, und ohne das, was
+die Figur nimmt. Hielt ihn auch eine Wand auf, bleibt deren Teil weg. Was direkt hinter ihm lief und an ihm seinen
+Schwung verlor, geht genauso zurück, aber nicht schneller als er, und so weiter bis zum letzten (höchstens 256 Körper in
+einem Schritt). Jeder bewegt sich danach also zwischen „vor dem Schritt“ und „nach dem Schritt“: Er hat nie mehr Energie
+als das Größere von beiden, und was ruhte, ruht weiter.
+
+Für eine Kiste allein ändert sich damit auch etwas. Bisher kam der Impuls der Kontakte zurück, Knochen für Knochen,
+höchstens bis zum alten Tempo an dieser Stelle. Jetzt zählt die ganze Bewegung vorher, auch die Drehung. Und wie viel
+die Figur selbst dazu tut, richtet sich nach dem Tempo ihres Beckens statt nach dem der Hand: Eine Hand, die vom Treffer
+zurückfedert, hielt vorher eine Tonne auf.
+
+Je 500 Läufe mit Kisten verschiedener Größe, die 1 cm hintereinander auf eine stehende Figur zulaufen, das Tempo 8
+Schritte nach dem ersten Treffer. „Bleibt stehen“ heißt weniger als ein Fünftel ihres Tempos, gezählt ist die hinterste.
+„Schlaff“ ist eine Figur, die schon vorher fällt und bei der Box3D beides selbst rechnet:
+
+| Kisten, die vordere zuerst | Tempo danach, vorher | jetzt | schlaffe Figur | hinterste bleibt stehen, vorher | jetzt | schlaffe Figur |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 000 und 1 000 kg, 10 m/s | 9,0 und 0,7 m/s | 9,6 und 9,4 | 9,5 und 9,5 | 348 | 0 | 0 |
+| dieselben, 10 cm Abstand | 8,9 und 3,8 | 9,6 und 9,4 | 9,4 und 9,7 | 231 | 0 | 0 |
+| 1 000 und 100 kg, 10 m/s | 8,2 und 0,7 | 9,3 und 9,0 | 9,2 und 9,1 | 350 | 0 | 0 |
+| 100 und 1 000 kg, 10 m/s | 7,6 und 2,4 | 9,3 und 9,0 | 9,4 und 9,2 | 307 | 0 | 0 |
+| 10 und 1 000 kg, 10 m/s | 8,4 und 7,3 | 8,3 und 7,5 | 9,7 und 9,2 | 25 | 25 | 0 |
+| dreimal 1 000 kg, 10 m/s | 9,3, 2,1 und 0,6 | 9,9, 9,7 und 9,4 | dreimal 9,7 | 306 | 1 | 0 |
+| 1 000 und 1 000 kg, 4 m/s | 2,7 und −0,7 | 3,8 und 3,7 | 3,8 und 3,8 | 483 | 0 | 0 |
+| 1 000 und 1 000 kg, 1,3 m/s | 0,3 und −0,1 | 0,9 und 0,9 | 1,2 und 1,2 | 446 | 85 | 0 |
+
+Eine Kiste allein, ebenfalls je 500 Läufe:
+
+| Eine Kiste | Tempo danach, vorher | jetzt | schlaffe Figur | bleibt stehen, vorher | jetzt | Figur fällt, vorher | jetzt |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 000 kg, 10 m/s | 7,9 m/s | 9,1 | 9,1 | 5 | 0 | 500 | 500 |
+| 1 000 kg, 4 m/s | 2,5 | 3,5 | 3,7 | 27 | 0 | 466 | 500 |
+| 1 000 kg, 1,3 m/s | 0,2 | 0,5 | 1,2 | 281 | 252 | 0 | 23 |
+| 100 kg, 10 m/s | 4,8 | 5,6 | 5,2 | 12 | 0 | 498 | 500 |
+| 100 kg, 4 m/s | 1,3 | 1,9 | 1,8 | 75 | 5 | 257 | 289 |
+
+Eine Tonne im Schritttempo wirft damit jetzt etwa jede zwanzigste stehende Figur um, vorher keine. Über alle 16 Reihen
+mit zusammen 8 000 Läufen wurde in 4 ein Knochen schneller als 30 m/s (vorher 11, bei der schlaffen Figur in keinem),
+der schnellste 47 m/s (vorher 42).
+
+*Zwei Kisten zugleich* (je 400 Läufe, 1 000 und 1 000 kg): Nebeneinander mit 4 m/s bleibt in 1 von 371 Läufen eine
+stehen statt in 16 von 370, mit 1,3 m/s in 35 von 252 statt in 65 von 230. Im rechten Winkel mit 10 m/s stoßen sie auch
+aneinander, dort sind es 250 von 351 statt 219 von 344 (schlaff 266 von 399). *Figuren, die selbst in eine Kiste laufen*
+(je 400, sechs Reihen): Gegen Kisten mit 0,3 und 1 m/s fallen 182 statt 166 von 2 000. Gegen eine Tonne, die mit 4 m/s
+kommt, fallen jetzt 398 von 400, vorher waren es 348. In keinem Lauf lag ein Gelenk des Rumpfs einer stehenden Figur
+mehr als 2 cm tief in einer Kiste.
+
+*Ein Block fällt auf eine Figur, die gerade aufsteht* (je 300 Läufe mit 33, 154 und 518 kg): In 106 statt 99 von 891
+kommt sie in 20 Sekunden nicht wieder hoch, und jedes Mal liegt der Block noch auf ihr. Im Bruchmuster, das
+`FigureWallDebrisTest` nahm, gehört sie jetzt dazu, der Test nimmt deshalb das dritte Muster.
+
+**Verworfen: die Impulse der Kontakte einzeln zurückgeben.** Der erste Weg gab jedem, was der Kontakt mit dem vorderen
+ihm genommen hatte, und glich das in 8 Durchgängen aus. In den Tests und in allen Reihen oben sah er gut aus (hinterste
+Kiste 8,6 m/s, 11 von 500 bleiben stehen) und bestand alle Prüfungen. Erst ein Vergleich jedes Körpers mit seinem Tempo
+vor dem Schritt, in 400 Zufallsszenen, zeigte den Fehler: Wo ein Haufen sich gegenseitig trägt, sind die Impulse groß,
+ohne dass sich etwas bewegt. Einer davon zurückgegeben, und ein Brocken von 2,4 t flog mit 15 statt 2 m/s, ein ruhender
+von 530 kg drehte sich mit 64 rad/s. In 5 491 Rückgaben endeten 45 deutlich schneller als vor und nach dem Schritt und
+90 mit deutlich mehr Drehung. Mit dem gebauten Weg hat von 4 040 Körpern in 1 200 Szenen keiner mehr Energie als vorher.
+Der Stand fe02ec0 hatte den Fehler schwächer auch. Der neue Test `FigureHeavyHeapTest` schiebt einen Steinhaufen auf
+eine Figur und zählt, was danach mehr Energie hat als vor und nach dem Schritt: mit fe02ec0 26 von 125, höchstens das
+Doppelte, mit dem ersten Weg 89 von 366, höchstens das 18-Fache, jetzt 0 von 502.
+
+*Ebenfalls verworfen, an dem ersten Weg gemessen:* der hinteren Kiste ihren Schwung geben, ohne ihn der vorderen zu
+nehmen (100 kg zwischen einer Hand und einer Tonne schossen mit bis zu 35 m/s zur Seite), und bei einer leichten
+vorderen Kiste mitzählen, was von hinten schiebt (half nur 10 kg vor einer Tonne und warf öfter Knochen weg).
+
+**Geprüft.** Zwei neue Tests: `FigureHeavyRowTest` (drei Kisten hintereinander, 32 Läufe) scheitert ohne den Umbau in
+allen 32, `FigureHeavyHeapTest` scheitert mit fe02ec0 und mit dem ersten Weg. Die für eine Kiste und für zwei zugleich
+laufen unverändert weiter. 335 Tests unter Linux, MinGW und MSVC mit denselben 53 Prüfsummen. Geändert hat sich nur
+die der Figur, 0x3b9a823f statt 0xa9d7a02f, denn in ihrer Szene trifft sie ein Körper von 256 kg. Die Prüfung auf
+Speicherfehler und die auf Wettläufe zwischen Threads melden in allen Tests nichts. 400 Zufallsszenen rechnen mit 1, 4
+und 8 Threads, im Hintergrund und mit wechselnder Zahl von Threads Bit für Bit gleich. In 7 von 700 Zufallsszenen dreht
+sich ein Knochen schneller als 100 rad/s, so oft wie vorher. Kosten im Rauschen: eine Tonne mit 150 Steinen gegen eine
+Figur 0,34 statt 0,33 ms je Schritt, ein Regen aus 1 500 Körpern 3,8 statt 3,9 ms.
+
+**Nicht gelöst:** Eine leichte Kiste vor einer schweren. 10 kg zwischen der Hand und einer Tonne werden mit bis zu
+59 m/s herausgedrückt (vorher 63, bei einer schlaffen Figur 16), und die Tonne bleibt wie vorher in 25 von 500 Läufen
+stehen. *Nicht gemessen:* Körper, die ein Gelenk verbindet, etwa ein Wagen mit Anhänger. Der Anhänger schiebt über das
+Gelenk, nicht über einen Kontakt. Und ein Programm, das Box3D selbst weiterrechnet, muss vor jedem Schritt
+`nbWorld_LayHits` aufrufen, wie es dort schon steht, sonst bleibt ein schwerer Körper an der Figur stehen.
+
 ### Zwei schwere Körper zugleich: Beide behalten ihren Schwung (24. Dezember 2026)
 
 Der Nutzer wollte auch das gelöst haben, was im nächsten Abschnitt offen blieb: „zwei Kisten zugleich auch beheben“.
@@ -20414,7 +20505,7 @@ auf 8 stehende Figuren regnen (28 Treffer je Schritt), dauert ein Schritt wie vo
 **Nicht gelöst:** Läuft eine Kiste direkt hinter einer anderen, bleibt die hintere stehen, wenn die vordere eine
 stehende Figur trifft, und nur die vordere geht weiter. Sie berührt die Figur nicht, sie verliert ihren Schwung an die
 vordere. Je 150 Läufe mit zwei Tonnen und 10 m/s: Die vordere geht mit 9,0 m/s weiter, die hintere im Mittel mit 0,5
-(bei einer schlaffen Figur beide mit 9,5), und in 108 bleibt sie stehen.
+(bei einer schlaffen Figur beide mit 9,5), und in 108 bleibt sie stehen. *Seitdem gebaut, siehe den Abschnitt darüber.*
 
 ### Schwere Körper behalten ihren Schwung, das Becken bleibt über dem Boden (23. Dezember 2026)
 

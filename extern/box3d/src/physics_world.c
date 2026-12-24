@@ -2578,6 +2578,31 @@ int b3World_GetAwakeBodyCount( b3WorldId worldId )
 	return awakeSet->bodySims.count;
 }
 
+// Added for Nebenan
+int b3World_GetAwakeVelocities( b3WorldId worldId, b3BodyVelocity* velocities, int capacity )
+{
+	b3World* world = b3GetUnlockedWorldFromId( worldId );
+	if ( world == NULL )
+	{
+		return 0;
+	}
+
+	int count = 0;
+	const b3SolverSet* awakeSet = b3Array_Get( world->solverSets, b3_awakeSet );
+	for ( int i = 0; i < awakeSet->bodyStates.count && count < capacity; ++i )
+	{
+		const b3BodyState* state = awakeSet->bodyStates.data + i;
+		if ( state->flags & b3_dynamicFlag )
+		{
+			b3BodyVelocity* velocity = velocities + count++;
+			velocity->bodyId = b3MakeBodyId( world, awakeSet->bodySims.data[i].bodyId );
+			velocity->linearVelocity = state->linearVelocity;
+			velocity->angularVelocity = state->angularVelocity;
+		}
+	}
+	return count;
+}
+
 void b3World_EnableContinuous( b3WorldId worldId, bool flag )
 {
 	b3World* world = b3GetUnlockedWorldFromId( worldId );

@@ -384,6 +384,28 @@ typedef struct nbFigureContact
 	float energy;
 } nbFigureContact;
 
+// A body that goes on after a hit on a figure, see nbKeepMomentum
+typedef struct nbGoingBody
+{
+	b3BodyId bodyId;
+
+	// How it moved before the step and after it
+	b3Vec3 before;
+	b3Vec3 beforeTurn;
+	b3Vec3 after;
+	b3Vec3 afterTurn;
+
+	// What the contacts took of it that stopped it at the figure or behind another such body, and what of that the
+	// figure takes, as impulses and as what they turn about its center of mass
+	b3Vec3 taken;
+	b3Vec3 takenTurn;
+	b3Vec3 kept;
+	b3Vec3 keptTurn;
+
+	// How far it goes back at most to how it moved before the step, one is all the way
+	float limit;
+} nbGoingBody;
+
 // A contact pushes the static chunk under it with this damage, see nbApplyImpact
 typedef struct nbImpactPush
 {
@@ -409,6 +431,9 @@ NB_ARRAY_DECLARE( nbDestructible, nbDestructibleArray );
 NB_ARRAY_DECLARE( nbChunkId, nbChunkIdArray );
 NB_ARRAY_DECLARE( nbCollisionImpact, nbCollisionImpactArray );
 NB_ARRAY_DECLARE( nbFigureContact, nbFigureContactArray );
+NB_ARRAY_DECLARE( nbGoingBody, nbGoingBodyArray );
+NB_ARRAY_DECLARE( b3BodyVelocity, nbVelocityArray );
+NB_ARRAY_DECLARE( b3ContactData, nbContactDataArray );
 NB_ARRAY_DECLARE( nbImpactPush, nbImpactPushArray );
 NB_ARRAY_DECLARE( nbCollisionEvent, nbCollisionEventArray );
 NB_ARRAY_DECLARE( nbCreation, nbCreationArray );
@@ -645,8 +670,17 @@ typedef struct nbWorld
 
 	// The contacts of the bones of figures with chunks in the last step: collected, then in the order of their impacts
 	nbFigureContactArray figureContacts;
+
 	nbFigureContactArray figureContactOrder;
 	nbImpactPushArray impactPushes;
+
+	// How the awake bodies moved right before the step, if a figure stands that they could hit, and where to find a
+	// body there, by its index. The heavy bodies that hit figures in the step and those that ran right behind them go
+	// on from that, see nbKeepMomentum.
+	nbVelocityArray velocities;
+	nbIntArray velocitySlots;
+	nbGoingBodyArray goingBodies;
+	nbContactDataArray goingContacts;
 
 	nbArena arena;
 

@@ -746,12 +746,12 @@ Schritte. Ein Spiel ruft dafür nichts auf, mit `stepReach = 0` zuckt eine Figur
 **Abfangen nach einem harten Treffer.** Ein Treffer ab `knockdownImpulse` (Standard 50 N s), eine Explosion, die stark
 genug ist, Trümmer, die die Figur mit so viel Impuls treffen (höchstens mit dem, der die Knochen am Treffpunkt so
 schnell macht wie sie, von mehreren im selben Schritt zählt nur der stärkste Treffer, und mit dem, was die Figur nicht
-nimmt, gehen schwere Körper weiter), oder ein Stoß, den die Schritte des Ausgleichs nicht abfangen, machen die Knochen
-eines Menschen der Bibliothek dynamisch, mit den Geschwindigkeiten, die sie hatten, im Zustand `nb_figureBalancing`,
-nach Kapitel 26.13 bis 26.15 und 28.3 der Roadmap des Spiels und der Balance des
-Branches `ragdoll-11`. Der Treffer verteilt sich wie beim aktiven Ragdoll auf die Knochen. Die Gelenke ziehen mit voller
-Kraft zu der Haltung des Clips, 800 N m pro rad bis 150 N m, die Arme mit 60 % davon, so schwingen sie mit dem Körper,
-und ein Gelenk von Box3D gegen einen statischen Anker der Welt hält das Becken aufrecht, mit höchstens 125 N m
+nimmt, gehen schwere Körper weiter, auch die direkt hinter ihnen), oder ein Stoß, den die Schritte des Ausgleichs nicht
+abfangen, machen die Knochen eines Menschen der Bibliothek dynamisch, mit den Geschwindigkeiten, die sie hatten, im
+Zustand `nb_figureBalancing`, nach Kapitel 26.13 bis 26.15 und 28.3 der Roadmap des Spiels und der Balance des Branches
+`ragdoll-11`. Der Treffer verteilt sich wie beim aktiven Ragdoll auf die Knochen. Die Gelenke ziehen mit voller Kraft zu
+der Haltung des Clips, 800 N m pro rad bis 150 N m, die Arme mit 60 % davon, so schwingen sie mit dem Körper, und ein
+Gelenk von Box3D gegen einen statischen Anker der Welt hält das Becken aufrecht, mit höchstens 125 N m
 (`nbFigureMotors::uprightTorque`), mit `uprightAgainstWorld = false` gegen die Oberschenkel der Beine, die sie tragen,
 so stark, wie die Hüfte kann, und nicht stärker, als ihr Fuß auf dem Boden hält, und gegen das Kippen des Beckens
 gebremst, siehe Balance aus eigener Kraft, Mit eigener Kraft fangen, Nicht stärker, als der Fuß hält, und Die Hüfte

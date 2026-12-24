@@ -1497,6 +1497,14 @@ typedef struct b3ContactEvents
 	int hitCount;
 } b3ContactEvents;
 
+/// The velocities of a body, see b3World_GetAwakeVelocities. Added for Nebenan.
+typedef struct b3BodyVelocity
+{
+	b3BodyId bodyId;
+	b3Vec3 linearVelocity;
+	b3Vec3 angularVelocity;
+} b3BodyVelocity;
+
 /// Body move events triggered when a body moves.
 /// Triggered when a body moves due to simulation. Not reported for bodies moved by the user.
 /// This also has a flag to indicate that the body went to sleep so the application can also

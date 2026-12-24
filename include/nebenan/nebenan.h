@@ -74,10 +74,11 @@ NB_API void nbWorld_Update( nbWorldId worldId, float timeStep );
 
 /// Lay the hits on figures a network drives as forces on their bones over the next step of timeStep seconds, see
 /// nbFigure_ApplyHit and nbFigure_PressHit, and set the swing limits that follow the bend of a hinge, as those of the
-/// ankles of the humanoid follow its knees, for the angle it stands at, see nbBoneDef::lowerSwingYBent. Only for a
+/// ankles of the humanoid follow its knees, for the angle it stands at, see nbBoneDef::lowerSwingYBent. It also keeps
+/// how the bodies move, for those that go on after they hit a figure, see nbFigureDef::knockdownImpulse. Only for a
 /// program that steps the Box3D world itself: it calls this right before every b3World_Step, as nbWorld_Step does, and
-/// ends to the bit where nbWorld_Step ends. Without it such hits wait, adding up, until a step lays them, and those
-/// limits stay where they were. A step of no time lays no hits.
+/// ends to the bit where nbWorld_Step ends. Without it such hits wait, adding up, until a step lays them, those limits
+/// stay where they were, and a heavy body stops at the figure it hits. A step of no time lays no hits.
 NB_API void nbWorld_LayHits( nbWorldId worldId, float timeStep );
 
 /// Step the Box3D world with b3World_Step and update the destruction with nbWorld_Update. With nbWorldDef::asyncStep both
