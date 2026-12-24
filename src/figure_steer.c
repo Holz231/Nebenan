@@ -267,11 +267,14 @@ static bool nbHasCapsule( const nbWorld* world, int index )
 	return f->isFree == false && f->steered && f->state == nb_figureAnimated;
 }
 
-// What the capsule of a figure leaves out: its own bones, sensors, and the bones of the figures it meets as capsules
+// What the capsule of a figure leaves out: its own bones, sensors, the bones of the figures it meets as capsules, and
+// what lies on it as it gets up. As a wall that pushed the capsule out from under it, and the figure went after its
+// capsule and took it along: figures raced over the ground with a box on them, up to 19 m/s.
 static bool nbMoverSkips( const nbMoverQuery* query, b3ShapeId shapeId )
 {
 	int other = nbFigureOfBody( query->world, b3Shape_GetBody( shapeId ), NULL );
 	return b3Shape_IsSensor( shapeId ) || other == query->figure ||
+		   nbIsLoad( query->world, query->world->figures.data + query->figure, b3Shape_GetBody( shapeId ) ) ||
 		   ( other != NB_NULL_INDEX && nbHasCapsule( query->world, other ) );
 }
 
@@ -359,6 +362,7 @@ static float nbProbeFcn( b3ShapeId shapeId, b3Pos point, b3Vec3 normal, float fr
 	int other = nbFigureOfBody( probe->world, b3Shape_GetBody( shapeId ), NULL );
 	bool capsule = other != NB_NULL_INDEX && nbHasCapsule( probe->world, other );
 	if ( b3Shape_IsSensor( shapeId ) || other == probe->figure || capsule ||
+		 nbIsLoad( probe->world, probe->world->figures.data + probe->figure, b3Shape_GetBody( shapeId ) ) ||
 		 ( fraction == 0.0f && b3LengthSquared( normal ) < 0.25f ) )
 	{
 		return -1.0f;

@@ -9,10 +9,10 @@
 // pose to fall with. Like the ragdoll strength of Overgrowth the springs are as strong as the figure is fast and slack
 // after a hard hit. A fast figure flails, a slow one relaxes, and one that flies at something curls up or reaches ahead
 // when that is in front of it. Lying still it slows down, falls asleep, and gets up once it finds ground, room and
-// nothing on it: kinematic again, with a clip from its front or its back that starts from the pose it lies in, blended
-// in over the first part of the clip, as Overgrowth blends the relative bone transforms from the ragdoll to the
-// animation. Everything runs in the update after a step, in the order of the figures, with operations that give the
-// same bits everywhere.
+// nothing on it too heavy to push off: kinematic again, or dynamic beside what lies loose, with a clip from its front
+// or its back that starts from the pose it lies in, blended in over the first part of the clip, as Overgrowth blends
+// the relative bone transforms from the ragdoll to the animation. Everything runs in the update after a step, in the
+// order of the figures, with operations that give the same bits everywhere.
 
 #include "figure.h"
 #include "motion_bank.h"
@@ -176,6 +176,14 @@
 
 // A figure that gets up falls again from debris that hits it with this part of the knockdown impulse
 #define NB_ABORT_PART 0.25f
+
+// A lying figure gets up under what presses on it with less than this part of its crush force, 400 N for the humanoid,
+// the weight of 40 kg, see nbFindLoads. More holds it down.
+#define NB_LOAD_PART ( 2.0f / 3.0f )
+
+// One that gave up getting up rests this many seconds longer for every time in a row it did, up to so many times
+#define NB_RISE_REST 1.0f
+#define NB_RISE_TRIES 5
 
 // Room to get up: a capsule of this radius from this high over the ground up to the height of the figure, and one this far
 // ahead of it, where the figure kneels
@@ -2573,6 +2581,36 @@ static bool nbSkipShape( const nbFigureQuery* query, b3ShapeId shapeId )
 	return other != NB_NULL_INDEX && ( other == query->figure || query->skipFigures );
 }
 
+// The body a load counts as, see nbFigure::loads: a bone of another figure as its pelvis, so a figure is one load
+static b3BodyId nbLoadBody( const nbWorld* world, b3BodyId bodyId )
+{
+	int other = nbFigureOfBody( world, bodyId, NULL );
+	return other != NB_NULL_INDEX ? world->figures.data[other].bones[0].bodyId : bodyId;
+}
+
+bool nbIsLoad( const nbWorld* world, const nbFigure* f, b3BodyId bodyId )
+{
+	if ( f->loadCount == 0 || ( f->state != nb_figureRagdoll && f->state != nb_figureGettingUp && f->matchThrough == false ) )
+	{
+		return false;
+	}
+	b3BodyId load = nbLoadBody( world, bodyId );
+	for ( int i = 0; i < f->loadCount; ++i )
+	{
+		if ( B3_ID_EQUALS( f->loads[i], load ) )
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+// What lies on the figure of a query as it gets up is no wall and no ground for it
+static bool nbSkipLoad( const nbFigureQuery* query, b3ShapeId shapeId )
+{
+	return nbIsLoad( query->world, query->world->figures.data + query->figure, b3Shape_GetBody( shapeId ) );
+}
+
 static float nbClosestHitFcn( b3ShapeId shapeId, b3Pos point, b3Vec3 normal, float fraction, uint64_t userMaterialId,
 							  int triangleIndex, int childIndex, void* context )
 {
@@ -2580,7 +2618,7 @@ static float nbClosestHitFcn( b3ShapeId shapeId, b3Pos point, b3Vec3 normal, flo
 	NB_UNUSED( triangleIndex );
 	NB_UNUSED( childIndex );
 	nbFigureQuery* query = context;
-	if ( b3Shape_IsSensor( shapeId ) || nbSkipShape( query, shapeId ) ||
+	if ( b3Shape_IsSensor( shapeId ) || nbSkipShape( query, shapeId ) || nbSkipLoad( query, shapeId ) ||
 		 ( query->staticOnly && b3Body_GetType( b3Shape_GetBody( shapeId ) ) != b3_staticBody ) ||
 		 ( query->skipOverlaps && fraction == 0.0f && b3LengthSquared( normal ) < 0.25f ) )
 	{
@@ -2603,7 +2641,7 @@ static float nbClosestHitFcn( b3ShapeId shapeId, b3Pos point, b3Vec3 normal, flo
 static bool nbAnyOverlapFcn( b3ShapeId shapeId, void* context )
 {
 	nbFigureQuery* query = context;
-	if ( b3Shape_IsSensor( shapeId ) || nbSkipShape( query, shapeId ) ||
+	if ( b3Shape_IsSensor( shapeId ) || nbSkipShape( query, shapeId ) || nbSkipLoad( query, shapeId ) ||
 		 ( query->staticOnly && b3Body_GetType( b3Shape_GetBody( shapeId ) ) != b3_staticBody ) )
 	{
 		return true;
@@ -3091,6 +3129,9 @@ static void nbFall( nbWorld* world, nbFigure* f, bool stunned )
 		{
 			f->abortCount += 1;
 		}
+		f->loadCount = 0;
+		f->loadCrushes = false;
+		f->riseTries = 0;
 		f->knockdownCount += 1;
 		f->state = nb_figureRagdoll;
 		f->stateTime = 0.0f;
@@ -11822,6 +11863,11 @@ static void nbCollectDebrisHits( nbWorld* world )
 		nbFigure* f = world->figures.data + hit->figure;
 		float impulse;
 		bool goesOn = false;
+		// Nor does what lay on one that gets up, it pushes that off itself
+		if ( f->state == nb_figureGettingUp && nbIsLoad( world, f, hit->other ) )
+		{
+			continue;
+		}
 		if ( f->following )
 		{
 			impulse = nbFindPush( hit->boneBody, hit->shapeIdA, hit->shapeIdB ).impulse;
@@ -11874,6 +11920,8 @@ static void nbCollectDebrisHits( nbWorld* world )
 // head and legs carry a load to the ground, an arm gives way: a stick pressed into the elbow pushes the round ends of
 // upper arm and forearm up and down, and is no load. With arms, the strongest push on a bone of each arm. With fighters,
 // for a figure that follows its clip near others, the level push of other figures on all its bones together, in newtons.
+// Of a load on a figure that gets up counts what it presses down less what it pushes up: one it squeezes between trunk
+// and thigh presses with the strength of the figure on both, and weighs on it no more for that.
 static float nbPressingForce( const nbWorld* world, int index, const nbFigure* f, float timeStep, b3Vec3 up, float* push,
 							  float* arms, b3Vec3* fighters )
 {
@@ -11919,6 +11967,7 @@ static float nbPressingForce( const nbWorld* world, int index, const nbFigure* f
 				continue;
 			}
 
+			bool load = f->state == nb_figureGettingUp && nbIsLoad( world, f, other );
 			for ( int m = 0; m < contact->manifoldCount; ++m )
 			{
 				const b3Manifold* manifold = contact->manifolds + m;
@@ -11939,6 +11988,14 @@ static float nbPressingForce( const nbWorld* world, int index, const nbFigure* f
 				}
 
 				float along = b3Dot( direction, up );
+				if ( load )
+				{
+					for ( int p = 0; p < manifold->pointCount; ++p )
+					{
+						force -= along * manifold->points[p].totalNormalImpulse / timeStep;
+					}
+					continue;
+				}
 				if ( along > -0.3f )
 				{
 					if ( push != NULL && fighter == false && along > -0.7f && along < 0.7f )
@@ -13089,9 +13146,59 @@ static bool nbFindRoom( const nbWorld* world, int index, const nbFigure* f, b3Po
 	return false;
 }
 
-// Can a lying figure get up where it lies? Ground under its pelvis, room to rise and kneel, nothing on it. Without room
-// the humanoid looks for room near where it lies and moves there, see nbFindRoom.
-static nbFigureWait nbCheckGetUp( const nbWorld* world, int index, const nbFigure* f, b3Vec3 up, float timeStep, b3Pos* ground,
+// The bodies that press down on a body of a lying figure, or on one of its loads, join the loads of the figure
+static void nbAddLoads( const nbWorld* world, int index, nbFigure* f, b3BodyId bodyId, b3Vec3 up )
+{
+	b3ContactData contacts[NB_CONTACT_CAPACITY];
+	int count = b3Body_GetContactData( bodyId, contacts, NB_CONTACT_CAPACITY );
+	for ( int c = 0; c < count && f->loadCount < NB_LOADS; ++c )
+	{
+		const b3ContactData* contact = contacts + c;
+		b3BodyId bodyA = b3Shape_GetBody( contact->shapeIdA );
+		bool isA = B3_ID_EQUALS( bodyA, bodyId );
+		b3BodyId other = isA ? b3Shape_GetBody( contact->shapeIdB ) : bodyA;
+		if ( b3Body_GetType( other ) != b3_dynamicBody || nbFigureOfBody( world, other, NULL ) == index ||
+			 nbIsLoad( world, f, other ) )
+		{
+			continue;
+		}
+		bool presses = false;
+		for ( int m = 0; m < contact->manifoldCount; ++m )
+		{
+			// The normal points from A to B
+			const b3Manifold* manifold = contact->manifolds + m;
+			float along = b3Dot( manifold->normal, up );
+			for ( int p = 0; p < manifold->pointCount && ( isA ? -along : along ) <= -0.3f; ++p )
+			{
+				presses = presses || manifold->points[p].totalNormalImpulse > 0.0f;
+			}
+		}
+		if ( presses )
+		{
+			f->loads[f->loadCount] = nbLoadBody( world, other );
+			f->loadCount += 1;
+		}
+	}
+}
+
+// What lies on a lying figure, and what lies on that, see nbFigure::loads. Until 24 December 2026 a figure waited until
+// nothing lay on it, for good if need be: a box of 0.5 kg held 70 of 77 figures down.
+static void nbFindLoads( const nbWorld* world, int index, nbFigure* f, b3Vec3 up )
+{
+	for ( int i = 0; i < f->boneCount; ++i )
+	{
+		nbAddLoads( world, index, f, f->bones[i].bodyId, up );
+	}
+	for ( int i = 0; i < f->loadCount; ++i )
+	{
+		nbAddLoads( world, index, f, f->loads[i], up );
+	}
+}
+
+// Can a lying figure get up where it lies? Ground under its pelvis, room to rise and kneel, nothing on it that it
+// cannot push off, see NB_LOAD_PART. Without room the humanoid looks for room near where it lies and moves there, see
+// nbFindRoom.
+static nbFigureWait nbCheckGetUp( const nbWorld* world, int index, nbFigure* f, b3Vec3 up, float timeStep, b3Pos* ground,
 								  nbShift* shift )
 {
 	*shift = (nbShift){ b3Vec3_zero, 0.0f };
@@ -13103,9 +13210,14 @@ static nbFigureWait nbCheckGetUp( const nbWorld* world, int index, const nbFigur
 	}
 	*ground = floor.point;
 
-	if ( nbPressingForce( world, index, f, timeStep, up, NULL, NULL, NULL ) > 0.0f )
+	float load = nbPressingForce( world, index, f, timeStep, up, NULL, NULL, NULL );
+	if ( load >= NB_LOAD_PART * f->def.crushForce )
 	{
 		return nb_waitDebris;
+	}
+	if ( load > 0.0f )
+	{
+		nbFindLoads( world, index, f, up );
 	}
 
 	// Standing up over the pelvis, and kneeling a little ahead along the spine
@@ -13474,7 +13586,8 @@ static void nbUpdateRagdoll( nbWorld* world, int index, nbFigure* f, float timeS
 		f->wait = nb_waitStaysDown;
 		return;
 	}
-	if ( f->stateTime < f->def.getUpDelay || f->restTime < NB_REST_TO_GET_UP )
+	float rest = NB_REST_TO_GET_UP + NB_RISE_REST * (float)b3MinInt( f->riseTries, NB_RISE_TRIES );
+	if ( f->stateTime < f->def.getUpDelay || f->restTime < rest )
 	{
 		f->wait = nb_waitMoving;
 		return;
@@ -13485,6 +13598,7 @@ static void nbUpdateRagdoll( nbWorld* world, int index, nbFigure* f, float timeS
 	}
 
 	// Standing on its feet it wakes up standing
+	f->loadCount = 0;
 	float standGround;
 	b3Vec3 forward;
 	if ( nbCheckWakeStanding( world, index, f, up, timeStep, &standGround, &forward ) )
@@ -13602,6 +13716,15 @@ static void nbUpdateGettingUpPose( nbWorld* world, int index, nbFigure* f, float
 	nbDriveGettingUp( world, index, f, timeStep );
 }
 
+// A figure that cannot get up under what presses on it, or against what holds it, falls back and rests longer before
+// the next try the more often in a row it did: one with its arm under a block of 150 kg tried 12 times in 18 s
+static void nbGiveUpRising( nbWorld* world, nbFigure* f )
+{
+	int tries = f->riseTries + 1;
+	nbFall( world, f, false );
+	f->riseTries = tries;
+}
+
 // A figure that gets up: debris or a body on it breaks it off, or what lies beside it if it holds the pelvis back, else
 // the clip plays to its end and the figure stands
 static void nbUpdateGettingUp( nbWorld* world, int index, nbFigure* f, float timeStep, b3Vec3 up )
@@ -13615,11 +13738,20 @@ static void nbUpdateGettingUp( nbWorld* world, int index, nbFigure* f, float tim
 		}
 	}
 
-	if ( ( world->figureUpdates + index ) % NB_CRUSH_PERIOD == 0 &&
-		 nbPressingForce( world, index, f, timeStep, up, NULL, NULL, NULL ) >= NB_ABORT_PART * f->def.crushForce )
+	// Under a load it holds against all of the crush force, and what it pushes off itself presses back for a step or
+	// two: only at two checks in a row that is too much. It pushes with no more force than its bones weigh and the clip
+	// takes, see nbFollowClip.
+	if ( ( world->figureUpdates + index ) % NB_CRUSH_PERIOD == 0 )
 	{
-		nbFall( world, f, false );
-		return;
+		bool loaded = f->loadCount > 0;
+		float most = ( loaded ? 1.0f : NB_ABORT_PART ) * f->def.crushForce;
+		bool crushes = nbPressingForce( world, index, f, timeStep, up, NULL, NULL, NULL ) >= most;
+		if ( crushes && ( loaded == false || f->loadCrushes ) )
+		{
+			nbGiveUpRising( world, f );
+			return;
+		}
+		f->loadCrushes = crushes;
 	}
 
 	if ( f->following )
@@ -13628,7 +13760,7 @@ static void nbUpdateGettingUp( nbWorld* world, int index, nbFigure* f, float tim
 		float distance = nbPelvisOffClip( f, &angle );
 		if ( distance > NB_GETUP_LET_GO * nbFigureScale( f ) || angle > NB_GETUP_LET_GO_TURN )
 		{
-			nbFall( world, f, false );
+			nbGiveUpRising( world, f );
 			return;
 		}
 	}

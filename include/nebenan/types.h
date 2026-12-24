@@ -996,9 +996,9 @@ typedef struct nbGeometry
  * had, the hit acts once, spread over the bones near it, and the joints are springs with a torque limit that pull toward
  * a pose to fall with, as strong as the figure is fast: flailing while it flies fast, relaxed while it is slow, curled up
  * before it hits something and with the arms out ahead before it lands on its front. Lying still, it
- * gets up with a clip from its front or its back once it finds ground, room and nothing on it, blended from the pose it
- * lies in, and stands animated again. Nothing is teleported: a ragdoll moves by the physics alone, an animated figure
- * moves its bodies with velocities.
+ * gets up with a clip from its front or its back once it finds ground, room and nothing on it too heavy to push off,
+ * blended from the pose it lies in, and stands animated again. Nothing is teleported: a ragdoll moves by the physics
+ * alone, an animated figure moves its bodies with velocities.
  * @{
  */
 
@@ -1703,7 +1703,10 @@ typedef struct nbFigureDef
 
 	/// Bodies that press on a standing figure from above with at least this many newtons knock it down, so what falls on
 	/// it never comes to rest on it. A figure that gets up or catches itself falls from a quarter of it. What its bones
-	/// push aside does not count, nor what presses on an arm of a humanoid that pushForce lets give way.
+	/// push aside does not count, nor what presses on an arm of a humanoid that pushForce lets give way. A lying figure
+	/// gets up under what presses on it with less than two thirds of it, 400 N for the humanoid, the weight of 40 kg,
+	/// and pushes it off, and gives up only where that then weighs on it with all of it; under more it waits, see
+	/// nb_waitDebris.
 	float crushForce;
 
 	/// Bodies that push a bone of a standing humanoid sideways, or an arm from any side, with at least this many newtons
@@ -1907,7 +1910,7 @@ typedef enum nbFigureWait
 	/// Something stands where it would get up, and near it as well, see nbFigureInfo::shifting
 	nb_waitRoom,
 
-	/// Something lies on it
+	/// Something too heavy to push off lies on it, see nbFigureDef::crushForce
 	nb_waitDebris,
 
 	/// It may not, see nbFigureDef::canGetUp

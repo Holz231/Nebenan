@@ -401,6 +401,9 @@ typedef struct nbCheckBone
 #define NB_MEET_MOST 12
 #define NB_MEET_ALL -1
 
+// The most bodies a figure remembers that lie on it, see nbFigure::loads
+#define NB_LOADS 16
+
 typedef struct nbFigure
 {
 	nbBone* bones;
@@ -695,6 +698,13 @@ typedef struct nbFigure
 	const nbTracker* getUpTracker;
 	const nbMotionBank* walkBank;
 	bool matchThrough;
+	// What lies on a figure that lies on the ground, and on that, as it last asked whether it can get up, see
+	// nbFindLoads: getting up it pushes that off, so it is no wall and no ground for it. Whether too much pressed on it
+	// at the last check as it got up under a load, and how often in a row it gave up getting up, see nbGiveUpRising.
+	b3BodyId loads[NB_LOADS];
+	int loadCount;
+	bool loadCrushes;
+	int riseTries;
 	float moverRadius;
 	float moverLow;
 	float moverHigh;
@@ -1183,6 +1193,9 @@ b3WorldTransform nbMakeFrame( const nbWorld* world, b3Pos position, float headin
 // update while it stands, false where it falls
 void nbInitSteering( nbFigure* f, const b3WorldTransform* transforms );
 bool nbMoveSteered( nbWorld* world, int index, nbFigure* f, float timeStep, b3Vec3 up );
+
+// Whether a body lay on a figure as it began to get up, or on what lay on it, see nbFigure::loads
+bool nbIsLoad( const nbWorld* world, const nbFigure* f, b3BodyId bodyId );
 
 // Which steered figures can meet in this update, from where they are at its start, see nbMoveSteered: each gets the
 // others its capsule can come near, in the order of the figures

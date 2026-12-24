@@ -3262,6 +3262,96 @@ static int FigureGetUpStonesTest( void )
 	return 0;
 }
 
+// A figure lies on the ground, a box of a mass is laid on its bone, moved over the ground by an offset, and it may get
+// up: after how many steps it stands, or -1, what it waits for at the end, how often it gave up, and the fewest steps
+// from there to its next try
+typedef struct LoadRun
+{
+	int stands;
+	nbFigureWait wait;
+	int gaveUp;
+	int pause;
+} LoadRun;
+
+static LoadRun GetUpUnderLoad( float mass, b3Vec3 half, int bone, b3Vec3 offset, int lying )
+{
+	FigureScene scene;
+	CreateFigureScene( &scene, 1 );
+	nbFigureDef def = nbDefaultFigureDef();
+	def.rig = &scene.rig;
+	def.standHeight = scene.standHeight;
+	def.getUpDelay = lying > 60 ? 5.0f : 1.0f;
+	nbFigureId figure = nbCreateFigure( scene.world, &def );
+	StepFigures( &scene, 10 );
+	nbFigure_Knockdown( figure );
+	HitChest( figure, 1, (b3Vec3){ 0.0f, 0.0f, -60.0f } );
+	StepFigures( &scene, lying );
+
+	// Laid on what lies highest under it
+	b3Vec3 at = b3Add( BonePosition( figure, bone ), offset );
+	float top = 0.0f;
+	for ( int i = 0; i < nb_humanoidBoneCount; ++i )
+	{
+		b3AABB box = b3Body_ComputeAABB( nbFigure_GetBody( figure, i ) );
+		if ( box.lowerBound.x < at.x + half.x && box.upperBound.x > at.x - half.x && box.lowerBound.z < at.z + half.z &&
+			 box.upperBound.z > at.z - half.z )
+		{
+			top = b3MaxFloat( top, box.upperBound.y );
+		}
+	}
+	b3BodyDef bodyDef = b3DefaultBodyDef();
+	bodyDef.type = b3_dynamicBody;
+	bodyDef.position = b3ToPos( (b3Vec3){ at.x, top + half.y + 0.005f, at.z } );
+	b3BodyId load = b3CreateBody( scene.physicsWorld, &bodyDef );
+	b3BoxHull hull = b3MakeBoxHull( half.x, half.y, half.z );
+	b3ShapeDef shapeDef = b3DefaultShapeDef();
+	shapeDef.density = mass / ( 8.0f * half.x * half.y * half.z );
+	b3CreateHullShape( load, &shapeDef, &hull.base );
+
+	LoadRun run = { -1, nb_waitNone, 0, INT32_MAX };
+	nbFigureState before = nb_figureRagdoll;
+	int fell = -1;
+	for ( int step = 0; step < 1500 && run.stands < 0; ++step )
+	{
+		StepFigures( &scene, 1 );
+		nbFigureState state = nbFigure_GetState( figure );
+		if ( before == nb_figureGettingUp && state == nb_figureRagdoll )
+		{
+			fell = step;
+		}
+		if ( before == nb_figureRagdoll && state == nb_figureGettingUp && fell >= 0 )
+		{
+			run.pause = b3MinInt( run.pause, step - fell );
+		}
+		before = state;
+		run.stands = state == nb_figureAnimated ? step : -1;
+	}
+	nbFigureInfo info = nbFigure_GetInfo( figure );
+	run.wait = info.wait;
+	run.gaveUp = info.abortCount;
+	printf( "  %.1f kg on bone %d: stands after %d steps, waits for %d, gave up %d times and tried again after %d\n",
+			(double)mass, bone, run.stands, (int)run.wait, run.gaveUp, run.gaveUp > 0 ? run.pause : 0 );
+	DestroyFigureScene( &scene );
+	return run;
+}
+
+// What lies on a figure keeps it down only where it is too heavy to push off: it gets up under a box of 0.5 kg and of
+// 20 kg on its chest, and waits under one of 80 kg. Until 24 December 2026 every box held it down. Where it gave up, a
+// block of 150 kg on its forearm, it rests a second longer before it tries again.
+static int FigureGetUpLoadTest( void )
+{
+	b3Vec3 small = { 0.08f, 0.08f, 0.08f }, half = { 0.17f, 0.15f, 0.17f }, large = { 0.3f, 0.3f, 0.3f };
+	LoadRun pebble = GetUpUnderLoad( 0.5f, small, nb_humanoidChest, b3Vec3_zero, 200 );
+	LoadRun box = GetUpUnderLoad( 20.0f, half, nb_humanoidChest, b3Vec3_zero, 200 );
+	LoadRun heavy = GetUpUnderLoad( 80.0f, half, nb_humanoidChest, b3Vec3_zero, 200 );
+	ENSURE( pebble.stands >= 0 && pebble.gaveUp == 0 );
+	ENSURE( box.stands >= 0 );
+	ENSURE( heavy.stands < 0 && heavy.wait == nb_waitDebris && heavy.gaveUp == 0 );
+	LoadRun pinned = GetUpUnderLoad( 150.0f, large, nb_humanoidForearmLeft, (b3Vec3){ -0.3f, 0.0f, -0.3f }, 40 );
+	ENSURE( pinned.gaveUp > 0 && pinned.pause >= 75 );
+	return 0;
+}
+
 // Under a slab low over it, a knocked down figure waits for room and does not touch the slab. Once the slab is gone it
 // gets up. A hit while it gets up breaks it off, and it gets up again later. Since the ankle turns the toes 25 degrees
 // either way (13 December 2026), the figure that goes limp sinks onto its knees, the head on the ground and the pelvis
@@ -15681,6 +15771,7 @@ int FigureTest( void )
 	RUN_TEST( FigureKnockdownTest );
 	RUN_TEST( FigureGetUpRoomTest );
 	RUN_TEST( FigureGetUpStonesTest );
+	RUN_TEST( FigureGetUpLoadTest );
 	RUN_TEST( FigureRoomTest );
 	RUN_TEST( FigureWakeStandingTest );
 	RUN_TEST( FigureOwnClipsManyTest );

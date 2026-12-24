@@ -1641,6 +1641,91 @@ static int GetUpLyingMotionTest( void )
 	return 0;
 }
 
+// How fast the pelvis of the figure goes over the ground at most, in meters a second, while it gets up after the bank
+// to get up after, or with the clips of the library, with a box of 5 kg on one of its bones, and whether it stood
+// within 25 s and how often it fell on the way
+static float RunGetUpLoad( bool clips, int bone, bool* stood, int* fell )
+{
+	GetUpScene s;
+	MakeGetUpScene( &s, 1 );
+	nbFigure_SetGetUp( s.figure, clips ? NULL : s.getUp, NULL );
+	nbSteer still = { { 0.0f, 0.0f, 0.0f }, 0.0f, true, false };
+	for ( int step = 0; step < 60; ++step )
+	{
+		StepGetUpScene( &s, &still );
+	}
+	nbFigure_Knockdown( s.figure );
+	for ( int step = 0; step < 45; ++step )
+	{
+		StepGetUpScene( &s, &still );
+	}
+	float top = 0.0f, half = 0.12f;
+	b3Vec3 at = b3ToVec3( b3Body_GetWorldCenter( nbFigure_GetBody( s.figure, bone ) ) );
+	for ( int i = 0; i < nb_humanoidBoneCount; ++i )
+	{
+		b3AABB box = b3Body_ComputeAABB( nbFigure_GetBody( s.figure, i ) );
+		if ( box.lowerBound.x < at.x + half && box.upperBound.x > at.x - half && box.lowerBound.z < at.z + half &&
+			 box.upperBound.z > at.z - half )
+		{
+			top = b3MaxFloat( top, box.upperBound.y );
+		}
+	}
+	b3BodyDef bodyDef = b3DefaultBodyDef();
+	bodyDef.type = b3_dynamicBody;
+	bodyDef.position = b3ToPos( (b3Vec3){ at.x, top + half + 0.005f, at.z } );
+	b3BodyId load = b3CreateBody( s.physics, &bodyDef );
+	b3BoxHull hull = b3MakeBoxHull( half, half, half );
+	b3ShapeDef shapeDef = b3DefaultShapeDef();
+	shapeDef.density = 5.0f / ( 8.0f * half * half * half );
+	b3CreateHullShape( load, &shapeDef, &hull.base );
+
+	float most = 0.0f;
+	*stood = false;
+	b3Vec3 before = b3ToVec3( b3Body_GetPosition( nbFigure_GetBody( s.figure, 0 ) ) );
+	for ( int step = 0; step < 1500 && *stood == false; ++step )
+	{
+		StepGetUpScene( &s, &still );
+		nbFigureInfo info = nbFigure_GetInfo( s.figure );
+		b3Vec3 pelvis = b3ToVec3( b3Body_GetPosition( nbFigure_GetBody( s.figure, 0 ) ) );
+		b3Vec3 way = { pelvis.x - before.x, 0.0f, pelvis.z - before.z };
+		most = info.state == nb_figureGettingUp ? b3MaxFloat( most, 60.0f * b3Length( way ) ) : most;
+		*stood = info.state == nb_figureAnimated;
+		before = pelvis;
+	}
+	*fell = nbFigure_GetInfo( s.figure ).abortCount;
+	DestroyGetUpScene( &s );
+	return most;
+}
+
+// A box of 5 kg on the figure is no wall and no ground for it as it gets up, no hit as it pushes it off, and no
+// crushing load as it squeezes it on its lap or as it presses back for a step: it stands without a fall and where it
+// lay. As a wall the box pushed the capsule away, the figure went after it and took it along, up to 19 m/s fast, and as
+// ground it slid away under the figure, which fell.
+static int GetUpLoadTest( void )
+{
+	static const struct
+	{
+		bool clips;
+		int bone;
+		float speed;
+	} cases[] = {
+		{ false, nb_humanoidChest, 0.7f },
+		{ false, nb_humanoidNeck, 0.7f },
+		{ true, nb_humanoidRibs, 1.2f },
+		{ true, nb_humanoidThighLeft, 1.2f },
+	};
+	for ( int i = 0; i < (int)( sizeof( cases ) / sizeof( cases[0] ) ); ++i )
+	{
+		bool stood;
+		int fell;
+		float speed = RunGetUpLoad( cases[i].clips, cases[i].bone, &stood, &fell );
+		printf( "  5 kg on bone %d, %s: stood %d, fell %d times, the pelvis at most %.2f m/s over the ground\n", cases[i].bone,
+				cases[i].clips ? "clips" : "bank", (int)stood, fell, (double)speed );
+		ENSURE( stood && fell == 0 && speed < cases[i].speed );
+	}
+	return 0;
+}
+
 // A clip the game played as the figure fell does not keep it from getting up after the bank, driven by its network or
 // not, and it has ended then. It counts as up where the motion ends, not where it begins, and one that falls out of
 // getting up has broken it off, also where the network drove it. Until 24 December 2026 it got up after the clips of
@@ -1920,6 +2005,7 @@ int BankTest( void )
 	RUN_TEST( GetUpHitTest );
 	RUN_TEST( GetUpBlastTest );
 	RUN_TEST( GetUpLyingMotionTest );
+	RUN_TEST( GetUpLoadTest );
 	RUN_TEST( GetUpClipTest );
 	RUN_TEST( GetUpTakenTest );
 	return 0;

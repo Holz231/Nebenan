@@ -734,14 +734,14 @@ NB_API void nbFigure_SetMotionBank( nbFigureId figureId, const nbMotionBank* ban
 /// after it stands, as if it was given by nbFigure_TrackAnimation, until nbFigure_StopTracking or a fall. Without a
 /// network, or with one that does not take the figure, see nbFigure_CheckTracker, the bones follow the animation
 /// kinematically and the figure gets up as after the clips, nb_figureGettingUp: a hit of a quarter of
-/// nbFigureDef::knockdownImpulse or what presses on it with a quarter of nbFigureDef::crushForce makes it fall, it
-/// follows no other figure, a clip the game plays meanwhile it does not play, and nbFigure_TrackAnimation does not take
-/// it until it stands, see nbFigureInfo::getUpAfterBank. Needs a bank to walk after; a figure that has to move to find
-/// room, or a bank where no motion ends standing, gets up with the clips of the library as before.
-/// tools/protomotions/export_cmu.py --bank writes such a bank from the recordings of getting up of CMU. The bank and
-/// the network must outlive the figure or be taken away first: taken away here while the figure gets up after them, it
-/// falls and gets up again after what it is given; a network that drives it after it stood goes with
-/// nbFigure_StopTracking. Null for both gets up as before.
+/// nbFigureDef::knockdownImpulse or what presses on it with a quarter of nbFigureDef::crushForce makes it fall, but not
+/// what lay on it, see there, it follows no other figure, a clip the game plays meanwhile it does not play, and
+/// nbFigure_TrackAnimation does not take it until it stands, see nbFigureInfo::getUpAfterBank. Needs a bank to walk
+/// after; a figure that has to move to find room, or a bank where no motion ends standing, gets up with the clips of
+/// the library as before. tools/protomotions/export_cmu.py --bank writes such a bank from the recordings of getting up
+/// of CMU. The bank and the network must outlive the figure or be taken away first: taken away here while the figure
+/// gets up after them, it falls and gets up again after what it is given; a network that drives it after it stood goes
+/// with nbFigure_StopTracking. Null for both gets up as before.
 NB_API void nbFigure_SetGetUp( nbFigureId figureId, const nbMotionBank* bank, const nbTracker* tracker );
 
 /// Whether the left and the right foot of a standing steered humanoid stand on the ground now: walking after a bank of
