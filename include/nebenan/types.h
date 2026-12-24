@@ -1677,7 +1677,7 @@ typedef struct nbFigureDef
 	/// steps or falls, see nb_figureBalancing. A weaker one makes it flinch. A body that runs into the figure counts with
 	/// its momentum, but no more than brings the bones it hits to its own speed, and of several in the same step only the
 	/// strongest hit counts. With what the figure does not take, bodies heavier than what they hit go on, and with them
-	/// those that run right behind them.
+	/// those that run right behind them. A light one that a heavy one shoves from behind hits as both together.
 	float knockdownImpulse;
 
 	/// How far the trunk of a standing figure flinches from a hit, in radians per newton second, up to flinchLimit, and

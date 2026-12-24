@@ -568,10 +568,14 @@ typedef struct nbFigure
 	b3Pos debrisPoint;
 	int debrisBone;
 
-	// The body of that hit, its hit event, and whether it had more momentum than the figure took, see nbKeepMomentum
+	// The body of that hit, its place among the hits of the step, and whether it had more momentum than the figure
+	// took, see nbKeepMomentum
 	b3BodyId debrisBody;
-	int debrisEvent;
+	int debrisHit;
 	bool debrisGoesOn;
+
+	// Whether anything was near a bone of the kinematic figure when it moved them last, see nbCollectShoves
+	bool touched;
 
 	// Whether bodies of others pushed a bone of the figure sideways at the last check, see nbFigureDef::pushForce, and
 	// the strongest push on a bone of each arm of a humanoid then, in newtons

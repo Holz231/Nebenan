@@ -14898,19 +14898,21 @@ static float MotionEnergy( b3BodyId bodyId, b3Vec3 velocity, b3Vec3 turn )
 #define NB_HEAP_STONES 24
 
 // A block of five tons shoves a heap of stones into a standing figure. What the update gives back to those that hit it
-// and to those behind them never gives one more energy than it had right before the step or right after it. A heap
-// carries itself with large impulses between stones that hardly move, and with those given back one by one, 89 of 366
-// had more, up to 18 times as much. With only those of the bones given back 26 of 125 had, up to twice as much.
+// and to those behind them never gives them more energy together than each had at most right before the step or right
+// after it, and none gets faster than the fastest around it was. One alone may get more, from a faster one behind it. A
+// heap carries itself with large impulses between stones that hardly move, and with those of the bones given back as
+// they are the heap had more in 37 of 55 steps, up to 6 times as much, and stones got up to 4 times too fast.
 static int FigureHeavyHeapTest( void )
 {
 	int given = 0;
 	int more = 0;
+	int faster = 0;
 	float worst = 0.0f;
 	for ( int k = 0; k < 24; ++k )
 	{
 		FigureScene scene;
 		CreateFigureScene( &scene, 1 );
-		b3BodyId stones[NB_HEAP_STONES];
+		b3BodyId stones[NB_HEAP_STONES + 1];
 		for ( int i = 0; i < NB_HEAP_STONES; ++i )
 		{
 			uint32_t mix = 2654435761u * (uint32_t)( NB_HEAP_STONES * k + i + 1 );
@@ -14930,45 +14932,121 @@ static int FigureHeavyHeapTest( void )
 		// They lie by the time the figure stands there and the block comes
 		StepFigures( &scene, 60 );
 		AddFigure( &scene, b3Vec3_zero, 0.25f * (float)k );
-		AddRunningBox( &scene, (b3Vec3){ 0.0f, 0.71f, 2.8f }, (b3Vec3){ 1.0f, 0.7f, 0.3f }, 5000.0f, 8.0f );
+		b3Vec3 half = { 1.0f, 0.7f, 0.3f };
+		stones[NB_HEAP_STONES] = AddRunningBox( &scene, (b3Vec3){ 0.0f, 0.71f, 2.8f }, half, 5000.0f, 8.0f );
 		for ( int step = 0; step < 90; ++step )
 		{
-			b3Vec3 before[NB_HEAP_STONES], beforeTurn[NB_HEAP_STONES], after[NB_HEAP_STONES], afterTurn[NB_HEAP_STONES];
+			b3Vec3 before[NB_HEAP_STONES + 1], beforeTurn[NB_HEAP_STONES + 1];
+			b3Vec3 after[NB_HEAP_STONES + 1], afterTurn[NB_HEAP_STONES + 1];
 			nbWorld_LayHits( scene.world, 1.0f / 60.0f );
-			for ( int i = 0; i < NB_HEAP_STONES; ++i )
+			for ( int i = 0; i <= NB_HEAP_STONES; ++i )
 			{
 				before[i] = b3Body_GetLinearVelocity( stones[i] );
 				beforeTurn[i] = b3Body_GetAngularVelocity( stones[i] );
 			}
 			b3World_Step( scene.physicsWorld, 1.0f / 60.0f, 4 );
-			for ( int i = 0; i < NB_HEAP_STONES; ++i )
+			for ( int i = 0; i <= NB_HEAP_STONES; ++i )
 			{
 				after[i] = b3Body_GetLinearVelocity( stones[i] );
 				afterTurn[i] = b3Body_GetAngularVelocity( stones[i] );
 			}
 			nbWorld_Update( scene.world, 1.0f / 60.0f );
-			for ( int i = 0; i < NB_HEAP_STONES; ++i )
+			float most = 0.0f;
+			float energy = 0.0f;
+			float fastest = 0.0f;
+			float now = 0.0f;
+			for ( int i = 0; i <= NB_HEAP_STONES; ++i )
 			{
 				b3Vec3 velocity = b3Body_GetLinearVelocity( stones[i] );
 				b3Vec3 turn = b3Body_GetAngularVelocity( stones[i] );
-				if ( b3Distance( velocity, after[i] ) > 0.001f || b3Distance( turn, afterTurn[i] ) > 0.001f )
-				{
-					float most = b3MaxFloat( MotionEnergy( stones[i], before[i], beforeTurn[i] ),
-											 MotionEnergy( stones[i], after[i], afterTurn[i] ) );
-					float energy = MotionEnergy( stones[i], velocity, turn );
-					given += 1;
-					more += energy > 1.001f * most + 0.1f ? 1 : 0;
-					worst = b3MaxFloat( worst, energy / b3MaxFloat( most, 1.0f ) );
-				}
+				given += b3Distance( velocity, after[i] ) > 0.001f || b3Distance( turn, afterTurn[i] ) > 0.001f ? 1 : 0;
+				most += b3MaxFloat( MotionEnergy( stones[i], before[i], beforeTurn[i] ),
+									MotionEnergy( stones[i], after[i], afterTurn[i] ) );
+				energy += MotionEnergy( stones[i], velocity, turn );
+				fastest = b3MaxFloat( fastest, b3MaxFloat( b3Length( before[i] ), b3Length( after[i] ) ) );
+				now = b3MaxFloat( now, b3Length( velocity ) );
 			}
+			more += energy > 1.001f * most + 0.1f ? 1 : 0;
+			faster += now > 1.001f * fastest + 0.01f ? 1 : 0;
+			worst = b3MaxFloat( worst, energy / b3MaxFloat( most, 1.0f ) );
 		}
 		DestroyFigureScene( &scene );
 	}
-	printf( "  stones of heaps shoved into a standing figure go on %d times, %d of them with more energy than before and after "
-			"the step, at most %.2f times as much\n",
-			given, more, worst );
+	printf( "  stones of heaps shoved into a standing figure go on %d times, in %d steps with more energy together than before "
+			"and after, at most %.3f times as much, in %d faster than any around\n",
+			given, more, worst, faster );
 	ENSURE( given >= 200 );
 	ENSURE( more == 0 );
+	ENSURE( faster == 0 );
+	return 0;
+}
+
+// A light box right ahead of a ton goes on with it. Between the bones of the figure, as heavy as the world, and the ton
+// it shot out to the side with six times the speed it came with, and at a slow pace both stopped: the figure felt only
+// the light one, and nothing of what shoved it from behind once it touched the figure.
+static int FigureLightAheadTest( void )
+{
+	const float speeds[3] = { 10.0f, 4.0f, 1.3f };
+	const float masses[3] = { 10.0f, 3.0f, 30.0f };
+	for ( int m = 0; m < 3; ++m )
+	{
+		float speed = speeds[m];
+		int hits = 0;
+		int stopped = 0;
+		float top = 0.0f;
+		float worst = 0.0f;
+		float deepest = 0.0f;
+		for ( int k = 0; k < 32; ++k )
+		{
+			FigureScene scene;
+			CreateFigureScene( &scene, 1 );
+			nbFigureId figure = AddFigure( &scene, b3Vec3_zero, 0.0625f * B3_PI * (float)k );
+			StepFigures( &scene, 10 );
+			b3Vec3 half = { 0.2f + 0.05f * (float)( k % 7 ), 0.4f + 0.08f * (float)( k % 6 ), 0.2f + 0.05f * (float)( k % 5 ) };
+			b3BodyId boxes[2];
+			for ( int b = 0; b < 2; ++b )
+			{
+				float z = 0.6f + 0.01f * (float)( k % 10 ) + half.z + ( 2.0f * half.z + 0.01f ) * (float)b;
+				b3Vec3 start = { 0.04f * (float)( k % 3 ) - 0.04f, half.y + 0.01f, z };
+				boxes[b] = AddRunningBox( &scene, start, half, b == 0 ? masses[k % 3] : 1000.0f, speed );
+			}
+
+			int hit = -1;
+			for ( int step = 0; step < 60; ++step )
+			{
+				StepFigures( &scene, 1 );
+				b3Vec3 ahead = b3Body_GetLinearVelocity( boxes[0] );
+				b3Vec3 behind = b3Body_GetLinearVelocity( boxes[1] );
+				hit = hit < 0 && b3AbsFloat( ahead.z + speed ) > 0.02f ? step : hit;
+				if ( hit >= 0 && step <= hit + 8 )
+				{
+					top = b3MaxFloat( top, b3MaxFloat( b3Length( ahead ), b3Length( behind ) ) / speed );
+				}
+				stopped += hit >= 0 && step == hit + 8 && -behind.z < 0.2f * speed ? 1 : 0;
+				for ( int i = 0; i < nb_humanoidBoneCount; ++i )
+				{
+					b3BodyId bone = nbFigure_GetBody( figure, i );
+					worst = b3MaxFloat( worst, b3Length( b3Body_GetLinearVelocity( bone ) ) );
+					for ( int b = 0; b < 2 && i <= nb_humanoidHead && nbFigure_GetState( figure ) == nb_figureAnimated; ++b )
+					{
+						b3Vec3 p = b3InvTransformWorldPoint( b3Body_GetTransform( boxes[b] ), b3Body_GetPosition( bone ) );
+						float in = b3MinFloat( half.x - b3AbsFloat( p.x ), half.y - b3AbsFloat( p.y ) );
+						deepest = b3MaxFloat( deepest, b3MinFloat( in, half.z - b3AbsFloat( p.z ) ) );
+					}
+				}
+			}
+			hits += hit >= 0 ? 1 : 0;
+			DestroyFigureScene( &scene );
+		}
+		printf( "  a light box ahead of a ton at %.1f m/s hits a standing figure %d times, the ton stops in %d, at most %.2f "
+				"times as fast; the fastest bone at %.1f m/s, %.2f m deep\n",
+				speed, hits, stopped, top, worst, deepest );
+		ENSURE( hits == 32 );
+		ENSURE( stopped == 0 );
+		ENSURE( top <= 4.0f );
+		ENSURE( worst <= 3.0f * speed + 12.0f );
+		ENSURE( deepest <= 0.02f );
+	}
 	return 0;
 }
 
@@ -15523,6 +15601,7 @@ int FigureTest( void )
 	RUN_TEST( FigureTwoHeavyTest );
 	RUN_TEST( FigureHeavyRowTest );
 	RUN_TEST( FigureHeavyHeapTest );
+	RUN_TEST( FigureLightAheadTest );
 	RUN_TEST( FigureShovedAsideTest );
 	RUN_TEST( FigureTurnedGroundTest );
 	RUN_TEST( FigureWallDebrisTest );

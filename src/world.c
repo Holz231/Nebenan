@@ -5063,7 +5063,9 @@ void nbDestroyWorld( nbWorldId worldId )
 	nbArray_Free( world->figureContacts );
 	nbArray_Free( world->velocities );
 	nbArray_Free( world->velocitySlots );
+	nbArray_Free( world->boneHits );
 	nbArray_Free( world->goingBodies );
+	nbArray_Free( world->goingPairs );
 	nbArray_Free( world->goingContacts );
 	nbArray_Free( world->figureContactOrder );
 	nbArray_Free( world->impactPushes );

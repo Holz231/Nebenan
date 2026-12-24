@@ -746,7 +746,8 @@ Schritte. Ein Spiel ruft dafür nichts auf, mit `stepReach = 0` zuckt eine Figur
 **Abfangen nach einem harten Treffer.** Ein Treffer ab `knockdownImpulse` (Standard 50 N s), eine Explosion, die stark
 genug ist, Trümmer, die die Figur mit so viel Impuls treffen (höchstens mit dem, der die Knochen am Treffpunkt so
 schnell macht wie sie, von mehreren im selben Schritt zählt nur der stärkste Treffer, und mit dem, was die Figur nicht
-nimmt, gehen schwere Körper weiter, auch die direkt hinter ihnen), oder ein Stoß, den die Schritte des Ausgleichs nicht
+nimmt, gehen schwere Körper weiter, auch die direkt hinter ihnen; ein leichter, den ein schwerer schiebt, trifft wie
+beide zusammen), oder ein Stoß, den die Schritte des Ausgleichs nicht
 abfangen, machen die Knochen eines Menschen der Bibliothek dynamisch, mit den Geschwindigkeiten, die sie hatten, im
 Zustand `nb_figureBalancing`, nach Kapitel 26.13 bis 26.15 und 28.3 der Roadmap des Spiels und der Balance des Branches
 `ragdoll-11`. Der Treffer verteilt sich wie beim aktiven Ragdoll auf die Knochen. Die Gelenke ziehen mit voller Kraft zu

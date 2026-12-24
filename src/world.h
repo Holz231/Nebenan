@@ -395,16 +395,56 @@ typedef struct nbGoingBody
 	b3Vec3 after;
 	b3Vec3 afterTurn;
 
-	// What the contacts took of it that stopped it at the figure or behind another such body, and what of that the
-	// figure takes, as impulses and as what they turn about its center of mass
+	// What it shoved those before it with, as much of it as they go back, as an impulse and as what that turns about
+	// its center of mass
 	b3Vec3 taken;
 	b3Vec3 takenTurn;
+
+	// What the figure takes of it, as an impulse and as what that turns about its center of mass
 	b3Vec3 kept;
 	b3Vec3 keptTurn;
 
-	// How far it goes back at most to how it moved before the step, one is all the way
-	float limit;
+	// How fast it moves toward the figure with what shoved it from behind
+	b3Vec3 shoved;
+
+	// How it goes on
+	b3Vec3 velocity;
+	b3Vec3 turn;
 } nbGoingBody;
+
+// A contact in which a body ran into one that goes on from behind, see nbGoOn: their places in the list of those that
+// go on, the normal impulse in newton seconds, and where it acts, from their centers of mass
+typedef struct nbGoingPair
+{
+	int front;
+	int behind;
+	b3BodyId behindId;
+	b3Vec3 toFront;
+	b3Vec3 frontArm;
+	b3Vec3 arm;
+	float impulse;
+} nbGoingPair;
+
+// A hit on a bone of a figure in the last step, see nbCollectBoneHits
+typedef struct nbBoneHit
+{
+	int figure;
+	int bone;
+	b3BodyId boneBody;
+	b3BodyId other;
+	b3ShapeId shapeIdA;
+	b3ShapeId shapeIdB;
+	bool boneIsA;
+	b3Vec3 toBone;
+	b3Pos point;
+
+	// The mass that comes and how fast it moves toward the bone, without what the bone moves toward it
+	float mass;
+	float approach;
+
+	// Where bodies shoved it from behind, how fast it moves with them, else zero
+	float shoved;
+} nbBoneHit;
 
 // A contact pushes the static chunk under it with this damage, see nbApplyImpact
 typedef struct nbImpactPush
@@ -431,7 +471,9 @@ NB_ARRAY_DECLARE( nbDestructible, nbDestructibleArray );
 NB_ARRAY_DECLARE( nbChunkId, nbChunkIdArray );
 NB_ARRAY_DECLARE( nbCollisionImpact, nbCollisionImpactArray );
 NB_ARRAY_DECLARE( nbFigureContact, nbFigureContactArray );
+NB_ARRAY_DECLARE( nbBoneHit, nbBoneHitArray );
 NB_ARRAY_DECLARE( nbGoingBody, nbGoingBodyArray );
+NB_ARRAY_DECLARE( nbGoingPair, nbGoingPairArray );
 NB_ARRAY_DECLARE( b3BodyVelocity, nbVelocityArray );
 NB_ARRAY_DECLARE( b3ContactData, nbContactDataArray );
 NB_ARRAY_DECLARE( nbImpactPush, nbImpactPushArray );
@@ -679,7 +721,10 @@ typedef struct nbWorld
 	// on from that, see nbKeepMomentum.
 	nbVelocityArray velocities;
 	nbIntArray velocitySlots;
+	bool velocitiesMapped;
+	nbBoneHitArray boneHits;
 	nbGoingBodyArray goingBodies;
+	nbGoingPairArray goingPairs;
 	nbContactDataArray goingContacts;
 
 	nbArena arena;

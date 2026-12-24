@@ -223,6 +223,12 @@
 // With how many bodies that go on after a hit on a figure no more of those that ran behind them do, see nbKeepMomentum
 #define NB_GOING_BODIES 256
 
+// How many bodies in a row count to the hit of the first of them, the most contacts of one that count, and how often
+// those that go on shove each other along their rows, see nbFindShove and nbKeepMomentum
+#define NB_SHOVE_DEPTH 4
+#define NB_SHOVE_CONTACTS 64
+#define NB_SHOVE_SWEEPS 4
+
 // Balance steps, see nbPush, for the humanoid of 1.8 m and scaled with its height: a push that would move the body less
 // than this does not make it step, a foot is this long in the air and lifts this high, it steps when it stands this far
 // from its place under the body, and after the last step the clip takes the legs back over this time
@@ -2468,9 +2474,11 @@ void nbTakeBodyPose( nbFigure* f )
 // Move the bodies of a kinematic figure toward its targets in the next step
 static void nbDriveBodies( nbFigure* f, float timeStep )
 {
+	f->touched = false;
 	for ( int i = 0; i < f->boneCount; ++i )
 	{
 		b3Body_SetTargetTransform( f->bones[i].bodyId, f->targets[i], timeStep, true );
+		f->touched = f->touched || b3Body_GetContactCapacity( f->bones[i].bodyId ) > 0;
 	}
 }
 
@@ -10792,6 +10800,7 @@ void nbLayHits( nbWorld* world, float timeStep )
 
 	// What a figure stops that stands has to know how it moved before, see nbKeepMomentum
 	world->velocities.count = 0;
+	world->velocitiesMapped = false;
 	if ( anyStands )
 	{
 		int count = b3World_GetAwakeBodyCount( world->physicsWorld );
@@ -11217,34 +11226,26 @@ static float nbMassAtPoint( const nbFigure* f, int hitBone, b3Pos point )
 	return total / most;
 }
 
-// Whether a body that hit a bone of a figure goes on, see nbKeepMomentum: the one whose hit the figure takes if it had
-// more momentum than that, any other that is heavier than what it hits there. None at the dynamic bones of a figure
-// that follows its clip or that a network moves, they took what it lost.
-static bool nbGoesOn( const nbWorld* world, int index, int hitBone, b3BodyId other, b3Pos point )
+// How an awake body moved right before the last step, NULL if it slept or no figure stood that it could hit
+static const b3BodyVelocity* nbFindBefore( nbWorld* world, b3BodyId bodyId )
 {
-	const nbFigure* f = world->figures.data + index;
-	if ( f->debrisImpulse <= 0.0f || f->following || f->state == nb_figureTracked )
+	if ( world->velocitiesMapped == false )
 	{
-		return false;
-	}
-	if ( B3_ID_EQUALS( f->debrisBody, other ) )
-	{
-		return f->debrisGoesOn;
-	}
-	return b3Body_GetType( other ) == b3_dynamicBody && nbFigureOfBody( world, other, NULL ) != index &&
-		   b3Body_GetMass( other ) > nbMassAtPoint( f, hitBone, point );
-}
-
-// The place of a body in the list of those that go on, at its end if it is not in it yet. NB_NULL_INDEX for one that
-// slept before the step, it has nothing to go on with.
-static int nbAddGoingBody( nbWorld* world, b3BodyId bodyId )
-{
-	for ( int i = 0; i < world->goingBodies.count; ++i )
-	{
-		if ( B3_ID_EQUALS( world->goingBodies.data[i].bodyId, bodyId ) )
+		for ( int i = 0; i < world->velocities.count; ++i )
 		{
-			return i;
+			int bodyIndex = world->velocities.data[i].bodyId.index1 - 1;
+			if ( world->velocitySlots.count <= bodyIndex )
+			{
+				nbArray_Reserve( world->velocitySlots, bodyIndex + 1 );
+				for ( int k = world->velocitySlots.count; k <= bodyIndex; ++k )
+				{
+					world->velocitySlots.data[k] = NB_NULL_INDEX;
+				}
+				world->velocitySlots.count = bodyIndex + 1;
+			}
+			world->velocitySlots.data[bodyIndex] = i;
 		}
+		world->velocitiesMapped = true;
 	}
 
 	// A slot from before may point anywhere, the body at it tells
@@ -11252,18 +11253,9 @@ static int nbAddGoingBody( nbWorld* world, b3BodyId bodyId )
 	int slot = bodyIndex < world->velocitySlots.count ? world->velocitySlots.data[bodyIndex] : NB_NULL_INDEX;
 	if ( slot < 0 || world->velocities.count <= slot || B3_ID_EQUALS( world->velocities.data[slot].bodyId, bodyId ) == false )
 	{
-		return NB_NULL_INDEX;
+		return NULL;
 	}
-
-	nbGoingBody going = { 0 };
-	going.bodyId = bodyId;
-	going.before = world->velocities.data[slot].linearVelocity;
-	going.beforeTurn = world->velocities.data[slot].angularVelocity;
-	going.after = b3Body_GetLinearVelocity( bodyId );
-	going.afterTurn = b3Body_GetAngularVelocity( bodyId );
-	going.limit = 1.0f;
-	nbArray_Push( world->goingBodies, going );
-	return world->goingBodies.count - 1;
+	return world->velocities.data + slot;
 }
 
 // How fast a body moves in a direction at an arm from its center of mass
@@ -11272,198 +11264,168 @@ static float nbSpeedAt( b3Vec3 velocity, b3Vec3 turn, b3Vec3 arm, b3Vec3 directi
 	return b3Dot( b3Add( velocity, b3Cross( turn, arm ) ), direction );
 }
 
-// How much faster a unit impulse makes a body there in that direction
-static float nbInverseMassAt( b3BodyId bodyId, b3Vec3 arm, b3Vec3 direction )
+// The other body of a contact if it is a dynamic one and no bone of a figure, else a null id. With whether the body is
+// A.
+static b3BodyId nbOtherLoose( const nbWorld* world, const b3ContactData* contact, b3BodyId bodyId, bool* bodyIsA )
 {
-	b3Vec3 turn = b3Cross( arm, direction );
-	b3Vec3 spin = b3MulMV( b3Body_GetWorldInverseRotationalInertia( bodyId ), turn );
-	return b3Body_GetInverseMass( bodyId ) + b3Dot( turn, spin );
+	b3BodyId bodyA = b3Shape_GetBody( contact->shapeIdA );
+	*bodyIsA = B3_ID_EQUALS( bodyA, bodyId );
+	b3BodyId other = *bodyIsA ? b3Shape_GetBody( contact->shapeIdB ) : bodyA;
+	bool loose = b3Body_GetType( other ) == b3_dynamicBody && nbFigureOfBody( world, other, NULL ) == NB_NULL_INDEX;
+	return loose ? other : b3_nullBodyId;
 }
 
-// What the bones took of the heavy bodies that hit figures in the last step, see nbKeepMomentum
-static void nbFindHeavyHits( nbWorld* world, const b3ContactEvents* events )
+// What the bodies behind a body shoved it with in a direction in the last step: their momentum, as much of it as the
+// contacts passed on, and the mass that brought it. One that has more behind it passes that on too, up to depth bodies
+// in a row. No more than they moved with: in a pile that carries itself the contacts press hard, but nothing comes.
+typedef struct nbShove
 {
-	for ( int i = 0; i < events->hitCount; ++i )
-	{
-		const b3ContactHitEvent* event = events->hitEvents + i;
-		if ( b3Shape_IsValid( event->shapeIdA ) == false || b3Shape_IsValid( event->shapeIdB ) == false )
-		{
-			continue;
-		}
+	float impulse;
+	float mass;
+} nbShove;
 
-		b3BodyId bodyA = b3Shape_GetBody( event->shapeIdA );
-		b3BodyId bodyB = b3Shape_GetBody( event->shapeIdB );
-		for ( int side = 0; side < 2; ++side )
-		{
-			int hitBone;
-			b3BodyId bone = side == 0 ? bodyA : bodyB;
-			b3BodyId other = side == 0 ? bodyB : bodyA;
-			int index = nbFigureOfBody( world, bone, &hitBone );
-			if ( index == NB_NULL_INDEX || nbGoesOn( world, index, hitBone, other, event->point ) == false )
-			{
-				continue;
-			}
-			int body = nbAddGoingBody( world, other );
-			if ( body == NB_NULL_INDEX )
-			{
-				continue;
-			}
-
-			// What a figure that runs into the body pushed is not given back, only what the body brought, as its share
-			// of the speed of the two. The speed of the whole figure, a hand that swings back from the hit does not
-			// turn a ton away.
-			const nbFigure* f = world->figures.data + index;
-			nbGoingBody* going = world->goingBodies.data + body;
-			nbContactPush push = nbFindPush( bone, event->shapeIdA, event->shapeIdB );
-			b3Vec3 arm = side == 0 ? push.armB : push.armA;
-			b3Vec3 toBone = side == 0 ? b3Neg( event->normal ) : event->normal;
-			float speed = nbSpeedAt( going->before, going->beforeTurn, arm, toBone );
-			float run = b3MaxFloat( -b3Dot( b3Body_GetLinearVelocity( f->bones[0].bodyId ), toBone ), 0.0f );
-			if ( speed <= 0.0f )
-			{
-				continue;
-			}
-
-			float impulse = push.impulse * speed / ( speed + run );
-			b3Vec3 taken = b3MulSV( impulse, toBone );
-			going->taken = b3Add( going->taken, taken );
-			going->takenTurn = b3Add( going->takenTurn, b3Cross( arm, taken ) );
-			if ( i == f->debrisEvent )
-			{
-				// No more than stops the body there, a light one hit at its rim began to spin
-				float stop = speed / nbInverseMassAt( other, arm, toBone );
-				b3Vec3 kept = b3MulSV( b3MinFloat( f->debrisImpulse, b3MinFloat( impulse, stop ) ), toBone );
-				going->kept = b3Add( going->kept, kept );
-				going->keptTurn = b3Add( going->keptTurn, b3Cross( arm, kept ) );
-			}
-		}
-	}
-}
-
-// What a body that goes on took in the last step of those that ran into it from behind, where it moves away from them
-// now, with the velocities it has without what the figure takes. They come after it in the list, so that whatever ran
-// behind them follows. Not the bones of figures.
-static void nbFindBehind( nbWorld* world, int front, b3Vec3 velocity, b3Vec3 turn )
+static nbShove nbFindShove( nbWorld* world, b3BodyId bodyId, b3Vec3 direction, int depth )
 {
-	const nbGoingBody going = world->goingBodies.data[front];
-	nbArray_Reserve( world->goingContacts, b3Body_GetContactCapacity( going.bodyId ) );
-	int count = b3Body_GetContactData( going.bodyId, world->goingContacts.data, world->goingContacts.capacity );
+	nbShove shove = { 0 };
+	b3ContactData contacts[NB_SHOVE_CONTACTS];
+	int count = b3Body_GetContactData( bodyId, contacts, NB_SHOVE_CONTACTS );
 	for ( int c = 0; c < count; ++c )
 	{
-		const b3ContactData* contact = world->goingContacts.data + c;
-		b3BodyId bodyA = b3Shape_GetBody( contact->shapeIdA );
-		bool frontIsA = B3_ID_EQUALS( bodyA, going.bodyId );
-		b3BodyId behind = frontIsA ? b3Shape_GetBody( contact->shapeIdB ) : bodyA;
-		if ( b3Body_GetType( behind ) != b3_dynamicBody || nbFigureOfBody( world, behind, NULL ) != NB_NULL_INDEX )
+		bool bodyIsA;
+		const b3ContactData* contact = contacts + c;
+		b3BodyId behind = nbOtherLoose( world, contact, bodyId, &bodyIsA );
+		const b3BodyVelocity* before = B3_IS_NULL( behind ) ? NULL : nbFindBefore( world, behind );
+		float speed = before != NULL ? b3Dot( before->linearVelocity, direction ) : 0.0f;
+		if ( speed <= 0.0f )
 		{
 			continue;
 		}
 
-		for ( int m = 0; m < contact->manifoldCount && world->goingBodies.count < NB_GOING_BODIES; ++m )
+		float push = 0.0f;
+		for ( int m = 0; m < contact->manifoldCount; ++m )
 		{
-			nbContactPush push = nbReadPush( contact->manifolds + m, 1 );
-			b3Vec3 toFront = frontIsA ? b3Neg( contact->manifolds[m].normal ) : contact->manifolds[m].normal;
-			b3Vec3 frontArm = frontIsA ? push.armA : push.armB;
-			b3Vec3 arm = frontIsA ? push.armB : push.armA;
-			float speed = nbSpeedAt( velocity, turn, frontArm, toFront );
-			if ( push.impulse <= 0.0f || speed <= nbSpeedAt( going.after, going.afterTurn, frontArm, toFront ) )
-			{
-				continue;
-			}
-			int body = nbAddGoingBody( world, behind );
-			if ( body <= front )
-			{
-				continue;
-			}
-
-			// No faster than the one before it goes on there
-			nbGoingBody* b = world->goingBodies.data + body;
-			float before = nbSpeedAt( b->before, b->beforeTurn, arm, toFront );
-			float after = nbSpeedAt( b->after, b->afterTurn, arm, toFront );
-			if ( after < before )
-			{
-				b3Vec3 taken = b3MulSV( push.impulse, toFront );
-				b->taken = b3Add( b->taken, taken );
-				b->takenTurn = b3Add( b->takenTurn, b3Cross( arm, taken ) );
-				b->limit = b3MinFloat( b->limit, b3MaxFloat( ( speed - after ) / ( before - after ), 0.0f ) );
-			}
+			float along = b3Dot( contact->manifolds[m].normal, direction );
+			push += b3MaxFloat( bodyIsA ? -along : along, 0.0f ) * nbReadPush( contact->manifolds + m, 1 ).impulse;
 		}
-	}
-}
-
-// A body heavier than what it hits of a figure keeps the momentum the figure did not take. Its bones are kinematic when
-// it hits, as heavy as the world, so in the step even a ton stopped dead at a hand. After the step it goes back toward
-// how it moved before, without what it gave the figure, see nbMassAtPoint, and without what came from the figure, if
-// that ran into it: it goes on pushing it as before. The figure takes only the strongest hit of a step, so every other
-// heavy body that hits it in the same step keeps all of its momentum, and hits it again in the next. A body that ran
-// right behind it lost its momentum to it, not to the figure, and goes on as fast as it does.
-//
-// Each goes back as far as these contacts stopped it, not where a wall did: by the part of what it lost that they took.
-// It moves between how it did before the step and after it, so it never has more energy than the greater of the two,
-// and what lay still lies still. The impulses of the contacts alone do not tell: undone one by one, those of a pile
-// that carries itself hurled what lay in it away, see docs/Roadmap.md, 24 December 2026.
-static void nbKeepMomentum( nbWorld* world, const b3ContactEvents* events )
-{
-	for ( int i = 0; i < world->velocities.count; ++i )
-	{
-		int bodyIndex = world->velocities.data[i].bodyId.index1 - 1;
-		if ( world->velocitySlots.count <= bodyIndex )
-		{
-			nbArray_Reserve( world->velocitySlots, bodyIndex + 1 );
-			for ( int k = world->velocitySlots.count; k <= bodyIndex; ++k )
-			{
-				world->velocitySlots.data[k] = NB_NULL_INDEX;
-			}
-			world->velocitySlots.count = bodyIndex + 1;
-		}
-		world->velocitySlots.data[bodyIndex] = i;
-	}
-
-	world->goingBodies.count = 0;
-	nbFindHeavyHits( world, events );
-	for ( int i = 0; i < world->goingBodies.count; ++i )
-	{
-		// Twice the energy of what it lost, and how much of that the contacts took
-		const nbGoingBody going = world->goingBodies.data[i];
-		b3Quat q = b3Body_GetRotation( going.bodyId );
-		float mass = b3Body_GetMass( going.bodyId );
-		b3Vec3 lost = b3Sub( going.before, going.after );
-		b3Vec3 lostTurn = b3Sub( going.beforeTurn, going.afterTurn );
-		b3Vec3 localTurn = b3InvRotateVector( q, lostTurn );
-		b3Vec3 spin = b3MulMV( b3Body_GetLocalRotationalInertia( going.bodyId ), localTurn );
-		float all = mass * b3Dot( lost, lost ) + b3Dot( localTurn, spin );
-		float taken = b3Dot( going.taken, lost ) + b3Dot( going.takenTurn, lostTurn );
-		if ( all <= 0.0f || taken <= 0.0f )
+		if ( push <= 0.0f )
 		{
 			continue;
 		}
 
-		float part = b3MinFloat( taken / all, going.limit );
-		b3Vec3 velocity = b3MulAdd( going.after, part, lost );
-		b3Vec3 turn = b3MulAdd( going.afterTurn, part, lostTurn );
-		nbFindBehind( world, i, velocity, turn );
+		nbShove brought = { b3Body_GetMass( behind ) * speed, b3Body_GetMass( behind ) };
+		if ( brought.impulse < push && depth > 1 )
+		{
+			nbShove more = nbFindShove( world, behind, direction, depth - 1 );
+			brought.impulse += more.impulse;
+			brought.mass += more.mass;
+		}
+		float part = b3MinFloat( push / brought.impulse, 1.0f );
+		shove.impulse += part * brought.impulse;
+		shove.mass += part * brought.mass;
+	}
+	return shove;
+}
 
-		b3Matrix3 inverseInertia = b3Body_GetWorldInverseRotationalInertia( going.bodyId );
-		velocity = b3MulSub( velocity, part * b3Body_GetInverseMass( going.bodyId ), going.kept );
-		turn = b3MulSub( turn, part, b3MulMV( inverseInertia, going.keptTurn ) );
-		b3Body_SetLinearVelocity( going.bodyId, velocity );
-		b3Body_SetAngularVelocity( going.bodyId, turn );
+// Counts what shoves a body that touches a bone from behind to its hit, if that makes the hit stronger, with the speed
+// they have when they move on together. Not the speed of the event: a light body squeezed between a bone and a ton gets
+// much faster for a moment. A hit that no event reported has no speed of its own.
+static void nbAddShove( nbWorld* world, nbBoneHit* hit )
+{
+	float bones = nbMassAtPoint( world->figures.data + hit->figure, hit->bone, hit->point );
+	if ( hit->approach > 0.0f && hit->mass > bones )
+	{
+		return;
+	}
+	nbShove shove = nbFindShove( world, hit->other, hit->toBone, NB_SHOVE_DEPTH );
+	if ( shove.mass <= 0.0f )
+	{
+		return;
+	}
+	const b3BodyVelocity* before = nbFindBefore( world, hit->other );
+	float speed = before != NULL ? b3MaxFloat( b3Dot( before->linearVelocity, hit->toBone ), 0.0f ) : 0.0f;
+	float mass = hit->mass + shove.mass;
+	float shoved = ( hit->mass * speed + shove.impulse ) / mass;
+	if ( hit->approach <= 0.0f || b3MinFloat( mass, bones ) * shoved > hit->mass * speed )
+	{
+		hit->mass = mass;
+		hit->shoved = shoved;
+		hit->approach = shoved;
 	}
 }
 
-// The strongest hit of debris on every standing figure and every figure that gets up in the last step, from the hit
-// events of Box3D. A kinematic bone is as heavy as the world, so the debris bounced off it with about its momentum toward
-// the bone. The figure takes no more of it than brings the bones at the point to the speed of the debris: with all of
-// the momentum of a ton at 10 m/s, bones flew off at up to 400 m/s, see docs/Roadmap.md, 23 December 2026.
-static void nbCollectDebrisHits( nbWorld* world )
+// Whether the bones of a figure are as heavy as the world for what hits them: it stands or gets up, and neither follows
+// its clip with dynamic bones nor does a network move it
+static bool nbStandsHard( const nbFigure* f )
 {
+	return ( f->state == nb_figureAnimated || f->state == nb_figureGettingUp ) && f->following == false;
+}
+
+// The hits on the bones of figures that Box3D does not report: a body that touches a figure already comes no nearer
+// when a heavy one runs into it from behind, yet the hit goes through it. One too slow for a hit goes on as well where
+// the figure feels it as a push and catches itself, see nbFigureDef::pushForce, with no speed: it does not hit the
+// figure.
+static void nbCollectShoves( nbWorld* world )
+{
+	int reported = world->boneHits.count;
+	float threshold = b3World_GetHitEventThreshold( world->physicsWorld );
 	for ( int index = 0; index < world->figures.count; ++index )
 	{
-		world->figures.data[index].debrisImpulse = 0.0f;
-		world->figures.data[index].debrisGoesOn = false;
-	}
-	bool anyGoesOn = false;
+		const nbFigure* f = world->figures.data + index;
+		if ( f->isFree || f->touched == false || nbStandsHard( f ) == false )
+		{
+			continue;
+		}
 
+		bool feelsPush = f->state == nb_figureAnimated && f->canBalance && f->def.pushForce > 0.0f;
+		for ( int bone = 0; bone < f->boneCount; ++bone )
+		{
+			b3ContactData contacts[NB_CONTACT_CAPACITY];
+			b3BodyId boneBody = f->bones[bone].bodyId;
+			int count = b3Body_GetContactData( boneBody, contacts, NB_CONTACT_CAPACITY );
+			for ( int c = 0; c < count; ++c )
+			{
+				const b3ContactData* contact = contacts + c;
+				nbBoneHit hit = { 0 };
+				hit.other = nbOtherLoose( world, contact, boneBody, &hit.boneIsA );
+				nbContactPush push = nbReadPush( contact->manifolds, contact->manifoldCount );
+				bool isNew = B3_IS_NON_NULL( hit.other ) && push.impulse > 0.0f;
+				for ( int i = 0; i < reported && isNew; ++i )
+				{
+					const nbBoneHit* old = world->boneHits.data + i;
+					isNew = B3_ID_EQUALS( old->shapeIdA, contact->shapeIdA ) == false ||
+							B3_ID_EQUALS( old->shapeIdB, contact->shapeIdB ) == false;
+				}
+				if ( isNew == false )
+				{
+					continue;
+				}
+
+				hit.figure = index;
+				hit.bone = bone;
+				hit.boneBody = boneBody;
+				hit.shapeIdA = contact->shapeIdA;
+				hit.shapeIdB = contact->shapeIdB;
+				hit.toBone = hit.boneIsA ? b3Neg( contact->manifolds[0].normal ) : contact->manifolds[0].normal;
+				hit.point = b3OffsetPos( b3Body_GetWorldCenter( boneBody ), hit.boneIsA ? push.armA : push.armB );
+				hit.mass = b3Body_GetMass( hit.other );
+				nbAddShove( world, &hit );
+				float away = b3Dot( b3Body_GetWorldPointVelocity( boneBody, hit.point ), hit.toBone );
+				bool slow = hit.approach - b3MaxFloat( away, 0.0f ) < threshold;
+				hit.approach = slow ? 0.0f : hit.approach;
+				if ( hit.shoved > 0.0f && ( slow == false || feelsPush ) )
+				{
+					nbArray_Push( world->boneHits, hit );
+				}
+			}
+		}
+	}
+}
+
+// The hits on the bones of figures in the last step, one for each figure of a hit event of Box3D, and after them those
+// that go through a body that touches a figure
+static void nbCollectBoneHits( nbWorld* world )
+{
+	world->boneHits.count = 0;
 	b3ContactEvents events = b3World_GetContactEvents( world->physicsWorld );
 	for ( int i = 0; i < events.hitCount; ++i )
 	{
@@ -11484,8 +11446,7 @@ static void nbCollectDebrisHits( nbWorld* world )
 				continue;
 			}
 
-			nbFigure* f = world->figures.data + index;
-			b3BodyId boneBody = side == 0 ? bodyA : bodyB;
+			const nbFigure* f = world->figures.data + index;
 			b3BodyId other = side == 0 ? bodyB : bodyA;
 			b3BodyType otherType = b3Body_GetType( other );
 			if ( f->state == nb_figureRagdoll || f->state == nb_figureBalancing ||
@@ -11495,52 +11456,363 @@ static void nbCollectDebrisHits( nbWorld* world )
 				continue;
 			}
 
-			// The normal points from A to B, the other body pushes the bone away from it. What the bone moved toward it
-			// itself does not count: a figure that gets up next to a ragdoll or walks into rubble at rest pushes it aside.
-			// The dynamic bones of a figure that follows its clip took the hit: the impulse of the contact in the step,
-			// with the mass and the drive behind what hit them.
-			float impulse;
-			bool goesOn = false;
-			if ( f->following )
+			// The normal points from A to B, the other body pushes the bone away from it
+			nbBoneHit hit = { 0 };
+			hit.figure = index;
+			hit.bone = bone;
+			hit.boneBody = side == 0 ? bodyA : bodyB;
+			hit.other = other;
+			hit.shapeIdA = event->shapeIdA;
+			hit.shapeIdB = event->shapeIdB;
+			hit.boneIsA = side == 0;
+			hit.toBone = side == 0 ? b3Neg( event->normal ) : event->normal;
+			hit.point = event->point;
+			hit.mass = b3Body_GetMass( other );
+			b3Vec3 boneVelocity = b3Body_GetWorldPointVelocity( hit.boneBody, event->point );
+			hit.approach = event->approachSpeed + b3Dot( boneVelocity, hit.toBone );
+			if ( nbStandsHard( f ) )
 			{
-				impulse = nbFindPush( boneBody, event->shapeIdA, event->shapeIdB ).impulse;
-				// A figure whose clip strikes is not hit by the bones of the figures it runs into, see nbFigure_Strike
-				if ( f->striking && f->playing && nbFigureOfBody( world, other, NULL ) != NB_NULL_INDEX )
-				{
-					continue;
-				}
+				nbAddShove( world, &hit );
 			}
-			else
+			nbArray_Push( world->boneHits, hit );
+		}
+	}
+
+	if ( world->velocities.count > 0 )
+	{
+		nbCollectShoves( world );
+	}
+}
+
+// Whether a body that hit a bone of a figure goes on, see nbKeepMomentum: the one whose hit the figure takes if it had
+// more momentum than that, any other that is heavier than what it hits there, both with what shoves it from behind.
+// None at the dynamic bones of a figure that follows its clip or that a network moves, they took what it lost.
+static bool nbGoesOn( const nbWorld* world, const nbBoneHit* hit )
+{
+	const nbFigure* f = world->figures.data + hit->figure;
+	if ( ( f->debrisImpulse <= 0.0f && hit->shoved <= 0.0f ) || f->following || f->state == nb_figureTracked )
+	{
+		return false;
+	}
+	if ( f->debrisImpulse > 0.0f && B3_ID_EQUALS( f->debrisBody, hit->other ) )
+	{
+		return f->debrisGoesOn;
+	}
+	return b3Body_GetType( hit->other ) == b3_dynamicBody && hit->mass > nbMassAtPoint( f, hit->bone, hit->point );
+}
+
+// The place of a body in the list of those that go on, at its end if it is not in it yet. NB_NULL_INDEX for one that
+// slept before the step, it has nothing to go on with.
+static int nbAddGoingBody( nbWorld* world, b3BodyId bodyId )
+{
+	for ( int i = 0; i < world->goingBodies.count; ++i )
+	{
+		if ( B3_ID_EQUALS( world->goingBodies.data[i].bodyId, bodyId ) )
+		{
+			return i;
+		}
+	}
+	const b3BodyVelocity* before = nbFindBefore( world, bodyId );
+	if ( before == NULL )
+	{
+		return NB_NULL_INDEX;
+	}
+
+	nbGoingBody going = { 0 };
+	going.bodyId = bodyId;
+	going.before = before->linearVelocity;
+	going.beforeTurn = before->angularVelocity;
+	going.after = b3Body_GetLinearVelocity( bodyId );
+	going.afterTurn = b3Body_GetAngularVelocity( bodyId );
+	going.velocity = going.after;
+	going.turn = going.afterTurn;
+	nbArray_Push( world->goingBodies, going );
+	return world->goingBodies.count - 1;
+}
+
+// How much faster a unit impulse makes a body there in that direction
+static float nbInverseMassAt( b3BodyId bodyId, b3Vec3 arm, b3Vec3 direction )
+{
+	b3Vec3 turn = b3Cross( arm, direction );
+	b3Vec3 spin = b3MulMV( b3Body_GetWorldInverseRotationalInertia( bodyId ), turn );
+	return b3Body_GetInverseMass( bodyId ) + b3Dot( turn, spin );
+}
+
+// How much of what a bone pushed a body with that body brought, as its share of the speed of the two: what a figure
+// that runs into it pushed is not given back. With the speed of the whole figure, a hand that swings back from the hit
+// does not turn a ton away.
+static float nbShareOfPush( const nbFigure* f, float speed, b3Vec3 toBone )
+{
+	float run = b3MaxFloat( -b3Dot( b3Body_GetLinearVelocity( f->bones[0].bodyId ), toBone ), 0.0f );
+	return speed > 0.0f ? speed / ( speed + run ) : 0.0f;
+}
+
+// The heavy bodies that hit figures in the last step, and what of their momentum the figures take, see nbKeepMomentum
+static void nbFindHeavyHits( nbWorld* world )
+{
+	for ( int i = 0; i < world->boneHits.count; ++i )
+	{
+		const nbBoneHit* hit = world->boneHits.data + i;
+		int body = nbGoesOn( world, hit ) ? nbAddGoingBody( world, hit->other ) : NB_NULL_INDEX;
+		if ( body == NB_NULL_INDEX )
+		{
+			continue;
+		}
+
+		const nbFigure* f = world->figures.data + hit->figure;
+		nbGoingBody* going = world->goingBodies.data + body;
+		if ( hit->shoved > b3Length( going->shoved ) )
+		{
+			going->shoved = b3MulSV( hit->shoved, hit->toBone );
+		}
+		if ( i != f->debrisHit || f->debrisImpulse <= 0.0f )
+		{
+			continue;
+		}
+
+		// No more than stops the body there, a light one hit at its rim began to spin
+		nbContactPush push = nbFindPush( hit->boneBody, hit->shapeIdA, hit->shapeIdB );
+		b3Vec3 arm = hit->boneIsA ? push.armB : push.armA;
+		float speed = b3MaxFloat( nbSpeedAt( going->before, going->beforeTurn, arm, hit->toBone ), hit->shoved );
+		if ( speed > 0.0f )
+		{
+			float impulse = nbShareOfPush( f, speed, hit->toBone ) * push.impulse;
+			float stop = speed / nbInverseMassAt( hit->other, arm, hit->toBone );
+			b3Vec3 kept = b3MulSV( b3MinFloat( f->debrisImpulse, b3MinFloat( impulse, stop ) ), hit->toBone );
+			going->kept = b3Add( going->kept, kept );
+			going->keptTurn = b3Add( going->keptTurn, b3Cross( arm, kept ) );
+		}
+	}
+}
+
+// How a body goes on: back toward how it moved before the step, by the share the bones, or the body before it, had in
+// what stopped it. That is what it lost, and what those behind it shoved it with on top of that, they had it only
+// because it was stopped. A light body between a bone and a ton takes hundreds of newton seconds from both sides, and
+// next to nothing is left of them. Those behind it get back as much of what they shoved it with, and come after it in
+// the list, so that whatever ran behind them follows. Not the bones of figures.
+static void nbGoOn( nbWorld* world, int front )
+{
+	const nbGoingBody going = world->goingBodies.data[front];
+	float mass = b3Body_GetMass( going.bodyId );
+	b3Quat q = b3Body_GetRotation( going.bodyId );
+	b3Vec3 lost = b3Sub( going.before, going.after );
+	b3Vec3 lostTurn = b3Sub( going.beforeTurn, going.afterTurn );
+	b3Vec3 localSpin = b3MulMV( b3Body_GetLocalRotationalInertia( going.bodyId ), b3InvRotateVector( q, lostTurn ) );
+	nbArray_Reserve( world->goingContacts, b3Body_GetContactCapacity( going.bodyId ) );
+	int count = b3Body_GetContactData( going.bodyId, world->goingContacts.data, world->goingContacts.capacity );
+
+	int pairs = world->goingPairs.count;
+	b3Vec3 all = b3MulSV( mass, lost );
+	b3Vec3 allTurn = b3RotateVector( q, localSpin );
+	b3Vec3 taken = going.taken;
+	b3Vec3 takenTurn = going.takenTurn;
+	for ( int c = 0; c < count; ++c )
+	{
+		bool frontIsA;
+		const b3ContactData* contact = world->goingContacts.data + c;
+		b3BodyId behind = nbOtherLoose( world, contact, going.bodyId, &frontIsA );
+		if ( B3_IS_NULL( behind ) )
+		{
+			// All bones that push it, also those it grazed too slowly for a hit event
+			int index = nbFigureOfBody( world, b3Shape_GetBody( frontIsA ? contact->shapeIdB : contact->shapeIdA ), NULL );
+			const nbFigure* f = index != NB_NULL_INDEX ? world->figures.data + index : NULL;
+			for ( int m = 0; f != NULL && nbStandsHard( f ) && m < contact->manifoldCount; ++m )
 			{
-				b3Vec3 toOther = side == 0 ? event->normal : b3Neg( event->normal );
-				b3Vec3 boneVelocity = b3Body_GetWorldPointVelocity( boneBody, event->point );
-				float approach = event->approachSpeed - b3Dot( boneVelocity, toOther );
-				impulse = b3Body_GetMass( other ) * approach;
-				if ( impulse > 0.0f )
-				{
-					// The bones a network drives are dynamic, the body lost no more to them than they took
-					float most = nbMassAtPoint( f, bone, event->point ) * approach;
-					goesOn = impulse > most && f->state != nb_figureTracked;
-					anyGoesOn = anyGoesOn || goesOn;
-					impulse = b3MinFloat( impulse, most );
-				}
+				nbContactPush push = nbReadPush( contact->manifolds + m, 1 );
+				b3Vec3 toBone = frontIsA ? contact->manifolds[m].normal : b3Neg( contact->manifolds[m].normal );
+				b3Vec3 arm = frontIsA ? push.armA : push.armB;
+				float own = nbSpeedAt( going.before, going.beforeTurn, arm, toBone );
+				float speed = b3MaxFloat( own, b3Dot( going.shoved, toBone ) );
+				b3Vec3 stopped = b3MulSV( nbShareOfPush( f, speed, toBone ) * push.impulse, toBone );
+				taken = b3Add( taken, stopped );
+				takenTurn = b3Add( takenTurn, b3Cross( arm, stopped ) );
 			}
-			if ( impulse > f->debrisImpulse )
+			continue;
+		}
+
+		const b3BodyVelocity* before = nbFindBefore( world, behind );
+		if ( before == NULL )
+		{
+			continue;
+		}
+		b3Vec3 after = b3Body_GetLinearVelocity( behind );
+		b3Vec3 afterTurn = b3Body_GetAngularVelocity( behind );
+		for ( int m = 0; m < contact->manifoldCount; ++m )
+		{
+			nbContactPush push = nbReadPush( contact->manifolds + m, 1 );
+			nbGoingPair pair = { 0 };
+			pair.front = front;
+			pair.behindId = behind;
+			pair.toFront = frontIsA ? b3Neg( contact->manifolds[m].normal ) : contact->manifolds[m].normal;
+			pair.frontArm = frontIsA ? push.armA : push.armB;
+			pair.arm = frontIsA ? push.armB : push.armA;
+			pair.impulse = push.impulse;
+			float speed = nbSpeedAt( before->linearVelocity, before->angularVelocity, pair.arm, pair.toFront );
+			if ( push.impulse <= 0.0f || speed <= nbSpeedAt( after, afterTurn, pair.arm, pair.toFront ) )
 			{
-				f->debrisImpulse = impulse;
-				f->debrisDirection = side == 0 ? b3Neg( event->normal ) : event->normal;
-				f->debrisPoint = event->point;
-				f->debrisBone = bone;
-				f->debrisBody = other;
-				f->debrisEvent = i;
-				f->debrisGoesOn = goesOn;
+				continue;
 			}
+			// As a whole it moves there: the rim of one that tips over ahead of a ton also comes back at the ton
+			if ( b3MinFloat( speed, b3Dot( before->linearVelocity, pair.toFront ) ) <= 0.0f )
+			{
+				continue;
+			}
+			b3Vec3 shove = b3MulSV( push.impulse, pair.toFront );
+			all = b3Add( all, shove );
+			allTurn = b3Add( allTurn, b3Cross( pair.frontArm, shove ) );
+			nbArray_Push( world->goingPairs, pair );
+		}
+	}
+
+	// Measured by the speeds these impulses give the body
+	float inverseMass = b3Body_GetInverseMass( going.bodyId );
+	b3Matrix3 inverseInertia = b3Body_GetWorldInverseRotationalInertia( going.bodyId );
+	b3Vec3 speeds = b3MulSV( inverseMass, all );
+	b3Vec3 turns = b3MulMV( inverseInertia, allTurn );
+	float stopped = b3Dot( taken, speeds ) + b3Dot( takenTurn, turns );
+	float most = b3Dot( all, speeds ) + b3Dot( allTurn, turns );
+	if ( most <= 0.0f || stopped <= 0.0f )
+	{
+		world->goingPairs.count = pairs;
+		return;
+	}
+
+	float share = b3MinFloat( stopped / most, 1.0f );
+	b3Vec3 velocity = b3MulAdd( going.after, share, lost );
+	b3Vec3 turn = b3MulAdd( going.afterTurn, share, lostTurn );
+	nbGoingBody* body = world->goingBodies.data + front;
+	body->velocity = b3MulSub( velocity, share * inverseMass, going.kept );
+	body->turn = b3MulSub( turn, share, b3MulMV( inverseInertia, going.keptTurn ) );
+
+	int kept = pairs;
+	for ( int k = pairs; k < world->goingPairs.count; ++k )
+	{
+		nbGoingPair pair = world->goingPairs.data[k];
+		pair.behind = world->goingBodies.count < NB_GOING_BODIES ? nbAddGoingBody( world, pair.behindId ) : NB_NULL_INDEX;
+		if ( pair.behind <= front )
+		{
+			continue;
+		}
+		nbGoingBody* behind = world->goingBodies.data + pair.behind;
+		b3Vec3 shove = b3MulSV( share * pair.impulse, pair.toFront );
+		behind->taken = b3Add( behind->taken, shove );
+		behind->takenTurn = b3Add( behind->takenTurn, b3Cross( pair.arm, shove ) );
+		world->goingPairs.data[kept++] = pair;
+	}
+	world->goingPairs.count = kept;
+}
+
+// A body heavier than what it hits of a figure keeps the momentum the figure did not take. Its bones are kinematic when
+// it hits, as heavy as the world, so in the step even a ton stopped dead at a hand. After the step it goes back toward
+// how it moved before, without what it gave the figure, see nbMassAtPoint, and without what came from the figure, if
+// that ran into it: it goes on pushing it as before. The figure takes only the strongest hit of a step, so every other
+// heavy body that hits it in the same step keeps all of its momentum, and hits it again in the next. A body that ran
+// right behind it lost its momentum to it, not to the figure, and goes on too. A light one with a heavy one behind it
+// counts as both, see nbAddShove.
+//
+// Each goes back as far as these contacts stopped it, not where a wall did, see nbGoOn, and one behind that is faster
+// than the one before it shoves it, as in an impact without bounce. So they never have more energy together than the
+// greater of what each had before the step and after it, and what lay still lies still. The impulses of the contacts
+// alone do not tell: undone one by one, those of a pile that carries itself hurled what lay in it away, see
+// docs/Roadmap.md, 24 December 2026.
+static void nbKeepMomentum( nbWorld* world )
+{
+	world->goingBodies.count = 0;
+	world->goingPairs.count = 0;
+	nbFindHeavyHits( world );
+	for ( int i = 0; i < world->goingBodies.count; ++i )
+	{
+		nbGoOn( world, i );
+	}
+
+	// Along the rows and back, a heavy one at the end shoves all before it
+	for ( int k = 0; k < NB_SHOVE_SWEEPS * world->goingPairs.count; ++k )
+	{
+		int at = k % world->goingPairs.count;
+		bool back = ( k / world->goingPairs.count ) % 2 == 1;
+		const nbGoingPair* pair = world->goingPairs.data + ( back ? world->goingPairs.count - 1 - at : at );
+		nbGoingBody* front = world->goingBodies.data + pair->front;
+		nbGoingBody* behind = world->goingBodies.data + pair->behind;
+		float gain = b3MinFloat( b3Dot( b3Sub( behind->velocity, front->velocity ), pair->toFront ),
+								 nbSpeedAt( behind->velocity, behind->turn, pair->arm, pair->toFront ) -
+									 nbSpeedAt( front->velocity, front->turn, pair->frontArm, pair->toFront ) );
+		if ( gain > 0.0f )
+		{
+			float frontPart = b3Body_GetInverseMass( front->bodyId );
+			float behindPart = b3Body_GetInverseMass( behind->bodyId );
+			float impulse = gain / ( frontPart + behindPart );
+			front->velocity = b3MulAdd( front->velocity, frontPart * impulse, pair->toFront );
+			behind->velocity = b3MulSub( behind->velocity, behindPart * impulse, pair->toFront );
+		}
+	}
+
+	for ( int i = 0; i < world->goingBodies.count; ++i )
+	{
+		const nbGoingBody* going = world->goingBodies.data + i;
+		b3Body_SetLinearVelocity( going->bodyId, going->velocity );
+		b3Body_SetAngularVelocity( going->bodyId, going->turn );
+	}
+}
+
+// The strongest hit of debris on every standing figure and every figure that gets up in the last step. A kinematic bone
+// is as heavy as the world, so the debris bounced off it with about its momentum toward the bone. The figure takes no
+// more of it than brings the bones at the point to the speed of the debris: with all of the momentum of a ton at 10
+// m/s, bones flew off at up to 400 m/s, see docs/Roadmap.md, 23 December 2026.
+static void nbCollectDebrisHits( nbWorld* world )
+{
+	for ( int index = 0; index < world->figures.count; ++index )
+	{
+		world->figures.data[index].debrisImpulse = 0.0f;
+		world->figures.data[index].debrisGoesOn = false;
+	}
+	bool anyGoesOn = false;
+
+	nbCollectBoneHits( world );
+	for ( int i = 0; i < world->boneHits.count; ++i )
+	{
+		// What the bone moved toward the body itself does not count: a figure that gets up next to a ragdoll or walks
+		// into rubble at rest pushes it aside. The dynamic bones of a figure that follows its clip took the hit: the
+		// impulse of the contact in the step, with the mass and the drive behind what hit them.
+		const nbBoneHit* hit = world->boneHits.data + i;
+		nbFigure* f = world->figures.data + hit->figure;
+		float impulse;
+		bool goesOn = false;
+		if ( f->following )
+		{
+			impulse = nbFindPush( hit->boneBody, hit->shapeIdA, hit->shapeIdB ).impulse;
+			// A figure whose clip strikes is not hit by the bones of the figures it runs into, see nbFigure_Strike
+			if ( f->striking && f->playing && nbFigureOfBody( world, hit->other, NULL ) != NB_NULL_INDEX )
+			{
+				continue;
+			}
+		}
+		else
+		{
+			impulse = hit->mass * hit->approach;
+			if ( impulse > 0.0f )
+			{
+				// The bones a network drives are dynamic, the body lost no more to them than they took
+				float most = nbMassAtPoint( f, hit->bone, hit->point ) * hit->approach;
+				goesOn = impulse > most && f->state != nb_figureTracked;
+				impulse = b3MinFloat( impulse, most );
+			}
+			anyGoesOn = anyGoesOn || goesOn || hit->shoved > 0.0f;
+		}
+		if ( impulse > f->debrisImpulse )
+		{
+			f->debrisImpulse = impulse;
+			f->debrisDirection = hit->toBone;
+			f->debrisPoint = hit->point;
+			f->debrisBone = hit->bone;
+			f->debrisBody = hit->other;
+			f->debrisHit = i;
+			f->debrisGoesOn = goesOn;
 		}
 	}
 
 	if ( anyGoesOn )
 	{
-		nbKeepMomentum( world, &events );
+		nbKeepMomentum( world );
 	}
 	world->velocities.count = 0;
 }

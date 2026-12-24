@@ -20371,6 +20371,87 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Eine leichte Kiste vor einer schweren (24. Dezember 2026)
+
+Der Nutzer wollte auch das gelöst haben, was im nächsten Abschnitt offen blieb: „leichte Kiste vor der schweren auch
+beheben“. Gemessen gegen 4d2bcf7, mit eigenen Messprogrammen, die nicht im Repo liegen.
+
+**Ursache.** Die leichte Kiste steckt zwischen Knochen, die nicht nachgeben, und einer Tonne. In einem Schritt bekommt
+sie von beiden Seiten je mehrere hundert N s, und weil Knochen und Tonne nicht genau gegeneinander drücken, schießt sie
+zur Seite heraus wie ein Kirschkern zwischen den Fingern. Die Bibliothek merkte davon zu wenig: Die Figur spürte nur die
+10 kg und nicht die Tonne dahinter, sie fiel zu selten und hielt sie auf. Und lag die leichte Kiste schon an der Figur
+an, meldete Box3D gar keinen Treffer, denn sie kam ja nicht mehr näher.
+
+**Gebaut.** Vier Dinge, alle in `figure.c`:
+
+*Was von hinten schiebt, zählt zum Treffer* (`nbFindShove`, `nbAddShove`): die Masse und der Schwung der Körper
+dahinter, bis zu vier hintereinander, so weit die Kontakte ihn weitergaben. Die Geschwindigkeit ist die, mit der sie
+zusammen weiterlaufen, nicht die des Treffers: Eine eingeklemmte Kiste ist für einen Moment viel schneller.
+
+*Auch Kontakte ohne gemeldeten Treffer zählen* (`nbCollectShoves`), wenn von hinten geschoben wird. Ist der Stoß dafür
+zu langsam (unter 1 m/s), geht die Kiste weiter, und die Figur spürt sie als Druck, siehe `pushForce`.
+
+*Der Anteil der Knochen an allem, was die Kiste aufhielt* (`nbGoOn`). Bisher war es ihr Anteil an dem, was die Kiste
+verlor. Bei einer leichten zwischen zwei großen Kräften ist das fast nichts, und es entschied das Rauschen. Jetzt zählt
+dazu, womit sie von hinten geschoben wurde.
+
+*Wer schneller ist, schiebt den vor sich an* (`nbKeepMomentum`), wie bei einem Stoß ohne Rückprall. Bisher wurde der
+Hintere nur auf das Tempo des Vorderen gebremst.
+
+Je 500 Läufe wie im nächsten Abschnitt, die Tonne 1 cm hinter der leichten Kiste. „Schnellste“ ist das höchste Tempo
+einer Kiste in allen Läufen, gemessen bis 8 Schritte nach dem ersten Treffer:
+
+| Kisten, die vordere zuerst | Tempo danach, vorher | jetzt | schlaffe Figur | Tonne bleibt stehen, vorher | jetzt | schnellste, vorher | jetzt | schlaffe Figur |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 10 und 1 000 kg, 10 m/s | 8,3 und 7,5 m/s | 10,0 und 9,3 | 9,7 und 9,2 | 25 | 0 | 59 m/s | 22 | 16 |
+| 3 und 1 000 kg, 10 m/s | 6,6 und 7,6 | 10,1 und 9,3 | 10,2 und 9,2 | 7 | 0 | 99 | 34 | 37 |
+| 1 und 1 000 kg, 10 m/s | 6,0 und 8,7 | 9,2 und 9,3 | 9,9 und 9,3 | 0 | 0 | 109 | 65 | 60 |
+| 30 und 1 000 kg, 10 m/s | 8,8 und 8,3 | 9,8 und 9,3 | 9,5 und 9,2 | 5 | 0 | 39 | 17 | 13 |
+| 10 und 100 kg, 10 m/s | 3,3 und 2,2 | 6,3 und 5,9 | 5,6 und 5,2 | 250 | 0 | 24 | 13 | 11 |
+| 10, 10 und 1 000 kg, 10 m/s | 9,1, 8,7 und 8,3 | 10,2, 9,6 und 9,2 | 10,0, 9,5 und 9,2 | 2 | 0 | 52 | 27 | 16 |
+| 10 und 1 000 kg, 4 m/s | 2,1 und 0,7 | 4,1 und 3,7 | 3,7 und 3,7 | 273 | 0 | 28 | 10 | 6 |
+| 3 und 1 000 kg, 4 m/s | 3,6 und 2,4 | 4,4 und 3,8 | 3,7 und 3,7 | 27 | 0 | 45 | 16 | 12 |
+| 10 und 1 000 kg, 1,3 m/s | 0,5 und 0,1 | 1,3 und 1,2 | 1,2 und 1,2 | 336 | 0 | 8 | 4 | 3 |
+| 10 und 1 000 kg, 0,7 m/s | 0,2 und 0,0 | 0,7 und 0,6 | 0,7 und 0,6 | 355 | 0 | 4 | 2 | 5 |
+| 1 000 und 1 000 kg, 1,3 m/s | 0,9 und 0,9 | 1,2 und 1,2 | 1,2 und 1,2 | 85 | 0 | 2 | 1 | 1 |
+| 1 000 und 1 000 kg, 0,7 m/s | 0,1 und 0,0 | 0,6 und 0,5 | 0,6 und 0,7 | 446 | 3 | 1 | 1 | 3 |
+| 1 000 kg allein, 1,3 m/s | 0,5 | 0,9 | 1,2 | 252 | 92 | 1 | 1 | 1 |
+
+Die stehende Figur fällt entsprechend öfter, denn jetzt trifft sie auch die Tonne: bei 10 und 100 kg mit 10 m/s in 500
+statt 375 Läufen, bei 10 und 1 000 kg mit 4 m/s in 500 statt 170, mit 1,3 m/s in 93 statt 39. Eine leichte Kiste allein
+prallt wie vorher ab. In keinem Lauf mit 0,4 bis 4 m/s lag ein Gelenk des Rumpfs einer stehenden Figur mehr als 2 cm
+tief in einer Kiste. Reihen aus nur schweren Kisten, Kisten nebeneinander und Figuren, die selbst in eine Kiste laufen,
+sind gleich oder besser: Im rechten Winkel mit 10 m/s bleibt in 55 von 179 Läufen eine Tonne stehen statt in 128. Mit
+10 m/s wird in 14 von 6 000 Läufen ein Knochen schneller als 30 m/s (vorher in 7), der schnellste 41 m/s (vorher 38).
+Mehr Rechenzeit kostet es nicht: 1 000 stehende Figuren zwischen 100 rollenden Kugeln brauchen wie vorher 3,26 ms je
+Schritt, eine Tonne mit 150 Steinen gegen eine Figur 0,32 statt 0,33 ms.
+
+**Energie.** Einer allein kann jetzt mehr Energie haben als vor und nach dem Schritt, wenn ihn ein Schnellerer schiebt.
+Alle zusammen nie: in 865 Schritten aus 600 Zufallsszenen in keinem. `FigureHeavyHeapTest` fragte bisher jeden Stein
+einzeln und schlug deshalb an, bei 10 von 374. Er fragt jetzt nach allen zusammen und danach, ob einer schneller wird
+als der schnellste um ihn herum. Diese Frage findet einen echten Fehler noch: Gibt man die Impulse der Knochen einzeln
+zurück, schlägt sie in 37 von 55 Schritten an, dort ist es bis zum 6-Fachen.
+
+**Verworfen.** *Dem Treffer das Tempo geben, das Box3D meldet:* Es stieg bei einer eingeklemmten Kiste auf bis zu
+18 m/s, und Knochen flogen mit bis zu 65 m/s weg. *Nur Knochen mit gemeldetem Treffer zählen:* Zwei Tonnen mit 1,3 m/s
+blieben in 136 von 250 Läufen stehen, weil gestreifte Knochen fehlten. *Anteile mit falschem Vorzeichen weglassen:* Die
+Rechnung ging nicht mehr auf, und einzelne Kisten schossen wieder mit bis zu 65 m/s heraus. *Den Anteil an dem messen,
+was die Kiste verlor:* In 1 von 32 Läufen mit 1,3 m/s blieb die Tonne stehen, siehe oben. *Eine Kante, die beim Kippen
+zurückkommt, als Schieben von hinten zählen:* Dann war die leichte Kiste zugleich vor und hinter der Tonne, und diese
+bekam nichts zurück.
+
+**Geprüft.** Der neue Test `FigureLightAheadTest` (3, 10 und 30 kg vor einer Tonne mit 10, 4 und 1,3 m/s, je 32 Läufe)
+scheitert mit 4d2bcf7: Dort bleibt die Tonne in 0, 8 und 13 Läufen stehen, und die schnellste Kiste ist 5,5-, 8,4- und
+7,6-mal so schnell wie am Anfang, jetzt bleibt keine stehen, bei höchstens dem 3,6-Fachen. 336 Tests unter Linux, MinGW
+und MSVC, alle 53 Prüfsummen wie vorher. Die Prüfung auf Speicherfehler und die auf Wettläufe zwischen Threads melden in
+allen Tests nichts. 400 Zufallsszenen rechnen mit 1, 4 und 8 Threads, im Hintergrund und mit wechselnder Zahl von
+Threads Bit für Bit gleich. In 7 von 700 Zufallsszenen dreht sich ein Knochen schneller als 100 rad/s, so oft wie
+vorher.
+
+**Nicht gelöst:** Eine Tonne allein im Schritttempo (1,3 m/s) bleibt noch in 92 von 500 Läufen an einer stehenden Figur
+stehen (vorher 252, bei einer schlaffen Figur in keinem). *Nicht gemessen:* Körper, die ein Gelenk verbindet, etwa ein
+Wagen mit Anhänger.
+
 ### Hintereinander: Auch die hintere Kiste läuft weiter (24. Dezember 2026)
 
 Der Nutzer wollte auch das gelöst haben, was im nächsten Abschnitt offen blieb: „Ja, beheben“. Gemessen gegen fe02ec0,
@@ -20458,9 +20539,10 @@ Figur 0,34 statt 0,33 ms je Schritt, ein Regen aus 1 500 Körpern 3,8 statt 3,9 
 
 **Nicht gelöst:** Eine leichte Kiste vor einer schweren. 10 kg zwischen der Hand und einer Tonne werden mit bis zu
 59 m/s herausgedrückt (vorher 63, bei einer schlaffen Figur 16), und die Tonne bleibt wie vorher in 25 von 500 Läufen
-stehen. *Nicht gemessen:* Körper, die ein Gelenk verbindet, etwa ein Wagen mit Anhänger. Der Anhänger schiebt über das
-Gelenk, nicht über einen Kontakt. Und ein Programm, das Box3D selbst weiterrechnet, muss vor jedem Schritt
-`nbWorld_LayHits` aufrufen, wie es dort schon steht, sonst bleibt ein schwerer Körper an der Figur stehen.
+stehen. Seitdem gebaut, siehe „Eine leichte Kiste vor einer schweren“. *Nicht gemessen:* Körper, die ein Gelenk
+verbindet, etwa ein Wagen mit Anhänger. Der Anhänger schiebt über das Gelenk, nicht über einen Kontakt. Und ein
+Programm, das Box3D selbst weiterrechnet, muss vor jedem Schritt `nbWorld_LayHits` aufrufen, wie es dort schon steht,
+sonst bleibt ein schwerer Körper an der Figur stehen.
 
 ### Zwei schwere Körper zugleich: Beide behalten ihren Schwung (24. Dezember 2026)
 
