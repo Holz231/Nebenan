@@ -15050,6 +15050,62 @@ static int FigureLightAheadTest( void )
 	return 0;
 }
 
+// A heavy box alone at a walking pace keeps its speed at a standing figure, until that catches itself out of its way.
+// Once the bone it had hit gave way a little, it came too slowly for a hit event and stopped as at a wall, below 1 m/s
+// nearly always. What a leg that gets under the box does to it after that is not asked.
+static int FigureSlowHeavyTest( void )
+{
+	const float speeds[3] = { 1.3f, 0.7f, 0.4f };
+	for ( int m = 0; m < 3; ++m )
+	{
+		float speed = speeds[m];
+		int caught = 0;
+		int stopped = 0;
+		float slowest = speed;
+		float top = 0.0f;
+		float deepest = 0.0f;
+		for ( int k = 0; k < 32; ++k )
+		{
+			FigureScene scene;
+			CreateFigureScene( &scene, 1 );
+			nbFigureId figure = AddFigure( &scene, b3Vec3_zero, 0.0625f * B3_PI * (float)k );
+			StepFigures( &scene, 10 );
+			b3Vec3 half = { 0.2f + 0.05f * (float)( k % 7 ), 0.4f + 0.08f * (float)( k % 6 ), 0.2f + 0.05f * (float)( k % 5 ) };
+			b3Vec3 start = { 0.04f * (float)( k % 3 ) - 0.04f, half.y + 0.01f, 0.5f + 0.01f * (float)( k % 10 ) + half.z };
+			b3BodyId box = AddRunningBox( &scene, start, half, k % 2 == 0 ? 1000.0f : 300.0f, speed );
+
+			float least = speed;
+			for ( int step = 0; step < 150 && nbFigure_GetState( figure ) == nb_figureAnimated; ++step )
+			{
+				StepFigures( &scene, 1 );
+				b3Vec3 velocity = b3Body_GetLinearVelocity( box );
+				least = b3MinFloat( least, -velocity.z );
+				top = b3MaxFloat( top, b3Length( velocity ) / speed );
+				for ( int i = 0; i <= nb_humanoidHead && nbFigure_GetState( figure ) == nb_figureAnimated; ++i )
+				{
+					b3Pos bone = b3Body_GetPosition( nbFigure_GetBody( figure, i ) );
+					b3Vec3 p = b3InvTransformWorldPoint( b3Body_GetTransform( box ), bone );
+					float in = b3MinFloat( half.x - b3AbsFloat( p.x ), half.y - b3AbsFloat( p.y ) );
+					deepest = b3MaxFloat( deepest, b3MinFloat( in, half.z - b3AbsFloat( p.z ) ) );
+				}
+			}
+			caught += nbFigure_GetState( figure ) != nb_figureAnimated ? 1 : 0;
+			stopped += least < 0.2f * speed ? 1 : 0;
+			slowest = b3MinFloat( slowest, least );
+			DestroyFigureScene( &scene );
+		}
+		printf( "  a heavy box alone at %.1f m/s makes a standing figure catch itself %d times and stops before in %d, the "
+				"slowest at %.2f m/s, at most %.2f times as fast, %.2f m deep\n",
+				speed, caught, stopped, slowest, top, deepest );
+		ENSURE( caught == 32 );
+		ENSURE( stopped == 0 );
+		ENSURE( slowest >= 0.6f * speed );
+		ENSURE( top <= 1.5f );
+		ENSURE( deepest <= 0.02f );
+	}
+	return 0;
+}
+
 // Boxes of a ton shove figures that walk toward them aside, up to a meter from where their foot was to land. The gait
 // lowered the pelvis by all its leg needed to reach that place, down to the ground and under it, and it came back up at
 // 45 m/s. Now it goes no lower than the legs may lower it over the lower foot.
@@ -15602,6 +15658,7 @@ int FigureTest( void )
 	RUN_TEST( FigureHeavyRowTest );
 	RUN_TEST( FigureHeavyHeapTest );
 	RUN_TEST( FigureLightAheadTest );
+	RUN_TEST( FigureSlowHeavyTest );
 	RUN_TEST( FigureShovedAsideTest );
 	RUN_TEST( FigureTurnedGroundTest );
 	RUN_TEST( FigureWallDebrisTest );

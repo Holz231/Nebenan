@@ -746,9 +746,9 @@ Schritte. Ein Spiel ruft dafür nichts auf, mit `stepReach = 0` zuckt eine Figur
 **Abfangen nach einem harten Treffer.** Ein Treffer ab `knockdownImpulse` (Standard 50 N s), eine Explosion, die stark
 genug ist, Trümmer, die die Figur mit so viel Impuls treffen (höchstens mit dem, der die Knochen am Treffpunkt so
 schnell macht wie sie, von mehreren im selben Schritt zählt nur der stärkste Treffer, und mit dem, was die Figur nicht
-nimmt, gehen schwere Körper weiter, auch die direkt hinter ihnen; ein leichter, den ein schwerer schiebt, trifft wie
-beide zusammen), oder ein Stoß, den die Schritte des Ausgleichs nicht
-abfangen, machen die Knochen eines Menschen der Bibliothek dynamisch, mit den Geschwindigkeiten, die sie hatten, im
+nimmt, gehen schwere Körper weiter, auch die direkt hinter ihnen und solche im Schritttempo; ein leichter, den ein
+schwerer schiebt, trifft wie beide zusammen), oder ein Stoß, den die Schritte des Ausgleichs nicht abfangen, machen die
+Knochen eines Menschen der Bibliothek dynamisch, mit den Geschwindigkeiten, die sie hatten, im
 Zustand `nb_figureBalancing`, nach Kapitel 26.13 bis 26.15 und 28.3 der Roadmap des Spiels und der Balance des Branches
 `ragdoll-11`. Der Treffer verteilt sich wie beim aktiven Ragdoll auf die Knochen. Die Gelenke ziehen mit voller Kraft zu
 der Haltung des Clips, 800 N m pro rad bis 150 N m, die Arme mit 60 % davon, so schwingen sie mit dem Körper, und ein
@@ -4182,7 +4182,7 @@ lange die Threads im Löser rechnen und worauf sie sonst warten.
 ## Tests und Benchmark
 
 ```sh
-build/bin/nebenan_test            # 281 Tests: Geometrie, Voronoi, Hüllen, Öffnungen, Stöße, Stützgraph, Etagen, Lastprüfung, Mauern, Schutt, Ruhe, Durchschlagen, Threads, Knoten, große Blöcke, Gelenke in Paketen und Gebieten, Suchbaum, Kontaktlisten, Streaming, Stream, Laden im Hintergrund, Speichern und Zurückholen, gemeinsamer Thread-Pool, Ruhe-Prüfung auf den Workern, Schritt auf eigenem Thread, Schritte pro Bild, Takt der Physik, Wahl der Threads, Profil und Skalierung, Figuren, Ausgleichsschritt, Abfangen, rudernde Arme, Muskeln, Treffer entlang des Skeletts, Kegel je Richtung, Gelenke wie beim Menschen, Drehung um die Längsachse, Armature, ruhiger Kopf, Drücken, Füße auf dem Boden, Platz zum Aufstehen, Ragdoll durch die Wand, dünne Bretter, Bank der Bewegungen, Steuerung über die Bank, Determinismus …
+build/bin/nebenan_test            # 337 Tests: Geometrie, Voronoi, Hüllen, Öffnungen, Stöße, Stützgraph, Etagen, Lastprüfung, Mauern, Schutt, Ruhe, Durchschlagen, Threads, Knoten, große Blöcke, Gelenke in Paketen und Gebieten, Suchbaum, Kontaktlisten, Streaming, Stream, Laden im Hintergrund, Speichern und Zurückholen, gemeinsamer Thread-Pool, Ruhe-Prüfung auf den Workern, Schritt auf eigenem Thread, Schritte pro Bild, Takt der Physik, Wahl der Threads, Profil und Skalierung, Figuren, Ausgleichsschritt, Abfangen, rudernde Arme, Muskeln, Treffer entlang des Skeletts, Kegel je Richtung, Gelenke wie beim Menschen, Drehung um die Längsachse, Armature, ruhiger Kopf, Drücken, Füße auf dem Boden, Platz zum Aufstehen, Ragdoll durch die Wand, dünne Bretter, Bank der Bewegungen, Steuerung über die Bank, Determinismus …
 build/bin/nebenan_benchmark 4     # Zahl = Threads für Bruch und Physik, 0 = so viele, wie ein Spiel nähme
 build/bin/nebenan_benchmark scaling   # die Städte unter Beschuss mit 1, 2, 4 … Threads und die Tabelle der Skalierung
 build/bin/nebenan_benchmark rates     # die Städte unter Beschuss mit 30, 60 und 120 Hz, was eine simulierte Sekunde kostet

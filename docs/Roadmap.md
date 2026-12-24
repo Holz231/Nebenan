@@ -20371,6 +20371,72 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Eine schwere Kiste allein im Schritttempo (24. Dezember 2026)
+
+Der Nutzer wollte auch das gelöst haben, was im nächsten Abschnitt offen blieb: „Ja, beheben“. Gemessen gegen 0fbd32e,
+mit eigenen Messprogrammen, die nicht im Repo liegen.
+
+**Ursache.** Offen war eine Tonne mit 1,3 m/s, die in 92 von 500 Läufen stehen blieb. Gemessen betrifft es das ganze
+Schritttempo, und darunter fast jeden Lauf. Den ersten Anprall meldet Box3D als Treffer, und die Tonne läuft weiter. Der
+getroffene Knochen weicht aber etwas aus, damit kommt sie ihm mit weniger als 1 m/s näher, und dafür meldet Box3D keinen
+Treffer mehr. Ab da hielt der Knochen sie auf wie eine Wand. So langsame Körper liefen bisher nur weiter, wenn noch
+einer von hinten schob.
+
+**Gebaut** (`nbCollectShoves`). Auch ein langsamer Körper ohne einen dahinter läuft weiter, wenn er schwerer ist als
+das, was er an der Figur trifft. Das gilt nur, wo die Figur ihn als Druck spürt (`pushForce`) und sich deshalb nach ein
+paar Schritten abfängt und Platz macht. Bis dahin hält der Knochen die Kiste an ihrem Ort, sie behält nur ihr Tempo und
+dringt nicht ein.
+
+Je 500 Läufe mit einer Kiste ohne Reibung gegen eine stehende Figur. „Bleibt stehen“ heißt: 8 Schritte nach dem Treffer
+weniger als ein Fünftel ihres Tempos.
+
+| Kiste | Tempo danach, vorher | jetzt | schlaffe Figur | bleibt stehen, vorher | jetzt | schlaffe Figur | Figur fällt, vorher | jetzt |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 000 kg, 0,4 m/s | 0,00 m/s | 0,31 | 0,16 | 427 | 0 | 118 | 0 | 0 |
+| 1 000 kg, 0,7 m/s | 0,02 | 0,58 | 0,62 | 427 | 0 | 0 | 0 | 0 |
+| 1 000 kg, 1,0 m/s | 0,07 | 0,86 | 0,90 | 378 | 0 | 0 | 2 | 8 |
+| 1 000 kg, 1,3 m/s | 0,85 | 1,13 | 1,16 | 92 | 0 | 0 | 27 | 30 |
+| 1 000 kg, 2 m/s | 1,65 | 1,75 | 1,77 | 14 | 0 | 0 | 240 | 285 |
+| 300 kg, 0,7 m/s | 0,02 | 0,40 | 0,50 | 430 | 0 | 0 | 0 | 0 |
+| 300 kg, 1,3 m/s | 0,65 | 0,97 | 0,93 | 124 | 0 | 0 | 26 | 28 |
+| 100 kg, 0,7 m/s | 0,02 | 0,12 | 0,25 | 433 | 283 | 128 | 0 | 0 |
+| 100 kg, 1,3 m/s | 0,29 | 0,79 | 0,53 | 271 | 2 | 81 | 19 | 26 |
+| 20 kg, 1,3 m/s | -0,07 | 0,26 | -0,17 | 480 | 287 | 469 | 10 | 23 |
+
+Die 20 und 100 kg sind nach 8 Schritten schneller als bei einer schlaffen Figur, weil manche Figur dann noch nicht
+nachgegeben hat. Danach stemmt sie sich dagegen: 20 Schritte nach dem Treffer haben 100 kg mit 1,3 m/s noch 0,01 m/s
+(schlaff 0,23, vorher -0,14), und 20 kg prallen mit 0,31 m/s ab (schlaff 0,54, vorher 0,36). Zwei Tonnen hintereinander
+mit 0,7 m/s bleiben in 0 statt 3 Läufen stehen, zwei nebeneinander mit 1,3 m/s in 0 von 169 statt 1 von 137, im rechten
+Winkel in 4 von 121 statt 16 von 89. Ab 3 m/s und bei Figuren, die selbst in eine Kiste laufen, ändert sich fast nichts
+(mit 3 m/s fällt die Figur in 493 statt 487 Läufen). Kein Gelenk des Rumpfs einer stehenden Figur lag in einer Kiste.
+
+**Kommt es zur Ruhe?** Ein Körper, der sein Tempo behält, könnte an der Figur zittern, statt liegen zu bleiben. Geprüft
+mit Brettern und Kisten, die an eine Figur kippen, mit Steinhaufen und mit einer Kiste auf einer schrägen Ebene (60, 25
+und 100 Läufe, je mit Reibung 0,1 und 0,6, 15 s lang): Danach sind von 2 180 Körpern 566 wach statt 585, mit unter
+0,01 J im Mittel. Solange die Figur steht, geben die Schritte den Körpern in 540 solchen Läufen zusammen 4,2 kJ dazu,
+vorher 6,1. Eine Schwelle, unter der ein Körper doch stehen bleibt (0,02, 0,05 oder 0,1 m/s), änderte daran nichts und
+ist nicht gebaut.
+
+**Geprüft.** Der neue Test `FigureSlowHeavyTest` (300 und 1 000 kg mit 1,3, 0,7 und 0,4 m/s, je 32 Läufe) fragt, was die
+Kiste verliert, solange die Figur steht. Mit 0fbd32e bleibt sie in 3, 27 und 32 Läufen stehen, jetzt in keinem, und
+behält mindestens 1,02, 0,63 und 0,35 m/s. Was später ein Bein mit ihr macht, das unter sie gerät, fragt er nicht: In
+einem Lauf klemmte der Unterschenkel der gestürzten Figur zwischen Kiste und Boden und hielt 300 kg auf. 337 Tests unter
+Linux, MinGW und MSVC, alle 53 Prüfsummen wie vorher. Die Prüfung auf Speicherfehler und die auf Wettläufe zwischen
+Threads melden in allen Tests nichts. 400 Zufallsszenen rechnen auf sechs Arten und mit verschieden gefülltem Speicher
+gleich. In 7 von 700 dreht sich ein Knochen schneller als 100 rad/s, so oft wie vorher. Ein Schritt dauert so lang wie
+vorher: mit 1 000 stehenden Figuren zwischen 100 rollenden Kugeln 3,0 bis 3,1 ms, mit 1 500 Steinen, die auf 8 Figuren
+regnen, 4,2 ms.
+
+**Dabei gefunden, nicht gelöst:** Eine Figur, die aufsteht, schiebt Tonnen beiseite, als wögen sie nichts. Ihre Knochen
+sind auch dabei so schwer wie die Welt. In einem Haufen von 30 Steinen mit bis zu 300 kg bewegten sich die Steine danach
+mit zusammen 8,8 kJ, und in den 540 Läufen gab das Aufstehen den Körpern 102 kJ (vorher 137, davon 7,2 in einem einzigen
+Schritt). Eine Figur, die mit 1,4 m/s geht, schiebt ebenso eine ruhende Kiste ohne Reibung mit 0,9 m/s vor sich her, ob
+sie 50 oder 1 000 kg wiegt.
+
+*Wie vorher:* An einer Figur, die gerade aufsteht, und an einer mit `pushForce = 0` bleibt eine langsame Tonne stehen.
+Die erste prüft nur, was von oben drückt, die zweite soll nichts spüren. *Nicht gemessen:* Körper, die ein Gelenk
+verbindet, etwa ein Wagen mit Anhänger.
+
 ### Eine leichte Kiste vor einer schweren (24. Dezember 2026)
 
 Der Nutzer wollte auch das gelöst haben, was im nächsten Abschnitt offen blieb: „leichte Kiste vor der schweren auch
@@ -20449,8 +20515,8 @@ Threads Bit für Bit gleich. In 7 von 700 Zufallsszenen dreht sich ein Knochen s
 vorher.
 
 **Nicht gelöst:** Eine Tonne allein im Schritttempo (1,3 m/s) bleibt noch in 92 von 500 Läufen an einer stehenden Figur
-stehen (vorher 252, bei einer schlaffen Figur in keinem). *Nicht gemessen:* Körper, die ein Gelenk verbindet, etwa ein
-Wagen mit Anhänger.
+stehen (vorher 252, bei einer schlaffen Figur in keinem). Seitdem gebaut, siehe den Abschnitt darüber. *Nicht gemessen:*
+Körper, die ein Gelenk verbindet, etwa ein Wagen mit Anhänger.
 
 ### Hintereinander: Auch die hintere Kiste läuft weiter (24. Dezember 2026)
 

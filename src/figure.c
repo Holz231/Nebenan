@@ -11363,7 +11363,8 @@ static bool nbStandsHard( const nbFigure* f )
 // The hits on the bones of figures that Box3D does not report: a body that touches a figure already comes no nearer
 // when a heavy one runs into it from behind, yet the hit goes through it. One too slow for a hit goes on as well where
 // the figure feels it as a push and catches itself, see nbFigureDef::pushForce, with no speed: it does not hit the
-// figure.
+// figure. So does a slow body that is heavier than the bones it pushes, with nothing behind it: a ton at a walking pace
+// stopped as soon as the bone it had hit gave way a little and it came less than the threshold faster.
 static void nbCollectShoves( nbWorld* world )
 {
 	int reported = world->boneHits.count;
@@ -11409,6 +11410,11 @@ static void nbCollectShoves( nbWorld* world )
 				hit.point = b3OffsetPos( b3Body_GetWorldCenter( boneBody ), hit.boneIsA ? push.armA : push.armB );
 				hit.mass = b3Body_GetMass( hit.other );
 				nbAddShove( world, &hit );
+				if ( hit.shoved <= 0.0f && feelsPush && hit.mass > nbMassAtPoint( f, bone, hit.point ) )
+				{
+					const b3BodyVelocity* before = nbFindBefore( world, hit.other );
+					hit.shoved = before != NULL ? b3Dot( before->linearVelocity, hit.toBone ) : 0.0f;
+				}
 				float away = b3Dot( b3Body_GetWorldPointVelocity( boneBody, hit.point ), hit.toBone );
 				bool slow = hit.approach - b3MaxFloat( away, 0.0f ) < threshold;
 				hit.approach = slow ? 0.0f : hit.approach;

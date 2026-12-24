@@ -442,7 +442,8 @@ typedef struct nbBoneHit
 	float mass;
 	float approach;
 
-	// Where bodies shoved it from behind, how fast it moves with them, else zero
+	// Where bodies shoved it from behind, how fast it moves with them. For a heavy one too slow for a hit event that
+	// the figure feels as a push, how fast it came itself. Else zero.
 	float shoved;
 } nbBoneHit;
 
