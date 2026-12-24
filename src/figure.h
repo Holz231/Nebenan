@@ -404,6 +404,9 @@ typedef struct nbCheckBone
 // The most bodies a figure remembers that lie on it, see nbFigure::loads
 #define NB_LOADS 16
 
+// The bones a figure pulls itself free by, see nbPullFree: those of its arms from the left upper arm on, and its pelvis
+#define NB_PULL_BONES ( nb_humanoidThighLeft - nb_humanoidUpperArmLeft + 1 )
+
 typedef struct nbFigure
 {
 	nbBone* bones;
@@ -705,6 +708,17 @@ typedef struct nbFigure
 	int loadCount;
 	bool loadCrushes;
 	int riseTries;
+	// Pulling itself free, see nbPullFree: for how long, zero while it does not, from what, the pelvis or the chest it
+	// goes to, the motors between what pins it and the bones it pulls by, where the pelvis or chest was from it at
+	// first, the friction it has to overcome, and how often in a row it did not move
+	float pullTime;
+	b3BodyId pullBody;
+	int pullRoot;
+	b3JointId pullJoints[NB_PULL_BONES];
+	b3Vec3 pullFrom;
+	float pullNeed;
+	int pullTries;
+	int pullCount;
 	float moverRadius;
 	float moverLow;
 	float moverHigh;

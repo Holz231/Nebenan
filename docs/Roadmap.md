@@ -17716,7 +17716,7 @@ die Kosten des Netzes je Figur im Spiel.
 | F48 | **Gelenke mit Armature**: Ein Gelenk bekommt eine zusätzliche Drehträgheit auf die Relativdrehung seiner beiden Knochen, im Löser von Box3D, nach der Idee von MuJoCo, die auch der Fork VPhysics-Box3D von DMS-in-Gmod (GPL-3, nur die Idee) für Box3D umsetzt: Innerhalb eines Teilschritts hält sie die relative Drehgeschwindigkeit weich fest. Heute zieht der Hals mit 0,3 der Steifigkeit, weil seine zwei Federn den leichten Hals schneller drehten als die halbe Zahl der Teilschritte pro Sekunde und den Kopf schüttelten, und eine Hand zittert am Oberschenkel, F33. Seit F47 bewegen sich Hals und Kopf so weit wie bei einem Menschen, halten ihn aber nur mit diesen schwachen Federn | ein Hals, der den Kopf hält wie ein Mensch, ruhige Hände, vielleicht ohne F33 | F1, F47 | ✅ auf `active-ragdoll-29`. Armature heißt hier, wie bei MuJoCo, eine Zusatzträgheit im Gelenk, nicht das Skelett wie in Blender. Box3D gibt Dreh- und Kugelgelenken mit `armature` ein Schwungrad, das an die Drehung von Körper B gegen Körper A gekoppelt ist und über die Schritte weiterdreht, Gelenke ohne rechnen bitgleich wie vorher. Die Bibliothek setzt es mit `nbBoneDef::armature` und stellt die Feder auf die schwerere Drehung ein. Hals und Kopf des Menschen haben je 1 g m², so viel wie der Hals um seine Längsachse. Mit voller Steifigkeit hält der Hals den Kopf dann ruhig, die Figur fängt sich damit aber an 4 464 Treffern auf Brust und Bauch nur 3 574-mal statt 3 620-mal. Deshalb bleibt der Hals bei 0,3 der Steifigkeit, mit der Armature: Der Kopf kehrt beim Abfangen in 8 statt 11 % der Schritte um, die Figur fängt sich 3 623-mal, an den Gliedern 16-mal öfter von 1 280 und von der Seite bis 90 statt 80 N s, braucht aber 71- statt 61-mal länger als 4 s. Die zitternde Hand, F33, beruhigt eine Armature am Handgelenk nicht. Siehe „Gelenke mit Armature“ in [Optimierungen](Optimierungen.md). ✅ Auf `active-ragdoll-59` dämpfen Hals und Kopf achtmal so stark, solange die Figur sich fängt, `nbBoneDef::catchDamping`, eine Idee der Branch `ragdoll-sol`: Nach 60 N s auf die Brust dreht sich der Kopf gegen den Hals mit höchstens 2,8 statt 5,3 rad/s, und die Drehung ändert sich von Schritt zu Schritt um 0,17 statt 0,43 rad/s. Mit der Stütze gegen die Welt fallen dafür 28 harte Treffer mehr, siehe Runde 59 |
 | F49 | **Szenen aus dem Alltag als Tests**: DMS-in-Gmod vergleicht jede Szene Bit für Bit mit einem Referenzprogramm: Stoß, Schuss, Schrotflinte, Explosion, Abfangen im Sturz, Treppe, Bordstein, niedrige Mauer, Dachkante, knapp verfehlt, betrunken, Aufstehen. Die Tests der Bibliothek prüfen Figuren auf ebenem Boden, an Wänden, auf Schutt, an Stufe und Hang. Eine Treppe hinunter, ein Bordstein, eine niedrige Mauer, gegen die eine Figur fällt, und eine Dachkante fehlen | Fehler an Kanten fallen auf, bevor ein Spiel sie findet | F10, F29 | 🔜 niedrig |
 | F50 | **Drehung um die Längsachse**: Ein Treffer an der Schulter soll den Oberkörper auch um seine Längsachse drehen. Gemessen auf `active-ragdoll-26`: Ein leichter Treffer dreht den Rumpf um eine Achse aus Hebel mal Stoß um das Becken, mit gleichem Winkel in jede Richtung, so dreht er bei 45 N s vorn an der rechten Schulter die Schulterlinie um 7° und neigt die Brust um 20°, ein Drittel. Ein harter Treffer auf die Brust neben der Mitte dreht die Schulterlinie in der ersten Zehntelsekunde um 3 bis 5°, weil der Anteil des getroffenen Knochens seit F46 ohne Drehmoment wirkt, einer auf den Oberarm um 21 bis 25°, weil der Arm die Schulter mitzieht. Ein Oberkörper dreht sich um seine Längsachse viel leichter, als er um die Hüfte kippt. Idee: Beim leichten Treffer Drehung und Neigung trennen, jede nach der Trägheit des Oberkörpers um ihre Achse, beim harten nur den Anteil des Drehmoments um die Längsachse an den Rumpf geben, nicht das ganze, das F46 verwarf | Schultertreffer, die man sieht | F31, F46 | ✅ auf `active-ragdoll-28`, ohne Schalter: Der Oberkörper des Menschen, 36 kg, hat um die Achse die Wirbelsäule hinauf eine Drehträgheit von 0,8 kg m², um die Achsen quer dazu 4,9 und 5,4. Ein leichter Treffer dreht ihn um diese Achse 2,5-mal so weit, wie er ihn kippt, die Wurzel des Verhältnisses, und so viel schneller zurück, wie bei Muskeln, die um jede Achse gleich steif sind, geteilt nach den Drehbereichen der Wirbelsäule bis 40°: 30 N s vor der rechten Schulter drehen die Schulterlinie um 12° statt 5°. Ein harter Treffer auf den Rumpf gibt dem Oberkörper als einem Körper das Moment um die Längsachse, das die Verteilung entlang des Skeletts auslässt: 60 N s vor der Schulter drehen sie in einer Zehntelsekunde um 43° statt 3°. An 4 464 Treffern auf Brust und Bauch fängt sich die Figur 3 620-mal statt 3 617-mal, steht früher ruhig und stolpert nur 61- statt 88-mal länger als 4 s, von 168 leichten Treffern fallen aber 5 statt 1, alle von der Seite quer über die Brust. Verworfen: das ganze Trägheitsverhältnis beim leichten Treffer, das halbe Moment beim harten und das Moment auch bei Treffern auf den Oberarm, siehe „Drehung um die Längsachse“ in [Optimierungen](Optimierungen.md). Offen bleibt, dass sich die Balance nach der Richtung des Beckens richtet und eine gedrehte Figur zu breit stehen kann, siehe F59 |
-| F51 | **Unter Schutt freikommen**: Lastet Schutt auf einem Ragdoll, wartet er nach 26.15 der Roadmap des Spiels, bis er fort ist, notfalls für immer, und meldet `nb_waitDebris`. In der Szene der Tests fällt ein Block von 154 kg auf eine Figur, die hinter einer Wand aus Brettern aufsteht. In 4 der 11 von 32 Bruchmustern, in denen sie durchbricht, bleibt er auf ihr liegen, dreimal halb auf dem Boden auf einem Arm oder Bein, einmal ganz auf dem Bauch, auf `active-ragdoll-26` in 6 von 13. Ein Mensch zöge das Glied heraus oder schöbe den Block von sich. Idee: Trägt der Boden den größten Teil des Schutts, zieht die Figur das Glied mit der Kraft ihrer Muskeln gegen die Reibung heraus, liegt leichter Schutt auf ihr, schiebt sie ihn von sich, und dann steht sie auf, sonst wartet sie weiter | Figuren, die nicht unter einem Block für immer liegen bleiben, wo ein Mensch frei käme | F11, F30, F45 | ✅ für Lasten bis 400 N am 24. Dezember 2026, siehe „Aufstehen unter einer Last“; ein eingeklemmtes Glied herausziehen: 🔜 niedrig |
+| F51 | **Unter Schutt freikommen**: Lastet Schutt auf einem Ragdoll, wartet er nach 26.15 der Roadmap des Spiels, bis er fort ist, notfalls für immer, und meldet `nb_waitDebris`. In der Szene der Tests fällt ein Block von 154 kg auf eine Figur, die hinter einer Wand aus Brettern aufsteht. In 4 der 11 von 32 Bruchmustern, in denen sie durchbricht, bleibt er auf ihr liegen, dreimal halb auf dem Boden auf einem Arm oder Bein, einmal ganz auf dem Bauch, auf `active-ragdoll-26` in 6 von 13. Ein Mensch zöge das Glied heraus oder schöbe den Block von sich. Idee: Trägt der Boden den größten Teil des Schutts, zieht die Figur das Glied mit der Kraft ihrer Muskeln gegen die Reibung heraus, liegt leichter Schutt auf ihr, schiebt sie ihn von sich, und dann steht sie auf, sonst wartet sie weiter | Figuren, die nicht unter einem Block für immer liegen bleiben, wo ein Mensch frei käme | F11, F30, F45 | ✅ für Lasten bis 400 N am 24. Dezember 2026, siehe „Aufstehen unter einer Last“; ✅ ein eingeklemmtes Glied herausziehen, soweit 675 N reichen, siehe „Ein eingeklemmtes Glied herausziehen“ |
 | F52 | **Inspektor**: Die Demo zeigt bei einer gewählten Figur Capture Point, Stützfläche, Schrittziele, Gelenke an ihrer Grenze, die Kraft der Muskeln, die Verteilung eines Treffers und den Verlauf der Zustände, dazu die Wiedergabe eines einzelnen Kampfes Schritt für Schritt. Die Daten liefert die Bibliothek mit einer eigenen Zeichenschnittstelle wie die von Box3D, so sieht ein Spiel dasselbe, und die Demo zeichnet nur | jede Runde lässt sich in der Demo auf dem Ryzen prüfen und abstimmen, nicht nur ihr Ergebnis | F6, F7 | 🔜 auf Wunsch des Nutzers nach der besseren Balance, F59 bis F61 |
 | F53 | **Eigene Rigs des Spiels**: Heute machen nur die 19 Knochen des Menschen der Bibliothek Ausfallschritte, fangen sich und rudern, andere Rigs fallen bei einem harten Treffer gleich. Die Figuren aus der Rig-Pipeline des Spiels, Kapitel 19, brauchen eine Zuordnung, welcher Knochen Becken, Wirbelsäule, Hals, Kopf, Schlüsselbein, Arm, Hand, Bein, Fuß und Zehen ist, und Archetypen für leichte und schwere Kämpfer und den Giant aus einem Profil, mit F37 statt Faktoren von Hand | alles, was die Bibliothek kann, für die Figuren des Spiels | F37 | 🔜 auf Wunsch des Nutzers nach F52 |
 | F54 | **Griffe und Würfe**: Eine Hand greift einen Körperteil des Gegners über ein Gelenk mit Kraftgrenze, zieht, drückt oder wirft, nach 30.7 mit einer kurzlebigen Anbindung von Hand und Arm statt einer geskripteten Animation für zwei. Der Griff reißt bei zu viel Kraft und, nach 30.7, bei fehlender Reichweite, einem Hindernis, fehlender Balance oder einem Konter | Grappling und Würfe wie in Overgrowth, Clinch und Takedowns | F53 | 🔜 hoch. Am 4. November 2026 vom Nutzer als Teil des Spiels bestätigt, nach Folgen ohne Fäden von F64, siehe „Schieben, Festhalten und Abstützen gehören dazu“ nach Runde 54 |
@@ -20371,6 +20371,80 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Ein eingeklemmtes Glied herausziehen (24. Dezember 2026)
+
+Der Nutzer wollte auch den Rest von F51 gelöst haben, der im nächsten Abschnitt offen blieb: „eingeklemmtes Bein
+herausziehen auch beheben“. Gemessen gegen c7a2582, mit eigenen Messprogrammen, die nicht im Repo liegen.
+
+**Vorher** hielt eine Last über 400 N auf einem Arm oder Bein die Figur praktisch für immer fest. Ein Betonblock von
+100 kg, so groß wie ein Karton von 35 cm, drückt auf ein Glied im Median mit etwa 600 N, einer von 150 kg mit 820 N,
+einer von 300 kg mit 1 620 N und einer von 800 kg mit 3 600 bis 4 800 N.
+
+**Gebaut** (`nbPullFree`). Liegt die Last mehr auf Armen und Beinen als auf dem Rumpf, zieht die Figur das Glied heraus.
+Zwischen der Last und den eingeklemmten Knochen wirkt dabei ein Motor von Box3D, der Kraft und Tempo begrenzt: Die Figur
+stützt sich an der Last ab, und die bekommt dieselbe Kraft in die Gegenrichtung. Es entsteht also kein Schwung aus dem
+Nichts. Bei einem Arm greift der Motor an den eingeklemmten Knochen an, bei einem Bein am Becken. Der übrige Körper
+rutscht mit 0,5 m/s mit, höchstens mit der Kraft, mit der er am Boden Halt hat, 0,6 seines Gewichts. Ohne Fortschritt
+gibt sie nach drei Versuchen von 3 s auf und schläft wie bisher.
+
+Die Kraft, `pullForce`, ist 675 N. So viel drückt oder zieht ein Mensch, der sich an etwas Festem abstützt, laut dem
+kanadischen Zentrum für Arbeitsschutz (CCOHS, „Pushing and Pulling – General“; frei stehend empfiehlt es höchstens
+225 N, kniend 188 N, sitzend 130 N). Mit einem Bein allein ginge kurz mehr: 20 trainierte Männer drückten mit beiden Beinen
+im Sitzen zusammen 3 023 N (Donath u. a. 2014, Journal of Sports Science and Medicine 13, 439). Eine Messung für
+jemanden, der unter Schutt liegt, habe ich nicht gefunden.
+
+Je Feld 90 Läufe mit den Clips der Bibliothek und 90 nach den Aufnahmen mit dem Netz von Training 6,
+zusammengezählt. Gezählt sind die Läufe, in denen die Last die liegende Figur wirklich mit mehr als 400 N festhielt, und
+wie viele davon 25 s nach dem Auflegen stehen. „Balken“ ist ein langes Stück Wand aus Beton.
+
+| Last | Block auf dem Arm: vorher | jetzt | Block auf dem Bein: vorher | jetzt | Balken auf dem Arm: vorher | jetzt | Balken auf dem Bein: vorher | jetzt |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 60 kg | 3 von 14 | 14 | 2 von 13 | 13 | 5 von 23 | 20 | 2 von 93 | 78 |
+| 100 kg | 2 von 67 | 66 | 1 von 37 | 31 | 2 von 38 | 29 | 0 von 113 | 55 |
+| 150 kg | 1 von 73 | 28 | 0 von 63 | 32 | 2 von 52 | 25 | 0 von 103 | 8 |
+| 300 kg | 1 von 61 | 3 | 0 von 101 | 7 | 2 von 49 | 3 | 0 von 103 | 1 |
+| 800 kg | 3 von 62 | 3 | 0 von 116 | 0 | 0 von 46 | 0 | 0 von 119 | 0 |
+
+Zusammen stehen unter 60 bis 150 kg jetzt 399 von 689 Figuren, vorher 20. Entscheidend ist nicht das Gewicht, sondern
+die Reibung am Glied: Bis zum 1,2-Fachen ihrer Kraft kommt die Figur in 80 % der Fälle frei, bis zum Doppelten in der
+Hälfte, denn runde Glieder rollen mit. Über dem Doppelten versucht sie es nicht. Beim Ziehen ist der schnellste Knochen
+im Median mit 0,5 bis 1,0 m/s unterwegs, höchstens mit 4,9 m/s, die Last höchstens mit 1,6 m/s.
+
+**Was nicht ging**, jedes gemessen:
+
+- Am Rumpf ziehen, mit einfachen Kräften. Mit einem Block von 150 kg auf dem Arm kamen damit 68 von 71 Figuren hoch,
+  aber in 11 von 71 Läufen riss der Ellbogen um mehr als 6 cm auf, in 8 um mehr als 15 cm, höchstens um 83 cm, und
+  Knochen flogen mit 10 bis 22 m/s. Nachgemessen: Der Körper geht weg, der Arm streckt sich von 106° bis fast gerade,
+  die Hand liegt flach eingeklemmt und kann sich nicht mitdrehen, und der Unterarm wird zum Hebel, der den Block anhebt.
+  Das Gelenk hielt dabei bis zu 500 N m aus. Weniger Kraft bei offenem Gelenk oder eine festgehaltene Haltung halfen
+  kaum.
+- An den eingeklemmten Knochen mit einfachen Kräften ziehen. Bei 150 kg riss der Ellbogen noch in 5 bis 6 von 71 Läufen,
+  und leichte Knochen schnellten im Median mit 2 bis 3,5 m/s heraus, weil 675 N an einer Hand von 1 kg zerren. Der Motor
+  begrenzt beides.
+- Auch das Bein an seinen Knochen herausziehen. Der Fuß blieb hinter dem Balken hängen: Unter 60 kg standen nur 57 von
+  91, unter 100 kg 28 von 98. Schiebt die Figur stattdessen ihr Becken weg, folgt das Bein gestreckt, und es sind 80 und
+  48.
+- Ohne Grenze für die Gelenke. Ein Arm, der unter einem schweren Block verkantet, riss auch mit dem Motor noch um bis zu
+  31 cm auf, und der Unterarm flog mit 13 m/s. Jetzt lässt die Figur bei 3 cm los und versucht es neu. Höchstens gibt
+  ein Gelenk noch 7,5 cm nach, für einen Moment, in einem von 1 346 Läufen.
+
+**Beim Prüfen gefunden.** Übernimmt ein Netz eine Figur, während sie zieht (`nbFigure_TrackMotion`), wären die Motoren
+an der Last hängen geblieben. Sie gehen jetzt mit, `TrackPinnedTest` prüft es.
+
+**Geprüft.** Zwei neue Tests, `FigurePullFreeTest` (frei unter 100 kg an Hand und Fuß, 800 kg halten sie ohne Versuch,
+`pullForce` = 0 schaltet es ab, der Block verschwindet mitten im Ziehen) und `TrackPinnedTest`. 348 Tests unter Linux,
+MinGW und MSVC, mit gleichen Prüfsummen auf allen dreien. Die 53 alten Prüfsummen sind unverändert, eine kommt dazu. Die
+Prüfung auf Speicherfehler und die auf Wettläufe zwischen Threads melden in allen Tests nichts.
+
+Dazu 400 Zufallsszenen, je sechsmal mit 1, 4 und 8 Threads: Alle enden gleich. In 8 davon fehlt einem Haus nach
+Speichern und Laden sein leerer Standkörper, in Szene 337 meldet das Prüfprogramm drei Werte über 5 000. Beides ist mit
+c7a2582 genauso. Was die Figur schon abwerfen konnte, wirft sie ab wie vorher (Kisten von 2 und 20 kg irgendwo auf dem
+Körper, 243 Läufe, gleiche Ergebnisse). Unter 80 kg stehen dort jetzt 76 statt 40 von 133 auf, unter 150 kg 23 statt 14
+von 140. 200 Figuren kosten so viel wie vorher (im Mittel aus acht Läufen bestenfalls 0,86 ms je Schritt, alt wie neu).
+
+*Offen:* Unter Balken auf den Beinen kommt sie ab 150 kg fast nie frei, und die Last mit dem freien Bein wegzudrücken
+oder anzuheben, versucht sie nicht. Liegt die Last auf dem Rumpf, wartet sie weiter.
+
 ### Aufstehen unter einer Last: Die Figur wirft ab, was sie abwerfen kann (24. Dezember 2026)
 
 Der Nutzer wollte auch das gelöst haben, was im nächsten Abschnitt offen blieb: „20-kg-Kiste auf der liegenden Figur
@@ -20442,9 +20516,9 @@ Figuren kosten so viel wie vorher (0,74 bis 0,77 ms je Schritt).
 
 *Offen:* Eine Figur, die auf ihre Fersen gesunken ist, bricht mit einer Kiste darauf den ersten Versuch mit den Clips
 meist ab und steht erst mit dem zweiten, gut 2 s später. Unter mehr als 400 N zieht sie weiter kein eingeklemmtes Glied
-heraus (Rest von F51). Versetzt ein Spiel einen schlafenden Block mit `b3Body_SetTransform`, ohne ihn zu wecken, wartet
-die Figur darunter weiter, denn Box3D behält die Berührung, solange der Block schläft: 16 von 41. Mit `b3Body_SetAwake`
-danach, oder wenn etwas den Block wegstößt, stehen alle 41 auf.
+heraus (Rest von F51, *seitdem gelöst, siehe den Abschnitt darüber*). Versetzt ein Spiel einen schlafenden Block mit
+`b3Body_SetTransform`, ohne ihn zu wecken, wartet die Figur darunter weiter, denn Box3D behält die Berührung, solange
+der Block schläft: 16 von 41. Mit `b3Body_SetAwake` danach, oder wenn etwas den Block wegstößt, stehen alle 41 auf.
 
 ### `figure.c` gelesen, soweit das Netz sie benutzt: fünf Fehler (24. Dezember 2026)
 

@@ -2208,6 +2208,104 @@ static int TrackCatchLeanTest( void )
 	return 0;
 }
 
+// A figure lies with a block of 100 kg on its hand and pulls it out, see nbFigureDef::pullForce, when a network takes
+// it over: how many motors held it to the block before, or -1 if it never pulled, and after; returns a hash of its
+// bones
+static uint32_t RunTrackPinnedScenario( int threadCount, int* before, int* after )
+{
+	TrackScene scene;
+	CreateTrackScene( &scene, threadCount, false );
+	nbFigureDef figureDef = nbDefaultFigureDef();
+	figureDef.rig = &scene.rig;
+	figureDef.standHeight = nbMakeHumanoidBones( 1.8f, 74.0f, scene.bones, TRACK_BONES );
+	figureDef.getUpDelay = 5.0f;
+	nbDestroyFigure( scene.figure );
+	scene.figure = nbCreateFigure( scene.world, &figureDef );
+	b3WorldTransform stand[TRACK_BONES];
+	b3Vec3 still[TRACK_BONES] = { { 0.0f, 0.0f, 0.0f } };
+	nbFigure_GetBoneTransforms( scene.figure, stand, TRACK_BONES );
+	TrackNet net;
+	MakeTrackNet( &net );
+	nbTracker* tracker = nbCreateTracker( net.data, net.size );
+	nbTrackMotion motion = { stand, still, still, 1, 30.0f, 0.0f };
+
+	// Onto its back, the block on what lies highest under it
+	for ( int step = 0; step < 10; ++step )
+	{
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+	}
+	nbFigure_Knockdown( scene.figure );
+	b3Pos sternum = b3Body_GetWorldPoint( nbFigure_GetBody( scene.figure, nb_humanoidChest ), ( b3Vec3 ){ 0.0f, 0.08f, 0.1f } );
+	nbHitDef hit = { 1, nb_humanoidChest, { 0.0f, 0.0f, -60.0f }, sternum };
+	nbFigure_ApplyHit( scene.figure, &hit );
+	for ( int step = 0; step < 200; ++step )
+	{
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+	}
+	float half = 0.5f * cbrtf( 100.0f / 2400.0f );
+	b3Pos hand = b3Body_GetPosition( nbFigure_GetBody( scene.figure, nb_humanoidHandLeft ) );
+	float top = 0.0f;
+	for ( int i = 0; i < TRACK_BONES; ++i )
+	{
+		b3AABB bone = b3Body_ComputeAABB( nbFigure_GetBody( scene.figure, i ) );
+		bool under = bone.lowerBound.x < hand.x + half && bone.upperBound.x > hand.x - half &&
+					 bone.lowerBound.z < hand.z + half && bone.upperBound.z > hand.z - half;
+		top = under ? b3MaxFloat( top, bone.upperBound.y ) : top;
+	}
+	b3BodyDef bodyDef = b3DefaultBodyDef();
+	bodyDef.type = b3_dynamicBody;
+	bodyDef.position = ( b3Pos ){ hand.x, top + half + 0.005f, hand.z };
+	b3BodyId block = b3CreateBody( scene.physicsWorld, &bodyDef );
+	b3BoxHull box = b3MakeBoxHull( half, half, half );
+	b3ShapeDef shapeDef = b3DefaultShapeDef();
+	shapeDef.density = 100.0f / ( 8.0f * half * half * half );
+	b3CreateHullShape( block, &shapeDef, &box.base );
+
+	*before = -1;
+	*after = -1;
+	int pulled = 0;
+	uint32_t hash = 2166136261u;
+	for ( int step = 0; step < 900 && *before < 0; ++step )
+	{
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		if ( nbFigure_GetInfo( scene.figure ).pulling )
+		{
+			pulled += 1;
+			b3WorldTransform now[TRACK_BONES];
+			nbFigure_GetBoneTransforms( scene.figure, now, TRACK_BONES );
+			hash = TrackHash( hash, now, sizeof( now ) );
+		}
+		*before = pulled == 20 ? b3Body_GetJointCount( block ) : -1;
+	}
+	if ( *before > 0 && tracker != NULL && nbFigure_TrackMotion( scene.figure, tracker, &motion ) )
+	{
+		*after = nbFigure_GetInfo( scene.figure ).pulling ? -1 : b3Body_GetJointCount( block );
+	}
+	for ( int step = 0; step < 30; ++step )
+	{
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		b3WorldTransform now[TRACK_BONES];
+		nbFigure_GetBoneTransforms( scene.figure, now, TRACK_BONES );
+		hash = TrackHash( hash, now, sizeof( now ) );
+	}
+	DestroyTrackScene( &scene );
+	nbDestroyTracker( tracker );
+	free( net.data );
+	return hash;
+}
+
+// What a lying figure pulls itself free with goes when a network takes it over: its motors would pull on, and the
+// network was trained without them
+static int TrackPinnedTest( void )
+{
+	int before, after, beforeFour, afterFour;
+	uint32_t one = RunTrackPinnedScenario( 1, &before, &after );
+	uint32_t four = RunTrackPinnedScenario( 4, &beforeFour, &afterFour );
+	printf( "  pinned hash: 0x%08x, pulled itself free with %d motors, %d once the network took over\n", one, before, after );
+	ENSURE( before > 0 && after == 0 );
+	ENSURE( one == four && before == beforeFour && after == afterFour );
+	return 0;
+}
 
 static int BankClipTest( void )
 {
@@ -2245,6 +2343,7 @@ int TrackTest( void )
 	RUN_TEST( TrackReachTest );
 	RUN_TEST( TrackFollowTest );
 	RUN_TEST( TrackPullTest );
+	RUN_TEST( TrackPinnedTest );
 	RUN_TEST( TrackResidualTest );
 	RUN_TEST( TrackAheadTest );
 	return 0;

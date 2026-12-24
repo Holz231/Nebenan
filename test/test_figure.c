@@ -3273,21 +3273,9 @@ typedef struct LoadRun
 	int pause;
 } LoadRun;
 
-static LoadRun GetUpUnderLoad( float mass, b3Vec3 half, int bone, b3Vec3 offset, int lying )
+// A box laid on a bone of a lying figure, moved over the ground by an offset, on what lies highest under it
+static b3BodyId LayOnBone( FigureScene* scene, nbFigureId figure, float mass, b3Vec3 half, int bone, b3Vec3 offset )
 {
-	FigureScene scene;
-	CreateFigureScene( &scene, 1 );
-	nbFigureDef def = nbDefaultFigureDef();
-	def.rig = &scene.rig;
-	def.standHeight = scene.standHeight;
-	def.getUpDelay = lying > 60 ? 5.0f : 1.0f;
-	nbFigureId figure = nbCreateFigure( scene.world, &def );
-	StepFigures( &scene, 10 );
-	nbFigure_Knockdown( figure );
-	HitChest( figure, 1, (b3Vec3){ 0.0f, 0.0f, -60.0f } );
-	StepFigures( &scene, lying );
-
-	// Laid on what lies highest under it
 	b3Vec3 at = b3Add( BonePosition( figure, bone ), offset );
 	float top = 0.0f;
 	for ( int i = 0; i < nb_humanoidBoneCount; ++i )
@@ -3302,11 +3290,29 @@ static LoadRun GetUpUnderLoad( float mass, b3Vec3 half, int bone, b3Vec3 offset,
 	b3BodyDef bodyDef = b3DefaultBodyDef();
 	bodyDef.type = b3_dynamicBody;
 	bodyDef.position = b3ToPos( (b3Vec3){ at.x, top + half.y + 0.005f, at.z } );
-	b3BodyId load = b3CreateBody( scene.physicsWorld, &bodyDef );
+	b3BodyId load = b3CreateBody( scene->physicsWorld, &bodyDef );
 	b3BoxHull hull = b3MakeBoxHull( half.x, half.y, half.z );
 	b3ShapeDef shapeDef = b3DefaultShapeDef();
 	shapeDef.density = mass / ( 8.0f * half.x * half.y * half.z );
 	b3CreateHullShape( load, &shapeDef, &hull.base );
+	return load;
+}
+
+static LoadRun GetUpUnderLoad( float mass, b3Vec3 half, int bone, b3Vec3 offset, int lying )
+{
+	FigureScene scene;
+	CreateFigureScene( &scene, 1 );
+	nbFigureDef def = nbDefaultFigureDef();
+	def.rig = &scene.rig;
+	def.standHeight = scene.standHeight;
+	def.getUpDelay = lying > 60 ? 5.0f : 1.0f;
+	nbFigureId figure = nbCreateFigure( scene.world, &def );
+	StepFigures( &scene, 10 );
+	nbFigure_Knockdown( figure );
+	HitChest( figure, 1, (b3Vec3){ 0.0f, 0.0f, -60.0f } );
+	StepFigures( &scene, lying );
+
+	LayOnBone( &scene, figure, mass, half, bone, offset );
 
 	LoadRun run = { -1, nb_waitNone, 0, INT32_MAX };
 	nbFigureState before = nb_figureRagdoll;
@@ -3349,6 +3355,103 @@ static int FigureGetUpLoadTest( void )
 	ENSURE( heavy.stands < 0 && heavy.wait == nb_waitDebris && heavy.gaveUp == 0 );
 	LoadRun pinned = GetUpUnderLoad( 150.0f, large, nb_humanoidForearmLeft, (b3Vec3){ -0.3f, 0.0f, -0.3f }, 40 );
 	ENSURE( pinned.gaveUp > 0 && pinned.pause >= 75 );
+	return 0;
+}
+
+// A block pins the hand or the foot of a lying figure that pulls with a force: after how many steps it stands, or -1,
+// what it waits for at the end, how often it pulled, and while it pulled how fast a bone or the block moved and how far
+// a joint came apart. With removed the block is gone in the middle of the first pull.
+typedef struct PinRun
+{
+	int stands;
+	nbFigureWait wait;
+	int pulls;
+	float speed;
+	float gap;
+} PinRun;
+
+static PinRun PullFree( float mass, int bone, float pullForce, bool removed )
+{
+	FigureScene scene;
+	CreateFigureScene( &scene, 1 );
+	nbFigureDef def = nbDefaultFigureDef();
+	def.rig = &scene.rig;
+	def.standHeight = scene.standHeight;
+	def.getUpDelay = 5.0f;
+	def.pullForce = pullForce;
+	nbFigureId figure = nbCreateFigure( scene.world, &def );
+	StepFigures( &scene, 10 );
+	nbFigure_Knockdown( figure );
+	HitChest( figure, 1, (b3Vec3){ 0.0f, 0.0f, -60.0f } );
+	StepFigures( &scene, 200 );
+
+	// Of concrete
+	float half = 0.5f * cbrtf( mass / 2400.0f );
+	b3BodyId block = LayOnBone( &scene, figure, mass, (b3Vec3){ half, half, half }, bone, b3Vec3_zero );
+
+	PinRun run = { -1, nb_waitNone, 0, 0.0f, 0.0f };
+	int pulling = 0;
+	for ( int step = 0; step < 1500 && run.stands < 0; ++step )
+	{
+		StepFigures( &scene, 1 );
+		nbFigureInfo info = nbFigure_GetInfo( figure );
+		if ( info.pulling )
+		{
+			pulling += 1;
+			run.speed = b3MaxFloat( run.speed, B3_IS_NULL( block ) ? 0.0f : b3Length( b3Body_GetLinearVelocity( block ) ) );
+			for ( int i = 0; i < nb_humanoidBoneCount; ++i )
+			{
+				b3BodyId bodyId = nbFigure_GetBody( figure, i );
+				run.speed = b3MaxFloat( run.speed, b3Length( b3Body_GetLinearVelocity( bodyId ) ) );
+				b3JointId joints[8];
+				int count = b3Body_GetJoints( bodyId, joints, 8 );
+				for ( int j = 0; j < count; ++j )
+				{
+					bool motor = b3Joint_GetType( joints[j] ) == b3_motorJoint;
+					run.gap = b3MaxFloat( run.gap, motor ? 0.0f : b3Joint_GetLinearSeparation( joints[j] ) );
+				}
+			}
+			if ( removed && pulling == 10 )
+			{
+				b3DestroyBody( block );
+				block = b3_nullBodyId;
+			}
+		}
+		run.stands = info.state == nb_figureAnimated ? step : -1;
+	}
+
+	// The motors it pulled with are gone
+	if ( B3_IS_NON_NULL( block ) && b3Body_GetJointCount( block ) != 0 )
+	{
+		run.stands = -2;
+	}
+	nbFigureInfo info = nbFigure_GetInfo( figure );
+	run.wait = info.wait;
+	run.pulls = info.pullCount;
+	printf(
+		"  %.0f kg on bone %d: stands after %d steps, waits for %d, pulled %d times, at most %.2f m/s, joints apart %.1f mm\n",
+		(double)mass, bone, run.stands, (int)run.wait, run.pulls, (double)run.speed, 1000.0 * (double)run.gap );
+	DestroyFigureScene( &scene );
+	return run;
+}
+
+// A figure pinned by its hand or its foot under a block of 100 kg pulls itself free and gets up. Until 24 December 2026
+// it lay there for good, as one still does that may not pull, or under a block of 800 kg, where it does not even try.
+// It moves calmly, its joints hold, and a block taken away while it pulls does no harm.
+static int FigurePullFreeTest( void )
+{
+	PinRun arm = PullFree( 100.0f, nb_humanoidHandLeft, 675.0f, false );
+	PinRun leg = PullFree( 100.0f, nb_humanoidFootLeft, 675.0f, false );
+	PinRun weak = PullFree( 100.0f, nb_humanoidFootLeft, 0.0f, false );
+	PinRun heavy = PullFree( 800.0f, nb_humanoidFootLeft, 675.0f, false );
+	PinRun gone = PullFree( 100.0f, nb_humanoidFootLeft, 675.0f, true );
+	ENSURE( arm.stands >= 0 && arm.pulls > 0 );
+	ENSURE( leg.stands >= 0 && leg.pulls > 0 );
+	ENSURE( weak.stands < 0 && weak.wait == nb_waitDebris && weak.pulls == 0 );
+	ENSURE( heavy.stands < 0 && heavy.wait == nb_waitDebris && heavy.pulls == 0 );
+	ENSURE( gone.stands >= 0 && gone.pulls == 1 );
+	ENSURE( b3MaxFloat( arm.speed, leg.speed ) < 2.0f );
+	ENSURE( b3MaxFloat( arm.gap, leg.gap ) < 0.06f );
 	return 0;
 }
 
@@ -15772,6 +15875,7 @@ int FigureTest( void )
 	RUN_TEST( FigureGetUpRoomTest );
 	RUN_TEST( FigureGetUpStonesTest );
 	RUN_TEST( FigureGetUpLoadTest );
+	RUN_TEST( FigurePullFreeTest );
 	RUN_TEST( FigureRoomTest );
 	RUN_TEST( FigureWakeStandingTest );
 	RUN_TEST( FigureOwnClipsManyTest );
