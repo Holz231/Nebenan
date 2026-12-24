@@ -4355,7 +4355,7 @@ glslang und SPIRV-Cross geprüft. Ein Lauf von sokol-shdc schreibt ihn neu.
   der Roadmap des Spiels es will, notfalls für immer. Leichteres wirft er ab, siehe Aufstehen unter einer Last, und ein
   eingeklemmtes Glied zieht er heraus, wenn seine Kraft reicht. Liegt der Schutt auf Rumpf oder Kopf, wiegt er 300 kg
   oder mehr, oder hängt der Fuß hinter einem Balken fest, kommt er meist nicht frei. Den Block mit dem freien Bein
-  wegzudrücken oder anzuheben, versucht er nicht.
+  wegzudrücken oder anzuheben, versucht er nicht; das soll später das Netz nach Aufnahmen lernen, siehe E17 der Roadmap.
 - Box3D hält Kontakte weich. Presst ein Ragdoll, der mit 1 000 N s gegen Beton fliegt, eine Hand mit 13 m/s an die
   Wand, kann sie für einen Schritt mit ihrem Mittelpunkt 5 mm in ihr liegen, bevor ihr Kontakt sie herausdrückt. Im Test
   der Wand bleibt kein Knochen zwei Schritte in Folge in ihr.

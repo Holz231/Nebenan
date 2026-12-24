@@ -18303,6 +18303,23 @@ Bibliothek geprüft, ob er dort ansetzen kann; gemessen ist noch keiner, außer 
   zuerst nach 40 bis 55 statt 23 bis 31 % der Treffer. Jetzt gilt das Maß nur bis 75° Neigung des Kopfes über dem
   Becken. Damit fällt der Kopf nach 26 bis 34 % zuerst, und die Figur steht fast so oft wie mit dem Maß. Siehe README
   „Stürze nach dem Auffangen“.
+- **E17, sich befreien und aufstehen nach eigenen Aufnahmen.** Notiert am 24. Dezember 2026 auf Wunsch des Nutzers, für
+  später, nicht vor Training 9: Unter einer Last wegdrücken, ein Glied herausziehen und aufstehen soll das Netz einmal
+  nach Aufnahmen eines Menschen tun. Das ersetzt dann das Wegdrücken mit Motoren, das deshalb nicht im Repo ist (siehe
+  „Wegdrücken mit dem freien Bein“), und könnte auch das Herausziehen mit Motoren (`nbPullFree`) ersetzen.
+  **Was da ist:** 13 Aufnahmen von CMU, davon neun zum Aufstehen aus Bauch-, Seiten- und Rückenlage, zwei vom Stolpern,
+  eine vom Ausrutschen, ein Sturz. Aus den neun werden gespiegelt 20 Bewegungen, 18 davon enden im Stehen. Ohne Netz
+  steht die Figur damit in 48 von 48 Läufen auf; ob sie dem Netz reichen, zeigt erst Training 9, das Aufstehen als
+  Erstes übt. Vom Wegdrücken und Herausziehen unter einer Last ist keine dabei; das ganze Archiv von CMU ist danach
+  nicht durchsucht.
+  **Was aufzunehmen wäre,** das Wichtigste zuerst: Aufstehen aus allen drei Lagen, langsam und schnell; auf dem Rücken
+  mit einem eingeklemmten Bein und mit dem anderen Fuß drückend; Arm oder Bein herausziehen, auf Rücken und Bauch;
+  wegkriechen und aufstehen in einem Stück. Als Last ein leerer Karton oder Schaumstoff, nie etwas Schweres, mit
+  aufgeschriebener Größe und Lage; je drei bis fünf Durchgänge, eine Körperseite genügt, denn die Daten werden
+  gespiegelt; BVH mit ganzem Körper und mindestens 30 Bildern in der Sekunde. Zuerst eine Probeaufnahme.
+  **Was dafür fehlt:** Eine Aufnahme zeigt die Haltung, nicht die Kraft. Damit das Netz gegen eine Last drücken lernt,
+  muss im Simulator des Trainings eine auf der Figur liegen, und die Bibliothek muss eine eingeklemmte Figur dem Netz
+  geben, statt sie schlaff warten zu lassen. Beides ist nicht gebaut. Lohnend erst, wenn Training 9 aufsteht.
 
 #### Paket F: Feinschliff der Steuerung über die Bank
 
@@ -20371,6 +20388,43 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Wegdrücken mit dem freien Bein: gebaut, gemessen, wieder herausgenommen (24. Dezember 2026)
+
+Offen war im nächsten Abschnitt, dass eine eingeklemmte Figur die Last nicht mit dem freien Bein wegdrückt. Es ist
+gebaut und unter Linux geprüft worden (349 Tests), aber auf Wunsch des Nutzers nicht im Repo: Beim Training hilft es
+nicht. Es liefe nur bei einer schlaffen Figur, die das Netz nicht führt, und ändert weder das Netz noch seine Daten. In
+Zukunft soll das Netz es aus Aufnahmen eines Menschen lernen, siehe E17.
+
+**Wie es ging**, ohne IK, also ohne eine berechnete Haltung des Beins: Strahlen von der Hüfte aus suchen auf der Last
+eine Stelle, die der Fuß eines freien Beins erreicht. Ein Motor von Box3D zieht das Knie an, mit höchstens 1,5 m/s und
+250 N. Ist das Bein gebeugt, zieht er den Fuß an die Stelle und drückt dort senkrecht auf die Fläche, mit höchstens
+1 500 N. Das ist die Hälfte dessen, was 20 trainierte Männer im Sitzen mit beiden Beinen drückten (Donath u. a. 2014,
+wie unten); die Hälfte für ein Bein ist eine eigene Annahme. Dazu versuchte die Figur das Ziehen auch noch, wenn die
+Reibung am Glied das 4,5-Fache ihrer Kraft ist, statt nur bis zum Doppelten.
+
+**Was es brachte.** Je Last 110 Saaten mit Block und Balken, auf Arm und Bein. Gezählt sind die Figuren, die die Last
+festhielt, und wie viele davon nach 25 s stehen:
+
+| Last | festgehalten | wie im Repo | mit mehr Versuchen | dazu mit dem Bein |
+| --- | ---: | ---: | ---: | ---: |
+| 60 kg | 97 | 86 | 86 | 93 |
+| 100 kg | 150 | 101 | 109 | 129 |
+| 150 kg | 180 | 54 | 62 | 82 |
+| 300 kg | 198 | 11 | 19 | 19 |
+| 800 kg | 225 | 2 | 4 | 4 |
+
+Das Bein hilft also bis 150 kg, darüber nicht. Die meisten Figuren haben kein freies Bein nah genug an der Last. Das
+Ziehen riss die Gelenke nicht auf: Lücken bis 18 cm gab es unter 800 kg gleich am Anfang eines Zugs, kurz nachdem der
+Block auf die Figur gefallen war. Nach den ersten 0,2 s waren es höchstens 3 cm (40 Saaten je Fall, 150 bis 800 kg).
+
+**Was nicht ging:** entlang des Beins drücken statt senkrecht auf die Fläche (der Fuß rutscht ab, 123 statt 129 von 498
+Figuren unter 150 und 300 kg), den Fuß eines gestreckten Beins gerade heranziehen (es ist in seiner Richtung gesperrt,
+das Knie muss zuerst hoch), zugleich drücken und mit voller Kraft ziehen und länger oder öfter versuchen (beides kein
+Gewinn). Mit berechneter Haltung des Knies, also IK, war es nicht besser (108 gegen 109).
+
+Der Code liegt mit seinen Tests auf dem PC des Nutzers als `~/t8/wegdruecken_2026-12-24.patch`, gegen aecee4c. Das
+Herausziehen aus dem nächsten Abschnitt bleibt im Repo.
+
 ### Ein eingeklemmtes Glied herausziehen (24. Dezember 2026)
 
 Der Nutzer wollte auch den Rest von F51 gelöst haben, der im nächsten Abschnitt offen blieb: „eingeklemmtes Bein
@@ -20443,7 +20497,8 @@ Körper, 243 Läufe, gleiche Ergebnisse). Unter 80 kg stehen dort jetzt 76 statt
 von 140. 200 Figuren kosten so viel wie vorher (im Mittel aus acht Läufen bestenfalls 0,86 ms je Schritt, alt wie neu).
 
 *Offen:* Unter Balken auf den Beinen kommt sie ab 150 kg fast nie frei, und die Last mit dem freien Bein wegzudrücken
-oder anzuheben, versucht sie nicht. Liegt die Last auf dem Rumpf, wartet sie weiter.
+oder anzuheben, versucht sie nicht (das Wegdrücken soll später das Netz nach Aufnahmen lernen, siehe den vorigen
+Abschnitt und E17). Liegt die Last auf dem Rumpf, wartet sie weiter.
 
 ### Aufstehen unter einer Last: Die Figur wirft ab, was sie abwerfen kann (24. Dezember 2026)
 
