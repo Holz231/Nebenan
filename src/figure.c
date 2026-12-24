@@ -197,6 +197,19 @@
 #define NB_GETUP_FADE 0.5f
 #define NB_WAKE_SKIN 0.01f
 
+// A figure that gets up with a loose body within this many meters of its pelvis along every axis, for a humanoid of
+// 1.8 m, gets up with dynamic bones, see nbDriveGettingUp: farther than it reaches from there, lying or standing. It
+// breaks off once its pelvis is this far off where it should be, in meters for a humanoid of 1.8 m and in radians: with
+// the 0.2 m and 0.5 of a standing figure, see NB_FOLLOW_LET_GO, it broke off 51 and 76 times in 200 runs among stones
+// of 20 and 300 kg instead of 21 and 30.
+#define NB_GETUP_REACH 1.2f
+#define NB_GETUP_LET_GO 0.3f
+#define NB_GETUP_LET_GO_TURN 1.0f
+
+// Once it stands, its bones are kinematic again when none is farther than this from where the clip puts it, in meters
+// for a humanoid of 1.8 m, see nbUpdateFollowing
+#define NB_GETUP_SETTLED 0.05f
+
 // What a bone with a spring carries hangs beside the body when its center of mass at rest lies this part of the stand
 // height or more beside the axis up through the root, an arm: a hit does not swing it into the body, and it hangs on as
 // a pendulum when the trunk turns, see nbFlinch and nbLagCarried
@@ -10790,7 +10803,7 @@ void nbLayHits( nbWorld* world, float timeStep )
 		{
 			continue;
 		}
-		anyStands |= ( f->state == nb_figureAnimated || f->state == nb_figureGettingUp ) && f->following == false;
+		anyStands |= ( f->state == nb_figureAnimated && f->following == false ) || f->state == nb_figureGettingUp;
 		nbFollowBends( f );
 		if ( f->pressed )
 		{
@@ -10798,7 +10811,8 @@ void nbLayHits( nbWorld* world, float timeStep )
 		}
 	}
 
-	// What a figure stops that stands has to know how it moved before, see nbKeepMomentum
+	// What a figure stops that stands has to know how it moved before, see nbKeepMomentum, and what hits one that gets
+	// up, see nbSpeedToBone
 	world->velocities.count = 0;
 	world->velocitiesMapped = false;
 	if ( anyStands )
@@ -10889,7 +10903,13 @@ static void nbTakeHit( nbWorld* world, nbFigure* f, int bone, b3Vec3 impulse, b3
 	}
 	else
 	{
+		// Debris that hit the dynamic bones of one that gets up pushed them in the step already, see nbDriveGettingUp
+		bool pushed = fromDebris && f->following;
 		nbFall( world, f, f->state == nb_figureRagdoll );
+		if ( pushed )
+		{
+			return;
+		}
 	}
 	nbHitBones( f, bone, impulse, point );
 }
@@ -11262,6 +11282,18 @@ static const b3BodyVelocity* nbFindBefore( nbWorld* world, b3BodyId bodyId )
 static float nbSpeedAt( b3Vec3 velocity, b3Vec3 turn, b3Vec3 arm, b3Vec3 direction )
 {
 	return b3Dot( b3Add( velocity, b3Cross( turn, arm ) ), direction );
+}
+
+// How fast the body of a hit itself moved toward the bone it hit before the step, zero where it slept or moved away
+static float nbSpeedToBone( nbWorld* world, const nbBoneHit* hit )
+{
+	const b3BodyVelocity* before = nbFindBefore( world, hit->other );
+	if ( before == NULL )
+	{
+		return 0.0f;
+	}
+	b3Vec3 arm = b3SubPos( hit->point, b3Body_GetWorldCenter( hit->other ) );
+	return b3MaxFloat( 0.0f, nbSpeedAt( before->linearVelocity, before->angularVelocity, arm, hit->toBone ) );
 }
 
 // The other body of a contact if it is a dynamic one and no bone of a figure, else a null id. With whether the body is
@@ -11786,6 +11818,11 @@ static void nbCollectDebrisHits( nbWorld* world )
 		if ( f->following )
 		{
 			impulse = nbFindPush( hit->boneBody, hit->shapeIdA, hit->shapeIdB ).impulse;
+			// The hand of one that gets up into a stone at rest is no hit either, though the contact stopped the hand
+			if ( f->state == nb_figureGettingUp )
+			{
+				impulse = b3MinFloat( impulse, hit->mass * nbSpeedToBone( world, hit ) );
+			}
 			// A figure whose clip strikes is not hit by the bones of the figures it runs into, see nbFigure_Strike
 			if ( f->striking && f->playing && nbFigureOfBody( world, hit->other, NULL ) != NB_NULL_INDEX )
 			{
@@ -12135,6 +12172,15 @@ static void nbFollowClip( nbFigure* f, float timeStep )
 	nbFollowJoints( f, timeStep );
 }
 
+// How far the pelvis of a figure that follows its clip is from where the clip puts it, and by what angle it is turned
+static float nbPelvisOffClip( const nbFigure* f, float* angle )
+{
+	b3WorldTransform pelvis = b3Body_GetTransform( f->bones[0].bodyId );
+	b3WorldTransform target = f->followTargets[0];
+	*angle = b3Length( nbTurnBetween( target.q, pelvis.q ) );
+	return b3Length( b3SubPos( pelvis.p, target.p ) );
+}
+
 // Near another figure a standing figure follows its clip with dynamic bones. Pushed or turned so far that its pelvis is off
 // the clip by more than the drives bring back, it lets go and catches itself, and false tells the update so. A while after
 // the last figure left and back on its clip, its bones are kinematic again and the clip blends in from where they stand.
@@ -12150,10 +12196,8 @@ static bool nbUpdateFollowing( nbWorld* world, nbFigure* f, float timeStep )
 	}
 
 	f->apartTime = f->engaged ? 0.0f : f->apartTime + timeStep;
-	b3WorldTransform pelvis = b3Body_GetTransform( f->bones[0].bodyId );
-	b3WorldTransform target = f->followTargets[0];
-	float distance = b3Length( b3SubPos( pelvis.p, target.p ) );
-	float angle = b3Length( nbTurnBetween( target.q, pelvis.q ) );
+	float angle;
+	float distance = nbPelvisOffClip( f, &angle );
 	float scale = nbFigureScale( f );
 
 	// The bone farthest from the clip
@@ -12179,7 +12223,11 @@ static bool nbUpdateFollowing( nbWorld* world, nbFigure* f, float timeStep )
 		return false;
 	}
 
-	if ( f->apartTime >= NB_FOLLOW_HOLD && distance < NB_FOLLOW_SETTLED * scale && angle < NB_FOLLOW_SETTLED_TURN )
+	// One that only got up beside something loose, see nbDriveGettingUp, waits for no other figure to come back but for
+	// every bone to be back on the clip: one still held by a stone would push it as heavy as the world. With the second
+	// of a fight it lagged behind and fell when the program ran off with it as soon as it stood.
+	bool done = f->def.engageRadius > 0.0f ? f->apartTime >= NB_FOLLOW_HOLD : farthest < NB_GETUP_SETTLED * scale;
+	if ( done && distance < NB_FOLLOW_SETTLED * scale && angle < NB_FOLLOW_SETTLED_TURN )
 	{
 		b3WorldTransform root;
 		nbReadPose( f, f->pose, &root );
@@ -12193,7 +12241,8 @@ static bool nbUpdateFollowing( nbWorld* world, nbFigure* f, float timeStep )
 //----------------------------------------------------------------------------------------------------------------------
 // Update
 
-static void nbUpdateGettingUpPose( nbFigure* f, float advance, float timeStep );
+static void nbUpdateGettingUpPose( nbWorld* world, int index, nbFigure* f, float advance, float timeStep );
+static void nbDriveGettingUp( nbWorld* world, int index, nbFigure* f, float timeStep );
 
 // The bones with a spring of their own swing after a hit, see nbBoneDef::flinch and nbFlinch, parents first. A bone lags
 // behind what carries it: what its parent gained in turning over a step it turns back against it, and as its joint
@@ -12689,8 +12738,10 @@ static void nbUpdateAnimated( nbWorld* world, int index, nbFigure* f, float time
 		f->pushed = pushed;
 	}
 
-	// Near another figure it follows its clip with dynamic bones, and what pushes them moves them
-	if ( ghost == false && f->def.engageRadius > 0.0f && nbUpdateFollowing( world, f, timeStep ) == false )
+	// Near another figure it follows its clip with dynamic bones, and what pushes them moves them, as after it got up
+	// beside something loose, see nbDriveGettingUp
+	if ( ghost == false && ( f->def.engageRadius > 0.0f || f->following ) &&
+		 nbUpdateFollowing( world, f, timeStep ) == false )
 	{
 		return;
 	}
@@ -13279,8 +13330,8 @@ static bool nbGetsUpAfterBank( const nbFigure* f, nbShift shift )
 // pelvis, facing as the bank faces a root, its pelvis z axis laid flat or else its y axis, see nbBankSample; the frame
 // of the bank whose pose and root lie nearest it, see nbBankFindLying; and that motion played through from there, the
 // pose it lies in fading into it over NB_GETUP_FADE, see nbMatchStartThrough. The network of nbFigure_SetGetUp drives
-// its bones after the animation; without one, or where the network does not take it, its bones are kinematic and it is
-// a figure that gets up, nb_figureGettingUp, as after the clips of the library, see nbUpdateGettingUp. At the end of the
+// its bones after the animation; without one, or where the network does not take it, it is a figure that gets up,
+// nb_figureGettingUp, as after the clips of the library, see nbUpdateGettingUp and nbDriveGettingUp. At the end of the
 // motion it walks after its bank again.
 static bool nbStartGetUpAfterBank( nbWorld* world, nbFigure* f, b3Pos ground, b3Vec3 up )
 {
@@ -13447,12 +13498,13 @@ static void nbUpdateRagdoll( nbWorld* world, int index, nbFigure* f, float timeS
 		nbStartGetUp( world, index, f, ground, up, shift );
 		if ( f->shiftLeft > 0.0f )
 		{
+			memcpy( f->pose, f->lyingPose, sizeof( b3Quat ) * (size_t)f->boneCount );
 			nbComputePose( f, f->shiftFrom, f->lyingPose, f->targets );
-			nbDriveBodies( f, timeStep );
+			nbDriveGettingUp( world, index, f, timeStep );
 		}
 		else
 		{
-			nbUpdateGettingUpPose( f, 0.0f, timeStep );
+			nbUpdateGettingUpPose( world, index, f, 0.0f, timeStep );
 		}
 	}
 }
@@ -13467,13 +13519,61 @@ static b3Quat nbBlendQuats( b3Quat from, b3Quat to, float alpha )
 	return b3NormalizeQuat( q );
 }
 
+static bool nbLooseBodyFcn( b3ShapeId shapeId, void* context )
+{
+	nbFigureQuery* query = context;
+	if ( b3Shape_IsSensor( shapeId ) || b3Body_GetType( b3Shape_GetBody( shapeId ) ) != b3_dynamicBody ||
+		 nbSkipShape( query, shapeId ) )
+	{
+		return true;
+	}
+	query->hit = true;
+	return false;
+}
+
+// Does a body that can move lie where a figure that gets up may meet it, a stone or the bones of another figure?
+static bool nbLooseBodyNear( const nbWorld* world, int index, const nbFigure* f )
+{
+	b3Pos pelvis = b3Body_GetPosition( f->bones[0].bodyId );
+	float reach = NB_GETUP_REACH * nbFigureScale( f );
+	b3Vec3 extent = { reach, reach, reach };
+	b3AABB box = { b3ToVec3( b3OffsetPos( pelvis, b3Neg( extent ) ) ), b3ToVec3( b3OffsetPos( pelvis, extent ) ) };
+	nbFigureQuery query = { world, index, false, false, 1.0f, b3Vec3_zero, pelvis, b3_nullShapeId, false, false };
+	b3World_OverlapAABB( world->physicsWorld, box, nbFigureQueryFilter( world, index ), nbLooseBodyFcn, &query );
+	return query.hit;
+}
+
+// The bones of a figure that gets up go where the clip puts them, kinematic where nothing lies about, which costs Box3D
+// nothing to solve. Beside something loose they are dynamic and follow the clip as those of a figure near another one,
+// see nbFollowClip: with no more force than the clip takes and the weight of the bones, so a stone it cannot move holds
+// the arm and the body rises beside it, and a hand rests on the ground instead of in it. As kinematic bones they pushed
+// whatever lay there as if it weighed nothing: until 24 December 2026 a figure that got up between eight stones of
+// 300 kg pressed on them with millions of newtons for a step and gave them 9 kJ, in the mean of 200 runs, and stones of
+// 5 kg flew 12 m. The bones stay dynamic until the figure stands calm, see nbUpdateFollowing.
+static void nbDriveGettingUp( nbWorld* world, int index, nbFigure* f, float timeStep )
+{
+	if ( f->following == false && nbLooseBodyNear( world, index, f ) )
+	{
+		nbBeginFollowing( world, f );
+	}
+	if ( f->following )
+	{
+		nbFollowClip( f, timeStep );
+		f->speed = b3Length( nbAverageVelocity( f ) );
+	}
+	else
+	{
+		nbDriveBodies( f, timeStep );
+	}
+}
+
 // The pose of a figure that gets up: its get-up clip, blended in from the pose the ragdoll lay in over the first part of
 // the clip, the root as well as the bones in the frames of their parents, as Overgrowth blends from the ragdoll. A bone
 // turns from how it lay toward the clip the way that was shorter as it began to get up, see nbStartGetUp, and stays on
 // it: one that lay about half a turn from the clip would otherwise flip to the other way whenever the clip moves it past
 // half a turn, and jump. The sign of the clip stays on the side of its sample the step before, which waits in the fade
 // pose, a figure that gets up does not fade.
-static void nbUpdateGettingUpPose( nbFigure* f, float advance, float timeStep )
+static void nbUpdateGettingUpPose( nbWorld* world, int index, nbFigure* f, float advance, float timeStep )
 {
 	const nbClip* clip = f->clips[f->getUpClip];
 	f->getUpTime += b3MaxFloat( f->def.getUpSpeed, 0.01f ) * advance;
@@ -13490,10 +13590,11 @@ static void nbUpdateGettingUpPose( nbFigure* f, float advance, float timeStep )
 		f->pose[i] = nbBlendQuats( f->lyingPose[i], sample, blend );
 	}
 	nbComputePose( f, root, f->pose, f->targets );
-	nbDriveBodies( f, timeStep );
+	nbDriveGettingUp( world, index, f, timeStep );
 }
 
-// A figure that gets up: debris or a body on it breaks it off, else the clip plays to its end and the figure stands
+// A figure that gets up: debris or a body on it breaks it off, or what lies beside it if it holds the pelvis back, else
+// the clip plays to its end and the figure stands
 static void nbUpdateGettingUp( nbWorld* world, int index, nbFigure* f, float timeStep, b3Vec3 up )
 {
 	if ( f->debrisImpulse > 0.0f )
@@ -13512,9 +13613,20 @@ static void nbUpdateGettingUp( nbWorld* world, int index, nbFigure* f, float tim
 		return;
 	}
 
-	// Getting up after the bank to get up after, kinematic, see nbStartGetUpAfterBank: its motion plays as the bank of a
-	// standing figure plays, see nbUpdateAnimated, and at its end the figure stands and walks after its bank. A clip the
-	// game played while it got up it does not play, as after the clips of the library, see nbStand.
+	if ( f->following )
+	{
+		float angle;
+		float distance = nbPelvisOffClip( f, &angle );
+		if ( distance > NB_GETUP_LET_GO * nbFigureScale( f ) || angle > NB_GETUP_LET_GO_TURN )
+		{
+			nbFall( world, f, false );
+			return;
+		}
+	}
+
+	// Getting up after the bank to get up after, without a network, see nbStartGetUpAfterBank: its motion plays as the
+	// bank of a standing figure plays, see nbUpdateAnimated, and at its end the figure stands and walks after its bank.
+	// A clip the game played while it got up it does not play, as after the clips of the library, see nbStand.
 	if ( f->matchThrough )
 	{
 		f->playing = false;
@@ -13526,7 +13638,7 @@ static void nbUpdateGettingUp( nbWorld* world, int index, nbFigure* f, float tim
 			return;
 		}
 		nbComputePose( f, b3MulWorldTransforms( f->frame, f->root ), f->pose, f->targets );
-		nbDriveBodies( f, timeStep );
+		nbDriveGettingUp( world, index, f, timeStep );
 		f->animatedStep = timeStep;
 		if ( f->matchThrough == false )
 		{
@@ -13548,11 +13660,11 @@ static void nbUpdateGettingUp( nbWorld* world, int index, nbFigure* f, float tim
 		b3WorldTransform root = { b3LerpPosition( f->shiftFrom.p, f->lyingRoot.p, smooth ),
 								  b3NormalizeQuat( b3MulQuat( turn, f->lyingRoot.q ) ) };
 		nbComputePose( f, root, f->lyingPose, f->targets );
-		nbDriveBodies( f, timeStep );
+		nbDriveGettingUp( world, index, f, timeStep );
 		return;
 	}
 
-	nbUpdateGettingUpPose( f, timeStep, timeStep );
+	nbUpdateGettingUpPose( world, index, f, timeStep, timeStep );
 	if ( f->getUpTime >= nbClipDuration( f->clips[f->getUpClip] ) )
 	{
 		nbStand( world, f );
@@ -13798,7 +13910,7 @@ nbFigureId nbCreateFigure( nbWorldId worldId, const nbFigureDef* def )
 	f->fadePose = nbAlloc( sizeof( b3Quat ) * (size_t)boneCount );
 	f->lyingPose = nbAlloc( sizeof( b3Quat ) * (size_t)boneCount );
 	f->targets = nbAlloc( sizeof( b3WorldTransform ) * (size_t)boneCount );
-	if ( def->engageRadius > 0.0f )
+	if ( def->engageRadius > 0.0f || def->canGetUp )
 	{
 		f->followJoints = nbAlloc( sizeof( b3JointId ) * (size_t)boneCount );
 		f->followTargets = nbAlloc( sizeof( b3WorldTransform ) * (size_t)boneCount );

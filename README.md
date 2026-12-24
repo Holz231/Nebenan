@@ -2579,16 +2579,27 @@ gedämpft und schläft ein.
 
 **Aufstehen.** Liegt eine Figur nach `getUpDelay` (1 s) eine Viertelsekunde still, prüft sie in jedem achten Update, ob
 sie aufstehen kann: tragender Boden unter dem Becken, nichts, was von oben auf ihr liegt, und Platz, um sich
-aufzurichten und vor sich zu knien. Sonst wartet sie und sagt, worauf (`nbFigureInfo::wait`). Dann werden ihre Knochen
-wieder kinematisch und folgen einem Clip vom Bauch oder vom Rücken, je nachdem, wie sie liegt, gedreht nach ihrer
-Wirbelsäule. Der Clip blendet in seinen ersten 0,8 s aus der Haltung ein, in der sie lag, Knochen für Knochen im Rahmen
-seines Elternknochens, wie Overgrowth vom Ragdoll zur Animation überblendet. Jeder Knochen dreht dabei den Weg, der zu
-Beginn der kürzere war, und bleibt auf ihm: Bis `active-ragdoll-36` nahm er in jedem Schritt den kürzeren, und lag er
-etwa eine halbe Drehung vom Clip entfernt, sprang er auf die andere Seite, sobald der Clip ihn über die halbe Drehung
-trug, ein Arm einen Meter in einem Schritt. Wo nichts springt, rechnet das Bit für Bit wie vorher. Am Ende steht sie, wo
-der Clip sie hingebracht hat, und geht in den Stand über. Ein Treffer mit einem Viertel des Impulses, der sie sonst
-umwirft, oder eine Last von einem Viertel bricht das Aufstehen ab. Was ihre Knochen dabei selbst beiseiteschieben, zählt
-nicht, nur was auf sie zukommt oder auf ihr lastet.
+aufzurichten und vor sich zu knien. Sonst wartet sie und sagt, worauf (`nbFigureInfo::wait`). Dann folgen ihre Knochen
+einem Clip vom Bauch oder vom Rücken, je nachdem, wie sie liegt, gedreht nach ihrer Wirbelsäule. Der Clip blendet in
+seinen ersten 0,8 s aus der Haltung ein, in der sie lag, Knochen für Knochen im Rahmen seines Elternknochens, wie
+Overgrowth vom Ragdoll zur Animation überblendet. Jeder Knochen dreht dabei den Weg, der zu Beginn der kürzere war, und
+bleibt auf ihm: Bis `active-ragdoll-36` nahm er in jedem Schritt den kürzeren, und lag er etwa eine halbe Drehung vom
+Clip entfernt, sprang er auf die andere Seite, sobald der Clip ihn über die halbe Drehung trug, ein Arm einen Meter in
+einem Schritt. Wo nichts springt, rechnet das Bit für Bit wie vorher. Am Ende steht sie, wo der Clip sie hingebracht
+hat, und geht in den Stand über. Ein Treffer mit einem Viertel des Impulses, der sie sonst umwirft, oder eine Last von
+einem Viertel bricht das Aufstehen ab. Was ihre Knochen dabei selbst beiseiteschieben, zählt nicht, nur was auf sie
+zukommt oder auf ihr lastet.
+
+**Aufstehen zwischen Schutt.** Liegt nichts Loses in der Nähe, sind die Knochen beim Aufstehen kinematisch und kosten
+Box3D nichts. Liegt dagegen ein Stein, eine Kiste oder eine andere schlaffe Figur weniger als 1,2 m vom Becken, bleiben
+sie dynamisch und folgen dem Clip wie die eines Kämpfers, siehe Kämpfer machen die Bewegung selbst: mit höchstens der
+Kraft, die der Clip braucht, und dem Gewicht des Knochens mal `nbFigureMotors::followStrength` mehr. Einen leichten
+Stein schiebt sie so beiseite, an einem schweren kommt sie nicht vorbei: Der Arm bleibt hängen, und der Körper richtet
+sich daneben auf. Hält sie etwas so fest, dass ihr Becken mehr als 30 cm oder 1 rad vom Clip abkommt, fällt sie und
+versucht es wieder. `nbFigureInfo::following` sagt, dass sie so aufsteht. Sobald sie steht und kein Knochen mehr hängt,
+sind ihre Knochen wieder kinematisch. Bis 24. Dezember 2026 waren sie es immer, so schwer wie die Welt: Zwischen acht
+Steinen von 300 kg drückte eine Figur mit bis zu 6,5 Millionen N, jetzt mit höchstens 3 600 N, siehe die Roadmap. Ein
+Spiel ruft dafür nichts auf.
 
 **Platz zum Aufstehen suchen.** Fehlt einem Menschen der Bibliothek nur der Platz, etwa mit dem Kopf unter einem Tisch
 oder an der Kante einer Platte über ihm, rückt er, statt zu warten, nach Kapitel 26.15 der Roadmap des Spiels. Er sucht
@@ -2597,9 +2608,9 @@ Vierteldrehung in jede Richtung und um eine halbe um sein Becken gedreht. Eine S
 höchstens 20 cm höher oder tiefer, Platz zum Aufstehen dort, und einen Weg für den liegenden Körper, eine Kapsel entlang
 der Wirbelsäule knapp über dem Boden: verschoben nichts Festes auf dem Weg, gedreht nichts Festes auf halbem Weg und am
 Ende. Dann bleiben seine Knochen in der Haltung, in der er lag, und er rückt mit 0,5 m/s oder dreht sich mit 2 rad/s
-dorthin, langsam an und aus, und steht von dort auf wie sonst. Was sich bewegt, schiebt er beiseite. Findet er keine
-Stelle, wartet er (`nb_waitRoom`). `nbFigureInfo::shifting` sagt, ob eine Figur gerade rückt, `shiftCount` und
-`nbFigureStats::shiftCount` zählen, wie oft. Ein Spiel ruft dafür nichts auf.
+dorthin, langsam an und aus, und steht von dort auf wie sonst. Was sich bewegen lässt, schiebt er dabei beiseite, so
+weit seine Kraft reicht. Findet er keine Stelle, wartet er (`nb_waitRoom`). `nbFigureInfo::shifting` sagt, ob eine Figur
+gerade rückt, `shiftCount` und `nbFigureStats::shiftCount` zählen, wie oft. Ein Spiel ruft dafür nichts auf.
 
 **Aufwachen im Stand.** Ein Ragdoll, der auf seinen Füßen zur Ruhe kommt, wacht stehend auf, nach Kapitel 26.15 der
 Roadmap des Spiels, wie WakeUp in Overgrowth das Stehen vom Fallen, Überschlagen und Rollen unterscheidet. So hängt eine
@@ -3282,7 +3293,7 @@ beim Einbinden nicht gebaut.
 | `muscles` | aus | Die Gelenke ziehen mit genäherten Muskeln, siehe Muskeln. Aus nehmen sie die verlangte Kraft sofort und ziehen bei jeder Geschwindigkeit gleich stark |
 | `tenseTime`, `relaxTime` | 0,03 s, 0,08 s | Mit Muskeln: Zeitkonstanten, in denen ein Muskel die verlangte Kraft hinauf und hinab erreicht. Null folgt sofort |
 | `brakeStrength` | 1,5 | Mit Muskeln: So viel mehr hält ein Gelenk, das gegen seine Richtung gedreht wird, siehe `nbBoneDef::maxSpeed` |
-| `followStrength` | 1 | Mit `engageRadius`: Mit so viel mal dem Gewicht seines Knochens hält jeder Antrieb einer folgenden Figur gegen Störungen, zusätzlich zu der Kraft, mit der der Clip den Knochen beschleunigt. Darunter kleben die Füße am Boden, darüber drücken sich zwei Kämpfer stärker als ein Mensch auf seinen Füßen |
+| `followStrength` | 1 | Mit `engageRadius` und beim Aufstehen neben Losem: Mit so viel mal dem Gewicht seines Knochens hält jeder Antrieb einer folgenden Figur gegen Störungen, zusätzlich zu der Kraft, mit der der Clip den Knochen beschleunigt. Darunter kleben die Füße am Boden, darüber drücken sich zwei Kämpfer stärker als ein Mensch auf seinen Füßen |
 
 | Knochen (`nbBoneDef`) | Standard | Wirkung |
 | --- | --- | --- |
@@ -4182,7 +4193,7 @@ lange die Threads im Löser rechnen und worauf sie sonst warten.
 ## Tests und Benchmark
 
 ```sh
-build/bin/nebenan_test            # 337 Tests: Geometrie, Voronoi, Hüllen, Öffnungen, Stöße, Stützgraph, Etagen, Lastprüfung, Mauern, Schutt, Ruhe, Durchschlagen, Threads, Knoten, große Blöcke, Gelenke in Paketen und Gebieten, Suchbaum, Kontaktlisten, Streaming, Stream, Laden im Hintergrund, Speichern und Zurückholen, gemeinsamer Thread-Pool, Ruhe-Prüfung auf den Workern, Schritt auf eigenem Thread, Schritte pro Bild, Takt der Physik, Wahl der Threads, Profil und Skalierung, Figuren, Ausgleichsschritt, Abfangen, rudernde Arme, Muskeln, Treffer entlang des Skeletts, Kegel je Richtung, Gelenke wie beim Menschen, Drehung um die Längsachse, Armature, ruhiger Kopf, Drücken, Füße auf dem Boden, Platz zum Aufstehen, Ragdoll durch die Wand, dünne Bretter, Bank der Bewegungen, Steuerung über die Bank, Determinismus …
+build/bin/nebenan_test            # 338 Tests: Geometrie, Voronoi, Hüllen, Öffnungen, Stöße, Stützgraph, Etagen, Lastprüfung, Mauern, Schutt, Ruhe, Durchschlagen, Threads, Knoten, große Blöcke, Gelenke in Paketen und Gebieten, Suchbaum, Kontaktlisten, Streaming, Stream, Laden im Hintergrund, Speichern und Zurückholen, gemeinsamer Thread-Pool, Ruhe-Prüfung auf den Workern, Schritt auf eigenem Thread, Schritte pro Bild, Takt der Physik, Wahl der Threads, Profil und Skalierung, Figuren, Ausgleichsschritt, Abfangen, rudernde Arme, Muskeln, Treffer entlang des Skeletts, Kegel je Richtung, Gelenke wie beim Menschen, Drehung um die Längsachse, Armature, ruhiger Kopf, Drücken, Füße auf dem Boden, Platz zum Aufstehen, Ragdoll durch die Wand, dünne Bretter, Bank der Bewegungen, Steuerung über die Bank, Determinismus …
 build/bin/nebenan_benchmark 4     # Zahl = Threads für Bruch und Physik, 0 = so viele, wie ein Spiel nähme
 build/bin/nebenan_benchmark scaling   # die Städte unter Beschuss mit 1, 2, 4 … Threads und die Tabelle der Skalierung
 build/bin/nebenan_benchmark rates     # die Städte unter Beschuss mit 30, 60 und 120 Hz, was eine simulierte Sekunde kostet

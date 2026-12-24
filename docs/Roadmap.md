@@ -20371,6 +20371,70 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Aufstehen zwischen schwerem Schutt (24. Dezember 2026)
+
+Der Nutzer wollte auch das gelöst haben, was im nächsten Abschnitt offen blieb: „Ja, beheben“. Gemessen gegen 441ee21,
+mit eigenen Messprogrammen, die nicht im Repo liegen.
+
+**Ursache.** Beim Aufstehen waren alle Knochen kinematisch, für Box3D also so schwer wie die Welt. Was im Weg lag, bekam
+jede Kraft, die nötig war, damit der Knochen in diesem Schritt dort ankommt, wo der Clip ihn haben will.
+
+**Gebaut** (`nbDriveGettingUp`). Liegt etwas Loses im Umkreis von 1,2 m um das Becken, auch eine andere schlaffe Figur,
+steht die Figur mit dynamischen Knochen auf und folgt dem Clip mit begrenzter Kraft, wie ein Kämpfer seinem Clip folgt
+(F64). Kommt ihr Becken mehr als 30 cm oder 1 rad vom Clip ab, fällt sie und versucht es wieder. Steht sie und ist kein
+Knochen mehr als 5 cm vom Clip weg, sind die Knochen wieder kinematisch. Ohne Loses in der Nähe steht sie auf wie
+bisher, Bit für Bit. Dazu zwei Regeln für Treffer, solange sie so aufsteht: Als Treffer zählt nur, was sich vor dem
+Schritt selbst auf den Knochen zubewegt hat, nicht die eigene Hand an einem ruhenden Stein (`nbSpeedToBone`). Und wirft
+Schutt sie um, bekommen ihre Knochen den Stoß nicht ein zweites Mal, Box3D hat sie schon geschoben.
+
+Eine liegende Figur steht zwischen acht Steinen auf, je 200 Läufe mit den Clips der Bibliothek, mit 1 000 kg ohne
+Reibung. „Steht“ zählt nach 18 s, „bricht ab“ jeden Versuch.
+
+| Steine | Arbeit je Lauf, vorher | jetzt | größte Kraft, vorher | jetzt | schnellster Stein, vorher | jetzt | steht, vorher | jetzt | bricht ab, vorher | jetzt |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 5 kg | 207 J | 33 | 115 kN | 4,6 | 14,8 m/s | 6,4 | 196 | 199 | 17 | 16 |
+| 20 kg | 716 J | 35 | 432 kN | 4,0 | 13,8 m/s | 2,7 | 193 | 194 | 31 | 21 |
+| 300 kg | 9 189 J | 0,6 | 6 475 kN | 3,6 | 14,1 m/s | 0,4 | 192 | 196 | 34 | 30 |
+| 1 000 kg | 13 477 J | 11 | 13 573 kN | 3,4 | 129 m/s | 0,5 | 200 | 200 | 36 | 11 |
+
+Sie steht nach 3,5 bis 3,8 s zum ersten Mal, vorher nach 3,6 bis 4,2. In 540 Läufen mit Brettern, Steinhaufen und einer
+Kiste auf einer schrägen Ebene gab das Aufstehen den Körpern 102 kJ, jetzt 0,4. Neben einer anderen schlaffen Figur (300
+Paare) bekommt diese 7 statt 65 J je Lauf und wird höchstens 7,5 statt 38 m/s schnell, und 252 statt 238 Figuren stehen.
+Eine Tonne ohne Reibung, die mit 0,7 m/s in eine aufstehende Figur rutscht, prallte mit 0,5 m/s ab und wurde bis zu
+7,4 m/s schnell. Jetzt läuft sie nach 1 s mit 0,2 m/s weiter, höchstens mit 0,8.
+
+**Mit der Aufsteh-Bank wird es für die Figur schwerer.** Nach der aufgenommenen Bewegung bleibt sie an schweren Steinen
+öfter hängen als nach den Clips der Bibliothek. Je 100 Läufe ohne Netz: Mit 5 kg stehen nach 18 s 98 (vorher 96), mit
+20 kg 98 (97) und mit 300 kg 75 (96), nach 40 s sind es mit 300 kg 92 (97). Vorher schob sie die 300 kg weg, mit bis zu
+5,5 Millionen N. Mit 300 kg fällt sie nach dem Aufstehen 23-mal wieder um, vorher nie. Warum, ist nicht gemessen.
+
+**Ohne Berührung** liegt sie beim Aufstehen im Median 4,3 mm neben der bisherigen Bewegung, in 95 % der Fälle unter
+3,5 cm. Größer ist der Abstand an den Händen: Der Clip führt sie bis zu 18 cm durch den Boden, dynamische Hände liegen
+auf ihm. In 2 von 60 Läufen kam eine Hand dadurch für etwa 0,9 s bis zu 1,2 m ab und fand zurück. Sie steht gleich
+schnell auf, und ihre Knochen sind 0,02 s danach wieder kinematisch.
+
+**Was es kostet.** 50 Figuren, die gleichzeitig zwischen Steinen aufstehen, brauchen 2,6 ms je Schritt statt 0,4, in der
+ersten Sekunde danach 0,28 statt 0,24. Zum Vergleich: 50 schlaffe Figuren kosten 1,8 ms. Ohne Steine ist es gleich.
+
+**Nicht genommen:** Die Knochen nach dem Aufstehen noch 1 s dynamisch zu lassen, wie nach einem Kampf: Bewegt das Spiel
+die Figur gleich mit 5 m/s (`nbFigure_Move`), kommt sie nicht nach und fiel in 60 von 60 Läufen, jetzt in keinem. Mit
+der Bank standen zwischen 300 kg nach 18 s auch nur 65 statt 75. Die engeren Grenzen einer stehenden Figur, 20 cm und
+0,5 rad, beim Aufstehen: 51 statt 21 Abbrüche in 200 Läufen mit 20 kg und 76 statt 30 mit 300 kg. Eine höhere Grenze für
+die Last von oben, und Treffer auch nach dem Aufstehen nur nach dem Tempo des anderen Körpers: kein Nutzen. Nur Steine
+zählen, keine schlaffen Figuren: Dann bliebe alles wie vorher, wo zwei Figuren aufeinander liegen.
+
+**Geprüft.** Der neue Test `FigureGetUpStonesTest` lässt eine Figur allein, zwischen zwölf Steinen von 5 kg und zwischen
+zwölf von 300 kg aufstehen, und das Spiel läuft in dem Schritt nach dem Aufstehen mit ihr los. Mit 441ee21 werden die
+300 kg bis zu 0,89 m/s schnell und bekommen 495 J, jetzt 0,01 m/s und 0,0 J. 338 Tests unter Linux, MinGW und MSVC. Von
+den 53 Prüfsummen ändern sich zwei, weil in ihren Szenen eine Figur neben etwas Losem aufsteht: die der Figur,
+0x1f94a043 statt 0x3b9a823f, und die der sechs Figuren mit Netz, 0x08117ad1 statt 0x964b2499, die gleich oft fallen und
+weiterlaufen. Die Prüfung auf Speicherfehler und die auf Wettläufe zwischen Threads melden in allen Tests nichts. 400
+Zufallsszenen rechnen auf sechs Arten und mit verschieden gefülltem Speicher gleich. In 8 von 700 dreht sich ein Knochen
+schneller als 100 rad/s, vorher in 7: In der achten waren es 98, jetzt 102.
+
+*Wie vorher:* Wo nichts Loses liegt, führt der Clip die Hände bis zu 18 cm durch den Boden. Eine Figur, die mit 1,4 m/s
+geht, schiebt eine ruhende Kiste ohne Reibung mit 0,9 m/s vor sich her, ob sie 50 oder 1 000 kg wiegt.
+
 ### Eine schwere Kiste allein im Schritttempo (24. Dezember 2026)
 
 Der Nutzer wollte auch das gelöst haben, was im nächsten Abschnitt offen blieb: „Ja, beheben“. Gemessen gegen 0fbd32e,
@@ -20431,11 +20495,12 @@ regnen, 4,2 ms.
 sind auch dabei so schwer wie die Welt. In einem Haufen von 30 Steinen mit bis zu 300 kg bewegten sich die Steine danach
 mit zusammen 8,8 kJ, und in den 540 Läufen gab das Aufstehen den Körpern 102 kJ (vorher 137, davon 7,2 in einem einzigen
 Schritt). Eine Figur, die mit 1,4 m/s geht, schiebt ebenso eine ruhende Kiste ohne Reibung mit 0,9 m/s vor sich her, ob
-sie 50 oder 1 000 kg wiegt.
+sie 50 oder 1 000 kg wiegt. *Das Aufstehen ist seitdem behoben, siehe den Abschnitt darüber.*
 
 *Wie vorher:* An einer Figur, die gerade aufsteht, und an einer mit `pushForce = 0` bleibt eine langsame Tonne stehen.
 Die erste prüft nur, was von oben drückt, die zweite soll nichts spüren. *Nicht gemessen:* Körper, die ein Gelenk
-verbindet, etwa ein Wagen mit Anhänger.
+verbindet, etwa ein Wagen mit Anhänger. *Seitdem bleibt sie an einer aufstehenden Figur seltener stehen, mit 0,7 m/s in
+79 statt 161 von 199 Läufen, siehe den Abschnitt darüber.*
 
 ### Eine leichte Kiste vor einer schweren (24. Dezember 2026)
 

@@ -3081,6 +3081,142 @@ static int FigureKnockdownTest( void )
 	return 0;
 }
 
+// Twelve stones around a figure that lies on the ground, each as near as it fits, and how the figure gets up between
+// them, see nbDriveGettingUp: the fastest any stone went, the energy the stones gained in steps in which it got up, and
+// whether its bones were dynamic while it got up and still are at the end
+typedef struct StoneRun
+{
+	float speed;
+	float energy;
+	bool followed;
+	bool follows;
+	bool stands;
+} StoneRun;
+
+static StoneRun GetUpBetweenStones( float mass )
+{
+	FigureScene scene;
+	CreateFigureScene( &scene, 1 );
+	nbFigureDef def = nbDefaultFigureDef();
+	def.rig = &scene.rig;
+	def.standHeight = scene.standHeight;
+	def.getUpDelay = 4.0f;
+	nbFigureId figure = nbCreateFigure( scene.world, &def );
+	StepFigures( &scene, 10 );
+	nbFigure_Knockdown( figure );
+	HitChest( figure, 2, (b3Vec3){ 60.0f, 0.0f, 40.0f } );
+	StepFigures( &scene, 180 );
+
+	b3Vec3 half = { 0.15f, 0.2f, 0.15f };
+	b3BodyId stones[12];
+	int count = mass > 0.0f ? 12 : 0;
+	b3Vec3 pelvis = BonePosition( figure, nb_humanoidPelvis );
+	for ( int k = 0; k < count; ++k )
+	{
+		// Outward from the pelvis until every bone is 0.2 m from the circle around the stone, as thick as the trunk
+		b3CosSin turn = b3ComputeCosSin( B3_PI * (float)k / 6.0f );
+		float distance = 0.3f;
+		for ( int i = 0; i < nb_humanoidBoneCount; ++i )
+		{
+			b3Vec3 stone = { pelvis.x + distance * turn.cosine, half.y, pelvis.z + distance * turn.sine };
+			b3Vec3 bone = b3ToVec3( b3Body_GetWorldCenter( nbFigure_GetBody( figure, i ) ) );
+			float x = bone.x - stone.x, z = bone.z - stone.z;
+			if ( x * x + z * z < 0.41f * 0.41f )
+			{
+				distance += 0.02f;
+				i = -1;
+			}
+		}
+		b3BodyDef bodyDef = b3DefaultBodyDef();
+		bodyDef.type = b3_dynamicBody;
+		bodyDef.position = b3ToPos( (b3Vec3){ pelvis.x + distance * turn.cosine, half.y, pelvis.z + distance * turn.sine } );
+		stones[k] = b3CreateBody( scene.physicsWorld, &bodyDef );
+		b3BoxHull box = b3MakeBoxHull( half.x, half.y, half.z );
+		b3ShapeDef shapeDef = b3DefaultShapeDef();
+		shapeDef.density = mass / ( 8.0f * half.x * half.y * half.z );
+		b3CreateHullShape( stones[k], &shapeDef, &box.base );
+	}
+	StepFigures( &scene, 30 );
+
+	StoneRun run = { 0 };
+	float before = 0.0f;
+	for ( int step = 0; step < 900; ++step )
+	{
+		bool rises = nbFigure_GetState( figure ) == nb_figureGettingUp;
+		StepFigures( &scene, 1 );
+		float energy = 0.0f;
+		for ( int k = 0; k < count; ++k )
+		{
+			float speed = b3Length( b3Body_GetLinearVelocity( stones[k] ) );
+			run.speed = b3MaxFloat( run.speed, speed );
+			energy += 0.5f * mass * speed * speed;
+		}
+		run.energy += rises ? b3MaxFloat( 0.0f, energy - before ) : 0.0f;
+		before = energy;
+		run.followed |= rises && nbFigure_GetInfo( figure ).following;
+	}
+	nbFigureInfo info = nbFigure_GetInfo( figure );
+	run.follows = info.following;
+	run.stands = info.state == nb_figureAnimated;
+	printf( "  %.0f kg: at most %.2f m/s, %.1f J, %d broken off\n", mass, run.speed, run.energy, info.abortCount );
+	DestroyFigureScene( &scene );
+	return run;
+}
+
+// A figure that gets up between heavy stones does not push them aside as if they weighed nothing: its bones have no
+// more force than a person, the stones stay where they are and it rises between them. Light ones it moves without
+// throwing them. Alone its bones are kinematic as ever, and they are again once it stands: a program that runs off with
+// it at 5 m/s in the step after it stood up beside a stone does not leave its bones behind.
+static int FigureGetUpStonesTest( void )
+{
+	FigureScene scene;
+	CreateFigureScene( &scene, 1 );
+	nbFigureDef def = nbDefaultFigureDef();
+	def.rig = &scene.rig;
+	def.standHeight = scene.standHeight;
+	nbFigureId figure = nbCreateFigure( scene.world, &def );
+	StepFigures( &scene, 10 );
+	nbFigure_Knockdown( figure );
+	StepFigures( &scene, 60 );
+	b3Vec3 pelvis = BonePosition( figure, nb_humanoidPelvis );
+	b3BodyDef bodyDef = b3DefaultBodyDef();
+	bodyDef.type = b3_dynamicBody;
+	bodyDef.position = b3ToPos( (b3Vec3){ pelvis.x - 1.1f, 0.1f, pelvis.z } );
+	b3BodyId stone = b3CreateBody( scene.physicsWorld, &bodyDef );
+	b3BoxHull box = b3MakeBoxHull( 0.05f, 0.1f, 0.05f );
+	b3ShapeDef shapeDef = b3DefaultShapeDef();
+	b3CreateHullShape( stone, &shapeDef, &box.base );
+	bool followed = false;
+	for ( int step = 0; step < 900 && nbFigure_GetState( figure ) != nb_figureAnimated; ++step )
+	{
+		StepFigures( &scene, 1 );
+		followed |= nbFigure_GetInfo( figure ).following;
+	}
+	ENSURE( followed && nbFigure_GetState( figure ) == nb_figureAnimated );
+	b3WorldTransform frame = nbFigure_GetFrame( figure );
+	b3Vec3 ahead = b3RotateVector( frame.q, b3Vec3_axisZ );
+	for ( int step = 1; step <= 60; ++step )
+	{
+		nbFigure_Move( figure, b3OffsetPos( frame.p, (b3Vec3){ (float)step * 5.0f / 60.0f, 0.0f, 0.0f } ),
+					   b3Atan2( ahead.x, ahead.z ) );
+		StepFigures( &scene, 1 );
+		ENSURE( nbFigure_GetState( figure ) == nb_figureAnimated );
+	}
+	ENSURE( nbFigure_GetInfo( figure ).following == false );
+	DestroyFigureScene( &scene );
+
+	StoneRun alone = GetUpBetweenStones( 0.0f );
+	StoneRun light = GetUpBetweenStones( 5.0f );
+	StoneRun heavy = GetUpBetweenStones( 300.0f );
+	ENSURE( heavy.speed < 0.1f );
+	ENSURE( heavy.energy < 1.0f );
+	ENSURE( light.speed < 2.0f );
+	ENSURE( alone.stands && alone.followed == false );
+	ENSURE( light.stands && light.followed && light.follows == false );
+	ENSURE( heavy.stands && heavy.followed && heavy.follows == false );
+	return 0;
+}
+
 // Under a slab low over it, a knocked down figure waits for room and does not touch the slab. Once the slab is gone it
 // gets up. A hit while it gets up breaks it off, and it gets up again later. Since the ankle turns the toes 25 degrees
 // either way (13 December 2026), the figure that goes limp sinks onto its knees, the head on the ground and the pelvis
@@ -15357,7 +15493,7 @@ static int ThinBoardTest( void )
 }
 
 // The hash of the figure scenario on every platform, see RunFigureScenario
-#define NB_EXPECTED_FIGURE_HASH 0x3b9a823fu
+#define NB_EXPECTED_FIGURE_HASH 0x1f94a043u
 
 // See RunFollowScenario. Round 202: the knees of the punch that plays bend to where its pose has them, see nbKneeSide
 // in figure.c, which is ahead to the last bit but one.
@@ -15498,6 +15634,7 @@ int FigureTest( void )
 #endif
 	RUN_TEST( FigureKnockdownTest );
 	RUN_TEST( FigureGetUpRoomTest );
+	RUN_TEST( FigureGetUpStonesTest );
 	RUN_TEST( FigureRoomTest );
 	RUN_TEST( FigureWakeStandingTest );
 	RUN_TEST( FigureOwnClipsManyTest );

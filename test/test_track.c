@@ -1812,8 +1812,10 @@ static int TrackAnimationTest( void )
 // Since the same day the bones are measured against the pose the animation caught in the decision after a catch, see
 // TrackCatchAimTest, as many falls and as many times tracking again. That changed it from 0x81f7eae2. Since 15 December
 // 2026 a figure that falls out of the network gets the armature of its joints back and its bones may sleep, see
-// TrackLeaveTest, as many falls and as many times tracking again. That changed it from 0xb7e1ddbb.
-#define NB_EXPECTED_TRACK_MANY_HASH 0x964b2499u
+// TrackLeaveTest, as many falls and as many times tracking again. That changed it from 0xb7e1ddbb. Since 24 December
+// 2026 one that gets up beside another that lies there does so with dynamic bones, see nbDriveGettingUp, as many falls
+// and as many times tracking again. That changed it from 0x964b2499.
+#define NB_EXPECTED_TRACK_MANY_HASH 0x08117ad1u
 
 static uint32_t RunTrackManyScenario( int threadCount, int* fellCount, int* trackedAgain )
 {

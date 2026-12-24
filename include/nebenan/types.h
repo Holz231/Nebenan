@@ -1820,7 +1820,9 @@ typedef enum nbFigureState
 	/// The bones are dynamic, the joints pull toward the pose to fall with
 	nb_figureRagdoll,
 
-	/// The bones are kinematic again and follow a get-up clip, blended from the pose the ragdoll lay in
+	/// The bones follow a get-up clip, blended from the pose the ragdoll lay in: kinematic again, or dynamic with the
+	/// force of nbFigureMotors::followStrength beside something loose, a stone or another figure that lies there, see
+	/// nbFigureInfo::following. So it pushes a light stone aside and rises beside one it cannot move.
 	nb_figureGettingUp,
 
 	/// After a hard hit, a blast or debris the bones are dynamic, the joints pull toward the pose of the clip with the full
@@ -1943,7 +1945,7 @@ typedef struct nbFigureInfo
 	float getUpTime;
 	float getUpBlend;
 
-	/// It gets up after the bank to get up after, see nbFigure_SetGetUp, not after the clips of the library: kinematic as
+	/// It gets up after the bank to get up after, see nbFigure_SetGetUp, not after the clips of the library: as
 	/// nb_figureGettingUp, or driven by the network given for it as nb_figureTracked
 	bool getUpAfterBank;
 
@@ -1958,7 +1960,8 @@ typedef struct nbFigureInfo
 	/// spine, to its sides and turned about its pelvis, see the roadmap of the game, 26.15
 	bool shifting;
 
-	/// A standing figure follows its clip with dynamic bones near another figure, see nbFigureDef::engageRadius
+	/// A standing figure follows its clip with dynamic bones near another figure, see nbFigureDef::engageRadius, or one
+	/// that gets up does beside something loose, see nb_figureGettingUp, until it stands and its bones are on its clip
 	bool following;
 
 	/// A steered figure, see nbFigure_Steer: the velocity it moves with, over the ground and along up, in meters per
@@ -2066,8 +2069,8 @@ typedef struct nbFigureStats
 	/// joints keep Box3D from solving whole islands per thread, see "Gelenke und Pakete" in the README.
 	int awakeRagdollCount;
 
-	/// Standing figures that follow their clips with dynamic bones, see nbFigureDef::engageRadius, counted among the
-	/// animated ones
+	/// Figures that follow their clips with dynamic bones, see nbFigureInfo::following, counted among the animated ones
+	/// and those that get up
 	int followingCount;
 
 	/// Since the figures were made: hits that landed, knockdowns, get-ups, get-ups broken off, steps to catch hits, moves
