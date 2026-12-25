@@ -1613,10 +1613,13 @@ void nbTrackKeep( nbFigure* f )
 	// already, not against where the network sent them before the catch, see NB_TRACK_FAR: measured against the old
 	// aim, the decision right after a catch dropped a figure that the animation had just caught, which was most falls
 	// of a figure that stood upright after a hit. A body caught leaning far over is measured against the old aim, see
-	// NB_TRACK_CATCH_UPRIGHT.
+	// NB_TRACK_CATCH_UPRIGHT. What the ghost went after the bones on its way to the catch belongs to the poses that are
+	// gone: until 25 December 2026 it stayed with the newest one, 3.6 cm in the mean, and in the second decision after
+	// a catch the network was shown a pose that stood still as one that went at 0.9 m/s, the mean of 989 catches.
 	if ( track->caught )
 	{
 		track->caught = false;
+		track->aheadPulled[at] = b3Vec3_zero;
 		for ( int k = 0; k < at; ++k )
 		{
 			memcpy( (char*)track->ahead + (size_t)k * row, f->targets, row );

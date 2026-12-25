@@ -1,0 +1,143 @@
+diff --git a/src/figure.c b/src/figure.c
+index 43d9ec9..216303f 100644
+--- a/src/figure.c
++++ b/src/figure.c
+@@ -13900,6 +13900,43 @@ void nbUpdateFigures( nbWorld* world, float timeStep )
+ 						break;
+ 					}
+ 					nbTrackAnimationMoved( f, timeStep );
++					if ( ( nbCatchWays() & 1 ) && nbTrackDecidesIn( f, timeStep ) && nbTrackJustCaught( f ) )
++					{
++						// As in nbTrackAnimationOf: on by what is left of a decision, then NB_TRACK_LEAD decisions,
++						// the last pose kept in nbUpdateTracked. No catch on the way.
++						float period = nbTrackPeriod( f ), rest = period - timeStep, sinceCatch = f->matchCaught;
++						nbTrackForget( f );
++						f->matchCaught = -1.0f;
++						if ( rest > 1.0e-4f )
++						{
++							nbRunAnimation( world, index, f, rest, up, true );
++							if ( f->state != nb_figureTracked )
++							{
++								break;
++							}
++							nbTrackAnimationMoved( f, rest );
++						}
++						int steps = b3MaxInt( (int)( period / timeStep + 0.5f ), 1 );
++						bool on = true;
++						for ( int k = 0; k < NB_TRACK_LEAD * steps && on; ++k )
++						{
++							if ( k % steps == 0 )
++							{
++								nbTrackKeep( f );
++							}
++							nbRunAnimation( world, index, f, timeStep, up, true );
++							on = f->state == nb_figureTracked;
++							if ( on )
++							{
++								nbTrackAnimationMoved( f, timeStep );
++							}
++						}
++						f->matchCaught = sinceCatch;
++						if ( on == false )
++						{
++							break;
++						}
++					}
+ 				}
+ 				if ( nbTrackDecidesIn( f, timeStep ) )
+ 				{
+diff --git a/src/figure.h b/src/figure.h
+index c9de8d9..133cce0 100644
+--- a/src/figure.h
++++ b/src/figure.h
+@@ -1248,6 +1248,16 @@ void nbMatchOwnFeatures( const nbFigure* f, float scale, float* out );
+ // The pose the bodies have as the pose of the animation, its root where the pelvis is in the frame, which stays: the
+ // animation of a figure that catches its body starts from it, see nbMatchAdvance
+ void nbTakeBodyPose( nbFigure* f );
++
++// Measuring copy, see after_catch.sh: what happens after the animation has caught its body, NB_CATCH as a sum: 1 the
++// animation goes on at once, as where a network takes a figure over, 2 its capsule goes under the body
++int nbCatchWays( void );
++// Whether the animation has caught the body since the last decision
++bool nbTrackJustCaught( const nbFigure* f );
++// Forget the poses kept from before the catch: the bones are measured against the pose caught
++void nbTrackForget( nbFigure* f );
++// Forget how far the ghost stands from the bones, where its capsule went under them
++void nbTrackNoDrift( nbFigure* f );
+ void nbMatchFromBody( nbFigure* f );
+ // How far the offset of a bone has turned by now as it fades after its bank went over to another frame, in radians,
+ // slot 0 the root; the tests weigh what nbMatchHoldJoints lets a ball joint have against it
+diff --git a/src/figure_match.c b/src/figure_match.c
+index 0e1948e..d705e16 100644
+--- a/src/figure_match.c
++++ b/src/figure_match.c
+@@ -1090,6 +1090,13 @@ void nbMatchAdvance( const nbWorld* world, nbFigure* f, float timeStep )
+ 		const float* from = nbBankFeaturesAt( bank, f->matchTime );
+ 		if ( caught )
+ 		{
++			if ( nbCatchWays() & 2 )
++			{
++				b3Vec3 offset = b3SubPos( b3Body_GetPosition( f->bones[0].bodyId ), f->frame.p );
++				offset.y = 0.0f;
++				f->frame.p = b3OffsetPos( f->frame.p, offset );
++				nbTrackNoDrift( f );
++			}
+ 			nbTakeBodyPose( f );
+ 			nbMatchCatchFeatures( f, scale, own );
+ 			from = own;
+diff --git a/src/figure_track.c b/src/figure_track.c
+index 00987f2..0d9a0d7 100644
+--- a/src/figure_track.c
++++ b/src/figure_track.c
+@@ -31,6 +31,7 @@
+ 
+ #include <math.h>
+ #include <stdint.h>
++#include <stdlib.h>
+ #include <string.h>
+ 
+ #define NB_TRACK_MAX_LAYERS 16
+@@ -1581,6 +1582,43 @@ static bool nbTrackCaughtUpright( const nbFigure* f )
+ 	return d.y >= NB_TRACK_CATCH_UPRIGHT * b3Length( d );
+ }
+ 
++int nbCatchWays( void )
++{
++	static int ways = -1;
++	if ( ways < 0 )
++	{
++		const char* text = getenv( "NB_CATCH" );
++		ways = text == NULL ? 0 : atoi( text );
++	}
++	return ways;
++}
++
++bool nbTrackJustCaught( const nbFigure* f )
++{
++	return f->track != NULL && f->track->animation && f->track->caught;
++}
++
++void nbTrackForget( nbFigure* f )
++{
++	nbTrack* track = f->track;
++	track->caught = false;
++	if ( track->hasAimed && nbTrackCaughtUpright( f ) )
++	{
++		memcpy( track->aimed, f->targets, sizeof( b3WorldTransform ) * (size_t)f->boneCount );
++	}
++	track->aheadCount = 0;
++	track->moved = 0.0f;
++	track->pulledWay = b3Vec3_zero;
++}
++
++void nbTrackNoDrift( nbFigure* f )
++{
++	if ( f->track != NULL )
++	{
++		f->track->drift = b3Vec3_zero;
++	}
++}
++
+ void nbTrackKeep( nbFigure* f )
+ {
+ 	nbTrack* track = f->track;

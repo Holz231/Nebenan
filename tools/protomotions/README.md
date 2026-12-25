@@ -1571,7 +1571,8 @@ Knochen mehr als 0,5 m (`NB_TRACK_LOST`) von dort, wohin das Netz ihn schickte (
   etwa ein Ausfallschritt,
 - und blendet von der Haltung des Körpers in dieses Bild über (`nbMatchJump` wie beim Start).
 - Das Netz geht ab seiner nächsten Entscheidung auf die neue Haltung, nicht erst nach den zwei Entscheidungen, die der
-  Geist vorausläuft (`nbTrackCaught`).
+  Geist vorausläuft (`nbTrackCaught`). Wie weit er den Knochen bis dahin nachgegangen war, zählt seit dem 25. Dezember
+  2026 nicht mehr mit, siehe „Nach dem Auffangen“ in `docs/Roadmap.md`.
 
 Höchstens alle 0,1 s (`NB_MATCH_CATCH_GAP`), und nicht, wo das Becken weniger als 0,6 m über dem Rahmen liegt
 (`NB_MATCH_CATCH_LOW`): Einen Körper am Boden fängt sie nicht auf. Die Regeln für einen Sturz bleiben, wie sie sind.

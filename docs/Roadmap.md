@@ -20399,6 +20399,48 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Nach dem Auffangen: ein Rest des Nachgehens behoben, das Weiterlaufen gemessen (25. Dezember 2026)
+
+Beim Einbau der drei Haltungen im Code gefunden, gemessen und behoben. Es zählt für das Spiel, nicht für Proto: Im
+Training wird nichts aufgefangen, dort endet die Episode.
+
+**Der Fehler.** Liegt ein Knochen weit neben der Animation, übernimmt sie die Haltung des Körpers, und das Netz verfolgt
+diese statt der Haltungen davor (F103 E2). Wie weit die Animation der Figur bis dahin nachgegangen war, im Mittel 3,6
+cm, blieb aber an der neuen Haltung hängen. In der zweiten Entscheidung nach dem Auffangen sah das Netz deshalb eine
+Vorlage mit 0,9 m/s, die in Wirklichkeit stillstand (Mittel aus 989 Mal), und ein Netz mit drei Haltungen die späteren
+um diesen Weg daneben. Jetzt vergisst `nbTrackKeep` den Rest zusammen mit den alten Haltungen, und gezeigt werden 0 m/s.
+
+**An den Stürzen ändert das nichts Messbares.** Das Netz von Training 6 stürzte mit Stößen in 36 Stilen und 462 Minuten
+243- statt 247-mal. Acht kurz trainierte Netze stürzten ohne Stöße im Mittel 16,3- statt 16,6-mal je Minute, sieben
+davon seltener, keines um mehr, als der Zufall ausmacht.
+
+**Geprüft.** `TrackPosesTest` verlangt jetzt, dass dem Netz dieselbe Haltung auch an derselben Stelle gezeigt wird; mit
+der Bibliothek davor fällt er durch. Alle 350 Tests laufen unter Linux, MinGW und MSVC mit denselben 54 Prüfsummen. Neu
+sind davon nur vier, die der Tests, in denen eine Figur aufgefangen wird. Die Sanitizer melden nichts, und die Prüfungen
+von Simulator und Rezept laufen durch.
+
+**Dabei gesehen: Nach dem Auffangen steht die Vorlage 0,1 s still.** Das Netz verfolgt drei Entscheidungen lang dieselbe
+aufgefangene Haltung, und zwei davon lang wird ihm Tempo null gezeigt, obwohl der Körper in Bewegung ist. Übernimmt ein
+Netz eine Figur, läuft die Animation dagegen gleich weiter (`nbFigure_TrackAnimation`). In einer Messkopie tut sie das
+auch nach dem Auffangen (`tools/measure/after_catch.sh`), 36 Stile, zufällig gesteuert. Vor der Zählung mit acht
+Startwerten stand fest: Es gewinnt mit mindestens 15 % weniger Stürzen und einem Unterschied über dem Doppelten dessen,
+was der Zufall ausmacht.
+
+| Netz | Stürze vor der Korrektur | mit ihr, gebaut | die Animation läuft gleich weiter |
+| --- | ---: | ---: | ---: |
+| Training 6, mit Stößen, acht Startwerte, 462 Minuten | 247 | 243 | **191** |
+| Training 6, mit Stößen, drei Startwerte davor, 175 Minuten | 71 | 68 | 49 |
+| drei kurz trainierte, ohne Stöße, je Minute | 14,9 | 14,9 | 14,6 |
+| drei kurz trainierte, mit Stößen, je Minute | 18,3 | 18,8 | 19,1 |
+
+Mit dem einzigen fertig trainierten Netz, dem von Training 6, stürzt die Figur also ein Fünftel seltener, nach 10 statt
+12 % der Male, die sie aufgefangen wird. Bei den kurz trainierten ist kein Unterschied zu sehen, der über den Zufall
+hinausgeht. **Gebaut ist es nicht:** Es ändert, wie sich die Figur nach einem Stoß bewegt, und das entscheidet der
+Nutzer. Ein Training braucht es nicht, und an Rechenzeit kostet es je Auffangen einmal 28 µs, fünf Schritte der
+Animation mehr (473 statt 445 µs für den Schritt der Welt mit der Entscheidung danach). Nicht gemessen ist, ob das Netz
+von 8d ebenso viel davon hat. Die Kapsel dazu unter den Körper zu setzen hilft nicht, 71 gegen 71 Stürze, wie schon am
+13. Dezember.
+
 ### Nachgehende Vorlage und drei Haltungen voraus sind eingebaut (25. Dezember 2026)
 
 Der Nutzer entschied nach den beiden Vergleichen darunter: „Ja, beides einbauen“ (F103 C1 und C4). Im Rezept von 8d geht
@@ -20965,6 +21007,7 @@ nachgeführt am 25. Dezember:
 | Aufstehen (E11 R3) | Die Bewegungen für Training 9 sind seit dem 25. Dezember fertig und geprüft (`~/nebenan_t9.pt`), Training und Auswertung passen mit ihnen auf die Grafikkarte. Es fehlt nur das Training selbst. | nach 8d |
 | Fallen und Auffangen im Netz (E11) | Heute verlässt eine Figur, die zu weit von ihrer Animation liegt, das Netz und wird schlaff. Das Netz muss lernen, zu fallen, sich abzufangen und selbst aufzustehen. Steht es selbst auf, sollte die Animation ihm auch dabei nachgehen, wie im Training; heute tut sie das nur beim Steuern nach einer Bank. | mit Training 9 |
 | Clips des Spiels, die weit über den Boden gehen | Unter einem Clip steht die Animation fest, das neue Rezept lernt mit einer, die nachgeht. Im Stehen fehlt nichts, eine Rolle etwa ist nicht gemessen. Bei Bedarf kann die Animation auch unter einem Clip nachgehen, zwei Zeilen in `figure_steer.c`. | mit dem Netz von 8d messen |
+| Weiterlaufen nach dem Auffangen (E2) | Nach dem Auffangen steht die Vorlage 0,1 s still. Läuft sie gleich weiter, stürzt die Figur mit dem Netz von Training 6 ein Fünftel seltener. Gemessen, nicht gebaut („Nach dem Auffangen“). Das zählt für das Spiel mit dem Netz. | ohne Training möglich, der Nutzer entscheidet |
 | Treppen, Hänge, Schutt (F97) | Das Netz sieht den Boden nicht. Weg 2 aus „Die Figur bleibt immer im Netz“: eine Höhenkarte um die Figur als Eingabe, geübt auf dem Gelände von `mlp_complex_terrain.py`. Der Simulator nimmt Gelände schon an. | nach 8d |
 | Blick und Hand zu einem Ziel | Eine Eingabe „schau dorthin“, keine IK (Entscheidung vom 16. Dezember). Dafür braucht es keine neuen Aufnahmen. | nach 8d |
 | Tritte, Klettern, Springen (E13, E14) | Aufnahmen oder erzeugte Clips mit passender Lizenz. | wenn es sie gibt |

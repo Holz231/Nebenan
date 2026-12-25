@@ -638,8 +638,10 @@ static int TrackGroundTest( void )
 // Since 15 December 2026 a body caught leaning more than 75 degrees over is measured against the aim from before the
 // catch, see TrackCatchLeanTest: as many catches as far apart, the ghost as close. That changed it from 0xe244f7cf.
 // Since 24 December 2026 the swing limits turn their axis in every substep, see SwingLimitThinTest. That changed it
-// from 0xa4d1589b.
-#define NB_EXPECTED_TRACK_CATCH_HASH 0x50d3b049u
+// from 0xa4d1589b. Since 25 December 2026 what the ghost went after the bones before a catch is forgotten with the
+// poses from before it, see nbTrackKeep: as many catches as far apart, the ghost as close. That changed it from
+// 0x50d3b049.
+#define NB_EXPECTED_TRACK_CATCH_HASH 0xdef6bcaeu
 
 // A bank of one motion of frames at 30 frames a second in the rest pose, both feet down, its root standing for the
 // first frames given and then going ahead along +z, faster by 2 m/s every second up to speed, in the format of
@@ -1443,13 +1445,15 @@ static int TrackCatchArmTest( void )
 // strength of its fall for its first second, which changed it from 0xfbcd2aca. On 14 December 2026 after a bank of a
 // motion that goes ahead at 2 m/s, as the network takes no steered figure without a bank any more: that one walked
 // after the gait of the library, whose feet the old foot system places. That changed it from 0xbbaafe48. Since the same
-// day the bones are measured against the pose the animation caught in the decision after a catch, see TrackCatchAimTest:
-// the figure falls in the same step after three catches, but right after its first catch the farthest bone measures
-// 0.24 instead of 0.56 m, which the ghost goes after, see nbTrackPullWeight. That changed it from 0xb03fcac9. Since 15
-// December 2026 a figure that falls out of the network gets the armature of its joints back, see TrackLeaveTest. That
-// changed it from 0x5086a2c9. Since 24 December 2026 the swing limits turn their axis in every substep, see
-// SwingLimitThinTest. That changed it from 0x78b650fb.
-#define NB_EXPECTED_TRACK_ANIMATION_HASH 0x36fc0f6eu
+// day the bones are measured against the pose the animation caught in the decision after a catch, see
+// TrackCatchAimTest: the figure falls in the same step after three catches, but right after its first catch the
+// farthest bone measures 0.24 instead of 0.56 m, which the ghost goes after, see nbTrackPullWeight. That changed it
+// from 0xb03fcac9. Since 15 December 2026 a figure that falls out of the network gets the armature of its joints back,
+// see TrackLeaveTest. That changed it from 0x5086a2c9. Since 24 December 2026 the swing limits turn their axis in every
+// substep, see SwingLimitThinTest. That changed it from 0x78b650fb. Since 25 December 2026 what the ghost went after
+// the bones before a catch is forgotten with the poses from before it, see nbTrackKeep. That changed it from
+// 0x36fc0f6e.
+#define NB_EXPECTED_TRACK_ANIMATION_HASH 0x7e9439a1u
 
 // A figure that follows its animation falls where a bone stays past half a meter for 0.3 s, at once where a bone goes
 // past 0.75 m or its anchor bone past half a meter, and the time starts again where the bone comes back. The bones of
@@ -1900,8 +1904,8 @@ static int TrackAheadTest( void )
 // had after it, turned as the animation had them, their places without what the ghost went after the bones on the way:
 // at every decision the velocity shown with the first is the least of the ways to the two, also while the ghost goes
 // after a figure its network loses. Once the animation has caught the body, the poses from before are gone, see
-// nbTrackCaught. Of a recorded motion it is shown the poses of the decisions after, the last frame where the motion has
-// ended.
+// nbTrackCaught, and what the ghost went after the bones until then with them. Of a recorded motion it is shown the
+// poses of the decisions after, the last frame where the motion has ended.
 static int TrackPosesTest( void )
 {
 	enum
@@ -1929,7 +1933,7 @@ static int TrackPosesTest( void )
 
 	b3WorldTransform( *ghost )[TRACK_BONES] = malloc( sizeof( *ghost ) * most );
 	float worst = 0.0f, left = 0.0f, farthest = 0.0f;
-	int decisions = 0, catches = 0, caught = 0;
+	int decisions = 0, catches = 0, caught = 0, still = 0;
 	for ( ; decisions < most; ++decisions )
 	{
 		if ( decisions > 0 )
@@ -1968,6 +1972,10 @@ static int TrackPosesTest( void )
 				{
 					b3Vec3 way = b3Sub( shown[k].p, shown[0].p );
 					b3Vec3 went = b3SubPos( kept->p, ghost[oldest][bone].p );
+					// after a catch they are the same pose at first, and then in the same place
+					bool same = kept == ghost[oldest] + bone;
+					ENSURE( same == false || b3Length( way ) == 0.0f );
+					still += same;
 					left = b3MaxFloat( left, b3Length( b3Sub( went, way ) ) );
 					farthest = b3MaxFloat( farthest, b3Length( way ) );
 					way = b3MulSV( 30.0f / (float)k, way );
@@ -1980,7 +1988,7 @@ static int TrackPosesTest( void )
 	printf( "  %d decisions with three poses, %d catches, the last up to %.3f m from the first, %.4f m of the ghost left "
 			"out, the velocity %.5f m/s off\n",
 			decisions, catches, (double)farthest, (double)left, (double)worst );
-	ENSURE( decisions > 10 && decisions < most && catches > 0 );
+	ENSURE( decisions > 10 && decisions < most && catches > 0 && still > 0 );
 	ENSURE( worst < 1.0e-3f && left > 5.0e-3f && farthest > 0.1f );
 	free( ghost );
 	DestroyTrackScene( &scene );
@@ -2030,8 +2038,9 @@ static int TrackPosesTest( void )
 }
 
 // The figure of RunTrackAnimationScenario with a made-up network that sees three poses of its animation, in the same
-// bits with one thread and with four, on every platform
-#define NB_EXPECTED_TRACK_POSES_HASH 0x7b0e5b4cu
+// bits with one thread and with four, on every platform. Since the day it was written what the ghost went after the
+// bones before a catch is forgotten with the poses from before it, see nbTrackKeep. That changed it from 0x7b0e5b4c.
+#define NB_EXPECTED_TRACK_POSES_HASH 0xcd44c863u
 
 static int TrackAnimationTest( void )
 {
@@ -2076,8 +2085,10 @@ static int TrackAnimationTest( void )
 // and as many times tracking again. That changed it from 0x964b2499. And since then one gets up under another that
 // presses on it with less than 400 N, see nbFindLoads, here at step 856 under 312 N, as many falls and as many times
 // tracking again. That changed it from 0x08117ad1. Since 24 December 2026 the swing limits turn their axis in every
-// substep, see SwingLimitThinTest. That changed it from 0xdf89eeed.
-#define NB_EXPECTED_TRACK_MANY_HASH 0x9657d19eu
+// substep, see SwingLimitThinTest. That changed it from 0xdf89eeed. Since 25 December 2026 what the ghost went after
+// the bones before a catch is forgotten with the poses from before it, see nbTrackKeep, as many falls and as many times
+// tracking again. That changed it from 0x9657d19e.
+#define NB_EXPECTED_TRACK_MANY_HASH 0x9b0527ebu
 
 static uint32_t RunTrackManyScenario( int threadCount, int* fellCount, int* trackedAgain )
 {
