@@ -3344,8 +3344,9 @@ Aufstehen liegt am 23. Dezember 2026 noch in 4,6 % der Bilder ein Gelenk mehr al
 ein höheres Gewicht.
 
 **In die 12 GB der Grafikkarte passt es**, gemessen am 25. Dezember 2026 mit 1 024 Figuren, einer Epoche und einer
-ganzen Auswertung (99 s): Die Karte ist höchstens mit 10,3 GB belegt, davon 1,8 GB von Windows, PyTorch hält höchstens 7,3 GB.
-Gestartet war es mit `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`. Ein Spiel daneben passt nicht mehr dazu.
+ganzen Auswertung (99 s): Die Karte ist höchstens mit 10,3 GB belegt, davon 1,8 GB von Windows, PyTorch hält höchstens
+7,3 GB. Gestartet war es mit `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`. Ein Spiel daneben passt nicht mehr
+dazu.
 
 ## Training 8: Korrekturen auf die Animation, Hände und Füße
 

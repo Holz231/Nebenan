@@ -20431,9 +20431,9 @@ um mehr als 26°, so sind es 12. Diese 12 bleiben.
 Boden liegt etwas in 2 davon, vorher in 514 von 1 200, höchstens 6,3 cm. Der Teil von 8d ist Bit für Bit der alte, die
 Stöße auch, und `smoke_env.py` läuft. **Mit dieser Datei kann Training 9 beginnen**, wenn 8d so weit ist.
 
-**Speicher der Grafikkarte, gemessen** mit der ersten Fassung (13 232 statt 13 234 Bewegungen), dem Rezept von 8d,
-1 024 Figuren, einer Epoche und einer ganzen Auswertung: Die Karte ist höchstens mit 10,3 GB belegt, 1,8 davon schon
-vorher von Windows. PyTorch hält 7,1 GB im Training und 7,3 GB in der Auswertung, die 99 s dauert. Es passt also in die 12 GB,
+**Speicher der Grafikkarte, gemessen** mit der ersten Fassung (13 232 statt 13 234 Bewegungen), dem Rezept von 8d, 1 024
+Figuren, einer Epoche und einer ganzen Auswertung: Die Karte ist höchstens mit 10,3 GB belegt, 1,8 davon schon vorher
+von Windows. PyTorch hält 7,1 GB im Training und 7,3 GB in der Auswertung, die 99 s dauert. Es passt also in die 12 GB,
 solange kein Spiel daneben läuft.
 
 **Geprüft:** neuer Test `GetUpWayTest`, 16 Stürze nach einer Bank aus den Clips der Bibliothek: höchstens 4,1 cm im
