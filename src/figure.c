@@ -15166,6 +15166,12 @@ bool nbTrackShownOf( nbFigureId figureId, int bone, b3WorldTransform* transform,
 	return f != NULL && f->state == nb_figureTracked && nbTrackShown( f, bone, transform, velocity );
 }
 
+bool nbTrackShownPoseOf( nbFigureId figureId, int bone, int pose, b3Transform* transform )
+{
+	nbFigure* f = nbGetFigureFromId( figureId, NULL );
+	return f != NULL && f->state == nb_figureTracked && nbTrackShownPose( f, bone, pose, transform );
+}
+
 float nbFigure_GetTrackError( nbFigureId figureId )
 {
 	nbFigure* f = nbGetFigureFromId( figureId, NULL );

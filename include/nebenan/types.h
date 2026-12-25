@@ -1802,6 +1802,9 @@ typedef struct nbTrackerInfo
 	int dofCount;
 	int inputCount;
 
+	/// How many poses of its motion it sees, 1 to 3: the one a decision ahead and those of the decisions after it
+	int poseCount;
+
 	/// Whether it turns every joint on from where the animation has it (versions 2 and 4), else where it goes
 	bool residual;
 

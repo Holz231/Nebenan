@@ -285,15 +285,22 @@ int main( int argc, char** argv )
 	float length = (float)( m.frames - 1 ) / m.frameRate;
 	float seconds = count > 2 ? (float)atof( args[2] ) : length;
 
-	// One decision of the network alone, from the first frame of the motion
+	// One decision of the network alone, from the first frame of the motion, with the frames after it that it sees
 	int dofs = nbTracker_GetDofCount( tracker ), inputs = nbTracker_GetInputCount( tracker );
 	float* previous = calloc( (size_t)dofs, sizeof( float ) );
 	float* targets = malloc( (size_t)dofs * sizeof( float ) );
+	int shown = nbTracker_GetInfo( tracker ).poseCount;
+	float* ahead = malloc( (size_t)shown * BONES * BODY * sizeof( float ) );
+	for ( int k = 0; k < shown; ++k )
+	{
+		int frame = k + 1 < m.frames ? k + 1 : m.frames - 1;
+		memcpy( ahead + k * BONES * BODY, m.raw + (size_t)frame * BONES * BODY, BONES * BODY * sizeof( float ) );
+	}
 	int repeats = 60;
 	uint64_t start = b3GetTicks();
 	for ( int k = 0; k < repeats; ++k )
 	{
-		nbTracker_Act( tracker, m.raw, m.raw + ( m.frames > 1 ? BONES * BODY : 0 ), m.groundHeight, previous, NULL, NULL, targets );
+		nbTracker_Act( tracker, m.raw, ahead, m.groundHeight, previous, NULL, NULL, targets );
 	}
 	double decision = Since( start ) / (double)repeats;
 	(void)inputs;
@@ -333,6 +340,7 @@ int main( int argc, char** argv )
 	nbDestroyTracker( tracker );
 	free( previous );
 	free( targets );
+	free( ahead );
 	free( network );
 	free( motionData );
 	free( m.raw );

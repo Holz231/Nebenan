@@ -22,14 +22,20 @@ The file of the motion, frames at the decisions a second, so the library reads e
   numbers in the axes of the library, y up and z ahead: place, rotation as x y z w, velocity of the origin, angular
   velocity.
 
+A network may see its motion one, two or three decisions ahead (mimic_match8.py since 25 December 2026: three), which
+the library tells by the number of its inputs; the poses after the first come after all else it sees.
+
 --check n plays the motion n decisions long in ProtoMotions with the network and at every decision lets the library
 compute from the bodies and the motion ProtoMotions has what the network sees, what it gives out and where the joints
-go, and prints the largest differences; and how far the motion ProtoMotions shows the network lies from the file."""
+go, and prints the largest differences; and how far the motion ProtoMotions shows the network lies from the file. Where
+the motions of the training went after their figures, see sim/nebenan/residual.py, it does so here too, but with --dump,
+as nebenan_track_check plays it fixed in the world."""
 import argparse
 import math
 import os
 import struct
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -39,6 +45,11 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "sim
 from nebenan import simulator as nebenan_simulator  # noqa: E402
 
 IN_KEYS = ["max_coords_obs", "mimic_target_poses", "previous_actions"]
+
+# What a network that sees more than one pose of its motion sees after all that, the poses after the first; and how many
+# the library can show it, NB_TRACK_LEAD + 1 in src/figure.h
+LATER_KEY = "later_poses"
+MOST_POSES = 3
 
 
 def parse():
@@ -51,7 +62,8 @@ def parse():
     parser.add_argument("--check", type=int, default=150, help="decisions of the check, 0 for none")
     parser.add_argument("--dump", default=None, help="writes the bodies of the check at every decision, place and "
                         "rotation in the axes of the library and moved back onto the motion of the file, as numpy "
-                        "[decisions, bodies, 7], to lay them beside those nebenan_track_check writes")
+                        "[decisions, bodies, 7], to lay them beside those nebenan_track_check writes; the motion lies "
+                        "fixed in the world then")
     return parser.parse_args()
 
 
@@ -94,8 +106,9 @@ def network(agent):
     actor = agent.model._actor
     mu = actor.mu
     cfg = mu.config
-    if list(cfg.in_keys) != IN_KEYS:
-        sys.exit("the network sees %s, the library computes %s" % (list(cfg.in_keys), IN_KEYS))
+    keys = list(cfg.in_keys)
+    if keys not in (IN_KEYS, IN_KEYS + [LATER_KEY]):
+        sys.exit("the network sees %s, the library computes %s and maybe %s" % (keys, IN_KEYS, LATER_KEY))
     if actor.config.mu_key != cfg.out_keys[0] or cfg.output_activation is not None:
         sys.exit("the output of the network is not the last layer as it is")
     if len(cfg.module_operations) != 1 or not isinstance(cfg.module_operations[0], ModuleOperationForwardConfig):
@@ -116,7 +129,7 @@ def network(agent):
             layers.append((module.weight.detach().cpu().float().t().contiguous(), module.bias.detach().cpu().float()))
         elif not isinstance(module, torch.nn.ReLU) or i == len(modules) - 1:
             sys.exit("between the layers the network has %s, the library a ramp, ReLU" % module)
-    return dict(mean=mean, spread=spread, clamp=float(norm.clamp_value), layers=layers)
+    return dict(mean=mean, spread=spread, clamp=float(norm.clamp_value), layers=layers, keys=keys)
 
 
 def actions(view):
@@ -131,6 +144,12 @@ def actions(view):
     return params["pd_action_offset"].detach().cpu().float(), params["pd_action_scale"].detach().cpu().float()
 
 
+def poses_seen(inputs, bones, dofs):
+    """How many poses of its motion a network with so many inputs sees, as nbCreateTracker tells it; 0 for no network"""
+    later, rest = divmod(inputs - (1 + 15 * bones - 3 + 24 * bones + dofs), 18 * bones)
+    return later + 1 if rest == 0 and 0 <= later < MOST_POSES else 0
+
+
 def floats(*arrays):
     return b"".join(np.ascontiguousarray(np.asarray(a, dtype=np.float32).reshape(-1)).astype("<f4").tobytes()
                     for a in arrays)
@@ -141,9 +160,10 @@ def write_network(path, net, offset, scale, sim, hertz_rate, lift, anchor, resid
     dofs = len(offset)
     sizes = [net["layers"][0][0].shape[0]] + [weights.shape[1] for weights, _ in net["layers"]]
     inputs = sizes[0]
-    if inputs != 1 + 15 * bones - 3 + 24 * bones + dofs or sizes[-1] != dofs:
-        sys.exit("the network has %d inputs and %d outputs, the library expects %d and %d"
-                 % (inputs, sizes[-1], 1 + 15 * bones - 3 + 24 * bones + dofs, dofs))
+    if poses_seen(inputs, bones, dofs) == 0 or sizes[-1] != dofs:
+        takes = [1 + 15 * bones - 3 + 24 * bones + dofs + 18 * bones * later for later in range(MOST_POSES)]
+        sys.exit("the network has %d inputs and %d outputs, the library expects one of %s and %d"
+                 % (inputs, sizes[-1], takes, dofs))
     # version 4 and 2: the output turns every joint on from where the motion has it, see sim/nebenan/residual.py;
     # versions 3 and 4 say the world and the figure, see sim.physics
     physics = sim.physics() if physics is None else physics
@@ -210,10 +230,20 @@ def start(env, motion, frames, anchor):
     return obs, shift, float(ctx["current.ground_heights"].reshape(-1)[0])
 
 
+def hold_motion(env):
+    """Lets the motion lie fixed in the world, also where those of the training went after their figures"""
+    control = env.control_manager.components["mimic"]
+    if getattr(control.config, "follow", False):
+        control.config = replace(control.config, follow=False)
+
+
 def check(env, agent, sim, net, frames, obs, shift, decisions, offset, scale, hertz_rate, dump=None):
     """Plays the motion from its start with the network in ProtoMotions and lets the library decide beside it"""
     dofs = len(offset)
     poses = []
+    seen_poses = poses_seen(net["mean"].numel(), frames.shape[1], dofs)
+    offsets = env._spawn.respawn_root_offset
+    began = offsets[0, :2].detach().cpu().float().numpy().copy()
     previous = np.zeros(dofs, np.float32)
     worst = dict(seen=0.0, normalized=0.0, action=0.0, targets=0.0, motion=0.0)
     mean, spread, clamp = net["mean"].numpy(), net["spread"].numpy(), net["clamp"]
@@ -226,8 +256,10 @@ def check(env, agent, sim, net, frames, obs, shift, decisions, offset, scale, he
     for k in range(decisions):
         ctx = env.context
         bodies = body_rows(ctx, "current.")[0].numpy()
-        ahead = torch.cat([ctx["mimic." + name][:, 0].detach().cpu().float()
+        shown = torch.cat([ctx["mimic." + name][:, :seen_poses].detach().cpu().float()
                            for name in ("future_pos", "future_rot", "future_vel", "future_ang_vel")], dim=-1)[0].numpy()
+        ahead = shown[0]
+        went = offsets[0, :2].detach().cpu().float().numpy() - began
         ground = float(ctx["current.ground_heights"].reshape(-1)[0])
         reference = ctx["mimic.ref_state.rigid_body_pos"][0].detach().cpu().float().numpy()
         error = float(np.linalg.norm(bodies[:, 0:3] - reference, axis=-1).max())
@@ -242,10 +274,10 @@ def check(env, agent, sim, net, frames, obs, shift, decisions, offset, scale, he
         with torch.no_grad():
             outs = agent.inference_step(obs_td)
         mu = outs[key]
-        seen_torch = torch.cat([obs_td[name].reshape(1, -1) for name in IN_KEYS], dim=-1)[0].detach().cpu().float()
+        seen_torch = torch.cat([obs_td[name].reshape(1, -1) for name in net["keys"]], dim=-1)[0].detach().cpu().float()
         targets_torch = offset + scale * torch.tanh(mu[0].detach().cpu().float())
 
-        seen, action, targets = sim.tracker_act(bodies, ahead, ground, previous)
+        seen, action, targets = sim.tracker_act(bodies, shown, ground, previous)
         worst["seen"] = max(worst["seen"], float(np.abs(seen - seen_torch.numpy()).max()))
         worst["normalized"] = max(worst["normalized"],
                                   float(np.abs(normalized(seen) - normalized(seen_torch.numpy())).max()))
@@ -254,6 +286,7 @@ def check(env, agent, sim, net, frames, obs, shift, decisions, offset, scale, he
         if k + 1 < len(frames):
             moved = frames[k + 1].copy()
             moved[:, 0:3] += shift
+            moved[:, 0:2] += went
             apart = np.abs(ahead - moved)
             # the rotations as the angle between them: q and -q are the same rotation, the slerp of ProtoMotions keeps
             # the sign of the earlier frame where the file turns it, and its blend in float32 is up to 4.3e-5 off length
@@ -274,6 +307,8 @@ def check(env, agent, sim, net, frames, obs, shift, decisions, offset, scale, he
     print("  the motion ProtoMotions shows the network against the file, moved by (%.3f, %.3f, %.4f) m: places %.3g "
           "m, rotations %.3g degrees, velocities %.3g m/s, angular velocities %.3g rad/s (rotations: the blending of two "
           "frames that hardly differ, see motion_frames)" % (*shift, *worst["motion"]))
+    if np.any(went != 0.0):
+        print("  the motion went %.2f m after its figure over the ground until then" % float(np.linalg.norm(went)))
     print("  in ProtoMotions the figure %s" % (
         "stays within 0.5 m of the motion" if lost is None else "lies more than 0.5 m from the motion after %d "
         "decisions, %.2f s" % (lost, lost / hertz_rate)))
@@ -300,8 +335,14 @@ def main():
     lift = float(view.env.ref_respawn_offset)
     residual = bool(getattr(env.simulator.config.sim, "residual", False))
     data = write_network(args.out, net, offset, scale, env.simulator, hertz_rate, lift, anchor, residual)
+    poses = poses_seen(len(net["mean"]), len(env.simulator.spring_hertz), len(offset))
+    steps = tuple(env.control_manager.components["mimic"].config.future_steps)[:poses]
+    if steps != tuple(range(1, poses + 1)) or (LATER_KEY in net["keys"]) != (poses > 1):
+        os.remove(args.out)
+        sys.exit("the network sees its motion %s decisions ahead, the library shows it 1 to %d" % (steps, MOST_POSES))
     if residual:
         print("the network gives corrections on the motion: version 4")
+    print("the network sees %d pose%s of its motion" % (poses, "" if poses == 1 else "s"))
     print("network %s: %d inputs, layers %s, %d joint coordinates, %.1f MB" % (
         args.out, net["layers"][0][0].shape[0], [w.shape[1] for w, _ in net["layers"]], len(offset),
         len(data) / 1.0e6))
@@ -319,6 +360,8 @@ def main():
         print("motion %s: motion %d of %d, %d frames, %.2f s, the ground at %.4f m" % (
             args.motion_out, args.motion, motions, len(frames), (len(frames) - 1) / hertz_rate, ground - shift[2]))
     if args.check > 0:
+        if args.dump:
+            hold_motion(env)
         check(env, agent, sim, net, frames, obs, shift, args.check, offset, scale, hertz_rate, args.dump)
     if hasattr(env.simulator, "shutdown"):
         env.simulator.shutdown()

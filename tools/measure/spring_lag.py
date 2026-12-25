@@ -212,8 +212,9 @@ class Figures:
         for t in range(1, FRAMES):
             if tracker is not None:
                 bodies = np.concatenate([sim.body_pos, sim.body_rot, sim.body_vel, sim.body_spin], -1)
+                shown = motion[[min(t + k, len(motion) - 1) for k in range(1, sim.tracker_poses + 1)]]
                 for e in range(self.count):
-                    _, gives[e], given[e] = sim.tracker_act(bodies[e], motion[t + 1][e] + moved[e], 0.0, gives[e])
+                    _, gives[e], given[e] = sim.tracker_act(bodies[e], shown[:, e] + moved[e], 0.0, gives[e])
             turn = self.beyond(t + 1, given) if whole else given
             sim.set_targets_on(self.turned[t + 1], self.together(self.on(t + 1, lead), turn) if lead else turn)
             sim.step(1.0 / 60.0, 4, 2)

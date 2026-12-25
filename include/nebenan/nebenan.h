@@ -856,7 +856,8 @@ NB_API nbFigureStats nbWorld_GetFigureStats( nbWorldId worldId );
 /// expects of the body and how it drives the joints, see F99 in the roadmap. The library copies what it needs. Version
 /// 1 of the file gives where every joint goes, version 2 turns every joint on from where the motion has it; versions 3
 /// and 4 are those with the world and the figure the network learnt in: steps a second and substeps, gravity, the
-/// height and mass of the figure, which nbFigure_TrackMotion and nbFigure_TrackAnimation check.
+/// height and mass of the figure, which nbFigure_TrackMotion and nbFigure_TrackAnimation check. A network sees one, two
+/// or three poses of its motion, see nbTrackerInfo::poseCount; the library shows each as many as it learnt with.
 /// @return the network, NULL if the bytes are no such file or not for the humanoid of the library
 NB_API nbTracker* nbCreateTracker( const void* data, size_t size );
 
@@ -902,7 +903,9 @@ NB_API nbTrackerInfo nbTracker_GetInfo( const nbTracker* tracker );
 /// One decision of the network as its trainer has it, for checking the library against ProtoMotions: of every body its
 /// place, rotation as x y z w, velocity and angular velocity, thirteen numbers a body, and the same of the motion one
 /// decision ahead, in the axes of the trainer, x ahead, y left and z up, with the height of the ground under the body,
-/// and what the network gave out in the decision before, zeros at first. Writes what it sees, what it gives out and the
+/// and what the network gave out in the decision before, zeros at first. For a network that sees more poses, see
+/// nbTrackerInfo::poseCount, the motion has those of the decisions after it behind the first, in the same thirteen
+/// numbers a body, of which it reads the places and rotations. Writes what it sees, what it gives out and the
 /// targets of the joints that follow, in the coordinates of the joints of the trainer, each where it is not NULL.
 NB_API void nbTracker_Act( const nbTracker* tracker, const float* bodies, const float* motion, float groundHeight,
 						   const float* previous, float* observation, float* action, float* targets );
@@ -925,7 +928,8 @@ NB_API bool nbFigure_TrackMotion( nbFigureId figureId, const nbTracker* tracker,
 /// clip the game plays the ghost plays as the clip has it, no gait laid over it and no foot placed on the ground by IK.
 /// Then in every decision the network goes for the pose the
 /// ghost had two decisions before, one decision ahead of the bones, and is shown how the animation went on from it,
-/// as the motions it learnt on have it, so the figure answers its steering 1/15 s later than its animation; after a
+/// as the motions it learnt on have it, a network that sees more poses also the ones the ghost had since, so the figure
+/// answers its steering 1/15 s later than its animation; after a
 /// bank of motions the capsule of the ghost follows the bones over the ground, faster where a bone falls far behind;
 /// nbFigure_GetTargetTransforms gives the ghost, nbFigure_GetTrackError how far the bones are from the pose they go
 /// after; behind the network

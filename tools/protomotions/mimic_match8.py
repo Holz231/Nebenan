@@ -32,6 +32,17 @@
   networks with half the damping kept more pieces they had not learned than all three with the whole: 166 and 162 of
   640 walking against 84 to 118, 66 and 62 of 640 running against 27 to 43. That says how fast a network learns, not
   how good it ends. Their bodies jerk more, by 12 % walking and 15 % running, see docs/Roadmap.md.
+- The motion goes after its figure (25 December 2026): it does not lie fixed in the world but goes over the ground after
+  its figure, as the animation of a figure does in the library, see ResidualMimicControl.advance in
+  sim/nebenan/residual.py. Three such networks of 340 epochs fell 13.1 times a minute steered at random in the library
+  and 24.9 times as by a gamepad, three whose motions lay fixed 19.7 and 42.7 times. A network that learnt so does not
+  hold a motion that lies fixed in the world. The evaluation has motions that go after their figures too, so its
+  numbers are not those of the trainings before.
+- Three poses ahead (25 December 2026): the network sees where its motion is 1, 2 and 3 decisions ahead, not only the
+  first, see SEEN. The library has these poses at hand, its animation runs two decisions ahead of the pose the bones go
+  after (NB_TRACK_LEAD in src/figure.h). With motions that go after their figures, three such networks fell 10.3 times a
+  minute both ways; with motions that lie fixed it brought little, 19.0 and 36.5 times. One decision of the network
+  takes the library about 15 % longer.
 
 Everything else as in mimic_match7.py (the pushes, the critic sees 1/3, 2/3 and 1 s ahead, exploration per motion),
 but an episode ends at 0.5 m again as in training 6, see TERMINATE; written out here as ProtoMotions loads a copy of this
@@ -98,9 +109,14 @@ FALL_BODIES = ('pelvis', 'belly', 'ribs', 'lower_chest', 'chest', 'neck', 'head'
 def fall_error():
     return MdpComponent.from_kernel(max_body_pos_error_of, body_ids=BodySelection.named(*FALL_BODIES))
 
-# Decisions of 1/30 s ahead the mimic control publishes: the first is the one the network sees and the one the springs
-# pull to. An observation selects among them by their place in this list, counted from 1
-FUTURE = (1, 10, 20, 30)
+# The poses of its motion the network sees, in decisions of 1/30 s ahead: the first is the one the springs pull to. Not
+# other ones, and not more, than the library shows a network, see nbTrackerInfo::poseCount and export_tracker.py
+SEEN = (1, 2, 3)
+
+# The poses the mimic control publishes, those of the network first, then those only the critic sees. An observation
+# selects among them by their place in this list, counted from 1
+FUTURE = SEEN + (10, 20, 30)
+LATER_KEY = 'later_poses'
 CRITIC_KEY = 'critic_future_poses'
 
 # The bodies with a reward of their own, its weight beside the 0.5 of the mean over all bodies, and its coefficient: with
@@ -116,12 +132,15 @@ def env_config(robot_cfg, args):
     old = controls['mimic']
     controls['mimic'] = ResidualMimicControlConfig(**{
         f.name: getattr(old, f.name) for f in fields(old) if f.name not in ('_target_', 'future_steps')},
-        future_steps=FUTURE)
+        future_steps=FUTURE, follow=True)
     observations = dict(config.observation_components)
     observations['mimic_target_poses'] = MdpComponent.from_kernel(
         build_max_coords_target_poses, with_velocities=True, future_steps=(1,))
     observations[CRITIC_KEY] = MdpComponent.from_kernel(
-        build_max_coords_target_poses, with_velocities=False, future_steps=tuple(range(2, len(FUTURE) + 1)))
+        build_max_coords_target_poses, with_velocities=False,
+        future_steps=tuple(range(len(SEEN) + 1, len(FUTURE) + 1)))
+    observations[LATER_KEY] = MdpComponent.from_kernel(
+        build_max_coords_target_poses, with_velocities=False, future_steps=tuple(range(2, len(SEEN) + 1)))
     terminations = dict(config.termination_components)
     assert 'tracking_error' in terminations
     terminations['tracking_error'] = TerminationRule(fall_error(), TERMINATE)
@@ -139,8 +158,9 @@ def agent_config(robot_config, env_config, args):
     evaluator = replace(config.evaluator, max_eval_steps=EVAL_STEPS, failure_components={
         'max_joint_error': TerminationRule(fall_error(), LOST)}, _target_=LEAN_EVALUATOR,
         save_predicted_motion_lib_every=None)
-    critic = replace(config.model.critic, in_keys=list(config.model.critic.in_keys) + [CRITIC_KEY])
-    actor = replace(config.model.actor, std_mode=StdMode.PER_MOTION)
+    critic = replace(config.model.critic, in_keys=list(config.model.critic.in_keys) + [LATER_KEY, CRITIC_KEY])
+    actor, sees = config.model.actor, list(config.model.actor.in_keys) + [LATER_KEY]
+    actor = replace(actor, std_mode=StdMode.PER_MOTION, in_keys=sees, mu_model=replace(actor.mu_model, in_keys=sees))
     return replace(config, evaluator=evaluator, model=replace(config.model, actor=actor, critic=critic))
 
 

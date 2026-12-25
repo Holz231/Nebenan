@@ -11,6 +11,7 @@
 #include "figure.h"
 #include "nebenan/nebenan.h"
 
+#include <limits.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -54,11 +55,15 @@ static int TrackDofs( void )
 	return dofs;
 }
 
-// The file of a network of two layers with made-up weights: the inputs as they are, the output as it is over the joints
-static void MakeTrackNet( TrackNet* net )
+// How many of its inputs a network has of the later poses of its motion, each
+#define TRACK_POSE ( 18 * TRACK_BONES )
+
+// The file of a network of two layers with made-up weights that sees so many poses of its motion: the inputs as they
+// are, the output as it is over the joints
+static void MakePosesNet( TrackNet* net, int poses )
 {
 	int dofs = TrackDofs();
-	int inputs = 1 + 15 * TRACK_BONES - 3 + 24 * TRACK_BONES + dofs;
+	int inputs = 1 + 15 * TRACK_BONES - 3 + 24 * TRACK_BONES + dofs + TRACK_POSE * ( poses - 1 );
 	int head[6] = { 1, TRACK_BONES, dofs, inputs, 0, 2 };
 	int sizes[3] = { inputs, TRACK_HIDDEN, dofs };
 	size_t floats = 3 + 2 * (size_t)inputs + 2 * (size_t)dofs + 4 * TRACK_BONES + (size_t)inputs * TRACK_HIDDEN + TRACK_HIDDEN +
@@ -122,6 +127,12 @@ static void MakeTrackNet( TrackNet* net )
 	}
 }
 
+// The network most tests take, which sees one pose of its motion
+static void MakeTrackNet( TrackNet* net )
+{
+	MakePosesNet( net, 1 );
+}
+
 // The file of the made-up network for the tests of the bank, see test_bank.c. Free the bytes.
 unsigned char* MakeTestTrackerFile( size_t* size );
 
@@ -143,10 +154,10 @@ static int TrackerFileTest( void )
 	ENSURE( nbTracker_GetDofCount( tracker ) == net.dofs );
 	ENSURE( nbTracker_GetInputCount( tracker ) == net.inputs );
 	nbTrackerInfo info = nbTracker_GetInfo( tracker );
-	ENSURE( info.dofCount == net.dofs && info.inputCount == net.inputs );
+	ENSURE( info.dofCount == net.dofs && info.inputCount == net.inputs && info.poseCount == 1 );
 	ENSURE( info.residual == false && info.physics == false && info.stepRate == 0.0f && info.mass == 0.0f );
 	nbTrackerInfo none = nbTracker_GetInfo( NULL );
-	ENSURE( none.dofCount == 0 && none.physics == false );
+	ENSURE( none.dofCount == 0 && none.poseCount == 0 && none.physics == false );
 	nbDestroyTracker( tracker );
 	nbDestroyTracker( NULL );
 
@@ -171,8 +182,28 @@ static int TrackerFileTest( void )
 	memcpy( copy + 8 + 3 * sizeof( int ), &wrong, sizeof( int ) );
 	ENSURE( nbCreateTracker( copy, net.size ) == NULL );
 
+	// and the joints no more than the bones can have, however many the file says
+	memcpy( copy, net.data, net.size );
+	int most = INT_MAX;
+	memcpy( copy + 8 + 2 * sizeof( int ), &most, sizeof( int ) );
+	ENSURE( nbCreateTracker( copy, net.size ) == NULL );
+
 	free( copy );
 	free( net.data );
+
+	// A network sees one, two or three poses of its motion, told by how many inputs it has; more the library does not
+	// keep of an animation, see NB_TRACK_LEAD
+	for ( int poses = 1; poses <= 4; ++poses )
+	{
+		MakePosesNet( &net, poses );
+		tracker = nbCreateTracker( net.data, net.size );
+		ENSURE( ( tracker != NULL ) == ( poses <= NB_TRACK_LEAD + 1 ) );
+		info = nbTracker_GetInfo( tracker );
+		ENSURE( info.poseCount == ( tracker != NULL ? poses : 0 ) );
+		ENSURE( info.inputCount == ( tracker != NULL ? net.inputs : 0 ) );
+		nbDestroyTracker( tracker );
+		free( net.data );
+	}
 	return 0;
 }
 
@@ -325,6 +356,85 @@ static int TrackerActTest( void )
 	free( targets );
 	nbDestroyTracker( tracker );
 	free( net.data );
+	return 0;
+}
+
+// A network that sees three poses of its motion sees the first as one that sees no other, to the bit, and of each later
+// one what that network sees of the pose of its motion; the same wherever on the ground and however turned about up;
+// and what it gives out depends on the last of them
+static int TrackerPosesTest( void )
+{
+	enum
+	{
+		poses = 3,
+		row = TRACK_BONES * TRACK_BODY
+	};
+	TrackNet net, first;
+	MakePosesNet( &net, poses );
+	MakeTrackNet( &first );
+	nbTracker* tracker = nbCreateTracker( net.data, net.size );
+	nbTracker* one = nbCreateTracker( first.data, first.size );
+	ENSURE( tracker != NULL && one != NULL );
+	ENSURE( net.inputs == first.inputs + ( poses - 1 ) * TRACK_POSE );
+
+	uint32_t seed = 21;
+	float bodies[row], motion[poses * row], bodiesMoved[row], motionMoved[poses * row];
+	TrackBodies( &seed, bodies );
+	TrackMove( bodies, -1.9f, 14.0f, 25.0f, bodiesMoved );
+	for ( int k = 0; k < poses; ++k )
+	{
+		TrackBodies( &seed, motion + k * row );
+		TrackMove( motion + k * row, -1.9f, 14.0f, 25.0f, motionMoved + k * row );
+	}
+	float* previous = malloc( sizeof( float ) * (size_t)net.dofs );
+	for ( int k = 0; k < net.dofs; ++k )
+	{
+		previous[k] = TrackNumber( &seed, 1.0f );
+	}
+	float* seen = malloc( sizeof( float ) * (size_t)net.inputs );
+	float* moved = malloc( sizeof( float ) * (size_t)net.inputs );
+	float* alone = malloc( sizeof( float ) * (size_t)first.inputs );
+	float* action = malloc( sizeof( float ) * (size_t)net.dofs );
+	float* other = malloc( sizeof( float ) * (size_t)net.dofs );
+	nbTracker_Act( tracker, bodies, motion, 0.1f, previous, seen, action, NULL );
+
+	nbTracker_Act( one, bodies, motion, 0.1f, previous, alone, NULL, NULL );
+	ENSURE( memcmp( seen, alone, sizeof( float ) * (size_t)first.inputs ) == 0 );
+	int state = 1 + 15 * TRACK_BONES - 3;
+	for ( int k = 1; k < poses; ++k )
+	{
+		nbTracker_Act( one, bodies, motion + k * row, 0.1f, previous, alone, NULL, NULL );
+		const float* later = seen + first.inputs + ( k - 1 ) * TRACK_POSE;
+		ENSURE( memcmp( later, alone + state, sizeof( float ) * TRACK_POSE ) == 0 );
+	}
+
+	nbTracker_Act( tracker, bodiesMoved, motionMoved, 0.1f, previous, moved, NULL, NULL );
+	float apart = 0.0f;
+	for ( int i = 0; i < net.inputs; ++i )
+	{
+		apart = fmaxf( apart, fabsf( seen[i] - moved[i] ) );
+	}
+	printf( "  turned and moved a network of three poses sees up to %g more or less\n", (double)apart );
+	ENSURE( apart < 1.0e-4f );
+
+	// The velocities of the later poses it does not see, their places it does
+	motion[2 * row + 9 * TRACK_BODY + 7] += 1.0f;
+	nbTracker_Act( tracker, bodies, motion, 0.1f, previous, NULL, other, NULL );
+	ENSURE( memcmp( action, other, sizeof( float ) * (size_t)net.dofs ) == 0 );
+	motion[2 * row + 9 * TRACK_BODY] += 1.0f;
+	nbTracker_Act( tracker, bodies, motion, 0.1f, previous, NULL, other, NULL );
+	ENSURE( memcmp( action, other, sizeof( float ) * (size_t)net.dofs ) != 0 );
+
+	free( previous );
+	free( seen );
+	free( moved );
+	free( alone );
+	free( action );
+	free( other );
+	nbDestroyTracker( tracker );
+	nbDestroyTracker( one );
+	free( net.data );
+	free( first.data );
 	return 0;
 }
 
@@ -805,11 +915,12 @@ static int TrackStopTest( void )
 // holding the full strength of its fall for its first second; it gets up animated, and follows its animation again.
 // Without a bank it is not taken: it would walk after the gait of the library, whose feet the old foot system places,
 // and the network follows animations only. With unbank the game takes its bank away as the network takes it, which
-// it keeps. Returns a hash of where its bones are at every decision, 0 if something is off.
-static uint32_t RunTrackAnimationScenario( int threadCount, bool unbank, bool plain )
+// it keeps. The network sees so many poses of its animation. Returns a hash of where its bones are at every decision, 0
+// if something is off.
+static uint32_t RunTrackAnimationScenario( int threadCount, bool unbank, bool plain, int poses )
 {
 	TrackNet net;
-	MakeTrackNet( &net );
+	MakePosesNet( &net, poses );
 	nbTracker* tracker = nbCreateTracker( net.data, net.size );
 	size_t size;
 	unsigned char* data = MakeMoveBank( &size, 120, 0, 2.0f );
@@ -1785,16 +1896,153 @@ static int TrackAheadTest( void )
 	return 0;
 }
 
+// A network that sees three poses is shown the one its bones go after, see TrackAheadTest, and the two its animation
+// had after it, turned as the animation had them, their places without what the ghost went after the bones on the way:
+// at every decision the velocity shown with the first is the least of the ways to the two, also while the ghost goes
+// after a figure its network loses. Once the animation has caught the body, the poses from before are gone, see
+// nbTrackCaught. Of a recorded motion it is shown the poses of the decisions after, the last frame where the motion has
+// ended.
+static int TrackPosesTest( void )
+{
+	enum
+	{
+		poses = 3,
+		frames = 21,
+		most = 200
+	};
+	TrackNet net;
+	MakePosesNet( &net, poses );
+	nbTracker* tracker = nbCreateTracker( net.data, net.size );
+	size_t size;
+	unsigned char* data = MakeMoveBank( &size, 180, 60, 2.0f );
+	nbMotionBank* bank = nbCreateMotionBank( data, size );
+	free( data );
+	TrackScene scene;
+	CreateTrackScene( &scene, 1, true );
+	nbFigure_SetMotionBank( scene.figure, bank );
+	nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+	nbSteer walk = { { 0.0f, 0.0f, 2.0f }, 0.0f, true, false };
+	nbFigure_Steer( scene.figure, &walk );
+	b3Transform shown[poses];
+	ENSURE( nbTrackShownPoseOf( scene.figure, 0, 0, shown ) == false );
+	ENSURE( tracker != NULL && nbFigure_TrackAnimation( scene.figure, tracker ) );
+
+	b3WorldTransform( *ghost )[TRACK_BONES] = malloc( sizeof( *ghost ) * most );
+	float worst = 0.0f, left = 0.0f, farthest = 0.0f;
+	int decisions = 0, catches = 0, caught = 0;
+	for ( ; decisions < most; ++decisions )
+	{
+		if ( decisions > 0 )
+		{
+			nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+			nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		}
+		if ( nbFigure_GetState( scene.figure ) != nb_figureTracked )
+		{
+			break;
+		}
+		ENSURE( nbFigure_GetTargetTransforms( scene.figure, ghost[decisions], TRACK_BONES ) == TRACK_BONES );
+		ENSURE( nbTrackShownPoseOf( scene.figure, 0, poses, shown ) == false );
+		nbFigureInfo info = nbFigure_GetInfo( scene.figure );
+		if ( info.matchCatches != catches )
+		{
+			catches = info.matchCatches;
+			caught = decisions;
+		}
+		if ( decisions < NB_TRACK_LEAD + 1 )
+		{
+			continue;
+		}
+		int oldest = b3MaxInt( decisions - NB_TRACK_LEAD, caught );
+		for ( int bone = 0; bone < TRACK_BONES; ++bone )
+		{
+			b3WorldTransform first;
+			b3Vec3 velocity, goesOn = b3Vec3_zero;
+			ENSURE( nbTrackShownOf( scene.figure, bone, &first, &velocity ) );
+			for ( int k = 0; k < poses; ++k )
+			{
+				ENSURE( nbTrackShownPoseOf( scene.figure, bone, k, shown + k ) );
+				const b3WorldTransform* kept = ghost[b3MaxInt( decisions - NB_TRACK_LEAD + k, caught )] + bone;
+				ENSURE( memcmp( &shown[k].q, &kept->q, sizeof( b3Quat ) ) == 0 );
+				if ( k > 0 )
+				{
+					b3Vec3 way = b3Sub( shown[k].p, shown[0].p );
+					b3Vec3 went = b3SubPos( kept->p, ghost[oldest][bone].p );
+					left = b3MaxFloat( left, b3Length( b3Sub( went, way ) ) );
+					farthest = b3MaxFloat( farthest, b3Length( way ) );
+					way = b3MulSV( 30.0f / (float)k, way );
+					goesOn = k == 1 || b3Length( way ) < b3Length( goesOn ) ? way : goesOn;
+				}
+			}
+			worst = b3MaxFloat( worst, b3Length( b3Sub( velocity, goesOn ) ) );
+		}
+	}
+	printf( "  %d decisions with three poses, %d catches, the last up to %.3f m from the first, %.4f m of the ghost left "
+			"out, the velocity %.5f m/s off\n",
+			decisions, catches, (double)farthest, (double)left, (double)worst );
+	ENSURE( decisions > 10 && decisions < most && catches > 0 );
+	ENSURE( worst < 1.0e-3f && left > 5.0e-3f && farthest > 0.1f );
+	free( ghost );
+	DestroyTrackScene( &scene );
+	nbDestroyMotionBank( bank );
+
+	// A recorded motion that goes 2 cm a frame, a frame a decision
+	CreateTrackScene( &scene, 1, false );
+	b3WorldTransform stand[TRACK_BONES];
+	nbFigure_GetBoneTransforms( scene.figure, stand, TRACK_BONES );
+	b3WorldTransform* transforms = malloc( sizeof( b3WorldTransform ) * frames * TRACK_BONES );
+	b3Vec3* velocities = calloc( frames * TRACK_BONES, sizeof( b3Vec3 ) );
+	for ( int k = 0; k < frames; ++k )
+	{
+		for ( int i = 0; i < TRACK_BONES; ++i )
+		{
+			transforms[k * TRACK_BONES + i] = stand[i];
+			transforms[k * TRACK_BONES + i].p = b3OffsetPos( stand[i].p, ( b3Vec3 ){ 0.0f, 0.0f, 0.02f * (float)k } );
+		}
+	}
+	nbTrackMotion motion = { transforms, velocities, velocities, frames, 30.0f, 0.0f };
+	ENSURE( nbFigure_TrackMotion( scene.figure, tracker, &motion ) );
+	float off = 0.0f;
+	for ( int k = 0; k < frames + 3; ++k )
+	{
+		// decision k has seen the motion a decision ahead and the two after
+		for ( int i = 1; i < poses; ++i )
+		{
+			ENSURE( nbTrackShownPoseOf( scene.figure, nb_humanoidHead, 0, shown ) );
+			ENSURE( nbTrackShownPoseOf( scene.figure, nb_humanoidHead, i, shown + i ) );
+			int from = b3MinInt( k + 1, frames - 1 ), to = b3MinInt( k + 1 + i, frames - 1 );
+			b3Vec3 way = b3Sub( shown[i].p, shown[0].p );
+			off = b3MaxFloat( off, b3Length( b3Sub( way, ( b3Vec3 ){ 0.0f, 0.0f, 0.02f * (float)( to - from ) } ) ) );
+		}
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		ENSURE( nbFigure_GetState( scene.figure ) == nb_figureTracked );
+	}
+	printf( "  the poses of a recorded motion %g m off\n", (double)off );
+	ENSURE( off < 1.0e-5f );
+
+	DestroyTrackScene( &scene );
+	nbDestroyTracker( tracker );
+	free( transforms );
+	free( velocities );
+	free( net.data );
+	return 0;
+}
+
+// The figure of RunTrackAnimationScenario with a made-up network that sees three poses of its animation, in the same
+// bits with one thread and with four, on every platform
+#define NB_EXPECTED_TRACK_POSES_HASH 0x7b0e5b4cu
+
 static int TrackAnimationTest( void )
 {
-	uint32_t one = RunTrackAnimationScenario( 1, false, false );
-	uint32_t again = RunTrackAnimationScenario( 1, false, false );
-	uint32_t four = RunTrackAnimationScenario( 4, false, false );
-	uint32_t unbanked = RunTrackAnimationScenario( 1, true, false );
+	uint32_t one = RunTrackAnimationScenario( 1, false, false, 1 );
+	uint32_t again = RunTrackAnimationScenario( 1, false, false, 1 );
+	uint32_t four = RunTrackAnimationScenario( 4, false, false, 1 );
+	uint32_t unbanked = RunTrackAnimationScenario( 1, true, false, 1 );
 	// Without the corrections behind the network, see nbFigure_SetTrackCorrections, the bones go elsewhere, alike with
 	// four threads
-	uint32_t plain = RunTrackAnimationScenario( 1, false, true );
-	uint32_t plainFour = RunTrackAnimationScenario( 4, false, true );
+	uint32_t plain = RunTrackAnimationScenario( 1, false, true, 1 );
+	uint32_t plainFour = RunTrackAnimationScenario( 4, false, true, 1 );
 	printf( "  track animation hash: 0x%08x, without the corrections 0x%08x\n", one, plain );
 	ENSURE( one != 0u );
 	ENSURE( one == again );
@@ -1802,6 +2050,12 @@ static int TrackAnimationTest( void )
 	ENSURE( one == unbanked );
 	ENSURE( plain != 0u && plain != one && plain == plainFour );
 	ENSURE( one == NB_EXPECTED_TRACK_ANIMATION_HASH );
+
+	uint32_t poses = RunTrackAnimationScenario( 1, false, false, 3 );
+	uint32_t posesFour = RunTrackAnimationScenario( 4, false, false, 3 );
+	printf( "  track poses hash: 0x%08x\n", poses );
+	ENSURE( poses != 0u && poses == posesFour );
+	ENSURE( poses == NB_EXPECTED_TRACK_POSES_HASH );
 	return 0;
 }
 
@@ -2231,6 +2485,7 @@ int TrackTest( void )
 	RUN_TEST( TrackerFileTest );
 	RUN_TEST( TrackerPhysicsTest );
 	RUN_TEST( TrackerActTest );
+	RUN_TEST( TrackerPosesTest );
 	RUN_TEST( TrackFigureTest );
 	RUN_TEST( TrackGroundTest );
 	RUN_TEST( TrackAnimationTest );
@@ -2253,5 +2508,6 @@ int TrackTest( void )
 	RUN_TEST( TrackPullTest );
 	RUN_TEST( TrackResidualTest );
 	RUN_TEST( TrackAheadTest );
+	RUN_TEST( TrackPosesTest );
 	return 0;
 }

@@ -48,5 +48,6 @@ NBSIM_API void nbsim_read_envs( int count, const int* envs, float* bodyPos, floa
 								float* bodySpin, float* dofPos, float* dofVel );
 NBSIM_API void nbsim_step_world( int world, float seconds, int substeps, int times );
 NBSIM_API int nbsim_tracker_load( const void* data, size_t size );
+NBSIM_API int nbsim_tracker_poses( void );
 NBSIM_API void nbsim_tracker_act( const float* bodies, const float* motion, float groundHeight, const float* previous,
 								  float* observation, float* action, float* targets );

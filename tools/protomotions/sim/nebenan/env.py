@@ -214,23 +214,26 @@ class Sim:
 
     def load_tracker(self, data):
         """Gives the library a network as export_tracker.py writes it, the bytes of the file; returns its number of
-        inputs, 0 if the library does not take it"""
+        inputs, 0 if the library does not take it. tracker_poses is how many poses of its motion it sees, one with a
+        library before 25 December 2026, which takes no other."""
         data = bytes(data)
         self.lib.nbsim_tracker_load.restype = ctypes.c_int
         self.lib.nbsim_tracker_load.argtypes = [ctypes.c_char_p, ctypes.c_size_t]
         self.lib.nbsim_tracker_act.argtypes = [FLOATS, FLOATS, ctypes.c_float, FLOATS, FLOATS, FLOATS, FLOATS]
         self.tracker_inputs = int(self.lib.nbsim_tracker_load(data, len(data)))
+        self.tracker_poses = int(self.lib.nbsim_tracker_poses()) if hasattr(self.lib, 'nbsim_tracker_poses') else 1
         return self.tracker_inputs
 
     def tracker_act(self, bodies, motion, ground_height, previous):
         """One decision of the network as the library computes it: bodies and motion [bodies, 13], place, rotation x y
-        z w, velocity and angular velocity in the world, the motion one decision ahead; the height of the ground under
-        the root and what the network gave out the decision before. Returns what it saw, gave out and the targets of
-        the joints."""
+        z w, velocity and angular velocity in the world, the motion one decision ahead, or [tracker_poses, bodies, 13]
+        with the decisions after it; the height of the ground under the root and what the network gave out the decision
+        before. Returns what it saw, gave out and the targets of the joints."""
         bodies = np.ascontiguousarray(bodies, np.float32)
-        motion = np.ascontiguousarray(motion, np.float32)
+        motion = np.ascontiguousarray(motion, np.float32).reshape(-1, self.bodies, 13)
         previous = np.ascontiguousarray(previous, np.float32)
-        assert bodies.shape == (self.bodies, 13) and motion.shape == bodies.shape and previous.shape == (self.dofs,)
+        assert bodies.shape == (self.bodies, 13) and previous.shape == (self.dofs,)
+        assert len(motion) == self.tracker_poses
         seen = np.zeros(self.tracker_inputs, np.float32)
         action, targets = np.zeros(self.dofs, np.float32), np.zeros(self.dofs, np.float32)
         self.lib.nbsim_tracker_act(floats(bodies), floats(motion), ground_height, floats(previous), floats(seen),

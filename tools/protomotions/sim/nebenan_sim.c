@@ -1177,10 +1177,16 @@ NBSIM_API int nbsim_tracker_load( const void* data, size_t size )
 	return nbTracker_GetInputCount( tracker );
 }
 
+// How many poses of its motion the network loaded last sees, 0 without one
+NBSIM_API int nbsim_tracker_poses( void )
+{
+	return nbTracker_GetInfo( tracker ).poseCount;
+}
+
 // One decision of the network: of every body and of the motion one decision ahead thirteen numbers, place, rotation as x
-// y z w, velocity and angular velocity, in the world and in the axes of the model; the height of the ground under the
-// root and what the network gave out the decision before. Gives what the network saw, what it gave out and the targets
-// of the joints.
+// y z w, velocity and angular velocity, in the world and in the axes of the model, of the motion as many poses after
+// each other as the network sees; the height of the ground under the root and what the network gave out the decision
+// before. Gives what the network saw, what it gave out and the targets of the joints.
 NBSIM_API void nbsim_tracker_act( const float* bodies, const float* motion, float groundHeight, const float* previous,
 								  float* observation, float* action, float* targets )
 {

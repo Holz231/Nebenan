@@ -33,9 +33,10 @@ ist hier nicht gelaufen.
 | `sim/nebenan/repeatable.py` | sorgt dafür, dass derselbe Stand beim Training mit demselben Netz endet, auf das Bit: torch wählt die Anordnung einer Summe beim Übersetzen nicht mehr nach der Zeit; der Simulator setzt es beim Anmelden ein |
 | `sim/test_repeatable.py` | prüft das auf der Grafikkarte an zwei Summen |
 | `sim/test_springs.py` | prüft, dass die Federn, die ein Rezept setzt, auch nach dem Fortsetzen eines Trainings und in der Datei des Netzes gelten |
+| `sim/test_follow.py` | prüft, dass die Bewegung im Training der Figur so nachgeht wie die Animation in der Bibliothek, mit den Zahlen aus deren Quelltext, und dass die Belohnung an der Haltung misst, die das Netz davor sah: `python sim/run.py sim/test_follow.py mimic_match8.py ~/nebenan_t8d.pt`, ohne Grafikkarte |
 | `sim/run.py` | startet ein Skript von ProtoMotions mit diesem Simulator |
 | `sim/test_sim.py`, `sim/rate_sim.py` | stellen die gemeinsame Bibliothek neben die Kinematik von ProtoMotions und messen ihr Tempo |
-| `export_tracker.py` | schreibt das trainierte Netz aus einem Checkpoint als Datei für die Bibliothek (`nbCreateTracker`) und eine Bewegung dazu, und stellt die Rechnung der Bibliothek neben die von ProtoMotions; läuft in dessen Umgebung über `sim/run.py` |
+| `export_tracker.py` | schreibt das trainierte Netz aus einem Checkpoint als Datei für die Bibliothek (`nbCreateTracker`) und eine Bewegung dazu, und stellt die Rechnung der Bibliothek neben die von ProtoMotions; das Netz darf eine, zwei oder drei Haltungen seiner Bewegung voraus sehen; läuft in dessen Umgebung über `sim/run.py` |
 | `sim/track_check.c` | `nebenan_track_check`: Eine Figur der Bibliothek folgt mit diesen beiden Dateien der Bewegung, ohne ProtoMotions und ohne Python, und muss beim zweiten Lauf und mit vier Threads bitgleich enden; `--box` legt einen Kasten als Boden, `--no-self-collision` lässt die Knochen durcheinander hindurch |
 | `sim/gait_check.c` | `nebenan_gait_check`: der Gang der Bibliothek als Bewegungen im Format von `motion.bin`, ein festes Programm aus Stehen, Gehen, Rennen, Anhalten, Rückwärts, Seitwärts und Kurve oder zufällig gesteuert (`--corpus`); mit `--track` folgt die Figur dabei mit einem Netz ihrer eigenen Animation (`nbFigure_TrackAnimation`) |
 | `export_gait.py` | macht aus diesen Dateien Bewegungen wie die von `export_motion.py`, 30 Bilder je Sekunde, für `to_proto.py`, und prüft sie gegen das Modell |
@@ -59,8 +60,8 @@ ist hier nicht gelaufen.
 | `training8.sh` | schreibt die Bewegungen von Training 8: die von Training 7 neu, ohne die kaputte Stelle von `LimpLeft_BR`, mit den Kontakten der Füße an der Sohle und jede auch gespiegelt |
 | `training9.sh` | schreibt die Bewegungen von Training 9 (E11 R3): die von Training 8d und dazu je Stil 20 Stürze der Figur in der Bibliothek, aufgestanden nach der Bank zum Aufstehen aus der Lage, die die Ragdoll einnahm (`nebenan_match_check getup`), gespiegelt und geschnitten |
 | `mimic_match7.py` | das Experiment von Training 7: `mimic_match6.py` mit dem Ende einer Übung erst bei 0,75 m und kräftigeren Stößen |
-| `mimic_match8.py` | das Experiment von Training 8: `mimic_match7.py` mit Korrekturen auf die Animation statt ganzer Gelenkwinkel und einer Belohnung für Hände und Füße, seit dem 25. Dezember 2026 mit halber Dämpfung der Federn; bis dahin trainiert bis Epoche 405 |
-| `sim/nebenan/residual.py` | die Korrektur-Aktion für ProtoMotions: die Steuerung, die dem Simulator die Haltung der Bewegung einen Schritt voraus gibt, und die Aktion ohne den Versatz der Gelenke |
+| `mimic_match8.py` | das Experiment von Training 8: `mimic_match7.py` mit Korrekturen auf die Animation statt ganzer Gelenkwinkel und einer Belohnung für Hände und Füße, seit dem 25. Dezember 2026 mit halber Dämpfung der Federn, einer Bewegung, die der Figur nachgeht, und drei Haltungen voraus statt einer; bis dahin trainiert bis Epoche 405 |
+| `sim/nebenan/residual.py` | die Korrektur-Aktion für ProtoMotions: die Steuerung, die dem Simulator die Haltung der Bewegung einen Schritt voraus gibt und die Bewegung mit `follow` der Figur nachgehen lässt wie die Bibliothek ihre Animation, und die Aktion ohne den Versatz der Gelenke |
 | `shared_std.py` | macht einen Checkpoint mit Erkundung je Bewegung für einen Warmstart auf anderen Bewegungen bereit: eine gemeinsame Erkundung, das Mittel der Zeilen |
 | `sim/nebenan/rewards.py` | Belohnungen, die ProtoMotions nicht hat: `compute_ends_rew`, die Lage einzelner Körper wie Hände und Füße je für sich; von `mimic_match8.py` benutzt |
 | `sim/nebenan/evaluator.py` | `LeanMimicEvaluator`: die Auswertung von ProtoMotions, die je Bewegung nur die Orte der Körper und die Ausgaben des Netzes hält und keine nachgespielten Bewegungen schreibt, 1,5 statt 6,5 GB auf der Karte für 8d; von `mimic_match8.py` benutzt |
@@ -446,6 +447,14 @@ Gelenke und die Höhe, in der das Training die Figur absetzt. `motion.bin` (`NBM
 Bewegungsdatei des Trainings, in jedem Takt der Entscheidungen alle Körper mit Lage, Drehung, Geschwindigkeit und
 Drehgeschwindigkeit, schon in den Achsen der Bibliothek. Mit `--check 150` (der Vorgabe) spielt das Skript die Bewegung
 in ProtoMotions mit dem Netz ab und lässt die Bibliothek neben jeder Entscheidung mitrechnen.
+
+Ein Netz sieht eine, zwei oder drei Haltungen seiner Bewegung voraus, die in einer, zwei und drei Entscheidungen (seit
+dem 25. Dezember 2026, davor immer eine). Wie viele, folgt aus der Zahl seiner Eingaben, 785, 1127 oder 1469, die Datei
+braucht dafür kein neues Format, und `nbTrackerInfo.poseCount` sagt es. Jede weitere Haltung sind 342 Zahlen, die Orte
+und Drehungen aller Körper ohne Geschwindigkeiten, wie `build_max_coords_target_poses` sie gibt. Mehr als drei gehen
+nicht: So weit läuft die Animation den Knochen voraus (`NB_TRACK_LEAD`), und jede weitere hieße, dass die Figur 1/30 s
+später auf die Steuerung antwortet. Ein Netz mit drei Haltungen rechnet auf dem Ryzen 7 7800X3D 408 statt 354 µs je
+Entscheidung. Eine ältere Bibliothek lädt es nicht.
 
 Dann ohne ProtoMotions, gebaut mit dem Simulator-Baustein:
 
@@ -3356,9 +3365,9 @@ das das Netz schafft, um 18 %, und das der übrigen steigt um 22 %. Reicht das n
 Gewicht.
 
 **In die 12 GB der Grafikkarte passt es**, gemessen am 25. Dezember 2026 mit 1 024 Figuren, einer Epoche und einer
-ganzen Auswertung (99 s): Die Karte ist höchstens mit 10,3 GB belegt, davon 1,8 GB von Windows, PyTorch hält höchstens
-7,3 GB. Gestartet war es mit `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`. Ein Spiel daneben passt nicht mehr
-dazu.
+ganzen Auswertung, zuletzt mit drei Haltungen voraus: Die Karte ist höchstens mit 10,5 GB belegt, davon 2,1 GB von
+Windows, PyTorch hält höchstens 7,6 GB. Mit einer Haltung waren es 7,3 GB. Gestartet war es mit
+`PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`. Ein Spiel daneben passt nicht mehr dazu.
 
 ## Training 8: Korrekturen auf die Animation, Hände und Füße
 
@@ -3458,7 +3467,7 @@ Arbeitsordner zuerst leert; `~/nb-t8` steht für den Ordner dieses Repos:
 
    `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` hält den Zwischenspeicher von PyTorch zusammen, siehe „Speicher
    der Grafikkarte“ unten; auch beim Fortsetzen setzen. Vor dem Start andere Programme auf der Grafikkarte schließen:
-   Das Training braucht bis 8,6 GB, Windows selbst belegt 1 bis 1,5 GB der 12.
+   Das Training braucht bis 8,6 GB, Windows selbst belegt 1 bis 2,2 GB der 12.
 
    Das Experiment und das Python-Paket `nebenan` des Simulators liest ProtoMotions bei jedem Start, auch beim
    Fortsetzen, aus diesem Ordner: Solange das Training läuft, hier nichts an `tools/protomotions` ändern oder es aus
@@ -3504,6 +3513,7 @@ Gemessen wie das Training (1024 Figuren, Stapel 4096) mit einer Epoche und einer
 | sparsam | 30 Stücke von CMU | 1,39 / 1,55 GB | 3,4 GB |
 | sparsam | alle 12 032 von 8d | 7,37 / 9,07 GB | 11,5 GB |
 | sparsam, `expandable_segments` | alle 12 032 von 8d | 7,36 / 7,71 GB | 9,8 GB |
+| ebenso, das Rezept vom 25. Dezember mit drei Haltungen voraus | alle 12 032 von 8d, heutige Daten | 6,74 / 7,23 GB | nicht einzeln gemessen |
 | wie bisher | alle 12 032 von 8d | – | 12,0 GB, dann stürzte WSL ab |
 
 Die Karte samt etwa 1 bis 1,5 GB von Windows. Alle 38 Werte der Auswertung der beiden Läufe mit CMU (zwei Epochen) und
@@ -3539,6 +3549,17 @@ halbe Dämpfung von `nebenan.py`, Dämpfungsmaß 3,0 bis 4,7 statt 6,0 bis 9,4. 
 Bibliothek liest die Federn aus der Datei des Netzes, dort ist nichts zu ändern. Wer in einem Rezept an den Federn
 dreht, ändert `override_control_info`, nicht nur die Werte der Gelenke: ProtoMotions speichert mit einem Lauf nur das
 erste und rechnet das zweite beim Fortsetzen und beim Export neu aus (`sim/test_springs.py` prüft es).
+
+Am selben Tag kamen zwei weitere Änderungen dazu, beide für das gesteuerte Spiel, siehe „Nachgehende Vorlage und drei
+Haltungen voraus sind eingebaut“ in `docs/Roadmap.md`. **Die Bewegung geht der Figur nach** (`follow=True`): Sie steht
+nicht mehr fest in der Welt, sondern rückt über den Boden der Figur nach, wie es die Bibliothek mit der Animation einer
+gesteuerten Figur tut. **Das Netz sieht drei Haltungen voraus** statt einer (`SEEN`). Kurz trainierte Netze stürzen
+damit im gesteuerten Spiel 10,3- statt 19,7-mal je Minute.
+
+Drei Dinge sind damit anders. Die Auswertung von ProtoMotions misst an der nachgehenden Bewegung, ihre Zahlen sind mit
+denen früherer Trainings nicht zu vergleichen. Ein solches Netz hält eine Bewegung nicht, die fest in der Welt steht:
+Wer seine Stücke zählt, nimmt `tools/measure/spring_lag.py --follow`. Und ein Netz von Training 8 hat weniger Eingaben
+und lässt sich mit diesem Rezept nicht fortsetzen.
 
 Das Netz von Training 7 gibt ganze Winkel aus, ein Warmstart geht nicht: Training 8 beginnt von vorn, auf neu
 geschriebenen Bewegungen (`~/nebenan_t8.pt`, siehe unten). Der Simulator muss aus diesem Stand gebaut sein (`nbsim_set_targets_on`); ein Training,

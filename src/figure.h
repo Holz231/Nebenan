@@ -1156,6 +1156,9 @@ void nbFreeTrack( nbFigure* f );
 // much later, 1/15 s. With that network, 288 minutes steered as by a gamepad and 288 at random: on the seeds 149 to 181
 // 0 and 3 falls where there were 7 and 7, on eight fresh seeds 2 and 3 where there were 9 and 14. One decision gave 3
 // and 7 on the first seeds, three gave 2 and 2, no better than two. See tools/protomotions/README.md.
+// Since 25 December 2026 a network may see the poses of these decisions themselves too, see nbTracker::poses. Networks
+// of short trainings whose motions went after their figure, as the ghost does, fell 10.3 times a minute steered at
+// random with them and 13.1 times without, see docs/Roadmap.md.
 #define NB_TRACK_LEAD 2
 
 // A figure that follows its own animation, figure_track.c and nbFigure_TrackAnimation: start with its bones dynamic
@@ -1164,12 +1167,16 @@ void nbFreeTrack( nbFigure* f );
 // last NB_TRACK_LEAD + 1 decisions, the oldest of them the motion one decision ahead; the first decision; how long a
 // decision lasts; whether a tracking figure follows its animation; where its anchor bone was at the last decision from
 // where the decision before sent it, zero before; and what the network is shown of a bone, the pose of the animation
-// its bones go after and the velocity it goes on with from there, false where the figure does not follow its animation
+// its bones go after and the velocity it goes on with from there, false where the figure does not follow its animation;
+// and of a bone the poses of the motion as the network was shown them at its last decision, the first 0, seen from the
+// anchor bone, false for a pose it does not see. The last two by the id of the figure for the tests.
 bool nbStartTrackingAnimation( nbFigure* f, const nbTracker* tracker, float ground, bool found );
 void nbTrackAnimationMoved( nbFigure* f, float timeStep );
 void nbTrackKeep( nbFigure* f );
 bool nbTrackShown( const nbFigure* f, int bone, b3WorldTransform* transform, b3Vec3* velocity );
 bool nbTrackShownOf( nbFigureId figureId, int bone, b3WorldTransform* transform, b3Vec3* velocity );
+bool nbTrackShownPose( const nbFigure* f, int bone, int pose, b3Transform* transform );
+bool nbTrackShownPoseOf( nbFigureId figureId, int bone, int pose, b3Transform* transform );
 void nbTrackDecideNow( nbFigure* f );
 float nbTrackPeriod( const nbFigure* f );
 bool nbTracksAnimation( const nbFigure* f );
@@ -1182,8 +1189,9 @@ b3Vec3 nbTrackDrift( const nbFigure* f );
 
 // The ghost of a figure that follows its animation went this fast over its update to go after the bones, on top of its
 // animation, see NB_TRACK_PULL in figure_steer.c. The velocities of the animation the network is shown leave it out:
-// the motions of a training never go after the figure, and with it the network saw its target rush toward the bones
-// just when they were far from it, 0.5 m/s at 0.3 m and 3 m/s at 0.45 m, more than the 1.7 m/s its inputs can tell.
+// the motions of a training have those of their recording, also where they go after the figure, as since 25 December
+// 2026, and with it the network saw its target rush toward the bones just when they were far from it, 0.5 m/s at 0.3 m
+// and 3 m/s at 0.45 m, more than the 1.7 m/s its inputs can tell.
 // Measured with the network of training 6 on the seeds 149 to 181: the bone farthest from the animation 15.6 instead
 // of 17.3 cm steered as by a gamepad and 14.2 instead of 15.0 cm at random, the speed 0.36 instead of 0.39 m/s off;
 // 7 and 7 falls where there were 6 and 7.

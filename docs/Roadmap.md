@@ -17985,7 +17985,8 @@ Warmstarts zerlegen. Training 5 läuft vorher zu Ende.
   Spiel zu träge. Ein Training von Grund auf, weil das Netz mehr Eingaben hat. (Verglichen am 25. Dezember 2026 mit den
   drei Haltungen, die der Geist schon kennt: In kurzen Trainings schafft das Netz doppelt so viele Stücke von Aufnahmen,
   im gesteuerten Spiel stürzt es gleich oft, siehe „Mehr Vorausschau verglichen“. Geht die Vorlage auch im Training
-  nach, stürzt es mit drei Haltungen auch dort seltener, siehe „Die Vorlage geht im Training nach“.)
+  nach, stürzt es mit drei Haltungen auch dort seltener, siehe „Die Vorlage geht im Training nach“. Eingebaut am
+  selben Tag, siehe „Nachgehende Vorlage und drei Haltungen voraus sind eingebaut“.)
 - **C2, Gelenke und Füße im Export.** 38,5 Prozent der Bilder führen ein Gelenk mehr als 5° über die Grenzen der Figur
   (R2), meist die Füße, bei `Akimbo` die Handgelenke, und stehende Füße gleiten schon in den Aufnahmen 0,04 bis
   0,2 m/s (R1). `export_100style.py` kann die Pose in die Grenzen holen und einen Fuß, der laut Kontakt steht,
@@ -18000,7 +18001,8 @@ Warmstarts zerlegen. Training 5 läuft vorher zu Ende.
   es spielt. Ob eine eigene Komponente in der Experimentdatei die Vorlage verschieben kann, ohne den Code von
   ProtoMotions zu ändern, ist zu prüfen; sonst bleibt die Idee liegen. (Geprüft am 25. Dezember 2026: Das geht.
   Verglichen am selben Tag: Netze, denen die Vorlage im Training nachgeht, stürzen im gesteuerten Spiel ein Drittel bis
-  fast die Hälfte seltener, siehe „Die Vorlage geht im Training nach“.)
+  fast die Hälfte seltener, siehe „Die Vorlage geht im Training nach“. Eingebaut am selben Tag, siehe
+  „Nachgehende Vorlage und drei Haltungen voraus sind eingebaut“.)
 - **C5, eine Toleranz, die strenger wird.** KungfuBot hält für jede Belohnung exp(−Fehler/σ) einen gleitenden
   Mittelwert des Fehlers und setzt σ auf den kleineren der beiden Werte, σ wird also nur strenger. In ProtoMotions
   sind die Toleranzen fest; ohne Änderung daran geht es in Stufen über Warmstarts, jede Stufe mit strengeren
@@ -20397,12 +20399,53 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Nachgehende Vorlage und drei Haltungen voraus sind eingebaut (25. Dezember 2026)
+
+Der Nutzer entschied nach den beiden Vergleichen darunter: „Ja, beides einbauen“ (F103 C1 und C4). Im Rezept von 8d geht
+die Vorlage jetzt der Figur nach, und das Netz sieht drei Haltungen voraus statt einer. Das zählt für Proto. 8d ist
+damit nicht gestartet.
+
+| Wo | Was neu ist |
+| --- | --- |
+| Rezept, `mimic_match8.py` | `follow=True` und `SEEN = (1, 2, 3)`; auch der Kritiker sieht die drei Haltungen, dazu wie bisher die in 1/3, 2/3 und 1 s. |
+| Training, `sim/nebenan/residual.py` | Die Vorlage rückt der Figur über den Boden nach wie im Spiel die Animation, und das Netz sieht es drei Entscheidungen später. Belohnung und Ende einer Episode messen an der Haltung, die das Netz bei der Entscheidung davor sah. |
+| Bibliothek, `figure_track.c` | Ein Netz sieht eine, zwei oder drei Haltungen, je nach der Zahl seiner Eingaben (785, 1127, 1469). `nbTrackerInfo.poseCount` sagt, wie viele. Das Format der Datei bleibt. |
+| Export und Simulator | nehmen dieselben drei Arten von Netzen und weisen andere ab. |
+
+**Netze von bisher spielen genau wie vorher.** Vier Netze mit einer Haltung, das von Training 6, das von Training 8 und
+zwei aus den kurzen Vergleichen, spielten in neun Stilen je 25 s, zufällig gesteuert und gestoßen: Jeder Knochen liegt
+in jedem Schritt auf das Bit dort, wo er mit der Bibliothek davor lag. Auch der Export schreibt aus den Checkpoints von
+Training 6 und 8 dieselben Dateien wie bisher, Byte für Byte.
+
+**Das Rezept lernt genau wie das gemessene Netz.** Mit demselben Startwert und denselben Stücken gibt es in den ersten
+sechs Epochen auf alle 534 Zahlen dasselbe Training wie der Lauf der Messkopie, der mit beidem gewonnen hat. Was der
+Vergleich zeigt, gilt also für das Rezept, wie es jetzt dasteht.
+
+**Geprüft.** Der neue Test `sim/test_follow.py` liest die Zahlen des Nachgehens aus dem Quelltext der Bibliothek und
+rechnet daneben mit: Die Vorlage liegt auf ein Hundertstel Millimeter richtig, die Belohnung misst auf zwei Hundertstel
+genau an der richtigen Haltung. Drei absichtlich falsche Rezepte fallen durch. In der Bibliothek kamen zwei Tests dazu;
+sechs absichtlich falsche Bibliotheken fallen durch. Alle 350 Tests laufen unter Linux, MinGW und MSVC mit denselben 54
+Prüfsummen, von denen 53 die alten sind, und unter den Sanitizern ohne Meldung. ProtoMotions und die Bibliothek rechnen
+für drei Haltungen dasselbe, die Ziele der Gelenke auf ein Millionstel Radiant.
+
+**Was es kostet.** Eine Entscheidung des Netzes dauert im Spiel 408 statt 354 µs, 15 % länger, und die Datei des Netzes
+hat 27,2 statt 24,4 MB. Eine Epoche dauert 3,3 statt 3,2 s. Auf der Grafikkarte passt es: Mit den Bewegungen zum
+Aufstehen, der größten Datei, ist sie bei der Auswertung höchstens mit 10,5 von 12 GB belegt, davon 2,1 GB von Windows.
+Ein Spiel oder ComfyUI passt nicht daneben.
+
+**Worauf zu achten ist.** Die Auswertung von ProtoMotions misst jetzt an der nachgehenden Vorlage, ihre Zahlen sind mit
+denen früherer Trainings nicht zu vergleichen. Und ein so trainiertes Netz hält seinen Platz in der Welt nicht, wenn die
+Animation nicht nachgeht. Im Spiel geht sie nach, solange die Figur nach einer Bank gesteuert wird, aber nicht unter
+einem Clip, den das Spiel abspielt. Im Stehen fehlt dabei nichts (nächster Abschnitt), ein Clip, der weit über den Boden
+geht, ist nicht gemessen. Lernt das Netz mit Training 9, selbst aufzustehen, sollte die Animation auch dabei nachgehen;
+das ist dann zu messen.
+
 ### Die Vorlage geht im Training nach: Im Spiel ein Drittel bis fast die Hälfte weniger Stürze (25. Dezember 2026)
 
 Der Nutzer wollte vergleichen lassen, ob das Netz besser lernt, wenn die Animation der Figur schon im Training nachgeht,
 so wie im Spiel (F103 C4). Das tut es, deutlicher als alles, was bisher in kurzen Trainings verglichen ist, und damit
-hilft auch die Vorausschau im Spiel. Das zählt für Proto. Gemessen ist es, gebaut ist es nicht; das entscheidet der
-Nutzer.
+hilft auch die Vorausschau im Spiel. Das zählt für Proto. Gebaut ist beides seit demselben Tag, siehe den Abschnitt
+darüber.
 
 **Was anders ist.** Im Spiel geht die Animation der Figur über den Boden nach (`NB_TRACK_PULL`): Steht die Figur neben
 ihr, rückt die Animation in 0,4 s um die Hälfte des Abstands zu ihr, und in 0,1 s, wenn ein Körper weit daneben liegt.
@@ -20487,7 +20530,7 @@ gleich. Mit ihm geht die Vorlage so weit, wie es die Bibliothek täte, auf ein H
 Bibliothek tut, ist aus ihr selbst ausgedruckt, 9 243 Entscheidungen in vier Stilen. Die Belohnung misst an der Haltung,
 die das Netz davor sah, auf zwei Hundertstel Millimeter.
 
-**Was zu bauen wäre:** für das Nachgehen `sim/nebenan/residual.py` und das Rezept, für die Vorausschau, was im nächsten
+**Was zu bauen war:** für das Nachgehen `sim/nebenan/residual.py` und das Rezept, für die Vorausschau, was im nächsten
 Abschnitt steht. Beides gehört in ein Training von Grund auf. Die Auswertung von ProtoMotions sagt dann etwas anderes
 als bisher: Auch in ihr geht die Vorlage nach, ihre Zahlen sind mit denen früherer Trainings nicht zu vergleichen.
 
@@ -20580,7 +20623,7 @@ ProtoMotions und die Bibliothek dieselben Eingaben (auf ein Millionstel) und Aus
 Gesteuert zeigt die Bibliothek dem Netz genau die Haltungen, die danach kommen, auf einen halben Mikrometer. Nur wo die
 Animation springt, beim Auffangen, kommt es anders, 69-mal in 3 006 Entscheidungen.
 
-**Was zu bauen wäre:** das Rezept, der Export, der Simulator und `figure_track.c`. Wie viele Haltungen ein Netz sieht,
+**Was zu bauen war:** das Rezept, der Export, der Simulator und `figure_track.c`. Wie viele Haltungen ein Netz sieht,
 folgt aus der Zahl der Eingaben in seiner Datei, sie braucht also kein neues Format, und die bisherigen Netze spielen
 weiter.
 
@@ -20918,11 +20961,10 @@ nachgeführt am 25. Dezember:
 | Punkt | Was fehlt | Wann |
 | --- | --- | --- |
 | Steifigkeit der Federn (F103 C8) | Die Dämpfung ist verglichen und halbiert, der Vorhalt der Ziele bleibt draußen („Federn verglichen“). Die Steifigkeit ist noch die des SMPL-Körpers aus ProtoMotions, eine andere ist nicht verglichen. | vor einem Training von Grund auf |
-| Die Vorlage geht der Figur nach (F103 C4) | Verglichen mit sechs Paaren kurzer Trainings: Geht sie auch im Training nach, wie im Spiel, stürzt die Figur im gesteuerten Spiel ein Drittel seltener, mit drei Haltungen voraus fast die Hälfte („Die Vorlage geht im Training nach“). Zu bauen sind `residual.py` und das Rezept, gebaut ist es nicht. | Der Nutzer entscheidet. Vorschlag: einbauen, vor einem Training von Grund auf |
-| Mehr Vorausschau (F103 C1) | Verglichen: Mit drei Haltungen voraus statt einer schafft das Netz doppelt so viele Stücke von Aufnahmen. Im Spiel hilft das nur, wenn die Vorlage auch im Training nachgeht, dann mit 10,3 statt 13,1 Stürzen je Minute („Mehr Vorausschau verglichen“). Zu bauen sind Bibliothek, Simulator, Export und Rezept, gebaut ist es nicht. | Der Nutzer entscheidet. Vorschlag: zusammen mit der nachgehenden Vorlage einbauen, vor einem Training von Grund auf |
 | Die Bank im Training | Die Steuerung über die Bank liefe in ProtoMotions mit, das Netz erlebte die Wechsel mit seinen eigenen Fehlern. Vermutlich der größte Hebel, und der größte Umbau, mehrere Tage. | nach 8d |
 | Aufstehen (E11 R3) | Die Bewegungen für Training 9 sind seit dem 25. Dezember fertig und geprüft (`~/nebenan_t9.pt`), Training und Auswertung passen mit ihnen auf die Grafikkarte. Es fehlt nur das Training selbst. | nach 8d |
-| Fallen und Auffangen im Netz (E11) | Heute verlässt eine Figur, die zu weit von ihrer Animation liegt, das Netz und wird schlaff. Das Netz muss lernen, zu fallen, sich abzufangen und selbst aufzustehen. | mit Training 9 |
+| Fallen und Auffangen im Netz (E11) | Heute verlässt eine Figur, die zu weit von ihrer Animation liegt, das Netz und wird schlaff. Das Netz muss lernen, zu fallen, sich abzufangen und selbst aufzustehen. Steht es selbst auf, sollte die Animation ihm auch dabei nachgehen, wie im Training; heute tut sie das nur beim Steuern nach einer Bank. | mit Training 9 |
+| Clips des Spiels, die weit über den Boden gehen | Unter einem Clip steht die Animation fest, das neue Rezept lernt mit einer, die nachgeht. Im Stehen fehlt nichts, eine Rolle etwa ist nicht gemessen. Bei Bedarf kann die Animation auch unter einem Clip nachgehen, zwei Zeilen in `figure_steer.c`. | mit dem Netz von 8d messen |
 | Treppen, Hänge, Schutt (F97) | Das Netz sieht den Boden nicht. Weg 2 aus „Die Figur bleibt immer im Netz“: eine Höhenkarte um die Figur als Eingabe, geübt auf dem Gelände von `mlp_complex_terrain.py`. Der Simulator nimmt Gelände schon an. | nach 8d |
 | Blick und Hand zu einem Ziel | Eine Eingabe „schau dorthin“, keine IK (Entscheidung vom 16. Dezember). Dafür braucht es keine neuen Aufnahmen. | nach 8d |
 | Tritte, Klettern, Springen (E13, E14) | Aufnahmen oder erzeugte Clips mit passender Lizenz. | wenn es sie gibt |

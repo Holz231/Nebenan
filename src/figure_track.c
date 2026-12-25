@@ -7,8 +7,9 @@
 // What the network sees and does is what its trainer gives it and makes of it, rebuilt here from its description, not
 // from its code (tools/protomotions/README.md): the bodies of the figure seen from its root, turned so that the root
 // looks ahead, and the same of the motion one decision ahead, the height of the root over the ground and what the
-// network gave out the decision before; the numbers normalized with the mean and spread the training measured; layers of
-// weights with a ramp between them; the output bent into -1 to 1 and spread over the range of every joint, or, for a
+// network gave out the decision before, and for a network that learnt with them the poses of the motion two and three
+// decisions ahead, see nbTracker::poses; the numbers normalized with the mean and spread the training measured; layers
+// of weights with a ramp between them; the output bent into -1 to 1 and spread over the range of every joint, or, for a
 // network of version 2 of the file, turning every joint on from where the motion has it. The joints
 // then go there as the simulator of the training drives them, tools/protomotions/sim/nebenan_sim.c: the springs of
 // Box3D with the strength, damping and armature the training gave them, toward the targets of the joints.
@@ -122,6 +123,12 @@ struct nbTracker
 	int dofs;
 	int inputs;
 	int anchor;
+
+	// How many poses of its motion the network sees: the one a decision ahead, and up to NB_TRACK_LEAD of the decisions
+	// after it, which the ghost of a figure that follows its animation has shown by then. The file tells it by the
+	// number of its inputs, see nbTrackInputs.
+	int poses;
+
 	int layerCount;
 	int widest;
 	int sizes[NB_TRACK_MAX_LAYERS + 1];
@@ -232,8 +239,9 @@ typedef struct nbTrack
 	b3Quat* frameB;
 	bool* boneIsB;
 
-	// Room for one decision: the bodies and the motion as the network sees them, its inputs, two layers, what it gave out
-	// the decision before and now, and the targets of the joints; and where the inputs of a layer are not zero
+	// Room for one decision: the bodies and the poses of the motion as the network sees them, its inputs, two layers,
+	// what it gave out the decision before and now, and the targets of the joints; and where the inputs of a layer are
+	// not zero
 	float* work;
 	size_t workSize;
 	float* bodies;
@@ -440,10 +448,46 @@ static float* nbTrackPutDifference( const float* heading, const float* a, const 
 //----------------------------------------------------------------------------------------------------------------------
 // One decision
 
+// How many numbers a network sees with so many poses of its motion, see nbTrackObserve
+static int nbTrackInputs( int bones, int dofs, int poses )
+{
+	return 1 + 15 * bones - 3 + 24 * bones + dofs + 18 * bones * ( poses - 1 );
+}
+
+// Of a pose of the motion the places seen from the root and from each body, and the rotations seen from the root and
+// from each body
+static float* nbTrackObservePose( const float* heading, const float* root, const float* bodies, const float* pose, int n,
+								  float* o )
+{
+	for ( int i = 0; i < n; ++i )
+	{
+		o = nbTrackPutDifference( heading, pose + NB_TRACK_BODY * i, root, o );
+	}
+	for ( int i = 0; i < n; ++i )
+	{
+		o = nbTrackPutDifference( heading, pose + NB_TRACK_BODY * i, bodies + NB_TRACK_BODY * i, o );
+	}
+	for ( int i = 0; i < n; ++i )
+	{
+		float q[4];
+		nbTrackMultiply( heading, pose + NB_TRACK_BODY * i + 3, q );
+		o = nbTrackTanNorm( q, o );
+	}
+	for ( int i = 0; i < n; ++i )
+	{
+		const float* b = bodies + NB_TRACK_BODY * i + 3;
+		float back[4] = { -b[0], -b[1], -b[2], b[3] };
+		float q[4];
+		nbTrackMultiply( back, pose + NB_TRACK_BODY * i + 3, q );
+		o = nbTrackTanNorm( q, o );
+	}
+	return o;
+}
+
 // What the network sees, in the order of its trainer: the root over the ground, the other bodies seen from the root, the
-// rotations, velocities and angular velocities of all; then of the motion one decision ahead the places seen from the
-// root and from each body, the rotations seen from the root and from each body, and the velocities and angular
-// velocities against those of the bodies; then what the network gave out the decision before
+// rotations, velocities and angular velocities of all; then of the motion one decision ahead its pose, see
+// nbTrackObservePose, and the velocities and angular velocities against those of the bodies; then what the network gave
+// out the decision before; and last the later poses of the motion, for a network that sees more than one
 static void nbTrackObserve( const nbTracker* t, const float* bodies, const float* motion, float rootHeight, const float* previous,
 							float* out )
 {
@@ -476,28 +520,7 @@ static void nbTrackObserve( const nbTracker* t, const float* bodies, const float
 		o = nbTrackPut( heading, bodies + NB_TRACK_BODY * i + 10, o );
 	}
 
-	for ( int i = 0; i < n; ++i )
-	{
-		o = nbTrackPutDifference( heading, motion + NB_TRACK_BODY * i, root, o );
-	}
-	for ( int i = 0; i < n; ++i )
-	{
-		o = nbTrackPutDifference( heading, motion + NB_TRACK_BODY * i, bodies + NB_TRACK_BODY * i, o );
-	}
-	for ( int i = 0; i < n; ++i )
-	{
-		float q[4];
-		nbTrackMultiply( heading, motion + NB_TRACK_BODY * i + 3, q );
-		o = nbTrackTanNorm( q, o );
-	}
-	for ( int i = 0; i < n; ++i )
-	{
-		const float* b = bodies + NB_TRACK_BODY * i + 3;
-		float back[4] = { -b[0], -b[1], -b[2], b[3] };
-		float q[4];
-		nbTrackMultiply( back, motion + NB_TRACK_BODY * i + 3, q );
-		o = nbTrackTanNorm( q, o );
-	}
+	o = nbTrackObservePose( heading, root, bodies, motion, n, o );
 	for ( int i = 0; i < n; ++i )
 	{
 		o = nbTrackPutDifference( heading, motion + NB_TRACK_BODY * i + 7, bodies + NB_TRACK_BODY * i + 7, o );
@@ -508,6 +531,11 @@ static void nbTrackObserve( const nbTracker* t, const float* bodies, const float
 	}
 
 	memcpy( o, previous, sizeof( float ) * (size_t)t->dofs );
+	o += t->dofs;
+	for ( int k = 1; k < t->poses; ++k )
+	{
+		o = nbTrackObservePose( heading, root, bodies, motion + NB_TRACK_BODY * n * k, n, o );
+	}
 }
 
 // The layers: every input normalized and held within the clamp, then each layer its biases plus every input in turn
@@ -605,8 +633,17 @@ nbTracker* nbCreateTracker( const void* data, size_t size )
 	int head[6];
 	memcpy( head, bytes + 8, sizeof( head ) );
 	int version = head[0], bones = head[1], dofs = head[2], inputs = head[3], anchor = head[4], layerCount = head[5];
-	if ( version < 1 || version > 4 || bones != nb_humanoidBoneCount || dofs < 1 || anchor < 0 || anchor >= bones || layerCount < 1 ||
-		 layerCount > NB_TRACK_MAX_LAYERS || inputs != 1 + 15 * bones - 3 + 24 * bones + dofs )
+	if ( version < 1 || version > 4 || bones != nb_humanoidBoneCount || dofs < 1 || dofs > 3 * bones || anchor < 0 ||
+		 anchor >= bones || layerCount < 1 || layerCount > NB_TRACK_MAX_LAYERS )
+	{
+		return NULL;
+	}
+	int poses = 1;
+	while ( poses <= NB_TRACK_LEAD && inputs != nbTrackInputs( bones, dofs, poses ) )
+	{
+		poses += 1;
+	}
+	if ( inputs != nbTrackInputs( bones, dofs, poses ) )
 	{
 		return NULL;
 	}
@@ -649,6 +686,7 @@ nbTracker* nbCreateTracker( const void* data, size_t size )
 	t->dofs = dofs;
 	t->inputs = inputs;
 	t->anchor = anchor;
+	t->poses = poses;
 	t->layerCount = layerCount;
 	t->widest = widest;
 	memcpy( t->sizes, sizes, sizeof( int ) * (size_t)( layerCount + 1 ) );
@@ -744,6 +782,7 @@ nbTrackerInfo nbTracker_GetInfo( const nbTracker* tracker )
 	}
 	info.dofCount = tracker->dofs;
 	info.inputCount = tracker->inputs;
+	info.poseCount = tracker->poses;
 	info.residual = tracker->residual;
 	info.physics = tracker->physics;
 	if ( tracker->physics )
@@ -1123,11 +1162,29 @@ static void nbTrackGoesOn( const nbTrack* track, int bone, b3Vec3* velocity, b3V
 	}
 }
 
+// Where the animation has a bone some decisions after the pose the bones go after, the newest pose where it does not
+// keep so many yet, without what the ghost went after the bones on the way, see nbTrackPulled. The velocity shown with
+// the pose the bones go after leaves that out too, see nbTrackGoesOn, and in a training all poses of a motion go after
+// its figure at once, see tools/protomotions/sim/nebenan/residual.py.
+static b3WorldTransform nbTrackLater( const nbTrack* track, int bone, int decisions )
+{
+	int at = b3MinInt( decisions, track->aheadCount - 1 );
+	b3Vec3 pulled = b3Vec3_zero;
+	for ( int k = 1; k <= at; ++k )
+	{
+		pulled = b3Add( pulled, track->aheadPulled[k] );
+	}
+	b3WorldTransform later = track->ahead[(size_t)at * (size_t)track->boneCount + (size_t)bone];
+	later.p = b3OffsetPos( later.p, b3Neg( pulled ) );
+	return later;
+}
+
 // The network decides: what it sees of the bodies now and of the motion one decision ahead, what it gives out, where the
 // joints go. Following the animation, the motion one decision ahead is the oldest pose kept of the animation, which
 // was that far ahead of the bodies then and has gone on NB_TRACK_LEAD decisions since, see nbFigure_TrackAnimation, with
 // how it goes on from there, over the ground the animation stood on there, and how far the bones are from where the
-// decision before sent them is the error.
+// decision before sent them is the error. A network that sees more poses is shown those kept after that one, see
+// nbTrackLater, and of a motion those of the decisions after; their velocities it does not see.
 // In three parts, so that the networks of all figures that decide in an update think at once, see nbUpdateFigures, F103
 // E5: what the network sees, which reads the bodies and the motion; the network itself, which reads only what it saw and
 // its weights and writes only the room of its own figure, on any thread; and where the joints go from what it gave out.
@@ -1169,6 +1226,20 @@ static void nbTrackSee( nbFigure* f, nbTrack* track )
 			nbTrackSample( track, ahead, i, &transform, &velocity, &spin );
 		}
 		nbTrackBody( origin, transform, velocity, spin, track->motion + NB_TRACK_BODY * i );
+		for ( int k = 1; k < t->poses; ++k )
+		{
+			if ( track->animation )
+			{
+				transform = nbTrackLater( track, i, k );
+			}
+			else
+			{
+				double later = (double)( track->decisions + 1 + k ) / (double)t->controlHz;
+				nbTrackSample( track, later, i, &transform, &velocity, &spin );
+			}
+			float* shown = track->motion + NB_TRACK_BODY * ( k * f->boneCount + i );
+			nbTrackBody( origin, transform, b3Vec3_zero, b3Vec3_zero, shown );
+		}
 	}
 	if ( track->animation )
 	{
@@ -1319,13 +1390,13 @@ static nbTrack* nbCreateTrack( nbFigure* f, const nbTracker* t )
 	memset( track->frameA, 0, sizeof( b3Quat ) * (size_t)n );
 	memset( track->frameB, 0, sizeof( b3Quat ) * (size_t)n );
 	memset( track->boneIsB, 0, sizeof( bool ) * (size_t)n );
-	track->workSize = sizeof( float ) * ( 2 * NB_TRACK_BODY * (size_t)n + (size_t)t->inputs + 2 * (size_t)t->widest +
-										  3 * (size_t)t->dofs );
+	track->workSize = sizeof( float ) * ( ( 1 + (size_t)t->poses ) * NB_TRACK_BODY * (size_t)n + (size_t)t->inputs +
+										  2 * (size_t)t->widest + 3 * (size_t)t->dofs );
 	track->work = nbAlloc( track->workSize );
 	memset( track->work, 0, track->workSize );
 	track->bodies = track->work;
 	track->motion = track->bodies + NB_TRACK_BODY * n;
-	track->input = track->motion + NB_TRACK_BODY * n;
+	track->input = track->motion + t->poses * NB_TRACK_BODY * n;
 	track->layers = track->input + t->inputs;
 	track->previous = track->layers + 2 * t->widest;
 	track->action = track->previous + t->dofs;
@@ -1573,6 +1644,18 @@ bool nbTrackShown( const nbFigure* f, int bone, b3WorldTransform* transform, b3V
 	b3Vec3 spin;
 	*transform = track->ahead[bone];
 	nbTrackGoesOn( track, bone, velocity, &spin );
+	return true;
+}
+
+bool nbTrackShownPose( const nbFigure* f, int bone, int pose, b3Transform* transform )
+{
+	const nbTrack* track = f->track;
+	if ( track == NULL || track->decisions == 0 || bone < 0 || bone >= f->boneCount || pose < 0 || pose >= track->tracker->poses )
+	{
+		return false;
+	}
+	const float* shown = track->motion + NB_TRACK_BODY * pose * f->boneCount;
+	*transform = ( b3Transform ){ nbTrackPlace( shown, bone ), nbTrackBodyRotation( shown, bone ) };
 	return true;
 }
 
