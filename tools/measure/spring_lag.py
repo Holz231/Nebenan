@@ -1,0 +1,275 @@
+"""spring_lag.py: how late the springs of the training let a figure follow its recording, C8 in docs/Roadmap.md, and
+what two cures bring: less damping, and a lead, the targets of the joints moved on at the speed the recording has there.
+Nothing is trained. Run from the root of a checkout of ProtoMotions, in its environment:
+
+  python -I <Nebenan>/tools/measure/spring_lag.py libnebenan_sim.so motions.pt [--tracker tracker.bin [--lead 0.1]]
+
+motions.pt are pieces of 100STYLE as to_proto.py packs them, tracker.bin a network of export_tracker.py. A network of
+corrections that gives out nothing leaves the figure to its springs, which pull every joint to where the recording has
+it one decision ahead. Without a network the tool prints, for pieces of 4 s, half of them walking and half running,
+- in the air, without gravity: how far hands and feet are from the recording, seen from the pelvis, and how late the
+  joints are, for several springs;
+- how long a correction of 20 degrees takes to arrive, by 63 and by 90 percent;
+- on the ground: after what time half the figures have lost their recording, a body other than the arms over 0.5 m away.
+With a network it prints how many pieces the network keeps on the ground, how far hands and feet are, and the lead the
+network gives by itself: how much it turns each joint further, in milliseconds of the speed of the joint, the slope of a
+line through both. --lead moves the targets of all joints on by so many seconds, on top of what the network gives."""
+import argparse
+import math
+import os
+import re
+import struct
+import sys
+
+import numpy as np
+import torch
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'protomotions', 'sim'))
+sys.path.insert(0, os.getcwd())
+from nebenan.env import Sim  # noqa: E402
+from protomotions.robot_configs.factory import robot_config  # noqa: E402
+
+FRAMES, SETTLE, RATE = 120, 20, 30.0
+ARMS = 'upper_arm|forearm|hand'
+JOINTS = {'hip': 'thigh', 'knee': 'shin', 'ankle': 'foot', 'trunk': 'belly|ribs|lower_chest|chest',
+          'neck': 'neck|head', 'shoulder': 'upper_arm', 'elbow': 'forearm', 'wrist': 'hand'}
+# What the springs are tried with: the lead of their targets in seconds, and what Figures.sim takes
+SPRINGS = (('as in the recipe', 0.0, {}), ('the target 0.1 s on', 0.1, {}),
+           ('half the damping', 0.0, dict(damping=0.5)),
+           ('half the damping, the target 0.05 s on', 0.05, dict(damping=0.5)),
+           ('damping ratio 2', 0.0, dict(ratio=2.0)), ('damping ratio 1', 0.0, dict(ratio=1.0)))
+
+
+# Rotations as x y z w
+def mul(a, b):
+    ax, ay, az, aw = np.moveaxis(a, -1, 0)
+    bx, by, bz, bw = np.moveaxis(b, -1, 0)
+    return np.stack([aw * bx + ax * bw + ay * bz - az * by, aw * by - ax * bz + ay * bw + az * bx,
+                     aw * bz + ax * by - ay * bx + az * bw, aw * bw - ax * bx - ay * by - az * bz], -1)
+
+
+def conj(q):
+    return q * np.array([-1, -1, -1, 1], q.dtype)
+
+
+def vector(q):
+    """The rotation vector of a rotation, the short way"""
+    q = np.where(q[..., 3:] < 0, -q, q)
+    size = np.linalg.norm(q[..., :3], axis=-1, keepdims=True)
+    return q[..., :3] * np.where(size < 1e-8, 2.0, 2.0 * np.arctan2(size, q[..., 3:]) / np.maximum(size, 1e-8))
+
+
+def rotation(v):
+    """The rotation of a rotation vector"""
+    v = v.astype(np.float64)
+    angle = np.linalg.norm(v, axis=-1, keepdims=True)
+    share = np.where(angle < 1e-8, 0.5, np.sin(angle / 2) / np.maximum(angle, 1e-8))
+    return np.concatenate([v * share, np.cos(angle / 2)], -1)
+
+
+def from_pelvis(places, rotations):
+    """The places of the bodies in the frame of the pelvis"""
+    away = places - places[..., :1, :]
+    back = conj(rotations[..., :1, :]) * np.ones_like(rotations)
+    return mul(mul(back, np.concatenate([away, np.zeros_like(away[..., :1])], -1)), conj(back))[..., :3]
+
+
+class Figures:
+    """Pieces of recordings, each on a figure of its own"""
+
+    def __init__(self, library, path, count, seed):
+        self.library, self.config, self.count = library, robot_config('nebenan'), count
+        info = self.config.kinematic_info
+        self.names, self.dof_names = list(info.body_names), list(info.dof_names)
+        self.parents = np.array([max(p, 0) for p in info.parent_indices])
+        self.sizes = [0] + [len(axes) for axes in info.hinge_axes_map.values()]
+        self.starts = np.cumsum([0] + self.sizes)
+        motions = torch.load(path, map_location='cpu', weights_only=False, mmap=True)
+        assert abs(float(motions['motion_dt'][0]) * RATE - 1.0) < 1e-3
+        files = [os.path.basename(str(f)) for f in motions['motion_files']]
+        frames, first = motions['motion_num_frames'].tolist(), motions['length_starts'].tolist()
+        random, chosen = np.random.default_rng(seed), []
+        for gait in ('_(FW|BW|SW)', '_(FR|BR|SR)'):
+            fit = [i for i, name in enumerate(files) if re.search(gait, name) and frames[i] >= FRAMES + 12]
+            chosen += list(random.choice(fit, count // 2, replace=False))
+        self.gaits = (('walking', slice(0, count // 2)), ('running', slice(count // 2, count)))
+        self.place, self.turned, self.speed, self.spin, self.joints, self.joint_speeds = (
+            np.stack([motions[key][first[i]:first[i] + FRAMES + 2].numpy() for i in chosen], 1)
+            for key in ('gts', 'grs', 'gvs', 'gavs', 'dps', 'dvs'))
+        self.local = self.against_parent(self.turned)
+
+    def against_parent(self, turned):
+        return mul(conj(turned[..., self.parents, :]), turned)
+
+    def of(self, pattern):
+        return [i for i, name in enumerate(self.names) if re.match('(%s)' % pattern, name)]
+
+    def sim(self, count, gravity, damping=1.0, ratio=None):
+        """Figures with the springs of nebenan.py, as simulator.py sets them, with damping times theirs or one damping
+        ratio for all"""
+        sim = Sim(self.library, count, worlds=min(8, count), gravity=gravity)
+        hertz, ratios, torque, armature = (np.zeros(len(self.names), np.float32) for _ in range(4))
+        for bone in range(1, len(self.names)):
+            control = self.config.control.control_info[self.dof_names[self.starts[bone]]]
+            armature[bone], torque[bone] = control.armature, control.effort_limit
+            hertz[bone] = sim.hertz(bone, control.stiffness, control.armature)
+            own = control.damping * 2.0 * math.pi * hertz[bone] / (2.0 * control.stiffness)
+            ratios[bone] = own * damping if ratio is None else ratio
+        sim.set_springs(hertz, ratios, torque, armature)
+        return sim, ratios[1:]
+
+    def on(self, frame, seconds):
+        """How far every joint turns in seconds at the speed the recording has at a frame, as coordinates"""
+        turn = vector(mul(conj(self.local[frame - 1]), self.local[frame + 1])) * RATE / 2.0 * seconds
+        out = (self.joints[frame + 1] - self.joints[frame - 1]) * RATE / 2.0 * seconds
+        for bone, size in enumerate(self.sizes):
+            if size == 3:
+                out[:, self.starts[bone]:self.starts[bone + 1]] = turn[:, bone]
+        return out.astype(np.float32)
+
+    def beyond(self, frame, coordinates):
+        """What whole angles of the joints, as a network of version 1 and 3 gives them, turn the recording on by"""
+        out = coordinates - self.joints[frame]
+        for bone, size in enumerate(self.sizes):
+            if size == 3:
+                at = slice(self.starts[bone], self.starts[bone + 1])
+                out[:, at] = vector(mul(conj(rotation(self.joints[frame][:, at])), rotation(coordinates[:, at])))
+        return out
+
+    def together(self, first, then):
+        """Two turns of the joints, one after the other, as one"""
+        out = first + then
+        for bone, size in enumerate(self.sizes):
+            if size == 3:
+                at = slice(self.starts[bone], self.starts[bone + 1])
+                out[:, at] = vector(mul(rotation(first[:, at]), rotation(then[:, at])))
+        return out
+
+    def play(self, gravity, lead=0.0, tracker=None, **springs):
+        """Plays the pieces, on the ground with gravity; returns a dict of arrays, a row a decision"""
+        sim, ratios = self.sim(self.count, gravity, **springs)
+        whole = False
+        if tracker is not None:
+            assert sim.load_tracker(tracker) > 0, 'the library does not take this network'
+            whole = struct.unpack_from('<i', tracker, 8)[0] in (1, 3)
+            motion = np.concatenate([self.place, self.turned, self.speed, self.spin], -1).astype(np.float32)
+        sim.reset(np.arange(self.count), self.place[1][:, 0], self.turned[1][:, 0], self.speed[1][:, 0],
+                  self.spin[1][:, 0], self.joints[1], self.joint_speeds[1])
+        gives, given = (np.zeros((self.count, sim.dofs), np.float32) for _ in range(2))
+        kept, alive = np.ones(self.count, bool), []
+        body = [i for i in range(len(self.names)) if i not in self.of(ARMS)]
+        out = {'off': [], 'pose': [], 'given': [], 'speed': []}
+        for t in range(1, FRAMES):
+            if tracker is not None:
+                bodies = np.concatenate([sim.body_pos, sim.body_rot, sim.body_vel, sim.body_spin], -1)
+                for e in range(self.count):
+                    _, gives[e], given[e] = sim.tracker_act(bodies[e], motion[t + 1][e], 0.0, gives[e])
+            turn = self.beyond(t + 1, given) if whole else given
+            sim.set_targets_on(self.turned[t + 1], self.together(self.on(t + 1, lead), turn) if lead else turn)
+            sim.step(1.0 / 60.0, 4, 2)
+            if gravity:  # in the air the figures drift, and only their pose counts
+                kept &= np.linalg.norm(sim.body_pos - self.place[t + 1], axis=-1)[:, body].max(1) < 0.5
+            alive.append(kept.copy())
+            if t >= SETTLE:
+                out['off'].append(np.linalg.norm(from_pelvis(sim.body_pos, sim.body_rot)
+                                                 - from_pelvis(self.place[t + 1], self.turned[t + 1]), axis=-1))
+                out['pose'].append(self.against_parent(sim.body_rot.copy()))
+                out['given'].append(turn.copy())
+                out['speed'].append(self.on(t + 1, 1.0))
+        sim.close()
+        out = {key: np.array(value) for key, value in out.items()}
+        return dict(out, kept=np.array(alive), ratios=ratios)
+
+    def ends(self, played, gait):
+        """Hands and feet from the recording, the mean over the figures that still have it, in centimeters"""
+        kept = played['kept'][SETTLE - 1:, gait]
+        return ', '.join('%s %4.1f cm' % (end, 100.0 * played['off'][:, gait][kept][:, self.of(end)].mean())
+                         for end in ('hand', 'foot'))
+
+    def late(self, played):
+        """How late the joints of the running figures are: the recording how many frames back they are closest to"""
+        out, rows = [], len(played['pose'])
+        for joint, pattern in JOINTS.items():
+            bones, gait = self.of(pattern), self.gaits[1][1]
+            pose = played['pose'][:, gait][:, :, bones]
+            off = []
+            for back in range(8):
+                recorded = self.local[SETTLE + 1 - back:SETTLE + 1 - back + rows, gait][:, :, bones]
+                off.append(np.linalg.norm(vector(mul(conj(pose), recorded)), axis=-1).mean())
+            out.append('%s %.0f' % (joint, 1000.0 * np.argmin(off) / RATE))
+        return ', '.join(out)
+
+    def answer(self, degrees=20.0, **springs):
+        """How long a correction takes to come to 63 and 90 percent, one joint a figure, knees and elbows bent"""
+        bones = [self.of(p)[0] for joint, p in JOINTS.items() if joint != 'trunk']
+        sim, _ = self.sim(len(bones), False, **springs)
+        base = np.zeros((len(bones), sim.dofs), np.float32)
+        for bone, size in enumerate(self.sizes):
+            if size == 1:
+                base[:, self.starts[bone]] = 0.6 * np.sign(np.median(self.joints[:, :, self.starts[bone]]))
+        goal = base.copy()
+        for e, bone in enumerate(bones):
+            sign = np.sign(base[e, self.starts[bone]]) if self.sizes[bone] == 1 else 1.0
+            goal[e, self.starts[bone]] += sign * math.radians(degrees)
+        zero, upright = np.zeros((len(bones), 3), np.float32), np.tile(np.float32([0, 0, 0, 1]), (len(bones), 1))
+        sim.reset(np.arange(len(bones)), zero + np.float32([0, 0, 1]), upright, zero, zero, base, 0 * base)
+        sim.set_targets(base)
+        for _ in range(90):
+            sim.step(1.0 / 60.0, 4, 1)
+        start = self.against_parent(sim.body_rot.copy())
+        sim.set_targets(goal)
+        path = []
+        for _ in range(60):
+            sim.step(1.0 / 60.0, 4, 1)
+            turn = np.linalg.norm(vector(mul(conj(start), self.against_parent(sim.body_rot))), axis=-1)
+            path.append([math.degrees(turn[e, bone]) / degrees for e, bone in enumerate(bones)])
+        sim.close()
+        path = np.array(path)
+        times = [1000.0 / 60.0 * (np.argmax(path >= share, axis=0) + 1) for share in (0.63212, 0.9)]
+        return '63 %% after %3.0f to %3.0f ms, 90 %% after %3.0f to %3.0f ms, at most %4.1f of %.0f degrees' % (
+            times[0].min(), times[0].max(), times[1].min(), times[1].max(), path.max() * degrees, degrees)
+
+    def lead(self, played, gait):
+        """What the network gives as a lead, in milliseconds of the speed of a joint, and its share of the output"""
+        kept, out = played['kept'][SETTLE - 1:, gait], []
+        for joint, pattern in JOINTS.items():
+            at = np.concatenate([np.arange(self.starts[b], self.starts[b + 1]) for b in self.of(pattern)])
+            speed, given = (played[key][:, gait][kept][:, at] for key in ('speed', 'given'))
+            speed, given = speed - speed.mean(0), given - given.mean(0)
+            slope = (speed * given).sum() / (speed * speed).sum()
+            share = 1.0 - ((given - slope * speed) ** 2).sum() / (given ** 2).sum()
+            out.append('%s %.0f ms (%.0f %%)' % (joint, 1000.0 * slope, 100.0 * share))
+        return ', '.join(out)
+
+
+def main():
+    parser = argparse.ArgumentParser(description='how late the springs of the training follow a recording')
+    parser.add_argument('library')
+    parser.add_argument('motions')
+    parser.add_argument('--tracker', default=None, help='a network of export_tracker.py')
+    parser.add_argument('--lead', type=float, default=0.0, help='seconds the targets go on, with --tracker')
+    parser.add_argument('--pieces', type=int, default=320)
+    parser.add_argument('--seed', type=int, default=5)
+    args = parser.parse_args()
+    figures = Figures(args.library, args.motions, args.pieces, args.seed)
+    if args.tracker is not None:
+        with open(args.tracker, 'rb') as file:
+            played = figures.play(True, args.lead, file.read())
+        for name, gait in figures.gaits:
+            kept = played['kept'][-1, gait]
+            print('%s: %d of %d pieces kept; %s' % (name, kept.sum(), len(kept), figures.ends(played, gait)))
+            print('   leads by', figures.lead(played, gait))
+        return
+    for label, lead, springs in SPRINGS:
+        air, ground = figures.play(False, lead, **springs), figures.play(True, lead, **springs)
+        lost = [np.median(ground['kept'][:, gait].sum(0)) / RATE for _, gait in figures.gaits]
+        print('%s, damping ratio %.1f to %.1f' % (label, air['ratios'].min(), air['ratios'].max()))
+        for (name, gait), seconds in zip(figures.gaits, lost):
+            print('   in the air, %s: %s; on the ground lost after %.2f s' % (name, figures.ends(air, gait), seconds))
+        print('   late in the air, running, in ms:', figures.late(air))
+        if not lead:
+            print('   a correction:', figures.answer(**springs))
+
+
+if __name__ == '__main__':
+    main()

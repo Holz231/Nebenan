@@ -17995,7 +17995,8 @@ Warmstarts zerlegen. Training 5 läuft vorher zu Ende.
 - **C4, der Geist folgt auch im Training.** Im Spiel geht der Geist den Knochen nach (`NB_TRACK_PULL`, 0,25 s); das
   brachte in R4 196 statt 272 Stürze. Im Training bleibt die Vorlage fest in der Welt, das Netz lernt also anders, als
   es spielt. Ob eine eigene Komponente in der Experimentdatei die Vorlage verschieben kann, ohne den Code von
-  ProtoMotions zu ändern, ist zu prüfen; sonst bleibt die Idee liegen.
+  ProtoMotions zu ändern, ist zu prüfen; sonst bleibt die Idee liegen. (Geprüft am 25. Dezember 2026: Das geht, siehe
+  „Die Federn des Trainings hinken der Aufnahme nach“.)
 - **C5, eine Toleranz, die strenger wird.** KungfuBot hält für jede Belohnung exp(−Fehler/σ) einen gleitenden
   Mittelwert des Fehlers und setzt σ auf den kleineren der beiden Werte, σ wird also nur strenger. In ProtoMotions
   sind die Toleranzen fest; ohne Änderung daran geht es in Stufen über Warmstarts, jede Stufe mit strengeren
@@ -18014,7 +18015,8 @@ Warmstarts zerlegen. Training 5 läuft vorher zu Ende.
   von 6 bis 9,4, die Motoren des Spiels haben 1. So stark gedämpfte Gelenke folgen schnellen Bewegungen träge, und beim
   Wechsel in andere Zustände der Figur ändern sich die Federn sprunghaft. Neu: Steifigkeit und Dämpfung je Gelenk aus
   seiner Masse und einem gewünschten Dämpfungsmaß, das wir wählen. Ein Training von Grund auf; vorher im Simulator
-  prüfen, dass Box3D die Federn bei 30 Entscheidungen in der Sekunde stabil hält.
+  prüfen, dass Box3D die Federn bei 30 Entscheidungen in der Sekunde stabil hält. (Gemessen am 25. Dezember 2026: 67 ms
+  Rückstand, siehe „Die Federn des Trainings hinken der Aufnahme nach“.)
 - **C9, mehr Aufnahmen aus BONES-SEED.** Die Lizenz am 11. Dezember 2026 an der Quelle gelesen
   (<https://bones.studio/info/seed-license>). Rund 288 Stunden, 142 220 Bewegungen, die Hälfte davon gespiegelt, darin
   Gehen, Joggen, Wenden, Übergänge, Kriechen und Klettern; Kampfkunst nur 20 Bewegungen, Treppen und Aufstehen nicht
@@ -20389,6 +20391,59 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Die Federn des Trainings hinken der Aufnahme nach (25. Dezember 2026)
+
+Der Nutzer wollte heraussuchen lassen, was für Proto noch offen ist. Die Liste steht nachgeführt in „Was offen ist:
+Proto und Häuser“. Zwei alte Punkte aus F103 ließen sich dabei ohne Training klären: C8, die Federn der Figur, und C4,
+die Vorlage, die der Figur nachgeht. Beide zählen für Proto. Gemessen ist, gebaut ist nichts.
+
+**Der Rückstand.** Seit Training 8 ziehen die Federn die Figur in die Haltung, die die Aufnahme eine Entscheidung
+(1/30 s) später hat, und das Netz gibt Korrekturen dazu. Gibt es nichts dazu, kommen fast alle Gelenke 67 ms zu spät an.
+Die Federn sind die aus ProtoMotions, ihre Dämpfung ist ein Zehntel der Steifigkeit, und so stark gedämpft folgen sie
+einem bewegten Ziel rund 0,1 s später. Auch was das Netz dazugibt, kommt so spät an: Nach 117 ms sind 63 % einer
+Korrektur da, nach 217 bis 250 ms sind es 90 %.
+
+| Federn | Hand, gehend / rennend | Fuß, gehend / rennend | Rückstand | Korrektur zu 63 % / 90 % da nach |
+| --- | ---: | ---: | ---: | ---: |
+| wie im Rezept, Dämpfungsmaß 6 bis 9,4 | 4,2 / 5,6 cm | 6,2 / 9,1 cm | 67 ms | 117 / 217 bis 250 ms |
+| dazu das Ziel 0,1 s voraus | 2,4 / 3,4 cm | 1,4 / 2,4 cm | keiner | ebenso |
+| halbe Dämpfung | 3,1 / 4,7 cm | 3,6 / 6,2 cm | 33 ms | 67 bis 83 / 117 bis 133 ms |
+| halbe Dämpfung, Ziel 0,05 s voraus | 2,7 / 3,9 cm | 1,6 / 3,2 cm | keiner | ebenso |
+| Dämpfungsmaß 2 | 3,0 / 4,4 cm | 2,4 / 4,8 cm | 0 bis 33 ms | 33 bis 67 / 67 bis 100 ms |
+| Dämpfungsmaß 1, wie die Motoren des Spiels | 3,2 / 4,7 cm | 2,1 / 4,5 cm | keiner | 17 bis 50 / 33 bis 83 ms |
+
+320 Stücke der Stile, halb gehend, halb rennend, je 4 s, ohne Netz und ohne Schwerkraft in der Luft. Hand und Fuß sind
+der mittlere Abstand zur Aufnahme, vom Becken aus. „Ziel voraus“ heißt: Das Ziel jedes Gelenks geht in dem Tempo weiter,
+das die Aufnahme dort hat. Der Rückstand ist auf ein Bild (33 ms) genau; beim Rezept sind es am Rumpf 100 ms und am
+Handgelenk 33. Mit dem Dämpfungsmaß 1 schießt eine Korrektur von 20° bis 5° über ihr Ziel, mit 2 bis 3°.
+
+**Was die Netze daraus machen.** Das Netz der Demo (Training 6, Mittel der Epochen 6000 bis 8000) hat mit denselben
+Federn gelernt und hält alle 320 Stücke. Es lenkt die Knie 72 bis 76 ms vor und die Hüften 55 bis 60 ms, Schultern und
+Ellbogen nur 19 bis 26 ms und die Handgelenke gar nicht. Seine Hände liegen 8,4 cm (gehend) und 9,6 cm (rennend) neben
+der Aufnahme. Ein Netz kann den Rückstand also lernen, an den Armen hat dieses es kaum getan.
+
+**Einem gelernten Netz hilft der Vorhalt nicht.** Das Netz von Training 8 (Epoche 405) hielt gehend 110 und rennend 55
+von je 160 Stücken, mit allen Zielen 0,1 s voraus 106 und 41. Die Hände kamen dabei nur 0,5 cm näher. Vermutlich liegt
+das daran, dass es mit dem Rückstand gelernt hat; gemessen ist nur die Wirkung.
+
+**Zu Beginn eines Trainings** gibt das Netz noch nichts Gelerntes dazu. Mit den Federn allein verliert auf dem Boden die
+Hälfte der Figuren die Aufnahme gehend nach 0,73 s und rennend nach 0,43 s, mit dem Vorhalt nach 0,77 und 0,50 s, mit
+dem Dämpfungsmaß 1 nach 0,78 und 0,50 s.
+
+**Offen.** Dämpfung und Vorhalt ändern, was ein Netz lernt, die Wahl gehört also vor ein Training von Grund auf. Ob ein
+Netz damit besser lernt, zeigt nur der Vergleich in kurzen Läufen, mit denselben Stücken und derselben Saat. Das ist
+nicht gemessen, und auch nicht, ob die Figur mit weicher Dämpfung auf dem Boden zittert. Zu bauen wäre wenig: Die
+Dämpfung steht in `nebenan.py` und kommt mit der Datei des Netzes in die Bibliothek. Den Vorhalt müssten `residual.py`
+und `nbTrackApply` gleich rechnen, mit einer Zahl mehr in der Datei.
+
+**Die Vorlage kann im Training der Figur nachgehen (C4).** Das war noch zu prüfen. ProtoMotions stellt die Vorlage
+überall über dieselbe Funktion in die Welt (`PlacedReference.placement_offset`), und ihr Ort steht je Figur in
+`respawn_root_offset`. Unser eigener Baustein in `residual.py` könnte ihn bei jeder Entscheidung verschieben, so wie im
+Spiel der Geist den Knochen nachgeht (`NB_TRACK_PULL`), ohne eine Datei von ProtoMotions zu ändern. Gelesen, nicht
+ausprobiert.
+
+**Werkzeug** in `tools/measure`: `spring_lag.py`, der Rückstand der Federn, mit und ohne Netz.
+
 ### Derselbe Stand endet jetzt immer mit demselben Netz (25. Dezember 2026)
 
 Der Nutzer griff den offenen Punkt aus „Trainings-Code durchgesehen“ (24. Dezember) auf: Derselbe Stand endete je nach
@@ -20570,16 +20625,23 @@ Auf Wunsch des Nutzers („alles in die Roadmap“) an einer Stelle gesammelt. G
 und sein Training vorbereitet.
 
 **Proto: Netz, Trainingsdaten, Trainings-Simulator.** Die Bewegungen und der Simulator für 8d sind fertig; wann das
-Training neu beginnt, sagt der Nutzer. Was darüber hinaus fehlt:
+Training neu beginnt, sagt der Nutzer. Am 25. Dezember nachgeprüft: Alle 360 gesteuerten Bewegungen in den Daten von 8d
+sind auf das Bit die der heutigen Bibliothek, und der Simulator ist auf dem heutigen Stand. Was darüber hinaus fehlt,
+nachgeführt am 25. Dezember:
 
 | Punkt | Was fehlt | Wann |
 | --- | --- | --- |
+| Federn und Vorhalt (F103 C8) | Die Gelenke hinken der Aufnahme 67 ms nach („Die Federn des Trainings hinken der Aufnahme nach“). Es fehlt der Vergleich, ob ein Netz mit weniger Dämpfung oder mit Vorhalt besser lernt. | vor einem Training von Grund auf |
+| Die Vorlage geht der Figur nach (F103 C4) | Im Spiel tut sie das, im Training steht sie fest in der Welt: Das Netz lernt anders, als es spielt. Geht, ohne ProtoMotions zu ändern, gebaut ist es nicht. | am besten auch davor |
+| Mehr Vorausschau (F103 C1) | Das Netz sieht 1/30 s voraus, eine Wende also erst, wenn sie beginnt. Mehr braucht mehr Eingaben und einen Geist, dessen nächste Sekunde bekannt ist. | nur mit einem Training von Grund auf |
+| Die Bank im Training | Die Steuerung über die Bank liefe in ProtoMotions mit, das Netz erlebte die Wechsel mit seinen eigenen Fehlern. Vermutlich der größte Hebel, und der größte Umbau, mehrere Tage. | nach 8d |
 | Aufstehen (E11 R3) | Die Bewegungen für Training 9 sind seit dem 25. Dezember fertig und geprüft (`~/nebenan_t9.pt`), Training und Auswertung passen mit ihnen auf die Grafikkarte. Es fehlt nur das Training selbst. | nach 8d |
 | Fallen und Auffangen im Netz (E11) | Heute verlässt eine Figur, die zu weit von ihrer Animation liegt, das Netz und wird schlaff. Das Netz muss lernen, zu fallen, sich abzufangen und selbst aufzustehen. | mit Training 9 |
 | Treppen, Hänge, Schutt (F97) | Das Netz sieht den Boden nicht. Weg 2 aus „Die Figur bleibt immer im Netz“: eine Höhenkarte um die Figur als Eingabe, geübt auf dem Gelände von `mlp_complex_terrain.py`. Der Simulator nimmt Gelände schon an. | nach 8d |
 | Blick und Hand zu einem Ziel | Eine Eingabe „schau dorthin“, keine IK (Entscheidung vom 16. Dezember). Dafür braucht es keine neuen Aufnahmen. | nach 8d |
 | Tritte, Klettern, Springen (E13, E14) | Aufnahmen oder erzeugte Clips mit passender Lizenz. | wenn es sie gibt |
 | Sich befreien, eine Last wegdrücken (E17) | Eigene Aufnahmen des Nutzers. Im Code ist davon nichts mehr. | wenn es sie gibt |
+| Kleinere Vergleiche | Rauschen auf dem Tempo beim Start, Stücke um die Wechsel der Steuerung, ADD statt gesetzter Belohnungen, `catch_spots.sh` mit dem Netz von 8d. | nach 8d |
 
 Bekannt und so gelassen: In 4,6 % der Bilder der Bank zum Aufstehen liegt ein Gelenk mehr als 5° über seiner Grenze,
 meist ein Oberschenkel zur Seite (Entscheidung des Nutzers, Hüfte und Rumpf bleiben). Das Überblenden zwischen zwei

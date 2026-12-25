@@ -404,13 +404,15 @@ Anordnung einer Summe torch beim Übersetzen gerade schneller fand.
 **Noch nicht da**
 
 - **Loser Schutt**, Trümmerteile, die unter den Füßen nachgeben: Schritt 2 von F97. Fester unebener Boden ist da.
-- **Dinge in der Szene, Projektile, die treffen, Drehmomente als Aktionen** und die veränderte Reibung und Masse der
-  Domain Randomization. Stöße auf die Figur gibt es.
+- **Dinge in der Szene, Projektile, die treffen, Drehmomente als Aktionen** und die veränderte Masse der Domain
+  Randomization. Stöße auf die Figur, Treffer auf einzelne Knochen und eine wechselnde Reibung (`friction_range`) gibt
+  es.
 - **Reibung der Figur.** Ihre Formen haben die Reibung der Bibliothek, nicht `default_robot_friction` aus der
   Konfiguration von ProtoMotions.
 - **Die Federn.** Die Werte in `nebenan.py` sind die des SMPL-Körpers von ProtoMotions, Dämpfung ein Zehntel der
-  Steifigkeit. Für die Figur sind das Dämpfungsmaße von 6 bis 9,4; die Motoren des Spiels haben 1. Was besser
-  trainiert, ist offen.
+  Steifigkeit. Für die Figur sind das Dämpfungsmaße von 6 bis 9,4; die Motoren des Spiels haben 1. Ohne Korrekturen des
+  Netzes kommen die Gelenke damit 67 ms nach der Aufnahme an, gemessen am 25. Dezember 2026 („Die Federn des Trainings
+  hinken der Aufnahme nach“ in `docs/Roadmap.md`). Was besser trainiert, ist offen.
 - **Die Grenzen der Gelenke** vergleicht ProtoMotions beim Start mit denen des Simulators. Die gemeinsame Bibliothek
   gibt sie nicht ein zweites Mal heraus, der Vergleich prüft hier nichts.
 - **Exaktes Zurücksetzen.** Box3D behält die Impulse des letzten Schritts: Eine zurückgesetzte Figur weicht im ersten
@@ -2248,7 +2250,7 @@ Bewegungen geprüft), sie behalten ihre Achse.
   steht dort an seiner Grenze. Dazu steht das Knie in S6 im Stand 13 bis 17° gebeugt. Ob die Kniemarker dort falsch
   sitzen oder die Leute so stehen, ist nicht geklärt.
 - **Der Stoß im Simulator:** gebaut, siehe den nächsten Abschnitt.
-- **CMU** ist noch nicht umgerechnet.
+- **CMU** ist seit dem 15. Dezember 2026 umgerechnet, siehe „Die Aufnahmen von CMU auf der Figur“.
 
 ## Wirkt ein Treffer dort, wo er trifft? (14. Dezember 2026): gemessen und eingebaut
 
@@ -3346,8 +3348,10 @@ in `~/v8d/banks`, Ergebnis `nebenan_mimic_t8d`); `~/nb-t8` steht für den Ordner
 Aufstehen liegt am 23. Dezember 2026 noch in 4,6 % der Bilder ein Gelenk mehr als 5° über seiner Grenze
 (`limit_where.py`): die Oberschenkel zur Seite in je 2,7 %, Hals und Kopf in 0,15 und die vier Knochen des Rumpfs in 0,1
 %; Knie, Füße, Arme und Hände in keinem. Hüfte und Rumpf bleiben so, siehe „Grenzen von Schulter, Hüfte und Rumpf“ in
-`docs/Roadmap.md`. Ob die Stürze im Training oft genug gezogen werden: rund 1,5 h gegen 31 h; wenn nicht, bekommen sie
-ein höheres Gewicht.
+`docs/Roadmap.md`. Ob die Stürze oft genug gezogen werden: ProtoMotions zieht nach Stücken, nicht nach Länge. Zu Beginn
+ist jede elfte Ziehung ein Aufstehen (1 202 von 13 234 Stücken). Nach jeder Auswertung sinkt das Gewicht eines Stücks,
+das das Netz schafft, um 18 %, und das der übrigen steigt um 22 %. Reicht das nicht, bekommen die Stürze ein höheres
+Gewicht.
 
 **In die 12 GB der Grafikkarte passt es**, gemessen am 25. Dezember 2026 mit 1 024 Figuren, einer Epoche und einer
 ganzen Auswertung (99 s): Die Karte ist höchstens mit 10,3 GB belegt, davon 1,8 GB von Windows, PyTorch hält höchstens
@@ -3789,11 +3793,12 @@ die Geschwindigkeiten haben, die die Bibliothek ohne Vorlauf kennt.
   Bei Netzen der Version 2 zieht die Feder in solchen Bildern gegen den Anschlag. Möglich: die Grenze des Fußgelenks
   weiten, etwa ±25 Grad, was die Figur der Bibliothek ändert; oder bei gestrecktem Bein das Knie mit dem Fuß drehen, was
   alle Bänke ändert.
-- **Das Ende einer Episode** von Training 8, siehe „Training 7“.
-- **Kein Schutz vor anderem Takt, anderer Figur, anderer Schwerkraft.** Die Datei des Netzes trägt nur seine
-  Entscheidungen je Sekunde. Das Training rechnet 2 Schritte von 1/60 s mit 4 Teilschritten je Entscheidung, bei
-  Schwerkraft 10 nach −y, mit einer Figur von 1,8 m und 74 kg; `nbTrackFits` prüft nur die Zahl der Knochen und
-  Koordinaten.
+- **Das Ende einer Episode** von Training 8 (erledigt am 13. Dezember 2026: wieder bei 0,5 m, siehe „Training 8“).
+- **Kein Schutz vor anderem Takt, anderer Figur, anderer Schwerkraft** (erledigt: Seit dem 13. Dezember 2026 stehen
+  Physiktakt, Teilschritte, Schwerkraft, Größe und Masse in der Datei, und `nbFigure_CheckTracker` nennt den Grund, wenn
+  etwas nicht passt). Die Datei des Netzes trug nur seine Entscheidungen je Sekunde. Das Training rechnet 2 Schritte
+  von 1/60 s mit 4 Teilschritten je Entscheidung, bei Schwerkraft 10 nach −y, mit einer Figur von 1,8 m und 74 kg;
+  `nbTrackFits` prüfte nur die Zahl der Knochen und Koordinaten.
 - **Unebener Boden** (erledigt am 13. Dezember 2026, siehe „Bekannte Punkte abgearbeitet“, Punkt 7). Die Höhe über dem
   Boden ist im Training die unter dem Ankerknochen, in der Bibliothek war es die unter der Kapsel des Geists, geglättet.
   Auf flachem Boden dasselbe; das Training kannte nur flachen.
@@ -3897,7 +3902,8 @@ nicht der Bibliothek.
   geführte Figur fällt in ihrer ersten Sekunde mit voller Kraft, der Kopf kommt seltener zuerst auf. Vom 14. bis 15.
   Dezember hob das Maß gegen die aufgefangene Pose das wieder auf, siehe „Stürze nach dem Auffangen“. Offen: Der Kopf
   kommt mit 4 m/s auf, die Arme stützen wenig ab, und das Netz tritt nach Treffern hastig und kurz; dagegen hilft wohl
-  nur eine Strafe für schnell wechselnde Ausgaben im Training.
+  nur das Training. Eine Strafe für schnell wechselnde Ausgaben steht dort schon im Rezept, siehe „Wie stark ein Treffer
+  sein darf“.
 - **Zurück in die Animation** (F103 E4): gebaut am 13. Dezember 2026, siehe „Zurück in die Animation“:
   `nbFigure_StopTracking` gibt eine ruhige Figur an ihre Animation zurück, eine animierte kostet ein Fünfzehntel.
   Offen: die Füße rutschen beim Wechsel, und wann das Spiel wechselt, ist nicht gebaut.
@@ -3908,15 +3914,15 @@ nicht der Bibliothek.
   die Bank in ProtoMotions mit, erlebte das Netz die Wechsel so, wie sie im Spiel kommen, mit seinen eigenen Fehlern.
   Der größte Hebel und der größte Umbau, mehrere Tage; Training 7 mit neu aufgenommenen Bewegungen ist der kleine
   Schritt dahin.
-- **Die Grenzen der Gelenke in den Aufnahmen.** `export_motion.py` meldet, wo eine Aufnahme über die Bereiche der Figur
-  geht, im Gehen des neutralen Stils das rechte Fußgelenk um 6,3 Grad. ProtoMotions führt solche Bilder trotzdem als
-  Ziel.
-- **Zurück in die Bibliothek.** Der eigene Rechenschritt ist seit Runde 249 da, siehe „Das Netz in der Bibliothek“;
-  er liest den Checkpoint über `export_tracker.py`, nicht die ONNX-Datei von ProtoMotions
-  (`deployment/export_to_onnx.py`). Seit Runde 250 folgt ein Netz mit Selbstkollision allen 8 Bewegungen des
-  neutralen Stils, seit Runde 251 eine Figur ihrer eigenen Animation, siehe „Der Gang der Bibliothek als Ziel“. Offen
-  sind ein Netz, das dem ganzen Gang folgt, und die Messung gegen den Regler von heute. Dass ein in Newton gelerntes Netz die Figur in Box3D führen müsste, stellt sich mit dem Simulator `nebenan`
-  nicht: Das Netz lernt gleich in Box3D.
+- **Die Grenzen der Gelenke in den Aufnahmen** (erledigt am 23. Dezember 2026, siehe „Übrige Gelenke an ihre Grenzen“
+  in `docs/Roadmap.md`): Die Umrechnung dreht die Gelenke an ihre Grenzen zurück. In 0,76 % der Bilder von 8d liegt noch
+  eines mehr als 5° darüber, meist ein Oberarm in `ArmsBehindBack` oder dessen Spiegelbild, dann die Füße. Beides bleibt
+  so, das hat der Nutzer entschieden.
+- **Zurück in die Bibliothek** (erledigt): Der eigene Rechenschritt ist seit Runde 249 da, siehe „Das Netz in der
+  Bibliothek“; er liest den Checkpoint über `export_tracker.py`, nicht die ONNX-Datei von ProtoMotions
+  (`deployment/export_to_onnx.py`). Das Netz folgt heute der Steuerung über die Bank, siehe „Zu F101: R4“ in
+  `docs/Roadmap.md`. Dass ein in Newton gelerntes Netz die Figur in Box3D führen müsste, stellt sich mit dem Simulator
+  `nebenan` nicht: Das Netz lernt gleich in Box3D.
 
 ## Ausprobieren in der Demo
 
