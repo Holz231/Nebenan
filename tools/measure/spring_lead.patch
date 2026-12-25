@@ -1,0 +1,253 @@
+diff --git a/src/figure_track.c b/src/figure_track.c
+index b19ec1b..f364fe8 100644
+--- a/src/figure_track.c
++++ b/src/figure_track.c
+@@ -28,6 +28,7 @@
+ 
+ #include "nebenan/nebenan.h"
+ 
++#include <stdlib.h>
+ #include <math.h>
+ #include <stdint.h>
+ #include <string.h>
+@@ -202,6 +203,7 @@ typedef struct nbTrack
+ 	int aheadCount;
+ 	b3WorldTransform* aimed;
+ 	bool hasAimed;
++	b3Vec3 rates[32];  // measuring copy only: how fast every joint turns from the last pose aimed at to this one
+ 	float error;
+ 	b3Vec3 drift;
+ 	// The same distance with the arms of the humanoid left out, which the figure falls by, see NB_TRACK_LOST
+@@ -1003,6 +1005,31 @@ static void nbTrackApply( nbFigure* f, const nbTrack* track, const float* target
+ 			{
+ 				from = b3NegateQuat( from );
+ 			}
++			static float share = -1.0f;	 // measuring copy only
++			if ( share < 0.0f )
++			{
++				const char* given = getenv( "NB_SPRING_LEAD" );
++				share = given != NULL ? (float)atof( given ) : 0.0f;
++			}
++			if ( share > 0.0f )
++			{
++				float lead = share * track->tracker->ratio[i] / ( 3.14159265f * track->tracker->hertz[i] );
++				const float* spin = track->motion + NB_TRACK_BODY * i + 10;
++				const float* above = track->motion + NB_TRACK_BODY * bone->parent + 10;
++				b3Vec3 rate = { spin[1] - above[1], spin[2] - above[2], spin[0] - above[0] };
++				rate = b3InvRotateVector( nbTrackBodyRotation( track->motion, i ), rate );
++				static int poses = -1;
++				if ( poses < 0 )
++				{
++					const char* speed = getenv( "NB_SPRING_SPEED" );
++					poses = speed != NULL && strcmp( speed, "poses" ) == 0;
++				}
++				if ( poses && track->animation )
++				{
++					rate = track->rates[i];
++				}
++				from = b3MulQuat( from, nbTrackFromVector( b3MulSV( lead, rate ) ) );
++			}
+ 		}
+ 		b3Quat turned = b3MulQuat( from, nbTrackFromVector( vector ) );
+ 		b3Quat across = track->boneIsB[i] ? turned : b3Conjugate( turned );
+@@ -1139,6 +1166,15 @@ static void nbTrackSee( nbFigure* f, nbTrack* track )
+ 	float farthest = 0.0f;
+ 	float farthestKept = 0.0f;
+ 	bool humanoid = f->boneCount == nb_humanoidBoneCount;
++	for ( int i = 1; track->animation && i < f->boneCount && i < 32; ++i )
++	{
++		int up = f->bones[i].parent;
++		const b3WorldTransform* was = track->hasAimed ? track->aimed : track->ahead;
++		b3Quat before = b3InvMulQuat( was[up].q, was[i].q );
++		b3Quat after = b3InvMulQuat( track->ahead[up].q, track->ahead[i].q );
++		b3Quat rest = { b3Vec3_zero, 1.0f };
++		track->rates[i] = nbTrackTurnRate( rest, b3InvMulQuat( before, after ), 1.0f / t->controlHz );
++	}
+ 	for ( int i = 0; i < f->boneCount; ++i )
+ 	{
+ 		b3BodyId body = f->bones[i].bodyId;
+diff --git a/tools/protomotions/mimic_match8.py b/tools/protomotions/mimic_match8.py
+index b7901f0..4d81b5c 100644
+--- a/tools/protomotions/mimic_match8.py
++++ b/tools/protomotions/mimic_match8.py
+@@ -136,7 +136,9 @@ def agent_config(robot_config, env_config, args):
+         save_predicted_motion_lib_every=None)
+     critic = replace(config.model.critic, in_keys=list(config.model.critic.in_keys) + [CRITIC_KEY])
+     actor = replace(config.model.actor, std_mode=StdMode.PER_MOTION)
+-    return replace(config, evaluator=evaluator, model=replace(config.model, actor=actor, critic=critic))
++    every = int(os.environ.get('NB_EVAL_EVERY', '200'))
++    return replace(config, evaluator=replace(evaluator, eval_metrics_every=every), save_epoch_checkpoint_every=every,
++                   model=replace(config.model, actor=actor, critic=critic))
+ 
+ 
+ # The friction of a figure with the ground, a factor on that of the library drawn anew at every reset, see the docstring
+diff --git a/tools/protomotions/sim/nebenan/env.py b/tools/protomotions/sim/nebenan/env.py
+index 39e3537..dd649f8 100644
+--- a/tools/protomotions/sim/nebenan/env.py
++++ b/tools/protomotions/sim/nebenan/env.py
+@@ -44,6 +44,8 @@ class Sim:
+         self.lib.nbsim_set_targets.argtypes = [FLOATS]
+         if hasattr(self.lib, 'nbsim_set_targets_on'):
+             self.lib.nbsim_set_targets_on.argtypes = [FLOATS] * 2
++        if hasattr(self.lib, 'nbsim_set_targets_lead'):
++            self.lib.nbsim_set_targets_lead.argtypes = [FLOATS] * 4
+         self.lib.nbsim_set_springs.argtypes = [FLOATS] * 4
+         self.lib.nbsim_physics.argtypes = [FLOATS]
+         self.lib.nbsim_set_friction.argtypes = [ctypes.c_int, INTS, FLOATS]
+@@ -109,6 +111,12 @@ class Sim:
+         assert targets.shape == (self.envs, self.dofs)
+         self.lib.nbsim_set_targets(floats(targets))
+ 
++    def set_targets_lead(self, rotations, spins, lead, corrections):
++        rotations, spins, lead, corrections = (np.ascontiguousarray(a, np.float32) for a in (rotations, spins, lead, corrections))
++        assert rotations.shape == (self.envs, self.bodies, 4) and corrections.shape == (self.envs, self.dofs)
++        assert spins.shape == (self.envs, self.bodies, 3) and lead.shape == (self.bodies,)
++        self.lib.nbsim_set_targets_lead(floats(rotations), floats(spins), floats(lead), floats(corrections))
++
+     def set_targets_on(self, rotations, corrections):
+         """The targets as corrections on a pose: the rotations of the bodies of the pose in the world, [envs, bodies, 4]
+         as x y z w, and coordinates of the joints, [envs, dofs], that turn every joint on from where the pose has it"""
+diff --git a/tools/protomotions/sim/nebenan/residual.py b/tools/protomotions/sim/nebenan/residual.py
+index 3840da4..46d6ab2 100644
+--- a/tools/protomotions/sim/nebenan/residual.py
++++ b/tools/protomotions/sim/nebenan/residual.py
+@@ -36,10 +36,13 @@ class ResidualMimicControl(MimicControl):
+         """What MimicControl publishes; keeps the first pose of the window for reference_rotations"""
+         published = super().publish(env_ids)
+         reference, rotations = self.inputs.reference, published["mimic.future_rot"][:, 0]
++        spins, before = published["mimic.future_ang_vel"][:, 0], published["mimic.ref_state.rigid_body_rot"]
+         if env_ids is None:
+-            self._published = [reference.ids.clone(), reference.times.clone(), rotations.clone()]
++            self._published = [reference.ids.clone(), reference.times.clone(), rotations.clone(), spins.clone(),
++                               before.clone()]
+         elif self._published is not None:
+-            for kept, now in zip(self._published, (reference.ids[env_ids], reference.times[env_ids], rotations)):
++            for kept, now in zip(self._published, (reference.ids[env_ids], reference.times[env_ids], rotations, spins,
++                                                   before)):
+                 kept[env_ids] = now
+         return published
+ 
+@@ -50,10 +53,12 @@ class ResidualMimicControl(MimicControl):
+         at another time since, as after an evaluation, the motion library is asked again."""
+         reference = self.inputs.reference
+         if self._published is not None:
+-            ids, times, rotations = self._published
++            ids, times, rotations, spins, before = self._published
+             if torch.equal(ids, reference.ids) and torch.equal(times, reference.times):
++                self.spins = [spins, before]  # in a list, as ProtoMotions lets no component hold a bare tensor
+                 return rotations
+-        _, future = self.inputs.reference.current_and_window(None, self.future_time_offsets[:1])
++        now, future = self.inputs.reference.current_and_window(None, self.future_time_offsets[:1])
++        self.spins = [future.ang_vel[:, 0], now.rigid_body_rot]
+         return future.rot[:, 0]
+ 
+ 
+diff --git a/tools/protomotions/sim/nebenan/simulator.py b/tools/protomotions/sim/nebenan/simulator.py
+index 75112b2..24eb68f 100644
+--- a/tools/protomotions/sim/nebenan/simulator.py
++++ b/tools/protomotions/sim/nebenan/simulator.py
+@@ -131,6 +131,29 @@ def library_path(given):
+     return os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), name)
+ 
+ 
++def spins_between(before, after, parents, rate=30.0):
++    """Angular velocities of the bodies in the world that give every joint the speed at which it turns from one pose to
++    the next, rate poses a second; rotations [envs, bodies, 4] as x y z w. The first body stands still."""
++    def mul(a, b):
++        ax, ay, az, aw = a.unbind(-1)
++        bx, by, bz, bw = b.unbind(-1)
++        return torch.stack([aw * bx + ax * bw + ay * bz - az * by, aw * by - ax * bz + ay * bw + az * bx,
++                            aw * bz + ax * by - ay * bx + az * bw, aw * bw - ax * bx - ay * by - az * bz], -1)
++
++    back = torch.tensor([-1.0, -1.0, -1.0, 1.0], device=after.device)
++    up = [max(p, 0) for p in parents]
++    turn = mul((mul(before[:, up] * back, before)) * back, mul(after[:, up] * back, after))
++    turn = torch.where(turn[..., 3:] < 0, -turn, turn)
++    size = turn[..., :3].norm(dim=-1, keepdim=True)
++    share = torch.where(size < 1e-6, torch.full_like(size, 2.0), 2.0 * torch.atan2(size, turn[..., 3:]) / size.clamp(1e-6))
++    local = torch.cat([turn[..., :3] * share * rate, torch.zeros_like(size)], -1)
++    world = mul(mul(after, local), after * back)[..., :3]
++    spins = torch.zeros_like(world)
++    for body in range(1, world.shape[1]):
++        spins[:, body] = spins[:, up[body]] + world[:, body]
++    return spins
++
++
+ class NebenanSimulator(Simulator):
+     def __init__(self, config, robot_config, terrain, device, scene_lib, **_):
+         randomization = config.domain_randomization
+@@ -204,6 +227,12 @@ class NebenanSimulator(Simulator):
+             stiffness, damping, armature[bone], torque[bone] = (v[0] for v in values)
+             hertz[bone] = self._sim.hertz(bone, stiffness, armature[bone])
+             ratio[bone] = damping * 2.0 * math.pi * hertz[bone] / (2.0 * stiffness) if stiffness > 0.0 else 0.0
++        # here and not in the configuration: ProtoMotions saves of the springs only what nebenan.py gives them, and works out
++        # the rest again when it loads a checkpoint, to go on or to export it
++        ratio *= float(os.environ.get('NB_SPRING_DAMPING', '1'))
++        if os.environ.get('NB_SPRING_RATIO'):
++            ratio[1:] = float(os.environ['NB_SPRING_RATIO'])
++        print('springs: ratios %s' % ratio[1:].round(2))
+         self._sim.set_springs(hertz, ratio, torque, armature)
+         # export_tracker.py writes them beside the network, the library sets them on a figure that tracks a motion
+         self.spring_hertz, self.spring_ratio, self.spring_torque, self.spring_armature = hertz, ratio, torque, armature
+@@ -271,6 +300,18 @@ class NebenanSimulator(Simulator):
+         # the bodies of the motion in the order and the axes of the simulator, which are those of the model; the
+         # coordinates came through dof_convert_to_sim already
+         rotations = residual.source.reference_rotations()[:, self.data_conversion.body_convert_to_sim]
++        share = float(os.environ.get('NB_SPRING_LEAD', '0'))
++        if share:
++            # damping / stiffness of every spring, which is how late it follows a target that moves on
++            lead = share * self.spring_ratio / (math.pi * np.maximum(self.spring_hertz, 1.0e-6))
++            lead[0] = 0.0
++            given = residual.source.spins[1 if os.environ.get('NB_SPRING_SPEED') == 'poses' else 0]
++            spins = given[:, self.data_conversion.body_convert_to_sim]
++            if spins.shape[-1] == 4:
++                spins = spins_between(spins, rotations, self.robot_config.kinematic_info.parent_indices)
++            self._sim.set_targets_lead(rotations.detach().cpu().numpy(), spins.detach().cpu().numpy(), lead,
++                                       pd_targets.detach().cpu().numpy())
++            return
+         self._sim.set_targets_on(rotations.detach().cpu().numpy(), pd_targets.detach().cpu().numpy())
+ 
+     def _apply_simulator_torques(self, torques: torch.Tensor) -> None:
+diff --git a/tools/protomotions/sim/nebenan_sim.c b/tools/protomotions/sim/nebenan_sim.c
+index 00a6691..4ba9f4b 100644
+--- a/tools/protomotions/sim/nebenan_sim.c
++++ b/tools/protomotions/sim/nebenan_sim.c
+@@ -405,6 +405,13 @@ NBSIM_API void nbsim_set_targets( const float* targets )
+ // its coordinates in the frame of the bone; with coordinates of 0 the springs pull the figure into the pose. The library
+ // does the same for a network of version 2, see nbTrackApply.
+ NBSIM_API void nbsim_set_targets_on( const float* rotations, const float* corrections )
++{
++	nbsim_set_targets_lead( rotations, NULL, NULL, corrections );
++}
++
++// The same with the target of every joint moved on by lead[bone] seconds at the speed it has in the motion, before the
++// correction: spins are the angular velocities of its bodies in the world, three a body in the axes of the model
++NBSIM_API void nbsim_set_targets_lead( const float* rotations, const float* spins, const float* lead, const float* corrections )
+ {
+ 	for ( int e = 0; e < s.envCount; ++e )
+ 	{
+@@ -426,6 +433,12 @@ NBSIM_API void nbsim_set_targets_on( const float* rotations, const float* correc
+ 			{
+ 				pose = b3NegateQuat( pose );
+ 			}
++			if ( spins != NULL )
++			{
++				const float* spin = spins + (size_t)e * (size_t)N * 3;
++				b3Vec3 rate = b3InvRotateVector( child, b3Sub( Back( spin + 3 * i ), Back( spin + 3 * up ) ) );
++				pose = b3MulQuat( pose, FromVector( b3MulSV( lead[i], rate ) ) );
++			}
+ 			b3Quat turned = b3MulQuat( pose, JointRotation( i, row + s.dofStart[i] ) );
+ 			b3Quat across = s.boneIsB[i] ? turned : b3Conjugate( turned );
+ 			b3Quat target = b3NormalizeQuat( b3MulQuat( b3MulQuat( b3Conjugate( s.frameA[i] ), across ), s.frameB[i] ) );
+diff --git a/tools/protomotions/sim/nebenan_sim.h b/tools/protomotions/sim/nebenan_sim.h
+index 67f3c7a..0790e14 100644
+--- a/tools/protomotions/sim/nebenan_sim.h
++++ b/tools/protomotions/sim/nebenan_sim.h
+@@ -26,6 +26,7 @@ NBSIM_API float nbsim_hertz( int bone, float stiffness, float armature );
+ NBSIM_API void nbsim_set_springs( const float* hertz, const float* ratio, const float* torque, const float* armature );
+ NBSIM_API void nbsim_set_targets( const float* targets );
+ NBSIM_API void nbsim_set_targets_on( const float* rotations, const float* corrections );
++NBSIM_API void nbsim_set_targets_lead( const float* rotations, const float* spins, const float* lead, const float* corrections );
+ NBSIM_API void nbsim_reset( int count, const int* envs, const float* rootPos, const float* rootRot, const float* rootVel,
+ 							const float* rootSpin, const float* dofPos, const float* dofVel );
+ NBSIM_API void nbsim_push( int count, const int* envs, const float* velocity, const float* spin );

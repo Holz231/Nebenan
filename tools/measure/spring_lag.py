@@ -3,7 +3,7 @@ what two cures bring: less damping, and a lead, the targets of the joints moved 
 Nothing is trained. Run from the root of a checkout of ProtoMotions, in its environment:
 
   python -I <Nebenan>/tools/measure/spring_lag.py libnebenan_sim.so motions.pt
-      [--tracker tracker.bin [--lead 0.1] [--learned motions.pt]] [--seed 5]
+      [--tracker tracker.bin [--lead 0.1 [--speed poses]] [--learned motions.pt]] [--seed 5]
 
 motions.pt are pieces of 100STYLE as to_proto.py packs them, tracker.bin a network of export_tracker.py. A network of
 corrections that gives out nothing leaves the figure to its springs, which pull every joint to where the recording has
@@ -16,8 +16,9 @@ With a network, which has the springs of its own file, it prints how many pieces
 far hands and feet are, how far the body goes to and fro faster than about five times a second, beside the recordings,
 and the lead the network gives by itself: how much it turns each joint further, in milliseconds of the speed of the
 joint, the slope of a line through both. --lead moves the targets of all joints on by so many seconds, on top of what
-the network gives. --learned leaves out the pieces of the motion file the network was trained on and what mirrors
-them."""
+the network gives, at the speed the recording has around the target, or with --speed poses at that between the pose it
+has now and the target, which are what a game knows. --learned leaves out the pieces of the motion file the network was
+trained on and what mirrors them."""
 import argparse
 import math
 import os
@@ -94,8 +95,10 @@ def pieces(motions):
 class Figures:
     """Pieces of recordings, each on a figure of its own"""
 
-    def __init__(self, library, path, count, seed, learned=None):
+    def __init__(self, library, path, count, seed, learned=None, speed='around'):
         self.library, self.config, self.count = library, robot_config('nebenan'), count
+        # The frames the speed of a joint is taken between, from the one the lead is for
+        self.between = {'around': (-1, 1), 'poses': (-1, 0)}[speed]
         info = self.config.kinematic_info
         self.names, self.dof_names = list(info.body_names), list(info.dof_names)
         self.parents = np.array([max(p, 0) for p in info.parent_indices])
@@ -142,8 +145,9 @@ class Figures:
 
     def on(self, frame, seconds):
         """How far every joint turns in seconds at the speed the recording has at a frame, as coordinates"""
-        turn = vector(mul(conj(self.local[frame - 1]), self.local[frame + 1])) * RATE / 2.0 * seconds
-        out = (self.joints[frame + 1] - self.joints[frame - 1]) * RATE / 2.0 * seconds
+        a, b = frame + self.between[0], frame + self.between[1]
+        turn = vector(mul(conj(self.local[a]), self.local[b])) * RATE / (b - a) * seconds
+        out = (self.joints[b] - self.joints[a]) * RATE / (b - a) * seconds
         for bone, size in enumerate(self.sizes):
             if size == 3:
                 out[:, self.starts[bone]:self.starts[bone + 1]] = turn[:, bone]
@@ -290,11 +294,12 @@ def main():
     parser.add_argument('motions')
     parser.add_argument('--tracker', default=None, help='a network of export_tracker.py')
     parser.add_argument('--lead', type=float, default=0.0, help='seconds the targets go on, with --tracker')
+    parser.add_argument('--speed', choices=('around', 'poses'), default='around', help='the speed they go on at')
     parser.add_argument('--learned', default=None, help='the motions --tracker was trained on, to leave them out')
     parser.add_argument('--pieces', type=int, default=320)
     parser.add_argument('--seed', type=int, default=5)
     args = parser.parse_args()
-    figures = Figures(args.library, args.motions, args.pieces, args.seed, args.learned)
+    figures = Figures(args.library, args.motions, args.pieces, args.seed, args.learned, args.speed)
     if args.tracker is not None:
         with open(args.tracker, 'rb') as file:
             played = figures.play(True, args.lead, file.read())
