@@ -18016,7 +18016,9 @@ Warmstarts zerlegen. Training 5 läuft vorher zu Ende.
   Wechsel in andere Zustände der Figur ändern sich die Federn sprunghaft. Neu: Steifigkeit und Dämpfung je Gelenk aus
   seiner Masse und einem gewünschten Dämpfungsmaß, das wir wählen. Ein Training von Grund auf; vorher im Simulator
   prüfen, dass Box3D die Federn bei 30 Entscheidungen in der Sekunde stabil hält. (Gemessen am 25. Dezember 2026: 67 ms
-  Rückstand, siehe „Die Federn des Trainings hinken der Aufnahme nach“.)
+  Rückstand, siehe „Die Federn des Trainings hinken der Aufnahme nach“. Verglichen am selben Tag: Das Rezept von 8d hat
+  jetzt die halbe Dämpfung, siehe „Federn verglichen“; der Vorhalt ist offen, die Steifigkeit noch die des
+  SMPL-Körpers.)
 - **C9, mehr Aufnahmen aus BONES-SEED.** Die Lizenz am 11. Dezember 2026 an der Quelle gelesen
   (<https://bones.studio/info/seed-license>). Rund 288 Stunden, 142 220 Bewegungen, die Hälfte davon gespiegelt, darin
   Gehen, Joggen, Wenden, Übergänge, Kriechen und Klettern; Kampfkunst nur 20 Bewegungen, Treppen und Aufstehen nicht
@@ -20391,6 +20393,82 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Federn verglichen: Mit halber Dämpfung lernt das Netz schneller (25. Dezember 2026)
+
+Der Nutzer wollte die Federn vergleichen lassen und entschied nach den ersten sechs Läufen: „wenn der Vorsprung hält,
+halbe Dämpfung einbauen“. Er hält, und das Rezept von 8d hat jetzt die halbe Dämpfung. Das zählt für Proto. Die Figur
+ohne Netz hat eigene Motoren, an ihr ändert sich nichts.
+
+**Wie verglichen.** Acht kurze Trainings mit dem Rezept von 8d, je 340 Epochen (20 Minuten) auf denselben 3 008 der
+12 032 Stücke, anders nur in den Federn oder im Startwert des Zufalls. Danach macht jedes Netz Stücke der Stile nach,
+die es im Training nicht sah, je 4 s auf dem Boden, ohne Stöße und mit den Federn, mit denen es gelernt hat. Geschafft
+ist ein Stück, wenn kein Körper außer den Armen je mehr als 0,5 m neben der Aufnahme liegt. „Vorhalt“ heißt: Das Ziel
+jedes Gelenks geht so weit voraus, wie seine Feder einem bewegten Ziel nachhinkt, 0,1 s mit der vollen Dämpfung und
+0,05 s mit der halben.
+
+| Federn | Startwert | geschafft, gehend / rennend | Hand / Fuß daneben, gehend | Hand / Fuß daneben, rennend | Auswertung von ProtoMotions | Stürze je Minute |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| bisheriges Rezept | 0 | 84 / 27 | 10,7 / 15,2 cm | 12,1 / 16,9 cm | 18,9 % | 22,8 |
+| bisheriges Rezept | 1 | 118 / 34 | 9,3 / 12,5 cm | 11,0 / 14,6 cm | 19,1 % | 22,5 |
+| bisheriges Rezept | 2 | 101 / 43 | 10,4 / 13,3 cm | 11,6 / 15,6 cm | 19,4 % | 24,5 |
+| **halbe Dämpfung** | 0 | **166 / 66** | 7,5 / 11,5 cm | 9,0 / 12,6 cm | 20,7 % | 19,2 |
+| **halbe Dämpfung** | 1 | **162 / 62** | 7,6 / 10,4 cm | 8,5 / 11,8 cm | 20,2 % | 19,6 |
+| bisheriges Rezept mit Vorhalt | 0 | 130 / 45 | 8,8 / 14,6 cm | 10,3 / 15,6 cm | 20,0 % | 21,3 |
+| halbe Dämpfung mit Vorhalt | 0 | 128 / 55 | 7,3 / 12,1 cm | 8,8 / 13,0 cm | 19,9 % | 19,4 |
+| Dämpfungsmaß 2 mit Vorhalt | 0 | 69 / 36 | 5,8 / 12,3 cm | 7,3 / 12,7 cm | 19,4 % | 20,2 |
+
+Geschafft sind so viele von 640 gehenden und 640 rennenden Stücken aus vier Ziehungen. Hand und Fuß sind der mittlere
+Abstand zur Aufnahme, vom Becken aus, solange alle acht Netze ihr Stück noch halten. Die Auswertung von ProtoMotions ist
+der Anteil der gelernten Stücke, die das Netz bis zum Ende mitmacht. Die Stürze sind in der Bibliothek gemessen, 36
+Stile zufällig gesteuert, je Netz 7 200 s, je Minute auf den Füßen.
+
+**Der Vorsprung.** Beide Netze mit halber Dämpfung liegen in jeder Spalte vor allen dreien mit der vollen. Der Zufall
+ist groß, dasselbe Rezept schafft gehend einmal 84 und einmal 118 Stücke. Darum stand vor den letzten beiden Läufen
+fest: Er hält nur, wenn auch das zweite Netz mehr schafft als jedes mit der vollen Dämpfung.
+
+**Der Preis** ist mehr Ruckeln. Auf denselben Stücken ruckeln die Körper (die dritte Ableitung ihres Orts) gehend 12 %
+und rennend 15 % mehr, beim Steuern in der Bibliothek 28 %, dort 145 und 160 m/s³ statt 115 bis 122. Beim Netz der Demo
+sind es dort 203; es rennt aber auch, ohne zu fallen, während die jungen Netze mehr als die Hälfte der Zeit am Boden
+liegen. Was schneller als etwa fünfmal in der Sekunde hin und her geht, sind an den Händen gehend 5,0 und 5,4 mm statt
+4,3 bis 5,0 und rennend 6,3 und 6,6 mm statt 5,1 bis 5,5, beim Netz der Demo 5,4 und 6,2 mm und in den Aufnahmen 2 mm.
+Die Füße zittern etwa gleich viel.
+
+**Der Vorhalt ist noch offen.** So, wie er gelernt wurde, bringt er nichts: Beim bisherigen Rezept schafft er kaum mehr
+als dessen beste Läufe, mit halber Dämpfung weniger als ohne ihn. Er nahm das Tempo der Gelenke aber aus der
+Bewegungsdatei, und dort rechnet ProtoMotions es für jeden Körper und jedes Bild einzeln über ein, zwei und drei Bilder
+und nimmt das kleinste. Nimmt man es aus den zwei Haltungen jetzt und eine Entscheidung später, schaffen dieselben Netze
+mehr, auch die, die ohne Vorhalt gelernt haben:
+
+| Netz, geschafft gehend / rennend | ohne Vorhalt | Tempo aus der Datei | Tempo aus den zwei Haltungen |
+| --- | ---: | ---: | ---: |
+| bisheriges Rezept, mit Vorhalt gelernt | – | 130 / 45 | 152 / 48 |
+| halbe Dämpfung, mit Vorhalt gelernt | – | 128 / 55 | 176 / 76 |
+| halbe Dämpfung, Startwert 0 | 166 / 66 | – | 193 / 65 |
+| halbe Dämpfung, Startwert 1 | 162 / 62 | 176 / 61 | 227 / 88 |
+
+Die Körper der beiden letzten ruckeln damit noch einmal 12 bis 17 % mehr. Wie gut ein Netz wird, das mit dem Tempo aus
+den zwei Haltungen lernt, ist noch zu vergleichen; die Bibliothek müsste den Vorhalt dann auch rechnen. Noch weniger
+Dämpfung, das Maß 2 mit Vorhalt aus der Datei, schafft gehend weniger als jedes andere Netz.
+
+**Was das nicht sagt.** 340 Epochen auf einem Viertel der Stücke zeigen, wie schnell ein Netz lernt, nicht, wie gut es
+am Ende wird; das Netz der Demo kommt aus den Epochen 6000 bis 8000. Ob die halbe Dämpfung auch dort vorn liegt, zeigt
+erst 8d. Eine andere Steifigkeit ist nicht verglichen.
+
+**Gebaut.** `DAMPING = 0.5` in `mimic_match8.py`. Die Bibliothek liest die Federn aus der Datei des Netzes, an ihr
+ändert sich nichts. Geprüft: 14 Epochen mit dem Rezept im Repo geben dieselben 1 246 Zahlen wie der gemessene Lauf, ein
+unterbrochener Lauf und seine Datei behalten die halbe Dämpfung, und das Netz von Training 8 kommt Byte für Byte heraus
+wie bisher.
+
+**Eine Falle dabei.** ProtoMotions speichert mit einem Lauf nur die Federn je Körperteil und rechnet die der Gelenke
+beim Fortsetzen und beim Export neu aus. Ein Rezept, das nur die der Gelenke ändert, verliert die Änderung beim ersten
+Halt, ohne Meldung. `sim/test_springs.py` prüft Start, Fortsetzen und Export; bei einem absichtlich falschen Rezept
+schlägt es an.
+
+**Werkzeug** in `tools/measure`: `spring_lag.py` nimmt mit `--tracker` jetzt die Federn aus der Datei des Netzes, bis
+dahin die von `nebenan.py`, lässt mit `--learned` gelernte Stücke weg und misst, wie stark der Körper zittert. An den
+Zahlen des nächsten Abschnitts ändern die Federn aus der Datei eine: Mit allen Zielen 0,1 s voraus hält das Netz von
+Training 8 rennend 43 statt 41 Stücke.
+
 ### Die Federn des Trainings hinken der Aufnahme nach (25. Dezember 2026)
 
 Der Nutzer wollte heraussuchen lassen, was für Proto noch offen ist. Die Liste steht nachgeführt in „Was offen ist:
@@ -20430,11 +20508,11 @@ das daran, dass es mit dem Rückstand gelernt hat; gemessen ist nur die Wirkung.
 Hälfte der Figuren die Aufnahme gehend nach 0,73 s und rennend nach 0,43 s, mit dem Vorhalt nach 0,77 und 0,50 s, mit
 dem Dämpfungsmaß 1 nach 0,78 und 0,50 s.
 
-**Offen.** Dämpfung und Vorhalt ändern, was ein Netz lernt, die Wahl gehört also vor ein Training von Grund auf. Ob ein
-Netz damit besser lernt, zeigt nur der Vergleich in kurzen Läufen, mit denselben Stücken und derselben Saat. Das ist
-nicht gemessen, und auch nicht, ob die Figur mit weicher Dämpfung auf dem Boden zittert. Zu bauen wäre wenig: Die
-Dämpfung steht in `nebenan.py` und kommt mit der Datei des Netzes in die Bibliothek. Den Vorhalt müssten `residual.py`
-und `nbTrackApply` gleich rechnen, mit einer Zahl mehr in der Datei.
+**Offen** (am selben Tag verglichen, siehe „Federn verglichen“: Die halbe Dämpfung ist eingebaut, der Vorhalt offen).
+Dämpfung und Vorhalt ändern, was ein Netz lernt, die Wahl gehört also vor ein Training von Grund auf. Ob ein Netz damit
+besser lernt, zeigt nur der Vergleich in kurzen Läufen, mit denselben Stücken und derselben Saat. Zu bauen wäre wenig:
+Die Dämpfung steht in `nebenan.py` und kommt mit der Datei des Netzes in die Bibliothek. Den Vorhalt müssten
+`residual.py` und `nbTrackApply` gleich rechnen, mit einer Zahl mehr in der Datei.
 
 **Die Vorlage kann im Training der Figur nachgehen (C4).** Das war noch zu prüfen. ProtoMotions stellt die Vorlage
 überall über dieselbe Funktion in die Welt (`PlacedReference.placement_offset`), und ihr Ort steht je Figur in
@@ -20631,7 +20709,7 @@ nachgeführt am 25. Dezember:
 
 | Punkt | Was fehlt | Wann |
 | --- | --- | --- |
-| Federn und Vorhalt (F103 C8) | Die Gelenke hinken der Aufnahme 67 ms nach („Die Federn des Trainings hinken der Aufnahme nach“). Es fehlt der Vergleich, ob ein Netz mit weniger Dämpfung oder mit Vorhalt besser lernt. | vor einem Training von Grund auf |
+| Vorhalt der Ziele (F103 C8) | Die halbe Dämpfung ist seit dem 25. Dezember im Rezept. Offen ist, ob ein Netz besser lernt, wenn die Ziele der Gelenke dazu 0,05 s vorausgehen, im Tempo zwischen den Haltungen jetzt und eine Entscheidung später: Netze, die ohne ihn gelernt haben, schaffen damit gehend 193 und 227 statt 166 und 162 von 640 neuen Stücken („Federn verglichen“). Simulator und Bibliothek müssten ihn gleich rechnen. | vor einem Training von Grund auf |
 | Die Vorlage geht der Figur nach (F103 C4) | Im Spiel tut sie das, im Training steht sie fest in der Welt: Das Netz lernt anders, als es spielt. Geht, ohne ProtoMotions zu ändern, gebaut ist es nicht. | am besten auch davor |
 | Mehr Vorausschau (F103 C1) | Das Netz sieht 1/30 s voraus, eine Wende also erst, wenn sie beginnt. Mehr braucht mehr Eingaben und einen Geist, dessen nächste Sekunde bekannt ist. | nur mit einem Training von Grund auf |
 | Die Bank im Training | Die Steuerung über die Bank liefe in ProtoMotions mit, das Netz erlebte die Wechsel mit seinen eigenen Fehlern. Vermutlich der größte Hebel, und der größte Umbau, mehrere Tage. | nach 8d |

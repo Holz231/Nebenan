@@ -32,6 +32,7 @@ ist hier nicht gelaufen.
 | `sim/test_faster.py` | stellt sie neben die von ProtoMotions, auf der CPU und der Grafikkarte |
 | `sim/nebenan/repeatable.py` | sorgt dafür, dass derselbe Stand beim Training mit demselben Netz endet, auf das Bit: torch wählt die Anordnung einer Summe beim Übersetzen nicht mehr nach der Zeit; der Simulator setzt es beim Anmelden ein |
 | `sim/test_repeatable.py` | prüft das auf der Grafikkarte an zwei Summen |
+| `sim/test_springs.py` | prüft, dass die Federn, die ein Rezept setzt, auch nach dem Fortsetzen eines Trainings und in der Datei des Netzes gelten |
 | `sim/run.py` | startet ein Skript von ProtoMotions mit diesem Simulator |
 | `sim/test_sim.py`, `sim/rate_sim.py` | stellen die gemeinsame Bibliothek neben die Kinematik von ProtoMotions und messen ihr Tempo |
 | `export_tracker.py` | schreibt das trainierte Netz aus einem Checkpoint als Datei für die Bibliothek (`nbCreateTracker`) und eine Bewegung dazu, und stellt die Rechnung der Bibliothek neben die von ProtoMotions; läuft in dessen Umgebung über `sim/run.py` |
@@ -58,7 +59,7 @@ ist hier nicht gelaufen.
 | `training8.sh` | schreibt die Bewegungen von Training 8: die von Training 7 neu, ohne die kaputte Stelle von `LimpLeft_BR`, mit den Kontakten der Füße an der Sohle und jede auch gespiegelt |
 | `training9.sh` | schreibt die Bewegungen von Training 9 (E11 R3): die von Training 8d und dazu je Stil 20 Stürze der Figur in der Bibliothek, aufgestanden nach der Bank zum Aufstehen aus der Lage, die die Ragdoll einnahm (`nebenan_match_check getup`), gespiegelt und geschnitten |
 | `mimic_match7.py` | das Experiment von Training 7: `mimic_match6.py` mit dem Ende einer Übung erst bei 0,75 m und kräftigeren Stößen |
-| `mimic_match8.py` | das Experiment von Training 8: `mimic_match7.py` mit Korrekturen auf die Animation statt ganzer Gelenkwinkel und einer Belohnung für Hände und Füße; vorbereitet, noch nicht trainiert |
+| `mimic_match8.py` | das Experiment von Training 8: `mimic_match7.py` mit Korrekturen auf die Animation statt ganzer Gelenkwinkel und einer Belohnung für Hände und Füße, seit dem 25. Dezember 2026 mit halber Dämpfung der Federn; bis dahin trainiert bis Epoche 405 |
 | `sim/nebenan/residual.py` | die Korrektur-Aktion für ProtoMotions: die Steuerung, die dem Simulator die Haltung der Bewegung einen Schritt voraus gibt, und die Aktion ohne den Versatz der Gelenke |
 | `shared_std.py` | macht einen Checkpoint mit Erkundung je Bewegung für einen Warmstart auf anderen Bewegungen bereit: eine gemeinsame Erkundung, das Mittel der Zeilen |
 | `sim/nebenan/rewards.py` | Belohnungen, die ProtoMotions nicht hat: `compute_ends_rew`, die Lage einzelner Körper wie Hände und Füße je für sich; von `mimic_match8.py` benutzt |
@@ -411,8 +412,9 @@ Anordnung einer Summe torch beim Übersetzen gerade schneller fand.
   Konfiguration von ProtoMotions.
 - **Die Federn.** Die Werte in `nebenan.py` sind die des SMPL-Körpers von ProtoMotions, Dämpfung ein Zehntel der
   Steifigkeit. Für die Figur sind das Dämpfungsmaße von 6 bis 9,4; die Motoren des Spiels haben 1. Ohne Korrekturen des
-  Netzes kommen die Gelenke damit 67 ms nach der Aufnahme an, gemessen am 25. Dezember 2026 („Die Federn des Trainings
-  hinken der Aufnahme nach“ in `docs/Roadmap.md`). Was besser trainiert, ist offen.
+  Netzes kommen die Gelenke damit 67 ms nach der Aufnahme an. Das Rezept von 8d nimmt seit dem 25. Dezember 2026 nur die
+  halbe Dämpfung, damit lernt ein Netz in kurzen Läufen schneller („Federn verglichen“ in `docs/Roadmap.md`). Ob eine
+  andere Steifigkeit besser ist, ist nicht gemessen.
 - **Die Grenzen der Gelenke** vergleicht ProtoMotions beim Start mit denen des Simulators. Die gemeinsame Bibliothek
   gibt sie nicht ein zweites Mal heraus, der Vergleich prüft hier nichts.
 - **Exaktes Zurücksetzen.** Box3D behält die Impulse des letzten Schritts: Eine zurückgesetzte Figur weicht im ersten
@@ -3531,6 +3533,12 @@ gegenüber `mimic_match7.py`, beide für genaueres Folgen:
 - **Hände und Füße:** `compute_ends_rew` (`sim/nebenan/rewards.py`), Gewicht 0,3 neben den 0,5 von `gt_rew`, Koeffizient
   −100, jede der vier für sich: 5 cm daneben lassen einem Körper 78 % seines Teils, 10 cm 37 %. `gt_rew` mittelt zuerst
   über alle 19 Körper, dort kostet eine Hand 15 cm daneben 4 %.
+
+Am 25. Dezember 2026 kam die **halbe Dämpfung** dazu (`DAMPING` in `mimic_match8.py`): Die Federn der Gelenke haben die
+halbe Dämpfung von `nebenan.py`, Dämpfungsmaß 3,0 bis 4,7 statt 6,0 bis 9,4. Training 8 lief noch mit der ganzen. Die
+Bibliothek liest die Federn aus der Datei des Netzes, dort ist nichts zu ändern. Wer in einem Rezept an den Federn
+dreht, ändert `override_control_info`, nicht nur die Werte der Gelenke: ProtoMotions speichert mit einem Lauf nur das
+erste und rechnet das zweite beim Fortsetzen und beim Export neu aus (`sim/test_springs.py` prüft es).
 
 Das Netz von Training 7 gibt ganze Winkel aus, ein Warmstart geht nicht: Training 8 beginnt von vorn, auf neu
 geschriebenen Bewegungen (`~/nebenan_t8.pt`, siehe unten). Der Simulator muss aus diesem Stand gebaut sein (`nbsim_set_targets_on`); ein Training,

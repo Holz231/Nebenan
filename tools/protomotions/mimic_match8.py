@@ -27,6 +27,11 @@
 - The arms do not end an episode (14 December 2026): an episode ends and the evaluation counts a motion lost by the
   bodies but the arms, see FALL_BODIES, as the library lets a figure fall since that day. A hand knocked half a meter
   off by a hit on the forearm ended the episode before, so the network never learned to bring it back.
+- Half the damping (25 December 2026): the springs of the joints have half the damping of nebenan.py, see DAMPING, and
+  a joint comes 33 ms after its motion instead of 67. In short runs, 340 epochs on a quarter of the motions of 8d, both
+  networks with half the damping kept more pieces they had not learned than all three with the whole: 166 and 162 of
+  640 walking against 84 to 118, 66 and 62 of 640 running against 27 to 43. That says how fast a network learns, not
+  how good it ends. Their bodies jerk more, by 12 % walking and 15 % running, see docs/Roadmap.md.
 
 Everything else as in mimic_match7.py (the pushes, the critic sees 1/3, 2/3 and 1 s ahead, exploration per motion),
 but an episode ends at 0.5 m again as in training 6, see TERMINATE; written out here as ProtoMotions loads a copy of this
@@ -147,8 +152,24 @@ HITS = (3.0, 8.0)
 HIT_IMPULSE = (10.0, 80.0)
 
 
+# How much of the damping of nebenan.py, which is that of ProtoMotions, the springs have, see the docstring
+DAMPING = 0.5
+
+
+def soften(robot_cfg, share):
+    """Leaves the springs that share of their damping. A run saves only what the robot gives by part of the body, and
+    ProtoMotions works the values of the joints out of it anew when the run goes on and when its network is exported: a
+    change of the joints alone would be gone by then, see sim/test_springs.py."""
+    control = robot_cfg.control
+    control.override_control_info = {part: replace(values, damping=share * values.damping)
+                                     for part, values in control.override_control_info.items()}
+    del control.control_info
+    control.initialize_control_info(robot_cfg.asset)
+
+
 def configure_robot_and_simulator(robot_cfg, simulator_cfg, args):
     _mimic.configure_robot_and_simulator(robot_cfg, simulator_cfg, args)
+    soften(robot_cfg, DAMPING)
     push = PushDomainRandomizationConfig(push_interval_range=(1.5, 4.0), max_linear_velocity=(0.5, 0.5, 0.15),
                                          max_angular_velocity=(0.4, 0.4, 0.4))
     randomization = simulator_cfg.domain_randomization

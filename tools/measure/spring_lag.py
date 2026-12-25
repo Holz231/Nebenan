@@ -2,7 +2,8 @@
 what two cures bring: less damping, and a lead, the targets of the joints moved on at the speed the recording has there.
 Nothing is trained. Run from the root of a checkout of ProtoMotions, in its environment:
 
-  python -I <Nebenan>/tools/measure/spring_lag.py libnebenan_sim.so motions.pt [--tracker tracker.bin [--lead 0.1]]
+  python -I <Nebenan>/tools/measure/spring_lag.py libnebenan_sim.so motions.pt
+      [--tracker tracker.bin [--lead 0.1] [--learned motions.pt]] [--seed 5]
 
 motions.pt are pieces of 100STYLE as to_proto.py packs them, tracker.bin a network of export_tracker.py. A network of
 corrections that gives out nothing leaves the figure to its springs, which pull every joint to where the recording has
@@ -11,9 +12,12 @@ it one decision ahead. Without a network the tool prints, for pieces of 4 s, hal
   joints are, for several springs;
 - how long a correction of 20 degrees takes to arrive, by 63 and by 90 percent;
 - on the ground: after what time half the figures have lost their recording, a body other than the arms over 0.5 m away.
-With a network it prints how many pieces the network keeps on the ground, how far hands and feet are, and the lead the
-network gives by itself: how much it turns each joint further, in milliseconds of the speed of the joint, the slope of a
-line through both. --lead moves the targets of all joints on by so many seconds, on top of what the network gives."""
+With a network, which has the springs of its own file, it prints how many pieces the network keeps on the ground, how
+far hands and feet are, how far the body goes to and fro faster than about five times a second, beside the recordings,
+and the lead the network gives by itself: how much it turns each joint further, in milliseconds of the speed of the
+joint, the slope of a line through both. --lead moves the targets of all joints on by so many seconds, on top of what
+the network gives. --learned leaves out the pieces of the motion file the network was trained on and what mirrors
+them."""
 import argparse
 import math
 import os
@@ -34,7 +38,7 @@ ARMS = 'upper_arm|forearm|hand'
 JOINTS = {'hip': 'thigh', 'knee': 'shin', 'ankle': 'foot', 'trunk': 'belly|ribs|lower_chest|chest',
           'neck': 'neck|head', 'shoulder': 'upper_arm', 'elbow': 'forearm', 'wrist': 'hand'}
 # What the springs are tried with: the lead of their targets in seconds, and what Figures.sim takes
-SPRINGS = (('as in the recipe', 0.0, {}), ('the target 0.1 s on', 0.1, {}),
+SPRINGS = (('as in nebenan.py', 0.0, {}), ('the target 0.1 s on', 0.1, {}),
            ('half the damping', 0.0, dict(damping=0.5)),
            ('half the damping, the target 0.05 s on', 0.05, dict(damping=0.5)),
            ('damping ratio 2', 0.0, dict(ratio=2.0)), ('damping ratio 1', 0.0, dict(ratio=1.0)))
@@ -74,10 +78,23 @@ def from_pelvis(places, rotations):
     return mul(mul(back, np.concatenate([away, np.zeros_like(away[..., :1])], -1)), conj(back))[..., :3]
 
 
+def own_springs(tracker):
+    """The springs a network was trained with, out of its file: cycles a second, damping ratio, most torque, armature"""
+    _, bones, _, _, _, layers = struct.unpack_from('<6i', tracker, 8)
+    sizes = struct.unpack_from('<%di' % (layers + 1), tracker, 32)
+    numbers = 4 * bones + sum((a + 1) * b for a, b in zip(sizes, sizes[1:]))
+    return np.frombuffer(tracker, '<f4', 4 * bones, len(tracker) - 4 * numbers).reshape(4, bones).copy()
+
+
+def pieces(motions):
+    """The names of the motions of a file, a mirror image under the name of what it mirrors"""
+    return [os.path.splitext(os.path.basename(str(f)))[0].replace('_mirror', '') for f in motions['motion_files']]
+
+
 class Figures:
     """Pieces of recordings, each on a figure of its own"""
 
-    def __init__(self, library, path, count, seed):
+    def __init__(self, library, path, count, seed, learned=None):
         self.library, self.config, self.count = library, robot_config('nebenan'), count
         info = self.config.kinematic_info
         self.names, self.dof_names = list(info.body_names), list(info.dof_names)
@@ -87,10 +104,15 @@ class Figures:
         motions = torch.load(path, map_location='cpu', weights_only=False, mmap=True)
         assert abs(float(motions['motion_dt'][0]) * RATE - 1.0) < 1e-3
         files = [os.path.basename(str(f)) for f in motions['motion_files']]
+        known = set()
+        if learned is not None:
+            known = set(pieces(torch.load(learned, map_location='cpu', weights_only=False, mmap=True)))
+        new = [name not in known for name in pieces(motions)]
         frames, first = motions['motion_num_frames'].tolist(), motions['length_starts'].tolist()
         random, chosen = np.random.default_rng(seed), []
         for gait in ('_(FW|BW|SW)', '_(FR|BR|SR)'):
-            fit = [i for i, name in enumerate(files) if re.search(gait, name) and frames[i] >= FRAMES + 12]
+            fit = [i for i, name in enumerate(files) if new[i] and re.search(gait, name)
+                   and frames[i] >= FRAMES + 12]
             chosen += list(random.choice(fit, count // 2, replace=False))
         self.gaits = (('walking', slice(0, count // 2)), ('running', slice(count // 2, count)))
         self.place, self.turned, self.speed, self.spin, self.joints, self.joint_speeds = (
@@ -152,13 +174,16 @@ class Figures:
         if tracker is not None:
             assert sim.load_tracker(tracker) > 0, 'the library does not take this network'
             whole = struct.unpack_from('<i', tracker, 8)[0] in (1, 3)
+            own = own_springs(tracker)
+            sim.set_springs(*own)
+            ratios = own[1][1:]
             motion = np.concatenate([self.place, self.turned, self.speed, self.spin], -1).astype(np.float32)
         sim.reset(np.arange(self.count), self.place[1][:, 0], self.turned[1][:, 0], self.speed[1][:, 0],
                   self.spin[1][:, 0], self.joints[1], self.joint_speeds[1])
         gives, given = (np.zeros((self.count, sim.dofs), np.float32) for _ in range(2))
         kept, alive = np.ones(self.count, bool), []
         body = [i for i in range(len(self.names)) if i not in self.of(ARMS)]
-        out = {'off': [], 'pose': [], 'given': [], 'speed': []}
+        out = {'off': [], 'pose': [], 'given': [], 'speed': [], 'place': []}
         for t in range(1, FRAMES):
             if tracker is not None:
                 bodies = np.concatenate([sim.body_pos, sim.body_rot, sim.body_vel, sim.body_spin], -1)
@@ -176,6 +201,7 @@ class Figures:
                 out['pose'].append(self.against_parent(sim.body_rot.copy()))
                 out['given'].append(turn.copy())
                 out['speed'].append(self.on(t + 1, 1.0))
+                out['place'].append(sim.body_pos.copy())
         sim.close()
         out = {key: np.array(value) for key, value in out.items()}
         return dict(out, kept=np.array(alive), ratios=ratios)
@@ -185,6 +211,22 @@ class Figures:
         kept = played['kept'][SETTLE - 1:, gait]
         return ', '.join('%s %4.1f cm' % (end, 100.0 * played['off'][:, gait][kept][:, self.of(end)].mean())
                          for end in ('hand', 'foot'))
+
+    def shakes(self, played, gait):
+        """How far the body goes to and fro faster than about five times a second, in millimeters: the root of the mean
+        square of what a cubic through 9 frames leaves of the way of a body, over the figures that keep their recording
+        for half a second more, and the same of their recordings"""
+        half, kept = 4, played['kept'][SETTLE - 1:, gait]
+        weights = np.linalg.pinv(np.vander(np.arange(-half, half + 1), 4))[3]
+        rows = len(kept)
+        going_on = kept[np.minimum(np.arange(rows) + 15, rows - 1)][half:-half]
+        out = []
+        for places in (played['place'][:, gait], self.place[SETTLE + 1:SETTLE + 1 + rows, gait]):
+            smooth = sum(w * places[i:rows - 2 * half + i] for i, w in enumerate(weights))
+            left = np.linalg.norm(places[half:-half] - smooth, axis=-1)[going_on]
+            out.append(', '.join('%s %.1f' % (body, 1000.0 * math.sqrt((left[:, self.of(body)] ** 2).mean()))
+                                 for body in ('hand', 'foot', 'head', 'pelvis')))
+        return '%s mm, the recordings %s' % tuple(out)
 
     def late(self, played):
         """How late the joints of the running figures are: the recording how many frames back they are closest to"""
@@ -248,16 +290,20 @@ def main():
     parser.add_argument('motions')
     parser.add_argument('--tracker', default=None, help='a network of export_tracker.py')
     parser.add_argument('--lead', type=float, default=0.0, help='seconds the targets go on, with --tracker')
+    parser.add_argument('--learned', default=None, help='the motions --tracker was trained on, to leave them out')
     parser.add_argument('--pieces', type=int, default=320)
     parser.add_argument('--seed', type=int, default=5)
     args = parser.parse_args()
-    figures = Figures(args.library, args.motions, args.pieces, args.seed)
+    figures = Figures(args.library, args.motions, args.pieces, args.seed, args.learned)
     if args.tracker is not None:
         with open(args.tracker, 'rb') as file:
             played = figures.play(True, args.lead, file.read())
+        ratios = played['ratios']
+        print('the network has springs of a damping ratio of %.1f to %.1f' % (ratios.min(), ratios.max()))
         for name, gait in figures.gaits:
             kept = played['kept'][-1, gait]
             print('%s: %d of %d pieces kept; %s' % (name, kept.sum(), len(kept), figures.ends(played, gait)))
+            print('   to and fro:', figures.shakes(played, gait))
             print('   leads by', figures.lead(played, gait))
         return
     for label, lead, springs in SPRINGS:
