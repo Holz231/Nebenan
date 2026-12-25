@@ -13448,11 +13448,11 @@ static bool nbGetsUpAfterBank( const nbFigure* f, nbShift shift )
 
 // A lying figure starts to get up after the bank to get up after, E11 in the roadmap: its frame on the ground under its
 // pelvis, facing as the bank faces a root, its pelvis z axis laid flat or else its y axis, see nbBankSample; the frame
-// of the bank whose pose and root lie nearest it, see nbBankFindLying; and that motion played through from there, the
-// pose it lies in fading into it over NB_GETUP_FADE, see nbMatchStartThrough. The network of nbFigure_SetGetUp drives
-// its bones after the animation; without one, or where the network does not take it, it is a figure that gets up,
-// nb_figureGettingUp, as after the clips of the library, see nbUpdateGettingUp and nbDriveGettingUp. At the end of the
-// motion it walks after its bank again.
+// of the bank whose pose and root lie near it, with a way there that stays over the ground, see nbMatchFindLying; and
+// that motion played through from there, the pose it lies in fading into it over NB_GETUP_FADE, see
+// nbMatchStartThrough. The network of nbFigure_SetGetUp drives its bones after the animation; without one, or where the
+// network does not take it, it is a figure that gets up, nb_figureGettingUp, as after the clips of the library, see
+// nbUpdateGettingUp and nbDriveGettingUp. At the end of the motion it walks after its bank again.
 static bool nbStartGetUpAfterBank( nbWorld* world, nbFigure* f, b3Pos ground, b3Vec3 up )
 {
 	b3WorldTransform pelvis;
@@ -13472,17 +13472,18 @@ static bool nbStartGetUpAfterBank( nbWorld* world, nbFigure* f, b3Pos ground, b3
 	b3WorldTransform frame = nbMakeFrame( world, under, heading );
 	b3Transform root = b3InvMulWorldTransforms( frame, pelvis );
 
-	float cost;
-	int best = nbBankFindLying( f->getUpBank, f->pose, root, nbFigureScale( f ), NB_WAKE_HEIGHT * f->def.standHeight, &cost );
+	b3Transform before = f->root;
+	f->root = root;
+	int best = nbMatchFindLying( f, f->getUpBank, NB_WAKE_HEIGHT * f->def.standHeight, NB_GETUP_FADE );
 	if ( best < 0 )
 	{
+		f->root = before;
 		return false;
 	}
 	f->playing = false;
 	f->clipTime = 0.0f;
 	f->heading = heading;
 	f->frame = frame;
-	f->root = root;
 	nbResetFeet( f );
 	nbResetSteering( f );
 	nbMatchStartThrough( world, f, f->getUpBank, (float)best, NB_GETUP_FADE );
@@ -13507,6 +13508,14 @@ static bool nbStartGetUpAfterBank( nbWorld* world, nbFigure* f, b3Pos ground, b3
 	// see nbUpdateFollowing; a clip the game played took it from lying at once; nbFigure_GetState said it stood
 	if ( f->state == nb_figureAnimated )
 	{
+		// The motion starts at rest, and nothing drives the bones in the step after this update: they stay where they
+		// lie. Until 25 December 2026 they went on for that step as fast as the ragdoll last went, and back in the
+		// next, a hand up to 10 cm into the ground; in a third of 1200 falls a bone went more than 4 cm or 8 degrees.
+		for ( int i = 0; i < f->boneCount; ++i )
+		{
+			b3Body_SetLinearVelocity( f->bones[i].bodyId, b3Vec3_zero );
+			b3Body_SetAngularVelocity( f->bones[i].bodyId, b3Vec3_zero );
+		}
 		f->state = nb_figureGettingUp;
 		f->getUpTime = 0.0f;
 		f->shiftLeft = 0.0f;

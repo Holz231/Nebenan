@@ -53,6 +53,30 @@
 // How long the offset of the pose fades after it went over to another frame, in seconds
 #define NB_MATCH_FADE 0.25f
 
+// A lying figure gets up from the frame that costs least, see nbMatchFindLying: how far it lies from the pose, see
+// nbBankFindLying, NB_LYING_SINK for every meter the body would sink into the ground at worst on its way there, for the
+// humanoid of 1.8 m, and NB_LYING_TWIST for every radian an upper arm would twist past the limits of its shoulder.
+// NB_LYING_LOOKS of the nearest frames are looked at, at NB_LYING_STEPS times over the first NB_LYING_PART of the fade.
+//
+// 25 December 2026, 1200 falls out of thirty styles, up after 20 recordings of CMU without a network. Before, the
+// figure took the nearest frame, whatever lay between: in the first 0.6 s its body reached more than 5 cm into the
+// ground in 43 percent of the falls and more than 20 cm in 14, a hand or a foot that swung through it. Now it does so
+// in 3 of the 1200, 6.7 cm at most, with what nbMatchPlanLift adds; choosing the frame alone left 16 percent of 600.
+// The arm: a shoulder that lies turned the other way fades past its limits, and where nbMatchHoldJoints lets it over to
+// the other side it goes round in one update. Some bone turned more than 26 degrees in one update in 12 falls, and in
+// 32 with NB_LYING_TWIST at 0. Looking at every frame instead of 128 changed nothing that shows. A figure takes 0.45 ms
+// for it once, 1.2 ms at most; the first copy of this, which looked at every frame, took 11 ms.
+#define NB_LYING_SINK 60.0f
+#define NB_LYING_TWIST 5.0f
+#define NB_LYING_LOOKS 128
+#define NB_LYING_STEPS 6
+#define NB_LYING_PART 0.6f
+
+// What the body still sinks lifts its root, evened out over this many parts of the fade to both sides, see
+// nbMatchPlanLift. With 4 the pelvis went faster than 2 m/s in 58 of those 1200 falls, with 6 in 28, with 8 in 14,
+// but then the body was deeper than 5 cm in 33 instead of 23, before its bones rested in the first step.
+#define NB_MATCH_LIFT_REACH 6
+
 // How fast the offset of an arm fades at most after the bank went over to another frame, in radians a second, see
 // nbMatchFadeRotation: from rest it fades over a span long enough for that, but one that still grows over no more than
 // NB_MATCH_ARM_GROW times the time it would take to grow by itself, since the fade keeps how fast it goes and turns
@@ -440,8 +464,11 @@ void nbMatchFromBody( nbFigure* f )
 	f->matchVector = true;
 }
 
+static void nbMatchPlanLift( nbFigure* f, const nbMotionBank* bank, float time, float fade );
+
 void nbMatchStartThrough( const nbWorld* world, nbFigure* f, const nbMotionBank* bank, float time, float fade )
 {
+	nbMatchPlanLift( f, bank, time, fade );
 	if ( f->matchThrough == false )
 	{
 		f->walkBank = f->bank;
@@ -746,6 +773,176 @@ static void nbMatchHoldJoints( nbFigure* f, const b3Quat* frame )
 	}
 }
 
+// The way of a lying figure into a frame of the bank it gets up after: the offsets of its pose and root from the frame
+// as rotation vectors, slot 0 the root, that of its height, and how low the pose it lies in reaches into the ground
+typedef struct nbLyingWay
+{
+	const nbMotionBank* bank;
+	float time;
+	float fade;
+	b3Vec3 offsets[nb_humanoidBoneCount];
+	float height;
+	float low;
+} nbLyingWay;
+
+// How high the lowest point of the body is in a pose, in the frame of its root, a box with its edges rounded
+static float nbMatchLowest( const nbFigure* f, const b3Quat* pose, b3Transform root )
+{
+	b3Transform at[nb_humanoidBoneCount];
+	float lowest = FLT_MAX;
+	for ( int i = 0; i < nb_humanoidBoneCount; ++i )
+	{
+		const nbBone* bone = f->bones + i;
+		b3Transform local = { bone->rest.p, b3MulQuat( bone->rest.q, pose[i] ) };
+		at[i] = i == 0 ? root : b3MulTransforms( at[bone->parent], local );
+		float low;
+		if ( bone->shape == nb_capsuleBone )
+		{
+			low = b3MinFloat( b3TransformPoint( at[i], bone->start ).y, b3TransformPoint( at[i], bone->end ).y ) - bone->radius;
+		}
+		else
+		{
+			b3Vec3 h = bone->halfExtents;
+			float round = bone->shape == nb_roundedBoxBone
+							  ? b3ClampFloat( bone->radius, 0.0f, 0.95f * b3MinFloat( h.x, b3MinFloat( h.y, h.z ) ) )
+							  : 0.0f;
+			low = b3TransformPoint( at[i], bone->center ).y - round -
+				  b3AbsFloat( b3RotateVector( at[i].q, b3Vec3_axisX ).y ) * ( h.x - round ) -
+				  b3AbsFloat( b3RotateVector( at[i].q, b3Vec3_axisY ).y ) * ( h.y - round ) -
+				  b3AbsFloat( b3RotateVector( at[i].q, b3Vec3_axisZ ).y ) * ( h.z - round );
+		}
+		lowest = b3MinFloat( lowest, low );
+	}
+	return lowest;
+}
+
+static nbLyingWay nbMatchLyingWay( const nbFigure* f, const nbMotionBank* bank, float time, float fade, float low )
+{
+	nbLyingWay way;
+	b3Quat pose[nb_humanoidBoneCount];
+	b3Transform root;
+	b3Vec3 ground;
+	float heading;
+	nbBankSample( bank, time, pose, &root, &ground, &heading );
+	way.bank = bank;
+	way.time = time;
+	way.fade = fade;
+	way.offsets[0] = nbMatchLog( b3NormalizeQuat( b3MulQuat( f->root.q, b3Conjugate( root.q ) ) ) );
+	for ( int i = 1; i < nb_humanoidBoneCount; ++i )
+	{
+		way.offsets[i] = nbMatchLog( b3NormalizeQuat( b3MulQuat( f->pose[i], b3Conjugate( pose[i] ) ) ) );
+	}
+	way.height = f->root.p.y - root.p.y * nbMatchScale( f );
+	way.low = low;
+	return way;
+}
+
+// How far the body reaches into the ground on that way after a time, deeper than the pose it lies in and the recording
+// do themselves there, which fade over as the pose does; and by how much an upper arm twists past the limits of its
+// shoulder there, in radians. The joints are taken without their limits, see nbMatchHoldJoints.
+static float nbMatchSinks( const nbFigure* f, const nbLyingWay* way, float t, float* twists )
+{
+	float share = nbMatchFade( 1.0f, 0.0f, way->fade, t );
+	float scale = nbMatchScale( f );
+	b3Quat pose[nb_humanoidBoneCount];
+	b3Transform root;
+	b3Vec3 ground;
+	float heading;
+	float last = (float)nbBankLastFrame( way->bank, (int)way->time );
+	float time = b3MinFloat( way->time + nbMotionBank_GetInfo( way->bank ).frameRate * t, last );
+	nbBankSample( way->bank, time, pose, &root, &ground, &heading );
+	root.p.y *= scale;
+	float recorded = b3MinFloat( nbMatchLowest( f, pose, root ), 0.0f );
+	root.p.y += share * way->height;
+	root.q = b3NormalizeQuat( b3MulQuat( nbMatchExp( b3MulSV( share, way->offsets[0] ) ), root.q ) );
+	for ( int i = 1; i < nb_humanoidBoneCount; ++i )
+	{
+		pose[i] = b3NormalizeQuat( b3MulQuat( nbMatchExp( b3MulSV( share, way->offsets[i] ) ), pose[i] ) );
+	}
+	*twists = 0.0f;
+	for ( int side = 0; side < 2; ++side )
+	{
+		int i = side == 0 ? nb_humanoidUpperArmLeft : nb_humanoidUpperArmRight;
+		nbCheckBone check = nbFigureCheckBone( f, i, pose );
+		*twists = b3MaxFloat( *twists, nbCheckJointRotation( &check, nbMatchJointOf( f->bones + i, pose[i] ) ).twist );
+	}
+	return b3MaxFloat( recorded + share * ( way->low - recorded ) - nbMatchLowest( f, pose, root ), 0.0f );
+}
+
+int nbMatchFindLying( nbFigure* f, const nbMotionBank* bank, float stands, float fade )
+{
+	nbFigureReadLimits( f );
+	nbLyingFrame frames[NB_LYING_LOOKS];
+	float scale = nbMatchScale( f );
+	int count = nbBankFindLying( bank, f->pose, f->root, scale, stands, frames, NB_LYING_LOOKS );
+	float low = b3MinFloat( nbMatchLowest( f, f->pose, f->root ), 0.0f );
+	int best = -1;
+	float least = FLT_MAX;
+	for ( int i = 0; i < count && frames[i].cost < least; ++i )
+	{
+		nbLyingWay way = nbMatchLyingWay( f, bank, (float)frames[i].frame, fade, low );
+		float cost = frames[i].cost;
+		for ( int k = 1; k <= NB_LYING_STEPS && cost < least; ++k )
+		{
+			float twists;
+			float sinks = nbMatchSinks( f, &way, NB_LYING_PART * fade * (float)k / (float)NB_LYING_STEPS, &twists );
+			cost = b3MaxFloat( cost, frames[i].cost + NB_LYING_SINK * sinks / scale + NB_LYING_TWIST * twists );
+		}
+		if ( cost < least )
+		{
+			least = cost;
+			best = frames[i].frame;
+		}
+	}
+	return best;
+}
+
+// How far the root rises on the way so that the body stays on the ground: at every part of the fade the most it sinks
+// within NB_MATCH_LIFT_REACH parts, evened out over as many, from zero and back to zero. Risen by just what it sinks,
+// the pelvis jerked, at up to 13 m/s. The ground is the plane of its frame: on steps and slopes that is not the ground
+// under every limb.
+static void nbMatchPlanLift( nbFigure* f, const nbMotionBank* bank, float time, float fade )
+{
+	nbLyingWay way = nbMatchLyingWay( f, bank, time, fade, b3MinFloat( nbMatchLowest( f, f->pose, f->root ), 0.0f ) );
+	float sinks[NB_MATCH_LIFTS + 1], most[NB_MATCH_LIFTS + 1];
+	for ( int k = 0; k <= NB_MATCH_LIFTS; ++k )
+	{
+		float twists;
+		sinks[k] = nbMatchSinks( f, &way, fade * (float)k / (float)NB_MATCH_LIFTS, &twists );
+	}
+	const int reach = NB_MATCH_LIFT_REACH;
+	for ( int k = 0; k <= NB_MATCH_LIFTS; ++k )
+	{
+		most[k] = 0.0f;
+		for ( int j = b3MaxInt( k - reach, 0 ); j <= b3MinInt( k + reach, NB_MATCH_LIFTS ); ++j )
+		{
+			most[k] = b3MaxFloat( most[k], sinks[j] );
+		}
+	}
+	for ( int k = 0; k <= NB_MATCH_LIFTS; ++k )
+	{
+		float sum = 0.0f;
+		for ( int j = b3MaxInt( k - reach, 0 ); j <= b3MinInt( k + reach, NB_MATCH_LIFTS ); ++j )
+		{
+			sum += most[j];
+		}
+		float ease = b3MinFloat( (float)b3MinInt( k, NB_MATCH_LIFTS - k ) / (float)reach, 1.0f );
+		f->matchLift[k] = sum / (float)( 2 * reach + 1 ) * ease * ease * ( 3.0f - 2.0f * ease );
+	}
+}
+
+// How far the root is risen by now, see nbMatchPlanLift
+static float nbMatchLiftNow( const nbFigure* f )
+{
+	if ( f->matchThrough == false || f->matchSince >= f->matchHeightSpan )
+	{
+		return 0.0f;
+	}
+	float at = f->matchSince / f->matchHeightSpan * (float)NB_MATCH_LIFTS;
+	int k = b3ClampInt( (int)at, 0, NB_MATCH_LIFTS - 1 );
+	return f->matchLift[k] + ( at - (float)k ) * ( f->matchLift[k + 1] - f->matchLift[k] );
+}
+
 // How far the root goes so that a foot on the ground stays where it stood while the heading turns by steer on top of
 // the recording: the figure turns about its standing foot, where both stand about the one that moves less, and about
 // its root in the air. Turned about the root, a foot 0.2 m from it slides at 0.1 m/s while the steering turns at its
@@ -1013,5 +1210,5 @@ void nbMatchAdvance( const nbWorld* world, nbFigure* f, float timeStep )
 	nbMatchHoldJoints( f, pose );
 	f->root.q = b3NormalizeQuat( b3MulQuat( nbMatchExp( nbMatchOffset( f, 0 ) ), root.q ) );
 	float height = nbMatchFade( f->matchHeightFrom, f->matchHeightRate, f->matchHeightSpan, f->matchSince );
-	f->root.p = (b3Vec3){ 0.0f, root.p.y * scale + height, 0.0f };
+	f->root.p = (b3Vec3){ 0.0f, root.p.y * scale + height + nbMatchLiftNow( f ), 0.0f };
 }

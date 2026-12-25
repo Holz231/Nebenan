@@ -3311,10 +3311,11 @@ auf: in 13 von 60 Aufnahmen liegen sie in einzelnen Bildern mehr als 1 cm danebe
 Überblenden aus der Lage (Box3D dreht einen kinematischen Körper nicht ganz genau so weit). Das ganze Skript lief hier
 mit 2 Stürzen je Stil von Anfang bis Ende durch: 60 Stürze, 120 Bewegungen mit den Spiegelbildern, 556 s.
 
-**Geschrieben am 25. Dezember 2026, vorläufig:** `~/nebenan_t9.pt`, 600 von 600 Stürzen aufgestanden, 13 232 Bewegungen
-mit denen von 8d. In 514 der 1 200 neuen liegt im Übergang aus der Lage in die Aufnahme ein Körperteil tiefer als 5 cm
-im Boden. Die Abhilfe ist gemessen und noch nicht gebaut, siehe „Aufsteh-Daten geschrieben“ in `docs/Roadmap.md`. Erst
-danach neu schreiben und trainieren. `tools/measure/getup_file.py` prüft die Datei.
+**Geschrieben am 25. Dezember 2026:** `~/nebenan_t9.pt`, 600 von 600 Stürzen aufgestanden, 13 234 Bewegungen mit denen
+von 8d. Eine erste Fassung vom selben Tag war nicht zu gebrauchen: In 514 ihrer 1 200 neuen Bewegungen lag im Übergang
+aus der Lage in die Aufnahme ein Körperteil tiefer als 5 cm im Boden. Seitdem wählt die Bibliothek das Bild auch nach
+dem Weg dorthin, und es sind 2 von 1 202, siehe „Aufstehen nach Aufnahmen geht nicht mehr durch den Boden“ in
+`docs/Roadmap.md`. `tools/measure/getup_file.py` prüft die Datei.
 
 **Auf dem PC, wenn Training 8c gut genug ist:**
 
@@ -3340,9 +3341,11 @@ Aufstehen liegt am 23. Dezember 2026 noch in 4,6 % der Bilder ein Gelenk mehr al
 (`limit_where.py`): die Oberschenkel zur Seite in je 2,7 %, Hals und Kopf in 0,15 und die vier Knochen des Rumpfs in 0,1
 %; Knie, Füße, Arme und Hände in keinem. Hüfte und Rumpf bleiben so, siehe „Grenzen von Schulter, Hüfte und Rumpf“ in
 `docs/Roadmap.md`. Ob die Stürze im Training oft genug gezogen werden: rund 1,5 h gegen 31 h; wenn nicht, bekommen sie
-ein höheres Gewicht. Und ob die Auswertung mit den zusätzlichen Bewegungen von Training 9 noch in die 12 GB der
-Grafikkarte passt: Für die 12 032 Stücke von 8d ist es gemessen, die Karte belegt mit der sparsamen Auswertung 9,8 GB
-(siehe „Speicher der Grafikkarte“), für die von Training 9 nicht.
+ein höheres Gewicht.
+
+**In die 12 GB der Grafikkarte passt es**, gemessen am 25. Dezember 2026 mit 1 024 Figuren, einer Epoche und einer
+ganzen Auswertung (99 s): Die Karte ist höchstens mit 10,3 GB belegt, davon 1,8 GB von Windows, PyTorch hält höchstens 7,3 GB.
+Gestartet war es mit `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`. Ein Spiel daneben passt nicht mehr dazu.
 
 ## Training 8: Korrekturen auf die Animation, Hände und Füße
 

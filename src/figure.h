@@ -103,6 +103,9 @@ typedef struct nbGaitLegs
 int nbRecordHumanoidGait( float speed, float height, nbKeyframe* keyframes, b3Quat* rotations, int capacity, nbGaitClipDef* clip,
 						  float* swings );
 
+// The parts of a fade nbFigure::matchLift goes by
+#define NB_MATCH_LIFTS 32
+
 // A bone of a figure: its body, the joint to its parent and what the figure needs of its definition
 typedef struct nbBone
 {
@@ -673,6 +676,9 @@ typedef struct nbFigure
 	float matchHeightFrom;
 	float matchHeightRate;
 	float matchHeightSpan;
+	// How far the root rises while the pose of a lying figure fades into the motion it gets up after, at every part of
+	// the fade, so that no limb goes through the ground on its way, see nbMatchPlanLift
+	float matchLift[NB_MATCH_LIFTS + 1];
 	b3Vec3 matchVelocityFrom;
 	bool matchVelocityDue;
 	b3Quat matchBefore[nb_humanoidBoneCount];
@@ -1242,6 +1248,11 @@ float nbMatchOffsetLength( const nbFigure* f, int slot );
 // Play a motion of a bank through from a frame, the pose and root the figure has fading into it over a time, and walk
 // after the bank it has again at its end, see nbFigure_SetGetUp
 void nbMatchStartThrough( const nbWorld* world, nbFigure* f, const nbMotionBank* bank, float time, float fade );
+
+// The frame of a bank a lying figure gets up from, its pose and root those it lies in: near them, see nbBankFindLying,
+// and with a way there over that time that keeps the body out of the ground. Only motions that end with the root at
+// least stands high; -1 for a bank without one.
+int nbMatchFindLying( nbFigure* f, const nbMotionBank* bank, float stands, float fade );
 
 // The velocity of the way ahead of a search one step of dt further toward the one the game wants, see figure_match.c:
 // with the time constant NB_MATCH_EASE, and changing no faster than NB_MATCH_ACCEL

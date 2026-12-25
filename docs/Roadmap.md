@@ -20389,7 +20389,66 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Aufstehen nach Aufnahmen geht nicht mehr durch den Boden (25. Dezember 2026)
+
+Der Nutzer wollte den Übergang vom Liegen in die Aufnahme behoben haben („Ja, beheben“). Er ist jetzt in der Bibliothek,
+und die Bewegungen zum Aufstehen sind neu geschrieben. Zählt für Proto (die Daten) und für das Spiel (der Übergang).
+Trainiert wurde nicht. Eine IK ist nicht dabei: Gewählt wird nur, von welchem Bild der Aufnahme die Figur aufsteht, und
+das Becken steigt ein wenig.
+
+**Was die Figur jetzt tut** (`nbMatchFindLying`, `nbMatchPlanLift` in `figure_match.c`):
+
+1. Sie nimmt die 128 Bilder, die ihrer Lage am nächsten sind, und rechnet für jedes den Weg dorthin vor, an sechs
+   Stellen. 1 m Tiefe im Boden zählt so viel wie 60 Punkte Abstand der Haltung, 1 rad, um das ein Oberarm sich über die
+   Grenze der Schulter hinaus verdreht, wie fünf, 1 rad des Gelenks mit dem weitesten Weg wie einer.
+2. Was dann noch in den Boden ginge, hebt das Becken weich an.
+3. Im ersten Schritt bleiben die Knochen liegen. Vorher liefen sie einen Schritt lang mit dem letzten Tempo der Ragdoll
+   weiter und im nächsten zurück, eine Hand bis zu 10 cm in den Boden. Das betraf ein Drittel der Stürze und fiel erst
+   auf, als der Rest weg war.
+
+| 2 × 600 Stürze, Saaten 601 und 7601, die ersten 0,6 s | vorher | jetzt |
+| --- | ---: | ---: |
+| tiefster Punkt im Boden, Median | 3,6 und 3,1 cm | 0,7 und 0,8 cm |
+| tiefer als 2 cm | 76 und 74 % | 6 und 8 % |
+| tiefer als 5 cm | 44 und 42 % | 1 und 2 Stürze |
+| tiefer als 20 cm | 13 und 14 % | keiner |
+| ein Knochen dreht schneller als 2 000° in der Sekunde | 8 und 11 Stürze | 5 und 4 Stürze |
+| Becken auf und ab, Median | 0,17 m/s | 0,32 und 0,33 m/s |
+| Becken auf und ab, höchstens | 1,7 m/s | 2,9 m/s |
+
+Alle 1 200 stehen auf. Die Suche kostet 0,45 ms je Aufstehen, höchstens 1,2 ms; die Messkopie sah jedes Bild an und
+brauchte 11 ms.
+
+**Woher die schnellen Drehungen kommen**, war in der Messkopie offen. Nachgemessen: Der Weg selbst dreht den Arm auch in
+diesen Fällen höchstens 14° je Bild. Liegt eine Schulter aber anders herum als in der Aufnahme, führt der Weg über ihre
+Grenze, und dort, wo das Halten der Grenze auf die andere Seite wechselt, springt der Oberarm in einem Bild um bis zu
+160°.
+Zählt die Verdrehung der Schulter bei der Wahl nicht mit, dreht sich in 32 von 1 200 Stürzen ein Knochen in einem Bild
+um mehr als 26°, so sind es 12. Diese 12 bleiben.
+
+**Die Daten:** `~/nebenan_t9.pt` neu geschrieben, 600 von 600 Stürzen aufgestanden. Mit den Spiegelbildern sind es
+1 202 Bewegungen, 102 Minuten; ein Sturz lag länger als 10 s und ist in zwei Stücke geschnitten. Tiefer als 5 cm im
+Boden liegt etwas in 2 davon, vorher in 514 von 1 200, höchstens 6,3 cm. Der Teil von 8d ist Bit für Bit der alte, die
+Stöße auch, und `smoke_env.py` läuft. **Mit dieser Datei kann Training 9 beginnen**, wenn 8d so weit ist.
+
+**Speicher der Grafikkarte, gemessen** mit der ersten Fassung (13 232 statt 13 234 Bewegungen), dem Rezept von 8d,
+1 024 Figuren, einer Epoche und einer ganzen Auswertung: Die Karte ist höchstens mit 10,3 GB belegt, 1,8 davon schon
+vorher von Windows. PyTorch hält 7,1 GB im Training und 7,3 GB in der Auswertung, die 99 s dauert. Es passt also in die 12 GB,
+solange kein Spiel daneben läuft.
+
+**Geprüft:** neuer Test `GetUpWayTest`, 16 Stürze nach einer Bank aus den Clips der Bibliothek: höchstens 4,1 cm im
+Boden, mit dem alten Code 61 cm. 348 Tests unter Linux, MinGW und MSVC, alle 53 Prüfsummen wie vorher; dieselben
+Tests mit den Prüfern für Speicher und Threads ohne Meldung. 36 Zufallsszenen mit 1, 4 und 8 Threads gleich, acht davon
+gleich wie mit dem alten Code. Bewegungen ohne Sturz (48 Stück, sechs Stile, `corpus` mit `hard` und `pad`) sind Bit für
+Bit die alten, die Daten von 8d bleiben also gültig.
+
+**Bleibt offen, nur für das Spiel:** Der Weg rechnet mit der Ebene unter der Figur, nicht mit Stufen, Hängen oder
+Schutt. Und wer mit den Clips der Bibliothek aufsteht statt nach Aufnahmen, wird an derselben Stelle auf dieselbe Art
+umgeschaltet; ob seine Knochen dabei auch einen Schritt weiterlaufen, ist nicht gemessen.
+
 ### Aufsteh-Daten geschrieben, der Übergang in die Aufnahme geht durch den Boden (25. Dezember 2026)
+
+**Behoben und neu geschrieben am selben Tag, siehe den Abschnitt darüber.**
 
 Der Nutzer wollte die Bewegungen zum Aufstehen („Ja, Aufsteh-Daten“, E11 R3). Zählt für Proto, der Übergang auch für das
 Spiel. Trainiert wurde nicht.
@@ -20449,7 +20508,7 @@ Training neu beginnt, sagt der Nutzer. Was darüber hinaus fehlt:
 
 | Punkt | Was fehlt | Wann |
 | --- | --- | --- |
-| Aufstehen (E11 R3) | Die Bewegungen für Training 9 sind seit dem 25. Dezember geschrieben, aber der Übergang vom Liegen in die Aufnahme geht durch den Boden, siehe „Aufsteh-Daten geschrieben“. Nach der Abhilfe in der Bibliothek schreibt `training9.sh` sie in 80 s neu. Dann ist zu messen, ob die Auswertung mit ihnen in die 12 GB der Grafikkarte passt; mit denen von 8d belegt sie 9,8 GB. | jederzeit |
+| Aufstehen (E11 R3) | Die Bewegungen für Training 9 sind seit dem 25. Dezember fertig und geprüft (`~/nebenan_t9.pt`), Training und Auswertung passen mit ihnen auf die Grafikkarte. Es fehlt nur das Training selbst. | nach 8d |
 | Fallen und Auffangen im Netz (E11) | Heute verlässt eine Figur, die zu weit von ihrer Animation liegt, das Netz und wird schlaff. Das Netz muss lernen, zu fallen, sich abzufangen und selbst aufzustehen. | mit Training 9 |
 | Treppen, Hänge, Schutt (F97) | Das Netz sieht den Boden nicht. Weg 2 aus „Die Figur bleibt immer im Netz“: eine Höhenkarte um die Figur als Eingabe, geübt auf dem Gelände von `mlp_complex_terrain.py`. Der Simulator nimmt Gelände schon an. | nach 8d |
 | Blick und Hand zu einem Ziel | Eine Eingabe „schau dorthin“, keine IK (Entscheidung vom 16. Dezember). Dafür braucht es keine neuen Aufnahmen. | nach 8d |

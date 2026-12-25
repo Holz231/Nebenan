@@ -1507,6 +1507,111 @@ static int GetUpFeetTest( void )
 	return 0;
 }
 
+// How deep the lowest bone of a figure reaches into the ground at y zero, by the shapes of the bones
+static float GetUpDepth( const nbFigure* f )
+{
+	float depth = 0.0f;
+	for ( int i = 0; i < BANK_BONES; ++i )
+	{
+		const nbBone* bone = f->bones + i;
+		b3WorldTransform t = b3Body_GetTransform( bone->bodyId );
+		float low;
+		if ( bone->shape == nb_capsuleBone )
+		{
+			low = b3MinFloat( b3RotateVector( t.q, bone->start ).y, b3RotateVector( t.q, bone->end ).y ) - bone->radius;
+		}
+		else
+		{
+			b3Vec3 h = bone->halfExtents;
+			float most = 0.95f * b3MinFloat( h.x, b3MinFloat( h.y, h.z ) );
+			float round = bone->shape == nb_roundedBoxBone ? b3ClampFloat( bone->radius, 0.0f, most ) : 0.0f;
+			low = b3RotateVector( t.q, bone->center ).y - round;
+			low -= b3AbsFloat( b3RotateVector( t.q, b3Vec3_axisX ).y ) * ( h.x - round );
+			low -= b3AbsFloat( b3RotateVector( t.q, b3Vec3_axisY ).y ) * ( h.y - round );
+			low -= b3AbsFloat( b3RotateVector( t.q, b3Vec3_axisZ ).y ) * ( h.z - round );
+		}
+		depth = b3MaxFloat( depth, -( (float)t.p.y + low ) );
+	}
+	return depth;
+}
+
+// A figure that walks 0.5 to 1.5 s and is knocked down, hit from one side as it goes down, gets up after the bank to
+// get up after: how far its lowest bone reaches into the ground while the pose it lies in fades into the recording and
+// in the second after that, and the most any bone goes in the first step after it began, all in meters. False
+// where it does not get up.
+static bool RunGetUpWay( int fall, float* depth, float* after, float* first )
+{
+	GetUpScene s;
+	MakeGetUpScene( &s, 1 );
+	nbFigure_SetGetUp( s.figure, s.getUp, NULL );
+	nbSteer walk = { { 0.0f, 0.0f, 1.0f }, 0.0f, true, false };
+	*depth = 0.0f;
+	*after = 0.0f;
+	*first = 0.0f;
+	int down = 30 + 8 * ( fall % 8 );
+	bool through = false;
+	for ( int step = 0; step < 1500 && through == false; ++step )
+	{
+		if ( step == down )
+		{
+			nbFigure_Knockdown( s.figure );
+		}
+		if ( step == down + 6 )
+		{
+			b3CosSin side = b3ComputeCosSin( 0.375f * (float)( fall - 8 ) );
+			nbHitDef hit = { 0u, nb_humanoidChest, { 60.0f * side.cosine, 0.0f, 60.0f * side.sine },
+							 b3Body_GetPosition( nbFigure_GetBody( s.figure, nb_humanoidChest ) ) };
+			nbFigure_ApplyHit( s.figure, &hit );
+		}
+		StepGetUpScene( &s, &walk );
+		through = GetUpFigureOf( s.world, s.figure )->matchThrough;
+	}
+	b3Pos from[BANK_BONES];
+	for ( int i = 0; i < BANK_BONES; ++i )
+	{
+		from[i] = b3Body_GetPosition( nbFigure_GetBody( s.figure, i ) );
+	}
+	for ( int step = 0; step < 90 && through; ++step )
+	{
+		StepGetUpScene( &s, &walk );
+		float* most = step < 30 ? depth : after;
+		*most = b3MaxFloat( *most, GetUpDepth( GetUpFigureOf( s.world, s.figure ) ) );
+		for ( int i = 0; step == 0 && i < BANK_BONES; ++i )
+		{
+			b3Vec3 moved = b3SubPos( b3Body_GetPosition( nbFigure_GetBody( s.figure, i ) ), from[i] );
+			*first = b3MaxFloat( *first, b3Length( moved ) );
+		}
+	}
+	DestroyGetUpScene( &s );
+	return through;
+}
+
+// A figure that gets up after recordings goes from how it lies into the recording over the ground, not through it, see
+// nbMatchFindLying and nbMatchPlanLift, and its bones stay where they lie in the first step. Until 25 December 2026 the
+// same falls reached 18.8 cm into the ground in the mean and 61 cm at most, and a bone went 4.5 cm in the first step.
+static int GetUpWayTest( void )
+{
+	float deepest = 0.0f, recorded = 0.0f, farthest = 0.0f, sum = 0.0f;
+	int up = 0;
+	for ( int fall = 0; fall < 16; ++fall )
+	{
+		float depth, after, first;
+		up += RunGetUpWay( fall, &depth, &after, &first ) ? 1 : 0;
+		sum += depth;
+		deepest = b3MaxFloat( deepest, depth );
+		recorded = b3MaxFloat( recorded, after );
+		farthest = b3MaxFloat( farthest, first );
+	}
+	printf( "  %d of 16 falls got up; on the way into the recording the body reached %.1f cm into the ground in the mean, "
+			"%.1f cm at most, in the second after it %.1f cm; in the first step a bone moved %.2f cm at most\n",
+			up, (double)( 100.0f * sum / 16.0f ), (double)( 100.0f * deepest ), (double)( 100.0f * recorded ),
+			(double)( 100.0f * farthest ) );
+	ENSURE( up == 16 );
+	ENSURE( deepest < 0.05f );
+	ENSURE( farthest < 0.001f );
+	return 0;
+}
+
 // What a hit does 30 updates into getting up, of a share of nbFigureDef::knockdownImpulse on the chest: the state in
 // the update after
 static nbFigureState RunGetUpHit( bool afterBank, float share )
@@ -2003,6 +2108,7 @@ int BankTest( void )
 	RUN_TEST( MatchLimitsOnceTest );
 	RUN_TEST( GetUpAfterBankTest );
 	RUN_TEST( GetUpFeetTest );
+	RUN_TEST( GetUpWayTest );
 	RUN_TEST( GetUpHitTest );
 	RUN_TEST( GetUpBlastTest );
 	RUN_TEST( GetUpLyingMotionTest );

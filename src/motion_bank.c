@@ -717,16 +717,22 @@ static float nbBankApart( b3Quat a, b3Quat b )
 }
 
 // What a meter of height costs against a bone turned apart, see nbBankFindLying, and the root against a bone: a pose
-// that lies with the pelvis as high and turned as the frame counts most, then its limbs
+// that lies with the pelvis as high and turned as the frame counts most, then its limbs. And what a radian costs that
+// the bone turned farthest has to go: the pose the figure lies in fades into the frame in a set time, and one that goes
+// half round about swings its limb through whatever is in the way.
 #define NB_LYING_HEIGHT 10.0f
 #define NB_LYING_ROOT 4.0f
+#define NB_LYING_TURN 1.0f
 
-int nbBankFindLying( const nbMotionBank* bank, const b3Quat* pose, b3Transform root, float scale, float stands, float* cost )
+// Of this many frames one after the other only the nearest is a candidate: those beside it lead the same way
+#define NB_LYING_STRETCH 8
+
+int nbBankFindLying( const nbMotionBank* bank, const b3Quat* pose, b3Transform root, float scale, float stands,
+					 nbLyingFrame* frames, int capacity )
 {
-	int best = -1;
-	float least = FLT_MAX;
-	b3Quat sample[nb_humanoidBoneCount];
+	int count = 0;
 	int bones = bank->bones < nb_humanoidBoneCount ? bank->bones : nb_humanoidBoneCount;
+	int width = NB_BANK_WIDTH( bank->bones );
 	for ( int m = 0; m < bank->motionCount; ++m )
 	{
 		int first = bank->starts[m];
@@ -734,33 +740,58 @@ int nbBankFindLying( const nbMotionBank* bank, const b3Quat* pose, b3Transform r
 		// A motion that ends lying gets nobody up. The recording 140_03 of CMU is cut where the capture lost a foot,
 		// and its first part ends with the pelvis 0.25 m high: until 24 December 2026 one in seven get-ups took it, and
 		// where it ended the figure shot up by 0.65 m in 0.15 s to walk after its bank.
-		b3Transform there;
-		b3Vec3 ground;
-		float heading;
-		nbBankSample( bank, (float)( bank->starts[m + 1] - 1 ), sample, &there, &ground, &heading );
-		if ( there.p.y * scale < stands )
+		if ( bank->frames[(size_t)( bank->starts[m + 1] - 1 ) * (size_t)width + 1] * scale < stands )
 		{
 			continue;
 		}
+		nbLyingFrame near = { -1, FLT_MAX };
 		for ( int frame = first; frame < half; ++frame )
 		{
-			nbBankSample( bank, (float)frame, sample, &there, &ground, &heading );
-			float d = there.p.y * scale - root.p.y;
-			float c = NB_LYING_HEIGHT * d * d + NB_LYING_ROOT * nbBankApart( there.q, root.q );
-			for ( int i = 1; i < bones && c < least; ++i )
+			const float* row = bank->frames + (size_t)frame * (size_t)width;
+			// The root turned back by the way it faces on the ground, as nbBankSample gives it
+			b3Vec3 origin, ahead;
+			nbBankGroundFrame( row, &origin, &ahead );
+			b3Quat face = b3MakeQuatFromAxisAngle( b3Vec3_axisY, b3Atan2( ahead.x, ahead.z ) );
+			b3Quat turned = b3NormalizeQuat( b3InvMulQuat( face, nbBankQuat( row + 3 ) ) );
+			float d = row[1] * scale - root.p.y;
+			float apart = nbBankApart( turned, root.q );
+			float farthest = apart;
+			float c = NB_LYING_HEIGHT * d * d + NB_LYING_ROOT * apart;
+			for ( int i = 1; i < bones; ++i )
 			{
-				c += nbBankApart( sample[i], pose[i] );
+				apart = nbBankApart( nbBankRotation( row, i ), pose[i] );
+				farthest = b3MaxFloat( farthest, apart );
+				c += apart;
 			}
-			if ( c < least )
+			// The angle of the bone turned farthest, from the cosine of its half
+			float cosine = b3ClampFloat( 1.0f - farthest, 0.0f, 1.0f );
+			c += NB_LYING_TURN * 2.0f * b3Atan2( sqrtf( 1.0f - cosine * cosine ), cosine );
+			if ( c < near.cost )
 			{
-				least = c;
-				best = frame;
+				near = (nbLyingFrame){ frame, c };
 			}
+			if ( ( frame - first ) % NB_LYING_STRETCH < NB_LYING_STRETCH - 1 && frame < half - 1 )
+			{
+				continue;
+			}
+
+			// The nearest of the stretch to its place among those so far
+			int at = count < capacity ? count : capacity;
+			while ( at > 0 && near.cost < frames[at - 1].cost )
+			{
+				if ( at < capacity )
+				{
+					frames[at] = frames[at - 1];
+				}
+				at -= 1;
+			}
+			if ( at < capacity )
+			{
+				frames[at] = near;
+				count = count < capacity ? count + 1 : capacity;
+			}
+			near = (nbLyingFrame){ -1, FLT_MAX };
 		}
 	}
-	if ( cost != NULL )
-	{
-		*cost = least;
-	}
-	return best;
+	return count;
 }
