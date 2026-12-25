@@ -17983,7 +17983,7 @@ Warmstarts zerlegen. Training 5 läuft vorher zu Ende.
   niemand die Zukunft, weil der Spieler steuert: Entweder rechnet die Bibliothek die Animation unter der aktuellen
   Steuerung voraus und rechnet nach einem Wechsel neu, oder die Figur reagiert so viel später. Das Zweite ist für ein
   Spiel zu träge. Ein Training von Grund auf, weil das Netz mehr Eingaben hat. (Verglichen am 25. Dezember 2026 mit
-  den drei Haltungen, die der Geist schon kennt: In kurzen Trainings schafft das Netz fast doppelt so viele Stücke von
+  den drei Haltungen, die der Geist schon kennt: In kurzen Trainings schafft das Netz doppelt so viele Stücke von
   Aufnahmen, im gesteuerten Spiel stürzt es gleich oft, siehe „Mehr Vorausschau verglichen“.)
 - **C2, Gelenke und Füße im Export.** 38,5 Prozent der Bilder führen ein Gelenk mehr als 5° über die Grenzen der Figur
   (R2), meist die Füße, bei `Akimbo` die Handgelenke, und stehende Füße gleiten schon in den Aufnahmen 0,04 bis
@@ -20395,7 +20395,7 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
-### Mehr Vorausschau verglichen: Fast doppelt so viele Stücke, im Spiel noch kein Unterschied (25. Dezember 2026)
+### Mehr Vorausschau verglichen: Doppelt so viele Stücke, im Spiel noch kein Unterschied (25. Dezember 2026)
 
 Der Nutzer wollte vergleichen lassen, ob das Netz besser lernt, wenn es weiter vorausschaut (F103 C1). Bei Aufnahmen
 lernt es deutlich besser, im gesteuerten Spiel ist davon nach 340 Epochen fast nichts zu sehen. Das zählt für Proto.
@@ -20452,9 +20452,10 @@ sie in den Daten von 8d stehen, auch hier nur Stücke, die kein Netz gelernt hat
 | wie mit dem Gamepad gesteuert, Vorlage geht nach | 56, 79, 70 | 88, 67, 71 | 1,1 |
 
 Beides macht den Vorsprung kleiner. So nah am Spiel, wie Aufnahmen es zulassen, bleibt ein Zehntel, und die Netze liegen
-durcheinander. Das passt zu den Stürzen im Spiel; für einen Fehler in der Bibliothek spricht nichts. Mit fester Vorlage
-geht ein Stück meist verloren, weil die ganze Figur neben der Aufnahme steht, im Median 22 bis 29 cm, und nicht, weil
-sie stürzt. Das verzeiht das Spiel.
+durcheinander. Das passt zu den Stürzen im Spiel; für einen Fehler in der Bibliothek spricht nichts. Geht mit fester
+Vorlage ein Stück verloren, stürzt die Figur meist gar nicht, bei vier der Netze in 66 bis 84 % der Fälle: Sie steht als
+Ganzes neben der Aufnahme, im Median 22 bis 29 cm, die Hälfte dessen, was ein Körper abweichen darf. Das verzeiht das
+Spiel.
 
 **Was daraus folgt, als Vorschlag.** Geht die Vorlage nach, schaffen auch die Netze mit einer Haltung rund doppelt so
 viele Stücke. Im Training steht sie fest (C4), dort muss das Netz auch seinen Platz in der Welt halten, im Spiel nicht.
@@ -20811,7 +20812,7 @@ nachgeführt am 25. Dezember:
 | --- | --- | --- |
 | Steifigkeit der Federn (F103 C8) | Die Dämpfung ist verglichen und halbiert, der Vorhalt der Ziele bleibt draußen („Federn verglichen“). Die Steifigkeit ist noch die des SMPL-Körpers aus ProtoMotions, eine andere ist nicht verglichen. | vor einem Training von Grund auf |
 | Die Vorlage geht der Figur nach (F103 C4) | Im Spiel tut sie das, im Training steht sie fest in der Welt: Das Netz lernt anders, als es spielt. Geht, ohne ProtoMotions zu ändern, gebaut ist es nicht. Mit einer nachgehenden Vorlage schaffen fertige Netze rund doppelt so viele Stücke; ob sie damit besser lernen, ist nicht verglichen. | als Nächstes, vor einem Training von Grund auf |
-| Mehr Vorausschau (F103 C1) | Verglichen mit drei Paaren kurzer Trainings: Sieht das Netz drei Haltungen voraus statt einer, schafft es fast doppelt so viele Stücke von Aufnahmen, im gesteuerten Spiel stürzt es gleich oft („Mehr Vorausschau verglichen“). Gebaut ist es nicht. | nach dem Vergleich mit einer nachgehenden Vorlage entscheiden, vor einem Training von Grund auf |
+| Mehr Vorausschau (F103 C1) | Verglichen mit drei Paaren kurzer Trainings: Sieht das Netz drei Haltungen voraus statt einer, schafft es doppelt so viele Stücke von Aufnahmen, im gesteuerten Spiel stürzt es gleich oft („Mehr Vorausschau verglichen“). Gebaut ist es nicht. | nach dem Vergleich mit einer nachgehenden Vorlage entscheiden, vor einem Training von Grund auf |
 | Die Bank im Training | Die Steuerung über die Bank liefe in ProtoMotions mit, das Netz erlebte die Wechsel mit seinen eigenen Fehlern. Vermutlich der größte Hebel, und der größte Umbau, mehrere Tage. | nach 8d |
 | Aufstehen (E11 R3) | Die Bewegungen für Training 9 sind seit dem 25. Dezember fertig und geprüft (`~/nebenan_t9.pt`), Training und Auswertung passen mit ihnen auf die Grafikkarte. Es fehlt nur das Training selbst. | nach 8d |
 | Fallen und Auffangen im Netz (E11) | Heute verlässt eine Figur, die zu weit von ihrer Animation liegt, das Netz und wird schlaff. Das Netz muss lernen, zu fallen, sich abzufangen und selbst aufzustehen. | mit Training 9 |
