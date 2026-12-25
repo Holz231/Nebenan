@@ -17983,8 +17983,8 @@ Warmstarts zerlegen. Training 5 läuft vorher zu Ende.
   niemand die Zukunft, weil der Spieler steuert: Entweder rechnet die Bibliothek die Animation unter der aktuellen
   Steuerung voraus und rechnet nach einem Wechsel neu, oder die Figur reagiert so viel später. Das Zweite ist für ein
   Spiel zu träge. Ein Training von Grund auf, weil das Netz mehr Eingaben hat. (Verglichen am 25. Dezember 2026 mit
-  den drei Haltungen, die der Geist schon kennt: In kurzen Trainings schafft das Netz fast doppelt so viele Stücke,
-  siehe „Mehr Vorausschau verglichen“.)
+  den drei Haltungen, die der Geist schon kennt: In kurzen Trainings schafft das Netz fast doppelt so viele Stücke von
+  Aufnahmen, im gesteuerten Spiel stürzt es gleich oft, siehe „Mehr Vorausschau verglichen“.)
 - **C2, Gelenke und Füße im Export.** 38,5 Prozent der Bilder führen ein Gelenk mehr als 5° über die Grenzen der Figur
   (R2), meist die Füße, bei `Akimbo` die Handgelenke, und stehende Füße gleiten schon in den Aufnahmen 0,04 bis
   0,2 m/s (R1). `export_100style.py` kann die Pose in die Grenzen holen und einen Fuß, der laut Kontakt steht,
@@ -20395,10 +20395,11 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
-### Mehr Vorausschau verglichen: Das Netz schafft fast doppelt so viele Stücke (25. Dezember 2026)
+### Mehr Vorausschau verglichen: Fast doppelt so viele Stücke, im Spiel noch kein Unterschied (25. Dezember 2026)
 
-Der Nutzer wollte vergleichen lassen, ob das Netz besser lernt, wenn es weiter vorausschaut (F103 C1). Das tut es,
-deutlich. Das zählt für Proto. Gemessen ist es, gebaut ist es nicht; das entscheidet der Nutzer.
+Der Nutzer wollte vergleichen lassen, ob das Netz besser lernt, wenn es weiter vorausschaut (F103 C1). Bei Aufnahmen
+lernt es deutlich besser, im gesteuerten Spiel ist davon nach 340 Epochen fast nichts zu sehen. Das zählt für Proto.
+Gemessen ist es, gebaut ist es nicht; das entscheidet der Nutzer.
 
 **Was das Netz sieht.** Bisher eine einzige Haltung seiner Animation, die eine Entscheidung (1/30 s) später. Im
 Vergleich sah es drei, eine, zwei und drei Entscheidungen später, also bis 0,1 s voraus. Im Spiel antwortet die Figur
@@ -20408,30 +20409,62 @@ Haltungen die Orte und Drehungen aller Körper, ohne Geschwindigkeiten.
 
 **Wie verglichen.** Wie die Federn im nächsten Abschnitt, mit der halben Dämpfung und denselben Stücken; nur die
 Vorausschau ist anders. Vorher stand fest: Sie gewinnt, wenn beide Netze mit drei Haltungen gehend und rennend mehr
-schaffen als beide mit einer und gesteuert nicht öfter stürzen.
+schaffen als beide mit einer und gesteuert nicht öfter stürzen. Gesteuert lagen sie dann auf beiden Seiten, darum kam
+ein drittes Paar dazu; auch für dieses stand vorher fest, was als besser oder schlechter zählt.
 
-| Haltungen voraus | Startwert | geschafft, gehend / rennend | Hälfte verloren nach, gehend / rennend | Hand / Fuß daneben, gehend | Hand / Fuß daneben, rennend | Auswertung von ProtoMotions | Stürze je Minute |
-| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | 0 | 166 / 66 | 2,6 / 1,3 s | 7,9 / 11,5 cm | 9,8 / 13,0 cm | 20,7 % | 19,2 |
-| 1 | 1 | 162 / 62 | 2,6 / 1,3 s | 8,0 / 10,6 cm | 9,2 / 12,2 cm | 20,2 % | 19,6 |
-| **3** | 0 | **318 / 126** | 3,9 / 1,8 s | 7,2 / 11,8 cm | 8,7 / 13,3 cm | 23,3 % | 16,4 |
-| **3** | 1 | **324 / 119** | 4,0 / 1,6 s | 7,0 / 12,9 cm | 8,5 / 14,3 cm | 23,3 % | 20,8 |
+| Haltungen voraus | Startwert | geschafft, gehend / rennend | Hälfte verloren nach, gehend / rennend | Hand / Fuß daneben, gehend | Hand / Fuß daneben, rennend | Auswertung von ProtoMotions | Stürze je Minute | Sturz in den ersten 4 s |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 0 | 166 / 66 | 2,6 / 1,3 s | 7,8 / 11,5 cm | 9,6 / 12,9 cm | 20,7 % | 19,2 | 67 % |
+| 1 | 1 | 162 / 62 | 2,6 / 1,3 s | 7,9 / 10,5 cm | 9,0 / 12,2 cm | 20,2 % | 19,6 | 67 % |
+| 1 | 2 | 123 / 41 | 2,4 / 1,3 s | 7,3 / 12,6 cm | 8,7 / 14,1 cm | 19,9 % | 20,1 | 68 % |
+| **3** | 0 | **318 / 126** | 3,9 / 1,8 s | 7,1 / 11,8 cm | 8,5 / 13,2 cm | 23,3 % | 16,4 | 63 % |
+| **3** | 1 | **324 / 119** | 4,0 / 1,6 s | 7,0 / 12,8 cm | 8,3 / 14,3 cm | 23,3 % | 20,8 | 69 % |
+| **3** | 2 | **294 / 107** | 3,8 / 1,6 s | 7,4 / 11,8 cm | 8,8 / 12,9 cm | 22,8 % | 19,9 | 67 % |
 
 Geschafft sind Stücke von je 640 zu 4 s, die kein Netz im Training sah. Hand und Fuß sind der mittlere Abstand zur
-Aufnahme, solange alle vier Netze ihr Stück noch halten; die Zahlen der zwei Netze mit einer Haltung weichen darum etwas
-von denen im nächsten Abschnitt ab.
+Aufnahme, solange alle sechs Netze ihr Stück noch halten; die Zahlen der Netze mit einer Haltung weichen darum etwas von
+denen im nächsten Abschnitt ab. Gestürzt wird in der Bibliothek, 36 Stile zufällig gesteuert, je Netz 7 200 s und 1 800
+Läufe zu 4 s.
 
-**Der Vorsprung** ist viel größer als der Zufall: Die zehn Netze aus dem Vergleich der Federn schafften gehend 69 bis
-204 und rennend 27 bis 79 Stücke, die beiden mit drei Haltungen 318 und 324, 126 und 119. Hände und Füße liegen dabei
-nicht wesentlich näher an der Aufnahme, die Figur fällt nur seltener heraus.
+**Der Vorsprung bei Aufnahmen** ist viel größer als der Zufall: Alle elf Netze mit einer Haltung, die zehn aus dem
+Vergleich der Federn und eines hier, schafften gehend 69 bis 204 und rennend 27 bis 79 Stücke, die drei mit drei
+Haltungen 294 bis 324 und 107 bis 126. Hände und Füße liegen dabei nicht wesentlich näher an der Aufnahme, die Figur
+bleibt nur länger bei ihr.
 
-**Im gesteuerten Spiel ist der Gewinn kleiner.** Über 100 s stürzt das eine Netz auf den Füßen 16,4-mal je Minute, das
-andere 20,8-mal, die mit einer Haltung 19,2- und 19,6-mal. Nach der Regel ist das nicht schlechter, ein Vorsprung ist es
-auch nicht.
+**Im gesteuerten Spiel zeigt sich davon noch nichts.** Die drei Netze mit drei Haltungen stürzen im Mittel 19,0-mal je
+Minute, die mit einer 19,6-mal, und in den ersten 4 s 66 statt 67 % der Figuren. Nach der Regel ist das kein
+Unterschied. Nur die Knochen liegen mit allen dreien etwas näher an der Animation, im Mittel 27 statt 29 cm.
+
+**Woran das liegt, gemessen.** Im Spiel ist zweierlei anders als beim Zählen der Stücke: Die Animation geht der Figur
+über den Boden nach (`NB_TRACK_PULL`), und sie wechselt ihre Bewegung, wie der Spieler steuert. Beides lässt sich
+einzeln nachstellen, mit einer Vorlage, die der Figur ebenso nachgeht, und mit Aufnahmen aus dem gesteuerten Spiel, wie
+sie in den Daten von 8d stehen, auch hier nur Stücke, die kein Netz gelernt hat:
+
+| Geschafft von je 320 Stücken | 1 Haltung | 3 Haltungen | Verhältnis |
+| --- | ---: | ---: | ---: |
+| 100STYLE gehend, Vorlage steht fest | 81, 75, 61 | 157, 159, 150 | 2,1 |
+| 100STYLE gehend, Vorlage geht nach | 152, 154, 133 | 251, 220, 224 | 1,6 |
+| 100STYLE rennend, Vorlage steht fest | 41, 36, 21 | 68, 60, 56 | 1,9 |
+| 100STYLE rennend, Vorlage geht nach | 70, 65, 66 | 121, 88, 92 | 1,5 |
+| zufällig gesteuert, Vorlage steht fest | 45, 54, 37 | 80, 59, 56 | 1,4 |
+| zufällig gesteuert, Vorlage geht nach | 78, 110, 81 | 118, 92, 89 | 1,1 |
+| wie mit dem Gamepad gesteuert, Vorlage steht fest | 22, 26, 26 | 42, 29, 35 | 1,4 |
+| wie mit dem Gamepad gesteuert, Vorlage geht nach | 56, 79, 70 | 88, 67, 71 | 1,1 |
+
+Beides macht den Vorsprung kleiner. So nah am Spiel, wie Aufnahmen es zulassen, bleibt ein Zehntel, und die Netze liegen
+durcheinander. Das passt zu den Stürzen im Spiel; für einen Fehler in der Bibliothek spricht nichts. Mit fester Vorlage
+geht ein Stück meist verloren, weil die ganze Figur neben der Aufnahme steht, im Median 22 bis 29 cm, und nicht, weil
+sie stürzt. Das verzeiht das Spiel.
+
+**Was daraus folgt, als Vorschlag.** Geht die Vorlage nach, schaffen auch die Netze mit einer Haltung rund doppelt so
+viele Stücke. Im Training steht sie fest (C4), dort muss das Netz auch seinen Platz in der Welt halten, im Spiel nicht.
+Ob es besser lernt, wenn sie auch im Training nachgeht, ist nicht gemessen. Dieser Vergleich lohnt sich zuerst, mit
+einer und mit drei Haltungen; danach ist klar, ob die Vorausschau auch im Spiel etwas bringt und eingebaut werden soll.
 
 **Was es kostet.** Eine Entscheidung rechnet in der Bibliothek 408 statt 354 µs, 15 % länger, eine Epoche im Training
-3,3 statt 3,2 s. Auf denselben Stücken ruckeln die Körper gehend 8 % und rennend 5 % mehr. Ob ein ganzes Training mit
-allen Daten damit auf die Grafikkarte passt, ist noch nicht gemessen.
+3,3 statt 3,2 s. Auf denselben Stücken ruckeln die Körper 3 bis 4 % mehr, gesteuert gleich viel. Auf die Grafikkarte
+passt es: Mit dem größten Datensatz, `~/nebenan_t9.pt`, waren in einer Epoche und einer Auswertung aller 13 234 Stücke
+höchstens 10,6 von 12 GB belegt, davon 2,2 GB von Windows.
 
 **Geprüft.** Mit einer Haltung gibt die Messkopie den früheren Lauf wieder, alle 534 Zahlen der ersten sechs Epochen
 sind gleich, und ein Netz mit einer Haltung spielt in ihr Byte für Byte wie bisher. Für drei Haltungen rechnen
@@ -20446,8 +20479,8 @@ weiter.
 **Was das nicht sagt.** 340 Epochen zeigen, wie schnell ein Netz lernt, nicht, wie gut es am Ende wird. Mehr als drei
 Haltungen sind nicht verglichen: Jede weitere hieße, dass die Figur 1/30 s später auf die Steuerung antwortet.
 
-**Werkzeug** in `tools/measure`: `later_poses.patch`, dazu `spring_runs.sh` wie bei den Federn. Der Patch gibt genau die
-gemessene Kopie, und `spring_lag.py` zählt damit dieselben Stücke; `spring_runs.sh` lief mit ihm noch nicht am Stück.
+**Werkzeug** in `tools/measure`: `later_poses.patch`, dazu `spring_runs.sh` wie bei den Federn. Der Weg aus dem README
+gibt vom Patch bis zur Zählung dasselbe Netz und dieselben Stücke; nur das Training selbst lief dabei nicht noch einmal.
 
 ### Federn verglichen: Mit halber Dämpfung lernt das Netz schneller (25. Dezember 2026)
 
@@ -20777,8 +20810,8 @@ nachgeführt am 25. Dezember:
 | Punkt | Was fehlt | Wann |
 | --- | --- | --- |
 | Steifigkeit der Federn (F103 C8) | Die Dämpfung ist verglichen und halbiert, der Vorhalt der Ziele bleibt draußen („Federn verglichen“). Die Steifigkeit ist noch die des SMPL-Körpers aus ProtoMotions, eine andere ist nicht verglichen. | vor einem Training von Grund auf |
-| Die Vorlage geht der Figur nach (F103 C4) | Im Spiel tut sie das, im Training steht sie fest in der Welt: Das Netz lernt anders, als es spielt. Geht, ohne ProtoMotions zu ändern, gebaut ist es nicht. | am besten auch davor |
-| Mehr Vorausschau (F103 C1) | Verglichen: Sieht das Netz drei Haltungen voraus statt einer, schafft es in kurzen Trainings fast doppelt so viele Stücke („Mehr Vorausschau verglichen“). Im Spiel antwortet die Figur deshalb nicht später. Gebaut ist es nicht. | vor einem Training von Grund auf, wenn der Nutzer es will |
+| Die Vorlage geht der Figur nach (F103 C4) | Im Spiel tut sie das, im Training steht sie fest in der Welt: Das Netz lernt anders, als es spielt. Geht, ohne ProtoMotions zu ändern, gebaut ist es nicht. Mit einer nachgehenden Vorlage schaffen fertige Netze rund doppelt so viele Stücke; ob sie damit besser lernen, ist nicht verglichen. | als Nächstes, vor einem Training von Grund auf |
+| Mehr Vorausschau (F103 C1) | Verglichen mit drei Paaren kurzer Trainings: Sieht das Netz drei Haltungen voraus statt einer, schafft es fast doppelt so viele Stücke von Aufnahmen, im gesteuerten Spiel stürzt es gleich oft („Mehr Vorausschau verglichen“). Gebaut ist es nicht. | nach dem Vergleich mit einer nachgehenden Vorlage entscheiden, vor einem Training von Grund auf |
 | Die Bank im Training | Die Steuerung über die Bank liefe in ProtoMotions mit, das Netz erlebte die Wechsel mit seinen eigenen Fehlern. Vermutlich der größte Hebel, und der größte Umbau, mehrere Tage. | nach 8d |
 | Aufstehen (E11 R3) | Die Bewegungen für Training 9 sind seit dem 25. Dezember fertig und geprüft (`~/nebenan_t9.pt`), Training und Auswertung passen mit ihnen auf die Grafikkarte. Es fehlt nur das Training selbst. | nach 8d |
 | Fallen und Auffangen im Netz (E11) | Heute verlässt eine Figur, die zu weit von ihrer Animation liegt, das Netz und wird schlaff. Das Netz muss lernen, zu fallen, sich abzufangen und selbst aufzustehen. | mit Training 9 |

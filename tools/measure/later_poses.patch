@@ -153,10 +153,10 @@ index f364fe8..2003f84 100644
  	track->previous = track->layers + 2 * t->widest;
  	track->action = track->previous + t->dofs;
 diff --git a/tools/measure/spring_lag.py b/tools/measure/spring_lag.py
-index 2784c4b..a5210e0 100644
+index 1e25be5..388384c 100644
 --- a/tools/measure/spring_lag.py
 +++ b/tools/measure/spring_lag.py
-@@ -182,6 +182,8 @@ class Figures:
+@@ -198,6 +198,8 @@ class Figures:
              sim.set_springs(*own)
              ratios = own[1][1:]
              motion = np.concatenate([self.place, self.turned, self.speed, self.spin], -1).astype(np.float32)
@@ -165,14 +165,14 @@ index 2784c4b..a5210e0 100644
          sim.reset(np.arange(self.count), self.place[1][:, 0], self.turned[1][:, 0], self.speed[1][:, 0],
                    self.spin[1][:, 0], self.joints[1], self.joint_speeds[1])
          gives, given = (np.zeros((self.count, sim.dofs), np.float32) for _ in range(2))
-@@ -191,8 +193,9 @@ class Figures:
+@@ -208,8 +210,9 @@ class Figures:
          for t in range(1, FRAMES):
              if tracker is not None:
                  bodies = np.concatenate([sim.body_pos, sim.body_rot, sim.body_vel, sim.body_spin], -1)
 +                shown = motion[[min(t + k, len(motion) - 1) for k in range(1, poses + 1)]]
                  for e in range(self.count):
--                    _, gives[e], given[e] = sim.tracker_act(bodies[e], motion[t + 1][e], 0.0, gives[e])
-+                    _, gives[e], given[e] = sim.tracker_act(bodies[e], shown[:, e], 0.0, gives[e])
+-                    _, gives[e], given[e] = sim.tracker_act(bodies[e], motion[t + 1][e] + moved[e], 0.0, gives[e])
++                    _, gives[e], given[e] = sim.tracker_act(bodies[e], shown[:, e] + moved[e], 0.0, gives[e])
              turn = self.beyond(t + 1, given) if whole else given
              sim.set_targets_on(self.turned[t + 1], self.together(self.on(t + 1, lead), turn) if lead else turn)
              sim.step(1.0 / 60.0, 4, 2)

@@ -3,7 +3,7 @@ what two cures bring: less damping, and a lead, the targets of the joints moved 
 Nothing is trained. Run from the root of a checkout of ProtoMotions, in its environment:
 
   python -I <Nebenan>/tools/measure/spring_lag.py libnebenan_sim.so motions.pt
-      [--tracker tracker.bin [--lead 0.1 [--speed poses]] [--learned motions.pt]] [--seed 5]
+      [--tracker tracker.bin [--lead 0.1 [--speed poses]] [--follow] [--learned motions.pt]] [--steered] [--seed 5]
 
 motions.pt are pieces of 100STYLE as to_proto.py packs them, tracker.bin a network of export_tracker.py. A network of
 corrections that gives out nothing leaves the figure to its springs, which pull every joint to where the recording has
@@ -18,7 +18,10 @@ and the lead the network gives by itself: how much it turns each joint further, 
 joint, the slope of a line through both. --lead moves the targets of all joints on by so many seconds, on top of what
 the network gives, at the speed the recording has around the target, or with --speed poses at that between the pose it
 has now and the target, which are what a game knows. --learned leaves out the pieces of the motion file the network was
-trained on and what mirrors them."""
+trained on and what mirrors them.
+Two switches go from a recording toward the game: with --follow the recording goes after the figure over the ground, as
+the animation does in the library, and a piece is not lost because the figure stands elsewhere; with --steered
+motions.pt are recordings of the steered game, bank.pt of training8d.sh, half of them steered at random."""
 import argparse
 import math
 import os
@@ -36,6 +39,10 @@ from protomotions.robot_configs.factory import robot_config  # noqa: E402
 
 FRAMES, SETTLE, RATE = 120, 20, 30.0
 ARMS = 'upper_arm|forearm|hand'
+# How the animation goes after the bones: NB_TRACK_PULL, NB_TRACK_PULL_SHORT, NB_TRACK_PULL_NEAR, NB_TRACK_PULL_FAR
+PULL, PULL_SHORT, PULL_NEAR, PULL_FAR = 0.4, 0.1, 0.3, 0.45
+KINDS = {False: (('walking', '_(FW|BW|SW)'), ('running', '_(FR|BR|SR)')),
+         True: (('steered at random', '_random_'), ('steered as by a gamepad', '_(pad|hard)_'))}
 JOINTS = {'hip': 'thigh', 'knee': 'shin', 'ankle': 'foot', 'trunk': 'belly|ribs|lower_chest|chest',
           'neck': 'neck|head', 'shoulder': 'upper_arm', 'elbow': 'forearm', 'wrist': 'hand'}
 # What the springs are tried with: the lead of their targets in seconds, and what Figures.sim takes
@@ -95,7 +102,7 @@ def pieces(motions):
 class Figures:
     """Pieces of recordings, each on a figure of its own"""
 
-    def __init__(self, library, path, count, seed, learned=None, speed='around'):
+    def __init__(self, library, path, count, seed, learned=None, speed='around', steered=False):
         self.library, self.config, self.count = library, robot_config('nebenan'), count
         # The frames the speed of a joint is taken between, from the one the lead is for
         self.between = {'around': (-1, 1), 'poses': (-1, 0)}[speed]
@@ -113,11 +120,12 @@ class Figures:
         new = [name not in known for name in pieces(motions)]
         frames, first = motions['motion_num_frames'].tolist(), motions['length_starts'].tolist()
         random, chosen = np.random.default_rng(seed), []
-        for gait in ('_(FW|BW|SW)', '_(FR|BR|SR)'):
+        for _, gait in KINDS[steered]:
             fit = [i for i, name in enumerate(files) if new[i] and re.search(gait, name)
                    and frames[i] >= FRAMES + 12]
             chosen += list(random.choice(fit, count // 2, replace=False))
-        self.gaits = (('walking', slice(0, count // 2)), ('running', slice(count // 2, count)))
+        first_half, second_half = slice(0, count // 2), slice(count // 2, count)
+        self.gaits = tuple((name, at) for (name, _), at in zip(KINDS[steered], (first_half, second_half)))
         self.place, self.turned, self.speed, self.spin, self.joints, self.joint_speeds = (
             np.stack([motions[key][first[i]:first[i] + FRAMES + 2].numpy() for i in chosen], 1)
             for key in ('gts', 'grs', 'gvs', 'gavs', 'dps', 'dvs'))
@@ -171,7 +179,15 @@ class Figures:
                 out[:, at] = vector(mul(rotation(first[:, at]), rotation(then[:, at])))
         return out
 
-    def play(self, gravity, lead=0.0, tracker=None, **springs):
+    def goes_after(self, drift, farthest):
+        """The way a recording goes after its figure over the ground in one decision, as the animation does in the game:
+        nbMoveSteered in figure_steer.c with nbTrackPullWeight"""
+        weight = np.clip((farthest - PULL_NEAR) / (PULL_FAR - PULL_NEAR), 0.0, 1.0)
+        weight = weight * weight * (3.0 - 2.0 * weight)
+        rate = (1.0 - weight) / PULL + weight / PULL_SHORT
+        return (1.0 - np.exp(-math.log(2.0) * rate / RATE))[:, None] * drift * np.array([1.0, 1.0, 0.0])
+
+    def play(self, gravity, lead=0.0, tracker=None, follow=False, **springs):
         """Plays the pieces, on the ground with gravity; returns a dict of arrays, a row a decision"""
         sim, ratios = self.sim(self.count, gravity, **springs)
         whole = False
@@ -186,18 +202,23 @@ class Figures:
                   self.spin[1][:, 0], self.joints[1], self.joint_speeds[1])
         gives, given = (np.zeros((self.count, sim.dofs), np.float32) for _ in range(2))
         kept, alive = np.ones(self.count, bool), []
+        moved = np.zeros((self.count, 13), np.float32)  # how far the recordings went after their figures
         body = [i for i in range(len(self.names)) if i not in self.of(ARMS)]
         out = {'off': [], 'pose': [], 'given': [], 'speed': [], 'place': []}
         for t in range(1, FRAMES):
             if tracker is not None:
                 bodies = np.concatenate([sim.body_pos, sim.body_rot, sim.body_vel, sim.body_spin], -1)
                 for e in range(self.count):
-                    _, gives[e], given[e] = sim.tracker_act(bodies[e], motion[t + 1][e], 0.0, gives[e])
+                    _, gives[e], given[e] = sim.tracker_act(bodies[e], motion[t + 1][e] + moved[e], 0.0, gives[e])
             turn = self.beyond(t + 1, given) if whole else given
             sim.set_targets_on(self.turned[t + 1], self.together(self.on(t + 1, lead), turn) if lead else turn)
             sim.step(1.0 / 60.0, 4, 2)
             if gravity:  # in the air the figures drift, and only their pose counts
-                kept &= np.linalg.norm(sim.body_pos - self.place[t + 1], axis=-1)[:, body].max(1) < 0.5
+                away = sim.body_pos - self.place[t + 1] - moved[:, None, :3]
+                farthest = np.linalg.norm(away, axis=-1)[:, body].max(1)
+                kept &= farthest < 0.5
+                if follow:
+                    moved[:, :3] += self.goes_after(away[:, 0], farthest).astype(np.float32)
             alive.append(kept.copy())
             if t >= SETTLE:
                 out['off'].append(np.linalg.norm(from_pelvis(sim.body_pos, sim.body_rot)
@@ -295,14 +316,16 @@ def main():
     parser.add_argument('--tracker', default=None, help='a network of export_tracker.py')
     parser.add_argument('--lead', type=float, default=0.0, help='seconds the targets go on, with --tracker')
     parser.add_argument('--speed', choices=('around', 'poses'), default='around', help='the speed they go on at')
+    parser.add_argument('--follow', action='store_true', help='the recordings go after the figures, with --tracker')
+    parser.add_argument('--steered', action='store_true', help='the motions are recordings of the steered game')
     parser.add_argument('--learned', default=None, help='the motions --tracker was trained on, to leave them out')
     parser.add_argument('--pieces', type=int, default=320)
     parser.add_argument('--seed', type=int, default=5)
     args = parser.parse_args()
-    figures = Figures(args.library, args.motions, args.pieces, args.seed, args.learned, args.speed)
+    figures = Figures(args.library, args.motions, args.pieces, args.seed, args.learned, args.speed, args.steered)
     if args.tracker is not None:
         with open(args.tracker, 'rb') as file:
-            played = figures.play(True, args.lead, file.read())
+            played = figures.play(True, args.lead, file.read(), args.follow)
         ratios = played['ratios']
         print('the network has springs of a damping ratio of %.1f to %.1f' % (ratios.min(), ratios.max()))
         for name, gait in figures.gaits:
