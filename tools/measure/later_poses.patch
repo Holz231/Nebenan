@@ -1,0 +1,288 @@
+diff --git a/src/figure_track.c b/src/figure_track.c
+index f364fe8..2003f84 100644
+--- a/src/figure_track.c
++++ b/src/figure_track.c
+@@ -123,6 +123,7 @@ struct nbTracker
+ 	int dofs;
+ 	int inputs;
+ 	int anchor;
++	int later;	// measuring copy only: how many poses of the motion after the first the network sees, after all else
+ 	int layerCount;
+ 	int widest;
+ 	int sizes[NB_TRACK_MAX_LAYERS + 1];
+@@ -442,6 +443,36 @@ static float* nbTrackPutDifference( const float* heading, const float* a, const
+ //----------------------------------------------------------------------------------------------------------------------
+ // One decision
+ 
++// Of a pose of the motion the places seen from the root and from each body, and the rotations seen from the root and
++// from each body
++static float* nbTrackObservePose( const float* heading, const float* root, const float* bodies, const float* motion, int n,
++								  float* o )
++{
++	for ( int i = 0; i < n; ++i )
++	{
++		o = nbTrackPutDifference( heading, motion + NB_TRACK_BODY * i, root, o );
++	}
++	for ( int i = 0; i < n; ++i )
++	{
++		o = nbTrackPutDifference( heading, motion + NB_TRACK_BODY * i, bodies + NB_TRACK_BODY * i, o );
++	}
++	for ( int i = 0; i < n; ++i )
++	{
++		float q[4];
++		nbTrackMultiply( heading, motion + NB_TRACK_BODY * i + 3, q );
++		o = nbTrackTanNorm( q, o );
++	}
++	for ( int i = 0; i < n; ++i )
++	{
++		const float* b = bodies + NB_TRACK_BODY * i + 3;
++		float back[4] = { -b[0], -b[1], -b[2], b[3] };
++		float q[4];
++		nbTrackMultiply( back, motion + NB_TRACK_BODY * i + 3, q );
++		o = nbTrackTanNorm( q, o );
++	}
++	return o;
++}
++
+ // What the network sees, in the order of its trainer: the root over the ground, the other bodies seen from the root, the
+ // rotations, velocities and angular velocities of all; then of the motion one decision ahead the places seen from the
+ // root and from each body, the rotations seen from the root and from each body, and the velocities and angular
+@@ -478,28 +509,7 @@ static void nbTrackObserve( const nbTracker* t, const float* bodies, const float
+ 		o = nbTrackPut( heading, bodies + NB_TRACK_BODY * i + 10, o );
+ 	}
+ 
+-	for ( int i = 0; i < n; ++i )
+-	{
+-		o = nbTrackPutDifference( heading, motion + NB_TRACK_BODY * i, root, o );
+-	}
+-	for ( int i = 0; i < n; ++i )
+-	{
+-		o = nbTrackPutDifference( heading, motion + NB_TRACK_BODY * i, bodies + NB_TRACK_BODY * i, o );
+-	}
+-	for ( int i = 0; i < n; ++i )
+-	{
+-		float q[4];
+-		nbTrackMultiply( heading, motion + NB_TRACK_BODY * i + 3, q );
+-		o = nbTrackTanNorm( q, o );
+-	}
+-	for ( int i = 0; i < n; ++i )
+-	{
+-		const float* b = bodies + NB_TRACK_BODY * i + 3;
+-		float back[4] = { -b[0], -b[1], -b[2], b[3] };
+-		float q[4];
+-		nbTrackMultiply( back, motion + NB_TRACK_BODY * i + 3, q );
+-		o = nbTrackTanNorm( q, o );
+-	}
++	o = nbTrackObservePose( heading, root, bodies, motion, n, o );
+ 	for ( int i = 0; i < n; ++i )
+ 	{
+ 		o = nbTrackPutDifference( heading, motion + NB_TRACK_BODY * i + 7, bodies + NB_TRACK_BODY * i + 7, o );
+@@ -510,6 +520,11 @@ static void nbTrackObserve( const nbTracker* t, const float* bodies, const float
+ 	}
+ 
+ 	memcpy( o, previous, sizeof( float ) * (size_t)t->dofs );
++	o += t->dofs;
++	for ( int k = 1; k <= t->later; ++k )
++	{
++		o = nbTrackObservePose( heading, root, bodies, motion + NB_TRACK_BODY * n * k, n, o );
++	}
+ }
+ 
+ // The layers: every input normalized and held within the clamp, then each layer its biases plus every input in turn
+@@ -608,7 +623,12 @@ nbTracker* nbCreateTracker( const void* data, size_t size )
+ 	memcpy( head, bytes + 8, sizeof( head ) );
+ 	int version = head[0], bones = head[1], dofs = head[2], inputs = head[3], anchor = head[4], layerCount = head[5];
+ 	if ( version < 1 || version > 4 || bones != nb_humanoidBoneCount || dofs < 1 || anchor < 0 || anchor >= bones || layerCount < 1 ||
+-		 layerCount > NB_TRACK_MAX_LAYERS || inputs != 1 + 15 * bones - 3 + 24 * bones + dofs )
++		 layerCount > NB_TRACK_MAX_LAYERS )
++	{
++		return NULL;
++	}
++	int more = inputs - ( 1 + 15 * bones - 3 + 24 * bones + dofs );
++	if ( more < 0 || more % ( 18 * bones ) != 0 || more / ( 18 * bones ) > NB_TRACK_LEAD )
+ 	{
+ 		return NULL;
+ 	}
+@@ -651,6 +671,7 @@ nbTracker* nbCreateTracker( const void* data, size_t size )
+ 	t->dofs = dofs;
+ 	t->inputs = inputs;
+ 	t->anchor = anchor;
++	t->later = more / ( 18 * bones );
+ 	t->layerCount = layerCount;
+ 	t->widest = widest;
+ 	memcpy( t->sizes, sizes, sizeof( int ) * (size_t)( layerCount + 1 ) );
+@@ -1205,6 +1226,23 @@ static void nbTrackSee( nbFigure* f, nbTrack* track )
+ 			nbTrackSample( track, ahead, i, &transform, &velocity, &spin );
+ 		}
+ 		nbTrackBody( origin, transform, velocity, spin, track->motion + NB_TRACK_BODY * i );
++		// Measuring copy only: the poses after it, without what the ghost went after the bones on the way to them
++		b3Vec3 pulled = b3Vec3_zero;
++		for ( int k = 1; k <= t->later; ++k )
++		{
++			if ( track->animation )
++			{
++				int at = b3MinInt( k, track->aheadCount - 1 );
++				pulled = at == k ? b3Add( pulled, track->aheadPulled[k] ) : pulled;
++				transform = track->ahead[(size_t)at * (size_t)track->boneCount + (size_t)i];
++				transform.p = b3OffsetPos( transform.p, b3Neg( pulled ) );
++			}
++			else
++			{
++				nbTrackSample( track, ahead + (double)k / (double)t->controlHz, i, &transform, &velocity, &spin );
++			}
++			nbTrackBody( origin, transform, velocity, spin, track->motion + NB_TRACK_BODY * ( k * f->boneCount + i ) );
++		}
+ 	}
+ 	if ( track->animation )
+ 	{
+@@ -1355,13 +1393,13 @@ static nbTrack* nbCreateTrack( nbFigure* f, const nbTracker* t )
+ 	memset( track->frameA, 0, sizeof( b3Quat ) * (size_t)n );
+ 	memset( track->frameB, 0, sizeof( b3Quat ) * (size_t)n );
+ 	memset( track->boneIsB, 0, sizeof( bool ) * (size_t)n );
+-	track->workSize = sizeof( float ) * ( 2 * NB_TRACK_BODY * (size_t)n + (size_t)t->inputs + 2 * (size_t)t->widest +
+-										  3 * (size_t)t->dofs );
++	track->workSize = sizeof( float ) * ( ( 2 + (size_t)t->later ) * NB_TRACK_BODY * (size_t)n + (size_t)t->inputs +
++										  2 * (size_t)t->widest + 3 * (size_t)t->dofs );
+ 	track->work = nbAlloc( track->workSize );
+ 	memset( track->work, 0, track->workSize );
+ 	track->bodies = track->work;
+ 	track->motion = track->bodies + NB_TRACK_BODY * n;
+-	track->input = track->motion + NB_TRACK_BODY * n;
++	track->input = track->motion + ( 1 + t->later ) * NB_TRACK_BODY * n;
+ 	track->layers = track->input + t->inputs;
+ 	track->previous = track->layers + 2 * t->widest;
+ 	track->action = track->previous + t->dofs;
+diff --git a/tools/measure/spring_lag.py b/tools/measure/spring_lag.py
+index 2784c4b..a5210e0 100644
+--- a/tools/measure/spring_lag.py
++++ b/tools/measure/spring_lag.py
+@@ -182,6 +182,8 @@ class Figures:
+             sim.set_springs(*own)
+             ratios = own[1][1:]
+             motion = np.concatenate([self.place, self.turned, self.speed, self.spin], -1).astype(np.float32)
++            _, bones, dofs, inputs = struct.unpack_from('<4i', tracker, 8)
++            poses = 1 + (inputs - (1 + 15 * bones - 3 + 24 * bones + dofs)) // (18 * bones)
+         sim.reset(np.arange(self.count), self.place[1][:, 0], self.turned[1][:, 0], self.speed[1][:, 0],
+                   self.spin[1][:, 0], self.joints[1], self.joint_speeds[1])
+         gives, given = (np.zeros((self.count, sim.dofs), np.float32) for _ in range(2))
+@@ -191,8 +193,9 @@ class Figures:
+         for t in range(1, FRAMES):
+             if tracker is not None:
+                 bodies = np.concatenate([sim.body_pos, sim.body_rot, sim.body_vel, sim.body_spin], -1)
++                shown = motion[[min(t + k, len(motion) - 1) for k in range(1, poses + 1)]]
+                 for e in range(self.count):
+-                    _, gives[e], given[e] = sim.tracker_act(bodies[e], motion[t + 1][e], 0.0, gives[e])
++                    _, gives[e], given[e] = sim.tracker_act(bodies[e], shown[:, e], 0.0, gives[e])
+             turn = self.beyond(t + 1, given) if whole else given
+             sim.set_targets_on(self.turned[t + 1], self.together(self.on(t + 1, lead), turn) if lead else turn)
+             sim.step(1.0 / 60.0, 4, 2)
+diff --git a/tools/protomotions/export_tracker.py b/tools/protomotions/export_tracker.py
+index dbc6819..60d2134 100644
+--- a/tools/protomotions/export_tracker.py
++++ b/tools/protomotions/export_tracker.py
+@@ -39,6 +39,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "sim
+ from nebenan import simulator as nebenan_simulator  # noqa: E402
+ 
+ IN_KEYS = ["max_coords_obs", "mimic_target_poses", "previous_actions"]
++LATER_KEY = "later_poses"  # measuring copy only: the poses of the motion after the first one the network sees
+ 
+ 
+ def parse():
+@@ -94,6 +95,8 @@ def network(agent):
+     actor = agent.model._actor
+     mu = actor.mu
+     cfg = mu.config
++    if list(cfg.in_keys) == IN_KEYS + [LATER_KEY]:
++        IN_KEYS.append(LATER_KEY)
+     if list(cfg.in_keys) != IN_KEYS:
+         sys.exit("the network sees %s, the library computes %s" % (list(cfg.in_keys), IN_KEYS))
+     if actor.config.mu_key != cfg.out_keys[0] or cfg.output_activation is not None:
+@@ -141,7 +144,8 @@ def write_network(path, net, offset, scale, sim, hertz_rate, lift, anchor, resid
+     dofs = len(offset)
+     sizes = [net["layers"][0][0].shape[0]] + [weights.shape[1] for weights, _ in net["layers"]]
+     inputs = sizes[0]
+-    if inputs != 1 + 15 * bones - 3 + 24 * bones + dofs or sizes[-1] != dofs:
++    later = (inputs - (1 + 15 * bones - 3 + 24 * bones + dofs)) / (18 * bones)
++    if later not in ((1, 2) if LATER_KEY in IN_KEYS else (0,)) or sizes[-1] != dofs:
+         sys.exit("the network has %d inputs and %d outputs, the library expects %d and %d"
+                  % (inputs, sizes[-1], 1 + 15 * bones - 3 + 24 * bones + dofs, dofs))
+     # version 4 and 2: the output turns every joint on from where the motion has it, see sim/nebenan/residual.py;
+@@ -226,8 +230,10 @@ def check(env, agent, sim, net, frames, obs, shift, decisions, offset, scale, he
+     for k in range(decisions):
+         ctx = env.context
+         bodies = body_rows(ctx, "current.")[0].numpy()
+-        ahead = torch.cat([ctx["mimic." + name][:, 0].detach().cpu().float()
++        poses_seen = 1 + (net["mean"].numel() - (1 + 15 * len(bodies) - 3 + 24 * len(bodies) + dofs)) // (18 * len(bodies))
++        shown = torch.cat([ctx["mimic." + name][:, :poses_seen].detach().cpu().float()
+                            for name in ("future_pos", "future_rot", "future_vel", "future_ang_vel")], dim=-1)[0].numpy()
++        ahead = shown[0]
+         ground = float(ctx["current.ground_heights"].reshape(-1)[0])
+         reference = ctx["mimic.ref_state.rigid_body_pos"][0].detach().cpu().float().numpy()
+         error = float(np.linalg.norm(bodies[:, 0:3] - reference, axis=-1).max())
+@@ -245,7 +251,7 @@ def check(env, agent, sim, net, frames, obs, shift, decisions, offset, scale, he
+         seen_torch = torch.cat([obs_td[name].reshape(1, -1) for name in IN_KEYS], dim=-1)[0].detach().cpu().float()
+         targets_torch = offset + scale * torch.tanh(mu[0].detach().cpu().float())
+ 
+-        seen, action, targets = sim.tracker_act(bodies, ahead, ground, previous)
++        seen, action, targets = sim.tracker_act(bodies, shown, ground, previous)
+         worst["seen"] = max(worst["seen"], float(np.abs(seen - seen_torch.numpy()).max()))
+         worst["normalized"] = max(worst["normalized"],
+                                   float(np.abs(normalized(seen) - normalized(seen_torch.numpy())).max()))
+diff --git a/tools/protomotions/mimic_match8.py b/tools/protomotions/mimic_match8.py
+index ac73280..4fe89ff 100644
+--- a/tools/protomotions/mimic_match8.py
++++ b/tools/protomotions/mimic_match8.py
+@@ -100,8 +100,11 @@ def fall_error():
+ 
+ # Decisions of 1/30 s ahead the mimic control publishes: the first is the one the network sees and the one the springs
+ # pull to. An observation selects among them by their place in this list, counted from 1
+-FUTURE = (1, 10, 20, 30)
++# Measuring copy only: with NB_AHEAD=3 the network sees the poses 1, 2 and 3 decisions ahead, not only the first
++AHEAD = int(os.environ.get('NB_AHEAD', '1'))
++FUTURE = tuple(range(1, AHEAD + 1)) + (10, 20, 30)
+ CRITIC_KEY = 'critic_future_poses'
++LATER_KEY = 'later_poses'
+ 
+ # The bodies with a reward of their own, its weight beside the 0.5 of the mean over all bodies, and its coefficient: with
+ # -100 a body 10 cm off keeps 37 % of its part, 5 cm off 78 %
+@@ -121,7 +124,10 @@ def env_config(robot_cfg, args):
+     observations['mimic_target_poses'] = MdpComponent.from_kernel(
+         build_max_coords_target_poses, with_velocities=True, future_steps=(1,))
+     observations[CRITIC_KEY] = MdpComponent.from_kernel(
+-        build_max_coords_target_poses, with_velocities=False, future_steps=tuple(range(2, len(FUTURE) + 1)))
++        build_max_coords_target_poses, with_velocities=False, future_steps=tuple(range(AHEAD + 1, len(FUTURE) + 1)))
++    if AHEAD > 1:
++        observations[LATER_KEY] = MdpComponent.from_kernel(
++            build_max_coords_target_poses, with_velocities=False, future_steps=tuple(range(2, AHEAD + 1)))
+     terminations = dict(config.termination_components)
+     assert 'tracking_error' in terminations
+     terminations['tracking_error'] = TerminationRule(fall_error(), TERMINATE)
+@@ -139,8 +145,10 @@ def agent_config(robot_config, env_config, args):
+     evaluator = replace(config.evaluator, max_eval_steps=EVAL_STEPS, failure_components={
+         'max_joint_error': TerminationRule(fall_error(), LOST)}, _target_=LEAN_EVALUATOR,
+         save_predicted_motion_lib_every=None)
+-    critic = replace(config.model.critic, in_keys=list(config.model.critic.in_keys) + [CRITIC_KEY])
+-    actor = replace(config.model.actor, std_mode=StdMode.PER_MOTION)
++    later = [LATER_KEY] if AHEAD > 1 else []
++    critic = replace(config.model.critic, in_keys=list(config.model.critic.in_keys) + later + [CRITIC_KEY])
++    actor, seen = config.model.actor, list(config.model.actor.in_keys) + later
++    actor = replace(actor, std_mode=StdMode.PER_MOTION, in_keys=seen, mu_model=replace(actor.mu_model, in_keys=seen))
+     every = int(os.environ.get('NB_EVAL_EVERY', '200'))
+     return replace(config, evaluator=replace(evaluator, eval_metrics_every=every), save_epoch_checkpoint_every=every,
+                    model=replace(config.model, actor=actor, critic=critic))
+diff --git a/tools/protomotions/sim/nebenan/env.py b/tools/protomotions/sim/nebenan/env.py
+index dd649f8..eb6ebff 100644
+--- a/tools/protomotions/sim/nebenan/env.py
++++ b/tools/protomotions/sim/nebenan/env.py
+@@ -238,7 +238,10 @@ class Sim:
+         bodies = np.ascontiguousarray(bodies, np.float32)
+         motion = np.ascontiguousarray(motion, np.float32)
+         previous = np.ascontiguousarray(previous, np.float32)
+-        assert bodies.shape == (self.bodies, 13) and motion.shape == bodies.shape and previous.shape == (self.dofs,)
++        # measuring copy only: a network that sees later poses too gets them after the first, [poses, bodies, 13]
++        poses = 1 + (self.tracker_inputs - (1 + 15 * self.bodies - 3 + 24 * self.bodies + self.dofs)) // (18 * self.bodies)
++        assert motion.shape == ((self.bodies, 13) if poses == 1 and motion.ndim == 2 else (poses, self.bodies, 13))
++        assert bodies.shape == (self.bodies, 13) and previous.shape == (self.dofs,)
+         seen = np.zeros(self.tracker_inputs, np.float32)
+         action, targets = np.zeros(self.dofs, np.float32), np.zeros(self.dofs, np.float32)
+         self.lib.nbsim_tracker_act(floats(bodies), floats(motion), ground_height, floats(previous), floats(seen),
