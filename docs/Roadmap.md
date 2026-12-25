@@ -20443,19 +20443,21 @@ sie in den Daten von 8d stehen, auch hier nur Stücke, die kein Netz gelernt hat
 | Geschafft von je 320 Stücken | 1 Haltung | 3 Haltungen | Verhältnis |
 | --- | ---: | ---: | ---: |
 | 100STYLE gehend, Vorlage steht fest | 81, 75, 61 | 157, 159, 150 | 2,1 |
-| 100STYLE gehend, Vorlage geht nach | 152, 154, 133 | 251, 220, 224 | 1,6 |
+| 100STYLE gehend, Vorlage geht nach | 156, 150, 132 | 238, 217, 220 | 1,5 |
 | 100STYLE rennend, Vorlage steht fest | 41, 36, 21 | 68, 60, 56 | 1,9 |
-| 100STYLE rennend, Vorlage geht nach | 70, 65, 66 | 121, 88, 92 | 1,5 |
+| 100STYLE rennend, Vorlage geht nach | 68, 69, 66 | 120, 89, 89 | 1,5 |
 | zufällig gesteuert, Vorlage steht fest | 45, 54, 37 | 80, 59, 56 | 1,4 |
-| zufällig gesteuert, Vorlage geht nach | 78, 110, 81 | 118, 92, 89 | 1,1 |
+| zufällig gesteuert, Vorlage geht nach | 78, 96, 71 | 117, 89, 92 | 1,2 |
 | wie mit dem Gamepad gesteuert, Vorlage steht fest | 22, 26, 26 | 42, 29, 35 | 1,4 |
-| wie mit dem Gamepad gesteuert, Vorlage geht nach | 56, 79, 70 | 88, 67, 71 | 1,1 |
+| wie mit dem Gamepad gesteuert, Vorlage geht nach | 55, 77, 58 | 84, 67, 65 | 1,1 |
 
-Beides macht den Vorsprung kleiner. So nah am Spiel, wie Aufnahmen es zulassen, bleibt ein Zehntel, und die Netze liegen
-durcheinander. Das passt zu den Stürzen im Spiel; für einen Fehler in der Bibliothek spricht nichts. Geht mit fester
-Vorlage ein Stück verloren, stürzt die Figur meist gar nicht, bei vier der Netze in 66 bis 84 % der Fälle: Sie steht als
-Ganzes neben der Aufnahme, im Median 22 bis 29 cm, die Hälfte dessen, was ein Körper abweichen darf. Das verzeiht das
-Spiel.
+Beides macht den Vorsprung kleiner. So nah am Spiel, wie Aufnahmen es zulassen, bleiben ein bis zwei Zehntel, und die
+Netze liegen durcheinander. Das passt zu den Stürzen im Spiel; für einen Fehler in der Bibliothek spricht nichts. Geht
+mit fester Vorlage ein Stück verloren, stürzt die Figur meist gar nicht, bei vier der Netze in 66 bis 84 % der Fälle:
+Sie steht als Ganzes neben der Aufnahme, im Median 22 bis 29 cm, die Hälfte dessen, was ein Körper abweichen darf. Das
+verzeiht das Spiel. (Die Vorlage geht dabei genau so nach wie die Animation in der Bibliothek, das heißt, das Netz sieht
+es erst drei Entscheidungen später. Zuerst zählte das Werkzeug ohne diese Verzögerung; die Zahlen sind am selben Tag
+berichtigt und änderten sich wenig.)
 
 **Was daraus folgt, als Vorschlag.** Geht die Vorlage nach, schaffen auch die Netze mit einer Haltung rund doppelt so
 viele Stücke. Im Training steht sie fest (C4), dort muss das Netz auch seinen Platz in der Welt halten, im Spiel nicht.

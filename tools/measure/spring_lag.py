@@ -39,8 +39,10 @@ from protomotions.robot_configs.factory import robot_config  # noqa: E402
 
 FRAMES, SETTLE, RATE = 120, 20, 30.0
 ARMS = 'upper_arm|forearm|hand'
-# How the animation goes after the bones: NB_TRACK_PULL, NB_TRACK_PULL_SHORT, NB_TRACK_PULL_NEAR, NB_TRACK_PULL_FAR
-PULL, PULL_SHORT, PULL_NEAR, PULL_FAR = 0.4, 0.1, 0.3, 0.45
+# How the animation goes after the bones: NB_TRACK_PULL, NB_TRACK_PULL_SHORT, NB_TRACK_PULL_NEAR and NB_TRACK_PULL_FAR,
+# in two steps of the world a decision; and the decisions until the network is shown a pose that went so, as the
+# animation runs NB_TRACK_LEAD decisions ahead of the pose the bones go after, and that one ahead of them
+PULL, PULL_SHORT, PULL_NEAR, PULL_FAR, PULL_STEPS, PULL_WAITS = 0.4, 0.1, 0.3, 0.45, 2, 3
 KINDS = {False: (('walking', '_(FW|BW|SW)'), ('running', '_(FR|BR|SR)')),
          True: (('steered at random', '_random_'), ('steered as by a gamepad', '_(pad|hard)_'))}
 JOINTS = {'hip': 'thigh', 'knee': 'shin', 'ankle': 'foot', 'trunk': 'belly|ribs|lower_chest|chest',
@@ -185,7 +187,8 @@ class Figures:
         weight = np.clip((farthest - PULL_NEAR) / (PULL_FAR - PULL_NEAR), 0.0, 1.0)
         weight = weight * weight * (3.0 - 2.0 * weight)
         rate = (1.0 - weight) / PULL + weight / PULL_SHORT
-        return (1.0 - np.exp(-math.log(2.0) * rate / RATE))[:, None] * drift * np.array([1.0, 1.0, 0.0])
+        share = PULL_STEPS * (1.0 - np.exp(-math.log(2.0) * rate / RATE / PULL_STEPS))
+        return share[:, None] * drift * np.array([1.0, 1.0, 0.0])
 
     def play(self, gravity, lead=0.0, tracker=None, follow=False, **springs):
         """Plays the pieces, on the ground with gravity; returns a dict of arrays, a row a decision"""
@@ -203,6 +206,7 @@ class Figures:
         gives, given = (np.zeros((self.count, sim.dofs), np.float32) for _ in range(2))
         kept, alive = np.ones(self.count, bool), []
         moved = np.zeros((self.count, 13), np.float32)  # how far the recordings went after their figures
+        waits = [np.zeros((self.count, 3))] * PULL_WAITS  # and how far they are to go in the next decisions
         body = [i for i in range(len(self.names)) if i not in self.of(ARMS)]
         out = {'off': [], 'pose': [], 'given': [], 'speed': [], 'place': []}
         for t in range(1, FRAMES):
@@ -215,10 +219,11 @@ class Figures:
             sim.step(1.0 / 60.0, 4, 2)
             if gravity:  # in the air the figures drift, and only their pose counts
                 away = sim.body_pos - self.place[t + 1] - moved[:, None, :3]
-                farthest = np.linalg.norm(away, axis=-1)[:, body].max(1)
-                kept &= farthest < 0.5
+                far = np.linalg.norm(away, axis=-1)
+                kept &= far[:, body].max(1) < 0.5
                 if follow:
-                    moved[:, :3] += self.goes_after(away[:, 0], farthest).astype(np.float32)
+                    moved[:, :3] += waits[0].astype(np.float32)
+                    waits = waits[1:] + [self.goes_after(away[:, 0], far.max(1))]
             alive.append(kept.copy())
             if t >= SETTLE:
                 out['off'].append(np.linalg.norm(from_pelvis(sim.body_pos, sim.body_rot)

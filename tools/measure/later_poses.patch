@@ -153,10 +153,10 @@ index f364fe8..2003f84 100644
  	track->previous = track->layers + 2 * t->widest;
  	track->action = track->previous + t->dofs;
 diff --git a/tools/measure/spring_lag.py b/tools/measure/spring_lag.py
-index 1e25be5..388384c 100644
+index 44a83a7..96a6b90 100644
 --- a/tools/measure/spring_lag.py
 +++ b/tools/measure/spring_lag.py
-@@ -198,6 +198,8 @@ class Figures:
+@@ -201,6 +201,8 @@ class Figures:
              sim.set_springs(*own)
              ratios = own[1][1:]
              motion = np.concatenate([self.place, self.turned, self.speed, self.spin], -1).astype(np.float32)
@@ -165,7 +165,7 @@ index 1e25be5..388384c 100644
          sim.reset(np.arange(self.count), self.place[1][:, 0], self.turned[1][:, 0], self.speed[1][:, 0],
                    self.spin[1][:, 0], self.joints[1], self.joint_speeds[1])
          gives, given = (np.zeros((self.count, sim.dofs), np.float32) for _ in range(2))
-@@ -208,8 +210,9 @@ class Figures:
+@@ -212,8 +214,9 @@ class Figures:
          for t in range(1, FRAMES):
              if tracker is not None:
                  bodies = np.concatenate([sim.body_pos, sim.body_rot, sim.body_vel, sim.body_spin], -1)
