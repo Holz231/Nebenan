@@ -17982,9 +17982,10 @@ Warmstarts zerlegen. Training 5 läuft vorher zu Ende.
   (`IN_KEYS`) und muss mit; und der Geist muss so weit vorauslaufen. Für Aufnahmen ist das leicht. Nach einer Bank kennt
   niemand die Zukunft, weil der Spieler steuert: Entweder rechnet die Bibliothek die Animation unter der aktuellen
   Steuerung voraus und rechnet nach einem Wechsel neu, oder die Figur reagiert so viel später. Das Zweite ist für ein
-  Spiel zu träge. Ein Training von Grund auf, weil das Netz mehr Eingaben hat. (Verglichen am 25. Dezember 2026 mit
-  den drei Haltungen, die der Geist schon kennt: In kurzen Trainings schafft das Netz doppelt so viele Stücke von
-  Aufnahmen, im gesteuerten Spiel stürzt es gleich oft, siehe „Mehr Vorausschau verglichen“.)
+  Spiel zu träge. Ein Training von Grund auf, weil das Netz mehr Eingaben hat. (Verglichen am 25. Dezember 2026 mit den
+  drei Haltungen, die der Geist schon kennt: In kurzen Trainings schafft das Netz doppelt so viele Stücke von Aufnahmen,
+  im gesteuerten Spiel stürzt es gleich oft, siehe „Mehr Vorausschau verglichen“. Geht die Vorlage auch im Training
+  nach, stürzt es mit drei Haltungen auch dort seltener, siehe „Die Vorlage geht im Training nach“.)
 - **C2, Gelenke und Füße im Export.** 38,5 Prozent der Bilder führen ein Gelenk mehr als 5° über die Grenzen der Figur
   (R2), meist die Füße, bei `Akimbo` die Handgelenke, und stehende Füße gleiten schon in den Aufnahmen 0,04 bis
   0,2 m/s (R1). `export_100style.py` kann die Pose in die Grenzen holen und einen Fuß, der laut Kontakt steht,
@@ -17997,8 +17998,9 @@ Warmstarts zerlegen. Training 5 läuft vorher zu Ende.
 - **C4, der Geist folgt auch im Training.** Im Spiel geht der Geist den Knochen nach (`NB_TRACK_PULL`, 0,25 s); das
   brachte in R4 196 statt 272 Stürze. Im Training bleibt die Vorlage fest in der Welt, das Netz lernt also anders, als
   es spielt. Ob eine eigene Komponente in der Experimentdatei die Vorlage verschieben kann, ohne den Code von
-  ProtoMotions zu ändern, ist zu prüfen; sonst bleibt die Idee liegen. (Geprüft am 25. Dezember 2026: Das geht, siehe
-  „Die Federn des Trainings hinken der Aufnahme nach“.)
+  ProtoMotions zu ändern, ist zu prüfen; sonst bleibt die Idee liegen. (Geprüft am 25. Dezember 2026: Das geht.
+  Verglichen am selben Tag: Netze, denen die Vorlage im Training nachgeht, stürzen im gesteuerten Spiel ein Drittel bis
+  fast die Hälfte seltener, siehe „Die Vorlage geht im Training nach“.)
 - **C5, eine Toleranz, die strenger wird.** KungfuBot hält für jede Belohnung exp(−Fehler/σ) einen gleitenden
   Mittelwert des Fehlers und setzt σ auf den kleineren der beiden Werte, σ wird also nur strenger. In ProtoMotions
   sind die Toleranzen fest; ohne Änderung daran geht es in Stufen über Warmstarts, jede Stufe mit strengeren
@@ -20395,6 +20397,107 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Die Vorlage geht im Training nach: Im Spiel ein Drittel bis fast die Hälfte weniger Stürze (25. Dezember 2026)
+
+Der Nutzer wollte vergleichen lassen, ob das Netz besser lernt, wenn die Animation der Figur schon im Training nachgeht,
+so wie im Spiel (F103 C4). Das tut es, deutlicher als alles, was bisher in kurzen Trainings verglichen ist, und damit
+hilft auch die Vorausschau im Spiel. Das zählt für Proto. Gemessen ist es, gebaut ist es nicht; das entscheidet der
+Nutzer.
+
+**Was anders ist.** Im Spiel geht die Animation der Figur über den Boden nach (`NB_TRACK_PULL`): Steht die Figur neben
+ihr, rückt die Animation in 0,4 s um die Hälfte des Abstands zu ihr, und in 0,1 s, wenn ein Körper weit daneben liegt.
+Im Training stand die Vorlage bisher fest in der Welt, die Figur musste also auch ihren Platz halten. In der Messkopie
+geht sie dort ebenso nach (`NB_FOLLOW=1`), und wie in der Bibliothek sieht das Netz es erst drei Entscheidungen später.
+Die Belohnung und das Ende einer Episode messen weiter an der Haltung, die das Netz bei der Entscheidung davor sah.
+
+**Wie verglichen.** Zwölf Netze nach je 340 Epochen, alle mit der halben Dämpfung und denselben Stücken: die Vorlage
+fest oder nachgehend, eine Haltung voraus oder drei, je drei Startwerte. Die sechs mit fester Vorlage sind die aus dem
+nächsten Abschnitt. Vorher stand fest: Nur das gesteuerte Spiel zählt. Das Nachgehen gewinnt, wenn die Netze damit in
+mindestens 16 der 18 Vergleiche bei gleich vielen Haltungen seltener stürzen, je Minute und in den ersten 4 s, und ihr
+Tempo im Mittel höchstens 5 % schlechter halten.
+
+| Vorlage im Training | Haltungen voraus | Startwert | Stürze je Minute | Sturz in den ersten 4 s | Tempo daneben | Richtung daneben | fernster Knochen daneben | Zeit am Boden |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| fest | 1 | 0 | 19,2 | 67 % | 1,86 m/s | 26° | 29 cm | 59 % |
+| fest | 1 | 1 | 19,6 | 67 % | 2,04 m/s | 26° | 29 cm | 60 % |
+| fest | 1 | 2 | 20,1 | 68 % | 1,99 m/s | 27° | 30 cm | 60 % |
+| **geht nach** | 1 | 0 | **13,4** | **57 %** | 1,62 m/s | 29° | 31 cm | 50 % |
+| **geht nach** | 1 | 1 | **13,1** | **56 %** | 1,55 m/s | 26° | 31 cm | 50 % |
+| **geht nach** | 1 | 2 | **13,0** | **55 %** | 1,51 m/s | 27° | 30 cm | 49 % |
+| fest | 3 | 0 | 16,4 | 63 % | 1,71 m/s | 23° | 27 cm | 55 % |
+| fest | 3 | 1 | 20,8 | 68 % | 2,00 m/s | 28° | 28 cm | 61 % |
+| fest | 3 | 2 | 19,9 | 67 % | 2,08 m/s | 28° | 27 cm | 60 % |
+| **geht nach** | 3 | 0 | **10,1** | **48 %** | 1,30 m/s | 24° | 29 cm | 43 % |
+| **geht nach** | 3 | 1 | **10,4** | **48 %** | 1,37 m/s | 24° | 29 cm | 44 % |
+| **geht nach** | 3 | 2 | **10,4** | **49 %** | 1,31 m/s | 23° | 30 cm | 44 % |
+
+Gesteuert wird in der Bibliothek zufällig, in 36 Stilen, je Netz 7 200 s und 1 800 Läufe zu 4 s.
+
+**Nach der Regel gewinnt das Nachgehen**, bei beiden Zahlen in allen 18 Vergleichen. Mit einer Haltung stürzt die Figur
+13,1- statt 19,7-mal je Minute, ein Drittel weniger, mit drei Haltungen 10,3- statt 19,0-mal, 46 % weniger. Auch ihr
+Tempo hält sie besser: Sie liegt 1,56 und 1,33 statt 1,96 und 1,93 m/s daneben. Die Richtung und der Abstand des
+fernsten Knochens zur Animation ändern sich kaum, und sie zittert nicht mehr als vorher.
+
+**Drei Haltungen gewinnen jetzt auch im Spiel.** Geht die Vorlage nach, stürzen die Netze mit drei Haltungen in allen
+neun Vergleichen seltener als die mit einer, 10,3- statt 13,1-mal je Minute und in den ersten 4 s in 48 statt 56 % der
+Läufe. Mit fester Vorlage war davon nichts zu sehen (nächster Abschnitt). Beides zusammen macht gegenüber dem heutigen
+Rezept 48 % weniger Stürze je Minute.
+
+**Wie mit dem Gamepad gesteuert und mit Stößen** ist es ebenso. Das gehört nicht zur Regel und ist danach gemessen, 36
+Stile, je Netz 1 440 s. Wie mit dem Gamepad gesteuert stürzt die Figur 24,9- statt 42,7-mal je Minute mit einer Haltung
+und 10,3- statt 36,5-mal mit dreien. Zufällig gesteuert und dabei alle 1,5 bis 4 s mit bis zu 0,5 m/s je Achse gestoßen,
+etwa wie im Training, sind es 16,1 statt 22,6 und 11,8 statt 20,1, und nach einem Stoß stürzt sie in 50 statt 67 und in
+37 statt 60 % der Fälle. Auch hier ist jedes Netz mit nachgehender Vorlage besser als jedes mit fester bei gleich vielen
+Haltungen.
+
+**Stücke, die kein Netz gelernt hat,** zeigen dasselbe, umso deutlicher, je näher sie am Spiel sind:
+
+| Geschafft von je 320 Stücken | fest gelernt, 1 Haltung | nachgehend gelernt, 1 Haltung | fest gelernt, 3 Haltungen | nachgehend gelernt, 3 Haltungen |
+| --- | ---: | ---: | ---: | ---: |
+| 100STYLE gehend, Vorlage geht nach | 156, 150, 132 | 172, 169, 168 | 238, 217, 220 | 229, 238, 215 |
+| 100STYLE rennend, Vorlage geht nach | 68, 69, 66 | 68, 74, 84 | 120, 89, 89 | 116, 116, 114 |
+| zufällig gesteuert, Vorlage geht nach | 78, 96, 71 | 120, 128, 120 | 117, 89, 92 | 158, 169, 156 |
+| wie mit dem Gamepad gesteuert, Vorlage geht nach | 55, 77, 58 | 80, 95, 86 | 84, 67, 65 | 144, 145, 128 |
+| zufällig gesteuert, Vorlage steht fest | 45, 54, 37 | 20, 24, 29 | 80, 59, 56 | 33, 26, 29 |
+| wie mit dem Gamepad gesteuert, Vorlage steht fest | 22, 26, 26 | 6, 5, 11 | 42, 29, 35 | 7, 6, 6 |
+
+**Was diese Netze dafür nicht lernen:** ihren Platz in der Welt zu halten. Steht die Vorlage fest, schaffen sie von 640
+Stücken gehend nur 9 bis 21 statt 123 bis 324 und rennend 3 bis 25 statt 41 bis 126. Im Spiel braucht die Figur das nur,
+wo ihre Animation keiner Bank folgt: wenn das Spiel selbst einen Clip abspielt (`nbFigure_PlayClip`), oder wenn sie
+nicht gesteuert wird und nur dasteht. Darum danach gemessen, in 36 Stilen mit je zwei Läufen
+(`tools/measure/place_net.c`), Mittel aus je drei Netzen:
+
+| | fest gelernt, 1 Haltung | nachgehend gelernt, 1 Haltung | fest gelernt, 3 Haltungen | nachgehend gelernt, 3 Haltungen |
+| --- | ---: | ---: | ---: | ---: |
+| Sie steht: So weit wandert das Becken in 10 s, Median | 5 cm | 4 cm | 3 cm | 3 cm |
+| Sie steht, dann ein Clip im Stehen, 3 s: Stürze | 6 % | 3 % | 4 % | 3 % |
+| Sie geht, dann derselbe Clip: Stürze | 82 % | 57 % | 78 % | 37 % |
+| Sie geht, dann soll sie stehen bleiben, 3 s: Stürze | 63 % | 43 % | 61 % | 23 % |
+
+Im Stehen fehlt ihnen also nichts, und aus dem Gehen kommen sie besser in einen Clip. Den Tritt der Demo schafft keines
+der zwölf, gelernt hat ihn keines. Nicht gemessen ist ein Clip, der weit über den Boden geht, etwa eine Rolle: Dort
+müsste die Figur ihren Platz halten wie bei einer festen Vorlage. Bei Bedarf kann die Animation auch unter einem Clip
+nachgehen, das sind zwei Zeilen in `figure_steer.c`.
+
+**Was es kostet.** Im Training nichts, was sich messen lässt: 140 Epochen dauern 514 bis 554 s, mit fester Vorlage 509
+bis 542 s. Die Bibliothek bleibt, wie sie ist. Was drei Haltungen kosten, steht im nächsten Abschnitt.
+
+**Geprüft.** Ohne den Schalter lernt die Messkopie dasselbe wie vorher, alle 534 Zahlen der ersten sechs Epochen sind
+gleich. Mit ihm geht die Vorlage so weit, wie es die Bibliothek täte, auf ein Hundertstel Millimeter, und was die
+Bibliothek tut, ist aus ihr selbst ausgedruckt, 9 243 Entscheidungen in vier Stilen. Die Belohnung misst an der Haltung,
+die das Netz davor sah, auf zwei Hundertstel Millimeter.
+
+**Was zu bauen wäre:** für das Nachgehen `sim/nebenan/residual.py` und das Rezept, für die Vorausschau, was im nächsten
+Abschnitt steht. Beides gehört in ein Training von Grund auf. Die Auswertung von ProtoMotions sagt dann etwas anderes
+als bisher: Auch in ihr geht die Vorlage nach, ihre Zahlen sind mit denen früherer Trainings nicht zu vergleichen.
+
+**Was das nicht sagt.** 340 Epochen zeigen, wie schnell ein Netz lernt, nicht, wie gut es am Ende wird. Auch die besten
+der zwölf fallen noch alle sechs Sekunden.
+
+**Werkzeug** in `tools/measure`: `motion_follows.patch`, der zu `spring_lead.patch` und `later_poses.patch` dazukommt,
+`spring_runs.sh` wie bisher und `place_net.c`. Der Weg aus dem README, frischer Arbeitsbaum, drei Patches, gebaut, gibt
+in den ersten sechs Epochen auf jede Zahl genau das Training des ersten Netzes mit drei Haltungen.
+
 ### Mehr Vorausschau verglichen: Doppelt so viele Stücke, im Spiel noch kein Unterschied (25. Dezember 2026)
 
 Der Nutzer wollte vergleichen lassen, ob das Netz besser lernt, wenn es weiter vorausschaut (F103 C1). Bei Aufnahmen
@@ -20433,7 +20536,7 @@ bleibt nur länger bei ihr.
 
 **Im gesteuerten Spiel zeigt sich davon noch nichts.** Die drei Netze mit drei Haltungen stürzen im Mittel 19,0-mal je
 Minute, die mit einer 19,6-mal, und in den ersten 4 s 66 statt 67 % der Figuren. Nach der Regel ist das kein
-Unterschied. Nur die Knochen liegen mit allen dreien etwas näher an der Animation, im Mittel 27 statt 29 cm.
+Unterschied. Nur der fernste Knochen liegt mit allen dreien etwas näher an der Animation, im Mittel 27 statt 29 cm.
 
 **Woran das liegt, gemessen.** Im Spiel ist zweierlei anders als beim Zählen der Stücke: Die Animation geht der Figur
 über den Boden nach (`NB_TRACK_PULL`), und sie wechselt ihre Bewegung, wie der Spieler steuert. Beides lässt sich
@@ -20463,6 +20566,8 @@ berichtigt und änderten sich wenig.)
 viele Stücke. Im Training steht sie fest (C4), dort muss das Netz auch seinen Platz in der Welt halten, im Spiel nicht.
 Ob es besser lernt, wenn sie auch im Training nachgeht, ist nicht gemessen. Dieser Vergleich lohnt sich zuerst, mit
 einer und mit drei Haltungen; danach ist klar, ob die Vorausschau auch im Spiel etwas bringt und eingebaut werden soll.
+(Verglichen am selben Tag: Es lernt damit viel besser, und die Vorausschau hilft dann auch im Spiel, siehe den Abschnitt
+darüber.)
 
 **Was es kostet.** Eine Entscheidung rechnet in der Bibliothek 408 statt 354 µs, 15 % länger, eine Epoche im Training
 3,3 statt 3,2 s. Auf denselben Stücken ruckeln die Körper 3 bis 4 % mehr, gesteuert gleich viel. Auf die Grafikkarte
@@ -20813,8 +20918,8 @@ nachgeführt am 25. Dezember:
 | Punkt | Was fehlt | Wann |
 | --- | --- | --- |
 | Steifigkeit der Federn (F103 C8) | Die Dämpfung ist verglichen und halbiert, der Vorhalt der Ziele bleibt draußen („Federn verglichen“). Die Steifigkeit ist noch die des SMPL-Körpers aus ProtoMotions, eine andere ist nicht verglichen. | vor einem Training von Grund auf |
-| Die Vorlage geht der Figur nach (F103 C4) | Im Spiel tut sie das, im Training steht sie fest in der Welt: Das Netz lernt anders, als es spielt. Geht, ohne ProtoMotions zu ändern, gebaut ist es nicht. Mit einer nachgehenden Vorlage schaffen fertige Netze rund doppelt so viele Stücke; ob sie damit besser lernen, ist nicht verglichen. | als Nächstes, vor einem Training von Grund auf |
-| Mehr Vorausschau (F103 C1) | Verglichen mit drei Paaren kurzer Trainings: Sieht das Netz drei Haltungen voraus statt einer, schafft es doppelt so viele Stücke von Aufnahmen, im gesteuerten Spiel stürzt es gleich oft („Mehr Vorausschau verglichen“). Gebaut ist es nicht. | nach dem Vergleich mit einer nachgehenden Vorlage entscheiden, vor einem Training von Grund auf |
+| Die Vorlage geht der Figur nach (F103 C4) | Verglichen mit sechs Paaren kurzer Trainings: Geht sie auch im Training nach, wie im Spiel, stürzt die Figur im gesteuerten Spiel ein Drittel seltener, mit drei Haltungen voraus fast die Hälfte („Die Vorlage geht im Training nach“). Zu bauen sind `residual.py` und das Rezept, gebaut ist es nicht. | Der Nutzer entscheidet. Vorschlag: einbauen, vor einem Training von Grund auf |
+| Mehr Vorausschau (F103 C1) | Verglichen: Mit drei Haltungen voraus statt einer schafft das Netz doppelt so viele Stücke von Aufnahmen. Im Spiel hilft das nur, wenn die Vorlage auch im Training nachgeht, dann mit 10,3 statt 13,1 Stürzen je Minute („Mehr Vorausschau verglichen“). Zu bauen sind Bibliothek, Simulator, Export und Rezept, gebaut ist es nicht. | Der Nutzer entscheidet. Vorschlag: zusammen mit der nachgehenden Vorlage einbauen, vor einem Training von Grund auf |
 | Die Bank im Training | Die Steuerung über die Bank liefe in ProtoMotions mit, das Netz erlebte die Wechsel mit seinen eigenen Fehlern. Vermutlich der größte Hebel, und der größte Umbau, mehrere Tage. | nach 8d |
 | Aufstehen (E11 R3) | Die Bewegungen für Training 9 sind seit dem 25. Dezember fertig und geprüft (`~/nebenan_t9.pt`), Training und Auswertung passen mit ihnen auf die Grafikkarte. Es fehlt nur das Training selbst. | nach 8d |
 | Fallen und Auffangen im Netz (E11) | Heute verlässt eine Figur, die zu weit von ihrer Animation liegt, das Netz und wird schlaff. Das Netz muss lernen, zu fallen, sich abzufangen und selbst aufzustehen. | mit Training 9 |

@@ -1,0 +1,100 @@
+diff --git a/tools/protomotions/mimic_match8.py b/tools/protomotions/mimic_match8.py
+index 4fe89ff..3e09789 100644
+--- a/tools/protomotions/mimic_match8.py
++++ b/tools/protomotions/mimic_match8.py
+@@ -103,6 +103,8 @@ def fall_error():
+ # Measuring copy only: with NB_AHEAD=3 the network sees the poses 1, 2 and 3 decisions ahead, not only the first
+ AHEAD = int(os.environ.get('NB_AHEAD', '1'))
+ FUTURE = tuple(range(1, AHEAD + 1)) + (10, 20, 30)
++# Measuring copy only: with NB_FOLLOW=1 the motion goes after its figure as the animation does in the library
++FOLLOW = os.environ.get('NB_FOLLOW') == '1'
+ CRITIC_KEY = 'critic_future_poses'
+ LATER_KEY = 'later_poses'
+ 
+@@ -119,7 +121,7 @@ def env_config(robot_cfg, args):
+     old = controls['mimic']
+     controls['mimic'] = ResidualMimicControlConfig(**{
+         f.name: getattr(old, f.name) for f in fields(old) if f.name not in ('_target_', 'future_steps')},
+-        future_steps=FUTURE)
++        future_steps=FUTURE, follow=FOLLOW)
+     observations = dict(config.observation_components)
+     observations['mimic_target_poses'] = MdpComponent.from_kernel(
+         build_max_coords_target_poses, with_velocities=True, future_steps=(1,))
+diff --git a/tools/protomotions/sim/nebenan/residual.py b/tools/protomotions/sim/nebenan/residual.py
+index 46d6ab2..7e105ba 100644
+--- a/tools/protomotions/sim/nebenan/residual.py
++++ b/tools/protomotions/sim/nebenan/residual.py
+@@ -7,6 +7,7 @@ ProtoMotions hands an action function only the action and constants, and a simul
+ mimic control of a residual experiment, ResidualMimicControl, makes itself known here, and the simulator nebenan asks it
+ at every step for the rotations of the bodies of the motion, the same pose the network sees as its target; the action
+ function leaves the offset of the joints out, see residual_action_config."""
++import math
+ from dataclasses import dataclass
+ from typing import Optional
+ 
+@@ -15,6 +16,13 @@ import torch
+ from protomotions.envs.action.config import ActionConfig
+ from protomotions.envs.control.mimic_control import MimicControl, MimicControlConfig
+ 
++# How the animation goes after the bones over the ground in the library: by these half-lives in seconds, the second as
++# the body farthest from where the decision before sent it goes from the first to the second of these distances, see
++# NB_TRACK_PULL and NB_TRACK_PULL_SHORT in src/figure_steer.c and nbTrackPullWeight in src/figure_track.c; in this many
++# steps of the world a decision; and this many decisions pass until the network is shown a pose that went so, as the
++# animation runs NB_TRACK_LEAD decisions ahead of the pose the bones go after, and that one ahead of them
++PULL, PULL_SHORT, PULL_NEAR, PULL_FAR, PULL_STEPS, PULL_WAITS = 0.4, 0.1, 0.3, 0.45, 2, 3
++
+ # The control of the environment of this process, None before one was built
+ source: Optional["ResidualMimicControl"] = None
+ 
+@@ -22,6 +30,8 @@ source: Optional["ResidualMimicControl"] = None
+ @dataclass
+ class ResidualMimicControlConfig(MimicControlConfig):
+     _target_: str = "nebenan.residual.ResidualMimicControl"
++    # The motion goes after its figure over the ground, as the animation does in the library, see advance below
++    follow: bool = False
+ 
+ 
+ class ResidualMimicControl(MimicControl):
+@@ -29,12 +39,41 @@ class ResidualMimicControl(MimicControl):
+         super().__init__(config, inputs)
+         # the clip and the time of every figure when the window was published last, and the rotations of its first pose
+         self._published = None
++        if config.follow:
++            # how far the motion is to go after its figure, the next decision first, and how far it went last
++            self.waits = self.state.add("waits", (PULL_WAITS, 2), torch.float, 0.0)
++            self.went = self.state.add("went", (2,), torch.float, 0.0)
+         global source
+         source = self
+ 
++    def advance(self, state):
++        """With follow the motion goes after its figure: a share of the way from where the decision before sent the
++        anchor body to where it is, over the ground, PULL_WAITS decisions later. ProtoMotions places a motion by the
++        offset of its figure alone, so moving that moves all of its poses."""
++        if self.config.follow:
++            reference = self.inputs.reference
++            off = state.rigid_body_pos - reference.poses_at(None, reference.times).rigid_body_pos
++            far = ((off.norm(dim=-1).amax(1) - PULL_NEAR) / (PULL_FAR - PULL_NEAR)).clamp(0.0, 1.0)
++            far = far * far * (3.0 - 2.0 * far)
++            rate = (1.0 - far) / PULL + far / PULL_SHORT
++            share = PULL_STEPS * (1.0 - torch.exp(-math.log(2.0) * self.inputs.dt / PULL_STEPS * rate))
++            self.went[:] = self.waits[:, 0]
++            self.waits[:, :-1] = self.waits[:, 1:].clone()
++            self.waits[:, -1] = share[:, None] * off[:, self.inputs.robot.anchor_body_index, :2]
++            reference._spawn.respawn_root_offset[:, :2] += self.went
++        return super().advance(state)
++
+     def publish(self, env_ids):
+-        """What MimicControl publishes; keeps the first pose of the window for reference_rotations"""
++        """What MimicControl publishes; keeps the first pose of the window for reference_rotations. With follow the
++        rewards and the end of an episode measure against the pose the decision before was shown, as the library does,
++        not against where the motion has gone since."""
+         published = super().publish(env_ids)
++        if self.config.follow:
++            went = self.went if env_ids is None else self.went[env_ids]
++            for name in ("mimic.ref_state.rigid_body_pos", "mimic.ref_anchor_pos"):
++                places = published[name].clone()
++                places[..., :2] -= went[:, None] if places.ndim == 3 else went
++                published[name] = places
+         reference, rotations = self.inputs.reference, published["mimic.future_rot"][:, 0]
+         spins, before = published["mimic.future_ang_vel"][:, 0], published["mimic.ref_state.rigid_body_rot"]
+         if env_ids is None:
