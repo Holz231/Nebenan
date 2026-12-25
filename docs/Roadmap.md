@@ -20389,6 +20389,72 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Derselbe Stand endet jetzt immer mit demselben Netz (25. Dezember 2026)
+
+Der Nutzer griff den offenen Punkt aus „Trainings-Code durchgesehen“ (24. Dezember) auf: Derselbe Stand endete je nach
+Startzeit mit einem von zwei leicht verschiedenen Netzen. Die Ursache ist gefunden und behoben. Zählt für Proto.
+Trainiert wurde nicht, nur je ein bis sechs Epochen zum Messen.
+
+**Wozu.** Nur wenn derselbe Stand immer gleich endet, zeigt der Vergleich zweier Fassungen allein, was die Änderung
+bewirkt.
+
+**Ursache.** ProtoMotions lässt seine Eingaben, Belohnungen und Abbrüche von torch für die Grafikkarte übersetzen
+(`torch.compile`). Dabei probiert torch für viele Rechnungen mehrere Anordnungen auf der Karte aus, misst ihre Zeit und
+behält die schnellste. Bei einer Summe bestimmt die Anordnung auch, in welcher Reihenfolge addiert wird, und davon hängt
+die letzte Stelle ab. Den Unterschied machte eine einzige Rechnung, `compute_action_smoothness`, der Abzug für
+ruckartige Änderungen der Gelenkziele: Mit einer Figur je Block kam Netz A heraus, mit acht Netz B. In der ersten Epoche
+wichen so 54 von 16 384 Belohnungen ab, um höchstens zwei Einheiten der letzten Stelle, bei gleichen Bewegungen. Das
+Netz lernt daraus, und ab der zweiten Epoche läuft alles auseinander.
+
+**Warum die Startzeit zählte.** Die Wahl steht im Ordner der übersetzten Rechnungen, ohne Angabe unter `/tmp`. Solange
+er da ist, endet jeder Lauf gleich. Ubuntu unter WSL leert `/tmp` bei jedem Start und beendet sich kurz nach dem letzten
+Programm selbst; eine Probedatei war nach 40 s Ruhe weg. Nach einer Pause wählte torch also neu.
+
+**Gebaut:** `sim/nebenan/repeatable.py`, vom Simulator beim Anmelden eingesetzt. Jede Übersetzung bekommt die Option
+`deterministic` von torch, und torch nimmt für jede Summe eine feste Anordnung. Die Dateien von ProtoMotions bleiben,
+wie sie sind.
+
+| 512 Figuren, jedes Mal ein leerer Ordner | Ordner | Netz am Ende |
+| --- | ---: | --- |
+| wie ProtoMotions übersetzt | 8 | 3-mal A, 5-mal B |
+| dasselbe mit `TORCHINDUCTOR_DETERMINISTIC=1` von außen | 4 | 1-mal A, 3-mal B |
+| **jetzt** | 6 | **6-mal dasselbe** |
+
+Verglichen sind nicht nur die Netze, sondern je Lauf 512 Prüfsummen aus zwei Epochen: Aktionen, Simulator, Ziele,
+Belohnungen, Gradienten. Dazu kommen zwei Läufe mit 1 024 Figuren über sechs Epochen mit drei Auswertungen, alle 1 414
+Prüfsummen gleich. Sechs gleiche Netze wären auch mit Glück möglich (rund 9 %). Der direkte Beleg ist die Wahl selbst:
+Vorher nahm torch 39 Rechnungen nach der Zeit, darunter 7 Summen, jetzt 32 und keine Summe. Von diesen 32 fielen 17 in
+den sechs Läufen verschieden aus, und kein Bit änderte sich.
+
+**Kostet nichts Messbares.** Beide Fassungen im selben Lauf, Epoche für Epoche im Wechsel, 1 024 Figuren: Alle 14
+übersetzten Rechnungen zusammen dauern vorher wie jetzt 1,60 ms. Eine Epoche dauert im Mittel der 14 Paare 0,07 s
+länger, bei einem Messfehler von 0,11 s und rund 2,7 s je Epoche.
+
+**Nicht genommen: der eigene Schalter von ProtoMotions,** `--torch-deterministic`. Er verlangt von jeder Rechnung in
+torch eine wiederholbare Fassung, nicht nur von diesen Summen. Ein Lauf damit geht durch, eine Epoche dauert aber rund
+3,8 statt 2,7 s (zehn Epochen in einem eigenen Lauf).
+
+**Verdacht, der sich nicht bestätigt hat:**
+
+- Zufallszahlen: Sie waren in allen Läufen gleich, und ohne Grafikkarte endete ein Lauf mit leerem Ordner wie einer mit
+  vollem.
+- Die Reihenfolge in Pythons Mengen, die bei jedem Start wechselt: Mit festem Startwert und leerem Ordner kamen beide
+  Netze vor, mit vollem Ordner und anderem Startwert blieb es beim selben.
+- Nach jeder Auswertung bleibt das Netz eine Epoche lang unverändert. Das ist Absicht von ProtoMotions
+  (`_skip_next_policy_update`), eine von 200 Epochen.
+
+**Was bleibt:**
+
+- Das Netz von jetzt ist weder A noch B. In der ersten Epoche weichen 28 von 16 384 Belohnungen von denen eines Laufs
+  mit B ab, um höchstens zwei Einheiten der letzten Stelle, weniger als zwischen A und B.
+- Gemessen ist das auf der RTX 4070 SUPER mit torch 2.15. Eine andere Karte oder eine andere Fassung von torch darf
+  anders runden.
+- Mit leerem Ordner dauert ein Start rund 25 s länger. Ein fester Ordner außerhalb von `/tmp`
+  (`TORCHINDUCTOR_CACHE_DIR`) spart das. Nicht gebaut, ein Training läuft Stunden.
+
+Geprüft mit dem neuen `test_repeatable.py`, `test_faster.py`, `test_sim.py` und `smoke_env.py` mit dem Rezept von 8d.
+Die Bibliothek und die Physik des Simulators sind unverändert.
+
 ### Aufstehen nach Aufnahmen geht nicht mehr durch den Boden (25. Dezember 2026)
 
 Der Nutzer wollte den Übergang vom Liegen in die Aufnahme behoben haben („Ja, beheben“). Er ist jetzt in der Bibliothek,
@@ -20569,8 +20635,8 @@ Training 8 hatten 11 seiner 41 Minuten gekostet.
 **Nichts ändert sich am Training.** Alt und neu zur selben Zeit mit derselben Saat gestartet, sind nach vier Epochen mit
 512 Figuren alle Zahlen des Simulators, alle Ziele und alle Gewichte des Netzes auf das Bit dieselben. Auch ein Teil
 einer Auswertung endet gleich. Zu verschiedenen Zeiten gestartet, endete derselbe alte Stand allerdings mit einem von
-zwei Netzen, bei gleichem Simulator in der ersten Epoche. Woran das liegt, ist nicht untersucht; mit der Änderung hat es
-nichts zu tun.
+zwei Netzen, bei gleichem Simulator in der ersten Epoche. Mit der Änderung hatte das nichts zu tun. Seit dem
+25. Dezember ist die Ursache gefunden und behoben („Derselbe Stand endet jetzt immer mit demselben Netz“).
 
 **Gemessen und nicht gebaut:** die Ziele der Gelenke auf allen Kernen zugleich setzen. Das dauert 1,45 statt 1,09 ms,
 die Arbeit ist zu klein für die Threads.

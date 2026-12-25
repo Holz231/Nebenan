@@ -98,11 +98,12 @@ def register():
     """Makes the simulator nebenan known to the factory of ProtoMotions, which has the names of its own fixed"""
     from protomotions.simulator import factory
 
-    from nebenan import faster
+    from nebenan import faster, repeatable
 
     if getattr(factory, "_nebenan_registered", False):
         return
     faster.apply()
+    repeatable.apply()
     known_class, known_config = factory.get_simulator_config_class, factory.simulator_config
 
     def get_simulator_config_class(simulator):

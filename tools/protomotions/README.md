@@ -30,6 +30,8 @@ ist hier nicht gelaufen.
 | `sim/nebenan/simulator.py` | der Simulator `nebenan` für ProtoMotions |
 | `sim/nebenan/faster.py` | rechnet eine Umrechnung von ProtoMotions, die über ein Drittel jeder Epoche kostete, mit demselben Ergebnis schneller; der Simulator setzt sie beim Anmelden ein |
 | `sim/test_faster.py` | stellt sie neben die von ProtoMotions, auf der CPU und der Grafikkarte |
+| `sim/nebenan/repeatable.py` | sorgt dafür, dass derselbe Stand beim Training mit demselben Netz endet, auf das Bit: torch wählt die Anordnung einer Summe beim Übersetzen nicht mehr nach der Zeit; der Simulator setzt es beim Anmelden ein |
+| `sim/test_repeatable.py` | prüft das auf der Grafikkarte an zwei Summen |
 | `sim/run.py` | startet ein Skript von ProtoMotions mit diesem Simulator |
 | `sim/test_sim.py`, `sim/rate_sim.py` | stellen die gemeinsame Bibliothek neben die Kinematik von ProtoMotions und messen ihr Tempo |
 | `export_tracker.py` | schreibt das trainierte Netz aus einem Checkpoint als Datei für die Bibliothek (`nbCreateTracker`) und eine Bewegung dazu, und stellt die Rechnung der Bibliothek neben die von ProtoMotions; läuft in dessen Umgebung über `sim/run.py` |
@@ -362,6 +364,10 @@ bekommt die Höhenkarte um sie.
 `run.py` meldet den Simulator bei ProtoMotions an, das die Namen seiner eigenen fest im Code hat, und startet dann das
 genannte Skript. Die erste Zeile ist der Probelauf und hier gelaufen. Die zweite, das Training, verlangt eine
 Grafikkarte von NVIDIA; hier ist sie nur mit einem auf die CPU gezwungenen Trainer gelaufen, siehe „Geprüft“.
+
+Derselbe Stand mit derselben Saat endet auf derselben Grafikkarte mit demselben Netz, auf das Bit, auch nach einer Pause
+(`sim/nebenan/repeatable.py`, seit dem 25. Dezember 2026). Vorher kam eines von zwei Netzen heraus, je nachdem, welche
+Anordnung einer Summe torch beim Übersetzen gerade schneller fand.
 
 **Geprüft**, auf einer VM mit 4 Kernen, ohne Grafikkarte:
 
