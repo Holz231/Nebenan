@@ -20463,10 +20463,10 @@ ruckelt. Von Training 6 gibt es noch die Stände, im gesteuerten Spiel über all
 sind es 231 m/s³, nach 2 000 bis 8 000 zwischen 247 und 253, nach 10 000 225. Gestürzt ist es in dieser Stunde anfangs
 4-mal, ab Epoche 6 000 nicht mehr.
 
-Auf zwölf der Stile neben seiner eigenen Animation gemessen, ruckelt das fertige Netz von Training 6 2,4-mal so stark
-wie sie (226 gegen 95 m/s³). Die Hände gehen 6,4 statt 3,5 mm hin und her, der Kopf 2,5 statt 1,9 mm: so weit liegen sie
-neben der Mitte zwischen ihren Orten eine Entscheidung davor und danach. Ob man das sieht, ist nicht geprüft; die Demo
-läuft mit diesem Netz.
+Neben der eigenen Animation gemessen, über dieselben 36 Stile, ruckelt das Netz der Demo (Training 6, Mittel der Epochen
+6 000 bis 8 000) 2,4-mal so stark wie sie (236 gegen 99 m/s³). Die Hände gehen 6,3 statt 3,5 mm hin und her, der Kopf
+2,7 statt 2,1 mm: so weit liegen sie neben der Mitte zwischen ihren Orten eine Entscheidung davor und danach. Ob man das
+sieht, ist nicht geprüft; in der Demo lässt es sich ansehen.
 
 **Was das nicht sagt.** Training 6 lernte mit anderen Ausgaben und voller Dämpfung, 8d kann sich anders verhalten. 340
 Epochen zeigen, wie schnell ein Netz lernt. Ob eine Strafe weniger kostet, wenn sie erst dazukommt, sobald das Netz
