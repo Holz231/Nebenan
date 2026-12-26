@@ -20400,6 +20400,97 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Rest des Ruckelns: Die Gelenke werden zu grob gerechnet (26. Dezember 2026)
+
+Auf Wunsch des Nutzers („Rest des Ruckelns“). Es zählt für Proto und für das Spiel. Die Strafen im Training halfen nicht
+(Abschnitt darunter), und rund vier Fünftel des Ruckelns waren nicht erklärt. Gemessen ist an den vorhandenen Netzen,
+ohne Training. Gebaut ist nichts, der Nutzer entscheidet.
+
+**Ein großer Teil kommt aus der Physik.** Box3D rechnet jeden Schritt von 1/60 s in Teilschritten, hier in vier. Mit
+mehr Teilschritten ruckelt dieselbe Figur mit demselben Netz auf denselben Stücken weniger. 320 Stücke von 100STYLE, die
+das Netz nicht kennt, Netz mit Startwert 0:
+
+| Teilschritte | Ruckeln gehend, m/s³ | rennend, m/s³ | durchgehalten von 320 | Zeit je Figur und Schritt |
+| ---: | ---: | ---: | ---: | ---: |
+| 2 | 92 | 196 | 117 | |
+| **4 (heute)** | 91 | 170 | 174 | 0,062 ms |
+| 5 | 80 | 149 | 173 | |
+| 6 | 75 | 139 | 175 | 0,077 ms |
+| 8 | 69 | 129 | 173 | 0,093 ms |
+| 12 | 67 | 122 | 169 | |
+| 16 | 66 | 121 | 172 | 0,159 ms |
+| 32 | 66 | 121 | 169 | |
+| Aufnahmen | 35 | 90 | | |
+
+Mit 16 Teilschritten ist gehend knapp die Hälfte und rennend gut 60 % dessen weg, was die Figur mehr ruckelt als ihre
+Aufnahme, mehr bringt nichts. Acht holen davon das meiste. Die beiden anderen Netze von heute sagen dasselbe: 100 und 96
+werden mit acht 73 und 70, rennend 171 und 174 werden 131 und 133. Vier Schritte von 1/240 s mit je vier Teilschritten
+geben dasselbe wie einer mit 16 (66 und 120): Es zählt, wie kurz ein Teilschritt ist.
+
+**Es sind die Gelenke, nicht der Boden.** In jedem Teilschritt geht Box3D einmal über alle Kontakte und Gelenke, bevor
+es die Knochen bewegt, und einmal danach. Eine Messkopie wiederholt das mit vier Teilschritten viermal, einmal nur für
+die einen, einmal nur für die anderen:
+
+| Viermal statt einmal | gehend | rennend |
+| --- | ---: | ---: |
+| nur die Kontakte, davor und danach | 90 | 167 |
+| nur die Gelenke, danach | 77 | 143 |
+| nur die Gelenke, davor und danach | 73 | 132 |
+| beide, davor und danach | 67 | 122 |
+
+Nach einem Durchgang passen die Gelenke eines Körpers also noch nicht zusammen, und was übrig bleibt, ist ein Teil des
+Ruckelns. Es sitzt überall: am Becken 53 statt 21 in den Aufnahmen, mit 16 Teilschritten 38, an den Händen 132 statt 36
+und dann 95, an den Schienbeinen 127 statt 49 und dann 86 (gehend). Auch im Takt ist es breit verteilt, am stärksten
+zwischen 5 und 9 Hz.
+
+**Was es nicht ist, oder nicht umsonst:**
+
+- **Sprünge der Ziele.** Die Federn bekommen 30-mal in der Sekunde ein neues Ziel. Gehen die Ziele in zwei Schritten
+  dorthin, bleibt es gleich (92 und 174).
+- **Der Boden.** Weichere, zähere oder langsamer trennende Kontakte ändern höchstens ein Zehntel (83 bis 95 und 163 bis
+  174). Ohne Berührungen des Körpers mit sich selbst sind es 87 und 166.
+- **Weichere Gelenke.** Hält Box3D die Knochen mit 30 statt 60 Hz zusammen, sinkt es ohne Mehrkosten auf 70 und 141.
+  Dann verliert das Netz aber mehr Stücke, durchgehalten sind 138 statt 174. Mit 45 Hz sind es 80 und 154 bei 169
+  Stücken. Andere Dämpfungen bringen nichts.
+- **Weniger Zusatzträgheit.** Mit der halben (0,01) sinkt es um 5 % (86 und 161), durchgehalten sind 161. Mit der
+  doppelten steigt es auf 101 und 185.
+
+**Im gesteuerten Spiel** über alle 36 Stile, je Netz 7 200 s und 1 800 Läufe von 4 s, dasselbe Programm wie bei den
+Vergleichen davor. Alle Netze haben mit vier Teilschritten gelernt:
+
+| Netz | Teilschritte | Ruckeln, m/s³ | Stürze je Minute | gestürzt in 4 s | Tempo daneben |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Rezept von heute, Startwerte 0, 1, 2 | 4 | 153, 163, 150 | 10,1; 10,3; 10,2 | 48, 48, 48 % | 1,34; 1,32; 1,26 m/s |
+| Rezept von heute, Startwerte 0, 1, 2 | 6 | 120, 122, 116 | 10,1; 10,9; 10,1 | 48, 50, 48 % | 1,36; 1,41; 1,34 m/s |
+| Rezept von heute, Startwerte 0, 1, 2 | 8 | 110, 107, 107 | 10,8; 11,9; 10,7 | 50, 53, 50 % | 1,36; 1,47; 1,33 m/s |
+| Training 6, das Netz der Demo | 4 | 203 | 0,0 | 0 % | 0,16 m/s |
+| Training 6, das Netz der Demo | 8 | 157 | 0,0 | 0 % | 0,16 m/s |
+
+Mit acht Teilschritten ruckeln die drei kurz trainierten Netze 30 % weniger und stürzen 9 % öfter, mit sechs 23 %
+weniger und 2 % öfter. Das lang trainierte Netz ruckelt mit acht 23 % weniger und stürzt in zwei Stunden kein einziges
+Mal, wie mit vier. Ob Netze, die mit acht lernen, auch so selten stürzen wie die von heute mit vier, sagen erst kurze
+Läufe.
+
+**Was es kostet.** Die Physik einer Figur braucht mit sechs Teilschritten ein Viertel mehr Zeit, mit acht die Hälfte
+mehr. Im Spiel ist das Netz der größere Posten: 16 geführte Figuren brauchen auf einem Thread 4,0 bis 4,3 statt 3,4 bis
+3,7 ms je Schritt. Im Training sind es überschlagen 0,2 s mehr je Epoche von 2,3 bis 2,8 s. Nur die Gelenke zu
+wiederholen, spart nichts: zweimal kostet ein Fünftel mehr und bringt weniger als sechs Teilschritte (82 und 150),
+viermal kostet 60 % mehr und bringt weniger als acht. Bei den Häusern kostet es fast nichts: In den vier Szenen des
+Benchmarks mit beschossenen Häusern, ein Thread, zwei bis drei Läufe neben ComfyUI, braucht ein Bild mit sechs
+Teilschritten 0,88- bis 1,13-mal so lang wie mit vier, mit acht 0,95- bis 1,06-mal. Der Schutt fällt dabei anders,
+deshalb schwankt es in beide Richtungen.
+
+**Was zu entscheiden ist.** Die Zahl der Teilschritte gehört zur Physik, mit der ein Netz lernt, und das Spiel muss
+dieselbe nehmen. Sie sollte deshalb vor 8d feststehen. Vorgeschlagen: Netze kurz mit sechs und acht Teilschritten lernen
+lassen, je drei Startwerte, und nach derselben Regel wie bei den Vergleichen davor gegen die drei von heute stellen.
+
+**Was bleibt.** Auch mit 16 Teilschritten ruckelt die Figur gehend noch fast doppelt so stark wie ihre Aufnahme. Ein
+Fünftel kommt aus den wechselnden Ausgaben für die Beine (Abschnitt darunter, mit vier Teilschritten gemessen). Der Rest
+ist nicht erklärt.
+
+Werkzeuge: `jerk_substeps.py` misst das Ruckeln nach der Zahl der Teilschritte, `solver_sweeps.patch` macht die Teile
+des Lösers schaltbar.
+
 ### Ruckeln verglichen: Keine Strafe hilft genug (26. Dezember 2026)
 
 Auf Wunsch des Nutzers („Ruckeln vergleichen“). Es zählt für Proto. Mit der halben Dämpfung ruckeln die Körper im
@@ -20456,7 +20547,7 @@ drei heutigen Netzen:
 
 Rund ein Fünftel des Ruckelns kommt also aus den wechselnden Ausgaben für die Beine. Dass es danach umso stärker wird
 und die Figuren öfter stürzen, spricht dafür, dass das Netz damit das Gleichgewicht hält und eine Strafe ihm etwas
-nimmt, das es braucht. Das ist eine Deutung. Woher der größere Rest kommt, ist nicht gemessen.
+nimmt, das es braucht. Das ist eine Deutung. Woher der größere Rest kommt, steht im Abschnitt darüber.
 
 **Mit langem Training wird es nicht von allein weniger.** Der Nutzer fragte, ob auch die fertig trainierte Figur
 ruckelt. Von Training 6 gibt es noch die Stände, im gesteuerten Spiel über alle 36 Stile, je 100 s: Nach 1 000 Epochen
@@ -21147,8 +21238,8 @@ und bleiben („Federn verglichen“, „Steifigkeit verglichen“). Was darübe
 
 | Punkt | Was fehlt | Wann |
 | --- | --- | --- |
-| Ruckeln der Bewegungen | Drei Strafen dagegen sind verglichen, keine hilft genug („Ruckeln verglichen“). Rund ein Fünftel kommt aus den wechselnden Ausgaben für die Beine, der Rest ist nicht erklärt. In Training 6 wurde es von Epoche 1 000 bis 10 000 nicht weniger. Offen: ob man es im Spiel sieht, und ob eine Strafe weniger kostet, die erst dazukommt, wenn das Netz sicher steht. | mit dem Netz von 8d messen und ansehen |
-| Zusatzträgheit der Gelenke | 0,02 an jedem Gelenk, wie im SMPL-Körper von ProtoMotions, nicht verglichen. Kleiner Posten. | kurze Läufe, vor einem Training von Grund auf |
+| Ruckeln der Bewegungen | Drei Strafen dagegen sind verglichen, keine hilft genug („Ruckeln verglichen“). Knapp die Hälfte bis 60 % kommen daher, dass Box3D die Gelenke mit vier Teilschritten zu grob rechnet, mit acht ruckelt die Figur ein Viertel bis 30 % weniger („Rest des Ruckelns“). Rund ein Fünftel kommt aus den wechselnden Ausgaben für die Beine. In Training 6 wurde es von Epoche 1 000 bis 10 000 nicht weniger. Offen: ob Netze, die mit sechs oder acht Teilschritten lernen, so selten stürzen wie heute, ob man das Ruckeln im Spiel sieht, und ob eine Strafe weniger kostet, die erst dazukommt, wenn das Netz sicher steht. | die Teilschritte vor 8d, der Rest mit dem Netz von 8d |
+| Zusatzträgheit der Gelenke | 0,02 an jedem Gelenk, wie im SMPL-Körper von ProtoMotions, nicht im Training verglichen. An fertigen Netzen ruckelt die Figur mit der halben 5 % weniger und mit der doppelten ein Zehntel mehr. Kleiner Posten. | kurze Läufe, vor einem Training von Grund auf |
 | Die Bank im Training | Die Steuerung über die Bank liefe in ProtoMotions mit, das Netz erlebte die Wechsel mit seinen eigenen Fehlern. Vermutlich der größte Hebel, und der größte Umbau, mehrere Tage. | nach 8d |
 | Aufstehen (E11 R3) | Die Bewegungen für Training 9 sind seit dem 25. Dezember fertig und geprüft (`~/nebenan_t9.pt`), Training und Auswertung passen mit ihnen auf die Grafikkarte. Es fehlt nur das Training selbst. | nach 8d |
 | Fallen und Auffangen im Netz (E11) | Heute verlässt eine Figur, die zu weit von ihrer Animation liegt, das Netz und wird schlaff. Das Netz muss lernen, zu fallen, sich abzufangen und selbst aufzustehen. Steht es selbst auf, sollte die Animation ihm auch dabei nachgehen, wie im Training; heute tut sie das nur beim Steuern nach einer Bank. | mit Training 9 |

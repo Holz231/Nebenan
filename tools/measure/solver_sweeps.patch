@@ -1,0 +1,175 @@
+diff --git a/extern/box3d/src/joint.c b/extern/box3d/src/joint.c
+index 689e069..107867c 100644
+--- a/extern/box3d/src/joint.c
++++ b/extern/box3d/src/joint.c
+@@ -21,6 +21,20 @@
+ #include <stdio.h>
+ #include <string.h>
+ 
++// Measuring copy: a number out of the environment, read once
++#include <stdlib.h>
++static float nbEnv( const char* name, float none )
++{
++	const char* text = getenv( name );
++	return text != NULL ? (float)atof( text ) : none;
++}
++static float nbJointHertz, nbJointDamping;
++__attribute__( ( constructor ) ) static void nbReadJoints( void )
++{
++	nbJointHertz = nbEnv( "NB_JOINT_HERTZ", 0.0f );
++	nbJointDamping = nbEnv( "NB_JOINT_DAMPING", 0.0f );
++}
++
+ static b3JointDef b3DefaultJointDef( void )
+ {
+ 	b3JointDef def = { 0 };
+@@ -1607,7 +1621,9 @@ void b3PrepareJoint( b3JointSim* joint, b3StepContext* context, int domain )
+ {
+ 	// Clamp joint hertz based on the time step to reduce jitter.
+ 	float hertz = b3MinFloat( joint->constraintHertz, 0.25f * context->inv_h );
+-	joint->constraintSoftness = b3MakeSoft( hertz, joint->constraintDampingRatio, context->h );
++	hertz = nbJointHertz > 0.0f ? nbJointHertz : hertz;
++	float dampingRatio = nbJointDamping > 0.0f ? nbJointDamping : joint->constraintDampingRatio;
++	joint->constraintSoftness = b3MakeSoft( hertz, dampingRatio, context->h );
+ 
+ 	switch ( joint->type )
+ 	{
+diff --git a/extern/box3d/src/solver.c b/extern/box3d/src/solver.c
+index 702832b..b6afb52 100644
+--- a/extern/box3d/src/solver.c
++++ b/extern/box3d/src/solver.c
+@@ -27,8 +27,24 @@
+ #include <string.h>
+ 
+ // these are useful for solver testing
+-#define ITERATIONS 1
+-#define RELAX_ITERATIONS 1
++
++// Measuring copy: a number out of the environment, read once
++#include <stdlib.h>
++static float nbEnv( const char* name, float none )
++{
++	const char* text = getenv( name );
++	return text != NULL ? (float)atof( text ) : none;
++}
++static int nbSolveTimes, nbRelaxTimes, nbOnly;
++static _Thread_local int nbRound; // the sweep of this stage, 0 the first; the runs here use one worker a world
++__attribute__( ( constructor ) ) static void nbReadTimes( void )
++{
++	nbSolveTimes = (int)nbEnv( "NB_SOLVE", 1.0f );
++	nbRelaxTimes = (int)nbEnv( "NB_RELAX", 1.0f );
++	nbOnly = (int)nbEnv( "NB_ONLY", 0.0f ); // sweeps after the first: 1 joints alone, 2 contacts alone
++}
++#define ITERATIONS nbSolveTimes
++#define RELAX_ITERATIONS nbRelaxTimes
+ 
+ #if ( defined( __GNUC__ ) || defined( __clang__ ) ) && ( defined( __i386__ ) || defined( __x86_64__ ) )
+ static void b3Pause( void )
+@@ -1334,6 +1350,10 @@ static void b3ExecuteBlock( b3SolverStage* stage, b3StepContext* context, b3Solv
+ 			break;
+ 
+ 		case b3_stageSolve:
++			if ( nbRound > 0 && nbOnly == ( blockType == b3_graphJointBlock ? 2 : 1 ) )
++			{
++				break;
++			}
+ 			if ( blockType == b3_graphJointBlock )
+ 			{
+ 				bool useBias = true;
+@@ -1354,6 +1374,10 @@ static void b3ExecuteBlock( b3SolverStage* stage, b3StepContext* context, b3Solv
+ 			break;
+ 
+ 		case b3_stageRelax:
++			if ( nbRound > 0 && nbOnly == ( blockType == b3_graphJointBlock ? 2 : 1 ) )
++			{
++				break;
++			}
+ 			if ( blockType == b3_graphJointBlock )
+ 			{
+ 				bool useBias = false;
+@@ -2237,6 +2261,7 @@ static void b3SolverTask( void* taskContext )
+ 			// Solve constraints
+ 			for ( int j = 0; j < ITERATIONS; ++j )
+ 			{
++				nbRound = j;
+ 				// Overflow constraints have lower priority. Typically these are dynamic-vs-dynamic.
+ 				overflowTicks = b3GetTicks();
+ 				B3_OVERFLOW_ZONE( b3ExecuteOverflowJoints( b3_stageSolve, context ) );
+@@ -2272,6 +2297,7 @@ static void b3SolverTask( void* taskContext )
+ 			// Relax constraints
+ 			for ( int j = 0; j < RELAX_ITERATIONS; ++j )
+ 			{
++				nbRound = j;
+ 				overflowTicks = b3GetTicks();
+ 				B3_OVERFLOW_ZONE( b3ExecuteOverflowJoints( b3_stageRelax, context ) );
+ 				syncBits = ( knotSyncIndex << 16 ) | iterationStageIndex;
+@@ -5985,6 +6011,7 @@ void b3Solve( b3World* world, b3StepContext* stepContext )
+ 									   activeColorIndices );
+ 			for ( int j = 0; j < ITERATIONS; ++j )
+ 			{
++				nbRound = j;
+ 				stage = b3InitStage( stage, b3_stageSolve, knotBlocks, knotBlockCount, UINT8_MAX );
+ 				stage = b3InitColorStages( stage, b3_stageSolve, 1, activeColorCount, graphColorBlocks, graphBlockCounts,
+ 										   activeColorIndices );
+@@ -5992,6 +6019,7 @@ void b3Solve( b3World* world, b3StepContext* stepContext )
+ 			stage = b3InitStage( stage, b3_stageIntegratePositions, bodyBlocks, bodyDim.count, UINT8_MAX );
+ 			for ( int j = 0; j < RELAX_ITERATIONS; ++j )
+ 			{
++				nbRound = j;
+ 				stage = b3InitStage( stage, b3_stageRelax, knotBlocks, knotBlockCount, UINT8_MAX );
+ 				stage = b3InitColorStages( stage, b3_stageRelax, 1, activeColorCount, graphColorBlocks, graphBlockCounts,
+ 										   activeColorIndices );
+diff --git a/tools/protomotions/sim/match_check.c b/tools/protomotions/sim/match_check.c
+index 811921d..3dd186e 100644
+--- a/tools/protomotions/sim/match_check.c
++++ b/tools/protomotions/sim/match_check.c
+@@ -72,6 +72,14 @@
+ #include <stdlib.h>
+ #include <string.h>
+ 
++// Measuring copy: the substeps of every step out of the environment, 4 without
++static void StepBySubSteps( nbWorldId world, float seconds, int subSteps )
++{
++	const char* text = getenv( "NB_SUBSTEPS" );
++	nbWorld_Step( world, seconds, text != NULL ? atoi( text ) : subSteps );
++}
++#define nbWorld_Step StepBySubSteps
++
+ #define BONES nb_humanoidBoneCount
+ #define BODY 13
+ #define RATE 60
+diff --git a/tools/protomotions/sim/nebenan_sim.c b/tools/protomotions/sim/nebenan_sim.c
+index b8a7425..0354ead 100644
+--- a/tools/protomotions/sim/nebenan_sim.c
++++ b/tools/protomotions/sim/nebenan_sim.c
+@@ -250,6 +250,19 @@ NBSIM_API int nbsim_create( int envCount, int worldCount, int gravity, float fri
+ 		{
+ 			wd.gravity = b3Vec3_zero;
+ 		}
++		// Measuring copy: the contacts and the limit on their hertz by the environment
++		if ( getenv( "NB_CONTACT_HERTZ" ) )
++		{
++			wd.contactHertz = (float)atof( getenv( "NB_CONTACT_HERTZ" ) );
++		}
++		if ( getenv( "NB_CONTACT_DAMPING" ) )
++		{
++			wd.contactDampingRatio = (float)atof( getenv( "NB_CONTACT_DAMPING" ) );
++		}
++		if ( getenv( "NB_CONTACT_SPEED" ) )
++		{
++			wd.contactSpeed = (float)atof( getenv( "NB_CONTACT_SPEED" ) );
++		}
+ 		s.physics[w] = b3CreateWorld( &wd );
+ 		b3BodyDef bd = b3DefaultBodyDef();
+ 		b3ShapeDef sd = b3DefaultShapeDef();
+@@ -304,6 +317,10 @@ NBSIM_API int nbsim_create( int envCount, int worldCount, int gravity, float fri
+ 				b3Filter filter = b3Shape_GetFilter( shapes[k] );
+ 				filter.categoryBits = 2;
+ 				filter.maskBits = 1;
++				if ( getenv( "NB_NO_SELF" ) )
++				{
++					filter.groupIndex = 0;
++				}
+ 				b3Shape_SetFilter( shapes[k], filter, false );
+ 			}
+ 			env->shapeCount[i] = count < 4 ? count : 4;
