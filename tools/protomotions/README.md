@@ -90,11 +90,11 @@ ist hier nicht gelaufen.
   Standhöhe der Bibliothek ist 0,96 m, ihre Figur steht mit leicht gebeugten Knien.
 
 Was in `nebenan.py` steht, gehört dem Trainer und nicht der Bibliothek: wie steif und wie gedämpft seine Motoren ein
-Gelenk halten, nach Körperteil so, wie ProtoMotions es für seinen SMPL-Körper hat (Beine 800 und 80, Rumpf 1000 und
-100, Hals, Kopf und Arme 500 und 50, Hände 300 und 30), dieselbe Zusatzträgheit 0,02 an jedem Gelenk, und 30
-Entscheidungen je Sekunde, jeder zweite Schritt der Bibliothek. Die Datei folgt `protomotions/robot_configs/smpl.py`
-von ProtoMotions (NVIDIA, Apache-2.0), Herkunft und Änderungen stehen in ihrem Kopf; diese Werte bleiben in diesem
-Ordner und kommen nicht in die Bibliothek.
+Gelenk halten, nach Körperteil so, wie ProtoMotions es für seinen SMPL-Körper hat (Beine 800 und 80, Rumpf 1000 und 100,
+Hals, Kopf und Arme 500 und 50, Hände 300 und 30), dieselbe Zusatzträgheit 0,02 an jedem Gelenk (keine, halb und doppelt
+so viel lernen am 26. Dezember 2026 nicht besser), und 30 Entscheidungen je Sekunde, jeder zweite Schritt der
+Bibliothek. Die Datei folgt `protomotions/robot_configs/smpl.py` von ProtoMotions (NVIDIA, Apache-2.0), Herkunft und
+Änderungen stehen in ihrem Kopf; diese Werte bleiben in diesem Ordner und kommen nicht in die Bibliothek.
 
 ## Geprüft
 
@@ -3559,7 +3559,8 @@ Am selben Tag kamen zwei weitere Änderungen dazu, beide für das gesteuerte Spi
 Haltungen voraus sind eingebaut“ in `docs/Roadmap.md`. **Die Bewegung geht der Figur nach** (`follow=True`): Sie steht
 nicht mehr fest in der Welt, sondern rückt über den Boden der Figur nach, wie es die Bibliothek mit der Animation einer
 gesteuerten Figur tut. **Das Netz sieht drei Haltungen voraus** statt einer (`SEEN`). Kurz trainierte Netze stürzen
-damit im gesteuerten Spiel 10,3- statt 19,7-mal je Minute.
+damit im gesteuerten Spiel 10,3- statt 19,7-mal je Minute, nach der Zählung von damals, die rund ein Sechstel zu hoch
+war.
 
 Am 26. Dezember 2026 kamen **acht Teilschritte** dazu (`substeps` in `sim/nebenan/simulator.py`): Box3D rechnet jeden
 Schritt von 1/60 s in acht statt vier Teilen, im Training wie im Spiel. Kurz trainierte Netze ruckeln damit 27 % weniger

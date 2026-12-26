@@ -771,7 +771,9 @@ static void Report( const char* name, Watch* w, int switches )
 	{
 		printf( ", pushes %d, falls after a push %d", w->pushes, w->pushFalls );
 	}
-	printf( "\n" );
+	// The time to count its falls over: random and pad go on to the end of a part, longer than they were asked to,
+	// and a figure on the ground does not fall
+	printf( ", on its feet %.2f s\n", (double)w->updates / RATE );
 }
 
 static uint32_t Hash( Scene* s )

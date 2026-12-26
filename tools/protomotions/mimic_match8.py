@@ -50,6 +50,10 @@
   solved, and the bones jerk. Three networks of 340 epochs that learnt and played with 8 jerk 27 % less than three with
   4, 114 instead of 155 m/s^3 steered at random, and fall 9.8 instead of 10.2 times a minute.
 
+The falls a minute above are as they were counted until 26 December 2026, by about a sixth too many for all networks
+alike, see tools/measure/steered_nets.py. The armature of the joints stays 0.02: a network that learnt with none fell
+far more often, with half and with twice of it none got better, see docs/Roadmap.md.
+
 Everything else as in mimic_match7.py (the pushes, the critic sees 1/3, 2/3 and 1 s ahead, exploration per motion),
 but an episode ends at 0.5 m again as in training 6, see TERMINATE; written out here as ProtoMotions loads a copy of this
 file from its results folder. Pass it to

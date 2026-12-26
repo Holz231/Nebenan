@@ -20400,7 +20400,71 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Zusatzträgheit verglichen: 0,02 bleibt (26. Dezember 2026)
+
+Auf Wunsch des Nutzers. Es zählt für Proto. Jedes Gelenk des Trainings trägt eine Zusatzträgheit von 0,02 kg m², die
+Armature von MuJoCo, wie im SMPL-Körper von ProtoMotions. Verglichen sind keine, die halbe (0,01) und die doppelte
+(0,04), je ein kurzes Training mit dem heutigen Rezept: 3 008 Stücke, 1 024 Figuren, 340 Epochen. **Keine ist besser,
+gebaut ist nichts, das Rezept von 8d bleibt.**
+
+| Zusatzträgheit, kg m² | Startwert | Ruckeln, m/s³ | Stürze je Minute | andere Steuerung | Tempo daneben, m/s | wie mit Gamepad | mit Stößen |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **0,02 (heute)** | 0 | 119 | 8,1 | 9,0 | 1,23 | 5,7 | 11,6 |
+| **0,02 (heute)** | 1 | 112 | 8,5 | 9,8 | 1,33 | 7,1 | 13,3 |
+| **0,02 (heute)** | 2 | 111 | 8,5 | 9,6 | 1,23 | 7,3 | 12,8 |
+| keine | 0 | 143 | 13,8 | 15,0 | 1,93 | 12,8 | 18,1 |
+| 0,01 | 0 | 124 | 9,0 | 10,5 | 1,31 | 6,2 | 13,1 |
+| 0,04 | 0 | 111 | 8,4 | 9,6 | 1,30 | 7,1 | 13,0 |
+
+Die Stürze sind schon richtig gezählt, siehe den Abschnitt darunter, „andere Steuerung“ ist dieselbe Messung mit zwei
+weiteren Startwerten der Steuerung.
+
+**Die Regel** stand vor dem ersten Lauf fest: Weiter kommt ein Wert, der weniger ruckelt als jedes der drei heutigen
+Netze und höchstens 10 % öfter stürzt als sie im Mittel, oder seltener stürzt als jedes und höchstens 5 % mehr ruckelt.
+Erst dann hätte er zwei weitere Startwerte bekommen. Angewandt ist sie auf die Zahlen nach der alten Zählung, für die
+sie geschrieben war: heute 9,5, 10,0 und 10,0 Stürze, ohne Zusatzträgheit 17,1, mit der halben 10,7, mit der doppelten
+9,9.
+
+- **Ohne** stürzt das Netz weit öfter und ruckelt mehr. Die Gelenke der leichten Knochen brauchen sie also auch mit acht
+  Teilschritten.
+- **Die halbe** ruckelt mit 124 mehr als jedes der drei heutigen Netze und stürzt nicht seltener. An fertigen Netzen,
+  die mit 0,02 gelernt hatten, ruckelte die Figur mit ihr noch 5 % weniger („Rest des Ruckelns“). Das überträgt sich
+  nicht auf ein Netz, das mit ihr lernt.
+- **Die doppelte** ist gleichauf. Sie scheiterte knapp: 111,01 gegen 110,93 m/s³ beim ruhigsten heutigen Netz. Gewinnen
+  hätte sie im Mittel mindestens 5 % weniger ruckeln müssen, und 111 liegt 3 % unter dem heutigen Mittel von 114. Mit
+  einem Startwert ist ein kleiner Vorteil nicht auszuschließen.
+
+**Werkzeug** in `tools/measure`: `spring_armature.patch` gibt dem Rezept den Schalter `NB_SPRING_ARMATURE` und
+`nebenan_match_check` die Zeile mit dem Ruckeln. Er löst dafür `spring_stiffness.patch` ab, der auf den heutigen Stand
+nicht mehr passt.
+
+### Stürze je Minute waren zu hoch gezählt (26. Dezember 2026)
+
+Beim Bau der Steuerung ins Training passten die Stürze im Simulator nicht zu denen im Spiel. Der Fehler lag in der
+Messung: `steered_nets.py` teilte durch die Zeit, die es bei `nebenan_match_check` bestellt hatte. Das Programm spielt
+aber jeden Teil der Steuerung zu Ende und damit 9 bis 37 % länger. **Alle Stürze je Minute aus `steered_nets.py` in den
+Abschnitten vom 25. und 26. Dezember sind zu hoch angegeben.** Richtig ist, bei zufälliger Steuerung, rund das
+0,85-Fache bei etwa 10 angegebenen Stürzen und das 0,8-Fache bei etwa 20, wie mit dem Gamepad gesteuert das 0,78-Fache,
+mit Stößen das 0,84-Fache. Die drei Netze mit dem heutigen Rezept stürzen also 8,1-, 8,5- und 8,5-mal je Minute statt
+9,5-, 10,0- und 10,0-mal.
+
+**Kein Vergleich kippt.** Alle Netze bekamen dieselbe Steuerung und dieselbe Zeit. Die alte Zählung verschiebt das
+Verhältnis zweier Netze nur so weit, wie sie verschieden lange am Boden liegen: bei 10 % mehr Stürzen um rund 1 Punkt.
+So knapp war keine Entscheidung.
+
+**Auch „gestürzt in 4 s“ war nicht, was es hieß.** Das Programm hängt seine Läufe aneinander, die Figur begann also
+nicht jedes Mal aus dem Stand. Und mit demselben Startwert zieht es dieselbe Steuerung wie für die Stürze je Minute: Die
+zweite Zahl war derselbe Lauf, nur 30 % länger. Wo eine Regel „in beiden Zahlen“ verlangte, war das wenig mehr als eine.
+
+**Behoben:** `nebenan_match_check` sagt am Ende der Zeile `all`, wie lange die Figur auf den Füßen war,
+`steered_nets.py` teilt dadurch und lehnt ein Programm ab, das es nicht sagt. Statt der 4 s misst es noch einmal mit
+zwei anderen Startwerten der Steuerung. Gespielt wird Bit für Bit wie vorher. Die Tabellen darunter behalten ihre
+Zahlen, mit einem Hinweis. `after_catch.sh` zählt seine Zeit selbst und war nicht betroffen.
+
 ### Acht Teilschritte statt vier: verglichen und eingebaut (26. Dezember 2026)
+
+*Die Stürze je Minute in diesem Abschnitt sind nach der alten Zählung rund ein Sechstel zu hoch, siehe „Stürze je Minute
+waren zu hoch gezählt“.*
 
 Auf Wunsch des Nutzers („wenn der Vorsprung hält, das bessere einbauen“). Es zählt für Proto und für das Spiel. Im
 Abschnitt darunter ruckelte dieselbe Figur mit mehr Teilschritten weniger, stürzte mit acht aber 9 % öfter. Offen war,
@@ -20473,6 +20537,9 @@ Bewegungen zum Aufstehen für Training 9 stammen aus Stürzen mit vier Teilschri
 den wechselnden Ausgaben für die Beine, der Rest ist nicht erklärt. Ob man es im Spiel sieht, ist nicht beurteilt.
 
 ### Rest des Ruckelns: Die Gelenke werden zu grob gerechnet (26. Dezember 2026)
+
+*Die Stürze je Minute in diesem Abschnitt sind nach der alten Zählung rund ein Sechstel zu hoch, siehe „Stürze je Minute
+waren zu hoch gezählt“.*
 
 Auf Wunsch des Nutzers („Rest des Ruckelns“). Es zählt für Proto und für das Spiel. Die Strafen im Training halfen nicht
 (Abschnitt darunter), und rund vier Fünftel des Ruckelns waren nicht erklärt. Gemessen ist an den vorhandenen Netzen,
@@ -20566,6 +20633,9 @@ des Lösers schaltbar.
 
 ### Ruckeln verglichen: Keine Strafe hilft genug (26. Dezember 2026)
 
+*Die Stürze je Minute in diesem Abschnitt sind nach der alten Zählung rund ein Sechstel zu hoch, siehe „Stürze je Minute
+waren zu hoch gezählt“.*
+
 Auf Wunsch des Nutzers („Ruckeln vergleichen“). Es zählt für Proto. Mit der halben Dämpfung ruckeln die Körper im
 gesteuerten Spiel 28 % mehr als mit der ganzen. Verglichen ist, ob eine Strafe im Training das senkt, ohne dass die
 Figur öfter stürzt. Keine senkt es genug. Gebaut ist nichts, das Rezept von 8d bleibt.
@@ -20642,6 +20712,9 @@ und `jerk_animation.patch` misst im gesteuerten Spiel die Animation daneben. Ohn
 Epochen auf alle 356 Zahlen wie das Rezept.
 
 ### Steifigkeit verglichen: Die Federn bleiben, wie sie sind (26. Dezember 2026)
+
+*Die Stürze je Minute in diesem Abschnitt sind nach der alten Zählung rund ein Sechstel zu hoch, siehe „Stürze je Minute
+waren zu hoch gezählt“.*
 
 Auf Wunsch des Nutzers („Steifigkeit vergleichen“, F103 C8). Es zählt für Proto. Die Steifigkeit der Gelenke im Training
 ist die, die ProtoMotions seinem eigenen Körper gibt, und war nie geprüft. Doppelt und halb so steif sind nicht besser.
@@ -20793,6 +20866,9 @@ das ist dann zu messen.
 
 ### Die Vorlage geht im Training nach: Im Spiel ein Drittel bis fast die Hälfte weniger Stürze (25. Dezember 2026)
 
+*Die Stürze je Minute in diesem Abschnitt sind nach der alten Zählung rund ein Sechstel zu hoch, siehe „Stürze je Minute
+waren zu hoch gezählt“.*
+
 Der Nutzer wollte vergleichen lassen, ob das Netz besser lernt, wenn die Animation der Figur schon im Training nachgeht,
 so wie im Spiel (F103 C4). Das tut es, deutlicher als alles, was bisher in kurzen Trainings verglichen ist, und damit
 hilft auch die Vorausschau im Spiel. Das zählt für Proto. Gebaut ist beides seit demselben Tag, siehe den Abschnitt
@@ -20894,6 +20970,9 @@ in den ersten sechs Epochen auf jede Zahl genau das Training des ersten Netzes m
 
 ### Mehr Vorausschau verglichen: Doppelt so viele Stücke, im Spiel noch kein Unterschied (25. Dezember 2026)
 
+*Die Stürze je Minute in diesem Abschnitt sind nach der alten Zählung rund ein Sechstel zu hoch, siehe „Stürze je Minute
+waren zu hoch gezählt“.*
+
 Der Nutzer wollte vergleichen lassen, ob das Netz besser lernt, wenn es weiter vorausschaut (F103 C1). Bei Aufnahmen
 lernt es deutlich besser, im gesteuerten Spiel ist davon nach 340 Epochen fast nichts zu sehen. Das zählt für Proto.
 Gemessen ist es, gebaut ist es nicht; das entscheidet der Nutzer.
@@ -20985,6 +21064,9 @@ Haltungen sind nicht verglichen: Jede weitere hieße, dass die Figur 1/30 s spä
 gibt vom Patch bis zur Zählung dasselbe Netz und dieselben Stücke; nur das Training selbst lief dabei nicht noch einmal.
 
 ### Federn verglichen: Mit halber Dämpfung lernt das Netz schneller (25. Dezember 2026)
+
+*Die Stürze je Minute in diesem Abschnitt sind nach der alten Zählung rund ein Sechstel zu hoch, siehe „Stürze je Minute
+waren zu hoch gezählt“.*
 
 Der Nutzer wollte die Federn vergleichen lassen und entschied nach den ersten sechs Läufen: „wenn der Vorsprung hält,
 halbe Dämpfung einbauen“. Er hält, und das Rezept von 8d hat jetzt die halbe Dämpfung. Das zählt für Proto. Die Figur
@@ -21313,7 +21395,7 @@ verglichen“). Was darüber hinaus fehlt, nachgeführt am 26. Dezember:
 | Punkt | Was fehlt | Wann |
 | --- | --- | --- |
 | Ruckeln der Bewegungen | Seit dem 26. Dezember rechnet Box3D mit acht statt vier Teilschritten: Netze, die so lernen, ruckeln 27 % weniger und stürzen nicht öfter („Acht Teilschritte statt vier“). Drei Strafen im Training sind verglichen, keine hilft genug („Ruckeln verglichen“). Mit vier Teilschritten gemessen kam rund ein Fünftel aus den wechselnden Ausgaben für die Beine, und in Training 6 wurde es von Epoche 1 000 bis 10 000 nicht weniger. Offen: ob man den Rest im Spiel sieht, und ob eine Strafe weniger kostet, die erst dazukommt, wenn das Netz sicher steht. | mit dem Netz von 8d |
-| Zusatzträgheit der Gelenke | 0,02 an jedem Gelenk, wie im SMPL-Körper von ProtoMotions, nicht im Training verglichen. An fertigen Netzen ruckelt die Figur mit der halben 5 % weniger und mit der doppelten ein Zehntel mehr. Kleiner Posten. | kurze Läufe, vor einem Training von Grund auf |
+| Zusatzträgheit der Gelenke | Erledigt am 26. Dezember: keine, halb und doppelt so viel sind nicht besser, 0,02 bleibt („Zusatzträgheit verglichen“). | erledigt |
 | Die Bank im Training | Die Steuerung über die Bank liefe in ProtoMotions mit, das Netz erlebte die Wechsel mit seinen eigenen Fehlern. Vermutlich der größte Hebel, und der größte Umbau, mehrere Tage. | nach 8d |
 | Aufstehen (E11 R3) | Die Bewegungen für Training 9 sind seit dem 25. Dezember fertig und geprüft (`~/nebenan_t9.pt`), Training und Auswertung passen mit ihnen auf die Grafikkarte. Es fehlt nur das Training selbst. | nach 8d |
 | Fallen und Auffangen im Netz (E11) | Heute verlässt eine Figur, die zu weit von ihrer Animation liegt, das Netz und wird schlaff. Das Netz muss lernen, zu fallen, sich abzufangen und selbst aufzustehen. Steht es selbst auf, sollte die Animation ihm auch dabei nachgehen, wie im Training; heute tut sie das nur beim Steuern nach einer Bank. | mit Training 9 |

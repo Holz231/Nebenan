@@ -1,0 +1,134 @@
+diff --git a/tools/protomotions/mimic_match8.py b/tools/protomotions/mimic_match8.py
+index 8fcb0db..8f54150 100644
+--- a/tools/protomotions/mimic_match8.py
++++ b/tools/protomotions/mimic_match8.py
+@@ -180,22 +180,25 @@ HIT_IMPULSE = (10.0, 80.0)
+ 
+ # How much of the damping of nebenan.py, which is that of ProtoMotions, the springs have, see the docstring
+ DAMPING = 0.5
++# Measuring copy: NB_SPRING_ARMATURE another armature of every joint in kg m^2 than the 0.02 of nebenan.py
++ARMATURE = float(os.environ.get('NB_SPRING_ARMATURE', '0.02'))
+ 
+ 
+-def soften(robot_cfg, share):
++def soften(robot_cfg, share, armature=0.02):
+     """Leaves the springs that share of their damping. A run saves only what the robot gives by part of the body, and
+     ProtoMotions works the values of the joints out of it anew when the run goes on and when its network is exported: a
+     change of the joints alone would be gone by then, see sim/test_springs.py."""
+     control = robot_cfg.control
+-    control.override_control_info = {part: replace(values, damping=share * values.damping)
++    control.override_control_info = {part: replace(values, damping=share * values.damping, armature=armature)
+                                      for part, values in control.override_control_info.items()}
++    print('springs: %g times the damping of nebenan.py, armature %g kg m^2' % (share, armature))
+     del control.control_info
+     control.initialize_control_info(robot_cfg.asset)
+ 
+ 
+ def configure_robot_and_simulator(robot_cfg, simulator_cfg, args):
+     _mimic.configure_robot_and_simulator(robot_cfg, simulator_cfg, args)
+-    soften(robot_cfg, DAMPING)
++    soften(robot_cfg, DAMPING, ARMATURE)
+     push = PushDomainRandomizationConfig(push_interval_range=(1.5, 4.0), max_linear_velocity=(0.5, 0.5, 0.15),
+                                          max_angular_velocity=(0.4, 0.4, 0.4))
+     randomization = simulator_cfg.domain_randomization
+diff --git a/tools/protomotions/sim/match_check.c b/tools/protomotions/sim/match_check.c
+--- a/tools/protomotions/sim/match_check.c
++++ b/tools/protomotions/sim/match_check.c
+@@ -331,6 +331,59 @@
+ static float toggleOn = 3.0f, toggleOff = 3.0f;
+ static int togglePhase, toggleSince, toggleAsked, toggleWindow, toggleKind, toggleSteps;
+ static int stops, retracks, retrackFalls, askNever, animatedUpdates, trackedUpdates;
++
++// Measuring copy: the jerk of the bones, how fast their acceleration changes, over four places a decision apart between
++// which the network drove the figure, and only where it goes on driving it for half a second, so a fall does not count
++static float tremblings[400000];
++static int trembled;
++static b3Pos trembleAt[4][BONES];
++static float trembleWait[16];
++static int trembleHeld, trembleTurn;
++
++static int SortFloats( const void* a, const void* b )
++{
++	float x = *(const float*)a, y = *(const float*)b;
++	return x < y ? -1 : x > y;
++}
++
++static void TrembleWatch( nbFigureId f, bool tracked )
++{
++	trembleTurn += 1;
++	if ( tracked == false )
++	{
++		trembleHeld = 0;
++		return;
++	}
++	if ( trembleTurn % 2 )
++	{
++		return;
++	}
++	for ( int i = 0; i < BONES; ++i )
++	{
++		trembleAt[0][i] = trembleAt[1][i];
++		trembleAt[1][i] = trembleAt[2][i];
++		trembleAt[2][i] = trembleAt[3][i];
++		trembleAt[3][i] = b3Body_GetPosition( nbFigure_GetBody( f, i ) );
++	}
++	trembleHeld += 1;
++	if ( trembleHeld < 4 )
++	{
++		return;
++	}
++	float sum = 0.0f;
++	for ( int i = 0; i < BONES; ++i )
++	{
++		b3Vec3 a = b3SubPos( trembleAt[3][i], trembleAt[0][i] ), b = b3SubPos( trembleAt[2][i], trembleAt[1][i] );
++		sum += b3Length( b3Sub( a, b3MulSV( 3.0f, b ) ) ) * 27000.0f / BONES;
++	}
++	// it counts half a second later, if the network still drives the figure then
++	int slot = trembleHeld % 16;
++	if ( trembleHeld >= 4 + 15 && trembled < 400000 )
++	{
++		tremblings[trembled++] = trembleWait[slot];
++	}
++	trembleWait[slot] = sum;
++}
+ static int retracksRun, retrackFallsRun;
+ static bool retrackRun;
+ static float retrackSoonest;
+@@ -605,6 +658,7 @@
+ 		nbWorld_Step( s->world, 1.0f / RATE, nbGetSubStepCount( RATE ) );
+ 
+ 		int state = nbFigure_GetState( f );
++		TrembleWatch( f, state == nb_figureTracked );
+ 		if ( toggling )
+ 		{
+ 			if ( stoppedNow )
+@@ -1345,6 +1399,20 @@
+ 	return 0;
+ }
+ 
++static void TrembleTell( void )
++{
++	double sum = 0.0;
++	for ( int i = 0; i < trembled; ++i )
++	{
++		sum += tremblings[i];
++	}
++	qsort( tremblings, (size_t)trembled, sizeof( float ), SortFloats );
++	int last = trembled - 1;
++	printf( "tremble  %d windows, jerk %.1f in the mean, %.1f median, %.1f 95th percentile\n", trembled,
++			trembled ? sum / trembled : 0.0, trembled ? (double)tremblings[trembled / 2] : 0.0,
++			trembled ? (double)tremblings[(int)( 0.95 * last )] : 0.0 );
++}
++
+ int main( int argc, char** argv )
+ {
+ 	int a = 1;
+@@ -1494,7 +1562,7 @@
+ 			count += 1;
+ 		}
+ 	}
+-	else if ( strcmp( argv[a], "random" ) == 0 && a + 2 < argc )
++	else if ( strcmp( argv[a], "random" ) == 0 && a + 2 < argc && ( atexit( TrembleTell ), true ) )
+ 	{
+ 		int motions = atoi( argv[a + 1] );
+ 		float seconds = (float)atof( argv[a + 2] );
