@@ -20433,7 +20433,7 @@ Startwerte.
 - **Zusätzlich zu den Aufnahmen** ist es gleichauf. Der Schaden kam also von den fehlenden Aufnahmen oder vom größeren
   Anteil; beides ist zugleich geändert, getrennt ist es nicht.
 - **Vom fertigen Netz aus** ist es ebenfalls nicht besser. Auffällig ist, wie viel die 170 Epochen selbst bringen: Die
-  Stürze halbieren sich, mit und ohne Steuerung.
+  Stürze gehen damit um 52 % zurück, mit Steuerung um 43 %.
 
 **Was das nicht sagt.** Je ein Startwert, und kurze Trainings zeigen, wie schnell ein Netz lernt, nicht, wie gut es nach
 10 000 Epochen ist. Ob die Steuerung dem fertigen Netz von 8d noch etwas beibringt, lässt sich mit demselben Patch
