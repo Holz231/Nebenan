@@ -52,9 +52,9 @@ typedef struct nbLyingFrame
 } nbLyingFrame;
 
 // The frames of a bank whose pose and root, in the frame on the ground the bank gives it, see nbBankSample, are nearest
-// a lying pose and its root in the same kind of frame, among the frames in the first half of each motion that ends with
-// its root at least stands high, for a figure scale times as large as the bank: a figure that lies gets up after one of
-// them, see nbFigure_SetGetUp. The nearest of every NB_LYING_STRETCH frames, at most capacity of them, the nearest
-// first. Returns how many, 0 for a bank without such a motion.
+// a lying pose and its root over the ground, whichever way that faces, among the frames in the first half of each
+// motion that ends with its root at least stands high, for a figure scale times as large as the bank: a figure that
+// lies gets up after one of them, see nbFigure_SetGetUp. The nearest of every NB_LYING_STRETCH frames, at most capacity
+// of them, the nearest first. Returns how many, 0 for a bank without such a motion.
 int nbBankFindLying( const nbMotionBank* bank, const b3Quat* pose, b3Transform root, float scale, float stands,
 					 nbLyingFrame* frames, int capacity );

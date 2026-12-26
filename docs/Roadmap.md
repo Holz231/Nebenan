@@ -20400,6 +20400,45 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Aufstehen vom Bauch: Die Figur dreht sich nicht mehr über den Boden, Aufsteh-Daten neu (27. Dezember 2026)
+
+Auf Wunsch des Nutzers („Ja, einbauen“). Es zählt für Proto und für das Spiel. Die Abhilfe aus „Aufsteh-Daten kurz
+getestet“ ist in der Bibliothek, und die Bewegungen für Training 9 sind damit neu geschrieben. **Dasselbe Netz steht
+damit beim ersten Versuch in 38 bis 40 statt in 6 % der Stürze auf, und in den neuen Daten kommen die falschen Drehungen
+nicht mehr vor.** An 8d ändert sich nichts, und kein Training ist gestartet.
+
+**Was gebaut ist.** Beim Vergleich einer liegenden Figur mit den Bildern der Bank zählt die Drehung um die Senkrechte
+nicht mehr (`nbBankFindLying`), und die Figur beginnt das Aufstehen mit der Blickrichtung, in der sie dem gewählten Bild
+am nächsten liegt (`nbLyingTurn` in `src/figure_match.c`). Die Suche schaut 9 statt 6 Mal auf den Weg in die Aufnahme.
+Anders als in der Messkopie ist die alte Berechnung der Blickrichtung aus der z-Achse des Beckens ganz weg: Das Ergebnis
+hängt nicht mehr von ihr ab. Darum weichen die Zahlen in der Rundung ab, die Wege sind dieselben.
+
+| | vorher | eingebaut |
+| --- | ---: | ---: |
+| 1 200 Stürze ohne Netz: Drehung des Beckens beim Überblenden, Median | 51° | 17° |
+| davon über das Kippen und Rollen hinaus mehr als 20° (das Maß von `GetUpWayTest`), Stürze | 40 % | 0 % |
+| Weg des äußersten Körperteils ohne die Arme, Median | 0,83 m | 0,44 m |
+| Körper tiefer als 5 cm im Boden, Stürze | 4 | 6 |
+| am tiefsten | 28 cm | 10 cm |
+| ein Knochen dreht mehr als 26° in einem Update, Stürze | 8 | 9 |
+| Netz mit Aufsteh-Daten, Startwert 5: steht beim ersten Versuch, zweimal 360 Stürze | 5,8 / 5,6 % | 39,7 / 38,1 % |
+| Netz mit 680 Epochen, Startwert 6 | nicht gemessen | 45,8 / 44,7 % |
+
+**Die Bewegungen für Training 9.** `training9.sh` hat `~/nebenan_t9.pt` neu geschrieben, in anderthalb Minuten: 600 von
+600 Stürzen aufgestanden, wieder 13 234 Bewegungen, davon 1 202 vom Aufstehen mit zusammen 100 Minuten. Das Becken dreht
+sich beim Überblenden im Median um 18 statt 51°, mehr als 20° über das Kippen und Rollen hinaus in keinem Sturz statt in
+40 %. Das äußerste Körperteil wandert 0,44 statt 0,83 m, die schnellste Drehung von Bild zu Bild ist 76 statt 90°.
+Tiefer als 5 cm im Boden liegt ein Körperteil in 4 statt 2 der 1 202 Bewegungen, höchstens 9,8 statt 6,3 cm
+(`tools/measure/getup_file.py`). Die Stöße von CrowdDNA sind dieselben.
+
+**Geprüft.** Alle 350 Tests unter Linux und unter Windows mit MinGW und MSVC, mit denselben Prüfsummen; nur die vom
+Aufstehen nach der Bank ist neu. `GetUpWayTest` prüft die Drehung mit: höchstens 14°, vorher 168°. Auch mit den
+Prüfungen auf Speicherfehler und auf Fehler zwischen Threads bestehen alle 350, und die Zufallsszenen laufen sauber
+durch.
+
+**Offen bleibt die Rückenlage.** Aus ihr kam in den kurzen Läufen kein Netz hoch, und daran ändert die Abhilfe nichts.
+In Training 9 darauf achten (`tools/measure/getup_net.py`).
+
 ### Aufsteh-Daten kurz getestet: Das Netz lernt es, die Bibliothek dreht Bauchlagen falsch (26. Dezember 2026)
 
 Auf Wunsch des Nutzers („Ja, testen“). Es zählt für Proto, der Fehler auch für das Spiel. Mit den Bewegungen zum
@@ -20408,6 +20447,7 @@ Laufen leidet nicht messbar darunter, und aus der Bauchlage schafft es das schne
 gelernt. Und die Bibliothek hat einen Fehler, der dem Netz den Anfang verdirbt: Sie dreht eine Figur, die auf dem Bauch
 liegt, beim Aufstehen flach über den Boden, in 37 % aller Stürze um mehr als 60° in einer halben Sekunde. Die Abhilfe
 ist gemessen und liegt als Patch bereit, gebaut ist sie nicht.** Weder 8d noch Training 9 ist damit gestartet.
+**Nachtrag vom 27. Dezember:** Die Abhilfe ist eingebaut, die Daten sind neu geschrieben, siehe den Abschnitt darüber.
 
 **Wie gemessen.** Alle Läufe beginnen beim selben Netz, das 510 Epochen lang nur Gehen, Laufen und CrowdDNA gelernt hat,
 und lernen weitere 340 Epochen: einmal mit denselben 3 008 Bewegungen (Vergleich), einmal mit 300 Stücken vom Aufstehen
@@ -20442,7 +20482,7 @@ beim Überblenden im Median um 63° flach über den Boden, das äußerste Körpe
 mit: Von den Stürzen mit mehr als 60° hielt es (Startwert 5, Daten von heute) 2 %, von denen unter 30° 84 %. Dieselben
 Drehungen stehen in `~/nebenan_t9.pt`, die Bibliothek hat die Datei aufgenommen.
 
-**Die Abhilfe (`tools/measure/lying_turn.patch`).** Beim Vergleich der Lage mit jedem Bild fällt die Drehung um die
+**Die Abhilfe.** Beim Vergleich der Lage mit jedem Bild fällt die Drehung um die
 Senkrechte heraus, dafür gibt es eine geschlossene Formel; genau um diese Drehung wird dann das Bild gedreht statt der
 Figur (`nbLyingTurn`). Von Bauch zu Bauch dreht sich das Becken danach um 11 statt 64°, das äußerste Körperteil wandert
 0,27 statt 1,12 m, und das beste Netz hält auf dem Bauch die erste Sekunde in 97 statt 33 % der Fälle. Mit demselben
@@ -20459,9 +20499,8 @@ in 2 in 6 bis 8 %. Innerhalb von 20 s, also mit mehreren Versuchen, ist der Unte
 
 Die erste Fassung brachte mehr Füße in den Boden, weil sie schon vor dem ersten Blick darin waren; mit neun statt sechs
 Blicken ist es wie vorher. In der Messkopie bestehen alle 350 Tests unter Linux, `GetUpWayTest` prüft die Drehung jetzt
-mit (höchstens 14°, mit der Bibliothek von heute 168°), und nur die Prüfsumme vom Aufstehen ändert sich. Windows, die
-Sanitizer und die Zufallsszenen stehen noch aus. Wird die Abhilfe gebaut, muss `~/nebenan_t9.pt` neu geschrieben werden,
-das dauert Minuten; an den Daten von 8d ändert sich nichts.
+mit (höchstens 14°, mit der Bibliothek von heute 168°), und nur die Prüfsumme vom Aufstehen ändert sich. An den Daten
+von 8d ändert sich nichts.
 
 **Das Laufen leidet nicht messbar.** Zufällig gesteuert stürzen die vier Netze mit Aufstehen im Mittel 1,79 mal je
 Minute, die zwei Vergleichsnetze 1,68 mal: 7 % mehr, erlaubt waren nach der Regel 10. Einzeln sind es mit den Daten von
@@ -21547,27 +21586,23 @@ sind die der heutigen Bibliothek, bis auf höchstens 0,2° an einzelnen Knochen,
 und der Simulator ist auf dem heutigen Stand. Die Federn sind verglichen und bleiben („Federn verglichen“, „Steifigkeit
 verglichen“). Was darüber hinaus fehlt, nachgeführt am 26. Dezember:
 
-**Reihenfolge für Proto, Stand 26. Dezember 2026 abends.** Für 8d fehlt nichts: Daten, Simulator und Rezept sind auf dem
-heutigen Stand. Der Rest nach dem Zeitpunkt, an dem er möglich ist; Einzelheiten stehen in der Tabelle darunter.
-
-**Vor 8d möglich:**
-
-1. **Richtung beim Aufstehen auf dem Bauch.** Die kurzen Läufe sind gemacht: Das Netz lernt aufzustehen, das Laufen
-   leidet nicht („Aufsteh-Daten kurz getestet“). Dabei fand sich, dass die Bibliothek eine Figur auf dem Bauch falsch
-   dreht. Die Abhilfe ist gemessen, der Nutzer entscheidet; danach die Aufsteh-Daten neu schreiben.
+**Reihenfolge für Proto, Stand 27. Dezember 2026.** Für 8d fehlt nichts: Daten, Simulator und Rezept sind auf dem
+heutigen Stand. Auch vor 8d ist für Proto nichts mehr offen: Die Bewegungen für Training 9 sind berichtigt und neu
+geschrieben („Aufstehen vom Bauch“). Der Rest nach dem Zeitpunkt, an dem er möglich ist; Einzelheiten stehen in der
+Tabelle darunter.
 
 **Mit dem Netz von 8d:**
 
-2. **Steuerung im Training** noch einmal prüfen, die Messkopie liegt bereit.
-3. **Restliches Ruckeln:** ansehen, ob man es im Spiel überhaupt bemerkt.
-4. **Clips mit weitem Weg,** etwa eine Rolle: messen, ob das Netz ihnen folgt.
+1. **Steuerung im Training** noch einmal prüfen, die Messkopie liegt bereit.
+2. **Restliches Ruckeln:** ansehen, ob man es im Spiel überhaupt bemerkt.
+3. **Clips mit weitem Weg,** etwa eine Rolle: messen, ob das Netz ihnen folgt.
 
 **Nach 8d:**
 
-5. **Aufstehen, Fallen und Auffangen im Netz:** Das ist Training 9.
-6. **Treppen, Hänge, Schutt:** Das Netz sieht den Boden noch nicht.
-7. **Blick und Hand zu einem Ziel:** als Eingabe ins Netz, ohne IK.
-8. **Kleineres, schnelleres Netz** und die kleineren Vergleiche.
+4. **Aufstehen, Fallen und Auffangen im Netz:** Das ist Training 9.
+5. **Treppen, Hänge, Schutt:** Das Netz sieht den Boden noch nicht.
+6. **Blick und Hand zu einem Ziel:** als Eingabe ins Netz, ohne IK.
+7. **Kleineres, schnelleres Netz** und die kleineren Vergleiche.
 
 **Erst mit neuen Aufnahmen:** Tritte, Klettern, Springen, sich unter einer Last befreien.
 
@@ -21576,7 +21611,7 @@ heutigen Stand. Der Rest nach dem Zeitpunkt, an dem er möglich ist; Einzelheite
 | Ruckeln der Bewegungen | Seit dem 26. Dezember rechnet Box3D mit acht statt vier Teilschritten: Netze, die so lernen, ruckeln 27 % weniger und stürzen nicht öfter („Acht Teilschritte statt vier“). Drei Strafen im Training sind verglichen, keine hilft genug („Ruckeln verglichen“). Mit vier Teilschritten gemessen kam rund ein Fünftel aus den wechselnden Ausgaben für die Beine, und in Training 6 wurde es von Epoche 1 000 bis 10 000 nicht weniger. Offen: ob man den Rest im Spiel sieht, und ob eine Strafe weniger kostet, die erst dazukommt, wenn das Netz sicher steht. | mit dem Netz von 8d |
 | Zusatzträgheit der Gelenke | Erledigt am 26. Dezember: keine, halb und doppelt so viel sind nicht besser, 0,02 bleibt („Zusatzträgheit verglichen“). | erledigt |
 | Die Bank im Training | Verglichen am 26. Dezember: Figuren, die im Training wie im Spiel gesteuert werden, bringen in kurzen Läufen keinen Gewinn, von vorn gelernt wie von einem fertigen Netz aus („Steuerung im Training verglichen“). Die Kopie liegt als `live_steering.patch` bereit. | mit dem Netz von 8d noch einmal prüfen |
-| Aufstehen (E11 R3) | Die Bewegungen für Training 9 sind seit dem 25. Dezember fertig und geprüft (`~/nebenan_t9.pt`), Training und Auswertung passen mit ihnen auf die Grafikkarte. In kurzen Läufen lernt ein Netz damit aufzustehen, aus der Rückenlage noch nicht. Die Bibliothek dreht dabei Figuren auf dem Bauch falsch, auch in den Daten („Aufsteh-Daten kurz getestet“): erst die Abhilfe bauen und die Daten neu schreiben, dann fehlt nur das Training selbst. | Abhilfe jetzt, Training nach 8d |
+| Aufstehen (E11 R3) | Die Bewegungen für Training 9 sind fertig und geprüft (`~/nebenan_t9.pt`), Training und Auswertung passen mit ihnen auf die Grafikkarte. Am 27. Dezember sind sie neu geschrieben, seit die Bibliothek Figuren auf dem Bauch nicht mehr falsch dreht („Aufstehen vom Bauch“). In kurzen Läufen lernt ein Netz damit aufzustehen, aus der Rückenlage noch nicht („Aufsteh-Daten kurz getestet“). Es fehlt nur das Training selbst. | nach 8d |
 | Fallen und Auffangen im Netz (E11) | Heute verlässt eine Figur, die zu weit von ihrer Animation liegt, das Netz und wird schlaff. Das Netz muss lernen, zu fallen, sich abzufangen und selbst aufzustehen. Steht es selbst auf, geht die Animation ihm dabei schon nach, wie im Training (gemessen am 26. Dezember). | mit Training 9 |
 | Clips des Spiels, die weit über den Boden gehen | Unter einem Clip steht die Animation fest, das neue Rezept lernt mit einer, die nachgeht. Im Stehen fehlt nichts, eine Rolle etwa ist nicht gemessen. Bei Bedarf kann die Animation auch unter einem Clip nachgehen, zwei Zeilen in `figure_steer.c`. | mit dem Netz von 8d messen |
 | Weiterlaufen nach dem Auffangen (E2) | Nach dem Auffangen steht die Vorlage 0,1 s still. Läuft sie gleich weiter, stürzt die Figur mit dem Netz von Training 6 ein Fünftel seltener. Gemessen, nicht gebaut („Nach dem Auffangen“). Das zählt für das Spiel mit dem Netz. | ohne Training möglich, der Nutzer entscheidet |

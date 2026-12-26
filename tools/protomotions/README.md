@@ -3339,14 +3339,15 @@ mit 2 Stürzen je Stil von Anfang bis Ende durch: 60 Stürze, 120 Bewegungen mit
 von 8d. Eine erste Fassung vom selben Tag war nicht zu gebrauchen: In 514 ihrer 1 200 neuen Bewegungen lag im Übergang
 aus der Lage in die Aufnahme ein Körperteil tiefer als 5 cm im Boden. Seitdem wählt die Bibliothek das Bild auch nach
 dem Weg dorthin, und es sind 2 von 1 202, siehe „Aufstehen nach Aufnahmen geht nicht mehr durch den Boden“ in
-`docs/Roadmap.md`. `tools/measure/getup_file.py` prüft die Datei.
+`docs/Roadmap.md`. `tools/measure/getup_file.py` prüft die Datei. **Neu geschrieben am 27. Dezember 2026,** seit die
+Bibliothek eine Figur auf dem Bauch nicht mehr falsch dreht: wieder 600 von 600 Stürzen und 13 234 Bewegungen, das
+Becken dreht sich beim Überblenden im Median um 18 statt 51°, in 4 Bewegungen liegt ein Körperteil tiefer als 5 cm im
+Boden. Siehe „Aufstehen vom Bauch“ in `docs/Roadmap.md`.
 
 **In kurzen Läufen getestet am 26. Dezember 2026:** Ein Netz lernt mit diesen Bewegungen aufzustehen, das Laufen leidet
-nicht. Aus der Bauchlage klappt es schnell, aus der Rückenlage nach 680 Epochen noch nie. **Vor Training 9 sind die
-Bewegungen neu zu schreiben,** sobald die Bibliothek eine Figur auf dem Bauch nicht mehr falsch dreht: siehe
-„Aufsteh-Daten kurz getestet“ in `docs/Roadmap.md`. Ob ein Netz aufsteht, messen `nebenan_match_check --track NETZ
---bank STIL --getup BANK getup 10` im Spiel und `tools/measure/getup_net.py` im Trainings-Simulator, dort getrennt nach
-Rücken, Bauch und Seite.
+nicht. Aus der Bauchlage klappt es schnell, aus der Rückenlage nach 680 Epochen noch nie. Siehe „Aufsteh-Daten kurz
+getestet“ in `docs/Roadmap.md`. Ob ein Netz aufsteht, messen `nebenan_match_check --track NETZ --bank STIL --getup BANK
+getup 10` im Spiel und `tools/measure/getup_net.py` im Trainings-Simulator, dort getrennt nach Rücken, Bauch und Seite.
 
 **Auf dem PC, wenn Training 8c gut genug ist:**
 

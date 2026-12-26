@@ -1206,7 +1206,8 @@ static void MakeGetUpBankFile( BankFile* file )
 // but not along +z: the distance over the ground counts. Since 24 December 2026 the swing limits turn their axis in
 // every substep, see SwingLimitThinTest. That changed it from 0xbb0b6ca0.
 // Since 26 December 2026 a step has 8 substeps, see nbGetSubStepCount. That changed it from 0xbc84cfb7.
-#define NB_EXPECTED_GETUP_HASH 0xd31c5c75u
+// And without the spin over the ground, see nbLyingTurn: that changed it from 0xd31c5c75.
+#define NB_EXPECTED_GETUP_HASH 0x14def92du
 
 unsigned char* MakeTestTrackerFile( size_t* size );
 unsigned char* MakeTestTrackerFileIn( const float physics[5], size_t* size );
@@ -1539,9 +1540,10 @@ static float GetUpDepth( const nbFigure* f )
 
 // A figure that walks 0.5 to 1.5 s and is knocked down, hit from one side as it goes down, gets up after the bank to
 // get up after: how far its lowest bone reaches into the ground while the pose it lies in fades into the recording and
-// in the second after that, and the most any bone goes in the first step after it began, all in meters. False
-// where it does not get up.
-static bool RunGetUpWay( int fall, float* depth, float* after, float* first )
+// in the second after that, and the most any bone goes in the first step after it began, all in meters; and how far its
+// pelvis turns while the pose fades beyond what it has to tilt or roll for, over the ground, in radians. False where it
+// does not get up.
+static bool RunGetUpWay( int fall, float* depth, float* after, float* first, float* spun )
 {
 	GetUpScene s;
 	MakeGetUpScene( &s, 1 );
@@ -1550,6 +1552,7 @@ static bool RunGetUpWay( int fall, float* depth, float* after, float* first )
 	*depth = 0.0f;
 	*after = 0.0f;
 	*first = 0.0f;
+	*spun = 0.0f;
 	int down = 30 + 8 * ( fall % 8 );
 	bool through = false;
 	for ( int step = 0; step < 1500 && through == false; ++step )
@@ -1573,9 +1576,18 @@ static bool RunGetUpWay( int fall, float* depth, float* after, float* first )
 	{
 		from[i] = b3Body_GetPosition( nbFigure_GetBody( s.figure, i ) );
 	}
+	b3Quat lies = b3Body_GetRotation( nbFigure_GetBody( s.figure, nb_humanoidPelvis ) );
 	for ( int step = 0; step < 90 && through; ++step )
 	{
 		StepGetUpScene( &s, &walk );
+		if ( step == 29 )
+		{
+			b3Quat turn = b3MulQuat( b3Body_GetRotation( nbFigure_GetBody( s.figure, nb_humanoidPelvis ) ), b3Conjugate( lies ) );
+			float level = sqrtf( turn.s * turn.s + turn.v.y * turn.v.y );
+			float tilts = 2.0f * b3Atan2( sqrtf( b3MaxFloat( 1.0f - level * level, 0.0f ) ), level );
+			float turns = 2.0f * b3Atan2( b3Length( turn.v ), b3AbsFloat( turn.s ) );
+			*spun = turns - tilts;
+		}
 		float* most = step < 30 ? depth : after;
 		*most = b3MaxFloat( *most, GetUpDepth( GetUpFigureOf( s.world, s.figure ) ) );
 		for ( int i = 0; step == 0 && i < BANK_BONES; ++i )
@@ -1591,26 +1603,31 @@ static bool RunGetUpWay( int fall, float* depth, float* after, float* first )
 // A figure that gets up after recordings goes from how it lies into the recording over the ground, not through it, see
 // nbMatchFindLying and nbMatchPlanLift, and its bones stay where they lie in the first step. Until 25 December 2026 the
 // same falls reached 18.8 cm into the ground in the mean and 61 cm at most, and a bone went 4.5 cm in the first step.
+// And it does not spin over the ground on the way, see nbLyingTurn: without that one of these falls spun by 168
+// degrees.
 static int GetUpWayTest( void )
 {
-	float deepest = 0.0f, recorded = 0.0f, farthest = 0.0f, sum = 0.0f;
+	float deepest = 0.0f, recorded = 0.0f, farthest = 0.0f, sum = 0.0f, spins = 0.0f;
 	int up = 0;
 	for ( int fall = 0; fall < 16; ++fall )
 	{
-		float depth, after, first;
-		up += RunGetUpWay( fall, &depth, &after, &first ) ? 1 : 0;
+		float depth, after, first, spun;
+		up += RunGetUpWay( fall, &depth, &after, &first, &spun ) ? 1 : 0;
+		spins = b3MaxFloat( spins, spun );
 		sum += depth;
 		deepest = b3MaxFloat( deepest, depth );
 		recorded = b3MaxFloat( recorded, after );
 		farthest = b3MaxFloat( farthest, first );
 	}
 	printf( "  %d of 16 falls got up; on the way into the recording the body reached %.1f cm into the ground in the mean, "
-			"%.1f cm at most, in the second after it %.1f cm; in the first step a bone moved %.2f cm at most\n",
+			"%.1f cm at most, in the second after it %.1f cm; in the first step a bone moved %.2f cm at most; the pelvis spun "
+			"by %.1f degrees at most\n",
 			up, (double)( 100.0f * sum / 16.0f ), (double)( 100.0f * deepest ), (double)( 100.0f * recorded ),
-			(double)( 100.0f * farthest ) );
+			(double)( 100.0f * farthest ), (double)( spins * 180.0f / B3_PI ) );
 	ENSURE( up == 16 );
 	ENSURE( deepest < 0.05f );
 	ENSURE( farthest < 0.001f );
+	ENSURE( spins < 20.0f * B3_PI / 180.0f );
 	return 0;
 }
 

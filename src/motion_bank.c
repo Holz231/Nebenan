@@ -754,7 +754,10 @@ int nbBankFindLying( const nbMotionBank* bank, const b3Quat* pose, b3Transform r
 			b3Quat face = b3MakeQuatFromAxisAngle( b3Vec3_axisY, b3Atan2( ahead.x, ahead.z ) );
 			b3Quat turned = b3NormalizeQuat( b3InvMulQuat( face, nbBankQuat( row + 3 ) ) );
 			float d = row[1] * scale - root.p.y;
-			float apart = nbBankApart( turned, root.q );
+			// The figure may take the frame facing any way over the ground, see nbLyingTurn: what counts is how far its
+			// root is turned apart but for that, 1 less the cosine of half the angle left as in nbBankApart
+			b3Quat between = b3MulQuat( root.q, b3Conjugate( turned ) );
+			float apart = 1.0f - sqrtf( between.s * between.s + between.v.y * between.v.y );
 			float farthest = apart;
 			float c = NB_LYING_HEIGHT * d * d + NB_LYING_ROOT * apart;
 			for ( int i = 1; i < bones; ++i )

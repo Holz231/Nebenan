@@ -66,10 +66,17 @@
 // the other side it goes round in one update. Some bone turned more than 26 degrees in one update in 12 falls, and in
 // 32 with NB_LYING_TWIST at 0. Looking at every frame instead of 128 changed nothing that shows. A figure takes 0.45 ms
 // for it once, 1.2 ms at most; the first copy of this, which looked at every frame, took 11 ms.
+//
+// 26 December 2026: the figure turns to face as it lies nearest the frame, see nbLyingTurn. Until then it faced where
+// the z axis of its pelvis points over the ground, which on the belly points into it, 7 degrees off the vertical in the
+// median: in 37 percent of the falls the figure spun by more than 60 degrees over the ground within the fade, and a
+// network that learnt to get up kept 2 percent of those and 84 of those that hardly turned. With six looks on the way
+// instead of nine, a foot was in the ground before the first: 5 cm deep in 44 of 1200 falls, with nine in 8, before in
+// 9. A figure takes 0.50 ms for it once instead of 0.35, 3.1 ms at most.
 #define NB_LYING_SINK 60.0f
 #define NB_LYING_TWIST 5.0f
 #define NB_LYING_LOOKS 128
-#define NB_LYING_STEPS 6
+#define NB_LYING_STEPS 9
 #define NB_LYING_PART 0.6f
 
 // What the body still sinks lifts its root, evened out over this many parts of the fade to both sides, see
@@ -869,8 +876,30 @@ static float nbMatchSinks( const nbFigure* f, const nbLyingWay* way, float t, fl
 	return b3MaxFloat( recorded + share * ( way->low - recorded ) - nbMatchLowest( f, pose, root ), 0.0f );
 }
 
-int nbMatchFindLying( nbFigure* f, const nbMotionBank* bank, float stands, float fade )
+// The part about up of the rotation from the root of a frame to that of a lying figure, both in their frames on the
+// ground: turned back by it, the root of the figure is nearest the one of the frame, without spinning over the ground.
+// On the belly the pelvis faces down, and which way it faces over the ground is next to chance.
+static b3Quat nbLyingTurn( const nbMotionBank* bank, int frame, b3Quat root )
 {
+	b3Quat pose[nb_humanoidBoneCount];
+	b3Transform at;
+	b3Vec3 ground;
+	float heading;
+	nbBankSample( bank, (float)frame, pose, &at, &ground, &heading );
+	b3Quat between = b3MulQuat( root, b3Conjugate( at.q ) );
+	float length = sqrtf( between.s * between.s + between.v.y * between.v.y );
+	if ( length < 1.0e-3f )
+	{
+		return b3Quat_identity;
+	}
+	float sign = between.s < 0.0f ? -1.0f : 1.0f;
+	return (b3Quat){ { 0.0f, sign * between.v.y / length, 0.0f }, sign * between.s / length };
+}
+
+int nbMatchFindLying( nbFigure* f, const nbMotionBank* bank, float stands, float fade, float* turn )
+{
+	b3Quat lies = f->root.q;
+	b3Quat bestTurn = b3Quat_identity;
 	nbFigureReadLimits( f );
 	nbLyingFrame frames[NB_LYING_LOOKS];
 	float scale = nbMatchScale( f );
@@ -880,6 +909,8 @@ int nbMatchFindLying( nbFigure* f, const nbMotionBank* bank, float stands, float
 	float least = FLT_MAX;
 	for ( int i = 0; i < count && frames[i].cost < least; ++i )
 	{
+		b3Quat about = nbLyingTurn( bank, frames[i].frame, lies );
+		f->root.q = b3NormalizeQuat( b3InvMulQuat( about, lies ) );
 		nbLyingWay way = nbMatchLyingWay( f, bank, (float)frames[i].frame, fade, low );
 		float cost = frames[i].cost;
 		for ( int k = 1; k <= NB_LYING_STEPS && cost < least; ++k )
@@ -892,8 +923,11 @@ int nbMatchFindLying( nbFigure* f, const nbMotionBank* bank, float stands, float
 		{
 			least = cost;
 			best = frames[i].frame;
+			bestTurn = about;
 		}
 	}
+	f->root.q = lies;
+	*turn = 2.0f * b3Atan2( bestTurn.v.y, bestTurn.s );
 	return best;
 }
 

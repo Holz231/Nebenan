@@ -13446,40 +13446,31 @@ static bool nbGetsUpAfterBank( const nbFigure* f, nbShift shift )
 		   b3LengthSquared( shift.offset ) == 0.0f && shift.turn == 0.0f;
 }
 
-// A lying figure starts to get up after the bank to get up after, E11 in the roadmap: its frame on the ground under its
-// pelvis, facing as the bank faces a root, its pelvis z axis laid flat or else its y axis, see nbBankSample; the frame
-// of the bank whose pose and root lie near it, with a way there that stays over the ground, see nbMatchFindLying; and
-// that motion played through from there, the pose it lies in fading into it over NB_GETUP_FADE, see
-// nbMatchStartThrough. The network of nbFigure_SetGetUp drives its bones after the animation; without one, or where the
-// network does not take it, it is a figure that gets up, nb_figureGettingUp, as after the clips of the library, see
-// nbUpdateGettingUp and nbDriveGettingUp. At the end of the motion it walks after its bank again.
+// A lying figure starts to get up after the bank to get up after, E11 in the roadmap: the frame of the bank whose pose
+// and root lie near it, with a way there that stays over the ground, see nbMatchFindLying; its own frame on the ground
+// under its pelvis, facing the way it lies nearest that frame of the bank; and that motion played through from there,
+// the pose it lies in fading into it over NB_GETUP_FADE, see nbMatchStartThrough. The network of nbFigure_SetGetUp
+// drives its bones after the animation; without one, or where the network does not take it, it is a figure that gets
+// up, nb_figureGettingUp, as after the clips of the library, see nbUpdateGettingUp and nbDriveGettingUp. At the end of
+// the motion it walks after its bank again.
 static bool nbStartGetUpAfterBank( nbWorld* world, nbFigure* f, b3Pos ground, b3Vec3 up )
 {
 	b3WorldTransform pelvis;
 	nbReadPose( f, f->pose, &pelvis );
-	b3Vec3 z = b3RotateVector( pelvis.q, b3Vec3_axisZ );
-	b3Vec3 flat = b3MulSub( z, b3Dot( z, up ), up );
-	if ( b3LengthSquared( flat ) < 1.0e-6f )
-	{
-		b3Vec3 y = b3RotateVector( pelvis.q, b3Vec3_axisY );
-		flat = b3MulSub( y, b3Dot( y, up ), up );
-	}
 	b3Vec3 above = b3SubPos( pelvis.p, ground );
 	b3Pos under = b3OffsetPos( pelvis.p, b3MulSV( -b3Dot( above, up ), up ) );
-	b3WorldTransform level = nbMakeFrame( world, under, 0.0f );
-	b3Vec3 local = b3InvRotateVector( level.q, flat );
-	float heading = b3Atan2( local.x, local.z );
-	b3WorldTransform frame = nbMakeFrame( world, under, heading );
-	b3Transform root = b3InvMulWorldTransforms( frame, pelvis );
 
 	b3Transform before = f->root;
-	f->root = root;
-	int best = nbMatchFindLying( f, f->getUpBank, NB_WAKE_HEIGHT * f->def.standHeight, NB_GETUP_FADE );
+	f->root = b3InvMulWorldTransforms( nbMakeFrame( world, under, 0.0f ), pelvis );
+	float heading;
+	int best = nbMatchFindLying( f, f->getUpBank, NB_WAKE_HEIGHT * f->def.standHeight, NB_GETUP_FADE, &heading );
 	if ( best < 0 )
 	{
 		f->root = before;
 		return false;
 	}
+	b3WorldTransform frame = nbMakeFrame( world, under, heading );
+	f->root = b3InvMulWorldTransforms( frame, pelvis );
 	f->playing = false;
 	f->clipTime = 0.0f;
 	f->heading = heading;

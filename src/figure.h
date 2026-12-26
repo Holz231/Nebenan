@@ -1259,8 +1259,9 @@ void nbMatchStartThrough( const nbWorld* world, nbFigure* f, const nbMotionBank*
 
 // The frame of a bank a lying figure gets up from, its pose and root those it lies in: near them, see nbBankFindLying,
 // and with a way there over that time that keeps the body out of the ground. Only motions that end with the root at
-// least stands high; -1 for a bank without one.
-int nbMatchFindLying( nbFigure* f, const nbMotionBank* bank, float stands, float fade );
+// least stands high; -1 for a bank without one. Its root may face any way over the ground: turn is how far the frame it
+// lies in has to turn about up for the root to lie nearest that of the frame of the bank, -pi to pi.
+int nbMatchFindLying( nbFigure* f, const nbMotionBank* bank, float stands, float fade, float* turn );
 
 // The velocity of the way ahead of a search one step of dt further toward the one the game wants, see figure_match.c:
 // with the time constant NB_MATCH_EASE, and changing no faster than NB_MATCH_ACCEL
