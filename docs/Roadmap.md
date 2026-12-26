@@ -20400,6 +20400,107 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Aufsteh-Daten kurz getestet: Das Netz lernt es, die Bibliothek dreht Bauchlagen falsch (26. Dezember 2026)
+
+Auf Wunsch des Nutzers („Ja, testen“). Es zählt für Proto, der Fehler auch für das Spiel. Mit den Bewegungen zum
+Aufstehen für Training 9 hatte noch kein Netz gelernt. **Kurze Läufe zeigen: Ein Netz lernt damit aufzustehen, das
+Laufen leidet nicht messbar darunter, und aus der Bauchlage schafft es das schnell. Aus der Rückenlage hat es noch keins
+gelernt. Und die Bibliothek hat einen Fehler, der dem Netz den Anfang verdirbt: Sie dreht eine Figur, die auf dem Bauch
+liegt, beim Aufstehen flach über den Boden, in 37 % aller Stürze um mehr als 60° in einer halben Sekunde. Die Abhilfe
+ist gemessen und liegt als Patch bereit, gebaut ist sie nicht.** Weder 8d noch Training 9 ist damit gestartet.
+
+**Wie gemessen.** Alle Läufe beginnen beim selben Netz, das 510 Epochen lang nur Gehen, Laufen und CrowdDNA gelernt hat,
+und lernen weitere 340 Epochen: einmal mit denselben 3 008 Bewegungen (Vergleich), einmal mit 300 Stücken vom Aufstehen
+dazu, rund ein Zehntel, wie in der Datei für Training 9. Je Seite zwei Startwerte, dazu dieselben Stücke noch einmal mit
+der Abhilfe aufgenommen (berichtigte Daten). Im Spiel zählt `nebenan_match_check`, neu mit `--track NETZ --getup BANK
+getup ANZAHL`: 360 Stürze in 36 Stilen, zweimal, für jedes Netz dieselben. Es sagt, wie oft die Figur beim ersten
+Versuch aufsteht und eine Sekunde steht, und wie oft innerhalb von 20 s. Die Regel stand vorher fest: Es funktioniert,
+wenn sie in beiden Proben nach mindestens der Hälfte der Stürze beim ersten Versuch steht; bei 10 bis 50 % lernt sie es,
+braucht aber länger.
+
+| Netz | gelernt mit | Bibliothek von heute, erster Versuch | mit der Abhilfe, erster Versuch | mit der Abhilfe, in 20 s |
+| --- | --- | --- | --- | --- |
+| Vergleich, Startwert 5 | ohne Aufstehen | 0,0 / 0,3 % | 0,6 / 0,8 % | 0,6 / 1,4 % |
+| Aufstehen, Startwert 5 | Daten von heute | 5,8 / 5,6 % | 40,8 / 37,2 % | 47,8 / 44,7 % |
+| Aufstehen, Startwert 6 | Daten von heute | 2,2 / 1,9 % | 8,3 / 6,1 % | 10,3 / 7,5 % |
+| Aufstehen, Startwert 5 | berichtigte Daten | nicht gemessen | 6,7 / 6,7 % | 13,3 / 15,6 % |
+| Aufstehen, Startwert 6 | berichtigte Daten | nicht gemessen | 25,0 / 26,4 % | 35,6 / 34,2 % |
+| dasselbe, Startwert 5, 680 Epochen | berichtigte Daten | nicht gemessen | 22,2 / 19,7 % | 28,1 / 26,7 % |
+| dasselbe, Startwert 6, 680 Epochen | berichtigte Daten | nicht gemessen | 45,8 / 45,3 % | 55,3 / 54,2 % |
+
+**Nach der Regel lernt es das Netz, braucht aber länger.** Kein Lauf kommt beim ersten Versuch über die Hälfte. Mit
+doppelt so vielen Epochen wächst der Anteil bei beiden Startwerten um rund 15 bis 20 Punkte. Zwei Startwerte liegen weit
+auseinander, ein einzelner kurzer Lauf sagt hier also wenig. Darum zeigen diese Läufe auch nicht, ob die berichtigten
+Daten besser lehren als die von heute: Mit denen von heute sind es je nach Startwert 39 oder 7 %, mit den berichtigten 7
+oder 26 %. Dass die Abhilfe nötig ist, zeigen dieselben Netze mit und ohne sie.
+
+**Der Fehler: die Richtung einer Figur, die auf dem Bauch liegt.** Zum Aufstehen sucht die Bibliothek das Bild der Bank,
+das der Lage am nächsten kommt, und blendet in einer halben Sekunde hinein. In welche Richtung die Figur dabei schaut,
+las sie an der z-Achse des Beckens ab, flach auf den Boden gelegt. Auf dem Bauch, in 55 % der Stürze, steht diese Achse
+im Median nur 7° neben der Senkrechten: Was davon am Boden übrig bleibt, ist fast Zufall. Die Figur drehte sich darum
+beim Überblenden im Median um 63° flach über den Boden, das äußerste Körperteil wanderte 1,12 m. Das Netz kommt da nicht
+mit: Von den Stürzen mit mehr als 60° hielt es (Startwert 5, Daten von heute) 2 %, von denen unter 30° 84 %. Dieselben
+Drehungen stehen in `~/nebenan_t9.pt`, die Bibliothek hat die Datei aufgenommen.
+
+**Die Abhilfe (`tools/measure/lying_turn.patch`).** Beim Vergleich der Lage mit jedem Bild fällt die Drehung um die
+Senkrechte heraus, dafür gibt es eine geschlossene Formel; genau um diese Drehung wird dann das Bild gedreht statt der
+Figur (`nbLyingTurn`). Von Bauch zu Bauch dreht sich das Becken danach um 11 statt 64°, das äußerste Körperteil wandert
+0,27 statt 1,12 m, und das beste Netz hält auf dem Bauch die erste Sekunde in 97 statt 33 % der Fälle. Mit demselben
+Netz steht die Figur statt in 6 in 37 bis 41 % der Stürze beim ersten Versuch auf (Startwert 5), mit dem anderen statt
+in 2 in 6 bis 8 %. Innerhalb von 20 s, also mit mehreren Versuchen, ist der Unterschied klein: 45 bis 48 statt 40 bis 41
+%, beim anderen Netz keiner. Ohne Netz, 1 200 Stürze:
+
+| | heute | Abhilfe, 6 Blicke auf den Weg | Abhilfe, 9 Blicke |
+| --- | --- | --- | --- |
+| Drehung des Beckens beim Überblenden, Median | 51 bis 52° | nicht gemessen | 16 bis 18° |
+| Körper tiefer als 5 cm im Boden | 9 | 44 | 8 |
+| ein Knochen dreht mehr als 26° in einem Update | 15 | nicht gemessen | 16 |
+| Suche je Aufstehen, auf dem belegten Rechner | 0,35 ms | nicht gemessen | 0,50 ms, höchstens 3,1 |
+
+Die erste Fassung brachte mehr Füße in den Boden, weil sie schon vor dem ersten Blick darin waren; mit neun statt sechs
+Blicken ist es wie vorher. In der Messkopie bestehen alle 350 Tests unter Linux, `GetUpWayTest` prüft die Drehung jetzt
+mit (höchstens 14°, mit der Bibliothek von heute 168°), und nur die Prüfsumme vom Aufstehen ändert sich. Windows, die
+Sanitizer und die Zufallsszenen stehen noch aus. Wird die Abhilfe gebaut, muss `~/nebenan_t9.pt` neu geschrieben werden,
+das dauert Minuten; an den Daten von 8d ändert sich nichts.
+
+**Das Laufen leidet nicht messbar.** Zufällig gesteuert stürzen die vier Netze mit Aufstehen im Mittel 1,79 mal je
+Minute, die zwei Vergleichsnetze 1,68 mal: 7 % mehr, erlaubt waren nach der Regel 10. Einzeln sind es mit den Daten von
+heute 1,6 und 2,05, mit den berichtigten 1,85 und 1,65, ohne Aufstehen 1,45 und 1,9. Allein der Startwert macht also
+mehr aus als das Aufstehen. Mit dem Startwert 5 für sich genommen und den berichtigten Daten wären es 28 % mehr, mit dem
+Startwert 6 13 % weniger. Das Ruckeln liegt bei 157 gegen 153 m/s³, 3 % mehr. Auf Aufnahmen, die keins der Netze gelernt
+hat, gehen mit den berichtigten Daten 608 gegen 618 von 640 Stücken bis zum Ende und laufen 531 gegen 521.
+
+**Wo das Netz noch scheitert** (`tools/measure/getup_net.py`, 640 ungelernte Stücke im Trainings-Simulator, das Netz mit
+680 Epochen und Startwert 6):
+
+| Lage nach dem Überblenden | Anteil | hält 1 s | bis das Becken 0,5 m hoch ist | bis 3,5 s |
+| --- | --- | --- | --- | --- |
+| auf dem Bauch | 62 % | 97 % | 95 % | 91 % |
+| auf der Seite | 13 % | 81 % | 36 % | 36 % |
+| auf dem Rücken | 26 % | 41 % | 0 % | 0 % |
+
+Aus der Rückenlage kommt kein Netz hoch, auch nicht nach 680 Epochen. Der Oberkörper bleibt zurück: Nach einer Sekunde
+liegt der Kopf 20 cm tiefer, als die Aufnahme ihn zeigt. Setzt man die Figur erst bei 2 s in die Aufnahme, wenn sie
+schon sitzt, hält sie in 64 % bis 3,5 s durch. Es fehlt also der Anfang, das Aufrichten. Drei Vermutungen dazu sind
+gemessen und falsch:
+
+- Zu schwache Gelenke: Mit der vierfachen Höchstkraft hält das Netz 40 und 48 % für eine Sekunde, sonst 39 und 47 %.
+- Zu weiche Federn im Rumpf: Viermal so steif sind es 40 und 47 %, der Kopf liegt noch 14 statt 20 cm zu tief.
+- Aufnahmen, die schweben: Der Körper liegt in ihnen im Median bis zu 2,6 cm über dem Boden. Auf den Boden gesetzt sind
+  es 40 und 47 %.
+
+Ob mehr Übung reicht, ist offen. In den kurzen Läufen bekommt das Aufstehen 11 bis 12 % der Übung.
+
+**Drei Vermutungen auf dem Weg waren ebenfalls falsch.** Die Animation gehe der Figur beim Aufstehen nicht nach: Sie tut
+es, sobald ein Netz sie führt; ohne das Nachgehen steht die Figur seltener auf. Eine halbe Sekunde Überblenden sei zu
+kurz: Mit 1,0 und 1,5 s hält das Netz nicht mehr. Und ein fortgesetzter Lauf lerne mit mehr Epochen weiter: ProtoMotions
+nimmt beim Fortsetzen die gespeicherte Epochenzahl, der Lauf endet sofort. Wer länger lernen will, startet unter neuem
+Namen mit `--checkpoint`.
+
+**Empfehlung.** Die Abhilfe in die Bibliothek einbauen, danach die Bewegungen für Training 9 neu schreiben. In Training
+9 darauf achten, ob das Aufstehen aus der Rückenlage dazukommt (`getup_net.py`); wenn nicht, bekommen diese Stücke ein
+höheres Gewicht.
+
 ### Steuerung im Training verglichen: In kurzen Läufen kein Gewinn, nicht eingebaut (26. Dezember 2026)
 
 Auf Wunsch des Nutzers („Steuerung ins Training einbauen und vergleichen“, „wenn der Vorsprung hält, Steuerung ins
@@ -20915,8 +21016,8 @@ Ein Spiel oder ComfyUI passt nicht daneben.
 denen früherer Trainings nicht zu vergleichen. Und ein so trainiertes Netz hält seinen Platz in der Welt nicht, wenn die
 Animation nicht nachgeht. Im Spiel geht sie nach, solange die Figur nach einer Bank gesteuert wird, aber nicht unter
 einem Clip, den das Spiel abspielt. Im Stehen fehlt dabei nichts (nächster Abschnitt), ein Clip, der weit über den Boden
-geht, ist nicht gemessen. Lernt das Netz mit Training 9, selbst aufzustehen, sollte die Animation auch dabei nachgehen;
-das ist dann zu messen.
+geht, ist nicht gemessen. Steht die Figur mit dem Netz selbst auf, geht die Animation ihr auch dabei nach (berichtigt
+und gemessen am 26. Dezember, „Aufsteh-Daten kurz getestet“).
 
 ### Die Vorlage geht im Training nach: Im Spiel ein Drittel bis fast die Hälfte weniger Stürze (25. Dezember 2026)
 
@@ -21451,22 +21552,20 @@ heutigen Stand. Der Rest nach dem Zeitpunkt, an dem er möglich ist; Einzelheite
 
 **Vor 8d möglich:**
 
-1. **Aufsteh-Daten kurz testen.** Die Daten sind fertig, aber noch kein Netz hat damit gelernt. Kurze Läufe zeigen, ob
-   es damit aufstehen lernt und ob das Laufen darunter leidet. Fehler in den Daten fallen so vor Training 9 auf. In
-   Arbeit auf Wunsch des Nutzers („Ja, testen“).
+1. **Richtung beim Aufstehen auf dem Bauch.** Die kurzen Läufe sind gemacht: Das Netz lernt aufzustehen, das Laufen
+   leidet nicht („Aufsteh-Daten kurz getestet“). Dabei fand sich, dass die Bibliothek eine Figur auf dem Bauch falsch
+   dreht. Die Abhilfe ist gemessen, der Nutzer entscheidet; danach die Aufsteh-Daten neu schreiben.
 
 **Mit dem Netz von 8d:**
 
 2. **Steuerung im Training** noch einmal prüfen, die Messkopie liegt bereit.
 3. **Restliches Ruckeln:** ansehen, ob man es im Spiel überhaupt bemerkt.
-
 4. **Clips mit weitem Weg,** etwa eine Rolle: messen, ob das Netz ihnen folgt.
 
 **Nach 8d:**
 
 5. **Aufstehen, Fallen und Auffangen im Netz:** Das ist Training 9.
 6. **Treppen, Hänge, Schutt:** Das Netz sieht den Boden noch nicht.
-
 7. **Blick und Hand zu einem Ziel:** als Eingabe ins Netz, ohne IK.
 8. **Kleineres, schnelleres Netz** und die kleineren Vergleiche.
 
@@ -21477,8 +21576,8 @@ heutigen Stand. Der Rest nach dem Zeitpunkt, an dem er möglich ist; Einzelheite
 | Ruckeln der Bewegungen | Seit dem 26. Dezember rechnet Box3D mit acht statt vier Teilschritten: Netze, die so lernen, ruckeln 27 % weniger und stürzen nicht öfter („Acht Teilschritte statt vier“). Drei Strafen im Training sind verglichen, keine hilft genug („Ruckeln verglichen“). Mit vier Teilschritten gemessen kam rund ein Fünftel aus den wechselnden Ausgaben für die Beine, und in Training 6 wurde es von Epoche 1 000 bis 10 000 nicht weniger. Offen: ob man den Rest im Spiel sieht, und ob eine Strafe weniger kostet, die erst dazukommt, wenn das Netz sicher steht. | mit dem Netz von 8d |
 | Zusatzträgheit der Gelenke | Erledigt am 26. Dezember: keine, halb und doppelt so viel sind nicht besser, 0,02 bleibt („Zusatzträgheit verglichen“). | erledigt |
 | Die Bank im Training | Verglichen am 26. Dezember: Figuren, die im Training wie im Spiel gesteuert werden, bringen in kurzen Läufen keinen Gewinn, von vorn gelernt wie von einem fertigen Netz aus („Steuerung im Training verglichen“). Die Kopie liegt als `live_steering.patch` bereit. | mit dem Netz von 8d noch einmal prüfen |
-| Aufstehen (E11 R3) | Die Bewegungen für Training 9 sind seit dem 25. Dezember fertig und geprüft (`~/nebenan_t9.pt`), Training und Auswertung passen mit ihnen auf die Grafikkarte. Es fehlt nur das Training selbst. | nach 8d |
-| Fallen und Auffangen im Netz (E11) | Heute verlässt eine Figur, die zu weit von ihrer Animation liegt, das Netz und wird schlaff. Das Netz muss lernen, zu fallen, sich abzufangen und selbst aufzustehen. Steht es selbst auf, sollte die Animation ihm auch dabei nachgehen, wie im Training; heute tut sie das nur beim Steuern nach einer Bank. | mit Training 9 |
+| Aufstehen (E11 R3) | Die Bewegungen für Training 9 sind seit dem 25. Dezember fertig und geprüft (`~/nebenan_t9.pt`), Training und Auswertung passen mit ihnen auf die Grafikkarte. In kurzen Läufen lernt ein Netz damit aufzustehen, aus der Rückenlage noch nicht. Die Bibliothek dreht dabei Figuren auf dem Bauch falsch, auch in den Daten („Aufsteh-Daten kurz getestet“): erst die Abhilfe bauen und die Daten neu schreiben, dann fehlt nur das Training selbst. | Abhilfe jetzt, Training nach 8d |
+| Fallen und Auffangen im Netz (E11) | Heute verlässt eine Figur, die zu weit von ihrer Animation liegt, das Netz und wird schlaff. Das Netz muss lernen, zu fallen, sich abzufangen und selbst aufzustehen. Steht es selbst auf, geht die Animation ihm dabei schon nach, wie im Training (gemessen am 26. Dezember). | mit Training 9 |
 | Clips des Spiels, die weit über den Boden gehen | Unter einem Clip steht die Animation fest, das neue Rezept lernt mit einer, die nachgeht. Im Stehen fehlt nichts, eine Rolle etwa ist nicht gemessen. Bei Bedarf kann die Animation auch unter einem Clip nachgehen, zwei Zeilen in `figure_steer.c`. | mit dem Netz von 8d messen |
 | Weiterlaufen nach dem Auffangen (E2) | Nach dem Auffangen steht die Vorlage 0,1 s still. Läuft sie gleich weiter, stürzt die Figur mit dem Netz von Training 6 ein Fünftel seltener. Gemessen, nicht gebaut („Nach dem Auffangen“). Das zählt für das Spiel mit dem Netz. | ohne Training möglich, der Nutzer entscheidet |
 | Treppen, Hänge, Schutt (F97) | Das Netz sieht den Boden nicht. Weg 2 aus „Die Figur bleibt immer im Netz“: eine Höhenkarte um die Figur als Eingabe, geübt auf dem Gelände von `mlp_complex_terrain.py`. Der Simulator nimmt Gelände schon an. | nach 8d |

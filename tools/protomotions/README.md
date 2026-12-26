@@ -47,7 +47,7 @@ ist hier nicht gelaufen.
 | `sim/limit_check.c` | `nebenan_limit_check`: wie weit die Gelenke der Bänke gehen, je Gelenk und Achse gegen die Grenzen der Figur, mit Verteilung und Anteil der Bilder über der Grenze; die Füße gegen die Grenzen, die dem Knie des Bilds folgen (`nbCheckPoseJoint`, bis 19. Dezember 2026 die weiteste Spanne) |
 | `sim/hand_check.c` | `nebenan_hand_check`: die Handgelenke der Bänke, einmal wie die Figur sie heute zerlegt (erst beugen, dann drehen) und einmal mit der Drehung im Unterarm vor dem Beugen, wie beim Menschen |
 | `sim/arms_check.c` | `nebenan_arms_check`: wie tief die Knochen der Bänke ineinander liegen, je Bank mit und ohne Arm und die häufigsten Paare; mit `--out DIR` schreibt es jede Bank mit herausgedrehten Armen (`nbHumanoidArmsOut`) dorthin und misst sie noch einmal |
-| `sim/match_check.c` | `nebenan_match_check`: eine gesteuerte Figur nach einer Bank gegen eine mit dem Gang der Bibliothek, im Programm von `nebenan_gait_check`, zufällig gesteuert oder viele für die Kosten, und mit `raw` das Rutschen der stehenden Füße in den Aufnahmen (F101, R3); mit `corpus` nimmt es die zufällig gesteuerte Figur als Bewegungen im Format von `nebenan_gait_check --corpus` auf, für Training 5; mit `--track` und `--push` stößt es die Figur, wie ein Training sie stößt; mit `--track` und `--toggle` wechselt die Figur zwischen Netz und Animation, und es misst den Ruck beim Wechsel (F103 E4) |
+| `sim/match_check.c` | `nebenan_match_check`: eine gesteuerte Figur nach einer Bank gegen eine mit dem Gang der Bibliothek, im Programm von `nebenan_gait_check`, zufällig gesteuert oder viele für die Kosten, und mit `raw` das Rutschen der stehenden Füße in den Aufnahmen (F101, R3); mit `corpus` nimmt es die zufällig gesteuerte Figur als Bewegungen im Format von `nebenan_gait_check --corpus` auf, für Training 5; mit `--track` und `--push` stößt es die Figur, wie ein Training sie stößt; mit `--track` und `--toggle` wechselt die Figur zwischen Netz und Animation, und es misst den Ruck beim Wechsel (F103 E4); mit `--track`, `--getup` und `getup ANZAHL` steht die Figur nach zufälligen Stürzen mit dem Netz auf, und es zählt, wie oft das gelingt (E11 R3) |
 | `training5.sh` | schreibt die Bewegungen von Training 5: die 30 Stile als Aufnahmen und je Stil 8 Bewegungen von 60 s nach seiner Bank, in einer Datei |
 | `mimic_match.py` | das Experiment `mimic` von ProtoMotions mit einer Auswertung so streng wie die Bibliothek: verloren, wo ein einziger Körper mehr als 0,5 m daneben liegt, bis 60 s je Bewegung; von `motion-matching-1` übernommen |
 | `average_trackers.py` | das Mittel der Netze mehrerer Checkpoints eines Trainings als eine Datei für die Bibliothek, nach `tracking-v4-astra`; braucht nur Python 3 |
@@ -3340,6 +3340,13 @@ von 8d. Eine erste Fassung vom selben Tag war nicht zu gebrauchen: In 514 ihrer 
 aus der Lage in die Aufnahme ein Körperteil tiefer als 5 cm im Boden. Seitdem wählt die Bibliothek das Bild auch nach
 dem Weg dorthin, und es sind 2 von 1 202, siehe „Aufstehen nach Aufnahmen geht nicht mehr durch den Boden“ in
 `docs/Roadmap.md`. `tools/measure/getup_file.py` prüft die Datei.
+
+**In kurzen Läufen getestet am 26. Dezember 2026:** Ein Netz lernt mit diesen Bewegungen aufzustehen, das Laufen leidet
+nicht. Aus der Bauchlage klappt es schnell, aus der Rückenlage nach 680 Epochen noch nie. **Vor Training 9 sind die
+Bewegungen neu zu schreiben,** sobald die Bibliothek eine Figur auf dem Bauch nicht mehr falsch dreht: siehe
+„Aufsteh-Daten kurz getestet“ in `docs/Roadmap.md`. Ob ein Netz aufsteht, messen `nebenan_match_check --track NETZ
+--bank STIL --getup BANK getup 10` im Spiel und `tools/measure/getup_net.py` im Trainings-Simulator, dort getrennt nach
+Rücken, Bauch und Seite.
 
 **Auf dem PC, wenn Training 8c gut genug ist:**
 

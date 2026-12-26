@@ -10,6 +10,7 @@
 //   nebenan_match_check --bank FILE raw
 //   nebenan_match_check --bank FILE corpus DIR COUNT SECONDS [SEED [hard|pad]]
 //   nebenan_match_check --bank FILE --getup FILE getup DIR COUNT [SEED]
+//   nebenan_match_check --track TRACKER --bank FILE --getup FILE getup COUNT [SEED]
 // The first steers the figure through the program of nebenan_gait_check, stand, walk, run, stop, walk backward, rest,
 // to the side, pause, a bend and an end, at the speeds given, by default 0.8 m/s walking and 1.4 running. The second
 // steers it COUNT times SECONDS long at random, the same for the same SEED: it stands, turns on the spot, walks and
@@ -32,12 +33,15 @@
 // it, the motion of that frame through to its end, and a second of standing after the bank of --bank. That animation is
 // what a network follows in a game after a fall; recorded as DIR/library_getup_000.bin and on, as the fifth records,
 // from the update it begins to get up. A fall that wakes up standing, or gets up with the clips of the library, is not
-// written. The third steers FIGURES figures at random for SECONDS and tells how long a step of the world takes, in the
-// mean and the slowest step in a hundred, with --track all of them driven by the network, on THREADS threads, one by
-// default, and a hash of where the bones of all figures ended: the same with any number of threads, F103 E5. The fourth
-// tells how fast a foot that stands slides in the recordings of the bank themselves, the measure for the figure. The
-// fifth, for training 5 (F101 R6): COUNT motions of SECONDS each, steered at random as in the second, the same for the
-// same SEED, recorded as DIR/library_bank_000.bin and on in the format of nebenan_gait_check --corpus (NBMOTION): every
+// written. The seventh lets the network get up after COUNT such falls, the same for the same SEED and every network:
+// how often it stood for a second at the first try and within 20 s, how long the tries it lost went on, and how often
+// it fell again within 2 s. The third steers FIGURES figures at random for SECONDS and tells how long a step of the
+// world takes, in the mean and the slowest step in a hundred, with --track all of them driven by the network, on
+// THREADS threads, one by default, and a hash of where the bones of all figures ended: the same with any number of
+// threads, F103 E5. The fourth tells how fast a foot that stands slides in the recordings of the bank themselves, the
+// measure for the figure. The fifth, for training 5 (F101 R6): COUNT motions of SECONDS each, steered at random as in
+// the second, the same for the same SEED, recorded as DIR/library_bank_000.bin and on in the format of
+// nebenan_gait_check --corpus (NBMOTION): every
 // bone at every step of 1/60 s, its place, rotation, the velocity of its origin and its angular velocity. With hard,
 // for training 6, the parts last 0.6 to 2.5 s and come where the figure fell after the banks: a turn of 120 to 180
 // degrees while running in three of ten, one of 60 to 120 in one of ten, a short stand to start from in two, a walk or
@@ -1171,12 +1175,65 @@ static int Corpus( const char* dir, int count, float seconds, uint32_t seed, boo
 #define STOOD_SHARE 0.85f
 #define GETUP_LOW 0.5f
 
+// A fall drawn at random: the figure goes this way as fast for so many steps of the world and is knocked down, where
+// the kind is not 0 with a hit of so many newton seconds on a bone
+typedef struct Fall
+{
+	b3Vec3 velocity;
+	float speed;
+	int knockAt;
+	uint32_t kind;
+	b3Vec3 push;
+	float impulse;
+	int bone;
+} Fall;
+
+static Fall DrawFall( uint32_t* seed )
+{
+	const int bones[6] = { nb_humanoidChest, nb_humanoidPelvis, nb_humanoidHead, nb_humanoidThighLeft,
+						   nb_humanoidThighRight, nb_humanoidUpperArmLeft };
+	// Every draw in a statement of its own, so the order is the same everywhere
+	Fall fall;
+	float way = Uniform( seed, -B3_PI, B3_PI );
+	fall.speed = Uniform( seed, 0.0f, 4.0f );
+	float before = Uniform( seed, 1.0f, 3.0f );
+	fall.kind = Random( seed ) % 4;
+	float from = Uniform( seed, -B3_PI, B3_PI );
+	fall.impulse = Uniform( seed, 60.0f, 200.0f );
+	fall.bone = bones[Random( seed ) % 6];
+	b3CosSin go = b3ComputeCosSin( way );
+	b3CosSin hit = b3ComputeCosSin( from );
+	fall.velocity = (b3Vec3){ fall.speed * go.sine, 0.0f, fall.speed * go.cosine };
+	fall.knockAt = (int)( before * RATE );
+	fall.push = (b3Vec3){ fall.impulse * hit.sine, 0.1f * fall.impulse, fall.impulse * hit.cosine };
+	return fall;
+}
+
+// Before a step of the world: steers the figure up to its fall and knocks it down there. How high its pelvis was then
+static void DoFall( nbFigureId f, const Fall* fall, int step, uint32_t hitId, float* stand )
+{
+	nbSteer steer = { fall->velocity, 0.0f, true, false };
+	nbSteer still = { b3Vec3_zero, 0.0f, false, false };
+	nbFigure_Steer( f, step < fall->knockAt ? &steer : &still );
+	if ( step != fall->knockAt )
+	{
+		return;
+	}
+	*stand = (float)b3Body_GetPosition( nbFigure_GetBody( f, nb_humanoidPelvis ) ).y;
+	if ( fall->kind != 0 )
+	{
+		b3Pos at = b3Body_GetPosition( nbFigure_GetBody( f, fall->bone ) );
+		nbHitDef def = { hitId, fall->bone, fall->push, at };
+		nbFigure_ApplyHit( f, &def );
+	}
+	// It falls with the velocities the hit gave its bones, even where it would have caught itself
+	nbFigure_Knockdown( f );
+}
+
 static int GetUpCorpus( const char* dir, int count, uint32_t seed )
 {
 	int most = (int)( GETUP_LONGEST * RATE );
 	float* frames = malloc( sizeof( float ) * (size_t)( most + 1 ) * BONES * BODY );
-	const int bones[6] = { nb_humanoidChest, nb_humanoidPelvis, nb_humanoidHead, nb_humanoidThighLeft,
-						   nb_humanoidThighRight, nb_humanoidUpperArmLeft };
 	int written = 0;
 	for ( int m = 0; m < count; ++m )
 	{
@@ -1189,44 +1246,15 @@ static int GetUpCorpus( const char* dir, int count, uint32_t seed )
 		}
 		nbFigureId f = s.figures[0];
 		nbFigure_SetGetUp( f, getUpBank, NULL );
-		// Every draw in a statement of its own, so the order is the same everywhere
-		float way = Uniform( &seed, -B3_PI, B3_PI );
-		float speed = Uniform( &seed, 0.0f, 4.0f );
-		float before = Uniform( &seed, 1.0f, 3.0f );
-		uint32_t kind = Random( &seed ) % 4;
-		float from = Uniform( &seed, -B3_PI, B3_PI );
-		float impulse = Uniform( &seed, 60.0f, 200.0f );
-		int bone = bones[Random( &seed ) % 6];
-		b3CosSin go = b3ComputeCosSin( way );
-		b3CosSin hit = b3ComputeCosSin( from );
+		Fall fall = DrawFall( &seed );
 		float stand = 0.0f;
-		int knockAt = (int)( before * RATE );
 		bool down = false, up = false, refell = false;
 		int frame = 0;
 		float stood = 0.0f, low = 0.0f;
-		int limit = knockAt + (int)( 10.0f * RATE ) + most;
+		int limit = fall.knockAt + (int)( 10.0f * RATE ) + most;
 		for ( int step = 0; step < limit; ++step )
 		{
-			nbSteer steer = { { speed * go.sine, 0.0f, speed * go.cosine }, 0.0f, true, false };
-			nbSteer still = { b3Vec3_zero, 0.0f, false, false };
-			nbFigure_Steer( f, step < knockAt ? &steer : &still );
-			if ( step == knockAt )
-			{
-				stand = (float)b3Body_GetPosition( nbFigure_GetBody( f, nb_humanoidPelvis ) ).y;
-				if ( kind == 0 )
-				{
-					nbFigure_Knockdown( f );
-				}
-				else
-				{
-					b3Pos at = b3Body_GetPosition( nbFigure_GetBody( f, bone ) );
-					b3Vec3 push = { impulse * hit.sine, 0.1f * impulse, impulse * hit.cosine };
-					nbHitDef def = { (uint32_t)( m + 1 ), bone, push, at };
-					nbFigure_ApplyHit( f, &def );
-					// It falls with the velocities the hit gave its bones, even where it would have caught itself
-					nbFigure_Knockdown( f );
-				}
-			}
+			DoFall( f, &fall, step, (uint32_t)( m + 1 ), &stand );
 			nbWorld_Step( s.world, 1.0f / RATE, nbGetSubStepCount( RATE ) );
 			nbFigureState state = nbFigure_GetState( f );
 			down = down || state == nb_figureRagdoll;
@@ -1269,12 +1297,12 @@ static int GetUpCorpus( const char* dir, int count, uint32_t seed )
 			written += 1;
 		}
 		char how[64] = "knocked down";
-		if ( kind != 0 )
+		if ( fall.kind != 0 )
 		{
-			snprintf( how, sizeof( how ), "hit with %.0f N s on bone %d", (double)impulse, bone );
+			snprintf( how, sizeof( how ), "hit with %.0f N s on bone %d", (double)fall.impulse, fall.bone );
 		}
 		printf( "%s: %s, %s at %.1f m/s; %d frames, the pelvis %.2f m high at the start, %s\n", path,
-				good ? "written" : "left out", how, (double)speed, frame, (double)low,
+				good ? "written" : "left out", how, (double)fall.speed, frame, (double)low,
 				down == false	 ? "did not fall"
 				: up == false	 ? "did not get up"
 				: low > GETUP_LOW ? "woke up standing"
@@ -1287,6 +1315,132 @@ static int GetUpCorpus( const char* dir, int count, uint32_t seed )
 	printf( "%d of %d falls written\n", written, count );
 	nbDestroyMotionBank( getUpBank );
 	nbDestroyMotionBank( bank );
+	return 0;
+}
+
+// The network at getting up: how long after a fall the figure has, how long it is watched after it stood, and for how
+// long at least a try has to have gone on to tell how one ends
+#define GETUP_TIME 20.0f
+#define GETUP_AFTER 2.0f
+
+static int GetUpTracked( int count, uint32_t seed )
+{
+	const nbTracker* network = tracker;
+	int first = 0, stood = 0, tries = 0, without = 0, refell = 0, lost = 0, never = 0;
+	// First tries lost in their first second, while the pose the figure lay in fades into the recording, and later, the
+	// pelvis never higher than half as high as standing and higher
+	int soon = 0, low = 0, rising = 0;
+	float* lostAfter = malloc( sizeof( float ) * 4096 );
+	float* lostHigh = malloc( sizeof( float ) * 4096 );
+	float* took = malloc( sizeof( float ) * (size_t)b3MaxInt( count, 1 ) );
+	double off = 0.0;
+	int offs = 0;
+	for ( int m = 0; m < count; ++m )
+	{
+		// Up to the fall without the network, so that the falls are the same for every network
+		tracker = NULL;
+		Scene s;
+		int made = CreateScene( &s, 1, 1 );
+		tracker = (nbTracker*)network;
+		if ( made == 0 )
+		{
+			printf( "the figure could not be made\n" );
+			return 1;
+		}
+		nbFigureId f = s.figures[0];
+		nbFigure_SetGetUp( f, getUpBank, network );
+		Fall fall = DrawFall( &seed );
+		float stand = 0.0f, high = 0.0f, upright = 0.0f;
+		bool trying = false, isUp = false;
+		int mine = 0, began = 0, stoodAt = -1, limit = fall.knockAt + (int)( GETUP_TIME * RATE );
+		for ( int step = 0; step < limit; ++step )
+		{
+			DoFall( f, &fall, step, (uint32_t)( m + 1 ), &stand );
+			nbWorld_Step( s.world, 1.0f / RATE, nbGetSubStepCount( RATE ) );
+			if ( step <= fall.knockAt )
+			{
+				continue;
+			}
+			nbFigureState state = nbFigure_GetState( f );
+			nbFigureInfo info = nbFigure_GetInfo( f );
+			float pelvis = (float)b3Body_GetPosition( nbFigure_GetBody( f, nb_humanoidPelvis ) ).y;
+			if ( isUp )
+			{
+				if ( state != nb_figureTracked )
+				{
+					refell += 1;
+					break;
+				}
+				if ( step - stoodAt >= (int)( GETUP_AFTER * RATE ) )
+				{
+					break;
+				}
+				continue;
+			}
+			if ( trying == false && state == nb_figureTracked && info.getUpAfterBank )
+			{
+				trying = true;
+				began = step;
+				high = 0.0f;
+				upright = 0.0f;
+				mine += 1;
+			}
+			else if ( trying == false && ( state == nb_figureGettingUp || state == nb_figureAnimated ) )
+			{
+				// With the clips of the library, for want of room, or the bank without the network
+				without += 1;
+				break;
+			}
+			if ( trying == false )
+			{
+				continue;
+			}
+			if ( state != nb_figureTracked )
+			{
+				if ( lost < 4096 )
+				{
+					lostAfter[lost] = (float)( step - began ) / RATE;
+					lostHigh[lost] = high;
+					lost += 1;
+				}
+				if ( mine == 1 )
+				{
+					soon += step - began < RATE ? 1 : 0;
+					low += step - began >= RATE && high <= 0.5f * stand ? 1 : 0;
+					rising += step - began >= RATE && high > 0.5f * stand ? 1 : 0;
+				}
+				trying = false;
+				continue;
+			}
+			off += (double)nbFigure_GetTrackError( f );
+			offs += 1;
+			high = b3MaxFloat( high, pelvis );
+			upright = pelvis > STOOD_SHARE * stand ? upright + 1.0f / RATE : 0.0f;
+			if ( upright >= GETUP_STOOD )
+			{
+				isUp = true;
+				stoodAt = step;
+				took[stood] = (float)( step - fall.knockAt ) / RATE;
+				stood += 1;
+				first += mine == 1 ? 1 : 0;
+			}
+		}
+		tries += mine;
+		never += mine == 0 ? 1 : 0;
+		DestroyScene( &s );
+	}
+	printf( "getup: %d falls, stood at the first try %d, within %.0f s %d, tries %d, without the network %d, never tried %d, "
+			"fell again within %.0f s %d\n",
+			count, first, (double)GETUP_TIME, stood, tries, without, never, (double)GETUP_AFTER, refell );
+	printf( "tries lost %d: after %.2f s in the median, the pelvis up to %.2f m high; stood %.1f s after the fall in the "
+			"median; the farthest body %.3f m from the animation in the mean\n",
+			lost, lost > 0 ? (double)Percentile( lostAfter, lost, 0.5f ) : 0.0,
+			lost > 0 ? (double)Percentile( lostHigh, lost, 0.5f ) : 0.0,
+			stood > 0 ? (double)Percentile( took, stood, 0.5f ) : 0.0, offs > 0 ? off / offs : 0.0 );
+	printf( "first tries lost: %d in the first second, %d later still low, %d while rising\n", soon, low, rising );
+	free( lostAfter );
+	free( lostHigh );
+	free( took );
 	return 0;
 }
 
@@ -1460,7 +1614,8 @@ int main( int argc, char** argv )
 		printf( "nebenan_match_check [--track TRACKER] [--bank FILE] [--toggle ON OFF] [--push ACROSS UP SPIN [SOONEST LATEST]] "
 				"program [walk [run]] | random COUNT SECONDS [SEED] | pad COUNT SECONDS [SEED] | cost FIGURES SECONDS [SEED [THREADS]] | "
 				"raw | "
-				"corpus DIR COUNT SECONDS [SEED [hard|pad]] | getup DIR COUNT [SEED] (with --getup FILE)\n" );
+				"corpus DIR COUNT SECONDS [SEED [hard|pad]] | getup DIR COUNT [SEED] (with --getup FILE) | "
+				"getup COUNT [SEED] (with --getup FILE and --track)\n" );
 		return 1;
 	}
 
@@ -1475,6 +1630,13 @@ int main( int argc, char** argv )
 	if ( strcmp( argv[a], "getup" ) == 0 && a + 2 < argc && bank != NULL && getUpBank != NULL && tracker == NULL )
 	{
 		return GetUpCorpus( argv[a + 1], atoi( argv[a + 2] ), a + 3 < argc ? (uint32_t)atoi( argv[a + 3] ) : 1u );
+	}
+	if ( strcmp( argv[a], "getup" ) == 0 && a + 1 < argc && bank != NULL && getUpBank != NULL && tracker != NULL )
+	{
+		int result = GetUpTracked( atoi( argv[a + 1] ), a + 2 < argc ? (uint32_t)atoi( argv[a + 2] ) : 1u );
+		nbDestroyMotionBank( getUpBank );
+		nbDestroyMotionBank( bank );
+		return result;
 	}
 	if ( strcmp( argv[a], "corpus" ) == 0 && a + 3 < argc && bank != NULL && tracker == NULL )
 	{
