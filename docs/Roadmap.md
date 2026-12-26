@@ -20400,6 +20400,60 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Steuerung im Training verglichen: In kurzen Läufen kein Gewinn, nicht eingebaut (26. Dezember 2026)
+
+Auf Wunsch des Nutzers („Steuerung ins Training einbauen und vergleichen“, „wenn der Vorsprung hält, Steuerung ins
+Training einbauen“). Es zählt für Proto. Bisher folgt jede Figur im Training einer fertigen Aufnahme, auch wenn die
+Aufnahme eine gesteuerte Figur zeigt. In der Messkopie steuert die Bibliothek einen Teil der Figuren wie im Spiel: Die
+Animation wählt aus der Bank, geht der Figur nach und fängt sie auf, wenn das Netz sie verliert. Das Netz erlebt also,
+was seine eigenen Fehler aus der Animation machen. Die Vermutung in „Was offen ist“ war, das sei der größte Hebel. **In
+kurzen Trainings hilft es nicht, gebaut ist nichts, das Rezept von 8d bleibt.**
+
+| Netz | Stürze je Minute | andere Steuerung | Tempo daneben, m/s | Ruckeln, m/s³ | wie mit Gamepad | mit Stößen |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| **heute**, Startwert 0 | 8,1 | 9,0 | 1,23 | 119 | 5,7 | 11,6 |
+| **heute**, Startwert 1 | 8,5 | 9,8 | 1,33 | 112 | 7,1 | 13,3 |
+| **heute**, Startwert 2 | 8,5 | 9,6 | 1,23 | 111 | 7,3 | 12,8 |
+| 42 % der Figuren gesteuert, statt der Aufnahmen gesteuerter Figuren | 10,3 | 12,0 | 1,47 | 105 | 8,2 | 14,8 |
+| 20 % der Figuren gesteuert, alle Aufnahmen bleiben | 8,4 | 9,6 | 1,31 | 114 | 5,7 | 11,9 |
+| **heute**, 170 Epochen weiter von Startwert 0 | 3,9 | 4,5 | 0,71 | 132 | 2,5 | 6,8 |
+| 42 % gesteuert, 170 Epochen weiter vom selben Netz | 4,6 | 4,8 | 0,78 | 139 | 2,1 | 7,0 |
+
+Die oberen fünf lernten 340 Epochen von vorn, alle mit denselben 3 008 Stücken und 1 024 Figuren. Gezählt ist über alle
+36 Stile je Minute auf den Füßen, „andere Steuerung“ ist eine zweite, unabhängige Messung.
+
+**Die Regeln** standen vor den Läufen fest. Von vorn gelernt kommt ein Netz weiter, wenn es in beiden Messungen seltener
+stürzt als jedes der drei heutigen. Vom fertigen Netz aus kommt es weiter, wenn es in beiden mindestens 10 % seltener
+stürzt als das Netz, das ohne Steuerung weiterlernte. Keines der drei schafft das, also gab es keine weiteren
+Startwerte.
+
+- **Statt der Aufnahmen** stürzt das Netz öfter, 10,3- und 12,0-mal. Es wird etwas öfter aufgefangen (45,8- statt
+  42,2-mal je Minute), und danach stürzt es öfter (25 statt 22 von 100). Von Aufnahmen, die es nie gesehen hat, hält es
+  gehend gleich viele (482 von 640, die heutigen im Mittel 485), rennend weniger (209 statt 244).
+- **Zusätzlich zu den Aufnahmen** ist es gleichauf. Der Schaden kam also von den fehlenden Aufnahmen oder vom größeren
+  Anteil; beides ist zugleich geändert, getrennt ist es nicht.
+- **Vom fertigen Netz aus** ist es ebenfalls nicht besser. Auffällig ist, wie viel die 170 Epochen selbst bringen: Die
+  Stürze halbieren sich, mit und ohne Steuerung.
+
+**Was das nicht sagt.** Je ein Startwert, und kurze Trainings zeigen, wie schnell ein Netz lernt, nicht, wie gut es nach
+10 000 Epochen ist. Ob die Steuerung dem fertigen Netz von 8d noch etwas beibringt, lässt sich mit demselben Patch
+prüfen. Vor 8d lohnt sie sich nicht.
+
+**Ist die Messkopie richtig?** Das Netz sieht im Simulator auf 6e-6 dasselbe, was die Bibliothek zeigt. Dasselbe Netz
+stürzt dort zufällig gesteuert 7,9- bis 8,4-mal je Minute, im Spiel 8,1- und 9,0-mal. Ohne gesteuerte Figuren rechnet
+der Simulator auf das Bit wie der von 8d, und das heutige Rezept, in der Kopie noch einmal gelernt, gibt auf das Bit
+dasselbe Netz. Eine gesteuerte Figur kostet 0,22 statt 0,16 ms je Schritt auf einem Kern.
+
+**Was dem Training gegenüber dem Spiel fehlt,** ist davor gemessen. Mit einem der heutigen kurz trainierten Netze kommen
+alle Stürze innerhalb einer Sekunde nach einem Auffangen. Es misslingt bei diesen Netzen in 20 bis 24 von 100 Fällen,
+beim Netz von Training 6 mit Stößen in 8 bis 12. Ganz ohne Auffangen stürzt die Figur noch öfter (9,7- statt 8,7-mal,
+alte Zählung, 12 Stile), ob die Animation nur Stellen in Reichweite des Körpers wählt, macht keinen Unterschied.
+Gelernte und nie gesehene Aufnahmen gesteuerter Figuren hält das Netz fast gleich oft (320 und 304 von 640): Auswendig
+gelernt hat es sie nicht.
+
+**Werkzeug** in `tools/measure`: `live_steering.patch` ist die ganze Messkopie mit ihrer Prüfung (`sim/test_live.py`),
+`catch_watch.patch` schaltet das Auffangen ab und zählt, wann die Stürze kommen.
+
 ### Zusatzträgheit verglichen: 0,02 bleibt (26. Dezember 2026)
 
 Auf Wunsch des Nutzers. Es zählt für Proto. Jedes Gelenk des Trainings trägt eine Zusatzträgheit von 0,02 kg m², die
@@ -21396,7 +21450,7 @@ verglichen“). Was darüber hinaus fehlt, nachgeführt am 26. Dezember:
 | --- | --- | --- |
 | Ruckeln der Bewegungen | Seit dem 26. Dezember rechnet Box3D mit acht statt vier Teilschritten: Netze, die so lernen, ruckeln 27 % weniger und stürzen nicht öfter („Acht Teilschritte statt vier“). Drei Strafen im Training sind verglichen, keine hilft genug („Ruckeln verglichen“). Mit vier Teilschritten gemessen kam rund ein Fünftel aus den wechselnden Ausgaben für die Beine, und in Training 6 wurde es von Epoche 1 000 bis 10 000 nicht weniger. Offen: ob man den Rest im Spiel sieht, und ob eine Strafe weniger kostet, die erst dazukommt, wenn das Netz sicher steht. | mit dem Netz von 8d |
 | Zusatzträgheit der Gelenke | Erledigt am 26. Dezember: keine, halb und doppelt so viel sind nicht besser, 0,02 bleibt („Zusatzträgheit verglichen“). | erledigt |
-| Die Bank im Training | Die Steuerung über die Bank liefe in ProtoMotions mit, das Netz erlebte die Wechsel mit seinen eigenen Fehlern. Vermutlich der größte Hebel, und der größte Umbau, mehrere Tage. | nach 8d |
+| Die Bank im Training | Verglichen am 26. Dezember: Figuren, die im Training wie im Spiel gesteuert werden, bringen in kurzen Läufen keinen Gewinn, von vorn gelernt wie von einem fertigen Netz aus („Steuerung im Training verglichen“). Die Kopie liegt als `live_steering.patch` bereit. | mit dem Netz von 8d noch einmal prüfen |
 | Aufstehen (E11 R3) | Die Bewegungen für Training 9 sind seit dem 25. Dezember fertig und geprüft (`~/nebenan_t9.pt`), Training und Auswertung passen mit ihnen auf die Grafikkarte. Es fehlt nur das Training selbst. | nach 8d |
 | Fallen und Auffangen im Netz (E11) | Heute verlässt eine Figur, die zu weit von ihrer Animation liegt, das Netz und wird schlaff. Das Netz muss lernen, zu fallen, sich abzufangen und selbst aufzustehen. Steht es selbst auf, sollte die Animation ihm auch dabei nachgehen, wie im Training; heute tut sie das nur beim Steuern nach einer Bank. | mit Training 9 |
 | Clips des Spiels, die weit über den Boden gehen | Unter einem Clip steht die Animation fest, das neue Rezept lernt mit einer, die nachgeht. Im Stehen fehlt nichts, eine Rolle etwa ist nicht gemessen. Bei Bedarf kann die Animation auch unter einem Clip nachgehen, zwei Zeilen in `figure_steer.c`. | mit dem Netz von 8d messen |

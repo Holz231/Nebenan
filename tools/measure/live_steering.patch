@@ -1,0 +1,1374 @@
+diff --git a/src/figure.c b/src/figure.c
+index 43d9ec9..e1472f4 100644
+--- a/src/figure.c
++++ b/src/figure.c
+@@ -15126,6 +15126,101 @@ static bool nbTrackAnimationOf( nbWorld* world, nbFigure* f, const nbTracker* tr
+ 	return true;
+ }
+ 
++// For a trainer, see nbLearnAnimation in figure.h
++
++void nbLearnGround( nbWorldId worldId, b3WorldId ground )
++{
++	nbGetWorldFromId( worldId )->physicsWorld = ground;
++}
++
++bool nbLearnAnimation( nbFigureId figureId, const nbTracker* tracker, const nbMotionBank* bank, b3Pos place, float heading,
++					   int updates, float timeStep, nbLearnSteerFcn* steer, void* context )
++{
++	nbWorld* world;
++	nbFigure* f = nbGetFigureFromId( figureId, &world );
++	if ( f == NULL || updates < 3 )
++	{
++		return false;
++	}
++	int index = (int)( f - world->figures.data );
++	b3Vec3 up = nbUpOf( world );
++	nbFreeTrack( f );
++	f->state = nb_figureAnimated;
++	f->stateTime = 0.0f;
++	// Twice, so that the second is a jump wherever it stood
++	nbFigure_Move( figureId, b3OffsetPos( place, b3MulSV( 10.0f, up ) ), heading );
++	nbFigure_Move( figureId, place, heading );
++	nbFigure_SetMotionBank( figureId, bank );
++	if ( bank == NULL || f->bank != bank )
++	{
++		return false; // it cannot be steered, see nbFigureDef::steered
++	}
++	b3WorldTransform before[nb_humanoidBoneCount], last[nb_humanoidBoneCount];
++	size_t size = sizeof( b3WorldTransform ) * (size_t)f->boneCount;
++	for ( int k = 0; k < updates; ++k )
++	{
++		memcpy( before, last, size );
++		memcpy( last, f->targets, size );
++		steer( figureId, timeStep, context );
++		nbRunAnimation( world, index, f, timeStep, up, true );
++		if ( f->state != nb_figureAnimated )
++		{
++			return false;
++		}
++	}
++	// The bones of an animated figure are a step behind its animation, with the velocities of that step
++	for ( int i = 0; i < f->boneCount; ++i )
++	{
++		b3BodyId body = f->bones[i].bodyId;
++		b3Body_SetTransform( body, before[i].p, before[i].q );
++		b3Body_SetTargetTransform( body, last[i], timeStep, true );
++		b3Body_SetTransform( body, last[i].p, last[i].q );
++	}
++	f->animatedStep = timeStep;
++	return nbTrackAnimationOf( world, f, tracker );
++}
++
++void nbLearnUpdate( nbWorldId worldId )
++{
++	nbGetWorldFromId( worldId )->figureUpdates += 1;
++}
++
++int nbLearnStep( nbFigureId figureId, float timeStep )
++{
++	nbWorld* world;
++	nbFigure* f = nbGetFigureFromId( figureId, &world );
++	if ( f == NULL || nbTracksAnimation( f ) == false )
++	{
++		return -1;
++	}
++	int index = (int)( f - world->figures.data );
++	b3Vec3 up = nbUpOf( world );
++	f->stateTime += timeStep;
++	nbRunAnimation( world, index, f, timeStep, up, true );
++	if ( f->state != nb_figureTracked )
++	{
++		return -1;
++	}
++	nbTrackAnimationMoved( f, timeStep );
++	if ( nbTrackDecidesIn( f, timeStep ) )
++	{
++		float ground = 0.0f;
++		b3Pos anchor = b3Body_GetPosition( f->bones[nbTrackAnchorBone( f )].bodyId );
++		bool found = nbTrackGroundUnder( world, index, anchor, up, &ground );
++		nbTrackSetGround( f, ground, found );
++	}
++	bool decides = nbUpdateTracked( f, timeStep );
++	return nbTrackLost( f, timeStep ) ? -1 : decides ? 1 : 0;
++}
++
++const float* nbLearnShown( nbFigureId figureId, bool* caught, bool* feet )
++{
++	nbFigure* f = nbGetFigureFromId( figureId, NULL );
++	feet[0] = feet[1] = false;
++	nbTrackFeetDown( f, feet );
++	return nbTrackMotionShown( f, caught );
++}
++
+ // The bones go kinematic again and follow the animation, which fades in from the pose and the velocities the bodies have,
+ // see nbMatchFromBody, its capsule under the pelvis, F103 E4
+ static void nbStopTracked( nbWorld* world, nbFigure* f )
+diff --git a/src/figure.h b/src/figure.h
+index c9de8d9..0cd93d5 100644
+--- a/src/figure.h
++++ b/src/figure.h
+@@ -1173,6 +1173,27 @@ void nbFreeTrack( nbFigure* f );
+ bool nbStartTrackingAnimation( nbFigure* f, const nbTracker* tracker, float ground, bool found );
+ void nbTrackAnimationMoved( nbFigure* f, float timeStep );
+ void nbTrackKeep( nbFigure* f );
++// What the network was shown of the animation in the last decision, see nbTrackSee: of every pose thirteen numbers a
++// bone, relative to the anchor bone, in the axes of the model; and whether that decision measured the bones against the
++// pose the animation had just caught them in
++const float* nbTrackMotionShown( const nbFigure* f, bool* caught );
++
++// For a trainer that steps Box3D and computes the network of a figure itself, tools/protomotions/sim: its figures
++// steered after a bank as in a game, so that the network learns what its own mistakes make of the animation, see
++// nbMatchAdvance. The animation of the figures of a world reads its ground from another world, so that the figures of
++// many trainings pass through each other. nbLearnAnimation stands a figure at a place, runs its animation alone for so
++// many updates, asking for its steering before each, and puts the bones on it with its velocities, as a game does that
++// gives a figure to a network, see nbFigure_TrackAnimation; false where it lost its ground. Then after every step of
++// Box3D one nbLearnUpdate for the world and one nbLearnStep for every figure: 1 where the network has to decide now,
++// see nbTrackMotionShown, 0 where not, -1 where a game would let the figure fall. The figures of different worlds may
++// be run at the same time.
++typedef void nbLearnSteerFcn( nbFigureId figureId, float timeStep, void* context );
++void nbLearnGround( nbWorldId worldId, b3WorldId ground );
++bool nbLearnAnimation( nbFigureId figureId, const nbTracker* tracker, const nbMotionBank* bank, b3Pos place, float heading,
++					   int updates, float timeStep, nbLearnSteerFcn* steer, void* context );
++void nbLearnUpdate( nbWorldId worldId );
++int nbLearnStep( nbFigureId figureId, float timeStep );
++const float* nbLearnShown( nbFigureId figureId, bool* caught, bool* feet );
+ bool nbTrackShown( const nbFigure* f, int bone, b3WorldTransform* transform, b3Vec3* velocity );
+ bool nbTrackShownOf( nbFigureId figureId, int bone, b3WorldTransform* transform, b3Vec3* velocity );
+ bool nbTrackShownPose( const nbFigure* f, int bone, int pose, b3Transform* transform );
+diff --git a/src/figure_track.c b/src/figure_track.c
+index 00987f2..914d597 100644
+--- a/src/figure_track.c
++++ b/src/figure_track.c
+@@ -226,6 +226,8 @@ typedef struct nbTrack
+ 	// Whether the animation caught the body since the last decision: then the poses kept ahead are the newest at the
+ 	// next one, see nbTrackCaught
+ 	bool caught;
++	// Whether the decision now measures the bones against the pose the animation caught them in, see nbTrackKeep
++	bool aimCaught;
+ 
+ 	// How much of the turn toward the angles of the animation the joints of trunk and arms take, see nbTrackFollowWeight
+ 	float follow;
+@@ -1602,6 +1604,7 @@ void nbTrackKeep( nbFigure* f )
+ 		}
+ 		track->aheadCount = NB_TRACK_LEAD;
+ 	}
++	track->aimCaught = false;
+ 	int at = track->aheadCount++;
+ 	memcpy( (char*)track->ahead + (size_t)at * row, f->targets, row );
+ 	track->aheadTime[at] = track->moved;
+@@ -1631,6 +1634,7 @@ void nbTrackKeep( nbFigure* f )
+ 		if ( track->animation && track->hasAimed && nbTrackCaughtUpright( f ) )
+ 		{
+ 			memcpy( track->aimed, f->targets, row );
++			track->aimCaught = true;
+ 		}
+ 	}
+ 	track->moved = 0.0f;
+@@ -1799,6 +1803,12 @@ void nbTrackCaught( nbFigure* f )
+ 	}
+ }
+ 
++const float* nbTrackMotionShown( const nbFigure* f, bool* caught )
++{
++	*caught = f->track->aimCaught;
++	return f->track->motion;
++}
++
+ float nbTrackTime( const nbFigure* f )
+ {
+ 	const nbTrack* track = f->track;
+diff --git a/tools/protomotions/mimic_match8.py b/tools/protomotions/mimic_match8.py
+index 8fcb0db..3b0a777 100644
+--- a/tools/protomotions/mimic_match8.py
++++ b/tools/protomotions/mimic_match8.py
+@@ -132,6 +132,20 @@ ENDS_WEIGHT = 0.3
+ ENDS_COEFFICIENT = -100.0
+ 
+ 
++# Measuring copy: the share of the figures steered as in a game, in the place of the recordings of steered figures
++LIVE = float(os.environ.get('NB_LIVE', '0'))
++LIVE_BANKS = os.environ.get('NB_LIVE_BANKS', os.path.expanduser('~/v8d/banks'))
++
++
++def steered_motions(args):
++    """The recordings of steered figures, which no figure follows where others are steered as in a game"""
++    if LIVE <= 0.0 or os.environ.get('NB_LIVE_KEEP') == '1':  # kept, they are followed beside the steered figures
++        return None
++    import torch
++    files = torch.load(args.motion_file, map_location='cpu', weights_only=False, mmap=True)['motion_files']
++    return [i for i, f in enumerate(files) if any(k in os.path.basename(str(f)) for k in ('_random_', '_hard_', '_pad_'))]
++
++
+ def env_config(robot_cfg, args):
+     config = _mimic.env_config(robot_cfg, args)
+     controls = dict(config.control_components)
+@@ -156,6 +170,7 @@ def env_config(robot_cfg, args):
+         body_ids=BodySelection.named(*ENDS))
+     return replace(config, control_components=controls, observation_components=observations,
+                    termination_components=terminations, reward_components=rewards,
++                   motion_manager=replace(config.motion_manager, exclude_motion_ids=steered_motions(args)),
+                    action_config=residual_action_config(config.action_config))
+ 
+ 
+@@ -206,6 +221,9 @@ def configure_robot_and_simulator(robot_cfg, simulator_cfg, args):
+     simulator_cfg.sim.friction_range = FRICTION
+     simulator_cfg.sim.hit_interval_range = HITS
+     simulator_cfg.sim.hit_impulse_range = HIT_IMPULSE
++    simulator_cfg.sim.live_share = LIVE
++    simulator_cfg.sim.live_banks = LIVE_BANKS
++    simulator_cfg.sim.live_seed = int(getattr(args, 'seed', 0) or 0)
+     simulator_cfg.sim.recorded_pushes = recorded_pushes(getattr(args, 'motion_file', None))
+ 
+ 
+diff --git a/tools/protomotions/sim/CMakeLists.txt b/tools/protomotions/sim/CMakeLists.txt
+index eee19eb..6585058 100644
+--- a/tools/protomotions/sim/CMakeLists.txt
++++ b/tools/protomotions/sim/CMakeLists.txt
+@@ -4,6 +4,7 @@
+ #   cmake --build build-sim --config Release --target nebenan_sim nebenan_sim_check
+ add_library(nebenan_sim SHARED nebenan_sim.c nebenan_sim.h)
+ target_link_libraries(nebenan_sim PRIVATE nebenan::nebenan)
++target_include_directories(nebenan_sim PRIVATE ${PROJECT_SOURCE_DIR}/src)
+ set_target_properties(nebenan_sim PROPERTIES
+ 	C_STANDARD 17
+ 	C_STANDARD_REQUIRED YES
+diff --git a/tools/protomotions/sim/match_check.c b/tools/protomotions/sim/match_check.c
+index fd34d25..3bfa428 100644
+--- a/tools/protomotions/sim/match_check.c
++++ b/tools/protomotions/sim/match_check.c
+@@ -72,10 +72,11 @@
+ #include <stdlib.h>
+ #include <string.h>
+ 
++#include "steering.h"
++
+ #define BONES nb_humanoidBoneCount
+ #define BODY 13
+ #define RATE 60
+-#define PI 3.14159265f
+ #define MOST_UPDATES 200000
+ 
+ // R5: the slides of a standing foot apart for the SWITCH_WINDOW updates after the figure went over to another frame of
+@@ -128,16 +129,6 @@ static float SlipOnGround( b3BodyId foot, b3BodyId ground )
+ 	return points > 0 ? sum / (float)points : -1.0f;
+ }
+ 
+-typedef struct Part
+-{
+-	const char* name;
+-	float seconds;
+-	b3Vec3 velocity;
+-	float heading;
+-	bool faceVelocity;
+-	float turn;
+-} Part;
+-
+ static Part program[] = {
+ 	{ "stand", 3.0f, { 0.0f, 0.0f, 0.0f }, 0.0f, true, 0.0f },		{ "walk", 8.0f, { 0.0f, 0.0f, 1.0f }, 0.0f, true, 0.0f },
+ 	{ "run", 6.0f, { 0.0f, 0.0f, 1.0f }, 0.0f, true, 0.0f },		{ "stop", 3.0f, { 0.0f, 0.0f, 0.0f }, 0.0f, true, 0.0f },
+@@ -302,22 +293,6 @@ static b3Vec3 FootCenter( Scene* s, nbFigureId figure, int foot )
+ 	return (b3Vec3){ (float)p.x, (float)p.y, (float)p.z };
+ }
+ 
+-static float Wrap( float a )
+-{
+-	while ( a > PI )
+-	{
+-		a -= 2.0f * PI;
+-	}
+-	while ( a < -PI )
+-	{
+-		a += 2.0f * PI;
+-	}
+-	return a;
+-}
+-
+-static uint32_t Random( uint32_t* state );
+-static float Uniform( uint32_t* state, float low, float high );
+-
+ // --toggle ON OFF, F103 E4: the first figure follows its animation with the network ON seconds, then is asked to go
+ // back to it every update until it does, see nbFigure_StopTracking, stays animated OFF seconds and follows it with the
+ // network again. Jolts: per update the largest change of velocity of a bone between updates (m/s squared), over all
+@@ -792,81 +767,6 @@ static uint32_t Hash( Scene* s )
+ 	return h;
+ }
+ 
+-static uint32_t Random( uint32_t* state )
+-{
+-	*state = *state * 1664525u + 1013904223u;
+-	return *state >> 8;
+-}
+-
+-static float Uniform( uint32_t* state, float low, float high )
+-{
+-	return low + ( high - low ) * (float)Random( state ) / 16777216.0f;
+-}
+-
+-// A random part, as the second form of the program has them
+-static Part RandomPart( uint32_t* state )
+-{
+-	Part p = { "random", Uniform( state, 1.5f, 5.0f ), b3Vec3_zero, 0.0f, true, 0.0f };
+-	int kind = (int)( Random( state ) % 4 );
+-	float angle = Uniform( state, -PI, PI );
+-	b3CosSin cs = b3ComputeCosSin( angle );
+-	if ( kind == 0 )
+-	{
+-		p.name = "stand";
+-		p.heading = angle;
+-		p.faceVelocity = false;
+-	}
+-	else if ( kind == 1 || kind == 2 )
+-	{
+-		float speed = kind == 1 ? Uniform( state, 0.3f, 1.4f ) : Uniform( state, 1.4f, 2.5f );
+-		p.name = kind == 1 ? "walk" : "run";
+-		p.velocity = (b3Vec3){ speed * cs.sine, 0.0f, speed * cs.cosine };
+-	}
+-	else
+-	{
+-		float speed = Uniform( state, 0.3f, 1.2f );
+-		// two draws, one after the other: in one expression their order is the compiler's to choose
+-		float away = Uniform( state, 0.6f, 2.8f );
+-		away *= Random( state ) % 2 ? 1.0f : -1.0f;
+-		b3CosSin go = b3ComputeCosSin( angle + away );
+-		p.name = "held";
+-		p.heading = angle;
+-		p.faceVelocity = false;
+-		p.velocity = (b3Vec3){ speed * go.sine, 0.0f, speed * go.cosine };
+-	}
+-	return p;
+-}
+-
+-// A part as a player with a gamepad steers a figure in third person: it faces where it goes, runs with the stick
+-// pushed through or walks, holds a way for 2 to 8 s and often bends it by up to 60 degrees meanwhile. From one part
+-// to the next the way changes at once, as a stick does: in half of the parts by up to 45 degrees, in three of ten by
+-// 45 to 120, in two of ten by 120 to 180. In 15 of 100 parts the figure stands for 1 to 4 s.
+-static Part PadPart( uint32_t* state, float* angle, bool* moving )
+-{
+-	Part p = { "stand", Uniform( state, 1.0f, 4.0f ), b3Vec3_zero, 0.0f, true, 0.0f };
+-	if ( Random( state ) % 100 < 15 )
+-	{
+-		*moving = false;
+-		return p;
+-	}
+-	p.seconds = Uniform( state, 2.0f, 8.0f );
+-	uint32_t how = Random( state ) % 100;
+-	float side = Random( state ) % 2 ? 1.0f : -1.0f;
+-	float change = how < 50 ? Uniform( state, 0.0f, 0.7854f ) : how < 80 ? Uniform( state, 0.7854f, 2.0944f ) : Uniform( state, 2.0944f, PI );
+-	float fresh = Uniform( state, -PI, PI );
+-	*angle = *moving ? Wrap( *angle + side * change ) : fresh;
+-	bool run = Random( state ) % 100 < 60;
+-	float speed = run ? Uniform( state, 2.0f, 2.5f ) : Uniform( state, 0.8f, 1.4f );
+-	float bend = Uniform( state, -1.0472f, 1.0472f );
+-	p.turn = Random( state ) % 2 ? bend : 0.0f;
+-	p.name = run ? "run" : "walk";
+-	b3CosSin cs = b3ComputeCosSin( *angle );
+-	p.velocity = (b3Vec3){ speed * cs.sine, 0.0f, speed * cs.cosine };
+-	*angle = Wrap( *angle + p.turn );
+-	*moving = true;
+-	return p;
+-}
+-
+ static int Run( const Part* parts, int count, int threads, uint32_t* hash, bool report )
+ {
+ 	Scene s;
+@@ -1047,54 +947,6 @@ static int Write( const char* path, const float* frames, int count )
+ }
+ 
+ // The fifth form: motions of the figure steered after the bank at random, for training 5 to learn on
+-// A part of the hard corpus: facing is where the figure faces after the part before and becomes where it faces after
+-// this one
+-static Part HardPart( uint32_t* state, float* facing )
+-{
+-	Part p = { "run", Uniform( state, 1.0f, 2.5f ), b3Vec3_zero, 0.0f, true, 0.0f };
+-	int kind = (int)( Random( state ) % 10 );
+-	float side = Random( state ) % 2 ? 1.0f : -1.0f;
+-	float angle;
+-	if ( kind < 3 )
+-	{
+-		angle = *facing + side * Uniform( state, 2.1f, PI );
+-	}
+-	else if ( kind == 3 )
+-	{
+-		angle = *facing + side * Uniform( state, 1.05f, 2.1f );
+-	}
+-	else if ( kind < 6 )
+-	{
+-		p.name = "stand";
+-		p.seconds = Uniform( state, 0.6f, 1.5f );
+-		p.heading = *facing + Uniform( state, -1.0f, 1.0f );
+-		p.faceVelocity = false;
+-		*facing = p.heading;
+-		return p;
+-	}
+-	else if ( kind < 8 )
+-	{
+-		angle = Uniform( state, -PI, PI );
+-	}
+-	else
+-	{
+-		float speed = Uniform( state, 0.3f, 1.2f );
+-		b3CosSin go = b3ComputeCosSin( *facing + side * Uniform( state, 0.6f, 2.8f ) );
+-		p.name = "held";
+-		p.seconds = Uniform( state, 1.0f, 2.5f );
+-		p.heading = *facing;
+-		p.faceVelocity = false;
+-		p.velocity = (b3Vec3){ speed * go.sine, 0.0f, speed * go.cosine };
+-		return p;
+-	}
+-	float speed = kind < 6 ? Uniform( state, 1.6f, 2.5f ) : Uniform( state, 0.3f, 2.5f );
+-	b3CosSin cs = b3ComputeCosSin( angle );
+-	p.name = speed < 1.4f ? "walk" : "run";
+-	p.velocity = (b3Vec3){ speed * cs.sine, 0.0f, speed * cs.cosine };
+-	*facing = angle;
+-	return p;
+-}
+-
+ static int Corpus( const char* dir, int count, float seconds, uint32_t seed, bool hard, bool pad )
+ {
+ 	int steps = (int)( seconds * RATE + 0.5f );
+diff --git a/tools/protomotions/sim/nebenan/env.py b/tools/protomotions/sim/nebenan/env.py
+index 9cf75ce..c441f04 100644
+--- a/tools/protomotions/sim/nebenan/env.py
++++ b/tools/protomotions/sim/nebenan/env.py
+@@ -172,6 +172,48 @@ class Sim:
+         self.lib.nbsim_force(len(ids), ids.ctypes.data_as(INTS), bones.ctypes.data_as(INTS), floats(forces),
+                              floats(points))
+ 
++    def live_create(self, count, banks, deaf, seed):
++        """The first count figures are steered after banks of motions as in a game, see nbsim_live_create"""
++        self.lib.nbsim_live_create.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.POINTER(ctypes.c_char_p),
++                                               ctypes.POINTER(ctypes.c_size_t), ctypes.c_char_p, ctypes.c_size_t,
++                                               ctypes.c_uint]
++        self.lib.nbsim_live_start.argtypes = [ctypes.c_int, ctypes.c_int, INTS, FLOATS, ctypes.c_int]
++        self.lib.nbsim_live_read.argtypes = [FLOATS] * 3 + [INTS]
++        self.live = self.lib.nbsim_live_create(
++            count, len(banks), (ctypes.c_char_p * len(banks))(*banks),
++            (ctypes.c_size_t * len(banks))(*[len(b) for b in banks]), deaf, len(deaf), seed)
++        return self.live
++
++    def live_on(self, on):
++        self.lib.nbsim_live_on(1 if on else 0)
++
++    def live_start(self, envs, places, longest):
++        """The steered figures of envs begin an episode, see nbsim_live_start; places [len(envs), 2]"""
++        ids = np.ascontiguousarray(envs, np.int32)
++        places = np.ascontiguousarray(places, np.float32)
++        assert places.shape == (len(ids), 2) and (len(ids) == 0 or ids.max() < self.live)
++
++        def start(world):
++            return self.lib.nbsim_live_start(world, len(ids), ids.ctypes.data_as(INTS), floats(places), longest)
++
++        worlds = range(self.worlds)
++        failed = sum(map(start, worlds) if self.pool is None else self.pool.map(start, worlds))
++        if failed:
++            raise RuntimeError("%d steered figures found no place to stand" % failed)
++        self.body_force[ids] = 0.0
++        self.dof_force[ids] = 0.0
++        self._read_envs(ids)
++
++    def live_read(self):
++        """What the steered figures are shown, [live, 3, bodies, 13], what their last decision went for, [live, bodies,
++        13], which feet of that stood, [live, 2], and how often each was put somewhere, caught and let fall, how it is
++        steered now and after which bank, [live, 5]"""
++        shown = np.zeros((self.live, 3, self.bodies, 13), np.float32)
++        aimed, feet = np.zeros((self.live, self.bodies, 13), np.float32), np.zeros((self.live, 2), np.float32)
++        told = np.zeros((self.live, 5), np.int32)
++        self.lib.nbsim_live_read(floats(shown), floats(aimed), floats(feet), told.ctypes.data_as(INTS))
++        return shown, aimed, feet, told
++
+     def masses(self):
+         """The mass of every body of a figure in kilograms"""
+         out = np.zeros(self.bodies, np.float32)
+diff --git a/tools/protomotions/sim/nebenan/live.py b/tools/protomotions/sim/nebenan/live.py
+new file mode 100644
+index 0000000..2b3b9b5
+--- /dev/null
++++ b/tools/protomotions/sim/nebenan/live.py
+@@ -0,0 +1,115 @@
++"""live.py: figures of a training that are steered as in a game instead of following a recording.
++
++The library runs the animation of such a figure after a bank of motions, as in a game: it goes on after the body, over
++to other frames of the bank as the figure is steered, and where the network loses the body, half a meter off, it catches
++it and goes on from the pose the body has, see nbsim_live_create in nebenan_sim.c. So the network learns what its own
++mistakes make of the animation, which no recording holds. The first figures of a training are steered, the others follow
++their motions; an evaluation has them all follow motions, and the steered ones go on after it where they were.
++
++An episode of a steered figure ends as that of any other, half a meter off. The next one begins where the body is, with
++the animation about to catch it; only a figure that a game would have let fall is put somewhere else, walking."""
++import os
++import struct
++from typing import Optional
++
++import numpy as np
++import torch
++
++# The steered figures of this process, None where there are none
++figures: Optional["Live"] = None
++
++# So many of the first steered motions lend the steered figures their exploration, which ProtoMotions learns by motion
++LENT = 8
++
++
++def deaf_network(bones, dofs, poses, control_hz, physics, springs):
++    """The file of a network with the springs, the physics and the poses of a training that gives out nothing: the
++    library only takes from it what a decision is, see export_tracker.py for the format"""
++    inputs = 1 + 15 * bones - 3 + 24 * bones + dofs + 18 * bones * (poses - 1)
++    numbers = [[control_hz, 5.0, 0.05], physics, np.zeros(inputs), np.ones(inputs), np.zeros(dofs), np.ones(dofs),
++               *springs, np.zeros(inputs * dofs), np.zeros(dofs)]
++    return (b"NBTRACK1" + struct.pack("<8i", 4, bones, dofs, inputs, 0, 1, inputs, dofs)
++            + b"".join(np.asarray(n, "<f4").tobytes() for n in numbers))
++
++
++class Live:
++    def __init__(self, sim, count, banks, longest, seed, springs, physics, control_hz, body_names, device):
++        global figures
++        files = sorted(f for f in os.listdir(banks) if f.endswith(".nbbank") and not f.startswith("getup"))
++        data = [open(os.path.join(banks, f), "rb").read() for f in files]
++        self.sim, self.count, self.longest, self.device = sim, count, longest, device
++        made = sim.live_create(count, data, deaf_network(sim.bodies, sim.dofs, 3, control_hz, physics, springs), seed)
++        if made != count:
++            raise RuntimeError("the library does not steer figures after the banks of %s" % banks)
++        self.feet_at = [body_names.index("foot_left"), body_names.index("foot_right")]
++        self.active, self.begun = True, torch.zeros(count, dtype=torch.bool, device=device)
++        self.lent = None
++        sim.live_on(True)
++        figures = self
++        print("steered as in a game: %d of %d figures, after %d banks" % (count, sim.envs, len(files)))
++
++    def read(self):
++        shown, aimed, feet, self.told = self.sim.live_read()
++        self.shown, self.aimed, self.feet = (torch.from_numpy(a).to(self.device) for a in (shown, aimed, feet))
++
++    def switch(self, on):
++        self.active = on
++        self.sim.live_on(on)
++
++    def start(self, envs, places):
++        """The figures of envs, all of them steered ones, begin an episode"""
++        self.sim.live_start(envs, places, self.longest)
++        self.begun[torch.from_numpy(envs).to(self.device)] = True
++        self.read()
++
++    def rows(self, env_ids):
++        """Which rows of env_ids, None for all figures, are steered ones, and which of them"""
++        if not self.active:
++            return None, None
++        ids = torch.arange(self.count, device=self.device) if env_ids is None else env_ids
++        rows = torch.nonzero(ids < self.count)[:, 0]
++        rows = rows[self.begun[ids[rows]]]
++        return (rows, ids[rows]) if len(rows) > 0 else (None, None)
++
++    def lay_over(self, published, env_ids):
++        """Puts what the steered figures are shown and measured against in the place of the motions they do not follow.
++        Later than the poses the library has, the critic sees the last of them again."""
++        rows, mine = self.rows(env_ids)
++        if rows is None:
++            return
++        shown, aimed = self.shown[mine], self.aimed[mine]
++        slots = [min(k, shown.shape[1] - 1) for k in range(published["mimic.future_pos"].shape[1])]
++        parts = (("pos", slice(0, 3)), ("rot", slice(3, 7)), ("vel", slice(7, 10)), ("ang_vel", slice(10, 13)))
++        for name, at in parts:
++            published["mimic.future_" + name][rows] = shown[:, slots][..., at]
++            published["mimic.future_root_" + name][rows] = shown[:, slots][:, :, 0, at]
++            published["mimic.future_anchor_" + name][rows] = shown[:, slots][:, :, 0, at]
++            published["mimic.ref_state.rigid_body_" + name][rows] = aimed[..., at]
++            published["mimic.ref_anchor_" + name][rows] = aimed[:, 0, at]
++        contacts = torch.zeros_like(published["mimic.ref_state.rigid_body_contacts"][rows])
++        contacts[:, self.feet_at] = self.feet[mine].to(contacts.dtype)
++        published["mimic.ref_state.rigid_body_contacts"][rows] = contacts
++        published["mimic.clip_done"][rows] = False
++        if os.environ.get("NB_LIVE_CHECK"):  # nothing else of a motion may reach a steered figure
++            for name in ("mimic.ref_state.dof_pos", "mimic.ref_state.dof_vel", "mimic.future_dof_pos",
++                         "mimic.future_dof_vel", "mimic.ref_lr"):
++                published[name][rows] = float("nan")
++
++    def rotations(self, rotations):
++        """The rotations of the pose the joints turn on from, with those of the steered figures"""
++        rows, mine = self.rows(None)
++        if rows is not None:
++            rotations = rotations.clone()
++            rotations[rows] = self.shown[mine, 0, :, 3:7]
++        return rotations
++
++    def hold(self, reference, env_ids=None):
++        """Keeps the motions the steered figures do not follow at their start, where none of them ever ends"""
++        if not self.active:
++            return
++        ids = torch.arange(self.count, device=self.device) if env_ids is None else env_ids
++        if self.lent is None:
++            files = [os.path.basename(str(f)) for f in reference._motion.motion_lib.motion_files]
++            steered = [i for i, f in enumerate(files) if any(k in f for k in ("_random_", "_hard_", "_pad_"))]
++            self.lent = torch.tensor((steered or [0])[:LENT], device=self.device)
++        reference.assign(ids, ids=self.lent[ids % len(self.lent)], times=torch.zeros(len(ids), device=self.device))
+diff --git a/tools/protomotions/sim/nebenan/residual.py b/tools/protomotions/sim/nebenan/residual.py
+index 919c772..1e02f29 100644
+--- a/tools/protomotions/sim/nebenan/residual.py
++++ b/tools/protomotions/sim/nebenan/residual.py
+@@ -19,6 +19,8 @@ import torch
+ from protomotions.envs.action.config import ActionConfig
+ from protomotions.envs.control.mimic_control import MimicControl, MimicControlConfig
+ 
++from nebenan import live
++
+ # How the animation of a figure goes after its bones over the ground in the library: by these half-lives in seconds, the
+ # first one near and the second one far, mixed as the body farthest from where the decision before sent it goes from the
+ # first to the second of these distances in meters, see NB_TRACK_PULL in src/figure_steer.c and nbTrackPullWeight in
+@@ -68,6 +70,8 @@ class ResidualMimicControl(MimicControl):
+             self.waits[:, :-1] = self.waits[:, 1:].clone()
+             self.waits[:, -1] = share[:, None] * off[:, self.inputs.robot.anchor_body_index, :2]
+             reference._spawn.respawn_root_offset[:, :2] += self.went
++        if live.figures is not None:
++            live.figures.hold(self.inputs.reference)
+         return super().advance(state)
+ 
+     def publish(self, env_ids):
+@@ -81,6 +85,8 @@ class ResidualMimicControl(MimicControl):
+                 places = published[name].clone()
+                 places[..., :2] -= went[:, None] if places.ndim == 3 else went
+                 published[name] = places
++        if live.figures is not None:
++            live.figures.lay_over(published, env_ids)
+         reference, rotations = self.inputs.reference, published["mimic.future_rot"][:, 0]
+         if env_ids is None:
+             self._published = [reference.ids.clone(), reference.times.clone(), rotations.clone()]
+@@ -100,7 +106,7 @@ class ResidualMimicControl(MimicControl):
+             if torch.equal(ids, reference.ids) and torch.equal(times, reference.times):
+                 return rotations
+         _, future = self.inputs.reference.current_and_window(None, self.future_time_offsets[:1])
+-        return future.rot[:, 0]
++        return future.rot[:, 0] if live.figures is None else live.figures.rotations(future.rot[:, 0])
+ 
+ 
+ def residual_action_config(config: ActionConfig) -> ActionConfig:
+diff --git a/tools/protomotions/sim/nebenan/simulator.py b/tools/protomotions/sim/nebenan/simulator.py
+index 2a50948..1a019e5 100644
+--- a/tools/protomotions/sim/nebenan/simulator.py
++++ b/tools/protomotions/sim/nebenan/simulator.py
+@@ -84,6 +84,12 @@ class NebenanSimParams(SimParams):
+     # nebenan/pushes.py. They belong to the motion and come also where the pushes of the domain randomization are off.
+     # Needs the control of nebenan.residual, which knows the motion of every figure.
+     recorded_pushes: str = ""
++    # the share of the figures that are steered after the banks of a folder as in a game instead of following a motion,
++    # see live.py; one that no game would let fall is put somewhere else after so many decisions
++    live_share: float = 0.0
++    live_banks: str = ""
++    live_longest: int = 900
++    live_seed: int = 0
+ 
+ 
+ @dataclass
+@@ -173,6 +179,14 @@ class NebenanSimulator(Simulator):
+             raise ValueError("the model of the robot is not the humanoid of this library: its bodies or joints are others")
+         self._check_model(info)
+         self._set_springs(info)
++        self._live = None
++        if getattr(params, "live_share", 0.0) > 0.0:
++            from nebenan.live import Live
++
++            self._live = Live(self._sim, round(params.live_share * self.num_envs), params.live_banks,
++                              params.live_longest, params.live_seed,
++                              (self.spring_hertz, self.spring_ratio, self.spring_torque, self.spring_armature),
++                              self.physics(), float(self.robot_config.control_hz), list(info.body_names), self.device)
+ 
+     def _check_model(self, info) -> None:
+         """Puts the first figure into a pose and sets its bodies beside those ProtoMotions computes for the model"""
+@@ -240,6 +254,8 @@ class NebenanSimulator(Simulator):
+         else:
+             self._apply_control()
+             self._sim.step(seconds, params.substeps, self.decimation)
++        if self._live is not None and self._live.active:
++            self._live.read()
+ 
+     def _apply_recorded_pushes(self, seconds) -> None:
+         """The forces of the pushes of recordings over the next step of the controller, see recorded_pushes"""
+@@ -281,7 +297,13 @@ class NebenanSimulator(Simulator):
+         ids = np.arange(self.num_envs) if env_ids is None else env_ids.detach().cpu().numpy()
+         rows = [getattr(new_states, name).detach().cpu().numpy()
+                 for name in ("root_pos", "root_rot", "root_vel", "root_ang_vel", "dof_pos", "dof_vel")]
+-        self._sim.reset(ids, *rows)
++        steered = np.zeros(len(ids), bool) if self._live is None or not self._live.active else ids < self._live.count
++        self._sim.reset(ids[~steered], *[row[~steered] for row in rows])
++        if steered.any():
++            from nebenan import residual
++
++            self._live.start(ids[steered], rows[0][steered, :2])
++            self._live.hold(residual.source.inputs.reference, torch.from_numpy(ids[steered]).to(self.device))
+         low_high = self.config.sim.friction_range
+         if low_high is not None:
+             low, high = float(low_high[0]), float(low_high[1])
+@@ -294,6 +316,8 @@ class NebenanSimulator(Simulator):
+     # middle of its episode at every evaluation.
+ 
+     def save_backend_state(self):
++        if self._live is not None:
++            self._live.switch(False)
+         return {"friction_factor": torch.from_numpy(self._friction_factor.copy())}
+ 
+     def restore_backend_state(self, state) -> None:
+@@ -302,6 +326,8 @@ class NebenanSimulator(Simulator):
+         self._friction_factor[:] = state["friction_factor"].numpy()
+         if self.config.sim.friction_range is not None:
+             self._sim.set_friction(np.arange(self.num_envs), self._friction_factor)
++        if self._live is not None:
++            self._live.switch(True)
+ 
+     def _apply_root_velocity_impulse(self, linear_velocity, angular_velocity, env_ids) -> None:
+         self._sim.push(env_ids.detach().cpu().numpy(), linear_velocity.detach().cpu().numpy(),
+diff --git a/tools/protomotions/sim/nebenan_sim.c b/tools/protomotions/sim/nebenan_sim.c
+index bcffd97..15c2424 100644
+--- a/tools/protomotions/sim/nebenan_sim.c
++++ b/tools/protomotions/sim/nebenan_sim.c
+@@ -22,6 +22,9 @@
+ 
+ #include "nebenan/nebenan.h"
+ 
++#include "figure.h"
++#include "steering.h"
++
+ #include <math.h>
+ #include <stdlib.h>
+ #include <string.h>
+@@ -41,8 +44,29 @@ typedef struct Env
+ 	// the force in the world and the point in the frame of the bone
+ 	int forceBone;
+ 	b3Vec3 force, forceAt;
++	struct Live* live; // steered after a bank, see nbsim_live_create, NULL for a figure that follows a motion
+ } Env;
+ 
++// A figure of the training steered as in a game, see nbsim_live_create
++#define SHOWN 3
++#define ROW 13
++typedef struct Live
++{
++	uint32_t random; // the state of its draws
++	int kind;		 // steered at random, with hard changes or as by a gamepad, see steering.h
++	int bank;		 // which it walks after
++	Part part;
++	float clock, facing, angle;
++	bool moving;
++	bool lost;	   // a game would have let it fall, or it stands nowhere yet
++	int decisions; // since its bank and its kind were drawn, however often it fell
++	// where the bones go and the two poses after that, and what the last decision went for, a row of thirteen numbers a
++	// bone in the world as x y z w, velocity, angular velocity; which feet stand in the one and in the other
++	float shown[SHOWN * N * ROW], aimed[N * ROW];
++	float feet[2], aimedFeet[2];
++	int starts, catches, falls;
++} Live;
++
+ static struct
+ {
+ 	int envCount, worldCount, dofCount;
+@@ -64,6 +88,15 @@ static struct
+ 	float hingeSign[N];
+ 	// the height of the root bone of a figure standing, nbFigureDef::standHeight
+ 	float stand;
++	// what the figures steered after a bank need: the ground alone, a world a world, the banks, the springs they learn
++	// with and a network that is never asked, for the library to know what a decision is
++	int liveCount, bankCount;
++	bool liveOn;
++	b3WorldId* grounds;
++	nbMotionBank** banks;
++	nbTracker* deaf;
++	b3WorldDef worldDef;
++	float hertz[N], ratio[N], torque[N], armature[N];
+ } s;
+ 
+ // A vector of the library in the axes of the model, and back
+@@ -172,6 +205,10 @@ NBSIM_API int nbsim_bone_dofs( int bone )
+ 
+ NBSIM_API void nbsim_destroy( void )
+ {
++	for ( int w = 0; w < s.worldCount && s.grounds != NULL; ++w )
++	{
++		nbLearnGround( s.worlds[w], s.physics[w] );
++	}
+ 	for ( int w = 0; w < s.worldCount; ++w )
+ 	{
+ 		nbDestroyWorld( s.worlds[w] );
+@@ -251,6 +288,7 @@ NBSIM_API int nbsim_create( int envCount, int worldCount, int gravity, float fri
+ 			wd.gravity = b3Vec3_zero;
+ 		}
+ 		s.physics[w] = b3CreateWorld( &wd );
++		s.worldDef = wd;
+ 		b3BodyDef bd = b3DefaultBodyDef();
+ 		b3ShapeDef sd = b3DefaultShapeDef();
+ 		if ( friction > 0.0f )
+@@ -281,6 +319,7 @@ NBSIM_API int nbsim_create( int envCount, int worldCount, int gravity, float fri
+ 		nbFigureDef fd = nbDefaultFigureDef();
+ 		fd.rig = &rig;
+ 		fd.standHeight = stand;
++		fd.steered = true; // only for those of nbsim_live_create
+ 		env->figure = nbCreateFigure( s.worlds[e % worldCount], &fd );
+ 		env->forceBone = -1;
+ 		if ( nbFigure_IsValid( env->figure ) == false )
+@@ -347,9 +386,9 @@ NBSIM_API float nbsim_hertz( int bone, float stiffness, float armature )
+ 
+ // The spring of the joint of every bone, one value a bone, the first unused: its cycles per second, its damping ratio,
+ // the most torque it pulls with and the armature of the joint
+-NBSIM_API void nbsim_set_springs( const float* hertz, const float* ratio, const float* torque, const float* armature )
++static void SetSprings( int first, int last, const float* hertz, const float* ratio, const float* torque, const float* armature )
+ {
+-	for ( int e = 0; e < s.envCount; ++e )
++	for ( int e = first; e < last; ++e )
+ 	{
+ 		for ( int i = 1; i < N; ++i )
+ 		{
+@@ -374,6 +413,15 @@ NBSIM_API void nbsim_set_springs( const float* hertz, const float* ratio, const
+ 	}
+ }
+ 
++NBSIM_API void nbsim_set_springs( const float* hertz, const float* ratio, const float* torque, const float* armature )
++{
++	memcpy( s.hertz, hertz, sizeof( s.hertz ) );
++	memcpy( s.ratio, ratio, sizeof( s.ratio ) );
++	memcpy( s.torque, torque, sizeof( s.torque ) );
++	memcpy( s.armature, armature, sizeof( s.armature ) );
++	SetSprings( 0, s.envCount, hertz, ratio, torque, armature );
++}
++
+ // The targets of the springs of every figure: for each the coordinates of its joints, as the trainer has them
+ NBSIM_API void nbsim_set_targets( const float* targets )
+ {
+@@ -1117,6 +1165,223 @@ NBSIM_API void nbsim_read_envs( int count, const int* envs, float* bodyPos, floa
+ 	}
+ }
+ 
++// Figures steered after a bank of motions as in a game, the first count of them: the animation of each goes on after its
++// body, over to other frames of its bank as it is steered, and catches its body where the network loses it, all by the
++// library, see nbLearnAnimation in src/figure.h. The trainer asks for the poses such a figure is shown, nbsim_live_read,
++// instead of those of a motion. banks: the files of the banks, each figure walks after one of them drawn at random;
++// deaf: the file of any network with the springs, the physics and the poses of this training. Returns how many.
++static void LiveSteer( nbFigureId figure, float seconds, void* context )
++{
++	Live* live = context;
++	live->clock += seconds;
++	if ( live->clock >= live->part.seconds )
++	{
++		live->clock = 0.0f;
++		live->part = live->kind == 0   ? RandomPart( &live->random )
++					 : live->kind == 1 ? HardPart( &live->random, &live->facing )
++									   : PadPart( &live->random, &live->angle, &live->moving );
++	}
++	// a part of a gamepad bends its way as it goes, as in match_check.c
++	b3Vec3 velocity = live->part.velocity;
++	if ( live->part.turn != 0.0f )
++	{
++		b3CosSin cs = b3ComputeCosSin( live->part.turn * live->clock / live->part.seconds );
++		velocity = (b3Vec3){ cs.cosine * velocity.x + cs.sine * velocity.z, 0.0f, -cs.sine * velocity.x + cs.cosine * velocity.z };
++	}
++	nbSteer steer = { velocity, live->part.heading, live->part.faceVelocity, false };
++	nbFigure_Steer( figure, &steer );
++}
++
++// Keeps what the decision now shows of the animation, and what the one before went for: that is what a game measures the
++// body against, but where the animation caught it, the pose it caught it in
++static void LiveShown( const Env* env, bool first )
++{
++	Live* live = env->live;
++	bool caught, feet[2];
++	const float* motion = nbLearnShown( env->figure, &caught, feet );
++	bool aimsHere = first || caught;
++	if ( aimsHere == false )
++	{
++		memcpy( live->aimed, live->shown, sizeof( live->aimed ) );
++		memcpy( live->aimedFeet, live->feet, sizeof( live->feet ) );
++	}
++	float origin[3];
++	Put( origin, b3SubPos( b3Body_GetPosition( env->body[0] ), b3ToPos( b3Vec3_zero ) ) );
++	memcpy( live->shown, motion, sizeof( live->shown ) );
++	for ( int row = 0; row < SHOWN * N; ++row )
++	{
++		for ( int k = 0; k < 3; ++k )
++		{
++			live->shown[ROW * row + k] += origin[k];
++		}
++	}
++	live->feet[0] = feet[0] ? 1.0f : 0.0f;
++	live->feet[1] = feet[1] ? 1.0f : 0.0f;
++	if ( aimsHere )
++	{
++		memcpy( live->aimed, live->shown, sizeof( live->aimed ) );
++		memcpy( live->aimedFeet, live->feet, sizeof( live->feet ) );
++	}
++}
++
++static void LiveStep( const Env* env, float seconds )
++{
++	Live* live = env->live;
++	LiveSteer( env->figure, seconds, live );
++	int before = nbFigure_GetInfo( env->figure ).matchCatches;
++	int decides = nbLearnStep( env->figure, seconds );
++	live->catches += nbFigure_GetInfo( env->figure ).matchCatches - before;
++	if ( decides < 0 )
++	{
++		live->lost = true;
++		live->falls += 1;
++		live->decisions += 1;
++		// Its episode ends here: the pose it is measured against is a meter above the one it went for
++		memcpy( live->aimed, live->shown, sizeof( live->aimed ) );
++		for ( int i = 0; i < N; ++i )
++		{
++			live->aimed[ROW * i + 2] += 1.0f;
++		}
++	}
++	else if ( decides > 0 )
++	{
++		live->decisions += 1;
++		LiveShown( env, false );
++	}
++}
++
++NBSIM_API int nbsim_live_create( int count, int bankCount, const void** banks, const size_t* sizes, const void* deaf,
++								 size_t deafSize, unsigned int seed )
++{
++	s.deaf = nbCreateTracker( deaf, deafSize );
++	if ( s.liveCount > 0 || count > s.envCount || bankCount < 1 || nbTracker_GetInfo( s.deaf ).poseCount != SHOWN )
++	{
++		return 0;
++	}
++	s.banks = calloc( (size_t)bankCount, sizeof( nbMotionBank* ) );
++	s.bankCount = bankCount;
++	for ( int b = 0; b < bankCount; ++b )
++	{
++		s.banks[b] = nbCreateMotionBank( banks[b], sizes[b] );
++		if ( s.banks[b] == NULL )
++		{
++			return 0;
++		}
++	}
++	s.grounds = calloc( (size_t)s.worldCount, sizeof( b3WorldId ) );
++	for ( int w = 0; w < s.worldCount; ++w )
++	{
++		s.grounds[w] = b3CreateWorld( &s.worldDef );
++		b3BodyDef bd = b3DefaultBodyDef();
++		b3ShapeDef sd = b3DefaultShapeDef();
++		if ( s.terrain != NULL )
++		{
++			b3CreateMeshShape( b3CreateBody( s.grounds[w], &bd ), &sd, s.terrain, ( b3Vec3 ){ 1.0f, 1.0f, 1.0f } );
++		}
++		else
++		{
++			bd.position = b3ToPos( ( b3Vec3 ){ 0.0f, -1.0f, 0.0f } );
++			b3BoxHull box = b3MakeBoxHull( 4000.0f, 1.0f, 4000.0f );
++			b3CreateHullShape( b3CreateBody( s.grounds[w], &bd ), &sd, &box.base );
++		}
++		b3World_Step( s.grounds[w], 1.0f / 60.0f, 1 );
++		nbLearnGround( s.worlds[w], s.grounds[w] );
++	}
++	for ( int e = 0; e < count; ++e )
++	{
++		Live* live = calloc( 1, sizeof( Live ) );
++		live->random = ( seed + 1u ) * 2654435761u + (uint32_t)e * 40503u;
++		Random( &live->random );
++		live->lost = true;
++		s.envs[e].live = live;
++	}
++	s.liveCount = count;
++	return count;
++}
++
++// From now on the steered figures go on with every step, or stand still in their steering as over an evaluation, where
++// they follow motions as the others do
++NBSIM_API void nbsim_live_on( int on )
++{
++	s.liveOn = on != 0;
++}
++
++// The steered figures of a world among the count given begin an episode. One a game would have let fall is put at its
++// place, x and y a figure, standing or steered there for 1 to 2.5 s before; any other goes on as it is, from a catch too, its body
++// where it was. After so many decisions, with its falls, it gets another bank and another kind of steering, so that all
++// of them get the same time: until it fell, those a network falls with seldom got the most.
++// Different worlds may do so at the same time. Returns how many found no place to stand.
++NBSIM_API int nbsim_live_start( int world, int count, const int* envs, const float* places, int longest )
++{
++	int failed = 0;
++	for ( int n = 0; n < count; ++n )
++	{
++		Env* env = s.envs + envs[n];
++		Live* live = env->live;
++		if ( envs[n] % s.worldCount != world || live == NULL || ( live->lost == false && live->decisions < longest ) )
++		{
++			continue;
++		}
++		if ( live->starts == 0 || live->decisions >= longest )
++		{
++			live->kind = (int)( Random( &live->random ) % 3 );
++			live->bank = (int)( Random( &live->random ) % (uint32_t)s.bankCount );
++			live->decisions = 0;
++		}
++		live->lost = true;
++		for ( int tries = 0; tries < 8; ++tries )
++		{
++			live->part.seconds = live->clock = 0.0f;
++			live->moving = false;
++			live->facing = live->angle = Uniform( &live->random, -PI, PI );
++			// Half of them from standing, as after getting up, where a network falls most, the others on their way
++			bool stands = Random( &live->random ) % 2 == 0;
++			int updates = 60 + (int)( Random( &live->random ) % 90 );
++			float place[3] = { places[2 * n], places[2 * n + 1], 0.0f };
++			if ( nbLearnAnimation( env->figure, s.deaf, s.banks[live->bank], b3ToPos( Back( place ) ), live->facing, stands ? 3 : updates, 1.0f / 60.0f,
++								   LiveSteer, live ) )
++			{
++				live->lost = false;
++				break;
++			}
++		}
++		if ( live->lost )
++		{
++			failed += 1;
++			continue;
++		}
++		live->starts += 1;
++		SetSprings( envs[n], envs[n] + 1, s.hertz, s.ratio, s.torque, s.armature );
++		for ( int i = 0; i < N; ++i )
++		{
++			b3Body_ResetContacts( env->body[i] );
++			if ( i > 0 )
++			{
++				b3Joint_ResetDriveState( env->joint[i] );
++			}
++		}
++		nbFigure_DropHits( env->figure );
++		LiveShown( env, true );
++	}
++	return failed;
++}
++
++// What every steered figure is shown now, [count, 3, bones, 13], what its decision before went for, [count, bones, 13],
++// which feet of that stood, [count, 2], and since the start how often each was put somewhere, caught and let fall,
++// how it is steered now and after which bank, [count, 5]
++NBSIM_API void nbsim_live_read( float* shown, float* aimed, float* feet, int* told )
++{
++	for ( int e = 0; e < s.liveCount; ++e )
++	{
++		const Live* live = s.envs[e].live;
++		memcpy( shown + (size_t)e * SHOWN * N * ROW, live->shown, sizeof( live->shown ) );
++		memcpy( aimed + (size_t)e * N * ROW, live->aimed, sizeof( live->aimed ) );
++		memcpy( feet + 2 * (size_t)e, live->aimedFeet, sizeof( live->aimedFeet ) );
++		int now[] = { live->starts, live->catches, live->falls, live->kind, live->bank };
++		memcpy( told + 5 * e, now, sizeof( now ) );
++	}
++}
++
+ // The substeps a game takes for a step at that many steps a second, see nbGetSubStepCount
+ NBSIM_API int nbsim_substeps( float stepRate )
+ {
+@@ -1142,6 +1407,17 @@ NBSIM_API void nbsim_step_world( int world, float seconds, int substeps, int tim
+ 			}
+ 		}
+ 		b3World_Step( s.physics[world], seconds, substeps );
++		if ( s.liveOn )
++		{
++			nbLearnUpdate( s.worlds[world] );
++			for ( int e = world; e < s.envCount; e += s.worldCount )
++			{
++				if ( s.envs[e].live != NULL && s.envs[e].live->lost == false )
++				{
++					LiveStep( s.envs + e, seconds );
++				}
++			}
++		}
+ 	}
+ }
+ 
+diff --git a/tools/protomotions/sim/steering.h b/tools/protomotions/sim/steering.h
+new file mode 100644
+index 0000000..bea38fc
+--- /dev/null
++++ b/tools/protomotions/sim/steering.h
+@@ -0,0 +1,156 @@
++// steering.h: figures steered at random, for nebenan_match_check and for a training whose figures are steered as in a game,
++// nebenan_sim.c: the same steering in both
++#pragma once
++
++#include "nebenan/nebenan.h"
++
++#include <math.h>
++#include <stdint.h>
++
++#define PI 3.14159265f
++
++typedef struct Part
++{
++	const char* name;
++	float seconds;
++	b3Vec3 velocity;
++	float heading;
++	bool faceVelocity;
++	float turn;
++} Part;
++
++static float Wrap( float a )
++{
++	while ( a > PI )
++	{
++		a -= 2.0f * PI;
++	}
++	while ( a < -PI )
++	{
++		a += 2.0f * PI;
++	}
++	return a;
++}
++
++static uint32_t Random( uint32_t* state )
++{
++	*state = *state * 1664525u + 1013904223u;
++	return *state >> 8;
++}
++
++static float Uniform( uint32_t* state, float low, float high )
++{
++	return low + ( high - low ) * (float)Random( state ) / 16777216.0f;
++}
++
++// A random part, as the second form of the program has them
++static Part RandomPart( uint32_t* state )
++{
++	Part p = { "random", Uniform( state, 1.5f, 5.0f ), b3Vec3_zero, 0.0f, true, 0.0f };
++	int kind = (int)( Random( state ) % 4 );
++	float angle = Uniform( state, -PI, PI );
++	b3CosSin cs = b3ComputeCosSin( angle );
++	if ( kind == 0 )
++	{
++		p.name = "stand";
++		p.heading = angle;
++		p.faceVelocity = false;
++	}
++	else if ( kind == 1 || kind == 2 )
++	{
++		float speed = kind == 1 ? Uniform( state, 0.3f, 1.4f ) : Uniform( state, 1.4f, 2.5f );
++		p.name = kind == 1 ? "walk" : "run";
++		p.velocity = (b3Vec3){ speed * cs.sine, 0.0f, speed * cs.cosine };
++	}
++	else
++	{
++		float speed = Uniform( state, 0.3f, 1.2f );
++		// two draws, one after the other: in one expression their order is the compiler's to choose
++		float away = Uniform( state, 0.6f, 2.8f );
++		away *= Random( state ) % 2 ? 1.0f : -1.0f;
++		b3CosSin go = b3ComputeCosSin( angle + away );
++		p.name = "held";
++		p.heading = angle;
++		p.faceVelocity = false;
++		p.velocity = (b3Vec3){ speed * go.sine, 0.0f, speed * go.cosine };
++	}
++	return p;
++}
++
++// A part as a player with a gamepad steers a figure in third person: it faces where it goes, runs with the stick
++// pushed through or walks, holds a way for 2 to 8 s and often bends it by up to 60 degrees meanwhile. From one part
++// to the next the way changes at once, as a stick does: in half of the parts by up to 45 degrees, in three of ten by
++// 45 to 120, in two of ten by 120 to 180. In 15 of 100 parts the figure stands for 1 to 4 s.
++static Part PadPart( uint32_t* state, float* angle, bool* moving )
++{
++	Part p = { "stand", Uniform( state, 1.0f, 4.0f ), b3Vec3_zero, 0.0f, true, 0.0f };
++	if ( Random( state ) % 100 < 15 )
++	{
++		*moving = false;
++		return p;
++	}
++	p.seconds = Uniform( state, 2.0f, 8.0f );
++	uint32_t how = Random( state ) % 100;
++	float side = Random( state ) % 2 ? 1.0f : -1.0f;
++	float change = how < 50 ? Uniform( state, 0.0f, 0.7854f ) : how < 80 ? Uniform( state, 0.7854f, 2.0944f ) : Uniform( state, 2.0944f, PI );
++	float fresh = Uniform( state, -PI, PI );
++	*angle = *moving ? Wrap( *angle + side * change ) : fresh;
++	bool run = Random( state ) % 100 < 60;
++	float speed = run ? Uniform( state, 2.0f, 2.5f ) : Uniform( state, 0.8f, 1.4f );
++	float bend = Uniform( state, -1.0472f, 1.0472f );
++	p.turn = Random( state ) % 2 ? bend : 0.0f;
++	p.name = run ? "run" : "walk";
++	b3CosSin cs = b3ComputeCosSin( *angle );
++	p.velocity = (b3Vec3){ speed * cs.sine, 0.0f, speed * cs.cosine };
++	*angle = Wrap( *angle + p.turn );
++	*moving = true;
++	return p;
++}
++
++// A part of the hard corpus: facing is where the figure faces after the part before and becomes where it faces after
++// this one
++static Part HardPart( uint32_t* state, float* facing )
++{
++	Part p = { "run", Uniform( state, 1.0f, 2.5f ), b3Vec3_zero, 0.0f, true, 0.0f };
++	int kind = (int)( Random( state ) % 10 );
++	float side = Random( state ) % 2 ? 1.0f : -1.0f;
++	float angle;
++	if ( kind < 3 )
++	{
++		angle = *facing + side * Uniform( state, 2.1f, PI );
++	}
++	else if ( kind == 3 )
++	{
++		angle = *facing + side * Uniform( state, 1.05f, 2.1f );
++	}
++	else if ( kind < 6 )
++	{
++		p.name = "stand";
++		p.seconds = Uniform( state, 0.6f, 1.5f );
++		p.heading = *facing + Uniform( state, -1.0f, 1.0f );
++		p.faceVelocity = false;
++		*facing = p.heading;
++		return p;
++	}
++	else if ( kind < 8 )
++	{
++		angle = Uniform( state, -PI, PI );
++	}
++	else
++	{
++		float speed = Uniform( state, 0.3f, 1.2f );
++		b3CosSin go = b3ComputeCosSin( *facing + side * Uniform( state, 0.6f, 2.8f ) );
++		p.name = "held";
++		p.seconds = Uniform( state, 1.0f, 2.5f );
++		p.heading = *facing;
++		p.faceVelocity = false;
++		p.velocity = (b3Vec3){ speed * go.sine, 0.0f, speed * go.cosine };
++		return p;
++	}
++	float speed = kind < 6 ? Uniform( state, 1.6f, 2.5f ) : Uniform( state, 0.3f, 2.5f );
++	b3CosSin cs = b3ComputeCosSin( angle );
++	p.name = speed < 1.4f ? "walk" : "run";
++	p.velocity = (b3Vec3){ speed * cs.sine, 0.0f, speed * cs.cosine };
++	*facing = angle;
++	return p;
++}
+diff --git a/tools/protomotions/sim/test_live.py b/tools/protomotions/sim/test_live.py
+new file mode 100644
+index 0000000..b2d0088
+--- /dev/null
++++ b/tools/protomotions/sim/test_live.py
+@@ -0,0 +1,132 @@
++"""test_live.py recipe motions.pt tracker.bin [figures [decisions]]: figures of a training that are steered as in a game,
++see nebenan/live.py. Half of the figures are steered and driven by a network the library plays, the others follow their
++motions with a network that gives out nothing. Asks whether
++
++- what the trainer shows its network of a steered figure is what the library shows that network in a game,
++- nothing else of a motion reaches a steered figure: all of that is made no number, and what the trainer computes of the
++  steered figures has to stay one,
++- the animation catches figures, some fall and stand again elsewhere, and the others go on where they were,
++- an evaluation leaves the steered figures as they were, and
++- the same seed gives the same bits.
++
++Returns 0 if all of it holds. On the processor, from the root of a checkout of ProtoMotions, through run.py."""
++import os
++import sys
++import zlib
++
++import numpy as np
++import torch
++
++os.environ['NB_LIVE'], os.environ['NB_LIVE_CHECK'] = os.environ.get('NB_LIVE', '0.5'), '1'
++
++from protomotions.envs import component_manager  # noqa: E402
++from protomotions.tests.support import recipe_stages as stages  # noqa: E402
++from protomotions.utils.config_builder import build_experiment  # noqa: E402
++
++
++def build(recipe, motions, figures):
++    component_manager.TORCH_COMPILE_AVAILABLE = False
++    argv = stages.training_argv(recipe, motions, robot_name='nebenan')
++    argv[argv.index('--simulator') + 1] = 'nebenan'
++    argv[argv.index('--num-envs') + 1] = str(figures)
++    configs = build_experiment(argv)
++    return stages.build_env(configs), configs
++
++
++def play(recipe, motions, tracker, figures, decisions, evaluate):
++    torch.manual_seed(3)
++    np.random.seed(3)
++    env, configs = build(recipe, motions, figures)
++    obs, _ = env.reset()
++    simulator = env.simulator
++    sim, live = simulator._sim, simulator._live
++    assert live is not None and sim.load_tracker(open(tracker, 'rb').read()) > 0
++    keys = list(configs.agent.model.actor.in_keys)
++    count, crc, worst, wrong = live.count, 0, 0.0, []
++    previous = np.zeros((count, sim.dofs), np.float32)
++    first, ends, moved, parts = live.told.copy(), 0, 0.0, {}
++    for k in range(decisions):
++        if evaluate and k == decisions // 2:
++            before = [a.clone() for a in (live.shown, live.aimed, live.feet)], sim.body_pos.copy(), live.told.copy()
++            state = env.save_state()
++            env.reset()
++            for _ in range(5):
++                env.step(torch.zeros(figures, sim.dofs))
++            env.restore_state(state)
++            live.read()
++            same = all(torch.equal(a, b) for a, b in zip(before[0], (live.shown, live.aimed, live.feet)))
++            # a figure is put back by its root and its joints, so what its joints gave way before is gone, for the
++            # steered ones as for the others
++            apart, others = (float(np.abs(before[1] - sim.body_pos)[part].max()) for part in (
++                slice(0, count), slice(count, None)))
++            print('an evaluation puts the bodies back within %.3f m, those of the others within %.3f m' % (apart, others))
++            if not same or apart > 0.05 or (before[2] != live.told).any():
++                wrong.append('an evaluation changed the steered figures: shown %s, bodies %.2g m, told %s' % (
++                    same, apart, (before[2] != live.told).sum(0)))
++            obs = env.get_obs()
++        ctx = env.context
++        bodies, shown = (torch.cat([ctx[name + part].float() for part in ends_of], -1).numpy() for name, ends_of in (
++            ('current.rigid_body_', ('pos', 'rot', 'vel', 'ang_vel')), ('mimic.future_', ('pos', 'rot', 'vel', 'ang_vel'))))
++        ground = ctx['current.ground_heights'].reshape(-1).numpy()
++        seen_all = torch.cat([obs[key].reshape(figures, -1) for key in keys], -1).float().numpy()
++        actions = np.zeros((figures, sim.dofs), np.float32)
++        for e in range(count):
++            seen, actions[e], _ = sim.tracker_act(bodies[e], shown[e, :sim.tracker_poses], float(ground[e]), previous[e])
++            if seen.shape == seen_all[e].shape:
++                worst, at = max(worst, float(np.abs(seen - seen_all[e]).max())), 0
++                for key in keys:
++                    size = obs[key][e].numel()
++                    parts[key] = max(parts.get(key, 0.0), float(np.abs(seen - seen_all[e])[at:at + size].max()))
++                    at += size
++            else:
++                wrong.append('the network sees %d numbers, the library %d' % (seen_all.shape[1], len(seen)))
++        for name, value in obs.items():
++            if not bool(torch.isfinite(value[:count]).all()):
++                wrong.append('%s is no number for a steered figure' % name)
++        told, place = live.told.copy(), sim.body_pos[:count, 0].copy()
++        obs, reward, dones, terminated, _ = env.step(torch.from_numpy(actions))
++        if not bool(torch.isfinite(reward).all()):
++            wrong.append('the reward is no number')
++        if not bool(torch.isfinite(torch.cat([v[:count].reshape(count, -1).float() for v in obs.values()], -1)).all()):
++            wrong.append('a steered figure sees no numbers')
++        done = dones.reshape(-1).bool().numpy()[:count].copy()
++        ends += int(done.sum())
++        obs, _ = env.reset(dones.reshape(-1).nonzero()[:, 0])
++        anew = live.told[:, 0] > told[:, 0]
++        if (anew & ~done).any():
++            wrong.append('a figure was put elsewhere within an episode')
++        stays = done & ~anew
++        if stays.any():
++            moved = max(moved, float(np.abs(sim.body_pos[:count, 0] - place)[stays].max()))
++        previous = actions[:count].copy()
++        previous[done] = 0.0
++        crc = zlib.crc32(sim.body_pos.tobytes(), zlib.crc32(live.shown.numpy().tobytes(), crc))
++        if wrong:
++            break
++    told = (live.told - first).sum(0)
++    print('%d steered of %d figures, %d decisions: %d episodes ended, %d catches, %d falls, put elsewhere %d times; a '
++          'figure that stayed moved %.2f m at most over the end of its episode; the network sees what the library shows '
++          'within %.2g; %08x' % (count, figures, k + 1, ends, told[1], told[2], told[0], moved, worst, crc))
++    if worst > 2.0e-3:
++        print('  apart by part: ' + ', '.join('%s %.2g' % p for p in parts.items()))
++    if worst > 2.0e-3:
++        wrong.append('the network sees something else than in the game')
++    if moved > 0.6:
++        wrong.append('a figure jumped at the end of its episode')
++    if told[1] == 0 or told[2] == 0 or told[0] < told[2] // 2:
++        wrong.append('nothing was caught, fell or stood again')
++    sim.close()
++    return wrong, crc
++
++
++def main():
++    figures, decisions = (int(n) for n in (sys.argv[4:] + ['64', '240'][len(sys.argv) - 4:]))
++    wrong, first = play(*sys.argv[1:4], figures, decisions, True)
++    again, second = play(*sys.argv[1:4], figures, decisions, True)
++    wrong += again + ([] if first == second else ['the same seed gave other bits'])
++    print('\n'.join(sorted(set(wrong))) if wrong else 'all of it holds')
++    return 1 if wrong else 0
++
++
++if __name__ == '__main__':
++    sys.exit(main())

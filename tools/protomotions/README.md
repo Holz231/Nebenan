@@ -3565,7 +3565,9 @@ war.
 Am 26. Dezember 2026 kamen **acht Teilschritte** dazu (`substeps` in `sim/nebenan/simulator.py`): Box3D rechnet jeden
 Schritt von 1/60 s in acht statt vier Teilen, im Training wie im Spiel. Kurz trainierte Netze ruckeln damit 27 % weniger
 und stürzen nicht öfter („Acht Teilschritte statt vier“ in `docs/Roadmap.md`). Eine Epoche dauert überschlagen 0,2 s
-länger. Netze von davor, die ihre Physik in der Datei tragen, nimmt die Bibliothek nicht mehr an.
+länger. Netze von davor, die ihre Physik in der Datei tragen, nimmt die Bibliothek nicht mehr an. Verglichen und
+**nicht** eingebaut sind am selben Tag Figuren, die im Training wie im Spiel gesteuert werden („Steuerung im Training
+verglichen“ in `docs/Roadmap.md`).
 
 Drei Dinge sind damit anders. Die Auswertung von ProtoMotions misst an der nachgehenden Bewegung, ihre Zahlen sind mit
 denen früherer Trainings nicht zu vergleichen. Ein solches Netz hält eine Bewegung nicht, die fest in der Welt steht:

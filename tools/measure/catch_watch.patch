@@ -1,0 +1,82 @@
+diff --git a/src/figure_match.c b/src/figure_match.c
+index 0e1948e..8c0baea 100644
+--- a/src/figure_match.c
++++ b/src/figure_match.c
+@@ -1080,7 +1080,7 @@ void nbMatchAdvance( const nbWorld* world, nbFigure* f, float timeStep )
+ 
+ 	// Followed by a network that lost hold of the body: the animation catches it, see NB_MATCH_CATCH_GAP
+ 	f->matchCaught += timeStep;
+-	bool caught = fresh == false && f->matchCaught >= NB_MATCH_CATCH_GAP && nbTrackStraying( f ) &&
++	bool caught = getenv( "NB_NO_CATCH" ) == NULL && fresh == false && f->matchCaught >= NB_MATCH_CATCH_GAP && nbTrackStraying( f ) &&
+ 				  (float)( b3Body_GetPosition( f->bones[0].bodyId ).y - f->frame.p.y ) >= NB_MATCH_CATCH_LOW * scale;
+ 	// A motion played through looks for nothing until its end
+ 	if ( f->matchThrough == false && ( fresh || caught || f->matchClock <= 0.0f || end ) )
+@@ -1103,7 +1103,7 @@ void nbMatchAdvance( const nbWorld* world, nbFigure* f, float timeStep )
+ 		float cost;
+ 		int best = nbBankSearch( bank, query, nbMatchWeights, &cost );
+ 		// Kept by a network, within the reach of its body, see NB_MATCH_REACH
+-		if ( best >= 0 && fresh == false && caught == false && nbTracksAnimation( f ) )
++		if ( best >= 0 && fresh == false && caught == false && getenv( "NB_NO_REACH" ) == NULL && nbTracksAnimation( f ) )
+ 		{
+ 			float body[NB_BANK_FEATURES];
+ 			nbMatchCatchFeatures( f, scale, body );
+diff --git a/tools/protomotions/sim/match_check.c b/tools/protomotions/sim/match_check.c
+index fd34d25..3188d5a 100644
+--- a/tools/protomotions/sim/match_check.c
++++ b/tools/protomotions/sim/match_check.c
+@@ -331,6 +331,38 @@ static bool toggling = false;
+ static float toggleOn = 3.0f, toggleOff = 3.0f;
+ static int togglePhase, toggleSince, toggleAsked, toggleWindow, toggleKind, toggleSteps;
+ static int stops, retracks, retrackFalls, askNever, animatedUpdates, trackedUpdates;
++// Measuring copy: where the falls come. Every update the network drives the figure belongs to one of four: within a
++// second of the network taking it, of a catch, of the figure going over to another frame of its bank, or none of them
++static int whenUpdates[4], whenFalls[4], whenTaken = 1 << 20, whenCaught = 1 << 20, whenJumped = 1 << 20;
++static int whenCatches, whenSwitches, whenCatchFalls, whenCatchOpen, whenBefore;
++static void WhenWatch( nbFigureId f, bool was, bool is )
++{
++	nbFigureInfo info = nbFigure_GetInfo( f );
++	int kind = whenTaken <= 60 ? 0 : whenCaught <= 60 ? 1 : whenJumped <= 60 ? 2 : 3;
++	if ( was )
++	{
++		whenUpdates[kind] += 1;
++		if ( is == false )
++		{
++			whenFalls[kind] += 1;
++			whenCatchFalls += whenCatchOpen && whenCaught <= 60 ? 1 : 0;
++			whenCatchOpen = 0;
++		}
++	}
++	whenTaken = was && whenBefore == 0 ? 0 : whenTaken + 1;
++	whenBefore = is;
++	whenCaught = info.matchCatches != whenCatches ? 0 : whenCaught + 1;
++	whenCatchOpen = info.matchCatches != whenCatches ? 1 : whenCatchOpen;
++	whenJumped = info.matchSwitches != whenSwitches ? 0 : whenJumped + 1;
++	whenCatches = info.matchCatches;
++	whenSwitches = info.matchSwitches;
++}
++static void WhenTell( void )
++{
++	printf( "when  taken %d %d  caught %d %d  jumped %d %d  else %d %d  catches %d of them fell within a second %d\n",
++			whenUpdates[0], whenFalls[0], whenUpdates[1], whenFalls[1], whenUpdates[2], whenFalls[2], whenUpdates[3], whenFalls[3],
++			whenCatches, whenCatchFalls );
++}
+ static int retracksRun, retrackFallsRun;
+ static bool retrackRun;
+ static float retrackSoonest;
+@@ -605,6 +637,7 @@ static void RunPart( Scene* s, const Part* part, Watch* w, float start )
+ 		nbWorld_Step( s->world, 1.0f / RATE, nbGetSubStepCount( RATE ) );
+ 
+ 		int state = nbFigure_GetState( f );
++		WhenWatch( f, wasTracked, state == nb_figureTracked );
+ 		if ( toggling )
+ 		{
+ 			if ( stoppedNow )
+@@ -1492,7 +1525,7 @@ int main( int argc, char** argv )
+ 			count += 1;
+ 		}
+ 	}
+-	else if ( strcmp( argv[a], "random" ) == 0 && a + 2 < argc )
++	else if ( strcmp( argv[a], "random" ) == 0 && a + 2 < argc && ( atexit( WhenTell ), true ) )
+ 	{
+ 		int motions = atoi( argv[a + 1] );
+ 		float seconds = (float)atof( argv[a + 2] );
