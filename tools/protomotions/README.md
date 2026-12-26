@@ -336,7 +336,8 @@ trainiert nur das Netz.
 - **Achsen und Gelenkkoordinaten sind die des Modells**: x vorn, z oben, ein Scharnier als Winkel, ein Kugelgelenk als
   Drehvektor. Die Simulatoren von ProtoMotions lesen die drei Zahlen eines Kugelgelenks als drei Scharniere
   nacheinander, das ist bei ihnen eine Näherung.
-- **Der Takt ist der des Spiels**: 60 Schritte je Sekunde mit 4 Teilschritten, der Regler mit 30.
+- **Der Takt ist der des Spiels**: 60 Schritte je Sekunde mit 8 Teilschritten (bis zum 26. Dezember 2026 mit 4), der
+  Regler mit 30. `test_sim.py` prüft, dass der Simulator so viele nimmt wie die Bibliothek (`nbGetSubStepCount`).
 
 **Bauen**, aus dem Wurzelordner des Repos:
 
@@ -3559,6 +3560,11 @@ Haltungen voraus sind eingebaut“ in `docs/Roadmap.md`. **Die Bewegung geht der
 nicht mehr fest in der Welt, sondern rückt über den Boden der Figur nach, wie es die Bibliothek mit der Animation einer
 gesteuerten Figur tut. **Das Netz sieht drei Haltungen voraus** statt einer (`SEEN`). Kurz trainierte Netze stürzen
 damit im gesteuerten Spiel 10,3- statt 19,7-mal je Minute.
+
+Am 26. Dezember 2026 kamen **acht Teilschritte** dazu (`substeps` in `sim/nebenan/simulator.py`): Box3D rechnet jeden
+Schritt von 1/60 s in acht statt vier Teilen, im Training wie im Spiel. Kurz trainierte Netze ruckeln damit 27 % weniger
+und stürzen nicht öfter („Acht Teilschritte statt vier“ in `docs/Roadmap.md`). Eine Epoche dauert überschlagen 0,2 s
+länger. Netze von davor, die ihre Physik in der Datei tragen, nimmt die Bibliothek nicht mehr an.
 
 Drei Dinge sind damit anders. Die Auswertung von ProtoMotions misst an der nachgehenden Bewegung, ihre Zahlen sind mit
 denen früherer Trainings nicht zu vergleichen. Ein solches Netz hält eine Bewegung nicht, die fest in der Welt steht:

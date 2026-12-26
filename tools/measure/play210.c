@@ -90,7 +90,7 @@ static Result Run( float walk, b3Vec3 velocity, float speed, bool kicks, bool ho
 			steer.velocity = b3Vec3_zero;
 			nbFigure_Steer( figure, &steer );
 		}
-		nbWorld_Step( world, 1.0f / 60.0f, 4 );
+		nbWorld_Step( world, 1.0f / 60.0f, nbGetSubStepCount( 60.0f ) );
 		nbFigure_GetBoneTransforms( figure, now, N );
 		if ( step == start - 1 )
 		{

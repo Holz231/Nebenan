@@ -39,6 +39,9 @@ from nebenan.env import Sim  # noqa: E402
 from protomotions.robot_configs.factory import robot_config  # noqa: E402
 
 FRAMES, SETTLE, RATE = 120, 20, 30.0
+# Of a step of a sixtieth of a second, as in the game, see nbGetSubStepCount. The numbers of docs/Roadmap.md and
+# docs/Optimierungen.md until 26 December 2026 are those with 4
+SUBSTEPS = 8
 ARMS = 'upper_arm|forearm|hand'
 # How the animation goes after the bones: NB_TRACK_PULL, NB_TRACK_PULL_SHORT, NB_TRACK_PULL_NEAR and NB_TRACK_PULL_FAR,
 # in two steps of the world a decision; and the decisions until the network is shown a pose that went so, as the
@@ -222,7 +225,7 @@ class Figures:
                     _, gives[e], given[e] = sim.tracker_act(bodies[e], shown[:, e] + moved[e], 0.0, gives[e])
             turn = self.beyond(t + 1, given) if whole else given
             sim.set_targets_on(self.turned[t + 1], self.together(self.on(t + 1, lead), turn) if lead else turn)
-            sim.step(1.0 / 60.0, 4, 2)
+            sim.step(1.0 / 60.0, SUBSTEPS, 2)
             if gravity:  # in the air the figures drift, and only their pose counts
                 away = sim.body_pos - self.place[t + 1] - moved[:, None, :3]
                 far = np.linalg.norm(away, axis=-1)
@@ -293,12 +296,12 @@ class Figures:
         sim.reset(np.arange(len(bones)), zero + np.float32([0, 0, 1]), upright, zero, zero, base, 0 * base)
         sim.set_targets(base)
         for _ in range(90):
-            sim.step(1.0 / 60.0, 4, 1)
+            sim.step(1.0 / 60.0, SUBSTEPS, 1)
         start = self.against_parent(sim.body_rot.copy())
         sim.set_targets(goal)
         path = []
         for _ in range(60):
-            sim.step(1.0 / 60.0, 4, 1)
+            sim.step(1.0 / 60.0, SUBSTEPS, 1)
             turn = np.linalg.norm(vector(mul(conj(start), self.against_parent(sim.body_rot))), axis=-1)
             path.append([math.degrees(turn[e, bone]) / degrees for e, bone in enumerate(bones)])
         sim.close()
@@ -317,7 +320,7 @@ class Figures:
         sim.set_targets_on(self.turned[frame], np.zeros((self.count, sim.dofs), np.float32))
         fast, last = [], self.against_parent(sim.body_rot.copy())
         for _ in range(180):
-            sim.step(1.0 / 60.0, 4, 1)
+            sim.step(1.0 / 60.0, SUBSTEPS, 1)
             now = self.against_parent(sim.body_rot.copy())
             fast.append(np.degrees(60.0 * np.linalg.norm(vector(mul(conj(last), now)), axis=-1))[:, 1:])
             last = now

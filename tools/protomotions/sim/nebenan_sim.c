@@ -1117,6 +1117,12 @@ NBSIM_API void nbsim_read_envs( int count, const int* envs, float* bodyPos, floa
 	}
 }
 
+// The substeps a game takes for a step at that many steps a second, see nbGetSubStepCount
+NBSIM_API int nbsim_substeps( float stepRate )
+{
+	return nbGetSubStepCount( stepRate );
+}
+
 // Steps a world by the seconds given, in substeps, as often as asked. Different worlds may be stepped at once.
 NBSIM_API void nbsim_step_world( int world, float seconds, int substeps, int times )
 {

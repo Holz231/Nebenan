@@ -421,9 +421,10 @@ typedef struct nbWorldDef
 	float fragmentScale;
 
 	/// Fraction of the approach speed a body keeps when it breaks through a chunk. Box3D resolves the
-	/// contact before the fracture happens, so without this a cannonball would bounce off the debris. A figure keeps it
-	/// as far as the chunks under its contacts broke away, by their impulses: every bone gets back up to this share of
-	/// its own speed toward the wall from before the step, all together no more than this share of the momentum of the
+	/// contact before the fracture happens, so without this a cannonball would bounce off the debris. A figure hits a
+	/// wall with one bone after the other, in about three steps, and keeps the cube root of this fraction in each, as
+	/// far as the chunks under its contacts broke away, by their impulses: every bone gets back up to that share of its
+	/// own speed toward the wall from before the step, all together no more than that share of the momentum of the
 	/// figure, so it goes on through the hole in the pose it flew in and gains nothing.
 	float collisionPassThrough;
 
@@ -460,7 +461,7 @@ typedef struct nbWorldDef
 	/// between its steps runs faster without. On by default, see nbWorld_SetAsyncStep.
 	bool asyncStep;
 
-	/// Steps per second of nbWorld_Advance, 60 by default. Every step gets as many substeps as make 240 per second, see
+	/// Steps per second of nbWorld_Advance, 60 by default. Every step gets as many substeps as make 480 per second, see
 	/// nbGetSubStepCount, so the solver works the same at any rate, and the limits per update, like
 	/// maxCollisionImpactsPerUpdate, grow and shrink with the step, so the world takes as much per second. The pair search,
 	/// the collision and the update run once per step: a lower rate costs less per second, but contacts and hits come up

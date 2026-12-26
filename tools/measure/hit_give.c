@@ -126,7 +126,7 @@ static void Step( World* w, int step, float heading, const nbTracker* tracker )
 	}
 	nbSteer still = { b3Vec3_zero, heading, false, false };
 	nbFigure_Steer( w->figure, &still );
-	nbWorld_Step( w->world, 1.0f / RATE, 4 );
+	nbWorld_Step( w->world, 1.0f / RATE, nbGetSubStepCount( 60.0f ) );
 	w->stands = w->stands && ( step < TAKEN || nbFigure_GetState( w->figure ) == nb_figureTracked );
 }
 

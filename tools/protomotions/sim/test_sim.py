@@ -8,6 +8,7 @@ import torch
 
 sys.path.insert(0, sys.argv[3])
 from nebenan.env import Sim  # noqa: E402
+from nebenan.simulator import NebenanSimParams  # noqa: E402
 from protomotions.components.pose_lib import (  # noqa: E402
     compute_forward_kinematics_from_transforms,
     extract_kinematic_info,
@@ -18,6 +19,10 @@ info = extract_kinematic_info(sys.argv[2])
 envs = 64
 sim = Sim(sys.argv[1], envs, worlds=4, gravity=False)
 print('figures %d, bodies %d, joint coordinates %d, the model has %d' % (envs, sim.bodies, sim.dofs, len(info.dof_names)))
+# a network drives a figure only in a world with the substeps it learnt with, see nbFigure_CheckTracker
+assert NebenanSimParams().substeps == sim.game_substeps(), 'the training steps in %d substeps, the game in %s' % (
+    NebenanSimParams().substeps, sim.game_substeps())
+print('a step of a sixtieth of a second has %d substeps, as in the game' % sim.game_substeps())
 rng = np.random.default_rng(7)
 root_pos = rng.uniform(-3, 3, (envs, 3)).astype(np.float32) + np.array([0, 0, 5], np.float32)
 root_rot = rng.normal(size=(envs, 4)).astype(np.float32)
@@ -89,10 +94,10 @@ impulses = rng.uniform(-80, 80, (envs, 3)).astype(np.float32)
 sim.reset(np.arange(envs), root_pos, root_rot, zero3, zero3, dof_pos, zerod)
 sim.hit(np.arange(envs), bones, impulses)
 before = np.stack([sim.momentum(e) for e in range(envs)])
-sim.step(seconds=1.0 / 60.0, substeps=4)
+sim.step(seconds=1.0 / 60.0)
 momentum = np.stack([sim.momentum(e) for e in range(envs)])
 fastest = np.linalg.norm(sim.body_vel, axis=2).argmax(axis=1)
-sim.step(seconds=1.0 / 60.0, substeps=4)
+sim.step(seconds=1.0 / 60.0)
 later = np.stack([sim.momentum(e) for e in range(envs)])
 print('hit with up to %.0f N s on one bone of a figure of %.1f kg: before the step the figures took %.2e N s, after it '
       'the bodies the impulse as momentum within %.2e N s, the step after added %.2e N s; the bone hit moves fastest in %d '
@@ -109,14 +114,14 @@ spots = rng.uniform(-1, 1, (envs, 2)).astype(np.float32)
 spots /= np.maximum(1.0, np.linalg.norm(spots, axis=1, keepdims=True))
 landed, missing = [], []
 sim.reset(np.arange(envs), root_pos, root_rot, zero3, zero3, dof_pos, zerod)
-sim.step(seconds=1.0 / 60.0, substeps=4)
+sim.step(seconds=1.0 / 60.0)
 turned = np.stack([sim.spin(e)[1] for e in range(envs)])
 for use in (None, spots):
     sim.reset(np.arange(envs), root_pos, root_rot, zero3, zero3, dof_pos, zerod)
     centers = np.stack([sim.spin(e)[0] for e in range(envs)])
     small = impulses / 80.0
     points = sim.hit(np.arange(envs), bones, small, use)
-    sim.step(seconds=1.0 / 60.0, substeps=4)
+    sim.step(seconds=1.0 / 60.0)
     expected = np.cross(points - centers, small)
     got = np.stack([sim.spin(e)[1] for e in range(envs)]) - turned
     landed.append(points)
@@ -126,7 +131,7 @@ lever = np.linalg.norm(np.cross(landed[1] - landed[0], along), axis=1)
 sim.reset(np.arange(envs), root_pos, root_rot, zero3, zero3, dof_pos, zerod)
 sim.hit(np.arange(envs), bones, impulses, spots)
 sim.reset(np.arange(envs), root_pos, root_rot, zero3, zero3, dof_pos, zerod)
-sim.step(seconds=1.0 / 60.0, substeps=4)
+sim.step(seconds=1.0 / 60.0)
 dropped = np.stack([sim.momentum(e) for e in range(envs)])
 print('hits across the bone: the line of the impulse passes its center of mass %.1f cm off in the median, up to %.1f, '
       '%d of %d more than 2 cm; the angular momentum about the center of mass of the figure grows by the lever times '
@@ -150,7 +155,7 @@ for with_force in (False, True, False):
     if with_force:
         sim.force(pushed, bones[pushed], forces[pushed], points[pushed])
     for _ in range(steps):
-        sim.step(seconds=seconds, substeps=4)
+        sim.step(seconds=seconds)
     runs.append((np.stack([sim.momentum(e) for e in range(envs)]), sim.body_pos.copy(), sim.body_rot.copy()))
     if with_force:
         sim.force([], [], np.zeros((0, 3)), np.zeros((0, 3)))
@@ -169,7 +174,7 @@ sim.reset(np.arange(envs), root_pos, root_rot, zero3, zero3, dof_pos, zerod)
 whole = True
 for k in range(steps):
     sim.set_targets(0.1 * np.roll(dof_pos, k, axis=1))
-    sim.step(seconds=seconds, substeps=4)
+    sim.step(seconds=seconds)
     some = np.arange(k, envs, 7)
     if k % 2 == 0:
         sim.reset(some, root_pos[some], root_rot[some], zero3[some], zero3[some], dof_pos[some], zerod[some])

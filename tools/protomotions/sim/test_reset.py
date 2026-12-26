@@ -98,7 +98,7 @@ def main():
     sys.path.insert(0, str(args.sim_dir))
     settings = springs(args.tracker)
     tests = [(1., True), (0.98, True), (3., False), (1., True, True)]
-    report = dict(ticks=TICKS, seeds=args.seeds, seconds_per_tick=1/60, substeps=4,
+    report = dict(ticks=TICKS, seeds=args.seeds, seconds_per_tick=1/60, substeps=8,
                   fields=FIELDS, tracker=Path(args.tracker).name)
     if args.baseline:
         report['baseline'] = [compare(args.baseline, settings, args.seeds, *case) for case in tests]

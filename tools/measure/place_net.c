@@ -141,7 +141,7 @@ static bool RunCase( int c, int run, const nbTracker* tracker, const nbMotionBan
 			nbFigure_PlayClip( figure, NULL, 1.0f );
 			kicks = false;
 		}
-		nbWorld_Step( world, 1.0f / RATE, 4 );
+		nbWorld_Step( world, 1.0f / RATE, nbGetSubStepCount( 60.0f ) );
 		if ( step < taken )
 		{
 			continue;

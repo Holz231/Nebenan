@@ -170,7 +170,7 @@ static void Report( const char* name, const Timings* t, nbStats stats )
 static void Step( Scene* scene, Timings* t )
 {
 	uint64_t ticks = b3GetTicks();
-	b3World_Step( scene->physicsWorld, 1.0f / 60.0f, 4 );
+	b3World_Step( scene->physicsWorld, 1.0f / 60.0f, nbGetSubStepCount( 60.0f ) );
 	float stepTime = b3GetMilliseconds( ticks );
 	ticks = b3GetTicks();
 	nbWorld_Update( scene->world, 1.0f / 60.0f );
@@ -692,7 +692,7 @@ static void BenchmarkScaling( int rounds )
 static void BenchmarkRates( int rounds )
 {
 	int workerCount = nbGetRecommendedWorkerCount( false );
-	printf( "Towns under fire at 30, 60 and 120 steps per second, 240 substeps per second, %d workers, %d round%s\n",
+	printf( "Towns under fire at 30, 60 and 120 steps per second, 480 substeps per second, %d workers, %d round%s\n",
 			workerCount, rounds, rounds == 1 ? "" : "s" );
 
 	const int rates[3] = { 30, 60, 120 };
@@ -849,7 +849,7 @@ static void BenchmarkFigures( int workerCount, int figureCount )
 			}
 
 			uint64_t ticks = b3GetTicks();
-			b3World_Step( scene.physicsWorld, 1.0f / 60.0f, 4 );
+			b3World_Step( scene.physicsWorld, 1.0f / 60.0f, nbGetSubStepCount( 60.0f ) );
 			stepTimes[step] = b3GetMilliseconds( ticks );
 			ticks = b3GetTicks();
 			nbWorld_Update( scene.world, 1.0f / 60.0f );
@@ -955,7 +955,7 @@ static void BenchmarkFighters( int workerCount )
 			}
 
 			uint64_t ticks = b3GetTicks();
-			b3World_Step( scene.physicsWorld, 1.0f / 60.0f, 4 );
+			b3World_Step( scene.physicsWorld, 1.0f / 60.0f, nbGetSubStepCount( 60.0f ) );
 			stepTimes[step] = b3GetMilliseconds( ticks );
 			ticks = b3GetTicks();
 			nbWorld_Update( scene.world, 1.0f / 60.0f );
@@ -1051,7 +1051,7 @@ static void BenchmarkFigurePile( int workerCount )
 		}
 
 		uint64_t ticks = b3GetTicks();
-		b3World_Step( scene.physicsWorld, 1.0f / 60.0f, 4 );
+		b3World_Step( scene.physicsWorld, 1.0f / 60.0f, nbGetSubStepCount( 60.0f ) );
 		float stepTime = b3GetMilliseconds( ticks );
 		nbWorld_Update( scene.world, 1.0f / 60.0f );
 		if ( step >= PILE_SETTLE_STEPS )
@@ -1264,7 +1264,7 @@ static void BenchmarkCity( int workerCount )
 		}
 
 		ticks = b3GetTicks();
-		b3World_Step( city.scene.physicsWorld, 1.0f / 60.0f, 4 );
+		b3World_Step( city.scene.physicsWorld, 1.0f / 60.0f, nbGetSubStepCount( 60.0f ) );
 		float stepTime = b3GetMilliseconds( ticks );
 		ticks = b3GetTicks();
 		nbWorld_Update( city.scene.world, 1.0f / 60.0f );
@@ -1373,7 +1373,8 @@ int main( int argc, char** argv )
 
 	BenchmarkKernel();
 
-	printf( "\nImpact pipeline (fracture + support graph + Box3D bodies), physics at 60 Hz with 4 substeps\n" );
+	printf( "\nImpact pipeline (fracture + support graph + Box3D bodies), physics at 60 Hz with %d substeps\n",
+			nbGetSubStepCount( 60.0f ) );
 	BenchmarkRifle( workerCount );
 	BenchmarkExplosions( workerCount );
 	BenchmarkBuilding( workerCount );

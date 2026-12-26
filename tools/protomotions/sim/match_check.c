@@ -602,7 +602,7 @@ static void RunPart( Scene* s, const Part* part, Watch* w, float start )
 				}
 			}
 		}
-		nbWorld_Step( s->world, 1.0f / RATE, 4 );
+		nbWorld_Step( s->world, 1.0f / RATE, nbGetSubStepCount( RATE ) );
 
 		int state = nbFigure_GetState( f );
 		if ( toggling )
@@ -1135,7 +1135,7 @@ static int Corpus( const char* dir, int count, float seconds, uint32_t seed, boo
 				}
 				nbSteer steer = { velocity, part.heading, part.faceVelocity, false };
 				nbFigure_Steer( f, &steer );
-				nbWorld_Step( s.world, 1.0f / RATE, 4 );
+				nbWorld_Step( s.world, 1.0f / RATE, nbGetSubStepCount( RATE ) );
 				animated = nbFigure_GetState( f ) == nb_figureAnimated;
 				if ( animated )
 				{
@@ -1225,7 +1225,7 @@ static int GetUpCorpus( const char* dir, int count, uint32_t seed )
 					nbFigure_Knockdown( f );
 				}
 			}
-			nbWorld_Step( s.world, 1.0f / RATE, 4 );
+			nbWorld_Step( s.world, 1.0f / RATE, nbGetSubStepCount( RATE ) );
 			nbFigureState state = nbFigure_GetState( f );
 			down = down || state == nb_figureRagdoll;
 			// Getting up after the bank, or animated once it stands. Since 15 December 2026 the figure is getting up while
@@ -1562,7 +1562,7 @@ int main( int argc, char** argv )
 				nbFigure_Steer( s.figures[i], &steer );
 			}
 			uint64_t ticks = b3GetTicks();
-			nbWorld_Step( s.world, 1.0f / RATE, 4 );
+			nbWorld_Step( s.world, 1.0f / RATE, nbGetSubStepCount( RATE ) );
 			took[step] = b3GetMilliseconds( ticks );
 			total += 1.0e-3 * (double)took[step];
 		}

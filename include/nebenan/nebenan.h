@@ -122,8 +122,10 @@ NB_API void nbWorld_SetStepRate( nbWorldId worldId, float stepRate );
 /// The steps per second of nbWorld_Advance, see nbWorldDef::stepRate. Does not wait for the steps.
 NB_API float nbWorld_GetStepRate( nbWorldId worldId );
 
-/// The substeps of a step at stepRate steps per second that make 240 substeps per second: 8 at 30 Hz, 4 at 60 Hz and 2
-/// at 120 Hz, at least one. For a program that steps with nbWorld_Step or b3World_Step on its own.
+/// The substeps of a step at stepRate steps per second that make 480 substeps per second: 16 at 30 Hz, 8 at 60 Hz and 4
+/// at 120 Hz, at least one. For a program that steps with nbWorld_Step or b3World_Step on its own. Fewer cost less
+/// where no figure is driven by a network, but a network drives only a figure in a world with the substeps it learnt
+/// with, see nbTrackerInfo::subSteps, and the bones of a figure jerk more with fewer.
 NB_API int nbGetSubStepCount( float stepRate );
 
 /// Run fcn( context ) after the steps that the calling thread started with nbWorld_Step, on the thread that takes them and

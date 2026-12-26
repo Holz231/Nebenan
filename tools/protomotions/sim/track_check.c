@@ -3,7 +3,7 @@
 //   nebenan_track_check tracker.bin motion.bin [seconds [poses]] [--box] [--no-self-collision]
 // With poses it writes there the place and rotation of every bone at every decision of the first run, seven numbers
 // float32 a bone, as export_tracker.py --dump writes those of ProtoMotions, to lay the two side by side.
-// The world steps at 60 Hz with 4 substeps as in the training, on flat ground with the friction of the terrain of
+// The world steps at 60 Hz with 8 substeps as in the training, on flat ground with the friction of the terrain of
 // ProtoMotions, a mesh of triangles, or with --box on a box. The bones of the figure collide with each other as in the
 // library, or with --no-self-collision pass through each other, as in the simulator before round 250. Prints how long the figure stays within half a meter of
 // the motion, where the training ends an episode, how long one decision of the network takes, and runs it again and
@@ -209,7 +209,7 @@ static int Run( const nbTracker* tracker, const Motion* m, float seconds, int th
 	}
 	for ( int step = 0; fine && step < steps; ++step )
 	{
-		nbWorld_Step( world, 1.0f / 60.0f, 4 );
+		nbWorld_Step( world, 1.0f / 60.0f, nbGetSubStepCount( 60.0f ) );
 		if ( step % 2 == 1 )
 		{
 			// a decision every second step, taken from the bones as they are now

@@ -45,6 +45,10 @@
   after (NB_TRACK_LEAD in src/figure.h). With motions that go after their figures, three such networks fell 10.3 times a
   minute both ways; with motions that lie fixed it brought little, 19.0 and 36.5 times. One decision of the network
   takes the library about 15 % longer.
+- Eight substeps (26 December 2026): Box3D computes a step of 1/60 s in 8 substeps instead of 4, in the training as in
+  the game, see substeps in sim/nebenan/simulator.py and nbGetSubStepCount. With 4 it leaves the joints of a body half
+  solved, and the bones jerk. Three networks of 340 epochs that learnt and played with 8 jerk 27 % less than three with
+  4, 114 instead of 155 m/s^3 steered at random, and fall 9.8 instead of 10.2 times a minute.
 
 Everything else as in mimic_match7.py (the pushes, the critic sees 1/3, 2/3 and 1 s ahead, exploration per motion),
 but an episode ends at 0.5 m again as in training 6, see TERMINATE; written out here as ProtoMotions loads a copy of this

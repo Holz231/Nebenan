@@ -4917,8 +4917,10 @@ void nbWorld_SetDebrisRestTime( nbWorldId worldId, float seconds )
 #define NB_MAX_STEP_RATE 240.0f
 #define NB_DEFAULT_STEP_RATE 60.0f
 
-// Substeps per second, see nbGetSubStepCount
-#define NB_SUBSTEP_RATE 240.0f
+// Substeps per second, see nbGetSubStepCount. Until 26 December 2026 there were 240. Box3D goes over the joints of a
+// body once before and once after a substep moves it, and with so few of them what was left over made the bones of a
+// figure that a network drives jerk by more than a third more, see "Rest des Ruckelns" in docs/Roadmap.md
+#define NB_SUBSTEP_RATE 480.0f
 
 static float nbClampStepRate( float stepRate )
 {
@@ -7936,13 +7938,18 @@ static void nbUpdate( nbWorld* world, float timeStep )
 		if ( impact.figure != NB_NULL_INDEX )
 		{
 			// A figure: as far as the chunks under its contacts broke away, by their impulses, see nbPassFigureThrough. Where
-			// the wall held around the hole, it held the figure.
+			// the wall held around the hole, it held the figure. A body of one piece hits a wall once, a figure one
+			// bone after the other, and in each of these steps the joints let the wall slow down all of it. Over 600
+			// throws the wall gave way in 3.1 steps, so each takes the cube root of the share, together about as much
+			// as the one hit of such a body. Until 26 December 2026 each took the whole share: with 8 substeps, whose
+			// joints stop the body behind a bone more fully than 4, a figure broke through 10 instead of 37 of 100
+			// walls of boards.
 			if ( impact.onStatic && result.detachedChunkCount > 0 )
 			{
 				float share = nbFreedShare( world, destructibleIndex, contacts, impact.contactCount );
 				if ( share > 0.0f )
 				{
-					float keep = share * world->def.collisionPassThrough;
+					float keep = share * nbCbrt( world->def.collisionPassThrough );
 					passThrough = nbPassFigureThrough( world, impact.figure, impact.normal, keep );
 				}
 			}

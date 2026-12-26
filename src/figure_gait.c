@@ -14,7 +14,7 @@
 #include <math.h>
 #include <string.h>
 
-// The recording steps 60 times a second, with 4 substeps as the tests and the demo
+// The recording steps 60 times a second. Its figure is animated and no joint is solved, so 4 substeps are enough
 #define NB_RECORD_RATE 60.0f
 #define NB_RECORD_SUBSTEPS 4
 

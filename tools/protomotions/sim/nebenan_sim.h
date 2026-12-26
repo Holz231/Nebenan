@@ -46,6 +46,7 @@ NBSIM_API void nbsim_read_world( int world, float seconds, float* bodyPos, float
 								 float* bodyForce, float* dofPos, float* dofVel, float* dofForce );
 NBSIM_API void nbsim_read_envs( int count, const int* envs, float* bodyPos, float* bodyRot, float* bodyVel,
 								float* bodySpin, float* dofPos, float* dofVel );
+NBSIM_API int nbsim_substeps( float stepRate );
 NBSIM_API void nbsim_step_world( int world, float seconds, int substeps, int times );
 NBSIM_API int nbsim_tracker_load( const void* data, size_t size );
 NBSIM_API int nbsim_tracker_poses( void );

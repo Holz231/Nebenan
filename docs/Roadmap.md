@@ -20400,6 +20400,78 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Acht Teilschritte statt vier: verglichen und eingebaut (26. Dezember 2026)
+
+Auf Wunsch des Nutzers („wenn der Vorsprung hält, das bessere einbauen“). Es zählt für Proto und für das Spiel. Im
+Abschnitt darunter ruckelte dieselbe Figur mit mehr Teilschritten weniger, stürzte mit acht aber 9 % öfter. Offen war,
+ob Netze, die schon so lernen, das auch tun. Sie tun es nicht: **Gebaut sind acht Teilschritte je Schritt von 1/60 s,
+480 statt 240 in der Sekunde**, in der Bibliothek, im Simulator und damit im Rezept von 8d.
+
+**Verglichen** sind Netze, die mit sechs und mit acht gelernt haben, je drei Startwerte, sonst alles wie im Rezept:
+dieselben 3 008 Bewegungen, 1 024 Figuren, 340 Epochen. Die Regel stand vor dem ersten Lauf fest: in allen neun Paaren
+weniger Ruckeln und im Mittel mindestens 10 %, höchstens 5 % mehr Stürze je Minute, höchstens 2,5 Punkte mehr in den
+ersten 4 s, das Tempo höchstens 5 % weiter daneben. Gewinnen beide, zählt acht nur, wenn es noch einmal 5 % weniger
+ruckelt. Gespielt über alle 36 Stile, je Netz 7 200 s und 1 800 Läufe von 4 s, jedes mit den Teilschritten, mit denen es
+gelernt hat:
+
+| Gelernt mit | Ruckeln, m/s³ | Mittel | Stürze je Minute | gestürzt in 4 s | Tempo daneben, m/s | wie mit Gamepad | mit Stößen |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4 Teilschritten (bisher) | 153, 163, 150 | 155 | 10,1; 10,3; 10,2 | 48, 48, 48 % | 1,34; 1,32; 1,26 | 9,3; 10,4; 11,0 | 15,6; 17,1; 15,6 |
+| 6 Teilschritten | 126, 127, 125 | 126 | 9,8; 10,4; 11,2 | 47, 47, 50 % | 1,21; 1,35; 1,39 | 8,1; 8,0; 10,3 | 14,6; 15,2; 15,3 |
+| **8 Teilschritten** | 119, 112, 111 | 114 | 9,5; 10,0; 10,0 | 46, 47, 47 % | 1,23; 1,33; 1,23 | 7,3; 9,1; 9,4 | 13,7; 16,0; 15,3 |
+
+Die letzten zwei Spalten sind Stürze je Minute, gesteuert wie mit einem Gamepad und mit den Stößen des Trainings. Mit
+acht ruckeln die Netze 27 % weniger als die bisherigen und 9 % weniger als mit sechs, und sie stürzen dabei nicht öfter.
+Auf Aufnahmen, die sie nicht kennen, halten sie gehend 1 455 statt 1 406 von 1 920 Stücken durch und rennend 732 statt
+680, mit einem Ruckeln von 68 statt 92 und 134 statt 175 m/s³ (die Aufnahmen: 35 und 93). 340 Epochen sagen, wie schnell
+ein Netz lernt, nicht, wie gut es am Ende ist.
+
+**Gebaut:**
+
+- `nbGetSubStepCount` gibt 16 bei 30 Hz, 8 bei 60 Hz und 4 bei 120 Hz, und `nbWorld_Advance` rechnet damit. Der
+  Simulator nimmt 8 als Vorgabe, und `test_sim.py` prüft, dass er rechnet wie die Bibliothek. In der Bibliothek spielen
+  die Netze Wort für Wort wie im Vergleich (32 Läufe), und der Simulator rechnet auf das Bit wie der, in dem sie gelernt
+  haben (60 Entscheidungen mit 128 Figuren). Das Rezept lernt mit ihm auf das Bit dasselbe wie die Messkopie des
+  Vergleichs (20 Epochen, alle 12,7 Millionen Zahlen des Netzes).
+- Netze, die ihre Physik in der Datei tragen und mit vier gelernt haben, lehnt `nbFigure_CheckTracker` jetzt ab. Das
+  sind nur die kurzen Läufe der Vergleiche und Training 8. Das Netz der Demo (Training 6) trägt sie nicht, läuft weiter
+  und ruckelt mit acht 23 % weniger, ohne Sturz (Abschnitt darunter).
+- Die Tests rechnen jetzt wie das Spiel, vorher mit fest vier Teilschritten. 20 Prüfsummen sind erneuert, jede mit Datum
+  und Grund.
+
+**Was sich im Spiel dadurch ändert.** Zehn Tests gingen zuerst nicht auf. Wo sich eine Figur oder ein Haus anders
+verhielt, ist das über viele Fälle gemessen statt über den einen des Tests:
+
+- **Durch Wände.** Hier war es echt: Von 600 Würfen gegen Bretter von 5 cm brach die Figur mit vier Teilschritten in 37
+  % durch, mit acht in 10 %. Sie trifft eine Wand mit einem Knochen nach dem anderen, in 3,1 Schritten im Mittel, verlor
+  bisher in jedem davon 40 % ihres Schwungs, und genauer gelöste Gelenke bremsen den ganzen Körper mit. **Behoben:** Sie
+  behält je Schritt die dritte Wurzel von `collisionPassThrough`, über die ganze Wand also etwa so viel wie ein Körper
+  aus einem Stück. Jetzt sind es 42 %. Durch Beton und Bretter von 20 cm kommt sie weiter nie.
+- **Gelenke.** Nach einem Treffer auf den Unterarm liegt kein Gelenk mehr als 4,1° statt 9,1° über seiner Grenze. Der
+  Nacken bleibt auch ohne Zusatzträgheit ruhig (0,23 rad/s Wechsel je Schritt, mit ihr 0,21; bisher 0,37 und 0,27).
+- **Auffangen ohne Netz.** Bei 60 Hz fängt sich die Figur mit eigener Kraft nach 151 statt 155 von 192 Stößen, bei 30 Hz
+  nach 139 statt 143, gegen die Welt gehalten nach 175 statt 173 und 185 statt 179.
+- **Aufstehen mit einer Last** von 5 bis 150 kg, 200 Fälle: Sie steht in 160 statt 165 und bricht dabei 47- statt 39-mal
+  ab. Mit einer Kiste von 5 kg auf einem ihrer 19 Knochen steht sie immer auf und fällt in einem von 38 Fällen einmal,
+  bisher in keinem. Mit 5, 6, 10 und 12 Teilschritten sind es 3 bis 6, eine Richtung ist also nicht zu sehen. Untersucht
+  ist es nicht.
+- **Über Schutt** hat sie auf neun Bahnen in 1,2 statt 1,6 % der Schritte keinen Boden, ihre Beine stehen aber in 4,3
+  statt 3,4 % in schlechter Haltung, und das Knie des Standbeins ist in 0,45 statt 0,04 % über 120° gebeugt. Der Schutt
+  liegt dabei auch anders. Untersucht ist es nicht.
+- **Häuser.** Von 18 330 Stücken aus 96 Einstürzen flog eines schneller als 3 m/s davon, bisher keines von 18 262. Bei
+  120 Hz liegt das letzte Stück des Tests erst nach 15 statt 10 s still. Die Zeit eines Bildes bleibt gleich, 0,95- bis
+  1,06-mal (Abschnitt darunter).
+
+**Die Daten für 8d bleiben.** Die 360 gesteuerten Bewegungen, mit acht Teilschritten noch einmal aufgenommen, liegen auf
+3e-8 m an denselben Stellen, einzelne Knochen sind um höchstens 0,2° anders gedreht. Neu geschrieben sind sie nicht. Die
+Bewegungen zum Aufstehen für Training 9 stammen aus Stürzen mit vier Teilschritten und bleiben ebenso.
+
+**Was es kostet.** Die Physik einer geführten Figur braucht die Hälfte mehr Zeit, eine Epoche des Trainings überschlagen
+0,2 s mehr (Abschnitt darunter).
+
+**Was bleibt.** Gehend ruckelt die Figur auch jetzt fast doppelt so stark wie ihre Aufnahme. Ein Teil davon kommt aus
+den wechselnden Ausgaben für die Beine, der Rest ist nicht erklärt. Ob man es im Spiel sieht, ist nicht beurteilt.
+
 ### Rest des Ruckelns: Die Gelenke werden zu grob gerechnet (26. Dezember 2026)
 
 Auf Wunsch des Nutzers („Rest des Ruckelns“). Es zählt für Proto und für das Spiel. Die Strafen im Training halfen nicht
@@ -20483,6 +20555,7 @@ deshalb schwankt es in beide Richtungen.
 **Was zu entscheiden ist.** Die Zahl der Teilschritte gehört zur Physik, mit der ein Netz lernt, und das Spiel muss
 dieselbe nehmen. Sie sollte deshalb vor 8d feststehen. Vorgeschlagen: Netze kurz mit sechs und acht Teilschritten lernen
 lassen, je drei Startwerte, und nach derselben Regel wie bei den Vergleichen davor gegen die drei von heute stellen.
+**Erledigt am selben Tag**, siehe den Abschnitt darüber.
 
 **Was bleibt.** Auch mit 16 Teilschritten ruckelt die Figur gehend noch fast doppelt so stark wie ihre Aufnahme. Ein
 Fünftel kommt aus den wechselnden Ausgaben für die Beine (Abschnitt darunter, mit vier Teilschritten gemessen). Der Rest
@@ -21233,12 +21306,13 @@ und sein Training vorbereitet.
 
 **Proto: Netz, Trainingsdaten, Trainings-Simulator.** Die Bewegungen und der Simulator für 8d sind fertig; wann das
 Training neu beginnt, sagt der Nutzer. Am 26. Dezember nachgeprüft: Alle 360 gesteuerten Bewegungen in den Daten von 8d
-sind auf das Bit die der heutigen Bibliothek, und der Simulator ist auf dem heutigen Stand. Die Federn sind verglichen
-und bleiben („Federn verglichen“, „Steifigkeit verglichen“). Was darüber hinaus fehlt, nachgeführt am 26. Dezember:
+sind die der heutigen Bibliothek, bis auf höchstens 0,2° an einzelnen Knochen, seit sie mit acht Teilschritten rechnet,
+und der Simulator ist auf dem heutigen Stand. Die Federn sind verglichen und bleiben („Federn verglichen“, „Steifigkeit
+verglichen“). Was darüber hinaus fehlt, nachgeführt am 26. Dezember:
 
 | Punkt | Was fehlt | Wann |
 | --- | --- | --- |
-| Ruckeln der Bewegungen | Drei Strafen dagegen sind verglichen, keine hilft genug („Ruckeln verglichen“). Knapp die Hälfte bis 60 % kommen daher, dass Box3D die Gelenke mit vier Teilschritten zu grob rechnet, mit acht ruckelt die Figur ein Viertel bis 30 % weniger („Rest des Ruckelns“). Rund ein Fünftel kommt aus den wechselnden Ausgaben für die Beine. In Training 6 wurde es von Epoche 1 000 bis 10 000 nicht weniger. Offen: ob Netze, die mit sechs oder acht Teilschritten lernen, so selten stürzen wie heute, ob man das Ruckeln im Spiel sieht, und ob eine Strafe weniger kostet, die erst dazukommt, wenn das Netz sicher steht. | die Teilschritte vor 8d, der Rest mit dem Netz von 8d |
+| Ruckeln der Bewegungen | Seit dem 26. Dezember rechnet Box3D mit acht statt vier Teilschritten: Netze, die so lernen, ruckeln 27 % weniger und stürzen nicht öfter („Acht Teilschritte statt vier“). Drei Strafen im Training sind verglichen, keine hilft genug („Ruckeln verglichen“). Mit vier Teilschritten gemessen kam rund ein Fünftel aus den wechselnden Ausgaben für die Beine, und in Training 6 wurde es von Epoche 1 000 bis 10 000 nicht weniger. Offen: ob man den Rest im Spiel sieht, und ob eine Strafe weniger kostet, die erst dazukommt, wenn das Netz sicher steht. | mit dem Netz von 8d |
 | Zusatzträgheit der Gelenke | 0,02 an jedem Gelenk, wie im SMPL-Körper von ProtoMotions, nicht im Training verglichen. An fertigen Netzen ruckelt die Figur mit der halben 5 % weniger und mit der doppelten ein Zehntel mehr. Kleiner Posten. | kurze Läufe, vor einem Training von Grund auf |
 | Die Bank im Training | Die Steuerung über die Bank liefe in ProtoMotions mit, das Netz erlebte die Wechsel mit seinen eigenen Fehlern. Vermutlich der größte Hebel, und der größte Umbau, mehrere Tage. | nach 8d |
 | Aufstehen (E11 R3) | Die Bewegungen für Training 9 sind seit dem 25. Dezember fertig und geprüft (`~/nebenan_t9.pt`), Training und Auswertung passen mit ihnen auf die Grafikkarte. Es fehlt nur das Training selbst. | nach 8d |

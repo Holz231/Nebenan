@@ -80,7 +80,7 @@ static Result Kick( float x, float z, float impulse, float radius, float speed )
 		{
 			nbFigure_PlayClip( kicker, NULL, 1.0f );
 		}
-		nbWorld_Step( world, 1.0f / 60.0f, 4 );
+		nbWorld_Step( world, 1.0f / 60.0f, nbGetSubStepCount( 60.0f ) );
 		nbFigureState state = nbFigure_GetState( other );
 		result.balancing += state == nb_figureBalancing ? 1 : 0;
 		result.fell = result.fell || state == nb_figureRagdoll;

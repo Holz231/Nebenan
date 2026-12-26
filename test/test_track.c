@@ -537,7 +537,7 @@ static uint32_t RunTrackScenario( int threadCount )
 				nbFigure_TrackMotion( scene.figure, tracker, &motion ) && nbFigure_GetState( scene.figure ) == nb_figureTracked;
 	for ( int step = 0; fine && step < 120; ++step )
 	{
-		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 8 );
 		if ( step % 2 == 1 )
 		{
 			b3WorldTransform now[TRACK_BONES];
@@ -568,7 +568,8 @@ static uint32_t RunTrackScenario( int threadCount )
 // The made-up network of MakeTrackNet drives a figure that stood with heading 0.4 toward its standing pose for two
 // seconds, in the same bits with one thread and with four, on every platform. Round 249. Since 24 December 2026 the
 // swing limits turn their axis in every substep, see SwingLimitThinTest. That changed it from 0x4098caa7.
-#define NB_EXPECTED_TRACK_HASH 0x13dc00d9u
+// Since 26 December 2026 a step has 8 substeps, see nbGetSubStepCount. That changed it from 0x13dc00d9.
+#define NB_EXPECTED_TRACK_HASH 0x1963e17au
 
 static int TrackFigureTest( void )
 {
@@ -617,7 +618,7 @@ static int TrackGroundTest( void )
 		float said = c == 0 ? -0.3f : 4.0f;
 		nbTrackMotion motion = { transforms, velocities, velocities, frames, 30.0f, said };
 		ENSURE( nbFigure_TrackMotion( scene.figure, tracker, &motion ) );
-		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 8 );
 		ENSURE( nbFigure_GetState( scene.figure ) == nb_figureTracked );
 		found[c] = nbFigureTrackGround( scene.figure );
 		DestroyTrackScene( &scene );
@@ -641,7 +642,8 @@ static int TrackGroundTest( void )
 // from 0xa4d1589b. Since 25 December 2026 what the ghost went after the bones before a catch is forgotten with the
 // poses from before it, see nbTrackKeep: as many catches as far apart, the ghost as close. That changed it from
 // 0x50d3b049.
-#define NB_EXPECTED_TRACK_CATCH_HASH 0xdef6bcaeu
+// Since 26 December 2026 a step has 8 substeps, see nbGetSubStepCount. That changed it from 0xdef6bcae.
+#define NB_EXPECTED_TRACK_CATCH_HASH 0x04ec3063u
 
 // A bank of one motion of frames at 30 frames a second in the rest pose, both feet down, its root standing for the
 // first frames given and then going ahead along +z, faster by 2 m/s every second up to speed, in the format of
@@ -706,7 +708,7 @@ static uint32_t RunTrackCatchScenario( int threadCount, int* catchCount, int* cl
 	for ( int step = 0; step < 6; ++step )
 	{
 		nbFigure_Steer( scene.figure, &stand );
-		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 8 );
 	}
 
 	uint32_t hash = 2166136261u;
@@ -723,7 +725,7 @@ static uint32_t RunTrackCatchScenario( int threadCount, int* catchCount, int* cl
 											   ( b3Vec3 ){ 80.0f, 0.0f, 0.0f }, true );
 		}
 		float before = nbFigure_GetTrackError( scene.figure );
-		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 8 );
 		b3WorldTransform bones[TRACK_BONES];
 		nbFigure_GetBoneTransforms( scene.figure, bones, TRACK_BONES );
 		hash = TrackHash( hash, bones, sizeof( bones ) );
@@ -775,7 +777,8 @@ static int TrackCatchTest( void )
 // Since 15 December 2026 a figure that falls out of the network gets the armature of its joints back and its bones may
 // sleep, see TrackLeaveTest. That changed it from 0xb7a6c542. Since 24 December 2026 the swing limits turn their axis
 // in every substep, see SwingLimitThinTest. That changed it from 0x229c30dc.
-#define NB_EXPECTED_TRACK_STOP_HASH 0x47522284u
+// Since 26 December 2026 a step has 8 substeps, see nbGetSubStepCount. That changed it from 0x47522284.
+#define NB_EXPECTED_TRACK_STOP_HASH 0x0f150571u
 
 // The largest step of a bone between two sets of transforms, in meters
 static float TrackMost( const b3WorldTransform* a, const b3WorldTransform* b )
@@ -816,7 +819,7 @@ static uint32_t RunTrackStopScenario( int threadCount, int* askedFor, float* jum
 	for ( int step = 0; step < 6; ++step )
 	{
 		nbFigure_Steer( scene.figure, &stand );
-		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 8 );
 	}
 
 	// Animated it does not follow a network to go back from
@@ -844,7 +847,7 @@ static uint32_t RunTrackStopScenario( int threadCount, int* askedFor, float* jum
 				fine = fine && nbFigure_GetState( scene.figure ) == nb_figureRagdoll;
 			}
 		}
-		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 8 );
 		nbFigure_GetBoneTransforms( scene.figure, now, TRACK_BONES );
 		hash = TrackHash( hash, now, sizeof( now ) );
 		if ( stopped == step && round == 0 )
@@ -938,7 +941,7 @@ static uint32_t RunTrackAnimationScenario( int threadCount, bool unbank, bool pl
 	}
 
 	// a step animated first, so that its animation is a step ahead of its bones
-	nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+	nbWorld_Step( scene.world, 1.0f / 60.0f, 8 );
 	b3Vec3 ahead = { sinf( 0.4f ), 0.0f, cosf( 0.4f ) };
 	nbSteer walk = { b3MulSV( 2.0f, ahead ), 0.4f, true, false };
 	nbSteer stand = { b3Vec3_zero, 0.4f, true, false };
@@ -960,7 +963,7 @@ static uint32_t RunTrackAnimationScenario( int threadCount, bool unbank, bool pl
 	float fallStrength = nbDefaultFigureDef().motors.fallStrength;
 	for ( int step = 0; fine && step < 600 && stood < 0; ++step )
 	{
-		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 8 );
 		if ( step % 2 == 1 )
 		{
 			b3WorldTransform now[TRACK_BONES];
@@ -1034,13 +1037,13 @@ static int TrackHitTest( void )
 	TrackScene scene;
 	CreateTrackScene( &scene, 1, true );
 	nbFigure_SetMotionBank( scene.figure, bank );
-	nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+	nbWorld_Step( scene.world, 1.0f / 60.0f, 8 );
 	nbSteer stand = { b3Vec3_zero, 0.4f, true, false };
 	nbFigure_Steer( scene.figure, &stand );
 	bool fine = tracker != NULL && nbFigure_TrackAnimation( scene.figure, tracker );
 	for ( int step = 0; fine && step < 6; ++step )
 	{
-		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 8 );
 	}
 	fine = fine && nbFigure_GetState( scene.figure ) == nb_figureTracked;
 
@@ -1049,7 +1052,7 @@ static int TrackHitTest( void )
 	nbHitDef soft = { 1, nb_humanoidChest, { 20.0f, 0.0f, 0.0f }, b3Body_GetWorldCenter( chest ) };
 	fine = fine && nbFigure_ApplyHit( scene.figure, &soft );
 	float early = b3Body_GetLinearVelocity( chest ).x - before;
-	nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+	nbWorld_Step( scene.world, 1.0f / 60.0f, 8 );
 	float pushed = b3Body_GetLinearVelocity( chest ).x - before;
 	fine = fine && nbFigure_GetState( scene.figure ) == nb_figureTracked;
 
@@ -1099,7 +1102,7 @@ static bool StartHitStepRun( HitStepRun* run )
 	for ( int step = 0; step < 6; ++step )
 	{
 		nbFigure_Steer( run->scene.figure, &stand );
-		nbWorld_Step( run->scene.world, 1.0f / 60.0f, 4 );
+		nbWorld_Step( run->scene.world, 1.0f / 60.0f, 8 );
 	}
 	return run->tracker != NULL && run->bank != NULL && nbFigure_TrackAnimation( run->scene.figure, run->tracker );
 }
@@ -1120,14 +1123,14 @@ static void StepHitStepRun( HitStepRun* run, int way )
 	nbFigure_Steer( run->scene.figure, &stand );
 	if ( way == 0 )
 	{
-		nbWorld_Step( run->scene.world, 1.0f / 60.0f, 4 );
+		nbWorld_Step( run->scene.world, 1.0f / 60.0f, 8 );
 		return;
 	}
 	if ( way == 1 )
 	{
 		nbWorld_LayHits( run->scene.world, 1.0f / 60.0f );
 	}
-	b3World_Step( run->scene.physicsWorld, 1.0f / 60.0f, 4 );
+	b3World_Step( run->scene.physicsWorld, 1.0f / 60.0f, 8 );
 	nbWorld_Update( run->scene.world, 1.0f / 60.0f );
 }
 
@@ -1252,13 +1255,13 @@ static int TrackLostArmsTest( void )
 		TrackScene scene;
 		CreateTrackScene( &scene, 1, true );
 		nbFigure_SetMotionBank( scene.figure, bank );
-		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 8 );
 		nbSteer stand = { b3Vec3_zero, 0.4f, true, false };
 		nbFigure_Steer( scene.figure, &stand );
 		ENSURE( tracker != NULL && nbFigure_TrackAnimation( scene.figure, tracker ) );
 		for ( int step = 0; step < 30; ++step )
 		{
-			nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+			nbWorld_Step( scene.world, 1.0f / 60.0f, 8 );
 		}
 		ENSURE( nbFigure_GetState( scene.figure ) == nb_figureTracked );
 		b3BodyId body = nbFigure_GetBody( scene.figure, bones[k] );
@@ -1269,7 +1272,7 @@ static int TrackLostArmsTest( void )
 		{
 			b3Body_SetTransform( body, away, b3Body_GetRotation( body ) );
 			b3Body_SetLinearVelocity( body, b3Vec3_zero );
-			nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+			nbWorld_Step( scene.world, 1.0f / 60.0f, 8 );
 			farthest = b3MaxFloat( farthest, nbFigure_GetTrackError( scene.figure ) );
 			tracked += nbFigure_GetState( scene.figure ) == nb_figureTracked ? 1 : 0;
 		}
@@ -1308,13 +1311,13 @@ static int TrackCatchAimTest( void )
 	TrackScene scene;
 	CreateTrackScene( &scene, 1, true );
 	nbFigure_SetMotionBank( scene.figure, bank );
-	nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+	nbWorld_Step( scene.world, 1.0f / 60.0f, 8 );
 	nbSteer stand = { b3Vec3_zero, 0.4f, true, false };
 	nbFigure_Steer( scene.figure, &stand );
 	ENSURE( tracker != NULL && nbFigure_TrackAnimation( scene.figure, tracker ) );
 	for ( int step = 0; step < 30; ++step )
 	{
-		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 8 );
 	}
 	ENSURE( nbFigure_GetState( scene.figure ) == nb_figureTracked );
 	int leg[3] = { nb_humanoidThighRight, nb_humanoidShinRight, nb_humanoidFootRight };
@@ -1340,7 +1343,7 @@ static int TrackCatchAimTest( void )
 			b3Body_SetLinearVelocity( body, b3Vec3_zero );
 			b3Body_SetAngularVelocity( body, b3Vec3_zero );
 		}
-		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 8 );
 		bool tracked = nbFigure_GetState( scene.figure ) == nb_figureTracked;
 		if ( caughtAt >= 0 && step - caughtAt <= 6 )
 		{
@@ -1385,13 +1388,13 @@ static int TrackCatchArmTest( void )
 	TrackScene scene;
 	CreateTrackScene( &scene, 1, true );
 	nbFigure_SetMotionBank( scene.figure, bank );
-	nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+	nbWorld_Step( scene.world, 1.0f / 60.0f, 8 );
 	nbSteer stand = { b3Vec3_zero, 0.4f, true, false };
 	nbFigure_Steer( scene.figure, &stand );
 	ENSURE( tracker != NULL && nbFigure_TrackAnimation( scene.figure, tracker ) );
 	for ( int step = 0; step < 30; ++step )
 	{
-		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 8 );
 	}
 	ENSURE( nbFigure_GetState( scene.figure ) == nb_figureTracked );
 	int arm[3] = { nb_humanoidUpperArmRight, nb_humanoidForearmRight, nb_humanoidHandRight };
@@ -1416,7 +1419,7 @@ static int TrackCatchArmTest( void )
 			b3Body_SetLinearVelocity( body, b3Vec3_zero );
 			b3Body_SetAngularVelocity( body, b3Vec3_zero );
 		}
-		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 8 );
 		tracked += nbFigure_GetState( scene.figure ) == nb_figureTracked ? 1 : 0;
 		handOff = b3MaxFloat( handOff, b3Length( b3SubPos( b3Body_GetPosition( nbFigure_GetBody( scene.figure, arm[2] ) ),
 														   start[2].p ) ) );
@@ -1453,7 +1456,8 @@ static int TrackCatchArmTest( void )
 // substep, see SwingLimitThinTest. That changed it from 0x78b650fb. Since 25 December 2026 what the ghost went after
 // the bones before a catch is forgotten with the poses from before it, see nbTrackKeep. That changed it from
 // 0x36fc0f6e.
-#define NB_EXPECTED_TRACK_ANIMATION_HASH 0x7e9439a1u
+// Since 26 December 2026 a step has 8 substeps, see nbGetSubStepCount. That changed it from 0x7e9439a1.
+#define NB_EXPECTED_TRACK_ANIMATION_HASH 0x4f4746cbu
 
 // A figure that follows its animation falls where a bone stays past half a meter for 0.3 s, at once where a bone goes
 // past 0.75 m or its anchor bone past half a meter, and the time starts again where the bone comes back. The bones of
@@ -1631,7 +1635,7 @@ static uint32_t RunTrackResidualScenario( int version, int threadCount, bool oth
 	*tracked = fine;
 	for ( int step = 0; fine && step < 60; ++step )
 	{
-		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 8 );
 		b3WorldTransform now[TRACK_BONES];
 		nbFigure_GetBoneTransforms( scene.figure, now, TRACK_BONES );
 		hash = TrackHash( hash, now, sizeof( now ) );
@@ -1700,19 +1704,19 @@ static int TrackerPhysicsTest( void )
 	{
 		mass += bones[i].mass;
 	}
-	const float fits[5] = { 60.0f, 4.0f, 10.0f, stand, mass };
-	const float off[5][5] = { { 30.0f, 8.0f, 10.0f, stand, mass },
-							  { 60.0f, 2.0f, 10.0f, stand, mass },
-							  { 60.0f, 4.0f, 1.62f, stand, mass },
-							  { 60.0f, 4.0f, 10.0f, 1.1f * stand, mass },
-							  { 60.0f, 4.0f, 10.0f, stand, 1.1f * mass } };
+	const float fits[5] = { 60.0f, 8.0f, 10.0f, stand, mass };
+	const float off[5][5] = { { 30.0f, 16.0f, 10.0f, stand, mass },
+							  { 60.0f, 4.0f, 10.0f, stand, mass },
+							  { 60.0f, 8.0f, 1.62f, stand, mass },
+							  { 60.0f, 8.0f, 10.0f, 1.1f * stand, mass },
+							  { 60.0f, 8.0f, 10.0f, stand, 1.1f * mass } };
 	size_t size;
 	unsigned char* data = TrackPhysicsNet( &net, fits, &size );
 	nbTracker* tracker = nbCreateTracker( data, size );
 	ENSURE( tracker != NULL );
 	ENSURE( nbTracker_GetDofCount( tracker ) == net.dofs );
 	nbTrackerInfo info = nbTracker_GetInfo( tracker );
-	ENSURE( info.physics && info.stepRate == 60.0f && info.subSteps == 4 && info.gravity == 10.0f );
+	ENSURE( info.physics && info.stepRate == 60.0f && info.subSteps == 8 && info.gravity == 10.0f );
 	ENSURE( info.standHeight == stand && info.mass == mass && info.residual == false );
 	// a file of version 3 without the five numbers, and one with gravity zero, are none
 	ENSURE( nbCreateTracker( data, size - 5 * sizeof( float ) ) == NULL );
@@ -1721,7 +1725,7 @@ static int TrackerPhysicsTest( void )
 	ENSURE( nbCreateTracker( net.data, net.size ) == NULL );
 	version = 1;
 	memcpy( net.data + 8, &version, sizeof( int ) );
-	float zero[5] = { 60.0f, 4.0f, 0.0f, stand, mass };
+	float zero[5] = { 60.0f, 8.0f, 0.0f, stand, mass };
 	unsigned char* bad = TrackPhysicsNet( &net, zero, &size );
 	ENSURE( nbCreateTracker( bad, size ) == NULL );
 	free( bad );
@@ -1765,8 +1769,8 @@ static int TrackerPhysicsTest( void )
 	fine = fine && nbFigure_GetState( scene.figure ) == nb_figureAnimated &&
 		   nbFigure_TrackMotion( scene.figure, tracker, &motion ) && nbFigure_GetState( scene.figure ) == nb_figureTracked &&
 		   nbFigure_CheckTracker( scene.figure, tracker ) == nb_trackFits;
-	printf( "  a network of version 3 for 60 steps of 4 substeps a second, gravity 10, %.3f m and %.1f kg: tracks %s, "
-			"refused at 30 steps, 2 substeps, on the moon, 10 %% taller and heavier %s\n",
+	printf( "  a network of version 3 for 60 steps of 8 substeps a second, gravity 10, %.3f m and %.1f kg: tracks %s, "
+			"refused at 30 steps, 4 substeps, on the moon, 10 %% taller and heavier %s\n",
 			stand, mass, fine ? "where it fits" : "wrong", fine ? "" : "not all" );
 	ENSURE( fine );
 
@@ -1839,7 +1843,7 @@ static int TrackAheadTest( void )
 	TrackScene scene;
 	CreateTrackScene( &scene, 1, true );
 	nbFigure_SetMotionBank( scene.figure, bank );
-	nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+	nbWorld_Step( scene.world, 1.0f / 60.0f, 8 );
 	nbSteer walk = { { 0.0f, 0.0f, 2.0f }, 0.0f, true, false };
 	nbFigure_Steer( scene.figure, &walk );
 	b3WorldTransform unused;
@@ -1854,8 +1858,8 @@ static int TrackAheadTest( void )
 	{
 		if ( k > 0 )
 		{
-			nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
-			nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+			nbWorld_Step( scene.world, 1.0f / 60.0f, 8 );
+			nbWorld_Step( scene.world, 1.0f / 60.0f, 8 );
 		}
 		ENSURE( nbFigure_GetState( scene.figure ) == nb_figureTracked );
 		ENSURE( nbFigure_GetTargetTransforms( scene.figure, ghost[k], TRACK_BONES ) == TRACK_BONES );
@@ -1924,7 +1928,7 @@ static int TrackPosesTest( void )
 	TrackScene scene;
 	CreateTrackScene( &scene, 1, true );
 	nbFigure_SetMotionBank( scene.figure, bank );
-	nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+	nbWorld_Step( scene.world, 1.0f / 60.0f, 8 );
 	nbSteer walk = { { 0.0f, 0.0f, 2.0f }, 0.0f, true, false };
 	nbFigure_Steer( scene.figure, &walk );
 	b3Transform shown[poses];
@@ -1938,8 +1942,8 @@ static int TrackPosesTest( void )
 	{
 		if ( decisions > 0 )
 		{
-			nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
-			nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+			nbWorld_Step( scene.world, 1.0f / 60.0f, 8 );
+			nbWorld_Step( scene.world, 1.0f / 60.0f, 8 );
 		}
 		if ( nbFigure_GetState( scene.figure ) != nb_figureTracked )
 		{
@@ -2022,8 +2026,8 @@ static int TrackPosesTest( void )
 			b3Vec3 way = b3Sub( shown[i].p, shown[0].p );
 			off = b3MaxFloat( off, b3Length( b3Sub( way, ( b3Vec3 ){ 0.0f, 0.0f, 0.02f * (float)( to - from ) } ) ) );
 		}
-		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
-		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 8 );
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 8 );
 		ENSURE( nbFigure_GetState( scene.figure ) == nb_figureTracked );
 	}
 	printf( "  the poses of a recorded motion %g m off\n", (double)off );
@@ -2040,7 +2044,8 @@ static int TrackPosesTest( void )
 // The figure of RunTrackAnimationScenario with a made-up network that sees three poses of its animation, in the same
 // bits with one thread and with four, on every platform. Since the day it was written what the ghost went after the
 // bones before a catch is forgotten with the poses from before it, see nbTrackKeep. That changed it from 0x7b0e5b4c.
-#define NB_EXPECTED_TRACK_POSES_HASH 0xcd44c863u
+// Since 26 December 2026 a step has 8 substeps, see nbGetSubStepCount. That changed it from 0xcd44c863.
+#define NB_EXPECTED_TRACK_POSES_HASH 0x46e58aabu
 
 static int TrackAnimationTest( void )
 {
@@ -2088,7 +2093,8 @@ static int TrackAnimationTest( void )
 // substep, see SwingLimitThinTest. That changed it from 0xdf89eeed. Since 25 December 2026 what the ghost went after
 // the bones before a catch is forgotten with the poses from before it, see nbTrackKeep, as many falls and as many times
 // tracking again. That changed it from 0x9657d19e.
-#define NB_EXPECTED_TRACK_MANY_HASH 0x9b0527ebu
+// Since 26 December 2026 a step has 8 substeps, see nbGetSubStepCount. That changed it from 0x9b0527eb.
+#define NB_EXPECTED_TRACK_MANY_HASH 0x065730e1u
 
 static uint32_t RunTrackManyScenario( int threadCount, int* fellCount, int* trackedAgain )
 {
@@ -2130,7 +2136,7 @@ static uint32_t RunTrackManyScenario( int threadCount, int* fellCount, int* trac
 	}
 
 	// a step animated first, so that the animations are a step ahead of the bones
-	nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+	nbWorld_Step( scene.world, 1.0f / 60.0f, 8 );
 	for ( int i = 0; fine && i < TRACK_MANY; ++i )
 	{
 		nbFigure_Steer( figures[i], &steers[i] );
@@ -2142,7 +2148,7 @@ static uint32_t RunTrackManyScenario( int threadCount, int* fellCount, int* trac
 	int fell = 0, again = 0, together = 0;
 	for ( int step = 0; fine && step < 900; ++step )
 	{
-		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 8 );
 		int tracked = 0;
 		for ( int i = 0; i < TRACK_MANY; ++i )
 		{
@@ -2235,7 +2241,7 @@ static int TrackLeaveTest( void )
 	for ( int step = 0; step < 6; ++step )
 	{
 		nbFigure_Steer( scene.figure, &stand );
-		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 8 );
 	}
 	float before[TRACK_BONES];
 	for ( int i = 0; i < TRACK_BONES; ++i )
@@ -2259,7 +2265,7 @@ static int TrackLeaveTest( void )
 		{
 			lastError = nbFigure_GetTrackError( scene.figure );
 		}
-		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 8 );
 		int state = nbFigure_GetState( scene.figure );
 		if ( fellAt < 0 && state == nb_figureRagdoll )
 		{
@@ -2347,7 +2353,7 @@ static uint32_t RunTrackRefusedScenario( bool ask, int* stateAfterHit, bool* ref
 	CreateTrackScene( &scene, 1, false );
 	for ( int step = 0; step < 6; ++step )
 	{
-		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 8 );
 	}
 	b3Pos at = b3Body_GetWorldCenter( nbFigure_GetBody( scene.figure, nb_humanoidChest ) );
 	nbHitDef hit = { 0, nb_humanoidChest, { 0.0f, 0.0f, 60.0f }, at };
@@ -2365,7 +2371,7 @@ static uint32_t RunTrackRefusedScenario( bool ask, int* stateAfterHit, bool* ref
 	uint32_t hash = 2166136261u;
 	for ( int step = 0; step < 120; ++step )
 	{
-		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 8 );
 		b3WorldTransform bones[TRACK_BONES];
 		nbFigure_GetBoneTransforms( scene.figure, bones, TRACK_BONES );
 		hash = TrackHash( hash, bones, sizeof( bones ) );
@@ -2408,7 +2414,7 @@ static float RunBankClipScenario( bool withBank )
 	for ( int step = 0; step < 90; ++step )
 	{
 		nbFigure_Steer( scene.figure, &go );
-		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 8 );
 	}
 	static nbKeyframe keyframes[NB_HUMANOID_CLIP_KEYFRAMES];
 	static b3Quat rotations[NB_HUMANOID_CLIP_KEYFRAMES * TRACK_BONES];
@@ -2420,7 +2426,7 @@ static float RunBankClipScenario( bool withBank )
 	for ( int step = 0; step < 120; ++step )
 	{
 		nbFigure_Steer( scene.figure, &go );
-		nbWorld_Step( scene.world, 1.0f / 60.0f, 4 );
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 8 );
 	}
 	float moved = b3Length( b3SubPos( nbFigure_GetFrame( scene.figure ).p, before.p ) );
 	DestroyTrackScene( &scene );

@@ -91,6 +91,14 @@ class Sim:
         self.lib.nbsim_physics(floats(out))
         return [float(v) for v in out]
 
+    def game_substeps(self, rate=60.0):
+        """The substeps the library takes for a step at that many steps a second, None from a library before 26 December
+        2026, which took 240 a second"""
+        if not hasattr(self.lib, 'nbsim_substeps'):
+            return None
+        self.lib.nbsim_substeps.argtypes = [ctypes.c_float]
+        return int(self.lib.nbsim_substeps(rate))
+
     def bone_dofs(self, bone):
         """How many coordinates the joint of a bone has: 1 for a hinge, 3 for a ball joint"""
         return int(self.lib.nbsim_bone_dofs(bone))
@@ -205,7 +213,7 @@ class Sim:
         self.lib.nbsim_step_world(world, seconds, substeps, times)
         self.lib.nbsim_read_world(world, seconds, *self._arrays())
 
-    def step(self, seconds=1.0 / 60.0, substeps=4, times=1):
+    def step(self, seconds=1.0 / 60.0, substeps=8, times=1):
         """Steps every world times steps of seconds and reads the figures"""
         if self.pool is None:
             self._step_world(0, seconds, substeps, times)

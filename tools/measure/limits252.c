@@ -230,7 +230,7 @@ static int Corpus( int count, float seconds, uint64_t seed )
 				b3Quat turn = b3MakeQuatFromAxisAngle( b3Vec3_axisY, bend * (float)j / (float)partSteps );
 				nbSteer steer = { b3RotateVector( turn, velocity ), heading, face, false };
 				nbFigure_Steer( s.figure, &steer );
-				nbWorld_Step( s.world, 1.0f / RATE, 4 );
+				nbWorld_Step( s.world, 1.0f / RATE, nbGetSubStepCount( 60.0f ) );
 				Add( &all, s.figure );
 				frame += 1;
 			}
@@ -268,7 +268,7 @@ static int Stretch( float angle, float speed, bool turn )
 			steer.velocity = Toward( angle, speed );
 		}
 		nbFigure_Steer( s.figure, &steer );
-		nbWorld_Step( s.world, 1.0f / RATE, 4 );
+		nbWorld_Step( s.world, 1.0f / RATE, nbGetSubStepCount( 60.0f ) );
 		if ( k >= RATE && k < RATE + steps )
 		{
 			Add( &go, s.figure );

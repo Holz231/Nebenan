@@ -115,7 +115,7 @@ int main( int argc, char** argv )
 				nbFigure_PlayClip( f, NULL, 1.0f );
 				kicking = false;
 			}
-			nbWorld_Step( world, 1.0f / RATE, 4 );
+			nbWorld_Step( world, 1.0f / RATE, nbGetSubStepCount( 60.0f ) );
 			int state = nbFigure_GetState( f );
 			bool is = state == nb_figureTracked;
 			trackedSteps += is && kicking ? 1 : 0;

@@ -99,7 +99,7 @@ int main( void )
 	figureDef.rig = &rig;
 	figureDef.standHeight = stand;
 	figure = nbCreateFigure( world, &figureDef );
-	nbWorld_Step( world, 1.0f / 60.0f, 4 );
+	nbWorld_Step( world, 1.0f / 60.0f, nbGetSubStepCount( 60.0f ) );
 	// the bones dynamic in the pose it stands in
 	nbFigure_Knockdown( figure );
 	if ( nbFigure_GetState( figure ) != nb_figureRagdoll )

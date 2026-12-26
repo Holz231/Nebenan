@@ -191,7 +191,7 @@ int main( int argc, char** argv )
 		}
 		nbSteer steer = { v, wantHeading, face };
 		nbFigure_Steer( figure, &steer );
-		nbWorld_Step( world, dt, 4 );
+		nbWorld_Step( world, dt, nbGetSubStepCount( hz ) );
 		const nbFigure* f = w->figures.data + ( figure.index1 - 1 );
 		if ( synced == false && t + dt >= sync && ( ( f->footSwings[0] && swung == false ) || t + dt >= sync + 2.0f ) )
 		{

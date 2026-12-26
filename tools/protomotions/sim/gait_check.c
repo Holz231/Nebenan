@@ -256,7 +256,7 @@ static int Step( Scene* s, b3Vec3 velocity, float heading, bool faceVelocity, fl
 	bool tracked = nbFigure_GetState( s->figure ) == nb_figureTracked;
 	nbSteer steer = { velocity, heading, faceVelocity, false };
 	nbFigure_Steer( s->figure, &steer );
-	nbWorld_Step( s->world, 1.0f / RATE, 4 );
+	nbWorld_Step( s->world, 1.0f / RATE, nbGetSubStepCount( RATE ) );
 	Record( s->figure, out );
 	// a fallen figure is a ragdoll, which the limits of its joints hold as Box3D can; that is not what is measured here
 	int state = nbFigure_GetState( s->figure );

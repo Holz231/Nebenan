@@ -18,7 +18,7 @@ gelöscht. Kein Staub, keine Schatten: Jede Millisekunde geht in die Zerstörung
   wie ohne. `nbWorld_GetDrawPoses` gibt jedem Bild Lagen zwischen den letzten zwei Schritten, damit die Trümmer auch auf
   Monitoren mit mehr als 60 Hz flüssig fliegen
 - Der Takt der Physik ist wählbar, 30, 60 oder 120 Schritte pro Sekunde (`stepRate`), jeder mit so vielen Teilschritten,
-  dass es 240 pro Sekunde sind. 30 Hz kostet weniger, 120 Hz ist genauer, die Vorgabe sind 60 Hz
+  dass es 480 pro Sekunde sind. 30 Hz kostet weniger, 120 Hz ist genauer, die Vorgabe sind 60 Hz
 - Einsturz Etage für Etage, auf jeder Höhe und in jeder Reihenfolge: Jede Etage gibt nach, wenn ein eigener Anteil ihrer
   Wände zerstört ist, mit dem Standard zwischen 17 und 31 %, je Etage zufällig und für dasselbe Haus immer gleich, die
   oberste unter dem Dach bei 18 bis 25 %. Was von den Wänden bleibt, mit dem Standard alles, bleibt ohne Stoß stehen und
@@ -251,7 +251,7 @@ viele FPS die CPU schaffen würde. Die Physik rechnet unabhängig davon 60 Schri
   gibt der Physik ein Viertel der Zeit, dann kommen viermal so viele Bilder wie Schritte, und der Unterschied zeigt sich
   auf jedem Monitor.
 - **Physiktakt** (Standard 60 Hz): 30, 60 oder 120 Schritte der Physik pro Sekunde, jeder mit so vielen Teilschritten,
-  dass es 240 pro Sekunde sind, siehe Der Takt der Physik. 30 Hz kostet weniger, aber Kontakte und Treffer kommen bis zu
+  dass es 480 pro Sekunde sind, siehe Der Takt der Physik. 30 Hz kostet weniger, aber Kontakte und Treffer kommen bis zu
   einen Schritt später, 120 Hz ist genauer und kostet mehr. Mit „Zwischen Schritten zeichnen“ bewegt sich das Bild bei
   jedem Takt flüssig. Die beiden Messknöpfe rechnen mit dem eingestellten Takt, 1/60 s Physik pro Bild.
 
@@ -2752,17 +2752,18 @@ Kontakte seiner Knochen mit einem Teil des Zerstörbaren in einem Schritt, dem s
 sind darum ein Einschlag und ein Ereignis, nie zwei. Seine Energie ist die Arbeit ihrer Stöße, je Kontakt der halbe
 Normalstoß mal die Geschwindigkeit, mit der der Knochen kam, sein Schaden reicht über alle Kontakte hinaus, auf diese
 Fläche verteilt, und jeder Kontakt drückt das Stück unter sich heraus, wenn dessen Verbindungen zusammen weniger halten.
-Wo die Stücke unter den Kontakten weggebrochen sind, fliegt die Figur weiter: Jeder Knochen bekommt bis zu
-`collisionPassThrough` seiner Geschwindigkeit zur Wand von vor dem Schritt zurück, alle zusammen nie mehr als diesen
-Anteil des Schwungs der Figur, so gewinnt sie nichts. Wo die Wand hält, prallt sie ab. Ob eine Wand bricht, entscheiden
-nur Energie und Material, ein Skript gibt es nicht: Mit 1 000 N s geworfen bricht ein Mensch der Bibliothek in der
-Hälfte der Würfe durch Bretter von 5 cm und in drei Vierteln seitlich durch Bretter von 3 cm, nie durch Bretter von 20
-cm oder Beton, die nur Stücke verlieren. Ein Gewehrtreffer von 80 N s auf die Brust wirft ihn von vorn um, bricht aber
-keine Wand. Damit dünne Bretter überhaupt brechen, halten die Bruchpunkte in einem Stück, das dünner ist als ihr
-doppelter Rand, nur ein Viertel seiner Dicke von seinen Flächen fern, und trifft keine der Proben, mit denen ein Kontakt
-den getroffenen Teil seiner Kugel schätzt, das Brett, legt Nebenan sie dorthin, wo sich Brett und Kugel überschneiden.
-Ohne Figuren und außer an so dünnen Stücken rechnet alles wie vorher, siehe „Ragdoll durch die Wand“ in
-[`docs/Optimierungen.md`](docs/Optimierungen.md).
+Wo die Stücke unter den Kontakten weggebrochen sind, fliegt die Figur weiter: Jeder Knochen bekommt bis zur dritten
+Wurzel von `collisionPassThrough` seiner Geschwindigkeit zur Wand von vor dem Schritt zurück, alle zusammen nie mehr als
+diesen Anteil des Schwungs der Figur, so gewinnt sie nichts. Die dritte Wurzel, weil sie eine Wand mit einem Knochen
+nach dem anderen trifft, in etwa drei Schritten, und so über alle zusammen etwa so viel verliert wie ein Körper aus
+einem Stück auf einmal. Wo die Wand hält, prallt sie ab. Ob eine Wand bricht, entscheiden nur Energie und Material, ein
+Skript gibt es nicht: Mit 1 000 N s geworfen bricht ein Mensch der Bibliothek in vier von zehn Würfen durch Bretter von
+5 cm und in sieben von acht seitlich durch Bretter von 3 cm, nie durch Bretter von 20 cm oder Beton, die nur Stücke
+verlieren. Ein Gewehrtreffer von 80 N s auf die Brust wirft ihn von vorn um, bricht aber keine Wand. Damit dünne Bretter
+überhaupt brechen, halten die Bruchpunkte in einem Stück, das dünner ist als ihr doppelter Rand, nur ein Viertel seiner
+Dicke von seinen Flächen fern, und trifft keine der Proben, mit denen ein Kontakt den getroffenen Teil seiner Kugel
+schätzt, das Brett, legt Nebenan sie dorthin, wo sich Brett und Kugel überschneiden. Ohne Figuren und außer an so dünnen
+Stücken rechnet alles wie vorher, siehe „Ragdoll durch die Wand“ in [`docs/Optimierungen.md`](docs/Optimierungen.md).
 
 **Verdeckte Flächen.** In einem Bauwerk liegen die meisten Flächen der Bruchstücke innen, zwischen verklebten
 Nachbarn. `nbChunk_GetVisibleFaces` sagt, welche Flächen man sehen kann: Eine Fläche, die die Verbindungen zu
@@ -2884,16 +2885,17 @@ vier oder zwei, bei 30 Hz einer. Wer schon eine eigene Schleife mit festem Schri
 vielen Teilschritten, wie `nbGetSubStepCount` für seinen Takt sagt.
 
 **Der Takt der Physik.** Wie viele Schritte die Physik pro Sekunde rechnet, stellt `stepRate` ein, 60 als Vorgabe, zur
-Laufzeit `nbWorld_SetStepRate`. Jeder Schritt bekommt so viele Teilschritte, dass es 240 pro Sekunde sind: 8 bei 30 Hz,
-4 bei 60 Hz, 2 bei 120 Hz. So löst der Löser bei jedem Takt gleich oft. Die Grenzen pro Update, etwa
-`maxCollisionImpactsPerUpdate`, wie viel Schutt ein Update weckt und freigibt oder wie viele Stücke die Lastprüfung
-zerdrückt, gelten für 1/60 s und wachsen und schrumpfen mit dem Schritt, so nimmt die Welt bei jedem Takt gleich viel
-pro Sekunde. Paarsuche, Kollision und Update laufen einmal pro Schritt: 30 Hz kostet pro simulierter Sekunde weniger,
-auf der VM 14 bis 29 %, aber Kontakte und Treffer kommen bis zu einen Schritt später, und schnelle Trümmer durchdringen
-einander leichter. 120 Hz ist genauer und kostet 28 bis 44 % mehr. Die Zerstörung verläuft bei jedem Takt etwas anders,
-aber bei jedem mit jeder Zahl von Threads bitgleich. Mit `nbWorld_GetDrawPoses` bewegen sich die Trümmer auch mit 30 Hz
-flüssig. Die Balance der Figuren ist auf 60 Hz abgestimmt, bei 30 Hz fangen sie sich nach harten Treffern seltener,
-siehe „Ruhig stehen bei langsamem Takt“.
+Laufzeit `nbWorld_SetStepRate`. Jeder Schritt bekommt so viele Teilschritte, dass es 480 pro Sekunde sind: 16 bei 30 Hz,
+8 bei 60 Hz, 4 bei 120 Hz. So löst der Löser bei jedem Takt gleich oft. Bis zum 26. Dezember 2026 waren es 240; mit 480
+ruckelt eine Figur, die ein Netz führt, gut ein Viertel weniger. Ein Netz führt nur in einer Welt mit den Teilschritten,
+mit denen es gelernt hat. Die Grenzen pro Update, etwa `maxCollisionImpactsPerUpdate`, wie viel Schutt ein Update weckt
+und freigibt oder wie viele Stücke die Lastprüfung zerdrückt, gelten für 1/60 s und wachsen und schrumpfen mit dem
+Schritt, so nimmt die Welt bei jedem Takt gleich viel pro Sekunde. Paarsuche, Kollision und Update laufen einmal pro
+Schritt: 30 Hz kostet pro simulierter Sekunde weniger, auf der VM 14 bis 29 %, aber Kontakte und Treffer kommen bis zu
+einen Schritt später, und schnelle Trümmer durchdringen einander leichter. 120 Hz ist genauer und kostet 28 bis 44 %
+mehr. Die Zerstörung verläuft bei jedem Takt etwas anders, aber bei jedem mit jeder Zahl von Threads bitgleich. Mit
+`nbWorld_GetDrawPoses` bewegen sich die Trümmer auch mit 30 Hz flüssig. Die Balance der Figuren ist auf 60 Hz
+abgestimmt, bei 30 Hz fangen sie sich nach harten Treffern seltener, siehe „Ruhig stehen bei langsamem Takt“.
 
 **Zeichnen zwischen zwei Schritten.** Die Physik rechnet in festen Schritten, meist 60 pro Sekunde, gezeichnet wird oft
 öfter, auf einem Monitor mit 144 Hz zwei- bis dreimal pro Schritt. Mit der Lage nach dem letzten Schritt bleiben die
@@ -3015,7 +3017,7 @@ müssen bis dahin leben:
 
 ```c
 // Nach dem Schritt auf dessen Thread: StartLoading ruft nbStartCreating auf und merkt sich city->creation
-nbWorld_Step( world, 1.0f / 60.0f, 4 );
+nbWorld_Step( world, 1.0f / 60.0f, nbGetSubStepCount( 60.0f ) );
 nbWorld_RunAfterStep( world, StartLoading, &city );
 // … das Bild entsteht, Schritt und Worker rechnen derweil, und im nächsten Frame
 nbFinishCreating( city.creation, ids );
@@ -3260,11 +3262,11 @@ beim Einbinden nicht gebaut.
 | `collisionRadiusScale` | 0,035 | Schadensradius pro Kubikwurzel der Energie |
 | `maxCollisionImpactsPerUpdate` | 4 | Begrenzt die Kollisionseinschläge pro Update von 1/60 s, bei anderem Takt anteilig, siehe `stepRate`. Die von Figuren zuerst, dann die stärksten |
 | `maxFragmentsPerImpact` | 160 | Begrenzt die Kosten großer Explosionen |
-| `collisionPassThrough` | 0,6 | Anteil der Geschwindigkeit, den ein durchschlagendes Geschoss behält. Eine Figur behält ihn je Knochen, zusammen höchstens diesen Anteil ihres Schwungs, so weit die Stücke unter ihren Kontakten wegbrachen |
+| `collisionPassThrough` | 0,6 | Anteil der Geschwindigkeit, den ein durchschlagendes Geschoss behält. Eine Figur trifft eine Wand in etwa drei Schritten und behält in jedem die dritte Wurzel davon, je Knochen und zusammen höchstens diesen Anteil ihres Schwungs, so weit die Stücke unter ihren Kontakten wegbrachen |
 | `workerCount` | 1 | Threads für Einschläge: Schaden, Bruchpunkte, Voronoi-Zellen und Hüllen, der aufrufende Thread zählt mit |
 | `enqueueTask`, `finishTask`, `userTaskContext` | leer | Task-System der Anwendung, sonst startet Nebenan eigene Threads |
 | `asyncStep` | an | `nbWorld_Step` rechnet auf einem eigenen Thread, während das Programm zeichnet. Die Welt rechnet bitgleich wie ohne. Die Allokatoren müssen threadsicher sein, und die Worker eines Schritts lassen dem zeichnenden Thread am besten einen Hardware-Thread frei, wie `nbGetRecommendedWorkerCount` sie wählt. Lohnt, wenn das Programm in der Zeit genug zu tun hat, siehe Der Schritt auf einem eigenen Thread. Zur Laufzeit mit `nbWorld_SetAsyncStep` |
-| `stepRate` | 60 | Schritte der Physik pro Sekunde für `nbWorld_Advance`, 10 bis 240. Jeder Schritt bekommt so viele Teilschritte, dass es 240 pro Sekunde sind (`nbGetSubStepCount`), und die Grenzen pro Update gelten für 1/60 s und wachsen und schrumpfen mit dem Schritt. Weniger kostet weniger, mehr ist genauer, siehe Der Takt der Physik. Zur Laufzeit mit `nbWorld_SetStepRate` |
+| `stepRate` | 60 | Schritte der Physik pro Sekunde für `nbWorld_Advance`, 10 bis 240. Jeder Schritt bekommt so viele Teilschritte, dass es 480 pro Sekunde sind (`nbGetSubStepCount`), und die Grenzen pro Update gelten für 1/60 s und wachsen und schrumpfen mit dem Schritt. Weniger kostet weniger, mehr ist genauer, siehe Der Takt der Physik. Zur Laufzeit mit `nbWorld_SetStepRate` |
 
 | Stream (`nbStreamDef`) | Standard | Wirkung |
 | --- | --- | --- |
@@ -3965,10 +3967,10 @@ denselben Zeiten (`nebenan_benchmark rates`):
 | 16 Häuser, ×2, eine Granate alle 1/12 s | 88 ms | 114 ms | 165 ms |
 | 64 Häuser, ×4, vier Granaten alle 1/60 s | 184 ms | 259 ms | 333 ms |
 
-30 Hz spart 14 bis 29 %, nicht die Hälfte: Der Löser rechnet mit 240 Teilschritten pro Sekunde bei jedem Takt gleich
-oft, und das Update hat bei ×1 mehr zu tun, denn es bleiben 6 % mehr Bruchstücke und 14 % mehr Schutt liegen. 120 Hz
-kostet 28 bis 44 % mehr, dort bleiben 1 % weniger Bruchstücke und 8 % weniger Schutt. Bei 60 Hz rechnet alles bitgleich
-wie vorher.
+30 Hz spart 14 bis 29 %, nicht die Hälfte: Der Löser rechnet mit seinen Teilschritten bei jedem Takt gleich oft, hier
+240 pro Sekunde, seit dem 26. Dezember 2026 sind es 480, und das Update hat bei ×1 mehr zu tun, denn es bleiben 6 % mehr
+Bruchstücke und 14 % mehr Schutt liegen. 120 Hz kostet 28 bis 44 % mehr, dort bleiben 1 % weniger Bruchstücke und 8 %
+weniger Schutt. Bei 60 Hz rechnet alles bitgleich wie vorher.
 
 Ganze Einschläge (Bruch, Stützgraph, neue Box3D-Körper) und der Box3D-Schritt danach bei 60 Hz mit
 4 Substeps, jeweils mit 1 und 4 Threads, der Median aus sechs Läufen:

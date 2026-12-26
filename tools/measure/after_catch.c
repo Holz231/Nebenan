@@ -116,7 +116,7 @@ static void Drive( const nbTracker* tracker, const char* path, float seconds, ui
 				nbFigure_PressHit( figure, bone, ( b3Vec3 ){ hard * sinf( way ), 0.0f, hard * cosf( way ) }, center );
 			}
 		}
-		nbWorld_Step( world, STEP, 4 );
+		nbWorld_Step( world, STEP, nbGetSubStepCount( 60.0f ) );
 
 		state = nbFigure_GetState( figure );
 		driven += state == nb_figureTracked;

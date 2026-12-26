@@ -29,7 +29,7 @@ sys.path.insert(0, SIM)
 from nebenan.env import Sim  # noqa: E402
 from nebenan.pushes import RecordedPushes  # noqa: E402
 
-FPS, PHYSICS, SUBSTEPS = 30, 60, 4
+FPS, PHYSICS, SUBSTEPS = 30, 60, 8
 
 
 def load(path):

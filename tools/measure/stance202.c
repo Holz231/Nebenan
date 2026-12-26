@@ -249,7 +249,7 @@ static void Run( Scene* s, float speed, float angle, bool face, Track* track )
 		speed = at >= from && at < to ? change : base;
 		nbSteer steer = { { goes ? speed * sinf( angle ) : 0.0f, 0.0f, goes ? speed * cosf( angle ) : 0.0f }, 0.0f, face };
 		nbFigure_Steer( s->figure, &steer );
-		nbWorld_Step( s->world, 1.0f / HZ, 4 );
+		nbWorld_Step( s->world, 1.0f / HZ, nbGetSubStepCount( 60.0f ) );
 		b3WorldTransform tf[N];
 		nbFigure_GetBoneTransforms( s->figure, tf, N );
 		track->pelvis[step] = Flat( tf[0] );

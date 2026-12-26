@@ -195,7 +195,7 @@ int main( int argc, char** argv )
 	{
 		nbSteer steer = { { 0.0f, 0.0f, s < 30 ? 0.0f : speed }, 0.0f, true };
 		nbFigure_Steer( figure, &steer );
-		nbWorld_Step( world, 1.0f / 60.0f, 4 );
+		nbWorld_Step( world, 1.0f / 60.0f, nbGetSubStepCount( 60.0f ) );
 		b3WorldTransform t[nb_humanoidBoneCount];
 		nbFigure_GetTargetTransforms( figure, t, nb_humanoidBoneCount );
 		if ( s == 20 )

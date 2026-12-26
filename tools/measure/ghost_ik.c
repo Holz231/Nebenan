@@ -132,7 +132,7 @@ int main( int argc, char** argv )
 			{
 				nbFigure_SetMotionBank( f, NULL );
 			}
-			nbWorld_Step( world, 1.0f / RATE, 4 );
+			nbWorld_Step( world, 1.0f / RATE, nbGetSubStepCount( 60.0f ) );
 			bool is = nbFigure_GetState( f ) == nb_figureTracked;
 			tracked += is ? 1 : 0;
 			playing += is && nbFigure_GetClipLeft( f ) > 0.0f ? 1 : 0;

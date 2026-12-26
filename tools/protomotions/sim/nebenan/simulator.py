@@ -56,11 +56,12 @@ from nebenan.env import Sim
 @dataclass
 class NebenanSimParams(SimParams):
     """fps: the steps of Box3D a second, None for twice the rate of the controller, 60 with 30, the rate of the game.
-    substeps: those of Box3D in a step, 4 as in the game. worlds: the threads, 0 for one a core. library: the shared
+    substeps: those of Box3D in a step, 8 as in the game, see nbGetSubStepCount; test_sim.py holds them to those of the
+    library, and until 26 December 2026 there were 4. worlds: the threads, 0 for one a core. library: the shared
     library of nebenan_sim.c, empty for NEBENAN_SIM_LIBRARY of the environment or the file beside run.py."""
 
     fps: Optional[int] = None
-    substeps: int = 4
+    substeps: int = 8
     worlds: int = 0
     library: str = ""
     # the action turns every joint on from where the motion has it, see residual.py
