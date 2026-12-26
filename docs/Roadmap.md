@@ -18101,18 +18101,19 @@ Bibliothek geprüft, ob er dort ansetzen kann; gemessen ist noch keiner, außer 
   Netz geht sofort auf die neue Haltung. Nach Treffern von 80 N s auf die Brust fiel die Figur mit dem Netz von
   Training 6 nach 36 statt 74 % und stand nach 2 s in 53 statt 21 % wieder aufrecht, ohne Treffer wie vorher. Siehe
   `tools/protomotions/README.md`, „Auffangen statt fallen“.
-- **E3, den Sturz kommen sehen.** Der Abstand der Knochen steigt vor einem Sturz meist über mehrere Entscheidungen.
-  Aus seinem Verlauf und dem Tempo des Beckens sagt eine einfache Regel voraus, dass es eng wird, und löst eins der
-  Mittel aus: die Animation wartet (A2), Neueinstieg (E2), oder die Figur fällt geplant und stützt sich ab, statt
-  plötzlich zur Ragdoll zu werden (die Clips zum Abstützen und Schützen gibt es schon). Ein Sturz, der kommt, sieht so
-  gewollt aus. Gemessen werden kann das mit den Läufen von R4, die schon jeden Sturz mit Zeit aufschreiben.
-  **Zum Teil gebaut am 13. Dezember 2026** (`NB_FALL_AWARE` in `figure.c`): Vorhersagen lässt sich ein Sturz am Abstand
-  kaum, ein Knochen liegt erst 0,13 bis 0,15 s vorher über 0,3 m daneben, und was davor eng wird, fängt E2. Eine
-  geführte Figur, die fällt, hält aber in ihrer ersten Sekunde die volle Kraft des Fallens: Nach Treffern von 80 N s kam
-  mit dem Netz von Training 6 der Kopf in 28 statt 42 % vor der Brust auf, der Oberkörper nach 0,55 statt 0,38 s,
-  gefallen wie vorher. Sofort die Arme ausbreiten, früher oder in jede Richtung abstützen brachten nichts dazu. Offen:
-  Der Kopf kommt mit 4 m/s auf. Die hastigen, kurzen Schritte nach Treffern kommen vom Netz, nicht von der Bibliothek;
-  dagegen hilft wohl eine Strafe für schnell wechselnde Ausgaben im Training. Siehe `tools/protomotions/README.md`, „Den
+- **E3, den Sturz kommen sehen.** Der Abstand der Knochen steigt vor einem Sturz meist über mehrere Entscheidungen. Aus
+  seinem Verlauf und dem Tempo des Beckens sagt eine einfache Regel voraus, dass es eng wird, und löst eins der Mittel
+  aus: die Animation wartet (A2), Neueinstieg (E2), oder die Figur fällt geplant und stützt sich ab, statt plötzlich zur
+  Ragdoll zu werden (die Clips zum Abstützen und Schützen gibt es schon). Ein Sturz, der kommt, sieht so gewollt aus.
+  Gemessen werden kann das mit den Läufen von R4, die schon jeden Sturz mit Zeit aufschreiben. **Zum Teil gebaut am 13.
+  Dezember 2026** (`NB_FALL_AWARE` in `figure.c`): Vorhersagen lässt sich ein Sturz am Abstand kaum, ein Knochen liegt
+  erst 0,13 bis 0,15 s vorher über 0,3 m daneben, und was davor eng wird, fängt E2. Eine geführte Figur, die fällt, hält
+  aber in ihrer ersten Sekunde die volle Kraft des Fallens: Nach Treffern von 80 N s kam mit dem Netz von Training 6 der
+  Kopf in 28 statt 42 % vor der Brust auf, der Oberkörper nach 0,55 statt 0,38 s, gefallen wie vorher. Sofort die Arme
+  ausbreiten, früher oder in jede Richtung abstützen brachten nichts dazu. Offen: Der Kopf kommt mit 4 m/s auf. Die
+  hastigen, kurzen Schritte nach Treffern kommen vom Netz, nicht von der Bibliothek; dagegen hilft wohl eine Strafe für
+  schnell wechselnde Ausgaben im Training. (Verglichen am 26. Dezember: Gegen das Ruckeln beim Steuern hilft keine
+  genug, siehe „Ruckeln verglichen“; Treffer sind dabei nicht gemessen.) Siehe `tools/protomotions/README.md`, „Den
   Sturz kommen sehen“.
 - **E4, das Netz nur, wo es zählt.** Geprüft: Eine Figur kann aus dem animierten Zustand jederzeit in den geführten
   wechseln (`nbFigure_TrackAnimation`, die Knochen behalten ihre Lage und Geschwindigkeit), aber nicht zurück; sie
@@ -20399,6 +20400,83 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Ruckeln verglichen: Keine Strafe hilft genug (26. Dezember 2026)
+
+Auf Wunsch des Nutzers („Ruckeln vergleichen“). Es zählt für Proto. Mit der halben Dämpfung ruckeln die Körper im
+gesteuerten Spiel 28 % mehr als mit der ganzen. Verglichen ist, ob eine Strafe im Training das senkt, ohne dass die
+Figur öfter stürzt. Keine senkt es genug. Gebaut ist nichts, das Rezept von 8d bleibt.
+
+**Die heutige Strafe sieht fast nur Rauschen.** `action_smoothness` bestraft, wie stark sich die Ausgaben von einer
+Entscheidung zur nächsten ändern, und zwar die, denen das Training zum Ausprobieren Zufall beimischt. Der Zufall allein
+ändert sie um 1,21 rad, ein kurz trainiertes Netz von sich aus um 0,10 (gehend) und 0,15 rad (rennend).
+
+**Verglichen** sind deshalb drei Strafen, jeweils mit dem Rezept von heute, 340 Epochen auf denselben 3 008 Stücken,
+Startwert 0, gemessen wie die Steifigkeit (Abschnitt darunter):
+
+- **Ausgaben:** die heutige Strafe, fünfmal so stark.
+- **Beschleunigung:** eine Strafe für Körper, die ihr Tempo anders ändern als ihre Aufnahme, Gewicht 0,2 auf das
+  mittlere Quadrat. Beide kosten rund 0,12 von etwa 1 Belohnung je Entscheidung.
+- **Eigene Ausgabe:** eine Strafe im Lernschritt des Netzes auf seine Ausgabe ohne den Zufall, Gewicht 0,1 und 0,3.
+
+Vor dem ersten Lauf stand fest: Weiter kommt, was mindestens 10 % weniger ruckelt als die drei heutigen Netze im Mittel
+und weniger als jedes von ihnen, dabei höchstens 5 % öfter stürzt, in den ersten 4 s höchstens 2,5 Punkte öfter, und das
+Tempo höchstens 5 % schlechter hält. Das bekommt zwei weitere Startwerte.
+
+| Strafe | Ruckeln, m/s³ | Stürze je Minute | gestürzt in 4 s | Tempo daneben | mit Gamepad | mit Stößen |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| **heute**, Startwerte 0, 1, 2 | 153, 163, 150 | 10,1, 10,3, 10,2 | 48, 48, 48 % | 1,34, 1,32, 1,26 m/s | 9,3, 10,4, 11,0 | 15,6, 17,1, 15,6 |
+| Ausgaben, fünffach | 157 | 11,5 | 51 % | 1,51 m/s | 11,3 | 19,4 |
+| Beschleunigung | 160 | 11,4 | 51 % | 1,43 m/s | 12,3 | 17,7 |
+| eigene Ausgabe, 0,1 | 148 | 10,3 | 48 % | 1,34 m/s | 12,7 | 15,9 |
+| eigene Ausgabe, 0,3 | 143 | 13,3 | 56 % | 1,58 m/s | 17,5 | 19,9 |
+
+**Nach der Regel kommt keine weiter,** eine zweite Runde entfiel. Am nächsten ist die Strafe auf die eigene Ausgabe mit
+Gewicht 0,1: 5 % weniger Ruckeln bei gleich vielen Stürzen. Das ist weniger als der Abstand zwischen den drei heutigen
+Netzen (150 bis 163). Dreimal so stark sind es 8 % weniger, und die Figur stürzt 31 % öfter. Die zwei Strafen, die den
+Zufall mitbestrafen, senken das Ruckeln nicht, und die Figur stürzt 12 % öfter. Jede Stufe hat nur einen Lauf.
+
+**Ein Fehlversuch dabei.** Zuerst verglich die Strafe auf die eigene Ausgabe mit der Ausgabe davor samt ihrem Zufall.
+Das Netz lernte, diesen Zufall nachzumachen, und stürzte 31- und 61-mal je Minute (Gewicht 1 und 4). Dazu war das
+Gewicht zu groß: Es zählt gegen Vorteile, die das Training durch ihre Streuung teilt, und die wächst auf 5 bis 7. Erst
+die berichtigte Strafe steht in der Tabelle.
+
+**Woher das Ruckeln kommt.** Auf Stücken, die das Netz nicht kennt, ruckeln die Körper gehend 91 bis 100 statt 35 m/s³
+in den Aufnahmen und rennend 170 bis 174 statt 90. Am stärksten ist es, wo ein Fuß aufsetzt oder abhebt, gehend 142 bis
+156 m/s³, aber auch dazwischen ist es mit 73 bis 82 gut doppelt so stark wie in den Aufnahmen (32). Drei Proben an den
+drei heutigen Netzen:
+
+- **Ausgaben festgehalten.** Bleiben die Ausgaben für die Beine vier Entscheidungen lang gleich, ruckelt die Figur in
+  dieser Zeit gehend 15 bis 20 % und rennend 22 bis 25 % weniger, danach umso mehr. Bei Rumpf oder Armen ändert sich
+  fast nichts (höchstens 3 %).
+- **Ausgaben geglättet.** Bleiben von jeder Ausgabe 30 oder 60 % der davor, bevor die Federn sie bekommen, ruckelt die
+  Figur gehend genauso stark (91 bis 101 m/s³). Das Netz selbst ändert seine Ausgaben dabei stärker, um 0,11 statt 0,10
+  rad.
+- **Arme ohne Netz.** Lenkt das Netz die Arme gar nicht, ruckeln die Hände gehend mit 127 bis 134 statt 132 bis 155
+  m/s³, in den Aufnahmen mit 36. Hängt die Figur in der Luft und folgt nur ihren Federn, sind es 44.
+
+Rund ein Fünftel des Ruckelns kommt also aus den wechselnden Ausgaben für die Beine. Dass es danach umso stärker wird
+und die Figuren öfter stürzen, spricht dafür, dass das Netz damit das Gleichgewicht hält und eine Strafe ihm etwas
+nimmt, das es braucht. Das ist eine Deutung. Woher der größere Rest kommt, ist nicht gemessen.
+
+**Mit langem Training wird es nicht von allein weniger.** Der Nutzer fragte, ob auch die fertig trainierte Figur
+ruckelt. Von Training 6 gibt es noch die Stände, im gesteuerten Spiel über alle 36 Stile, je 100 s: Nach 1 000 Epochen
+sind es 231 m/s³, nach 2 000 bis 8 000 zwischen 247 und 253, nach 10 000 225. Gestürzt ist es in dieser Stunde anfangs
+4-mal, ab Epoche 6 000 nicht mehr.
+
+Auf zwölf der Stile neben seiner eigenen Animation gemessen, ruckelt das fertige Netz von Training 6 2,4-mal so stark
+wie sie (226 gegen 95 m/s³). Die Hände gehen 6,4 statt 3,5 mm hin und her, der Kopf 2,5 statt 1,9 mm: so weit liegen sie
+neben der Mitte zwischen ihren Orten eine Entscheidung davor und danach. Ob man das sieht, ist nicht geprüft; die Demo
+läuft mit diesem Netz.
+
+**Was das nicht sagt.** Training 6 lernte mit anderen Ausgaben und voller Dämpfung, 8d kann sich anders verhalten. 340
+Epochen zeigen, wie schnell ein Netz lernt. Ob eine Strafe weniger kostet, wenn sie erst dazukommt, sobald das Netz
+sicher steht, ist eine Idee und nicht gemessen.
+
+**Werkzeug** in `tools/measure`: `output_smoothness.patch` gibt dem Rezept die drei Strafen als Schalter,
+`jerk_source.py` sagt, wie stark ein Netz ruckelt und wie viel davon aus den Ausgaben für Beine, Arme oder Rumpf kommt,
+und `jerk_animation.patch` misst im gesteuerten Spiel die Animation daneben. Ohne Schalter lernt die Messkopie in vier
+Epochen auf alle 356 Zahlen wie das Rezept.
+
 ### Steifigkeit verglichen: Die Federn bleiben, wie sie sind (26. Dezember 2026)
 
 Auf Wunsch des Nutzers („Steifigkeit vergleichen“, F103 C8). Es zählt für Proto. Die Steifigkeit der Gelenke im Training
@@ -21069,7 +21147,7 @@ und bleiben („Federn verglichen“, „Steifigkeit verglichen“). Was darübe
 
 | Punkt | Was fehlt | Wann |
 | --- | --- | --- |
-| Ruckeln der Bewegungen | Mit der halben Dämpfung ruckeln die Körper im gesteuerten Spiel 28 % mehr als mit der ganzen. Dagegen hat das Rezept eine Strafe für schnell wechselnde Ausgaben (`action_smoothness`), Gewicht −0,02 aus ProtoMotions. Ein stärkeres ist nicht verglichen. | kurze Läufe, vor einem Training von Grund auf |
+| Ruckeln der Bewegungen | Drei Strafen dagegen sind verglichen, keine hilft genug („Ruckeln verglichen“). Rund ein Fünftel kommt aus den wechselnden Ausgaben für die Beine, der Rest ist nicht erklärt. In Training 6 wurde es von Epoche 1 000 bis 10 000 nicht weniger. Offen: ob man es im Spiel sieht, und ob eine Strafe weniger kostet, die erst dazukommt, wenn das Netz sicher steht. | mit dem Netz von 8d messen und ansehen |
 | Zusatzträgheit der Gelenke | 0,02 an jedem Gelenk, wie im SMPL-Körper von ProtoMotions, nicht verglichen. Kleiner Posten. | kurze Läufe, vor einem Training von Grund auf |
 | Die Bank im Training | Die Steuerung über die Bank liefe in ProtoMotions mit, das Netz erlebte die Wechsel mit seinen eigenen Fehlern. Vermutlich der größte Hebel, und der größte Umbau, mehrere Tage. | nach 8d |
 | Aufstehen (E11 R3) | Die Bewegungen für Training 9 sind seit dem 25. Dezember fertig und geprüft (`~/nebenan_t9.pt`), Training und Auswertung passen mit ihnen auf die Grafikkarte. Es fehlt nur das Training selbst. | nach 8d |

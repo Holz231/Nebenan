@@ -1,0 +1,166 @@
+diff --git a/tools/protomotions/mimic_match8.py b/tools/protomotions/mimic_match8.py
+index b24e64f..d078d5a 100644
+--- a/tools/protomotions/mimic_match8.py
++++ b/tools/protomotions/mimic_match8.py
+@@ -62,10 +62,11 @@ from protomotions.envs.terminations.rule import TerminationRule
+ from protomotions.simulator.base_simulator.config import DomainRandomizationConfig, PushDomainRandomizationConfig
+ 
+ from nebenan.residual import ResidualMimicControlConfig, residual_action_config
+-from nebenan.rewards import compute_ends_rew
++from nebenan.rewards import compute_ends_rew, compute_jolts
+ from nebenan.terminations import max_body_pos_error_of
+ from protomotions.envs.body_selection import BodySelection
+ from protomotions.envs.rewards.meta import RewardMeta
++from protomotions.envs.rewards.regularization import compute_action_smoothness
+ 
+ _path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(protomotions.__file__))), 'examples', 'experiments',
+                      'mimic', 'mlp.py')
+@@ -150,6 +151,18 @@ def env_config(robot_cfg, args):
+     rewards['ends_rew'] = MdpComponent.from_kernel(
+         compute_ends_rew, meta=RewardMeta(weight=ENDS_WEIGHT), coefficient=ENDS_COEFFICIENT,
+         body_ids=BodySelection.named(*ENDS))
++    # Measuring copy, against the jerk of the bodies: NB_OUTPUTS times the penalty of ProtoMotions for outputs that
++    # change, NB_JOLTS the weight of a penalty for bodies that change their speed otherwise than their motion, and in
++    # agent_config NB_OWN_OUTPUTS that of a penalty for the output of the network without the noise of the training
++    times, jolts = float(os.environ.get('NB_OUTPUTS', '1')), float(os.environ.get('NB_JOLTS', '0'))
++    if times != 1:
++        rewards['action_smoothness'] = MdpComponent.from_kernel(compute_action_smoothness,
++                                                               meta=RewardMeta(weight=-0.02 * times))
++    if jolts:
++        rewards['jolts'] = MdpComponent.from_kernel(compute_jolts, history_steps=(1,),
++                                                   meta=RewardMeta(weight=-jolts, zero_during_grace_period=True))
++    print('against the jerk: outputs %g times, own outputs %s, jolts %g' % (
++        times, os.environ.get('NB_OWN_OUTPUTS', '0'), jolts))
+     return replace(config, control_components=controls, observation_components=observations,
+                    termination_components=terminations, reward_components=rewards,
+                    action_config=residual_action_config(config.action_config))
+@@ -164,6 +177,8 @@ def agent_config(robot_config, env_config, args):
+     actor, sees = config.model.actor, list(config.model.actor.in_keys) + [LATER_KEY]
+     actor = replace(actor, std_mode=StdMode.PER_MOTION, in_keys=sees, mu_model=replace(actor.mu_model, in_keys=sees))
+     every = int(os.environ.get('NB_EVAL_EVERY', '200'))
++    if float(os.environ.get('NB_OWN_OUTPUTS', '0')):
++        config = replace(config, _target_='nebenan.smooth.SmoothPPO')
+     return replace(config, evaluator=replace(evaluator, eval_metrics_every=every), save_epoch_checkpoint_every=every,
+                    model=replace(config.model, actor=actor, critic=critic))
+ 
+diff --git a/tools/protomotions/sim/nebenan/residual.py b/tools/protomotions/sim/nebenan/residual.py
+index 919c772..1821d91 100644
+--- a/tools/protomotions/sim/nebenan/residual.py
++++ b/tools/protomotions/sim/nebenan/residual.py
+@@ -11,6 +11,7 @@ function leaves the offset of the joints out, see residual_action_config.
+ With ResidualMimicControlConfig.follow the motion does not lie fixed in the world: it goes after its figure over the
+ ground, as the animation of a figure does in the library, see ResidualMimicControl.advance."""
+ import math
++import os
+ from dataclasses import dataclass
+ from typing import Optional
+ 
+@@ -27,6 +28,8 @@ from protomotions.envs.control.mimic_control import MimicControl, MimicControlCo
+ # one ahead of them. sim/test_follow.py reads the same numbers from the sources of the library.
+ PULL, PULL_SHORT, PULL_NEAR, PULL_FAR, PULL_STEPS, PULL_WAITS = 0.4, 0.1, 0.3, 0.45, 2, 3
+ 
++JOLTS = float(os.environ.get("NB_JOLTS", "0")) != 0.0
++
+ # The control of the environment of this process, None before one was built
+ source: Optional["ResidualMimicControl"] = None
+ 
+@@ -49,6 +52,10 @@ class ResidualMimicControl(MimicControl):
+             # in the last one; ProtoMotions clears both where an episode begins
+             self.waits = self.state.add("waits", (PULL_WAITS, 2), torch.float, 0.0)
+             self.went = self.state.add("went", (2,), torch.float, 0.0)
++        if JOLTS:
++            shape = (self.inputs.robot.kinematic_info.num_bodies, 3)
++            self.speed_now = self.state.add("speed_now", shape, torch.float, 0.0)
++            self.speed_before = self.state.add("speed_before", shape, torch.float, 0.0)
+         global source
+         source = self
+ 
+@@ -75,6 +82,14 @@ class ResidualMimicControl(MimicControl):
+         rewards and the end of an episode measure against the pose the decision before was shown, as the library does,
+         not against where the motion has gone since."""
+         published = super().publish(env_ids)
++        # Measuring copy: the speed the motion had a decision before, for compute_jolts
++        if JOLTS:
++            speed = published["mimic.ref_state.rigid_body_vel"]
++            if env_ids is None:
++                self.speed_before[:] = self.speed_now
++                self.speed_now[:] = speed
++            else:
++                self.speed_now[env_ids] = speed
+         if self.config.follow:
+             went = self.went if env_ids is None else self.went[env_ids]
+             for name in ("mimic.ref_state.rigid_body_pos", "mimic.ref_anchor_pos"):
+diff --git a/tools/protomotions/sim/nebenan/rewards.py b/tools/protomotions/sim/nebenan/rewards.py
+index 08d0dfb..b34a5b3 100644
+--- a/tools/protomotions/sim/nebenan/rewards.py
++++ b/tools/protomotions/sim/nebenan/rewards.py
+@@ -5,6 +5,7 @@ from typing import Optional
+ from torch import Tensor
+ 
+ from protomotions.envs.context_views import EnvContext
++from protomotions.envs.steps import StepSelection, select_steps
+ from protomotions.envs.rewards.base import mean_squared_error_exp
+ 
+ 
+@@ -19,3 +20,19 @@ def compute_ends_rew(
+     pelvis and trunk, nearly always close, hide them; one hand far off costs its share however close the rest are."""
+     return mean_squared_error_exp(current_rigid_body_pos, ref_rigid_body_pos, coefficient, indices=body_ids,
+                                   mean_before_exp=False)
++
++
++def compute_jolts(
++    speed: Tensor = EnvContext.current.rigid_body_vel,
++    speeds_before: Tensor = EnvContext.historical.rigid_body_vel,
++    motion_speed: Tensor = EnvContext.mimic.ref_state.rigid_body_vel,
++    *,
++    history_steps: StepSelection,
++) -> Tensor:
++    """How much otherwise than those of their motion the bodies changed their speed in the last decision: the mean over
++    the bodies of the square of the difference, in (m/s)^2. Measuring copy: the speed the motion had a decision before
++    comes from the control, see ResidualMimicControl.publish."""
++    from nebenan import residual
++
++    off = (speed - select_steps(speeds_before, history_steps)[:, 0]) - (motion_speed - residual.source.speed_before)
++    return off.square().sum(-1).mean(-1)
+diff --git a/tools/protomotions/sim/nebenan/smooth.py b/tools/protomotions/sim/nebenan/smooth.py
+new file mode 100644
+index 0000000..8dff739
+--- /dev/null
++++ b/tools/protomotions/sim/nebenan/smooth.py
+@@ -0,0 +1,36 @@
++"""smooth.py, of a measuring copy: PPO with a penalty for how much the network itself changes its output from one
++decision to the next. The penalty of ProtoMotions, compute_action_smoothness, sees the outputs with the noise the
++training adds to them, which change by 1.21 rad a decision through the noise alone, those of a network by 0.1 to
++0.2. Here the output without the noise is held against that of the decision before, without its noise too: against
++the output with the noise, which the network sees, it learned to give that noise back. The square of the length of
++the change in radians, times NB_OWN_OUTPUTS, joins the loss of the actor. Where an episode or a rollout begins there
++is nothing before."""
++import os
++
++import torch
++
++from protomotions.agents.ppo.agent import PPO
++
++
++class SmoothPPO(PPO):
++    def register_algorithm_experience_buffer_keys(self):
++        super().register_algorithm_experience_buffer_keys()
++        self.experience_buffer.register_key("own_before", shape=(self.actor_module.config.num_out,))
++        self.experience_buffer.register_key("own_goes_on")
++
++    def pre_process_dataset(self):
++        super().pre_process_dataset()
++        own, goes_on = self.experience_buffer.mean_action, self.experience_buffer.dones[:-1] == 0
++        before, counts = torch.zeros_like(own), torch.zeros_like(self.experience_buffer.own_goes_on)
++        before[1:], counts[1:] = own[:-1], goes_on.to(counts.dtype)
++        self.experience_buffer.batch_update_data("own_before", before)
++        self.experience_buffer.batch_update_data("own_goes_on", counts)
++
++    def calculate_extra_actor_loss(self, batch_td):
++        loss, logged = super().calculate_extra_actor_loss(batch_td)
++        own, counts = batch_td["mean_action"], batch_td["own_goes_on"]
++        scale = torch.as_tensor(self.env.config.action_config.params["pd_action_scale"], device=own.device)
++        change = ((own - batch_td["own_before"]) * scale).square().sum(-1)
++        change = (change * counts).sum() / counts.sum().clamp(min=1.0)
++        logged["actor/own_change"] = change.detach()
++        return loss + float(os.environ["NB_OWN_OUTPUTS"]) * change, logged

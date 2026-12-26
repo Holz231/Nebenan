@@ -1,0 +1,99 @@
+diff --git a/tools/protomotions/sim/match_check.c b/tools/protomotions/sim/match_check.c
+index 9a23934..a0867b3 100644
+--- a/tools/protomotions/sim/match_check.c
++++ b/tools/protomotions/sim/match_check.c
+@@ -339,6 +339,15 @@ static int trembled;
+ static b3Pos trembleAt[4][BONES];
+ static float trembleWait[16];
+ static int trembleHeld, trembleTurn;
++bool nbTrackShownOf( nbFigureId figureId, int bone, b3WorldTransform* transform, b3Vec3* velocity );
++// the same of the animation, and how far hands and head go to and fro: off the middle of the decisions before and after
++static b3Pos animAt[4][BONES];
++static float animWait[16], *animJerks, *froOwn[2], *froAnim[2], froWait[4][16];
++static float Fro( b3Pos ( *at )[BONES], int bone )
++{
++	b3Vec3 a = b3SubPos( at[3][bone], at[2][bone] ), b = b3SubPos( at[1][bone], at[2][bone] );
++	return 500.0f * b3Length( b3Add( a, b ) );
++}
+ 
+ static int SortFloats( const void* a, const void* b )
+ {
+@@ -358,8 +367,27 @@ static void TrembleWatch( nbFigureId f, bool tracked )
+ 	{
+ 		return;
+ 	}
++	b3WorldTransform target[BONES];
++	if ( animJerks == NULL )
++	{
++		animJerks = calloc( 400000, sizeof( float ) );
++		for ( int k = 0; k < 2; ++k )
++		{
++			froOwn[k] = calloc( 400000, sizeof( float ) ), froAnim[k] = calloc( 400000, sizeof( float ) );
++		}
++	}
++	b3Vec3 unused;
++	for ( int i = 0; i < BONES; ++i )
++	{
++		if ( nbTrackShownOf( f, i, target + i, &unused ) == false )
++		{
++			trembleHeld = 0;
++			return;
++		}
++	}
+ 	for ( int i = 0; i < BONES; ++i )
+ 	{
++		animAt[0][i] = animAt[1][i], animAt[1][i] = animAt[2][i], animAt[2][i] = animAt[3][i], animAt[3][i] = target[i].p;
+ 		trembleAt[0][i] = trembleAt[1][i];
+ 		trembleAt[1][i] = trembleAt[2][i];
+ 		trembleAt[2][i] = trembleAt[3][i];
+@@ -370,9 +398,11 @@ static void TrembleWatch( nbFigureId f, bool tracked )
+ 	{
+ 		return;
+ 	}
+-	float sum = 0.0f;
++	float sum = 0.0f, anim = 0.0f;
+ 	for ( int i = 0; i < BONES; ++i )
+ 	{
++		b3Vec3 c = b3SubPos( animAt[3][i], animAt[0][i] ), d = b3SubPos( animAt[2][i], animAt[1][i] );
++		anim += b3Length( b3Sub( c, b3MulSV( 3.0f, d ) ) ) * 27000.0f / BONES;
+ 		b3Vec3 a = b3SubPos( trembleAt[3][i], trembleAt[0][i] ), b = b3SubPos( trembleAt[2][i], trembleAt[1][i] );
+ 		sum += b3Length( b3Sub( a, b3MulSV( 3.0f, b ) ) ) * 27000.0f / BONES;
+ 	}
+@@ -380,9 +410,18 @@ static void TrembleWatch( nbFigureId f, bool tracked )
+ 	int slot = trembleHeld % 16;
+ 	if ( trembleHeld >= 4 + 15 && trembled < 400000 )
+ 	{
++		animJerks[trembled] = animWait[slot];
++		for ( int k = 0; k < 2; ++k )
++		{
++			froOwn[k][trembled] = froWait[k][slot], froAnim[k][trembled] = froWait[2 + k][slot];
++		}
+ 		tremblings[trembled++] = trembleWait[slot];
+ 	}
+-	trembleWait[slot] = sum;
++	trembleWait[slot] = sum, animWait[slot] = anim;
++	froWait[0][slot] = 0.5f * ( Fro( trembleAt, nb_humanoidHandLeft ) + Fro( trembleAt, nb_humanoidHandRight ) );
++	froWait[1][slot] = Fro( trembleAt, nb_humanoidHead );
++	froWait[2][slot] = 0.5f * ( Fro( animAt, nb_humanoidHandLeft ) + Fro( animAt, nb_humanoidHandRight ) );
++	froWait[3][slot] = Fro( animAt, nb_humanoidHead );
+ }
+ static int retracksRun, retrackFallsRun;
+ static bool retrackRun;
+@@ -1406,6 +1445,17 @@ static void TrembleTell( void )
+ 	}
+ 	qsort( tremblings, (size_t)trembled, sizeof( float ), SortFloats );
+ 	int last = trembled - 1;
++	if ( trembled > 0 )
++	{
++		float* all[5] = { animJerks, froOwn[0], froAnim[0], froOwn[1], froAnim[1] };
++		for ( int k = 0; k < 5; ++k )
++		{
++			qsort( all[k], (size_t)trembled, sizeof( float ), SortFloats );
++		}
++		int half = trembled / 2;
++		printf( "animation jerk %.1f, hands %.2f and %.2f mm, head %.2f and %.2f mm\n", all[0][half], all[1][half],
++				all[2][half], all[3][half], all[4][half] );
++	}
+ 	printf( "tremble  %d windows, jerk %.1f in the mean, %.1f median, %.1f 95th percentile\n", trembled,
+ 			trembled ? sum / trembled : 0.0, trembled ? (double)tremblings[trembled / 2] : 0.0,
+ 			trembled ? (double)tremblings[(int)( 0.95 * last )] : 0.0 );

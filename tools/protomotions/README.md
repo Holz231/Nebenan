@@ -3090,7 +3090,9 @@ zurückgestellt. Gemessen wurde stattdessen, woher das hastige Treten nach Treff
 - **Eine Strafe für schnell wechselnde Ausgaben gibt es schon** (`compute_action_smoothness` im Rezept `mimic`, Gewicht
   −0,02 auf die Länge der Änderung der verarbeiteten Ausgaben). In Training 6 kostete sie am Ende −0,031 je Schritt bei
   einer Belohnung von 0,91, also gut 3 %. Die Abhilfe, die der Abschnitt zu E3 vorschlug (`compute_action_rate_l2`),
-  käme dazu, sie wäre nichts Neues.
+  käme dazu, sie wäre nichts Neues. Am 26. Dezember 2026 gemessen: Beide sehen fast nur das Rauschen des Trainings (1,21
+  rad je Entscheidung, das Netz selbst 0,10 bis 0,15), und fünfmal so stark ändert die erste am Ruckeln nichts („Ruckeln
+  verglichen“ in `docs/Roadmap.md`).
 - **Die Füße passen in Training 8 besser zu den Aufnahmen.** Die Strafe für Fußkontakte, die nicht zur Aufnahme passen,
   zählte bei Epoche 380 bis 405 im Mittel 0,583 (Training 6), 0,622 (Training 7) und 0,433 (Training 8) Abweichungen
   je Schritt. Training 8 hat die berichtigten Fußkontakte der Daten.

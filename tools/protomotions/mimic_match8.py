@@ -33,7 +33,7 @@
   640 walking against 84 to 118, 66 and 62 of 640 running against 27 to 43. That says how fast a network learns, not
   how good it ends. Their bodies jerk more, by 12 % walking and 15 % running, see docs/Roadmap.md. The stiffness stays
   that of nebenan.py: twice and half of it were tried on 26 December 2026, and five of six such networks fell at least
-  30 % more often in the steered game.
+  30 % more often in the steered game. Penalties against the jerk were tried the same day, none took enough of it.
 - The motion goes after its figure (25 December 2026): it does not lie fixed in the world but goes over the ground after
   its figure, as the animation of a figure does in the library, see ResidualMimicControl.advance in
   sim/nebenan/residual.py. Three such networks of 340 epochs fell 13.1 times a minute steered at random in the library
