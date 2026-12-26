@@ -21446,6 +21446,32 @@ sind die der heutigen Bibliothek, bis auf höchstens 0,2° an einzelnen Knochen,
 und der Simulator ist auf dem heutigen Stand. Die Federn sind verglichen und bleiben („Federn verglichen“, „Steifigkeit
 verglichen“). Was darüber hinaus fehlt, nachgeführt am 26. Dezember:
 
+**Reihenfolge für Proto, Stand 26. Dezember 2026 abends.** Für 8d fehlt nichts: Daten, Simulator und Rezept sind auf dem
+heutigen Stand. Der Rest nach dem Zeitpunkt, an dem er möglich ist; Einzelheiten stehen in der Tabelle darunter.
+
+**Vor 8d möglich:**
+
+1. **Aufsteh-Daten kurz testen.** Die Daten sind fertig, aber noch kein Netz hat damit gelernt. Kurze Läufe zeigen, ob
+   es damit aufstehen lernt und ob das Laufen darunter leidet. Fehler in den Daten fallen so vor Training 9 auf. In
+   Arbeit auf Wunsch des Nutzers („Ja, testen“).
+
+**Mit dem Netz von 8d:**
+
+2. **Steuerung im Training** noch einmal prüfen, die Messkopie liegt bereit.
+3. **Restliches Ruckeln:** ansehen, ob man es im Spiel überhaupt bemerkt.
+
+4. **Clips mit weitem Weg,** etwa eine Rolle: messen, ob das Netz ihnen folgt.
+
+**Nach 8d:**
+
+5. **Aufstehen, Fallen und Auffangen im Netz:** Das ist Training 9.
+6. **Treppen, Hänge, Schutt:** Das Netz sieht den Boden noch nicht.
+
+7. **Blick und Hand zu einem Ziel:** als Eingabe ins Netz, ohne IK.
+8. **Kleineres, schnelleres Netz** und die kleineren Vergleiche.
+
+**Erst mit neuen Aufnahmen:** Tritte, Klettern, Springen, sich unter einer Last befreien.
+
 | Punkt | Was fehlt | Wann |
 | --- | --- | --- |
 | Ruckeln der Bewegungen | Seit dem 26. Dezember rechnet Box3D mit acht statt vier Teilschritten: Netze, die so lernen, ruckeln 27 % weniger und stürzen nicht öfter („Acht Teilschritte statt vier“). Drei Strafen im Training sind verglichen, keine hilft genug („Ruckeln verglichen“). Mit vier Teilschritten gemessen kam rund ein Fünftel aus den wechselnden Ausgaben für die Beine, und in Training 6 wurde es von Epoche 1 000 bis 10 000 nicht weniger. Offen: ob man den Rest im Spiel sieht, und ob eine Strafe weniger kostet, die erst dazukommt, wenn das Netz sicher steht. | mit dem Netz von 8d |
