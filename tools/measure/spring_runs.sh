@@ -5,6 +5,9 @@
 # in its build-sim. The same call again goes on from the last checkpoint, which has the name of the run in results of
 # ProtoMotions. Two runs at a time take 20 minutes for 340 epochs and 9.1 GB of an RTX 4070 SUPER, three do not fit.
 #
+# For the recipe of today: a worktree of the commit that changed spring_stiffness.patch last, with that patch, which has
+# the first and the last of these switches and NB_SPRING_STIFFNESS=2, twice the stiffness of nebenan.py.
+#
 # VAR      NB_SPRING_DAMPING=0.5  half the damping of nebenan.py
 #          NB_SPRING_RATIO=2      this damping ratio for every joint
 #          NB_SPRING_LEAD=1       the target of every joint goes on by damping / stiffness of its spring, which is how
@@ -13,6 +16,7 @@
 #          NB_EVAL_EVERY=200      epochs between two evaluations, and between two checkpoints that stay
 # LEAD     seconds the targets go on when the network is measured, for one that learned with NB_SPRING_LEAD=1: 0.1 with
 #          the damping of nebenan.py, 0.05 with half of it
+# FOLLOW   1 for a network of the recipe since 25 December 2026: the pieces it is measured with go after its figure too
 # SEEDS    the draws of 160 walking and 160 running pieces, default 11 12 13 14
 # MOTIONS  what the network learns, default out/quarter.pt, drawn there from ~/nebenan_t8d.pt by motion_subset.py
 # STYLES   what it is measured with, default ~/v8d/style.pt
@@ -42,6 +46,7 @@ export CUDA_VISIBLE_DEVICES= OMP_NUM_THREADS=1
 for s in ${SEEDS:-11 12 13 14}; do
 	nice -n 10 "$PYTHON" -I "$HERE/spring_lag.py" "$NEBENAN_SIM_LIBRARY" "${STYLES:-$HOME/v8d/style.pt}" \
 		--tracker "$OUT/$NAME.bin" --learned "$MOTIONS" --lead "${LEAD:-0}" --speed "$SPEED" --seed "$s" \
+		${FOLLOW:+--follow} \
 		> "$OUT/$NAME.$s.txt" 2>&1 &
 done
 wait

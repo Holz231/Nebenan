@@ -18017,14 +18017,14 @@ Warmstarts zerlegen. Training 5 läuft vorher zu Ende.
   (`agents/supervised`, den der Schüler von Metatron nutzt); ob er einen kleinen Schüler ohne Teilziele erlaubt, ist
   zu prüfen. Erst, wenn der Tracker fertig ist.
 - **C8, Federn passend zur Figur.** Geprüft: `tools/protomotions/nebenan.py` übernimmt die Federn des SMPL-Körpers von
-  ProtoMotions, Steifigkeit 300 bis 1000 und Dämpfung ein Zehntel davon. Im Simulator nebenan sind das Dämpfungsmaße
-  von 6 bis 9,4, die Motoren des Spiels haben 1. So stark gedämpfte Gelenke folgen schnellen Bewegungen träge, und beim
+  ProtoMotions, Steifigkeit 300 bis 1000 und Dämpfung ein Zehntel davon. Im Simulator nebenan sind das Dämpfungsmaße von
+  6 bis 9,4, die Motoren des Spiels haben 1. So stark gedämpfte Gelenke folgen schnellen Bewegungen träge, und beim
   Wechsel in andere Zustände der Figur ändern sich die Federn sprunghaft. Neu: Steifigkeit und Dämpfung je Gelenk aus
   seiner Masse und einem gewünschten Dämpfungsmaß, das wir wählen. Ein Training von Grund auf; vorher im Simulator
   prüfen, dass Box3D die Federn bei 30 Entscheidungen in der Sekunde stabil hält. (Gemessen am 25. Dezember 2026: 67 ms
   Rückstand, siehe „Die Federn des Trainings hinken der Aufnahme nach“. Verglichen am selben Tag: Das Rezept von 8d hat
-  jetzt die halbe Dämpfung, siehe „Federn verglichen“; der Vorhalt brachte nichts, die Steifigkeit ist noch die des
-  SMPL-Körpers.)
+  jetzt die halbe Dämpfung, siehe „Federn verglichen“; der Vorhalt brachte nichts. Am 26. Dezember verglichen: Doppelte
+  und halbe Steifigkeit bringen nichts, siehe „Steifigkeit verglichen“.)
 - **C9, mehr Aufnahmen aus BONES-SEED.** Die Lizenz am 11. Dezember 2026 an der Quelle gelesen
   (<https://bones.studio/info/seed-license>). Rund 288 Stunden, 142 220 Bewegungen, die Hälfte davon gespiegelt, darin
   Gehen, Joggen, Wenden, Übergänge, Kriechen und Klettern; Kampfkunst nur 20 Bewegungen, Treppen und Aufstehen nicht
@@ -20399,6 +20399,73 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Steifigkeit verglichen: Die Federn bleiben, wie sie sind (26. Dezember 2026)
+
+Auf Wunsch des Nutzers („Steifigkeit vergleichen“, F103 C8). Es zählt für Proto. Die Steifigkeit der Gelenke im Training
+ist die, die ProtoMotions seinem eigenen Körper gibt, und war nie geprüft. Doppelt und halb so steif sind nicht besser.
+Gebaut ist nichts, das Rezept von 8d bleibt.
+
+**Wie verglichen.** Sechs kurze Trainings mit dem heutigen Rezept, 340 Epochen auf denselben 3 008 der 12 032 Stücke,
+anders nur in den Federn oder im Startwert. Daneben stehen die drei Netze vom 25. Dezember, die mit genau diesem Rezept
+gelernt haben. Alle neun spielen dieselbe Steuerung mit demselben Programm aus der heutigen Bibliothek, 36 Stile,
+zufällig gesteuert, je Netz 7 200 s und 1 800 Läufe zu 4 s. Vor dem ersten Lauf stand fest: Es zählen nur die Stürze je
+Minute und die in den ersten 4 s. Weiter kommt eine Steifigkeit, die in beidem besser ist als jedes der drei heutigen
+Netze. Sie bekommt zwei weitere Startwerte und gewinnt, wenn sie in allen neun Vergleichen besser ist.
+
+| Steifigkeit / Dämpfung gegen heute | Startwert | Stürze je Minute | gestürzt in 4 s | Tempo daneben | Ruckeln, m/s³ | mit Gamepad | mit Stößen |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **heute** | 0 | 10,1 | 48 % | 1,34 m/s | 153 | 9,3 | 15,6 |
+| **heute** | 1 | 10,3 | 48 % | 1,32 m/s | 163 | 10,4 | 17,1 |
+| **heute** | 2 | 10,2 | 48 % | 1,26 m/s | 150 | 11,0 | 15,6 |
+| doppelt / doppelt | 0 | 10,1 | 47 % | 1,27 m/s | 215 | 11,1 | 14,9 |
+| doppelt / doppelt | 1 | 13,3 | 56 % | 1,56 m/s | 211 | 16,8 | 19,4 |
+| doppelt / doppelt | 2 | 13,8 | 57 % | 1,65 m/s | 190 | 18,7 | 19,3 |
+| doppelt / gleich | 0 | 13,7 | 57 % | 1,59 m/s | 320 | 24,1 | 21,1 |
+| halb / halb | 0 | 16,0 | 60 % | 1,69 m/s | 121 | 16,1 | 21,4 |
+| halb / gleich | 0 | 18,3 | 65 % | 1,91 m/s | 86 | 29,1 | 27,5 |
+
+Die Stürze zählen je Minute auf den Füßen. Ruckeln ist, wie schnell sich die Beschleunigung der Körper ändert, im Mittel
+der Stile der Median. Die letzten zwei Spalten sind Stürze je Minute bei anderer Steuerung, 2 880 s je Netz; sie
+entscheiden nicht.
+
+**Nach der Regel gewinnt keine.** Nur doppelt steif und doppelt gedämpft kam weiter, mit dem ersten Startwert hauchdünn
+vorn. Die beiden anderen Startwerte stürzen ein Drittel öfter als heute, und besser ist sie damit in drei von neun
+Vergleichen statt in allen. Fünf der sechs Netze mit anderer Steifigkeit stürzen mindestens 30 % öfter als die heutigen
+im Mittel. Die drei Stufen mit nur einem Lauf sind damit nicht genau gemessen, denn bei der vierten reichten die drei
+Startwerte von 10,1 bis 13,8 Stürzen. Halbe Steifigkeit liegt mit 16,0 und 18,3 auch dahinter.
+
+**Steifer heißt mehr Ruckeln,** mit doppelter Dämpfung im Mittel ein Drittel mehr als heute, mit gleicher das Doppelte.
+Weicher ruckelt weniger, stürzt aber öfter.
+
+| Ohne Netz, 160 gehende und 160 rennende Stücke | heute | doppelt / doppelt | doppelt / gleich | halb / halb | halb / gleich |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Rückstand der meisten Gelenke, rennend | 33 ms | 33 ms | 0 ms | 33 ms | 67 ms |
+| Hand / Fuß neben der Aufnahme, rennend, in der Luft | 4,7 / 6,2 cm | 3,8 / 4,9 cm | 3,2 / 2,7 cm | 6,7 / 10,1 cm | 6,6 / 11,1 cm |
+| 63 % einer Korrektur sind da nach | 67–83 ms | 67–83 ms | 33–50 ms | 67–83 ms | 117–133 ms |
+| Verloren am Boden, gehend, nach | 0,77 s | 0,87 s | 0,92 s | 0,70 s | 0,67 s |
+
+Ohne Netz folgen die steiferen Federn also genauer. Das Netz lernt mit ihnen trotzdem nicht schneller. Woran das liegt,
+ist nicht gemessen. Eine Vermutung: Wie weit eine Korrektur des Netzes ein Gelenk dreht, hängt an dessen Bereich und
+nicht an der Feder. Mit doppelter Steifigkeit zieht dieselbe Ausgabe doppelt so stark, auch das Rauschen, mit dem das
+Netz im Training sucht. Kleinere Korrekturen zu steiferen Federn sind nicht verglichen.
+
+**Box3D hält die Federn ruhig.** Das verlangte C8 vorab. Bleiben die Ziele stehen, drehen sich die Gelenke nach 3 s im
+Mittel noch mit höchstens 0,2 Grad je Sekunde, von der halben bis zur vierfachen Steifigkeit, und mit der achtfachen mit
+0,3. Mit den heutigen Federn sind es 0,1.
+
+**Treffer.** Mit doppelter Steifigkeit und Dämpfung gibt eine stehende Figur etwas weniger nach. Nach einem Stoß von 15
+N s weicht der Kopf 12,8 bis 13,7 statt 15,0 bis 15,3 cm aus, der Oberarm 4,5 bis 4,8 statt 5,1 bis 5,8 cm; Brust,
+Unterarm und Oberschenkel weichen etwa gleich weit aus. Gefallen ist fast keine.
+
+**Was das nicht sagt.** 340 Epochen auf einem Viertel der Stücke zeigen, wie schnell ein Netz lernt, nicht, wie gut es
+am Ende wird. Alle Gelenke waren zugleich steifer oder weicher, einzelne Körperteile sind nicht verglichen.
+
+**Werkzeug** in `tools/measure`: `spring_stiffness.patch` gibt dem Rezept die Schalter und `nebenan_match_check` das
+Ruckeln, `steered_nets.py` stellt Netze im gesteuerten Spiel nebeneinander, `hit_give.c` misst, wie weit ein getroffener
+Knochen nachgibt, und `spring_lag.py` probiert ohne Netz jetzt auch andere Steifigkeiten und prüft, ob die Gelenke zur
+Ruhe kommen. Die Messkopie ohne Schalter lernt in vier Epochen auf alle 356 Zahlen wie das Rezept, mit dem die heutigen
+Netze gelernt haben.
+
 ### Nach dem Auffangen: ein Rest des Nachgehens behoben, das Weiterlaufen gemessen (25. Dezember 2026)
 
 Beim Einbau der drei Haltungen im Code gefunden, gemessen und behoben. Es zählt für das Spiel, nicht für Proto: Im
@@ -20743,7 +20810,7 @@ allein sagt darum wenig, ein Unterschied zählt erst, wenn alle Läufe der einen
 
 **Was das nicht sagt.** 340 Epochen auf einem Viertel der Stücke zeigen, wie schnell ein Netz lernt, nicht, wie gut es
 am Ende wird; das Netz der Demo kommt aus den Epochen 6000 bis 8000. Ob die halbe Dämpfung auch dort vorn liegt, zeigt
-erst 8d. Eine andere Steifigkeit ist nicht verglichen.
+erst 8d. Eine andere Steifigkeit ist am 26. Dezember verglichen und brachte nichts, siehe „Steifigkeit verglichen“.
 
 **Gebaut.** `DAMPING = 0.5` in `mimic_match8.py`. Die Bibliothek liest die Federn aus der Datei des Netzes, an ihr
 ändert sich nichts. Geprüft: 14 Epochen mit dem Rezept im Repo geben dieselben 1 246 Zahlen wie der gemessene Lauf, ein
@@ -20996,13 +21063,14 @@ Auf Wunsch des Nutzers („alles in die Roadmap“) an einer Stelle gesammelt. G
 und sein Training vorbereitet.
 
 **Proto: Netz, Trainingsdaten, Trainings-Simulator.** Die Bewegungen und der Simulator für 8d sind fertig; wann das
-Training neu beginnt, sagt der Nutzer. Am 25. Dezember nachgeprüft: Alle 360 gesteuerten Bewegungen in den Daten von 8d
-sind auf das Bit die der heutigen Bibliothek, und der Simulator ist auf dem heutigen Stand. Was darüber hinaus fehlt,
-nachgeführt am 25. Dezember:
+Training neu beginnt, sagt der Nutzer. Am 26. Dezember nachgeprüft: Alle 360 gesteuerten Bewegungen in den Daten von 8d
+sind auf das Bit die der heutigen Bibliothek, und der Simulator ist auf dem heutigen Stand. Die Federn sind verglichen
+und bleiben („Federn verglichen“, „Steifigkeit verglichen“). Was darüber hinaus fehlt, nachgeführt am 26. Dezember:
 
 | Punkt | Was fehlt | Wann |
 | --- | --- | --- |
-| Steifigkeit der Federn (F103 C8) | Die Dämpfung ist verglichen und halbiert, der Vorhalt der Ziele bleibt draußen („Federn verglichen“). Die Steifigkeit ist noch die des SMPL-Körpers aus ProtoMotions, eine andere ist nicht verglichen. | vor einem Training von Grund auf |
+| Ruckeln der Bewegungen | Mit der halben Dämpfung ruckeln die Körper im gesteuerten Spiel 28 % mehr als mit der ganzen. Dagegen hat das Rezept eine Strafe für schnell wechselnde Ausgaben (`action_smoothness`), Gewicht −0,02 aus ProtoMotions. Ein stärkeres ist nicht verglichen. | kurze Läufe, vor einem Training von Grund auf |
+| Zusatzträgheit der Gelenke | 0,02 an jedem Gelenk, wie im SMPL-Körper von ProtoMotions, nicht verglichen. Kleiner Posten. | kurze Läufe, vor einem Training von Grund auf |
 | Die Bank im Training | Die Steuerung über die Bank liefe in ProtoMotions mit, das Netz erlebte die Wechsel mit seinen eigenen Fehlern. Vermutlich der größte Hebel, und der größte Umbau, mehrere Tage. | nach 8d |
 | Aufstehen (E11 R3) | Die Bewegungen für Training 9 sind seit dem 25. Dezember fertig und geprüft (`~/nebenan_t9.pt`), Training und Auswertung passen mit ihnen auf die Grafikkarte. Es fehlt nur das Training selbst. | nach 8d |
 | Fallen und Auffangen im Netz (E11) | Heute verlässt eine Figur, die zu weit von ihrer Animation liegt, das Netz und wird schlaff. Das Netz muss lernen, zu fallen, sich abzufangen und selbst aufzustehen. Steht es selbst auf, sollte die Animation ihm auch dabei nachgehen, wie im Training; heute tut sie das nur beim Steuern nach einer Bank. | mit Training 9 |
@@ -21012,6 +21080,7 @@ nachgeführt am 25. Dezember:
 | Blick und Hand zu einem Ziel | Eine Eingabe „schau dorthin“, keine IK (Entscheidung vom 16. Dezember). Dafür braucht es keine neuen Aufnahmen. | nach 8d |
 | Tritte, Klettern, Springen (E13, E14) | Aufnahmen oder erzeugte Clips mit passender Lizenz. | wenn es sie gibt |
 | Sich befreien, eine Last wegdrücken (E17) | Eigene Aufnahmen des Nutzers. Im Code ist davon nichts mehr. | wenn es sie gibt |
+| Kleineres Netz (F103 C7, D3) | Das Netz ist im Spiel der größte Posten bei vielen Figuren. Ein kleineres kann vom fertigen großen lernen; kurze Läufe sagen dazu nichts, weil es darauf ankommt, wie gut es am Ende wird. | nach 8d |
 | Kleinere Vergleiche | Rauschen auf dem Tempo beim Start, Stücke um die Wechsel der Steuerung, ADD statt gesetzter Belohnungen, `catch_spots.sh` mit dem Netz von 8d. | nach 8d |
 
 Bekannt und so gelassen: In 4,6 % der Bilder der Bank zum Aufstehen liegt ein Gelenk mehr als 5° über seiner Grenze,

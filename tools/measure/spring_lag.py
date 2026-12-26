@@ -1,6 +1,6 @@
 """spring_lag.py: how late the springs of the training let a figure follow its recording, C8 in docs/Roadmap.md, and
-what two cures bring: less damping, and a lead, the targets of the joints moved on at the speed the recording has there.
-Nothing is trained. Run from the root of a checkout of ProtoMotions, in its environment:
+what three cures bring: less damping, more stiffness, and a lead, the targets of the joints moved on at the speed the
+recording has there. Nothing is trained. Run from the root of a checkout of ProtoMotions, in its environment:
 
   python -I <Nebenan>/tools/measure/spring_lag.py libnebenan_sim.so motions.pt
       [--tracker tracker.bin [--lead 0.1 [--speed poses]] [--follow] [--learned motions.pt]] [--steered] [--seed 5]
@@ -11,6 +11,7 @@ it one decision ahead. Without a network the tool prints, for pieces of 4 s, hal
 - in the air, without gravity: how far hands and feet are from the recording, seen from the pelvis, and how late the
   joints are, for several springs;
 - how long a correction of 20 degrees takes to arrive, by 63 and by 90 percent;
+- in the air, whether the joints come to rest where their targets stand still: how fast they still turn after 1 and 3 s;
 - on the ground: after what time half the figures have lost their recording, a body other than the arms over 0.5 m away.
 With a network, which has the springs of its own file, it prints how many pieces the network keeps on the ground, how
 far hands and feet are, how far the body goes to and fro faster than about five times a second, beside the recordings,
@@ -51,7 +52,11 @@ JOINTS = {'hip': 'thigh', 'knee': 'shin', 'ankle': 'foot', 'trunk': 'belly|ribs|
 SPRINGS = (('as in nebenan.py', 0.0, {}), ('the target 0.1 s on', 0.1, {}),
            ('half the damping', 0.0, dict(damping=0.5)),
            ('half the damping, the target 0.05 s on', 0.05, dict(damping=0.5)),
-           ('damping ratio 2', 0.0, dict(ratio=2.0)), ('damping ratio 1', 0.0, dict(ratio=1.0)))
+           ('damping ratio 2', 0.0, dict(ratio=2.0)), ('damping ratio 1', 0.0, dict(ratio=1.0)),
+           ('twice the stiffness, half the damping', 0.0, dict(stiffness=2.0, damping=0.5)),
+           ('twice the stiffness', 0.0, dict(stiffness=2.0)),
+           ('half the stiffness, a quarter of the damping', 0.0, dict(stiffness=0.5, damping=0.25)),
+           ('half the stiffness, half the damping', 0.0, dict(stiffness=0.5, damping=0.5)))
 
 
 # Rotations as x y z w
@@ -139,16 +144,16 @@ class Figures:
     def of(self, pattern):
         return [i for i, name in enumerate(self.names) if re.match('(%s)' % pattern, name)]
 
-    def sim(self, count, gravity, damping=1.0, ratio=None):
-        """Figures with the springs of nebenan.py, as simulator.py sets them, with damping times theirs or one damping
-        ratio for all"""
+    def sim(self, count, gravity, damping=1.0, ratio=None, stiffness=1.0):
+        """Figures with the springs of nebenan.py, as simulator.py sets them, with damping and stiffness times theirs or
+        one damping ratio for all"""
         sim = Sim(self.library, count, worlds=min(8, count), gravity=gravity)
         hertz, ratios, torque, armature = (np.zeros(len(self.names), np.float32) for _ in range(4))
         for bone in range(1, len(self.names)):
             control = self.config.control.control_info[self.dof_names[self.starts[bone]]]
             armature[bone], torque[bone] = control.armature, control.effort_limit
-            hertz[bone] = sim.hertz(bone, control.stiffness, control.armature)
-            own = control.damping * 2.0 * math.pi * hertz[bone] / (2.0 * control.stiffness)
+            hertz[bone] = sim.hertz(bone, stiffness * control.stiffness, control.armature)
+            own = control.damping * 2.0 * math.pi * hertz[bone] / (2.0 * stiffness * control.stiffness)
             ratios[bone] = own * damping if ratio is None else ratio
         sim.set_springs(hertz, ratios, torque, armature)
         return sim, ratios[1:]
@@ -302,6 +307,25 @@ class Figures:
         return '63 %% after %3.0f to %3.0f ms, 90 %% after %3.0f to %3.0f ms, at most %4.1f of %.0f degrees' % (
             times[0].min(), times[0].max(), times[1].min(), times[1].max(), path.max() * degrees, degrees)
 
+    def rests(self, frame=40, before=10, **springs):
+        """How fast the joints still turn against each other, 1 and 3 s after their targets stopped at a frame; the
+        figures, high above the ground, come out of the pose of a third of a second later"""
+        sim, _ = self.sim(self.count, False, **springs)
+        still, start = np.zeros((self.count, 3), np.float32), frame + before
+        sim.reset(np.arange(self.count), still + np.float32([0, 0, 6]), self.turned[start][:, 0], still, still,
+                  self.joints[start], self.joint_speeds[start])
+        sim.set_targets_on(self.turned[frame], np.zeros((self.count, sim.dofs), np.float32))
+        fast, last = [], self.against_parent(sim.body_rot.copy())
+        for _ in range(180):
+            sim.step(1.0 / 60.0, 4, 1)
+            now = self.against_parent(sim.body_rot.copy())
+            fast.append(np.degrees(60.0 * np.linalg.norm(vector(mul(conj(last), now)), axis=-1))[:, 1:])
+            last = now
+        sim.close()
+        fast = np.array(fast)
+        return 'the joints turn at %.2f degrees a second in the mean after 1 s, %.2f after 3 s' % (
+            fast[54:60].mean(), fast[174:].mean())
+
     def lead(self, played, gait):
         """What the network gives as a lead, in milliseconds of the speed of a joint, and its share of the output"""
         kept, out = played['kept'][SETTLE - 1:, gait], []
@@ -349,6 +373,7 @@ def main():
         print('   late in the air, running, in ms:', figures.late(air))
         if not lead:
             print('   a correction:', figures.answer(**springs))
+            print('   standing still:', figures.rests(**springs))
 
 
 if __name__ == '__main__':

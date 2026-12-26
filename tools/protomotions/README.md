@@ -414,8 +414,9 @@ Anordnung einer Summe torch beim Übersetzen gerade schneller fand.
 - **Die Federn.** Die Werte in `nebenan.py` sind die des SMPL-Körpers von ProtoMotions, Dämpfung ein Zehntel der
   Steifigkeit. Für die Figur sind das Dämpfungsmaße von 6 bis 9,4; die Motoren des Spiels haben 1. Ohne Korrekturen des
   Netzes kommen die Gelenke damit 67 ms nach der Aufnahme an. Das Rezept von 8d nimmt seit dem 25. Dezember 2026 nur die
-  halbe Dämpfung, damit lernt ein Netz in kurzen Läufen schneller („Federn verglichen“ in `docs/Roadmap.md`). Ob eine
-  andere Steifigkeit besser ist, ist nicht gemessen.
+  halbe Dämpfung, damit lernt ein Netz in kurzen Läufen schneller („Federn verglichen“ in `docs/Roadmap.md`). Doppelt
+  und halb so steife Federn sind am 26. Dezember 2026 verglichen: Von sechs solchen Netzen stürzt eines so oft wie die
+  heutigen, fünf mindestens 30 % öfter („Steifigkeit verglichen“ ebenda).
 - **Die Grenzen der Gelenke** vergleicht ProtoMotions beim Start mit denen des Simulators. Die gemeinsame Bibliothek
   gibt sie nicht ein zweites Mal heraus, der Vergleich prüft hier nichts.
 - **Exaktes Zurücksetzen.** Box3D behält die Impulse des letzten Schritts: Eine zurückgesetzte Figur weicht im ersten
@@ -3919,7 +3920,8 @@ nicht der Bibliothek.
 
 ## Offen
 
-- **Das Training** und was dabei an Steifigkeit, Zusatzträgheit und Belohnung nachzustellen ist.
+- **Das Training** und was dabei an Zusatzträgheit und Belohnung nachzustellen ist. Dämpfung und Steifigkeit der Federn
+  sind verglichen.
 - **Training 8 ist angehalten** (Epoche 405, siehe oben) und startet erst wieder auf Wort des Nutzers, von vorn, mit
   der Figur, den Daten und dem Rezept von heute (siehe „Bekannte Punkte abgearbeitet“). Dann messen bei etwa Epoche
   1000 und 3000 gegen Training 6, mit `pick_checkpoint.py`. Danach Rauschen auf dem Tempo beim Start und Stücke um die Wechsel
