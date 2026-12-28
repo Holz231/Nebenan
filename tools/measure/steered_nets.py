@@ -75,7 +75,7 @@ def main():
             mean = {key: sum(number(key, line) for line in lines['long']) / len(lines['long'])
                     for key in ('speed off', 'way off', 'error')}
             jerks = [jerk for _, jerk in told['long'] if jerk is not None]
-            print('%-12s %8.1f %8.1f %4.2f m/s %4.0f deg %6.2f m %6.0f %% %8s%s' % (
+            print('%-12s %8.2f %8.2f %4.2f m/s %4.0f deg %6.2f m %6.0f %% %8s%s' % (
                 name, falls, a_minute(lines['again'])[0],
                 mean['speed off'], mean['way off'], mean['error'], 100.0 * down,
                 '%.0f' % (sum(jerks) / len(jerks)) if jerks else '-',

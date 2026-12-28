@@ -3345,9 +3345,24 @@ Becken dreht sich beim Überblenden im Median um 18 statt 51°, in 4 Bewegungen 
 Boden. Siehe „Aufstehen vom Bauch“ in `docs/Roadmap.md`.
 
 **In kurzen Läufen getestet am 26. Dezember 2026:** Ein Netz lernt mit diesen Bewegungen aufzustehen, das Laufen leidet
-nicht. Aus der Bauchlage klappt es schnell, aus der Rückenlage nach 680 Epochen noch nie. Siehe „Aufsteh-Daten kurz
-getestet“ in `docs/Roadmap.md`. Ob ein Netz aufsteht, messen `nebenan_match_check --track NETZ --bank STIL --getup BANK
-getup 10` im Spiel und `tools/measure/getup_net.py` im Trainings-Simulator, dort getrennt nach Rücken, Bauch und Seite.
+nicht. Aus der Bauchlage klappt es schnell, aus der Rückenlage in der Mischung nach 1 360 Epochen noch nie. Siehe
+„Aufsteh-Daten kurz getestet“ in `docs/Roadmap.md`. Ob ein Netz aufsteht, messen `nebenan_match_check --track NETZ
+--bank STIL --getup BANK getup 10` im Spiel und `tools/measure/getup_net.py` im Trainings-Simulator, dort getrennt nach
+Rücken, Bauch und Seite.
+
+**Rückenlage zuerst (28. Dezember 2026), gemessen, nicht im Rezept:** Übt ein Netz vor der Mischung 340 Epochen lang nur
+die Stücke, die auf dem Rücken beginnen, steht die Figur im Spiel nach 99 statt 56 % der Stürze in 20 s wieder, das
+Laufen ruckelt 6 % mehr. Die Zahlen stehen unter „Rückenlage“ in `docs/Roadmap.md`. So geht es, hier noch mit allen
+Stücken zum Lernen; `--unseen` hält ein Drittel der Stürze zum Messen zurück:
+
+```
+cd ~/ProtoMotions
+.venv/bin/python -I ~/nb-t8/tools/measure/getup_back.py ~/v9/getup.pt ~/nebenan_t9_back.pt
+```
+
+Dann wie in den Schritten 3 und 4 unten zweimal hintereinander: zuerst mit `--motion-file ~/nebenan_t9_back.pt
+--training-max-iterations 340` unter eigenem Namen, danach den Checkpoint davon wieder durch `shared_std.py` und mit
+`--motion-file ~/nebenan_t9.pt` weiter.
 
 **Auf dem PC, wenn Training 8c gut genug ist:**
 

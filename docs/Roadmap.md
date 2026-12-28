@@ -20400,6 +20400,73 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Rückenlage: Zuerst allein geübt, lernt das Netz auch sie (28. Dezember 2026)
+
+Auf Wunsch des Nutzers („Ja, untersuchen“). Es zählt für Proto. In den kurzen Läufen kam kein Netz aus der Rückenlage
+hoch („Aufsteh-Daten kurz getestet“). **Es fehlte Übung an einem Stück: Übt ein Netz 340 Epochen lang nur diese
+Bewegungen und danach die Mischung von Training 9, steht die Figur im Spiel nach 99 statt 56 % der Stürze in 20 s
+wieder. Das Laufen ruckelt damit 6 % mehr, eine Spur über der vorher gesetzten Grenze, stürzt aber nicht öfter.** Im
+Rezept von Training 9 steht die Vorübung nicht, das entscheidet der Nutzer. Weder 8d noch Training 9 ist gestartet, an
+der Bibliothek ändert sich nichts.
+
+**Der Körper kann es.** Aus den Aufnahmen folgt, welche Kraft das Aufrichten braucht: Um die Achse, um die sich der
+Rumpf beugt, sind es am Bauch höchstens 89 N m, die Gelenke des Rumpfs geben 240. Auch das Gleichgewicht geht auf, wenn
+Becken und Rumpf wirklich am Boden liegen. In den drei Aufnahmen, die vom Rücken aufstehen (140_04, 140_08, 140_09),
+liegt schon ein Fuß auf, während Becken und Rumpf 2 bis 8 cm darüber schweben. Lernen kann ein Netz sie trotzdem.
+
+**Wie gemessen.** Alle Netze beginnen bei dem, das schon 680 Epochen mit Aufsteh-Daten gelernt hat und vom Rücken nie
+hochkommt (Startwert 6). `tools/measure/getup_back.py` nimmt aus `~/v9/getup.pt` die 308 Stücke, die auf dem Rücken
+beginnen, 206 zum Lernen und 102 zum Messen. Danach zählt, wie viele der ungelernten Stücke das Netz bis 3,5 s hält
+(`getup_net.py`, zwei Proben). Die Regel stand vor jedem Schritt fest.
+
+| nur Rückenlage geübt | hält ungelernte Stücke bis 3,5 s |
+| --- | ---: |
+| gar nicht | 0 / 0 % |
+| 30 Epochen | 0 / 0 % |
+| 60 Epochen | 0 / 0 % |
+| 120 Epochen | 5 / 4 % |
+| 340 Epochen, Startwert 5 | 83 / 81 % |
+| 340 Epochen, Startwert 6 | 79 / 76 % |
+
+**Mehr davon in die Mischung zu legen, hilft in so kurzer Zeit nicht.** In der Mischung von Training 9 sind die
+Rückenlagen 2 % der Bewegungen. Liegen alle Stücke von Rücken und Seite viermal darin, sind es 8 %, und nach 340 Epochen
+hält das Netz weiter kein einziges ungelerntes. Das passt zur Tabelle: 8 % von 340 Epochen sind so viel Übung wie 28
+Epochen am Stück, und nach 30 kann es auch dann noch nichts.
+
+**Zuerst der Rücken, dann die Mischung.** Je zwei Startwerte, 680 Epochen Mischung, einmal mit und einmal ohne die 340
+Epochen davor. Im Spiel zählen zweimal 360 Stürze in 36 Stilen und zufällig gesteuertes Laufen in 36 Stilen
+(`steered_nets.py`).
+
+| nach 680 Epochen Mischung | ohne Vorübung, Startwert 6 / 5 | mit Vorübung, Startwert 6 / 5 | im Mittel |
+| --- | ---: | ---: | ---: |
+| hält ungelernte Rückenlagen bis 3,5 s | 0 / 0 % | 68 / 45 % | 0 → 56 % |
+| steht im Spiel in 20 s wieder | 56 / 56 % | 99 / 100 % | 56 → 99 % |
+| steht beim ersten Versuch | 50 / 49 % | 70 / 70 % | 50 → 70 % |
+| Stürze je Minute beim Laufen | 0,32 / 0,51 | 0,27 / 0,26 | 0,42 → 0,27 |
+| Ruckeln beim Laufen, m/s³ | 184 / 170 | 195 / 181 | 177 → 188, 6 % mehr |
+
+Bauch und Seite leiden nicht: Auf dem Bauch hält das Netz mit Vorübung 91 bis 93 statt 92 bis 93 % der ungelernten
+Stücke, auf der Seite 58 bis 70 statt 28 bis 32 %.
+
+**Was dagegen spricht.**
+
+- **Das Ruckeln.** Erlaubt waren nach der Regel 5 %, es sind bei beiden Startwerten 6. Nach 340 Epochen Mischung waren
+  es beim Startwert 6 noch 14 %. Kleiner wurde der Abstand nur, weil das Netz ohne Vorübung ruckeliger wurde (169, dann
+  184), das mit Vorübung blieb gleich (193, dann 195).
+- **Das Netz verlernt einen Teil wieder.** Nach der Vorübung hält es rund 80 % der ungelernten Rückenlagen, nach 340
+  Epochen Mischung 78 und 60 %, nach 680 noch 68 und 45 %. Im Spiel merkt man das noch nicht, weil die Figur es mehrmals
+  versucht. Die Auswertung des Trainings gibt verlernten Stücken wieder das volle Gewicht. Ob das reicht, zeigt erst ein
+  langes Training.
+- **Vielleicht lernt Training 9 es auch allein, nur später.** Was ein Netz nicht schafft, zieht das Training mit der
+  Zeit öfter. Gerechnet, nicht gemessen: Lernt das Netz den Rest so schnell wie Training 6, hat es die Rückenlage bis
+  Epoche 4 400 so viel geübt wie in 340 Epochen am Stück, verliert es dreimal so viele andere Stücke, bis 6 200. Bis
+  dahin wächst ihr Anteil an der Übung von 2 auf 11 bis 16 %, und der fehlt dem Laufen.
+
+**Empfehlung.** Die Vorübung in das Rezept von Training 9 nehmen: 340 Epochen am Anfang gegen mehrere Tausend, in denen
+das Netz fast jeden zweiten Sturz nicht in 20 s übersteht. Während des Trainings mit `getup_net.py` ansehen, ob die
+Rückenlage bleibt. Nicht gemessen ist, ob das Netz weniger verlernt, wenn die Rückenlagen danach öfter in der Mischung
+liegen, und ob das fertige Netz von 8d nach der Vorübung so schnell wieder läuft wie dieses kurz gelernte.
+
 ### Aufstehen vom Bauch: Die Figur dreht sich nicht mehr über den Boden, Aufsteh-Daten neu (27. Dezember 2026)
 
 Auf Wunsch des Nutzers („Ja, einbauen“). Es zählt für Proto und für das Spiel. Die Abhilfe aus „Aufsteh-Daten kurz
@@ -20437,7 +20504,8 @@ Prüfungen auf Speicherfehler und auf Fehler zwischen Threads bestehen alle 350,
 durch.
 
 **Offen bleibt die Rückenlage.** Aus ihr kam in den kurzen Läufen kein Netz hoch, und daran ändert die Abhilfe nichts.
-In Training 9 darauf achten (`tools/measure/getup_net.py`).
+In Training 9 darauf achten (`tools/measure/getup_net.py`). **Nachtrag vom 28. Dezember:** Zuerst allein geübt, lernt
+ein Netz auch sie, siehe den Abschnitt darüber.
 
 ### Aufsteh-Daten kurz getestet: Das Netz lernt es, die Bibliothek dreht Bauchlagen falsch (26. Dezember 2026)
 
@@ -20528,7 +20596,8 @@ gemessen und falsch:
 - Aufnahmen, die schweben: Der Körper liegt in ihnen im Median bis zu 2,6 cm über dem Boden. Auf den Boden gesetzt sind
   es 40 und 47 %.
 
-Ob mehr Übung reicht, ist offen. In den kurzen Läufen bekommt das Aufstehen 11 bis 12 % der Übung.
+Ob mehr Übung reicht, ist offen. In den kurzen Läufen bekommt das Aufstehen 11 bis 12 % der Übung. **Nachtrag vom 28.
+Dezember:** Sie reicht, wenn das Netz die Rückenlage zuerst allein übt, siehe „Rückenlage“ weiter oben.
 
 **Drei Vermutungen auf dem Weg waren ebenfalls falsch.** Die Animation gehe der Figur beim Aufstehen nicht nach: Sie tut
 es, sobald ein Netz sie führt; ohne das Nachgehen steht die Figur seltener auf. Eine halbe Sekunde Überblenden sei zu
@@ -21586,10 +21655,12 @@ sind die der heutigen Bibliothek, bis auf höchstens 0,2° an einzelnen Knochen,
 und der Simulator ist auf dem heutigen Stand. Die Federn sind verglichen und bleiben („Federn verglichen“, „Steifigkeit
 verglichen“). Was darüber hinaus fehlt, nachgeführt am 26. Dezember:
 
-**Reihenfolge für Proto, Stand 27. Dezember 2026.** Für 8d fehlt nichts: Daten, Simulator und Rezept sind auf dem
+**Reihenfolge für Proto, Stand 28. Dezember 2026.** Für 8d fehlt nichts: Daten, Simulator und Rezept sind auf dem
 heutigen Stand. Auch vor 8d ist für Proto nichts mehr offen: Die Bewegungen für Training 9 sind berichtigt und neu
-geschrieben („Aufstehen vom Bauch“). Der Rest nach dem Zeitpunkt, an dem er möglich ist; Einzelheiten stehen in der
-Tabelle darunter.
+geschrieben („Aufstehen vom Bauch“). Zwei Dinge gehen schon jetzt, ohne 8d aufzuhalten: die Vorübung der Rückenlage in
+das Rezept von Training 9 nehmen, das entscheidet der Nutzer („Rückenlage“), und die Korrekturen hinter dem Netz mit den
+kurzen Netzen messen (Tabelle). Der Rest nach dem Zeitpunkt, an dem er möglich ist; Einzelheiten stehen in der Tabelle
+darunter.
 
 **Mit dem Netz von 8d:**
 
@@ -21611,7 +21682,8 @@ Tabelle darunter.
 | Ruckeln der Bewegungen | Seit dem 26. Dezember rechnet Box3D mit acht statt vier Teilschritten: Netze, die so lernen, ruckeln 27 % weniger und stürzen nicht öfter („Acht Teilschritte statt vier“). Drei Strafen im Training sind verglichen, keine hilft genug („Ruckeln verglichen“). Mit vier Teilschritten gemessen kam rund ein Fünftel aus den wechselnden Ausgaben für die Beine, und in Training 6 wurde es von Epoche 1 000 bis 10 000 nicht weniger. Offen: ob man den Rest im Spiel sieht, und ob eine Strafe weniger kostet, die erst dazukommt, wenn das Netz sicher steht. | mit dem Netz von 8d |
 | Zusatzträgheit der Gelenke | Erledigt am 26. Dezember: keine, halb und doppelt so viel sind nicht besser, 0,02 bleibt („Zusatzträgheit verglichen“). | erledigt |
 | Die Bank im Training | Verglichen am 26. Dezember: Figuren, die im Training wie im Spiel gesteuert werden, bringen in kurzen Läufen keinen Gewinn, von vorn gelernt wie von einem fertigen Netz aus („Steuerung im Training verglichen“). Die Kopie liegt als `live_steering.patch` bereit. | mit dem Netz von 8d noch einmal prüfen |
-| Aufstehen (E11 R3) | Die Bewegungen für Training 9 sind fertig und geprüft (`~/nebenan_t9.pt`), Training und Auswertung passen mit ihnen auf die Grafikkarte. Am 27. Dezember sind sie neu geschrieben, seit die Bibliothek Figuren auf dem Bauch nicht mehr falsch dreht („Aufstehen vom Bauch“). In kurzen Läufen lernt ein Netz damit aufzustehen, aus der Rückenlage noch nicht („Aufsteh-Daten kurz getestet“). Es fehlt nur das Training selbst. | nach 8d |
+| Aufstehen (E11 R3) | Die Bewegungen für Training 9 sind fertig und geprüft (`~/nebenan_t9.pt`), Training und Auswertung passen mit ihnen auf die Grafikkarte. Am 27. Dezember sind sie neu geschrieben, seit die Bibliothek Figuren auf dem Bauch nicht mehr falsch dreht („Aufstehen vom Bauch“). In kurzen Läufen lernt ein Netz damit aufzustehen, aus der Rückenlage nur, wenn es sie zuerst 340 Epochen lang allein übt („Rückenlage“, 28. Dezember). Offen: ob das in das Rezept kommt, das entscheidet der Nutzer. Dann fehlt nur das Training selbst. | nach 8d |
+| Korrekturen hinter dem Netz | Die Bibliothek dreht die Ziele des Netzes an Rumpf und Armen und an Armen und Beinen noch ein Stück zur Animation (`nbTrackFollowTurn`, `nbTrackReachTarget`). Eingestellt ist das an den Netzen von Training 5 und 6, im Training gibt es das nicht. Mit einem Netz nach dem Rezept von 8d ist nie gemessen, ob es hilft oder schadet. Der Schalter ist da (`nebenan_match_check --corrections`), die kurzen Netze vom 28. Dezember reichen für einen ersten Vergleich. | jetzt möglich, ohne Training, mit dem Netz von 8d wiederholen |
 | Fallen und Auffangen im Netz (E11) | Heute verlässt eine Figur, die zu weit von ihrer Animation liegt, das Netz und wird schlaff. Das Netz muss lernen, zu fallen, sich abzufangen und selbst aufzustehen. Steht es selbst auf, geht die Animation ihm dabei schon nach, wie im Training (gemessen am 26. Dezember). | mit Training 9 |
 | Clips des Spiels, die weit über den Boden gehen | Unter einem Clip steht die Animation fest, das neue Rezept lernt mit einer, die nachgeht. Im Stehen fehlt nichts, eine Rolle etwa ist nicht gemessen. Bei Bedarf kann die Animation auch unter einem Clip nachgehen, zwei Zeilen in `figure_steer.c`. | mit dem Netz von 8d messen |
 | Weiterlaufen nach dem Auffangen (E2) | Nach dem Auffangen steht die Vorlage 0,1 s still. Läuft sie gleich weiter, stürzt die Figur mit dem Netz von Training 6 ein Fünftel seltener. Gemessen, nicht gebaut („Nach dem Auffangen“). Das zählt für das Spiel mit dem Netz. | ohne Training möglich, der Nutzer entscheidet |
