@@ -17,17 +17,12 @@ import sys
 
 import numpy as np
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [HERE, os.path.join(HERE, '..', 'protomotions')]
 import spring_lag as lag  # noqa: E402
+from getup_back import FADED, belly_up  # noqa: E402
 
-FRAMES, FADED, HIGH = 105, 15, 0.5
-
-
-def belly_up(turned):
-    """How far the front of the pelvis points up, from 1 on the back to -1 on the belly, of rotations x y z w: the x
-    axis of a body of the model points ahead"""
-    x, y, z, w = (turned[..., i] for i in range(4))
-    return 2.0 * (x * z - w * y)
+FRAMES, HIGH = 105, 0.5
 
 
 def main():

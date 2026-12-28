@@ -59,6 +59,7 @@ ist hier nicht gelaufen.
 | `vary_npz.py` | spiegelt die Bewegungen eines Ordners links gegen rechts (`--mirror`) und schneidet sie auf Wunsch in Stücke; vom Agenten der Runden (Runde 258), braucht nur numpy |
 | `training8.sh` | schreibt die Bewegungen von Training 8: die von Training 7 neu, ohne die kaputte Stelle von `LimpLeft_BR`, mit den Kontakten der Füße an der Sohle und jede auch gespiegelt |
 | `training9.sh` | schreibt die Bewegungen von Training 9 (E11 R3): die von Training 8d und dazu je Stil 20 Stürze der Figur in der Bibliothek, aufgestanden nach der Bank zum Aufstehen aus der Lage, die die Ragdoll einnahm (`nebenan_match_check getup`), gespiegelt und geschnitten |
+| `getup_back.py` | nimmt aus den Bewegungen zum Aufstehen die Stücke heraus, die auf dem Rücken beginnen; Training 9 übt sie zuerst allein. `training9.sh` ruft es auf. Mit `--unseen` kommt ein Drittel der Stürze zum Messen in eine eigene Datei, mit `--learned` keiner, den ein Netz schon gelernt hat |
 | `mimic_match7.py` | das Experiment von Training 7: `mimic_match6.py` mit dem Ende einer Übung erst bei 0,75 m und kräftigeren Stößen |
 | `mimic_match8.py` | das Experiment von Training 8: `mimic_match7.py` mit Korrekturen auf die Animation statt ganzer Gelenkwinkel und einer Belohnung für Hände und Füße, seit dem 25. Dezember 2026 mit halber Dämpfung der Federn, einer Bewegung, die der Figur nachgeht, und drei Haltungen voraus statt einer; bis dahin trainiert bis Epoche 405 |
 | `sim/nebenan/residual.py` | die Korrektur-Aktion für ProtoMotions: die Steuerung, die dem Simulator die Haltung der Bewegung einen Schritt voraus gibt und die Bewegung mit `follow` der Figur nachgehen lässt wie die Bibliothek ihre Animation, und die Aktion ohne den Versatz der Gelenke |
@@ -3350,19 +3351,11 @@ nicht. Aus der Bauchlage klappt es schnell, aus der Rückenlage in der Mischung 
 --bank STIL --getup BANK getup 10` im Spiel und `tools/measure/getup_net.py` im Trainings-Simulator, dort getrennt nach
 Rücken, Bauch und Seite.
 
-**Rückenlage zuerst (28. Dezember 2026), gemessen, nicht im Rezept:** Übt ein Netz vor der Mischung 340 Epochen lang nur
-die Stücke, die auf dem Rücken beginnen, steht die Figur im Spiel nach 99 statt 56 % der Stürze in 20 s wieder, das
-Laufen ruckelt 6 % mehr. Die Zahlen stehen unter „Rückenlage“ in `docs/Roadmap.md`. So geht es, hier noch mit allen
-Stücken zum Lernen; `--unseen` hält ein Drittel der Stürze zum Messen zurück:
-
-```
-cd ~/ProtoMotions
-.venv/bin/python -I ~/nb-t8/tools/measure/getup_back.py ~/v9/getup.pt ~/nebenan_t9_back.pt
-```
-
-Dann wie in den Schritten 3 und 4 unten zweimal hintereinander: zuerst mit `--motion-file ~/nebenan_t9_back.pt
---training-max-iterations 340` unter eigenem Namen, danach den Checkpoint davon wieder durch `shared_std.py` und mit
-`--motion-file ~/nebenan_t9.pt` weiter.
+**Die Rückenlage zuerst, im Rezept seit dem 28. Dezember 2026** (Entscheidung des Nutzers): Vor der Mischung übt das
+Netz 340 Epochen lang nur die Stücke, die auf dem Rücken beginnen. In kurzen Läufen steht die Figur damit im Spiel nach
+99 statt 56 % der Stürze in 20 s wieder, das Laufen ruckelt 6 % mehr. Die Zahlen stehen unter „Rückenlage“ in
+`docs/Roadmap.md`. `training9.sh` schreibt diese Stücke mit `getup_back.py` als eigene Datei neben die andere,
+`~/nebenan_t9_back.pt`: 308 Stücke, 24 Minuten.
 
 **Auf dem PC, wenn Training 8c gut genug ist:**
 
@@ -3377,11 +3370,42 @@ in `~/v8d/banks`, Ergebnis `nebenan_mimic_t8d`); `~/nb-t8` steht für den Ordner
      bash ~/nb-t8/tools/protomotions/training9.sh
    ```
 
-3. Den Checkpoint von 8d für den Warmstart bereit machen: Er hat Erkundung je Bewegung, und mit den neuen Bewegungen
-   weist ProtoMotions die Zeilen ab. `shared_std.py` macht daraus eine gemeinsame (im Ordner von ProtoMotions):
-   `.venv/bin/python -I ~/nb-t8/tools/protomotions/shared_std.py results/nebenan_mimic_t8d/last.ckpt ~/t9_start.ckpt`
-4. Trainieren wie Training 8, mit `--motion-file ~/nebenan_t9.pt --experiment-name nebenan_mimic_t9 --checkpoint
-   ~/t9_start.ckpt`. `~/nebenan_t9.pushes.json` liegt daneben, die Stöße von CrowdDNA bleiben an.
+3. Den Checkpoint von 8d für den Warmstart bereit machen: Er hat Erkundung je Bewegung, und mit anderen Bewegungen weist
+   ProtoMotions die Zeilen ab. `shared_std.py` macht daraus eine gemeinsame. Alles ab hier im Ordner von ProtoMotions;
+   `train` steht für den Aufruf von Training 8:
+
+   ```
+   cd ~/ProtoMotions && source .venv/bin/activate
+   export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True NEBENAN_SIM_LIBRARY=~/nebenan_train8/libnebenan_sim.so
+   T=~/nb-t8/tools/protomotions
+   train() { python $T/sim/run.py protomotions/train_agent.py --robot-name nebenan --simulator nebenan \
+     --experiment-path $T/mimic_match8.py --num-envs 1024 --batch-size 4096 --headless true "$@"; }
+   python -I $T/shared_std.py results/nebenan_mimic_t8d/last.ckpt ~/t9_start.ckpt
+   ```
+
+4. Erste Stufe, nur die Rückenlage, 340 Epochen in höchstens 25 Minuten. Danach ist ihr Checkpoint wieder für andere
+   Bewegungen bereit zu machen:
+
+   ```
+   train --experiment-name nebenan_mimic_t9_back --motion-file ~/nebenan_t9_back.pt \
+     --checkpoint ~/t9_start.ckpt --training-max-iterations 340
+   python -I $T/shared_std.py results/nebenan_mimic_t9_back/last.ckpt ~/t9_back.ckpt
+   ```
+
+5. Zweite Stufe, die ganze Mischung. `~/nebenan_t9.pushes.json` liegt daneben, die Stöße von CrowdDNA bleiben an:
+
+   ```
+   train --experiment-name nebenan_mimic_t9 --motion-file ~/nebenan_t9.pt --checkpoint ~/t9_back.ckpt
+   ```
+
+Denselben Aufruf noch einmal zu geben setzt eine Stufe fort: Liegt in `results` schon ein `last.ckpt` unter dem Namen,
+geht `--checkpoint` dahinter zurück. Während der zweiten Stufe mit `getup_net.py` nachsehen, ob die Rückenlage bleibt:
+In den kurzen Läufen verlernte das Netz einen Teil davon wieder.
+
+**Probe am 28. Dezember 2026:** Die Befehle liefen mit einem kurz gelernten Netz anstelle dessen von 8d, die erste Stufe
+vier, die zweite zwei Epochen, beide mit einer ganzen Auswertung. Das Log nennt für die Rückenlage keine Stöße, für die
+Mischung 2 384 von 13 234 Bewegungen mit denen von CrowdDNA. Die zweite Stufe belegt die Karte bis 11 503 von 12 282
+MiB, wenn Windows und offene Programme davon schon 2 950 nehmen: vorher andere Programme schließen.
 
 **Offen:** Ob das Netz Bauch und Kopf so weit beugen kann, wie die Aufnahmen von CMU es verlangen. In der Bank zum
 Aufstehen liegt am 23. Dezember 2026 noch in 4,6 % der Bilder ein Gelenk mehr als 5° über seiner Grenze

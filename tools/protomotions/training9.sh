@@ -6,7 +6,9 @@
 # getup. What it does then, from that pose into the recording and up to standing, is what a network follows in a game
 # after a fall. Mirrored, cut into pieces of at most 10 s, packed and laid behind the motions of training 8d; the pushes of
 # CrowdDNA are copied beside the new file, as their pieces keep their names, and the kinds of the motions with getup
-# after them, which mimic_match8.py reads. From Ubuntu (WSL2); paths from the environment:
+# after them, which mimic_match8.py reads. The pieces that begin on the back go into a file of their own too, OUT with
+# _back before .pt: a network learns those alone first, see getup_back.py. From Ubuntu (WSL2); paths from the
+# environment:
 #   NEBENAN    this repo, with nebenan_match_check built in build-sim (default the repo this script lies in)
 #   PROTO      ProtoMotions with its .venv (default ~/ProtoMotions)
 #   BANKS      the banks of the 30 styles, as training8.sh wrote them (default ~/v8d/banks; until 19 December 2026 those
@@ -89,4 +91,5 @@ if [ -f "${BASE%.pt}.pushes.json" ]; then
 	cp "${BASE%.pt}.pushes.json" "${OUT%.pt}.pushes.json"
 fi
 echo "$(cat "${BASE%.pt}.sources") getup" > "${OUT%.pt}.sources"
+python -I "$NEBENAN/tools/protomotions/getup_back.py" "$V/getup.pt" "${OUT%.pt}_back.pt"
 echo "== done $(date +%H:%M)"

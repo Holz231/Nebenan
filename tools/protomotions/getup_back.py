@@ -1,25 +1,31 @@
 """getup_back.py: takes the pieces out of the motions of getting up that begin on the back, to let a network learn them
-alone for a while (E11 R3 in docs/Roadmap.md): in the mixture of training 9 they are 2 of 100 motions, and no short run
-learned them there. Run in the environment of ProtoMotions:
+alone before the mixture of training 9 (E11 R3 in docs/Roadmap.md): there they are 2 of 100 motions, and no short
+run learned them. training9.sh writes them beside its motion file with this. In the environment of ProtoMotions:
 
-  ~/ProtoMotions/.venv/bin/python -I tools/measure/getup_back.py ~/v9/getup.pt BACK.pt [--unseen UNSEEN.pt]
-      [--learned LEARNED.pt]
+  ~/ProtoMotions/.venv/bin/python -I tools/protomotions/getup_back.py GETUP.pt BACK.pt
+      [--unseen UNSEEN.pt] [--learned LEARNED.pt]
 
-GETUP.pt is what training9.sh packs of getting up alone. A piece counts as on the back if the front of the pelvis points
-up half a second in, when the pose the ragdoll took has faded into the recording; only the first piece of a fall does,
-a later one begins on the way up. With --unseen a third of the falls goes there instead, with their mirror images, for
-getup_net.py to measure on; with --learned none of them from a file a network has learned already. BACK.sources is
-written too, mimic_match8.py asks for it."""
+GETUP.pt is what training9.sh packs of getting up alone, getup.pt in its WORK. A piece counts as on the back if the
+front of the pelvis points up half a second in, when the pose the ragdoll took has faded into the recording; only the
+first piece of a fall does, a later one begins on the way up. With --unseen a third of the falls goes there instead,
+with their mirror images, for tools/measure/getup_net.py to measure on; with --learned none of them from a file a
+network has learned already. BACK.sources is written too, mimic_match8.py asks for it."""
 import argparse
 import os
 import re
-import sys
 
 import numpy as np
 import torch
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from getup_net import FADED, belly_up  # noqa: E402
+# The frames at 30 Hz until the pose the ragdoll took has faded into the recording
+FADED = 15
+
+
+def belly_up(turned):
+    """How far the front of the pelvis points up, from 1 on the back to -1 on the belly, of rotations x y z w: the x
+    axis of a body of the model points ahead"""
+    x, y, z, w = (turned[..., i] for i in range(4))
+    return 2.0 * (x * z - w * y)
 
 
 def write(path, motions, which):
