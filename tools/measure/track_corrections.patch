@@ -18,7 +18,7 @@ index 6bf9055..2ab1799 100644
  {
  	nbFigure* f = nbGetFigureFromId( figureId, NULL );
 diff --git a/src/figure_track.c b/src/figure_track.c
-index 8fe03a6..fb4d87c 100644
+index 8fe03a6..c82d25f 100644
 --- a/src/figure_track.c
 +++ b/src/figure_track.c
 @@ -29,6 +29,8 @@
@@ -161,7 +161,19 @@ index 8fe03a6..fb4d87c 100644
  		track->lostError = farthestKept;
  		track->hasAimed = true;
  		track->groundHeight = track->aheadGround[0];
-@@ -1628,6 +1690,16 @@ void nbTrackKeep( nbFigure* f )
+@@ -1332,7 +1394,10 @@ nbTrackFit nbTrackWorldFit( const nbWorld* world, const nbFigure* f, const nbTra
+ 		return nb_trackFits;
+ 	}
+ 	float stepRate = world->def.stepRate;
+-	if ( b3AbsFloat( stepRate - t->stepRate ) > 0.01f * t->stepRate || (float)nbGetSubStepCount( stepRate ) != t->subSteps )
++	// Measuring copy: a network trained with as many substeps as NB_SUBSTEPS says is taken, see SubSteps in match_check.c
++	const char* text = getenv( "NB_SUBSTEPS" );
++	int subSteps = text != NULL ? atoi( text ) : nbGetSubStepCount( stepRate );
++	if ( b3AbsFloat( stepRate - t->stepRate ) > 0.01f * t->stepRate || (float)subSteps != t->subSteps )
+ 	{
+ 		return nb_trackOtherStepRate;
+ 	}
+@@ -1628,6 +1693,16 @@ void nbTrackKeep( nbFigure* f )
  	track->pulledWay = b3Vec3_zero;
  }
  
@@ -179,7 +191,7 @@ index 8fe03a6..fb4d87c 100644
  {
  	const nbTrack* track = f->track;
 diff --git a/tools/protomotions/sim/match_check.c b/tools/protomotions/sim/match_check.c
-index 134f137..d3404c0 100644
+index 134f137..359ffca 100644
 --- a/tools/protomotions/sim/match_check.c
 +++ b/tools/protomotions/sim/match_check.c
 @@ -70,6 +70,9 @@
@@ -192,10 +204,17 @@ index 134f137..d3404c0 100644
  #include <math.h>
  #include <stdint.h>
  #include <stdio.h>
-@@ -335,6 +338,63 @@ static bool toggling = false;
+@@ -335,6 +338,70 @@ static bool toggling = false;
  static float toggleOn = 3.0f, toggleOff = 3.0f;
  static int togglePhase, toggleSince, toggleAsked, toggleWindow, toggleKind, toggleSteps;
  static int stops, retracks, retrackFalls, askNever, animatedUpdates, trackedUpdates;
++
++// Measuring copy: NB_SUBSTEPS another number of substeps than the library takes, 4 for networks trained before 410ccc8
++static int SubSteps( void )
++{
++	const char* text = getenv( "NB_SUBSTEPS" );
++	return text != NULL ? atoi( text ) : nbGetSubStepCount( RATE );
++}
 +
 +// Measuring copy: the jerk of the bones, how fast their acceleration changes, over four places a decision apart between
 +// which the network drove the figure, and only where it goes on driving it for half a second, so a fall does not count
@@ -256,8 +275,12 @@ index 134f137..d3404c0 100644
  static int retracksRun, retrackFallsRun;
  static bool retrackRun;
  static float retrackSoonest;
-@@ -609,6 +669,16 @@ static void RunPart( Scene* s, const Part* part, Watch* w, float start )
- 		nbWorld_Step( s->world, 1.0f / RATE, nbGetSubStepCount( RATE ) );
+@@ -606,9 +673,19 @@ static void RunPart( Scene* s, const Part* part, Watch* w, float start )
+ 				}
+ 			}
+ 		}
+-		nbWorld_Step( s->world, 1.0f / RATE, nbGetSubStepCount( RATE ) );
++		nbWorld_Step( s->world, 1.0f / RATE, SubSteps() );
  
  		int state = nbFigure_GetState( f );
 +		TrembleWatch( f, state == nb_figureTracked );
@@ -273,7 +296,34 @@ index 134f137..d3404c0 100644
  		if ( toggling )
  		{
  			if ( stoppedNow )
-@@ -1499,6 +1569,23 @@ static int Raw( void )
+@@ -1141,7 +1218,7 @@ static int Corpus( const char* dir, int count, float seconds, uint32_t seed, boo
+ 				}
+ 				nbSteer steer = { velocity, part.heading, part.faceVelocity, false };
+ 				nbFigure_Steer( f, &steer );
+-				nbWorld_Step( s.world, 1.0f / RATE, nbGetSubStepCount( RATE ) );
++				nbWorld_Step( s.world, 1.0f / RATE, SubSteps() );
+ 				animated = nbFigure_GetState( f ) == nb_figureAnimated;
+ 				if ( animated )
+ 				{
+@@ -1255,7 +1332,7 @@ static int GetUpCorpus( const char* dir, int count, uint32_t seed )
+ 		for ( int step = 0; step < limit; ++step )
+ 		{
+ 			DoFall( f, &fall, step, (uint32_t)( m + 1 ), &stand );
+-			nbWorld_Step( s.world, 1.0f / RATE, nbGetSubStepCount( RATE ) );
++			nbWorld_Step( s.world, 1.0f / RATE, SubSteps() );
+ 			nbFigureState state = nbFigure_GetState( f );
+ 			down = down || state == nb_figureRagdoll;
+ 			// Getting up after the bank, or animated once it stands. Since 15 December 2026 the figure is getting up while
+@@ -1356,7 +1433,7 @@ static int GetUpTracked( int count, uint32_t seed )
+ 		for ( int step = 0; step < limit; ++step )
+ 		{
+ 			DoFall( f, &fall, step, (uint32_t)( m + 1 ), &stand );
+-			nbWorld_Step( s.world, 1.0f / RATE, nbGetSubStepCount( RATE ) );
++			nbWorld_Step( s.world, 1.0f / RATE, SubSteps() );
+ 			if ( step <= fall.knockAt )
+ 			{
+ 				continue;
+@@ -1499,6 +1576,23 @@ static int Raw( void )
  	return 0;
  }
  
@@ -297,7 +347,7 @@ index 134f137..d3404c0 100644
  int main( int argc, char** argv )
  {
  	int a = 1;
-@@ -1525,6 +1612,48 @@ int main( int argc, char** argv )
+@@ -1525,6 +1619,48 @@ int main( int argc, char** argv )
  		}
  		a += 2;
  	}
@@ -346,7 +396,7 @@ index 134f137..d3404c0 100644
  	if ( a + 1 < argc && strcmp( argv[a], "--bank" ) == 0 )
  	{
  		FILE* file = fopen( argv[a + 1], "rb" );
-@@ -1656,7 +1785,7 @@ int main( int argc, char** argv )
+@@ -1656,7 +1792,7 @@ int main( int argc, char** argv )
  			count += 1;
  		}
  	}
@@ -355,7 +405,16 @@ index 134f137..d3404c0 100644
  	{
  		int motions = atoi( argv[a + 1] );
  		float seconds = (float)atof( argv[a + 2] );
-@@ -1758,12 +1887,15 @@ int main( int argc, char** argv )
+@@ -1726,7 +1862,7 @@ int main( int argc, char** argv )
+ 				nbFigure_Steer( s.figures[i], &steer );
+ 			}
+ 			uint64_t ticks = b3GetTicks();
+-			nbWorld_Step( s.world, 1.0f / RATE, nbGetSubStepCount( RATE ) );
++			nbWorld_Step( s.world, 1.0f / RATE, SubSteps() );
+ 			took[step] = b3GetMilliseconds( ticks );
+ 			total += 1.0e-3 * (double)took[step];
+ 		}
+@@ -1758,12 +1894,15 @@ int main( int argc, char** argv )
  	}
  
  	uint32_t one, again, four;

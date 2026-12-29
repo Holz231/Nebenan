@@ -14,6 +14,8 @@ bones in the world (mm), the jerk, how far speed and way are off, the share of t
 feet that press on the ground slip over it (m/s, mean and 95th percentile). The rows are added to ROWS.jsonl, and those
 that are there already are left out: a measurement cut off goes on where it was.
 
+NB_SUBSTEPS=4 before the call plays networks that were trained with four substeps, before 26 December 2026.
+
 All runs of a row share the memory of one network and are played once instead of three times. That makes it some ten
 times faster than steered_nets.py, with the same falls: half a minute a row of long and again on 12 cores."""
 import argparse

@@ -20405,6 +20405,48 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Vier ältere Vergleiche ohne das Nachgreifen der Beine nachgemessen: Alle Urteile bleiben (29. Dezember 2026)
+
+Auf Wunsch des Nutzers („miss die vier älteren Vergleiche auch noch nach“). Es zählt für Proto. Dämpfung, Vorausschau,
+Steifigkeit und die Strafen gegen das Ruckeln waren noch mit dem Nachgreifen der Beine beurteilt, das seit heute aus der
+Bibliothek heraus ist. Dieselben 30 kurzen Netze spielen noch einmal ohne es, kein neues Training. **Kein Urteil kippt,
+am Rezept von 8d ändert sich nichts.**
+
+Alle Zahlen sind das Mittel der Netze gegen das jeweilige Vergleichsnetz, bei den Stürzen in zwei unabhängigen
+Messungen:
+
+| Vergleich, je Zeile gegen das Rezept daneben | Stürze mit Nachgreifen | Stürze ohne | Ruckeln ohne | Urteil |
+| --- | ---: | ---: | ---: | --- |
+| halbe Dämpfung gegen volle, 2 und 3 Netze | −15 % / −17 % | −11 % / −15 % | +30 % | **eingebaut, bleibt** |
+| halbe Dämpfung mit Vorhalt aus der Datei, 1 Netz, gegen ohne | +3 % / +1 % | +2 % / +2 % | −9 % | nicht gebaut, bleibt |
+| halbe Dämpfung mit Vorhalt aus zwei Haltungen, 2 Netze, gegen ohne | +0 % / +5 % | −4 % / −1 % | −9 % | nicht gebaut, bleibt |
+| drei Haltungen voraus gegen eine, je 3 Netze | −23 % / −19 % | −23 % / −24 % | +1 % | **eingebaut, bleibt** |
+| doppelt steif und gedämpft, 3 Netze, gegen heute | +20 % / +14 % | +11 % / +13 % | +30 % | nicht gebaut, bleibt |
+| doppelt steif, 1 Netz, gegen heute | +32 % / +31 % | +29 % / +35 % | +115 % | nicht gebaut, bleibt |
+| halb steif und gedämpft, 1 Netz, gegen heute | +51 % / +30 % | +46 % / +41 % | −21 % | nicht gebaut, bleibt |
+| halb steif, 1 Netz, gegen heute | +71 % / +61 % | +74 % / +70 % | −44 % | nicht gebaut, bleibt |
+| Strafe für Ausgaben, fünffach, 1 Netz, gegen heute | +12 % / +9 % | +10 % / +14 % | −1 % | nicht gebaut, bleibt |
+| Strafe für Beschleunigung, 1 Netz, gegen heute | +11 % / +5 % | +2 % / +4 % | +3 % | nicht gebaut, bleibt |
+| Strafe für eigene Ausgabe, 0,1, 1 Netz, gegen heute | +1 % / +4 % | −6 % / −1 % | −6 % | nicht gebaut, bleibt |
+| Strafe für eigene Ausgabe, 0,3, 1 Netz, gegen heute | +28 % / +27 % | +27 % / +24 % | −11 % | nicht gebaut, bleibt |
+
+**Die Regel** stand vor den Zahlen fest, für jeden Vergleich seine alte Frage. Eine Strafe etwa kommt wieder in Frage,
+wenn das Netz mindestens 10 % weniger ruckelt als die heutigen und höchstens 5 % öfter stürzt.
+
+- **Die zwei Gewinner bleiben klar:** Die drei Haltungen gewinnen in allen neun Paaren, die halbe Dämpfung in allen
+  sechs, beide in beiden Messungen.
+- **Am nächsten dran ist die schwächste Strafe für die eigene Ausgabe:** 6 % weniger Ruckeln und gleich viele bis etwas
+  weniger Stürze. Verlangt waren 10 %, und so viel wie der Unterschied bei den Stürzen macht bei einem einzelnen Netz
+  schon das Runden aus.
+- **Das Nachgreifen der Beine selbst** macht bei diesen jungen Netzen wenig aus: Im Mittel aller 30 stürzt die Figur
+  ohne es 1 bis 2 % seltener, ruckelt 4 % weniger und hat die Füße 12 % weiter von der Animation. Sein Schaden wächst
+  mit dem Lernen, siehe den Abschnitt darunter.
+
+**So gemessen:** die Bibliothek von heute mit `track_corrections.patch`, 36 Stile, zufällig gesteuert. Die Netze lernten
+mit vier Teilschritten und spielen hier auch mit vier (`NB_SUBSTEPS=4`), die Bibliothek nimmt sie sonst nicht an. Mit
+acht sind sie nicht gemessen. Das Rezept hat seitdem acht („Acht Teilschritte statt vier“), die Vergleiche selbst sind
+damit nicht noch einmal gelernt.
+
 ### Korrekturen hinter dem Netz gemessen: Das Nachgreifen der Beine schadet (29. Dezember 2026)
 
 Auf Wunsch des Nutzers („Ja, messen“). Es zählt für Proto. Die Bibliothek legt auf die Ziele des Netzes noch zwei
@@ -20809,30 +20851,30 @@ die Bibliothek von heute:
 
 | Netz | Stürze je Minute | andere Steuerung | Ruckeln, m/s³ | Tempo daneben, m/s |
 | --- | ---: | ---: | ---: | ---: |
-| **0,02 (heute)**, Startwerte 0, 1, 2 | 8,0, 8,2, 8,2 | 8,7, 9,1, 9,3 | 122, 122, 117 | 1,28, 1,37, 1,31 |
-| **0,04** | **7,4** | **8,6** | 117 | 1,25 |
-| 0,01 | 8,6 | 9,3 | 132 | 1,36 |
-| 20 % der Figuren gesteuert, alle Aufnahmen bleiben | 8,4 | 8,3 | 121 | 1,33 |
-| 42 % gesteuert, statt der Aufnahmen | 9,9 | 10,4 | 112 | 1,46 |
-| **heute**, 170 Epochen weiter | 3,3 | 3,8 | 138 | 0,71 |
-| 42 % gesteuert, 170 Epochen weiter | 4,0 | 4,1 | 138 | 0,74 |
+| **0,02 (heute)**, Startwerte 0, 1, 2 | 8,0, 8,2, 8,2 | 8,4, 8,8, 8,9 | 123, 121, 117 | 1,25, 1,34, 1,34 |
+| 0,04, Startwert 0 | 7,8 | 8,4 | 119 | 1,25 |
+| 0,01 | 9,2 | 9,4 | 131 | 1,33 |
+| 20 % der Figuren gesteuert, alle Aufnahmen bleiben | 8,2 | 9,1 | 119 | 1,33 |
+| 42 % gesteuert, statt der Aufnahmen | 9,5 | 10,5 | 112 | 1,47 |
+| **heute**, 170 Epochen weiter | 3,5 | 3,6 | 137 | 0,71 |
+| 42 % gesteuert, 170 Epochen weiter | 4,2 | 3,8 | 140 | 0,74 |
 
 **Damit kam die doppelte Zusatzträgheit in die zweite Runde:** In beiden Messungen stürzt sie seltener als jedes der
-drei heutigen Netze, die eine gewinnt sie um 7 %, die andere nur um 0,6 %. Am selben Tag lernten deshalb zwei weitere
-kurze Netze mit 0,04, sonst genau wie am 26. Dezember (Rezept, Simulator und Stücke von damals, Regel vor den Läufen
-festgehalten):
+drei heutigen Netze, wenn auch in einer nur um Haaresbreite. Am selben Tag lernten deshalb zwei weitere kurze Netze mit
+0,04, sonst genau wie am 26. Dezember (Rezept, Simulator und Stücke von damals, Regel vor den Läufen festgehalten):
 
 | Netz | Stürze je Minute | andere Steuerung | Ruckeln, m/s³ | Tempo daneben, m/s | wie mit Gamepad | mit Stößen |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| **0,02 (heute)**, Startwerte 0, 1, 2 | 8,0, 8,2, 8,2 | 8,7, 9,1, 9,3 | 122, 122, 117 | 1,28, 1,37, 1,31 | 5,3, 5,3, 5,9 | 10,7, 11,9, 12,3 |
-| 0,04, Startwerte 0, 1, 2 | 7,4, 8,9, 8,3 | 8,6, 9,4, 9,1 | 117, 116, 113 | 1,25, 1,39, 1,35 | 4,7, 5,9, 6,1 | 10,6, 12,6, 12,4 |
-| Mittel, 0,04 gegen heute | +1,0 % | −0,3 % | −4,5 % | +0,7 % | +1 % | +2 % |
+| **0,02 (heute)**, Startwerte 0, 1, 2 | 8,0, 8,2, 8,2 | 8,4, 8,8, 8,9 | 123, 121, 117 | 1,25, 1,34, 1,34 | 4,6, 5,8, 5,9 | 10,8, 11,7, 13,0 |
+| 0,04, Startwerte 0, 1, 2 | 7,8, 8,3, 7,9 | 8,4, 9,4, 8,8 | 119, 112, 112 | 1,25, 1,32, 1,29 | 4,6, 5,6, 6,4 | 10,5, 11,7, 12,6 |
+| Mittel, 0,04 gegen heute | −2,1 % | +1,5 % | −4,8 % | −1,9 % | +0,9 % | −2,3 % |
 
-**0,02 bleibt.** Bei den Stürzen ist es ein Gleichstand, der Vorsprung des ersten Netzes hielt nicht. Ruhiger ist die
-Figur mit 0,04 schon, in allen neun Vergleichen, aber im Mittel nur um 4,5 %; verlangt waren 5 %. Das ist knapp und wäre
-auch dann ein kleiner Gewinn. Für die halbe Zusatzträgheit und für die Steuerung im Training bleibt es ebenfalls beim
-alten Urteil. Nicht nachgemessen sind die Vergleiche, die mit vier Teilschritten lernten (Dämpfung, Steifigkeit,
-Vorausschau, Strafen gegen das Ruckeln).
+**0,02 bleibt.** Bei den Stürzen ist es ein Gleichstand, der Vorsprung des ersten Netzes hielt nicht. Etwas ruhiger ist
+die Figur mit 0,04, in acht von neun Vergleichen und im Mittel um 4,8 %; verlangt waren alle neun und 5 %. Das ist knapp
+und wäre auch dann ein kleiner Gewinn. Für die halbe Zusatzträgheit und für die Steuerung im Training bleibt es
+ebenfalls beim alten Urteil. Entschieden war zuerst mit einem Programm, das an einer Stelle anders rundet als die
+Bibliothek, mit demselben Ergebnis; die Zahlen hier sind die der Bibliothek. Dabei zeigte sich, wie genau die Messung
+ist: Allein durch das Runden stürzt ein einzelnes Netz öfter oder seltener, im Median 4 %, höchstens 9 %.
 
 **Werkzeug** in `tools/measure`: `spring_armature.patch` gibt dem Rezept den Schalter `NB_SPRING_ARMATURE` und
 `nebenan_match_check` die Zeile mit dem Ruckeln. Er löst dafür `spring_stiffness.patch` ab, der auf den heutigen Stand
@@ -21794,10 +21836,11 @@ verglichen“). Was darüber hinaus fehlt, nachgeführt am 26. Dezember:
 
 **Reihenfolge für Proto, Stand 29. Dezember 2026.** Für 8d fehlt nichts: Daten, Simulator und Rezept sind auf dem
 heutigen Stand. Auch vor 8d ist für Proto nichts mehr offen: Die Zusatzträgheit ist am 29. Dezember zu Ende verglichen
-und bleibt. Die Bewegungen für Training 9 sind berichtigt und neu geschrieben („Aufstehen vom Bauch“). Auch das Rezept
-von Training 9 ist fertig, mit der Vorübung der Rückenlage („Rückenlage“). Die Korrekturen hinter dem Netz sind
-gemessen: Das Nachgreifen der Beine schadete und ist heraus („Korrekturen hinter dem Netz gemessen“). Der Rest nach dem
-Zeitpunkt, an dem er möglich ist; Einzelheiten stehen in der Tabelle darunter.
+und bleibt. Dämpfung, Vorausschau, Steifigkeit und die Strafen gegen das Ruckeln sind ohne das Nachgreifen der Beine
+nachgemessen, alle Urteile bleiben. Die Bewegungen für Training 9 sind berichtigt und neu geschrieben („Aufstehen vom
+Bauch“). Auch das Rezept von Training 9 ist fertig, mit der Vorübung der Rückenlage („Rückenlage“). Die Korrekturen
+hinter dem Netz sind gemessen: Das Nachgreifen der Beine schadete und ist heraus („Korrekturen hinter dem Netz
+gemessen“). Der Rest nach dem Zeitpunkt, an dem er möglich ist; Einzelheiten stehen in der Tabelle darunter.
 
 **Mit dem Netz von 8d:**
 
@@ -21817,7 +21860,7 @@ Zeitpunkt, an dem er möglich ist; Einzelheiten stehen in der Tabelle darunter.
 | Punkt | Was fehlt | Wann |
 | --- | --- | --- |
 | Ruckeln der Bewegungen | Seit dem 26. Dezember rechnet Box3D mit acht statt vier Teilschritten: Netze, die so lernen, ruckeln 27 % weniger und stürzen nicht öfter („Acht Teilschritte statt vier“). Drei Strafen im Training sind verglichen, keine hilft genug („Ruckeln verglichen“). Mit vier Teilschritten gemessen kam rund ein Fünftel aus den wechselnden Ausgaben für die Beine, und in Training 6 wurde es von Epoche 1 000 bis 10 000 nicht weniger. Offen: ob man den Rest im Spiel sieht, und ob eine Strafe weniger kostet, die erst dazukommt, wenn das Netz sicher steht. | mit dem Netz von 8d |
-| Zusatzträgheit der Gelenke | Erledigt am 29. Dezember: keine und halb so viel sind schlechter. Doppelt so viel ruckelt mit drei Netzen 4,5 % weniger und stürzt gleich oft, zu wenig nach der Regel. 0,02 bleibt („Zusatzträgheit verglichen“). | erledigt |
+| Zusatzträgheit der Gelenke | Erledigt am 29. Dezember: keine und halb so viel sind schlechter. Doppelt so viel ruckelt mit drei Netzen 4,8 % weniger und stürzt gleich oft, zu wenig nach der Regel. 0,02 bleibt („Zusatzträgheit verglichen“). | erledigt |
 | Die Bank im Training | Verglichen am 26. Dezember: Figuren, die im Training wie im Spiel gesteuert werden, bringen in kurzen Läufen keinen Gewinn, von vorn gelernt wie von einem fertigen Netz aus („Steuerung im Training verglichen“). Die Kopie liegt als `live_steering.patch` bereit. | mit dem Netz von 8d noch einmal prüfen |
 | Aufstehen (E11 R3) | Die Bewegungen für Training 9 sind fertig und geprüft (`~/nebenan_t9.pt`), Training und Auswertung passen mit ihnen auf die Grafikkarte. Am 27. Dezember sind sie neu geschrieben, seit die Bibliothek Figuren auf dem Bauch nicht mehr falsch dreht („Aufstehen vom Bauch“). In kurzen Läufen lernt ein Netz damit aufzustehen, aus der Rückenlage nur, wenn es sie zuerst 340 Epochen lang allein übt („Rückenlage“). Das steht seit dem 28. Dezember im Rezept. Es fehlt nur das Training selbst. | nach 8d |
 | Korrekturen hinter dem Netz | Gemessen am 29. Dezember mit elf kurzen Netzen: Das Nachgreifen der Beine schadet und ist heraus, damit stürzt die Figur rund ein Fünftel seltener. Das Mitdrehen und das Nachgreifen der Arme helfen und bleiben („Korrekturen hinter dem Netz gemessen“). | mit dem Netz von 8d wiederholen |
