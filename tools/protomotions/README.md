@@ -3484,7 +3484,9 @@ Arbeitsordner zuerst leert; `~/nb-t8` steht für den Ordner dieses Repos:
    Der Simulator selbst ist hier am 24. Dezember 2026 neu gebaut. Der davor war vom 16. Dezember und hatte die alten
    Grenzen von Schulter, Handgelenk und Fuß. Dabei fiel auf, dass der Fuß bei gestrecktem Knie an seiner Grenze
    zitterte; das ist im Löser behoben, siehe „Der Fuß zitterte an seiner Grenze“ in `docs/Roadmap.md`. Ein Simulator
-   von 78c2e0e oder davor, seit dem 19. Dezember, hat den Fehler noch.
+   von 78c2e0e oder davor, seit dem 19. Dezember, hat den Fehler noch. Zuletzt neu gebaut ist er hier am 29. Dezember
+   2026 aus 513e500 (`~/nebenan_train8/libnebenan_sim_513e500.so`, dieselbe Datei wie `libnebenan_sim.so`), mit acht
+   Teilschritten.
 2. Die Aufnahmen von CMU umrechnen (siehe „Die Aufnahmen von CMU auf der Figur“; die ASF-Dateien liegen neben den
    AMC-Dateien). Hier geschehen am 15. Dezember 2026, mit Rumpf und Hals verteilt; die Bank zum Aufstehen
    kommt mit `--bank` dazu. Seit den Armen aus dem Körper (16. Dezember 2026) und den Beinen auseinander
