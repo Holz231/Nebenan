@@ -20751,7 +20751,8 @@ Startwerte.
 
 **Was das nicht sagt.** Je ein Startwert, und kurze Trainings zeigen, wie schnell ein Netz lernt, nicht, wie gut es nach
 10 000 Epochen ist. Ob die Steuerung dem fertigen Netz von 8d noch etwas beibringt, lässt sich mit demselben Patch
-prüfen. Vor 8d lohnt sie sich nicht.
+prüfen. Vor 8d lohnt sie sich nicht. Am 29. Dezember ohne das Nachgreifen der Beine nachgemessen: Das Urteil bleibt,
+die Zahlen stehen unter „Zusatzträgheit verglichen“.
 
 **Ist die Messkopie richtig?** Das Netz sieht im Simulator auf 6e-6 dasselbe, was die Bibliothek zeigt. Dasselbe Netz
 stürzt dort zufällig gesteuert 7,9- bis 8,4-mal je Minute, im Spiel 8,1- und 9,0-mal. Ohne gesteuerte Figuren rechnet
@@ -20801,6 +20802,27 @@ sie geschrieben war: heute 9,5, 10,0 und 10,0 Stürze, ohne Zusatzträgheit 17,1
 - **Die doppelte** ist gleichauf. Sie scheiterte knapp: 111,01 gegen 110,93 m/s³ beim ruhigsten heutigen Netz. Gewinnen
   hätte sie im Mittel mindestens 5 % weniger ruckeln müssen, und 111 liegt 3 % unter dem heutigen Mittel von 114. Mit
   einem Startwert ist ein kleiner Vorteil nicht auszuschließen.
+
+**Nachgemessen am 29. Dezember 2026, seit das Nachgreifen der Beine aus der Bibliothek heraus ist** („Korrekturen hinter
+dem Netz gemessen“): Mit ihm waren die Zahlen oben gemessen. Dieselben Netze ohne neues Training, dieselbe Steuerung,
+die Bibliothek von heute:
+
+| Netz | Stürze je Minute | andere Steuerung | Ruckeln, m/s³ | Tempo daneben, m/s |
+| --- | ---: | ---: | ---: | ---: |
+| **0,02 (heute)**, Startwerte 0, 1, 2 | 8,0, 8,2, 8,2 | 8,7, 9,1, 9,3 | 122, 122, 117 | 1,28, 1,37, 1,31 |
+| **0,04** | **7,4** | **8,6** | 117 | 1,25 |
+| 0,01 | 8,6 | 9,3 | 132 | 1,36 |
+| 20 % der Figuren gesteuert, alle Aufnahmen bleiben | 8,4 | 8,3 | 121 | 1,33 |
+| 42 % gesteuert, statt der Aufnahmen | 9,9 | 10,4 | 112 | 1,46 |
+| **heute**, 170 Epochen weiter | 3,3 | 3,8 | 138 | 0,71 |
+| 42 % gesteuert, 170 Epochen weiter | 4,0 | 4,1 | 138 | 0,74 |
+
+**Die doppelte Zusatzträgheit kommt damit in die zweite Runde:** Sie stürzt in beiden Messungen seltener als jedes der
+drei heutigen Netze und ruckelt nicht mehr. Die eine Messung gewinnt sie um 7 %, die andere nur um 0,6 %, das kann
+Zufall sein. Es entscheiden zwei weitere Startwerte, die Regel dafür steht seit dem 26. Dezember fest; gelernt sind sie
+noch nicht. Für die halbe Zusatzträgheit und für die Steuerung im Training bleibt es beim alten Urteil. Nicht
+nachgemessen sind die Vergleiche, die mit vier Teilschritten lernten (Dämpfung, Steifigkeit, Vorausschau, Strafen gegen
+das Ruckeln).
 
 **Werkzeug** in `tools/measure`: `spring_armature.patch` gibt dem Rezept den Schalter `NB_SPRING_ARMATURE` und
 `nebenan_match_check` die Zeile mit dem Ruckeln. Er löst dafür `spring_stiffness.patch` ab, der auf den heutigen Stand
@@ -21761,11 +21783,13 @@ und der Simulator ist auf dem heutigen Stand. Die Federn sind verglichen und ble
 verglichen“). Was darüber hinaus fehlt, nachgeführt am 26. Dezember:
 
 **Reihenfolge für Proto, Stand 29. Dezember 2026.** Für 8d fehlt nichts: Daten, Simulator und Rezept sind auf dem
-heutigen Stand. Auch vor 8d ist für Proto nichts mehr offen: Die Bewegungen für Training 9 sind berichtigt und neu
-geschrieben („Aufstehen vom Bauch“). Auch das Rezept von Training 9 ist fertig, mit der Vorübung der Rückenlage
-(„Rückenlage“). Die Korrekturen hinter dem Netz sind gemessen: Das Nachgreifen der Beine schadete und ist heraus
-(„Korrekturen hinter dem Netz gemessen“). Der Rest nach dem Zeitpunkt, an dem er möglich ist; Einzelheiten stehen in der
-Tabelle darunter.
+heutigen Stand. Vor 8d ist noch ein Vergleich offen, die doppelte Zusatzträgheit. Die Bewegungen für Training 9 sind
+berichtigt und neu geschrieben („Aufstehen vom Bauch“). Auch das Rezept von Training 9 ist fertig, mit der Vorübung der
+Rückenlage („Rückenlage“). Die Korrekturen hinter dem Netz sind gemessen: Das Nachgreifen der Beine schadete und ist
+heraus („Korrekturen hinter dem Netz gemessen“). Der Rest nach dem Zeitpunkt, an dem er möglich ist; Einzelheiten stehen
+in der Tabelle darunter.
+
+**Vor 8d:** die doppelte **Zusatzträgheit** mit zwei weiteren kurzen Netzen entscheiden („Zusatzträgheit verglichen“).
 
 **Mit dem Netz von 8d:**
 
@@ -21785,7 +21809,7 @@ Tabelle darunter.
 | Punkt | Was fehlt | Wann |
 | --- | --- | --- |
 | Ruckeln der Bewegungen | Seit dem 26. Dezember rechnet Box3D mit acht statt vier Teilschritten: Netze, die so lernen, ruckeln 27 % weniger und stürzen nicht öfter („Acht Teilschritte statt vier“). Drei Strafen im Training sind verglichen, keine hilft genug („Ruckeln verglichen“). Mit vier Teilschritten gemessen kam rund ein Fünftel aus den wechselnden Ausgaben für die Beine, und in Training 6 wurde es von Epoche 1 000 bis 10 000 nicht weniger. Offen: ob man den Rest im Spiel sieht, und ob eine Strafe weniger kostet, die erst dazukommt, wenn das Netz sicher steht. | mit dem Netz von 8d |
-| Zusatzträgheit der Gelenke | Erledigt am 26. Dezember: keine, halb und doppelt so viel sind nicht besser, 0,02 bleibt („Zusatzträgheit verglichen“). | erledigt |
+| Zusatzträgheit der Gelenke | Verglichen am 26. Dezember: keine und halb so viel sind schlechter. Doppelt so viel scheiterte damals knapp. Nachgemessen ohne das Nachgreifen der Beine stürzt das Netz damit seltener als alle drei heutigen, aber nur ein Startwert ist gelernt („Zusatzträgheit verglichen“). | zwei weitere kurze Netze, vor 8d |
 | Die Bank im Training | Verglichen am 26. Dezember: Figuren, die im Training wie im Spiel gesteuert werden, bringen in kurzen Läufen keinen Gewinn, von vorn gelernt wie von einem fertigen Netz aus („Steuerung im Training verglichen“). Die Kopie liegt als `live_steering.patch` bereit. | mit dem Netz von 8d noch einmal prüfen |
 | Aufstehen (E11 R3) | Die Bewegungen für Training 9 sind fertig und geprüft (`~/nebenan_t9.pt`), Training und Auswertung passen mit ihnen auf die Grafikkarte. Am 27. Dezember sind sie neu geschrieben, seit die Bibliothek Figuren auf dem Bauch nicht mehr falsch dreht („Aufstehen vom Bauch“). In kurzen Läufen lernt ein Netz damit aufzustehen, aus der Rückenlage nur, wenn es sie zuerst 340 Epochen lang allein übt („Rückenlage“). Das steht seit dem 28. Dezember im Rezept. Es fehlt nur das Training selbst. | nach 8d |
 | Korrekturen hinter dem Netz | Gemessen am 29. Dezember mit elf kurzen Netzen: Das Nachgreifen der Beine schadet und ist heraus, damit stürzt die Figur rund ein Fünftel seltener. Das Mitdrehen und das Nachgreifen der Arme helfen und bleiben („Korrekturen hinter dem Netz gemessen“). | mit dem Netz von 8d wiederholen |

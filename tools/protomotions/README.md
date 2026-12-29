@@ -3986,8 +3986,9 @@ nicht der Bibliothek.
 
 ## Offen
 
-- **Das Training** und was dabei an Zusatzträgheit und Belohnung nachzustellen ist. Dämpfung und Steifigkeit der Federn
-  sind verglichen.
+- **Das Training** und was dabei an der Belohnung nachzustellen ist. Dämpfung, Steifigkeit und Zusatzträgheit der Federn
+  sind verglichen; bei der Zusatzträgheit fehlt noch die zweite Runde für 0,04 („Zusatzträgheit verglichen“ in
+  `docs/Roadmap.md`).
 - **Training 8 ist angehalten** (Epoche 405, siehe oben) und startet erst wieder auf Wort des Nutzers, von vorn, mit
   der Figur, den Daten und dem Rezept von heute (siehe „Bekannte Punkte abgearbeitet“). Dann messen bei etwa Epoche
   1000 und 3000 gegen Training 6, mit `pick_checkpoint.py`. Danach Rauschen auf dem Tempo beim Start und Stücke um die Wechsel
@@ -4011,7 +4012,8 @@ nicht der Bibliothek.
 - **Die Bank im Training:** Bisher lernt das Netz auf aufgenommenen Bewegungen nach den Bänken. Liefe die Steuerung über
   die Bank in ProtoMotions mit, erlebte das Netz die Wechsel so, wie sie im Spiel kommen, mit seinen eigenen Fehlern.
   Der größte Hebel und der größte Umbau, mehrere Tage; Training 7 mit neu aufgenommenen Bewegungen ist der kleine
-  Schritt dahin.
+  Schritt dahin. Seit dem 26. Dezember 2026 gebaut und verglichen: In kurzen Läufen bringt es keinen Gewinn („Steuerung
+  im Training verglichen“ in `docs/Roadmap.md`), mit dem Netz von 8d wird es noch einmal geprüft.
 - **Die Grenzen der Gelenke in den Aufnahmen** (erledigt am 23. Dezember 2026, siehe „Übrige Gelenke an ihre Grenzen“
   in `docs/Roadmap.md`): Die Umrechnung dreht die Gelenke an ihre Grenzen zurück. In 0,76 % der Bilder von 8d liegt noch
   eines mehr als 5° darüber, meist ein Oberarm in `ArmsBehindBack` oder dessen Spiegelbild, dann die Füße. Beides bleibt
