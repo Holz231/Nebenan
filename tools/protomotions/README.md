@@ -3303,6 +3303,11 @@ done | sed 's/.*falls \([0-9]*\), error \([0-9.]*\).*/\1 \2/' |
   awk -v c="$c" '{ f += $1; e += $2; n += 1 } END { printf "%s: %d falls, error %.3f m\n", c, f, e / n }'; done
 ```
 
+**Seit dem 29. Dezember 2026 mit kurzen Netzen nach dem Rezept von 8d gemessen:** Das Nachgreifen der Beine schadet,
+ohne es stürzen die länger gelernten 17 bis 23 % seltener; das der Arme und das Mitdrehen helfen. Zahlen unter
+„Korrekturen hinter dem Netz gemessen“ in `docs/Roadmap.md`. Mit dem Netz von 8d wiederholen: Die vier Teile einzeln
+schaltet `track_corrections.patch`, verglichen wird mit `track_corrections.py`, beide in `tools/measure`.
+
 ## Training 9: aufstehen aus echten Lagen (E11 R3, vorbereitet am 15. Dezember 2026)
 
 **Wozu:** Im Spiel liegt eine gestürzte Figur nie genau wie im ersten Bild einer Aufnahme vom Aufstehen. R2

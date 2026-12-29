@@ -19305,6 +19305,8 @@ Zusätzlich ein Build mit allen Warnungen.
 „Training 8c messen“. **Offen, zu messen auf dem PC:** `nbTrackFollowTurn` und `nbTrackReachTarget` wirken hinter jedem
 Netz, auch hinter dem residualen von Training 8. Eingestellt wurden sie an Training 5 und 6, im Training gab es sie nie,
 und an den Armen wirken beide zugleich (0,75 und 0,8). Mit dem fertigen Netz von Training 8 mit und ohne beide messen.
+Mit elf kurzen Netzen nach dem Rezept von 8d ist das seit dem 29. Dezember 2026 gemessen („Korrekturen hinter dem Netz
+gemessen“).
 
 **Geprüft und in Ordnung:** keine Debug-Ausgaben, Umgebungsvariablen oder TODO-Reste in der Bibliothek; die Skripte
 `eval2xx.py` sind alle in der Doku genannt; die 44 verdeckten Variablen (`-Wshadow`) sind gewollt lokale Blöcke; die
@@ -20399,6 +20401,71 @@ deutlich anders, im Mittel 3,1° und in 23 % der Bilder mehr als 5° (in `Neutra
 alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Training 6 endete am 12. Dezember und hat weder
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
+
+### Korrekturen hinter dem Netz gemessen: Das Nachgreifen der Beine schadet (29. Dezember 2026)
+
+Auf Wunsch des Nutzers („Ja, messen“). Es zählt für Proto. Die Bibliothek legt auf die Ziele des Netzes noch zwei
+Korrekturen zur Animation hin, die im Training nicht vorkommen (`nbTrackFollowTurn`, `nbTrackReachTarget`). **Eines
+davon schadet: Das Nachgreifen der Beine, das Hüfte und Knie zum Fuß der Animation dreht, macht die Figur unsicherer.
+Ohne es stürzen die lange gelernten kurzen Netze 23 % seltener, mit dem Gamepad 62 %, gestoßen 33 %. Die Füße rutschen
+dann auch 4 % langsamer, sind aber 6 bis 7 mm weiter von der Animation weg. Das Mitdrehen und das Nachgreifen der Arme
+helfen.** An der Bibliothek ist nichts geändert, ob das Nachgreifen der Beine wegfällt, entscheidet der Nutzer.
+
+**Die vier Teile.** Die erste Korrektur, das Mitdrehen, dreht die Gelenke zur Haltung der Animation:
+
+- Rumpf, Hals und Kopf um 15 % des Fehlers
+- die Arme um 75 %
+
+Die zweite, das Nachgreifen, dreht sie so, dass das Ende näher an seine Stelle in der Animation kommt:
+
+- Schulter und Ellbogen zur Hand, Stärke 0,8
+- Hüfte und Knie zum Fuß, Stärke 0,45
+
+Eingestellt wurden beide an Training 5 und 6. Das Nachgreifen brachte damals ein Drittel weniger Stürze.
+
+**Wie gemessen.** Neun Netze nach dem Rezept von 8d, drei mit 340 Epochen, zwei mit 850, vier mit 1 870 bis 2 210. Jedes
+steuert die Figur in 36 Stilen, für jede Einstellung genau gleich gesteuert (`track_corrections.py`, 144 Läufe je
+Zeile). Die Regel stand vorher fest: Ein Teil ist schuld, wenn die mittleren und die alten Netze ohne ihn im Mittel
+mindestens 10 % seltener stürzen und mindestens fünf der sechs seltener.
+
+| Stürze je Minute auf den Füßen | 4 alte Netze | 2 mittlere | 3 junge | Hände, alte Netze | Füße | Ruckeln |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| beide Korrekturen, wie heute | 0,341 | 1,69 | 8,9 | 52 mm | 94 mm | 193 m/s³ |
+| keine | 0,272 (−20 %) | 1,38 (−18 %) | 8,4 (−6 %) | +37 % | +7 % | −11 % |
+| nur das Mitdrehen | 0,260 (−24 %) | 1,33 (−21 %) | 8,5 (−4 %) | +22 % | +7 % | −9 % |
+| nur das Nachgreifen | 0,392 (+15 %) | 1,73 (+2 %) | 9,1 (+2 %) | +7 % | +0 % | −2 % |
+| **alles außer dem Nachgreifen der Beine** | **0,264 (−23 %)** | **1,41 (−17 %)** | **8,6 (−3 %)** | **−2 %** | **+7 %** | **−4 %** |
+
+Ohne das Nachgreifen der Beine stürzen alle neun Netze seltener, ohne das der Hände stürzen die zwei alten Netze, die
+damit gemessen sind, 7 und 9 % öfter. Rumpf und Arme des Mitdrehens sind nur zusammen gemessen. Für die jungen Netze ist
+der Gewinn klein, sie stürzen ohnehin fast neunmal je Minute. Die erste, strengere Regel, 10 % weniger in jedem Alter,
+erfüllt deshalb keine Einstellung.
+
+**Die Gegenprobe,** ebenfalls mit vorher festgelegten Grenzen, heute gegen ohne das Nachgreifen der Beine:
+
+| | heute | ohne | Änderung |
+| --- | ---: | ---: | ---: |
+| zwei Netze, die nicht an der Auswahl beteiligt waren, neue Steuerung, Stürze je Minute | 0,58 / 1,06 | 0,29 / 0,68 | −50 / −36 % |
+| Gamepad, 4 alte Netze | 0,190 | 0,072 | −62 % |
+| Gamepad, 2 mittlere Netze | 0,61 / 0,89 | 0,44 / 0,95 | −28 / +7 % |
+| Stöße wie im Training, 4 alte Netze | 0,67 | 0,45 | −33 % |
+| Stöße, 2 mittlere Netze | 3,4 | 2,5 | −25 % |
+| steht nach einem Sturz in 20 s wieder, 2 Netze, je 720 Stürze | 98,9 / 99,9 % | 97,9 / 99,2 % | −1,0 / −0,7 Punkte |
+| Füße, die am Boden aufdrücken, rutschen im Mittel, 6 Netze | 0,125 m/s | 0,120 m/s | −4 % |
+| Netz von Training 6, Stürze je Minute | 0 | 0 | gleich |
+| Netz von Training 6, Füße von der Animation weg | 79 mm | 85 mm | +7 % |
+
+**Warum,** ist nicht gemessen. Vermutlich setzt das Netz den Fuß manchmal mit Absicht neben die Animation, um das
+Gleichgewicht zu halten, und die Korrektur dreht ihn zurück.
+
+**Empfehlung:** das Nachgreifen der Beine aus der Bibliothek nehmen und die drei anderen Teile lassen. Das sind kurze
+Netze; mit dem von 8d wird es wiederholt.
+
+**Nebenbei: Messen im Spiel geht rund zehnmal schneller.** Bisher lud jeder Lauf sein eigenes Netz, 27 MB. Allein
+braucht einer 2 s, elf nebeneinander je rund 9, vermutlich weil elf Netze nicht in den Zwischenspeicher des Prozessors
+passen. Teilen sich alle eines, brauchen 22 Läufe 4,8 statt 18,2 s, mit denselben Ausgaben. Dazu spielt
+`nebenan_match_check` jeden Lauf dreimal, um zu prüfen, dass immer dasselbe herauskommt; für einen Vergleich reicht
+einmal. Beides kann bisher nur die Messkopie `track_corrections.patch`.
 
 ### Rückenlage: Zuerst allein geübt, lernt das Netz auch sie (28. Dezember 2026)
 
@@ -21662,15 +21729,16 @@ sind die der heutigen Bibliothek, bis auf höchstens 0,2° an einzelnen Knochen,
 und der Simulator ist auf dem heutigen Stand. Die Federn sind verglichen und bleiben („Federn verglichen“, „Steifigkeit
 verglichen“). Was darüber hinaus fehlt, nachgeführt am 26. Dezember:
 
-**Reihenfolge für Proto, Stand 28. Dezember 2026.** Für 8d fehlt nichts: Daten, Simulator und Rezept sind auf dem
+**Reihenfolge für Proto, Stand 29. Dezember 2026.** Für 8d fehlt nichts: Daten, Simulator und Rezept sind auf dem
 heutigen Stand. Auch vor 8d ist für Proto nichts mehr offen: Die Bewegungen für Training 9 sind berichtigt und neu
 geschrieben („Aufstehen vom Bauch“). Auch das Rezept von Training 9 ist fertig, mit der Vorübung der Rückenlage
-(„Rückenlage“). Eins geht schon jetzt, ohne 8d aufzuhalten: die Korrekturen hinter dem Netz mit den kurzen Netzen messen
-(Tabelle). Der Rest nach dem Zeitpunkt, an dem er möglich ist; Einzelheiten stehen in der Tabelle darunter.
+(„Rückenlage“). Die Korrekturen hinter dem Netz sind gemessen: Das Nachgreifen der Beine schadet, ob es wegfällt,
+entscheidet der Nutzer („Korrekturen hinter dem Netz gemessen“). Der Rest nach dem Zeitpunkt, an dem er möglich ist;
+Einzelheiten stehen in der Tabelle darunter.
 
 **Mit dem Netz von 8d:**
 
-1. **Steuerung im Training** noch einmal prüfen, die Messkopie liegt bereit.
+1. **Steuerung im Training** und die **Korrekturen hinter dem Netz** noch einmal prüfen, die Messkopien liegen bereit.
 2. **Restliches Ruckeln:** ansehen, ob man es im Spiel überhaupt bemerkt.
 3. **Clips mit weitem Weg,** etwa eine Rolle: messen, ob das Netz ihnen folgt.
 
@@ -21689,7 +21757,7 @@ geschrieben („Aufstehen vom Bauch“). Auch das Rezept von Training 9 ist fert
 | Zusatzträgheit der Gelenke | Erledigt am 26. Dezember: keine, halb und doppelt so viel sind nicht besser, 0,02 bleibt („Zusatzträgheit verglichen“). | erledigt |
 | Die Bank im Training | Verglichen am 26. Dezember: Figuren, die im Training wie im Spiel gesteuert werden, bringen in kurzen Läufen keinen Gewinn, von vorn gelernt wie von einem fertigen Netz aus („Steuerung im Training verglichen“). Die Kopie liegt als `live_steering.patch` bereit. | mit dem Netz von 8d noch einmal prüfen |
 | Aufstehen (E11 R3) | Die Bewegungen für Training 9 sind fertig und geprüft (`~/nebenan_t9.pt`), Training und Auswertung passen mit ihnen auf die Grafikkarte. Am 27. Dezember sind sie neu geschrieben, seit die Bibliothek Figuren auf dem Bauch nicht mehr falsch dreht („Aufstehen vom Bauch“). In kurzen Läufen lernt ein Netz damit aufzustehen, aus der Rückenlage nur, wenn es sie zuerst 340 Epochen lang allein übt („Rückenlage“). Das steht seit dem 28. Dezember im Rezept. Es fehlt nur das Training selbst. | nach 8d |
-| Korrekturen hinter dem Netz | Die Bibliothek dreht die Ziele des Netzes an Rumpf und Armen und an Armen und Beinen noch ein Stück zur Animation (`nbTrackFollowTurn`, `nbTrackReachTarget`). Eingestellt ist das an den Netzen von Training 5 und 6, im Training gibt es das nicht. Mit einem Netz nach dem Rezept von 8d ist nie gemessen, ob es hilft oder schadet. Der Schalter ist da (`nebenan_match_check --corrections`), die kurzen Netze vom 28. Dezember reichen für einen ersten Vergleich. | jetzt möglich, ohne Training, mit dem Netz von 8d wiederholen |
+| Korrekturen hinter dem Netz | Gemessen am 29. Dezember mit elf kurzen Netzen: Das Nachgreifen der Beine schadet, ohne es stürzt die Figur ein Fünftel seltener, die anderen drei Teile bleiben („Korrekturen hinter dem Netz gemessen“). Noch nicht geändert. | der Nutzer entscheidet, mit dem Netz von 8d wiederholen |
 | Fallen und Auffangen im Netz (E11) | Heute verlässt eine Figur, die zu weit von ihrer Animation liegt, das Netz und wird schlaff. Das Netz muss lernen, zu fallen, sich abzufangen und selbst aufzustehen. Steht es selbst auf, geht die Animation ihm dabei schon nach, wie im Training (gemessen am 26. Dezember). | mit Training 9 |
 | Clips des Spiels, die weit über den Boden gehen | Unter einem Clip steht die Animation fest, das neue Rezept lernt mit einer, die nachgeht. Im Stehen fehlt nichts, eine Rolle etwa ist nicht gemessen. Bei Bedarf kann die Animation auch unter einem Clip nachgehen, zwei Zeilen in `figure_steer.c`. | mit dem Netz von 8d messen |
 | Weiterlaufen nach dem Auffangen (E2) | Nach dem Auffangen steht die Vorlage 0,1 s still. Läuft sie gleich weiter, stürzt die Figur mit dem Netz von Training 6 ein Fünftel seltener. Gemessen, nicht gebaut („Nach dem Auffangen“). Das zählt für das Spiel mit dem Netz. | ohne Training möglich, der Nutzer entscheidet |

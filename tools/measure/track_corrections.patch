@@ -1,0 +1,339 @@
+diff --git a/src/figure.c b/src/figure.c
+index 6bf9055..2ab1799 100644
+--- a/src/figure.c
++++ b/src/figure.c
+@@ -15169,6 +15169,14 @@ float nbFigure_GetTrackError( nbFigureId figureId )
+ 	return f == NULL || f->state != nb_figureTracked ? 0.0f : nbTrackError( f );
+ }
+ 
++bool nbMeasureTrack( const nbFigure* f, float* values );
++NB_API bool nbFigure_MeasureTrack( nbFigureId figureId, float* values );
++bool nbFigure_MeasureTrack( nbFigureId figureId, float* values )
++{
++	nbFigure* f = nbGetFigureFromId( figureId, NULL );
++	return f != NULL && f->state == nb_figureTracked && nbMeasureTrack( f, values );
++}
++
+ float nbFigureTrackGround( nbFigureId figureId )
+ {
+ 	nbFigure* f = nbGetFigureFromId( figureId, NULL );
+diff --git a/src/figure_track.c b/src/figure_track.c
+index 00987f2..36a8b6f 100644
+--- a/src/figure_track.c
++++ b/src/figure_track.c
+@@ -29,6 +29,8 @@
+ 
+ #include "nebenan/nebenan.h"
+ 
++#include <stdio.h>
++#include <stdlib.h>
+ #include <math.h>
+ #include <stdint.h>
+ #include <string.h>
+@@ -213,6 +215,8 @@ typedef struct nbTrack
+ 	b3Vec3 drift;
+ 	// The same distance with the arms of the humanoid left out, which the figure falls by, see NB_TRACK_LOST
+ 	float lostError;
++	// Measuring copy
++	float measured[4];
+ 	// The velocity the ghost had over its last update to go after the bones, see nbTrackPulled, and since the last pose
+ 	// kept the seconds the animation went on and how far the ghost went after the bones
+ 	b3Vec3 pulled;
+@@ -891,6 +895,24 @@ b3Vec3 nbTrackReachTurn( b3Vec3 lever, b3Vec3 endError, b3Vec3 jointError, float
+ 	return angle > 0.26f ? b3MulSV( 0.26f / angle, turn ) : turn;
+ }
+ 
++// Measuring copy: NB_CORRECTIONS="TRUNK ARM HAND FOOT" multiplies how strong the four parts of the corrections behind
++// the network are, one each without it
++static float nbMeasureShare( int part )
++{
++	static int read = 0;
++	static float shares[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
++	if ( read == 0 )
++	{
++		const char* text = getenv( "NB_CORRECTIONS" );
++		if ( text != NULL && sscanf( text, "%f %f %f %f", shares, shares + 1, shares + 2, shares + 3 ) != 4 )
++		{
++			abort();
++		}
++		read = 1;
++	}
++	return shares[part];
++}
++
+ // The target of a joint of an arm or a leg turned so that the end of the limb comes closer to where it is in the
+ // animation, see nbTrackReachTurn. The spring and its torque stay as they are.
+ static b3Quat nbTrackReachTarget( const nbFigure* f, const nbTrack* track, int bone, b3Quat target )
+@@ -922,6 +944,7 @@ static b3Quat nbTrackReachTarget( const nbFigure* f, const nbTrack* track, int b
+ 		return target;
+ 	}
+ 	float gain = end == nb_humanoidHandLeft || end == nb_humanoidHandRight ? NB_TRACK_REACH_HAND : NB_TRACK_REACH_FOOT;
++	gain *= nbMeasureShare( end == nb_humanoidHandLeft || end == nb_humanoidHandRight ? 2 : 3 );
+ 	b3Vec3 now = nbTrackPlace( track->bodies, end );
+ 	b3Vec3 joint = nbTrackPlace( track->bodies, bone );
+ 	b3Vec3 turn = nbTrackReachTurn( b3Sub( now, joint ), b3Sub( nbTrackPlace( track->motion, end ), now ),
+@@ -993,14 +1016,14 @@ static float nbTrackFollowShare( int bone )
+ 		case nb_humanoidChest:
+ 		case nb_humanoidNeck:
+ 		case nb_humanoidHead:
+-			return NB_TRACK_FOLLOW_TRUNK;
++			return NB_TRACK_FOLLOW_TRUNK * nbMeasureShare( 0 );
+ 		case nb_humanoidUpperArmLeft:
+ 		case nb_humanoidForearmLeft:
+ 		case nb_humanoidHandLeft:
+ 		case nb_humanoidUpperArmRight:
+ 		case nb_humanoidForearmRight:
+ 		case nb_humanoidHandRight:
+-			return NB_TRACK_FOLLOW_ARM;
++			return NB_TRACK_FOLLOW_ARM * nbMeasureShare( 1 );
+ 		default:
+ 			return 0.0f;
+ 	}
+@@ -1196,6 +1219,8 @@ static void nbTrackSee( nbFigure* f, nbTrack* track )
+ 	float farthest = 0.0f;
+ 	float farthestKept = 0.0f;
+ 	bool humanoid = f->boneCount == nb_humanoidBoneCount;
++	b3Vec3 pelvisWay = b3Vec3_zero;
++	float measured[4] = { 0 };
+ 	for ( int i = 0; i < f->boneCount; ++i )
+ 	{
+ 		b3BodyId body = f->bones[i].bodyId;
+@@ -1209,6 +1234,18 @@ static void nbTrackSee( nbFigure* f, nbTrack* track )
+ 			if ( track->hasAimed )
+ 			{
+ 				float off = b3Length( b3SubPos( now.p, track->aimed[i].p ) );
++				if ( humanoid )
++				{
++					// How far hands, feet and all bones are from where they were sent, against the pelvis, and all bones
++					// in the world
++					b3Vec3 way = b3SubPos( now.p, track->aimed[i].p );
++					pelvisWay = i == 0 ? way : pelvisWay;
++					float posed = b3Length( b3Sub( way, pelvisWay ) );
++					measured[0] += i == nb_humanoidHandLeft || i == nb_humanoidHandRight ? 0.5f * posed : 0.0f;
++					measured[1] += i == nb_humanoidFootLeft || i == nb_humanoidFootRight ? 0.5f * posed : 0.0f;
++					measured[2] += posed / (float)( nb_humanoidBoneCount - 1 );
++					measured[3] += off / (float)nb_humanoidBoneCount;
++				}
+ 				farthest = b3MaxFloat( farthest, off );
+ 				bool arm = humanoid && nb_humanoidUpperArmLeft <= i && i <= nb_humanoidHandRight;
+ 				farthestKept = arm ? farthestKept : b3MaxFloat( farthestKept, off );
+@@ -1246,6 +1283,7 @@ static void nbTrackSee( nbFigure* f, nbTrack* track )
+ 		bool still = track->hasAimed && farthest <= NB_TRACK_CALM_NEAR && b3Length( track->drift ) <= NB_TRACK_CALM_NEAR;
+ 		track->calm = still ? track->calm + 1.0f / t->controlHz : 0.0f;
+ 		track->error = farthest;
++		memcpy( track->measured, measured, sizeof( measured ) );
+ 		track->lostError = farthestKept;
+ 		track->hasAimed = true;
+ 		track->groundHeight = track->aheadGround[0];
+@@ -1637,6 +1675,16 @@ void nbTrackKeep( nbFigure* f )
+ 	track->pulledWay = b3Vec3_zero;
+ }
+ 
++bool nbMeasureTrack( const nbFigure* f, float* values )
++{
++	if ( f->track == NULL )
++	{
++		return false;
++	}
++	memcpy( values, f->track->measured, sizeof( f->track->measured ) );
++	return true;
++}
++
+ bool nbTrackShown( const nbFigure* f, int bone, b3WorldTransform* transform, b3Vec3* velocity )
+ {
+ 	const nbTrack* track = f->track;
+diff --git a/tools/protomotions/sim/match_check.c b/tools/protomotions/sim/match_check.c
+index 134f137..c14494b 100644
+--- a/tools/protomotions/sim/match_check.c
++++ b/tools/protomotions/sim/match_check.c
+@@ -70,6 +70,9 @@
+ #define _CRT_SECURE_NO_WARNINGS
+ #include "nebenan/nebenan.h"
+ 
++#include <sys/wait.h>
++#include <unistd.h>
++
+ #include <math.h>
+ #include <stdint.h>
+ #include <stdio.h>
+@@ -335,6 +338,63 @@ static bool toggling = false;
+ static float toggleOn = 3.0f, toggleOff = 3.0f;
+ static int togglePhase, toggleSince, toggleAsked, toggleWindow, toggleKind, toggleSteps;
+ static int stops, retracks, retrackFalls, askNever, animatedUpdates, trackedUpdates;
++
++// Measuring copy: the jerk of the bones, how fast their acceleration changes, over four places a decision apart between
++// which the network drove the figure, and only where it goes on driving it for half a second, so a fall does not count
++static float tremblings[400000];
++static int trembled;
++static b3Pos trembleAt[4][BONES];
++static float trembleWait[16];
++static int trembleHeld, trembleTurn;
++
++NB_API bool nbFigure_MeasureTrack( nbFigureId figureId, float* values );
++static double offSums[4];
++static int offCount;
++
++static int SortFloats( const void* a, const void* b )
++{
++	float x = *(const float*)a, y = *(const float*)b;
++	return x < y ? -1 : x > y;
++}
++
++static void TrembleWatch( nbFigureId f, bool tracked )
++{
++	trembleTurn += 1;
++	if ( tracked == false )
++	{
++		trembleHeld = 0;
++		return;
++	}
++	if ( trembleTurn % 2 )
++	{
++		return;
++	}
++	for ( int i = 0; i < BONES; ++i )
++	{
++		trembleAt[0][i] = trembleAt[1][i];
++		trembleAt[1][i] = trembleAt[2][i];
++		trembleAt[2][i] = trembleAt[3][i];
++		trembleAt[3][i] = b3Body_GetPosition( nbFigure_GetBody( f, i ) );
++	}
++	trembleHeld += 1;
++	if ( trembleHeld < 4 )
++	{
++		return;
++	}
++	float sum = 0.0f;
++	for ( int i = 0; i < BONES; ++i )
++	{
++		b3Vec3 a = b3SubPos( trembleAt[3][i], trembleAt[0][i] ), b = b3SubPos( trembleAt[2][i], trembleAt[1][i] );
++		sum += b3Length( b3Sub( a, b3MulSV( 3.0f, b ) ) ) * 27000.0f / BONES;
++	}
++	// it counts half a second later, if the network still drives the figure then
++	int slot = trembleHeld % 16;
++	if ( trembleHeld >= 4 + 15 && trembled < 400000 )
++	{
++		tremblings[trembled++] = trembleWait[slot];
++	}
++	trembleWait[slot] = sum;
++}
+ static int retracksRun, retrackFallsRun;
+ static bool retrackRun;
+ static float retrackSoonest;
+@@ -609,6 +669,16 @@ static void RunPart( Scene* s, const Part* part, Watch* w, float start )
+ 		nbWorld_Step( s->world, 1.0f / RATE, nbGetSubStepCount( RATE ) );
+ 
+ 		int state = nbFigure_GetState( f );
++		TrembleWatch( f, state == nb_figureTracked );
++		float offs[4];
++		if ( nbFigure_MeasureTrack( f, offs ) )
++		{
++			for ( int i = 0; i < 4; ++i )
++			{
++				offSums[i] += offs[i];
++			}
++			offCount += 1;
++		}
+ 		if ( toggling )
+ 		{
+ 			if ( stoppedNow )
+@@ -1499,6 +1569,23 @@ static int Raw( void )
+ 	return 0;
+ }
+ 
++static void TrembleTell( void )
++{
++	double sum = 0.0;
++	for ( int i = 0; i < trembled; ++i )
++	{
++		sum += tremblings[i];
++	}
++	qsort( tremblings, (size_t)trembled, sizeof( float ), SortFloats );
++	int last = trembled - 1;
++	printf( "tremble  %d windows, jerk %.1f in the mean, %.1f median, %.1f 95th percentile\n", trembled,
++			trembled ? sum / trembled : 0.0, trembled ? (double)tremblings[trembled / 2] : 0.0,
++			trembled ? (double)tremblings[(int)( 0.95 * last )] : 0.0 );
++	double n = offCount > 0 ? offCount : 1;
++	printf( "offs     hands %.4f feet %.4f bones %.4f m against the pelvis, bones %.4f m in the world\n", offSums[0] / n,
++			offSums[1] / n, offSums[2] / n, offSums[3] / n );
++}
++
+ int main( int argc, char** argv )
+ {
+ 	int a = 1;
+@@ -1525,6 +1612,48 @@ int main( int argc, char** argv )
+ 		}
+ 		a += 2;
+ 	}
++	// NB_SERVE=JOBS: a line of the input a run, the file it writes to and its arguments behind --track, JOBS at a time.
++	// All share the memory of the one network.
++	if ( getenv( "NB_SERVE" ) != NULL )
++	{
++		static char lines[512][1024];
++		static char* words[64];
++		int jobs = atoi( getenv( "NB_SERVE" ) ), lineCount = 0, running = 0, mine = -1;
++		while ( lineCount < 512 && fgets( lines[lineCount], sizeof( lines[0] ), stdin ) != NULL )
++		{
++			++lineCount;
++		}
++		for ( int i = 0; i < lineCount && mine < 0; ++i )
++		{
++			if ( running == jobs )
++			{
++				wait( NULL );
++				--running;
++			}
++			mine = fork() == 0 ? i : -1;
++			++running;
++		}
++		if ( mine < 0 )
++		{
++			while ( wait( NULL ) > 0 )
++			{
++			}
++			return 0;
++		}
++		argc = 1;
++		words[0] = argv[0];
++		char* file = strtok( lines[mine], " \n" );
++		for ( char* word = strtok( NULL, " \n" ); word != NULL && argc < 64; word = strtok( NULL, " \n" ) )
++		{
++			words[argc++] = word;
++		}
++		argv = words;
++		a = 1;
++		if ( freopen( file, "w", stdout ) == NULL )
++		{
++			return 1;
++		}
++	}
+ 	if ( a + 1 < argc && strcmp( argv[a], "--bank" ) == 0 )
+ 	{
+ 		FILE* file = fopen( argv[a + 1], "rb" );
+@@ -1656,7 +1785,7 @@ int main( int argc, char** argv )
+ 			count += 1;
+ 		}
+ 	}
+-	else if ( strcmp( argv[a], "random" ) == 0 && a + 2 < argc )
++	else if ( strcmp( argv[a], "random" ) == 0 && a + 2 < argc && ( atexit( TrembleTell ), true ) )
+ 	{
+ 		int motions = atoi( argv[a + 1] );
+ 		float seconds = (float)atof( argv[a + 2] );
+@@ -1758,12 +1887,15 @@ int main( int argc, char** argv )
+ 	}
+ 
+ 	uint32_t one, again, four;
+-	if ( Run( parts, count, 1, &one, true ) == 0 || Run( parts, count, 1, &again, false ) == 0 ||
+-		 Run( parts, count, 4, &four, false ) == 0 )
++	bool once = getenv( "NB_ONCE" ) != NULL;
++	if ( Run( parts, count, 1, &one, true ) == 0 || ( once == false && ( Run( parts, count, 1, &again, false ) == 0 ||
++		 Run( parts, count, 4, &four, false ) == 0 ) ) )
+ 	{
+ 		printf( "the figure could not be made\n" );
+ 		return 1;
+ 	}
++	again = once ? one : again;
++	four = once ? one : four;
+ 	printf( "bones at the end 0x%08x, again 0x%08x, with four threads 0x%08x: %s\n", one, again, four,
+ 			one == again && one == four ? "the same" : "NOT the same" );
+ 	nbDestroyMotionBank( bank );
