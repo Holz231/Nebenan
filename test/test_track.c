@@ -643,7 +643,8 @@ static int TrackGroundTest( void )
 // poses from before it, see nbTrackKeep: as many catches as far apart, the ghost as close. That changed it from
 // 0x50d3b049.
 // Since 26 December 2026 a step has 8 substeps, see nbGetSubStepCount. That changed it from 0xdef6bcae.
-#define NB_EXPECTED_TRACK_CATCH_HASH 0x04ec3063u
+// Since 29 December 2026 the legs are the network's alone, see NB_TRACK_REACH_HAND. That changed it from 0x04ec3063.
+#define NB_EXPECTED_TRACK_CATCH_HASH 0x88a9fa8bu
 
 // A bank of one motion of frames at 30 frames a second in the rest pose, both feet down, its root standing for the
 // first frames given and then going ahead along +z, faster by 2 m/s every second up to speed, in the format of
@@ -778,7 +779,8 @@ static int TrackCatchTest( void )
 // sleep, see TrackLeaveTest. That changed it from 0xb7a6c542. Since 24 December 2026 the swing limits turn their axis
 // in every substep, see SwingLimitThinTest. That changed it from 0x229c30dc.
 // Since 26 December 2026 a step has 8 substeps, see nbGetSubStepCount. That changed it from 0x47522284.
-#define NB_EXPECTED_TRACK_STOP_HASH 0x0f150571u
+// Since 29 December 2026 the legs are the network's alone, see NB_TRACK_REACH_HAND. That changed it from 0x0f150571.
+#define NB_EXPECTED_TRACK_STOP_HASH 0x102c87d6u
 
 // The largest step of a bone between two sets of transforms, in meters
 static float TrackMost( const b3WorldTransform* a, const b3WorldTransform* b )
@@ -1457,7 +1459,8 @@ static int TrackCatchArmTest( void )
 // the bones before a catch is forgotten with the poses from before it, see nbTrackKeep. That changed it from
 // 0x36fc0f6e.
 // Since 26 December 2026 a step has 8 substeps, see nbGetSubStepCount. That changed it from 0x7e9439a1.
-#define NB_EXPECTED_TRACK_ANIMATION_HASH 0x4f4746cbu
+// Since 29 December 2026 the legs are the network's alone, see NB_TRACK_REACH_HAND. That changed it from 0x4f4746cb.
+#define NB_EXPECTED_TRACK_ANIMATION_HASH 0x73fc3753u
 
 // A figure that follows its animation falls where a bone stays past half a meter for 0.3 s, at once where a bone goes
 // past 0.75 m or its anchor bone past half a meter, and the time starts again where the bone comes back. The bones of
@@ -1495,7 +1498,7 @@ static int TrackLostTest( void )
 	return 0;
 }
 
-// The turn that brings a hand or a foot closer: none without an error, across the lever and the error, padded where the
+// The turn that brings a hand closer: none without an error, across the lever and the error, padded where the
 // limb is short, without what the joint itself is off, and never past 0.26 radians
 static int TrackReachTest( void )
 {
@@ -1516,6 +1519,70 @@ static int TrackReachTest( void )
 
 	b3Vec3 far = nbTrackReachTurn( lever, ( b3Vec3 ){ 2.0f, 0.0f, 0.0f }, b3Vec3_zero, 0.8f );
 	ENSURE( fabsf( b3Length( far ) - 0.26f ) < 1.0e-6f );
+	return 0;
+}
+
+// The target of the joint between a bone and its parent as Box3D has it, that of a hinge as a turn about z
+static b3Quat TrackTargetOf( nbFigureId figure, int bone, int parent )
+{
+	b3BodyId body = nbFigure_GetBody( figure, bone ), other = nbFigure_GetBody( figure, parent );
+	b3JointId joints[8];
+	int count = b3Body_GetJoints( body, joints, 8 );
+	for ( int i = 0; i < count; ++i )
+	{
+		b3BodyId a = b3Joint_GetBodyA( joints[i] ), b = b3Joint_GetBodyB( joints[i] );
+		if ( B3_ID_EQUALS( a, other ) || B3_ID_EQUALS( b, other ) )
+		{
+			return b3Joint_GetType( joints[i] ) == b3_revoluteJoint
+					   ? ( b3Quat ){ { 0.0f, 0.0f, b3RevoluteJoint_GetTargetAngle( joints[i] ) }, 0.0f }
+					   : b3SphericalJoint_GetTargetRotation( joints[i] );
+		}
+	}
+	return ( b3Quat ){ b3Vec3_zero, 0.0f };
+}
+
+// The corrections behind the network turn the targets of arms and trunk, never those of the legs, see
+// NB_TRACK_REACH_HAND: a walking figure at its first decision, with them and without
+static int TrackLegsTest( void )
+{
+	TrackNet net;
+	MakePosesNet( &net, 1 );
+	nbTracker* tracker = nbCreateTracker( net.data, net.size );
+	size_t size;
+	unsigned char* data = MakeMoveBank( &size, 120, 0, 2.0f );
+	nbMotionBank* bank = nbCreateMotionBank( data, size );
+	free( data );
+	b3Quat targets[2][TRACK_BONES] = { 0 };
+	for ( int plain = 0; plain < 2; ++plain )
+	{
+		TrackScene scene;
+		CreateTrackScene( &scene, 1, true );
+		nbFigure_SetMotionBank( scene.figure, bank );
+		nbFigure_SetTrackCorrections( scene.figure, plain == 0, plain == 0 );
+		nbSteer walk = { b3MulSV( 2.0f, ( b3Vec3 ){ sinf( 0.4f ), 0.0f, cosf( 0.4f ) } ), 0.4f, true, false };
+		nbFigure_Steer( scene.figure, &walk );
+		for ( int step = 0; step < 30; ++step )
+		{
+			nbWorld_Step( scene.world, 1.0f / 60.0f, 8 );
+		}
+		ENSURE( nbFigure_TrackAnimation( scene.figure, tracker ) );
+		nbWorld_Step( scene.world, 1.0f / 60.0f, 8 );
+		for ( int i = 1; i < TRACK_BONES; ++i )
+		{
+			targets[plain][i] = TrackTargetOf( scene.figure, i, scene.bones[i].parent );
+			ENSURE( targets[plain][i].s != 0.0f || targets[plain][i].v.z != 0.0f );
+		}
+		DestroyTrackScene( &scene );
+	}
+	for ( int i = nb_humanoidThighLeft; i <= nb_humanoidFootRight; ++i )
+	{
+		ENSURE( memcmp( &targets[0][i], &targets[1][i], sizeof( b3Quat ) ) == 0 );
+	}
+	ENSURE( memcmp( &targets[0][nb_humanoidUpperArmLeft], &targets[1][nb_humanoidUpperArmLeft], sizeof( b3Quat ) ) != 0 );
+	ENSURE( memcmp( &targets[0][nb_humanoidUpperArmRight], &targets[1][nb_humanoidUpperArmRight], sizeof( b3Quat ) ) != 0 );
+	nbDestroyTracker( tracker );
+	nbDestroyMotionBank( bank );
+	free( net.data );
 	return 0;
 }
 
@@ -2045,7 +2112,8 @@ static int TrackPosesTest( void )
 // bits with one thread and with four, on every platform. Since the day it was written what the ghost went after the
 // bones before a catch is forgotten with the poses from before it, see nbTrackKeep. That changed it from 0x7b0e5b4c.
 // Since 26 December 2026 a step has 8 substeps, see nbGetSubStepCount. That changed it from 0xcd44c863.
-#define NB_EXPECTED_TRACK_POSES_HASH 0x46e58aabu
+// Since 29 December 2026 the legs are the network's alone, see NB_TRACK_REACH_HAND. That changed it from 0x46e58aab.
+#define NB_EXPECTED_TRACK_POSES_HASH 0xd071c3cdu
 
 static int TrackAnimationTest( void )
 {
@@ -2094,7 +2162,8 @@ static int TrackAnimationTest( void )
 // the bones before a catch is forgotten with the poses from before it, see nbTrackKeep, as many falls and as many times
 // tracking again. That changed it from 0x9657d19e.
 // Since 26 December 2026 a step has 8 substeps, see nbGetSubStepCount. That changed it from 0x9b0527eb.
-#define NB_EXPECTED_TRACK_MANY_HASH 0x065730e1u
+// Since 29 December 2026 the legs are the network's alone, see NB_TRACK_REACH_HAND. That changed it from 0x065730e1.
+#define NB_EXPECTED_TRACK_MANY_HASH 0xc1430b07u
 
 static uint32_t RunTrackManyScenario( int threadCount, int* fellCount, int* trackedAgain )
 {
@@ -2521,6 +2590,7 @@ int TrackTest( void )
 	RUN_TEST( TrackCatchAimTest );
 	RUN_TEST( TrackCatchArmTest );
 	RUN_TEST( TrackReachTest );
+	RUN_TEST( TrackLegsTest );
 	RUN_TEST( TrackFollowTest );
 	RUN_TEST( TrackPullTest );
 	RUN_TEST( TrackResidualTest );

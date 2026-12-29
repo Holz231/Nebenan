@@ -19033,7 +19033,8 @@ mit Namen, also ungefähr.
 **Was heute läuft, für welche Figur** (`nbUpdateAnimated` in `src/figure.c`):
 - **Gesteuert nach einer Bank**, auch mit Netz: `nbMoveSteered` und die Pose aus der Bank (`figure_match.c`), dann
   kehrt die Funktion zurück, vor `nbAnimate` und `nbPlaceFeet`. Keine IK der Beine, kein Boden unter den Sohlen, keine
-  Treppe. Hinter dem Netz drehen nur Hüfte und Knie den Fuß ein Stück zur Animation (`nbTrackReachTurn`).
+  Treppe. Hinter dem Netz drehen nur Hüfte und Knie den Fuß ein Stück zur Animation (`nbTrackReachTurn`), seit dem
+  29. Dezember 2026 auch das nicht mehr.
 - **Gesteuert ohne Bank:** der ganze berechnete Gang. Schritte, Takt und Planung (`nbSteerFeet` allein 1743 Zeilen,
   `nbPlanAhead`, `nbSwingTime`, `nbCadenceModel`), Treppen, Kanten und Hänge (`nbFindFoothold`, `nbSeeStairs`,
   `nbStairTreads`, `nbFitSole`), die Beine (`nbLowerSteered`, `nbComeDownForGait`, `nbGaitPose`, `nbRollToReach`), der
@@ -19221,9 +19222,11 @@ TrackAnimationTest (von 0xbbaafe48) und TrackManyTest (von 0xa1dfa1f9) sind neu.
 Test prüft, dass eine Figur ohne Bank nicht genommen wird und dass das Wegnehmen der Bank nichts ändert.
 
 Bleibt hinter dem Netz, mit Absicht und keine Fuß-IK auf den Boden: Die Ziele von Schulter und Ellbogen, Hüfte und Knie
-drehen sich ein wenig dorthin, wo Hand und Fuß in der Animation sind (`nbTrackReachTarget`, 0,8 und 0,45 des Fehlers
-am Ende des Glieds), und nahe an der Animation die Gelenke von Rumpf, Kopf und Armen ein wenig zu ihren Winkeln darin.
-Beides schaut nur auf die Animation selbst, nie auf den Boden; mit Training 5 gemessen ein Drittel weniger Stürze.
+drehen sich ein wenig dorthin, wo Hand und Fuß in der Animation sind (`nbTrackReachTarget`, 0,8 und 0,45 des Fehlers am
+Ende des Glieds), und nahe an der Animation die Gelenke von Rumpf, Kopf und Armen ein wenig zu ihren Winkeln darin.
+Beides schaut nur auf die Animation selbst, nie auf den Boden; mit Training 5 gemessen ein Drittel weniger Stürze. Seit
+dem 29. Dezember 2026 ist das für Hüfte und Knie heraus: Netze nach dem Rezept von 8d stürzen ohne es seltener
+(„Korrekturen hinter dem Netz gemessen“).
 
 **Ins Training ist nichts davon geflossen, nachgemessen** (auf die Frage des Nutzers, ob neu trainiert werden muss):
 Der Trainings-Simulator (`tools/protomotions/sim/nebenan_sim.c`) ruft das Update der Bibliothek nie, nur
@@ -20409,7 +20412,8 @@ Korrekturen zur Animation hin, die im Training nicht vorkommen (`nbTrackFollowTu
 davon schadet: Das Nachgreifen der Beine, das Hüfte und Knie zum Fuß der Animation dreht, macht die Figur unsicherer.
 Ohne es stürzen die lange gelernten kurzen Netze 23 % seltener, mit dem Gamepad 62 %, gestoßen 33 %. Die Füße rutschen
 dann auch 4 % langsamer, sind aber 6 bis 7 mm weiter von der Animation weg. Das Mitdrehen und das Nachgreifen der Arme
-helfen.** An der Bibliothek ist nichts geändert, ob das Nachgreifen der Beine wegfällt, entscheidet der Nutzer.
+helfen.** Seit demselben Tag ist das Nachgreifen der Beine aus der Bibliothek heraus (Entscheidung des Nutzers); eine
+verbesserte Fassung bestand die Gegenprobe nicht.
 
 **Die vier Teile.** Die erste Korrektur, das Mitdrehen, dreht die Gelenke zur Haltung der Animation:
 
@@ -20458,8 +20462,35 @@ erfüllt deshalb keine Einstellung.
 **Warum,** ist nicht gemessen. Vermutlich setzt das Netz den Fuß manchmal mit Absicht neben die Animation, um das
 Gleichgewicht zu halten, und die Korrektur dreht ihn zurück.
 
-**Empfehlung:** das Nachgreifen der Beine aus der Bibliothek nehmen und die drei anderen Teile lassen. Das sind kurze
-Netze; mit dem von 8d wird es wiederholt.
+**Verbessern statt wegnehmen?** Das wollte der Nutzer wissen, bevor es herausfliegt. Der Nutzen sind Füße, die 6 bis 7
+mm näher an der Animation sind. Fünf Fassungen gegen das Wegnehmen, vier alte Netze. Eine gewinnt, wenn die Füße
+mindestens 3 mm näher sind als ganz ohne und die Figur höchstens 5 % öfter stürzt:
+
+| Nachgreifen der Beine | Stürze je Minute | Füße gegen ganz ohne |
+| --- | ---: | ---: |
+| gar nicht | 0,264 | |
+| ein Viertel so stark | 0,263 (±0 %) | 1,8 mm näher |
+| **nur nahe an der Animation, Gewicht wie beim Mitdrehen** | **0,276 (+4 %)** | **4,3 mm näher** |
+| nur der Fuß am Boden | 0,320 (+21 %) | 3,9 mm näher |
+| halb so stark | 0,324 (+23 %) | 3,4 mm näher |
+| nur der Fuß in der Luft | 0,328 (+24 %) | 2,5 mm näher |
+| wie bisher | 0,341 (+29 %) | 6,3 mm näher |
+
+Eine besteht: nachgreifen nur, solange kein Knochen weit von der Animation weg ist (ganz bis 0,16 m, ab 0,36 m nicht
+mehr). Die Gegenprobe mit denselben Grenzen, neuen Saaten und mehr Netzen besteht sie nicht. Gerechnet ist, wie oft die
+Figur im Mittel der Netze stürzt, verglichen mit ganz ohne:
+
+| Gegenprobe | Stürze | Füße |
+| --- | ---: | ---: |
+| neue Steuerung, 8 Netze | 5,8 % mehr | 4,7 mm näher |
+| Gamepad, 6 Netze, acht Saaten | 1,8 % weniger | 4,0 mm näher |
+| Stöße, 6 Netze, acht Saaten | 13 % mehr | 4,0 mm näher |
+
+**Eingebaut** (der Nutzer: „das bessere dann einbauen“): Das Nachgreifen der Beine ist ganz heraus. `nbTrackReachTarget`
+dreht nur noch Schulter und Ellbogen, die Ziele der Beine kommen allein vom Netz. `TrackLegsTest` prüft das und schlägt
+mit der Bibliothek davor an. Fünf Prüfsummen von Figuren im Netz sind neu, ohne die Korrekturen bleibt alles bitgleich.
+In 36 von 36 Stilen spielt die Bibliothek Bit für Bit wie die Messkopie. Das Training und seine Bewegungen berührt es
+nicht. Das sind kurze Netze; mit dem von 8d wird es wiederholt.
 
 **Nebenbei: Messen im Spiel geht rund zehnmal schneller.** Bisher lud jeder Lauf sein eigenes Netz, 27 MB. Allein
 braucht einer 2 s, elf nebeneinander je rund 9, vermutlich weil elf Netze nicht in den Zwischenspeicher des Prozessors
@@ -21732,9 +21763,9 @@ verglichen“). Was darüber hinaus fehlt, nachgeführt am 26. Dezember:
 **Reihenfolge für Proto, Stand 29. Dezember 2026.** Für 8d fehlt nichts: Daten, Simulator und Rezept sind auf dem
 heutigen Stand. Auch vor 8d ist für Proto nichts mehr offen: Die Bewegungen für Training 9 sind berichtigt und neu
 geschrieben („Aufstehen vom Bauch“). Auch das Rezept von Training 9 ist fertig, mit der Vorübung der Rückenlage
-(„Rückenlage“). Die Korrekturen hinter dem Netz sind gemessen: Das Nachgreifen der Beine schadet, ob es wegfällt,
-entscheidet der Nutzer („Korrekturen hinter dem Netz gemessen“). Der Rest nach dem Zeitpunkt, an dem er möglich ist;
-Einzelheiten stehen in der Tabelle darunter.
+(„Rückenlage“). Die Korrekturen hinter dem Netz sind gemessen: Das Nachgreifen der Beine schadete und ist heraus
+(„Korrekturen hinter dem Netz gemessen“). Der Rest nach dem Zeitpunkt, an dem er möglich ist; Einzelheiten stehen in der
+Tabelle darunter.
 
 **Mit dem Netz von 8d:**
 
@@ -21757,7 +21788,7 @@ Einzelheiten stehen in der Tabelle darunter.
 | Zusatzträgheit der Gelenke | Erledigt am 26. Dezember: keine, halb und doppelt so viel sind nicht besser, 0,02 bleibt („Zusatzträgheit verglichen“). | erledigt |
 | Die Bank im Training | Verglichen am 26. Dezember: Figuren, die im Training wie im Spiel gesteuert werden, bringen in kurzen Läufen keinen Gewinn, von vorn gelernt wie von einem fertigen Netz aus („Steuerung im Training verglichen“). Die Kopie liegt als `live_steering.patch` bereit. | mit dem Netz von 8d noch einmal prüfen |
 | Aufstehen (E11 R3) | Die Bewegungen für Training 9 sind fertig und geprüft (`~/nebenan_t9.pt`), Training und Auswertung passen mit ihnen auf die Grafikkarte. Am 27. Dezember sind sie neu geschrieben, seit die Bibliothek Figuren auf dem Bauch nicht mehr falsch dreht („Aufstehen vom Bauch“). In kurzen Läufen lernt ein Netz damit aufzustehen, aus der Rückenlage nur, wenn es sie zuerst 340 Epochen lang allein übt („Rückenlage“). Das steht seit dem 28. Dezember im Rezept. Es fehlt nur das Training selbst. | nach 8d |
-| Korrekturen hinter dem Netz | Gemessen am 29. Dezember mit elf kurzen Netzen: Das Nachgreifen der Beine schadet, ohne es stürzt die Figur ein Fünftel seltener, die anderen drei Teile bleiben („Korrekturen hinter dem Netz gemessen“). Noch nicht geändert. | der Nutzer entscheidet, mit dem Netz von 8d wiederholen |
+| Korrekturen hinter dem Netz | Gemessen am 29. Dezember mit elf kurzen Netzen: Das Nachgreifen der Beine schadet und ist heraus, damit stürzt die Figur rund ein Fünftel seltener. Das Mitdrehen und das Nachgreifen der Arme helfen und bleiben („Korrekturen hinter dem Netz gemessen“). | mit dem Netz von 8d wiederholen |
 | Fallen und Auffangen im Netz (E11) | Heute verlässt eine Figur, die zu weit von ihrer Animation liegt, das Netz und wird schlaff. Das Netz muss lernen, zu fallen, sich abzufangen und selbst aufzustehen. Steht es selbst auf, geht die Animation ihm dabei schon nach, wie im Training (gemessen am 26. Dezember). | mit Training 9 |
 | Clips des Spiels, die weit über den Boden gehen | Unter einem Clip steht die Animation fest, das neue Rezept lernt mit einer, die nachgeht. Im Stehen fehlt nichts, eine Rolle etwa ist nicht gemessen. Bei Bedarf kann die Animation auch unter einem Clip nachgehen, zwei Zeilen in `figure_steer.c`. | mit dem Netz von 8d messen |
 | Weiterlaufen nach dem Auffangen (E2) | Nach dem Auffangen steht die Vorlage 0,1 s still. Läuft sie gleich weiter, stürzt die Figur mit dem Netz von Training 6 ein Fünftel seltener. Gemessen, nicht gebaut („Nach dem Auffangen“). Das zählt für das Spiel mit dem Netz. | ohne Training möglich, der Nutzer entscheidet |

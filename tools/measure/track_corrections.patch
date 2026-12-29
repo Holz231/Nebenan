@@ -18,7 +18,7 @@ index 6bf9055..2ab1799 100644
  {
  	nbFigure* f = nbGetFigureFromId( figureId, NULL );
 diff --git a/src/figure_track.c b/src/figure_track.c
-index 00987f2..36a8b6f 100644
+index 8fe03a6..fb4d87c 100644
 --- a/src/figure_track.c
 +++ b/src/figure_track.c
 @@ -29,6 +29,8 @@
@@ -44,11 +44,11 @@ index 00987f2..36a8b6f 100644
  }
  
 +// Measuring copy: NB_CORRECTIONS="TRUNK ARM HAND FOOT" multiplies how strong the four parts of the corrections behind
-+// the network are, one each without it
++// the network are; without it 1 1 1 0, the library, which has had no reach of the legs since 29 December 2026
 +static float nbMeasureShare( int part )
 +{
 +	static int read = 0;
-+	static float shares[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
++	static float shares[4] = { 1.0f, 1.0f, 1.0f, 0.0f };
 +	if ( read == 0 )
 +	{
 +		const char* text = getenv( "NB_CORRECTIONS" );
@@ -61,18 +61,54 @@ index 00987f2..36a8b6f 100644
 +	return shares[part];
 +}
 +
- // The target of a joint of an arm or a leg turned so that the end of the limb comes closer to where it is in the
- // animation, see nbTrackReachTurn. The spring and its torque stay as they are.
+ // The target of a joint of an arm turned so that the hand comes closer to where it is in the animation, see
+ // nbTrackReachTurn. The spring and its torque stay as they are. The legs are the network's alone.
  static b3Quat nbTrackReachTarget( const nbFigure* f, const nbTrack* track, int bone, b3Quat target )
-@@ -922,6 +944,7 @@ static b3Quat nbTrackReachTarget( const nbFigure* f, const nbTrack* track, int b
+@@ -906,6 +928,14 @@ static b3Quat nbTrackReachTarget( const nbFigure* f, const nbTrack* track, int b
+ 		case nb_humanoidForearmRight:
+ 			end = nb_humanoidHandRight;
+ 			break;
++		case nb_humanoidThighLeft:
++		case nb_humanoidShinLeft:
++			end = nb_humanoidFootLeft;
++			break;
++		case nb_humanoidThighRight:
++		case nb_humanoidShinRight:
++			end = nb_humanoidFootRight;
++			break;
+ 		default:
+ 			return target;
+ 	}
+@@ -913,10 +943,27 @@ static b3Quat nbTrackReachTarget( const nbFigure* f, const nbTrack* track, int b
+ 	{
  		return target;
  	}
- 	float gain = end == nb_humanoidHandLeft || end == nb_humanoidHandRight ? NB_TRACK_REACH_HAND : NB_TRACK_REACH_FOOT;
-+	gain *= nbMeasureShare( end == nb_humanoidHandLeft || end == nb_humanoidHandRight ? 2 : 3 );
++	bool leg = end == nb_humanoidFootLeft || end == nb_humanoidFootRight;
++	float gain = nbMeasureShare( leg ? 3 : 2 ) * ( leg ? 0.45f : NB_TRACK_REACH_HAND );
++	if ( leg )
++	{
++		// Measuring copy: NB_FOOT_MODE 1 as far as the figure is close to its animation, 2 only the foot that swings in it,
++		// 3 only the one that stands
++		const char* text = getenv( "NB_FOOT_MODE" );
++		int mode = text != NULL ? atoi( text ) : 0;
++		bool feet[2] = { false, false };
++		nbTrackFeetDown( f, feet );
++		bool down = feet[end == nb_humanoidFootLeft ? 0 : 1];
++		gain *= mode == 1 ? track->follow : ( mode == 2 && down ) || ( mode == 3 && down == false ) ? 0.0f : 1.0f;
++	}
++	if ( gain == 0.0f )
++	{
++		return target;
++	}
  	b3Vec3 now = nbTrackPlace( track->bodies, end );
  	b3Vec3 joint = nbTrackPlace( track->bodies, bone );
  	b3Vec3 turn = nbTrackReachTurn( b3Sub( now, joint ), b3Sub( nbTrackPlace( track->motion, end ), now ),
-@@ -993,14 +1016,14 @@ static float nbTrackFollowShare( int bone )
+-									b3Sub( nbTrackPlace( track->motion, bone ), joint ), NB_TRACK_REACH_HAND );
++									b3Sub( nbTrackPlace( track->motion, bone ), joint ), gain );
+ 
+ 	// The turn in the first frame of the joint, against it where the bone is the first body of the joint
+ 	int bodyA = track->boneIsB[bone] ? f->bones[bone].parent : bone;
+@@ -984,14 +1031,14 @@ static float nbTrackFollowShare( int bone )
  		case nb_humanoidChest:
  		case nb_humanoidNeck:
  		case nb_humanoidHead:
@@ -89,7 +125,7 @@ index 00987f2..36a8b6f 100644
  		default:
  			return 0.0f;
  	}
-@@ -1196,6 +1219,8 @@ static void nbTrackSee( nbFigure* f, nbTrack* track )
+@@ -1187,6 +1234,8 @@ static void nbTrackSee( nbFigure* f, nbTrack* track )
  	float farthest = 0.0f;
  	float farthestKept = 0.0f;
  	bool humanoid = f->boneCount == nb_humanoidBoneCount;
@@ -98,7 +134,7 @@ index 00987f2..36a8b6f 100644
  	for ( int i = 0; i < f->boneCount; ++i )
  	{
  		b3BodyId body = f->bones[i].bodyId;
-@@ -1209,6 +1234,18 @@ static void nbTrackSee( nbFigure* f, nbTrack* track )
+@@ -1200,6 +1249,18 @@ static void nbTrackSee( nbFigure* f, nbTrack* track )
  			if ( track->hasAimed )
  			{
  				float off = b3Length( b3SubPos( now.p, track->aimed[i].p ) );
@@ -117,7 +153,7 @@ index 00987f2..36a8b6f 100644
  				farthest = b3MaxFloat( farthest, off );
  				bool arm = humanoid && nb_humanoidUpperArmLeft <= i && i <= nb_humanoidHandRight;
  				farthestKept = arm ? farthestKept : b3MaxFloat( farthestKept, off );
-@@ -1246,6 +1283,7 @@ static void nbTrackSee( nbFigure* f, nbTrack* track )
+@@ -1237,6 +1298,7 @@ static void nbTrackSee( nbFigure* f, nbTrack* track )
  		bool still = track->hasAimed && farthest <= NB_TRACK_CALM_NEAR && b3Length( track->drift ) <= NB_TRACK_CALM_NEAR;
  		track->calm = still ? track->calm + 1.0f / t->controlHz : 0.0f;
  		track->error = farthest;
@@ -125,7 +161,7 @@ index 00987f2..36a8b6f 100644
  		track->lostError = farthestKept;
  		track->hasAimed = true;
  		track->groundHeight = track->aheadGround[0];
-@@ -1637,6 +1675,16 @@ void nbTrackKeep( nbFigure* f )
+@@ -1628,6 +1690,16 @@ void nbTrackKeep( nbFigure* f )
  	track->pulledWay = b3Vec3_zero;
  }
  
@@ -143,7 +179,7 @@ index 00987f2..36a8b6f 100644
  {
  	const nbTrack* track = f->track;
 diff --git a/tools/protomotions/sim/match_check.c b/tools/protomotions/sim/match_check.c
-index 134f137..c14494b 100644
+index 134f137..d3404c0 100644
 --- a/tools/protomotions/sim/match_check.c
 +++ b/tools/protomotions/sim/match_check.c
 @@ -70,6 +70,9 @@
@@ -269,10 +305,10 @@ index 134f137..c14494b 100644
 +	// All share the memory of the one network.
 +	if ( getenv( "NB_SERVE" ) != NULL )
 +	{
-+		static char lines[512][1024];
++		static char lines[4096][1024];
 +		static char* words[64];
 +		int jobs = atoi( getenv( "NB_SERVE" ) ), lineCount = 0, running = 0, mine = -1;
-+		while ( lineCount < 512 && fgets( lines[lineCount], sizeof( lines[0] ), stdin ) != NULL )
++		while ( lineCount < 4096 && fgets( lines[lineCount], sizeof( lines[0] ), stdin ) != NULL )
 +		{
 +			++lineCount;
 +		}

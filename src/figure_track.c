@@ -39,11 +39,11 @@
 #define NB_TRACK_BODY 13
 
 // Following its animation, behind the network the targets of shoulder and elbow turn a little toward where the hand of
-// the animation is, and those of hip and knee toward its foot, by these shares of the error at the end of the limb, see
-// nbTrackReachTurn. Taken from tracking-v4-astra, where it helped a network follow recordings, and measured after the
-// banks with training 5 in December 2026: on fresh seeds, with the mean of four checkpoints, a third fewer falls.
+// the animation is, by this share of the error at the end of the limb, see nbTrackReachTurn. Taken from
+// tracking-v4-astra, where it helped a network follow recordings, and measured after the banks with training 5 in
+// December 2026. Until 29 December 2026 hip and knee turned toward the foot of the animation as well, by 0.45. That
+// helped training 5, but networks of the recipe of training 8d fall 23 % less often without it, 62 % with a gamepad.
 #define NB_TRACK_REACH_HAND 0.8f
-#define NB_TRACK_REACH_FOOT 0.45f
 
 // Following its animation and close to it, behind the network the targets of the joints of trunk, neck, head and arms
 // turn a little toward the angle the joint has in the animation as well, by these shares of how far the joint is off
@@ -891,8 +891,8 @@ b3Vec3 nbTrackReachTurn( b3Vec3 lever, b3Vec3 endError, b3Vec3 jointError, float
 	return angle > 0.26f ? b3MulSV( 0.26f / angle, turn ) : turn;
 }
 
-// The target of a joint of an arm or a leg turned so that the end of the limb comes closer to where it is in the
-// animation, see nbTrackReachTurn. The spring and its torque stay as they are.
+// The target of a joint of an arm turned so that the hand comes closer to where it is in the animation, see
+// nbTrackReachTurn. The spring and its torque stay as they are. The legs are the network's alone.
 static b3Quat nbTrackReachTarget( const nbFigure* f, const nbTrack* track, int bone, b3Quat target )
 {
 	int end;
@@ -906,14 +906,6 @@ static b3Quat nbTrackReachTarget( const nbFigure* f, const nbTrack* track, int b
 		case nb_humanoidForearmRight:
 			end = nb_humanoidHandRight;
 			break;
-		case nb_humanoidThighLeft:
-		case nb_humanoidShinLeft:
-			end = nb_humanoidFootLeft;
-			break;
-		case nb_humanoidThighRight:
-		case nb_humanoidShinRight:
-			end = nb_humanoidFootRight;
-			break;
 		default:
 			return target;
 	}
@@ -921,11 +913,10 @@ static b3Quat nbTrackReachTarget( const nbFigure* f, const nbTrack* track, int b
 	{
 		return target;
 	}
-	float gain = end == nb_humanoidHandLeft || end == nb_humanoidHandRight ? NB_TRACK_REACH_HAND : NB_TRACK_REACH_FOOT;
 	b3Vec3 now = nbTrackPlace( track->bodies, end );
 	b3Vec3 joint = nbTrackPlace( track->bodies, bone );
 	b3Vec3 turn = nbTrackReachTurn( b3Sub( now, joint ), b3Sub( nbTrackPlace( track->motion, end ), now ),
-									b3Sub( nbTrackPlace( track->motion, bone ), joint ), gain );
+									b3Sub( nbTrackPlace( track->motion, bone ), joint ), NB_TRACK_REACH_HAND );
 
 	// The turn in the first frame of the joint, against it where the bone is the first body of the joint
 	int bodyA = track->boneIsB[bone] ? f->bones[bone].parent : bone;

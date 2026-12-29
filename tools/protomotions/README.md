@@ -971,6 +971,8 @@ ausgesucht auf den Saaten 31 und 67, bestätigt auf 73, 79 und 89. Übernommen s
   `src/figure_track.c`, `NB_TRACK_REACH_HAND` 0,8 und `NB_TRACK_REACH_FOOT` 0,45 wie bei Astra). Höchstens 0,26 rad je
   Gelenk und Entscheidung; Federn und Drehmomente bleiben. Eine Figur, die einer Aufnahme folgt
   (`nbFigure_TrackMotion`), bleibt ohne; Astra maß es dort mit `nebenan_mimic_match3`: im Mittel 5,23 statt 5,84 cm.
+  Seit dem 29. Dezember 2026 nur noch die Hand: Netze nach dem Rezept von 8d stürzen ohne das Nachgreifen der Beine
+  seltener.
 - **Die Haltezeit.** Die Figur fällt erst, wo ein Knochen 0,2 s (seit Training 6 0,3 s) lang mehr als 0,5 m von dort
   liegt, wohin das Netz ihn schickte, sofort, wo das Becken mehr als 0,5 m oder ein Knochen mehr als 0,75 m
   danebenliegt (`nbTrackLost`, `NB_TRACK_HOLD`, `NB_TRACK_FAR`). Diese ist nicht von Astra.
@@ -3304,9 +3306,10 @@ done | sed 's/.*falls \([0-9]*\), error \([0-9.]*\).*/\1 \2/' |
 ```
 
 **Seit dem 29. Dezember 2026 mit kurzen Netzen nach dem Rezept von 8d gemessen:** Das Nachgreifen der Beine schadet,
-ohne es stürzen die länger gelernten 17 bis 23 % seltener; das der Arme und das Mitdrehen helfen. Zahlen unter
-„Korrekturen hinter dem Netz gemessen“ in `docs/Roadmap.md`. Mit dem Netz von 8d wiederholen: Die vier Teile einzeln
-schaltet `track_corrections.patch`, verglichen wird mit `track_corrections.py`, beide in `tools/measure`.
+ohne es stürzen die länger gelernten 17 bis 23 % seltener; das der Arme und das Mitdrehen helfen. Seit demselben Tag
+greifen in der Bibliothek nur noch die Arme nach. Zahlen unter „Korrekturen hinter dem Netz gemessen“ in
+`docs/Roadmap.md`. Mit dem Netz von 8d wiederholen: Die vier Teile einzeln schaltet `track_corrections.patch`,
+verglichen wird mit `track_corrections.py`, beide in `tools/measure`.
 
 ## Training 9: aufstehen aus echten Lagen (E11 R3, vorbereitet am 15. Dezember 2026)
 

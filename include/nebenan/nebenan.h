@@ -935,8 +935,9 @@ NB_API bool nbFigure_TrackMotion( nbFigureId figureId, const nbTracker* tracker,
 /// bank of motions the capsule of the ghost follows the bones over the ground, faster where a bone falls far behind;
 /// nbFigure_GetTargetTransforms gives the ghost, nbFigure_GetTrackError how far the bones are from the pose they go
 /// after; behind the network
-/// shoulder and elbow, hip and knee turn their targets a little toward where hand and foot are in the animation, and
-/// close to the animation the joints of trunk, neck, head and arms a little toward the angles they have in it. The
+/// shoulder and elbow turn their targets a little toward where the hand is in the animation, and
+/// close to the animation the joints of trunk, neck, head and arms a little toward the angles they have in it, see
+/// nbFigure_SetTrackCorrections; the targets of the legs are the network's alone. The
 /// bones stay where they are with their velocities, so a figure may be taken while it walks; nbFigure_StopTracking gives
 /// it back to its animation. Where a bone
 /// stays more than half a meter from where the network sent it for three tenths of a second (the training ends an
@@ -960,10 +961,10 @@ NB_API bool nbFigure_TrackAnimation( nbFigureId figureId, const nbTracker* track
 /// Whether the two corrections the library lays on the targets of the network behind it while it follows an animation
 /// are on, both by default: follow turns the joints of the trunk a little and those of the arms more toward how the
 /// animation has them where the bones stray, see NB_TRACK_FOLLOW_TRUNK in figure_track.c; reach turns the joints of
-/// arms and legs so the hand or foot comes closer to where the animation has it, see nbTrackReachTurn. They were set
-/// for the networks of trainings 5 and 6, which never met them in their training; a network trained since, as training
-/// 8 with corrections on the animation, may follow better without them. To measure that, and to turn them off where it
-/// does. Takes effect at the next decision.
+/// the arms so the hand comes closer to where the animation has it, see nbTrackReachTurn. The legs are the network's
+/// alone. Both were set for the networks of trainings 5 and 6 and help short networks of the recipe of training 8d too,
+/// though none met them in its training; another network may follow better without them. To measure that, and to turn
+/// them off where it does. Takes effect at the next decision.
 NB_API void nbFigure_SetTrackCorrections( nbFigureId figureId, bool follow, bool reach );
 
 /// Whether nbFigure_TrackAnimation would take the figure with this network now, and if not the first reason why, in the
