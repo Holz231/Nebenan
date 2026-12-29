@@ -3987,8 +3987,7 @@ nicht der Bibliothek.
 ## Offen
 
 - **Das Training** und was dabei an der Belohnung nachzustellen ist. Dämpfung, Steifigkeit und Zusatzträgheit der Federn
-  sind verglichen; bei der Zusatzträgheit fehlt noch die zweite Runde für 0,04 („Zusatzträgheit verglichen“ in
-  `docs/Roadmap.md`).
+  sind verglichen und bleiben.
 - **Training 8 ist angehalten** (Epoche 405, siehe oben) und startet erst wieder auf Wort des Nutzers, von vorn, mit
   der Figur, den Daten und dem Rezept von heute (siehe „Bekannte Punkte abgearbeitet“). Dann messen bei etwa Epoche
   1000 und 3000 gegen Training 6, mit `pick_checkpoint.py`. Danach Rauschen auf dem Tempo beim Start und Stücke um die Wechsel
