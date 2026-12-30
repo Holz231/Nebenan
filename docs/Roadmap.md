@@ -20405,6 +20405,24 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Training 8d läuft (gestartet am 30. Dezember 2026, 13:31)
+
+Auf das Wort des Nutzers gestartet, von vorn und ohne altes Netz, nach der Anleitung in `tools/protomotions/README.md`
+mit dem Stand feb4b94 und dem Simulator aus 12de6aa. Es zählt für Proto. Es lernt mit 1 024 statt 2 048 Figuren: Vor dem
+Start waren 2 389 MiB der Karte belegt, und ab 2 000 MiB nennt die Anleitung 1 024. Ergebnis:
+`results/nebenan_mimic_t8d`.
+
+**Kontrolle nach dem Start.** Boden flach, keine Szene, Stöße in 2 384 von 12 032 Bewegungen, Vorausschau von drei
+Haltungen, die Vorlage geht der Figur nach. Bis nach der ersten Auswertung waren höchstens 10 759 von 12 282 MiB belegt.
+Eine Epoche dauert 2,9 s (Median), mit der Auswertung alle 200 Epochen im Mittel 4,1 s, 10 000 Epochen also gut 11
+Stunden.
+
+**Erste Auswertung, Epoche 200.** 20,8 % der Bewegungen geschafft. Training 8, ebenfalls von vorn begonnen, hatte dort
+1,3 % und bei Epoche 400 17,2 %; mit anderen Bewegungen und anderem Rezept, also nur als Anhalt. Training 6 taugt dafür
+nicht, es begann mit einem gelernten Netz. Nicht geschafft: 28 von 30 Stücken von CMU, 584 von 2 776 von CrowdDNA, 8 914
+von 9 226 der übrigen. Ob CMU dauerhaft scheitert und damit zu viele Ziehungen bekommt, zeigen erst spätere
+Auswertungen.
+
 ### Training nur auf flachem Boden (30. Dezember 2026)
 
 Entscheidung des Nutzers: Das Training läuft auf flachem Boden, ohne Treppen, Hänge oder Hindernisse, auch nicht in der
