@@ -20417,11 +20417,28 @@ Haltungen, die Vorlage geht der Figur nach. Bis nach der ersten Auswertung waren
 Eine Epoche dauert 2,9 s (Median), mit der Auswertung alle 200 Epochen im Mittel 4,1 s, 10 000 Epochen also gut 11
 Stunden.
 
-**Erste Auswertung, Epoche 200.** 20,8 % der Bewegungen geschafft. Training 8, ebenfalls von vorn begonnen, hatte dort
-1,3 % und bei Epoche 400 17,2 %; mit anderen Bewegungen und anderem Rezept, also nur als Anhalt. Training 6 taugt dafür
-nicht, es begann mit einem gelernten Netz. Nicht geschafft: 28 von 30 Stücken von CMU, 584 von 2 776 von CrowdDNA, 8 914
-von 9 226 der übrigen. Ob CMU dauerhaft scheitert und damit zu viele Ziehungen bekommt, zeigen erst spätere
-Auswertungen.
+**Die ersten 1 000 Epochen.** Anteil der Bewegungen, die das Netz in der Auswertung nicht schafft; „Steuerung“ sind die
+aufgenommenen Wege aus dem Spiel, „Stile“ die Stücke aus 100STYLE:
+
+| Epoche | alle geschafft | Stile (4 530) nicht | Steuerung (5 040) nicht | CrowdDNA (2 432) nicht | CMU (30) nicht |
+|---|---|---|---|---|---|
+| 200 | 20,8 % | 94 % | 99 % | 10 % | 28 Stück |
+| 400 | 47,4 % | 59 % | 70 % | 4 % | 26 Stück |
+| 600 | 69,1 % | 32 % | 43 % | 2 % | 28 Stück |
+| 800 | 79,6 % | 18 % | 31 % | 2 % | 28 Stück |
+| 1 000 | 85,7 % | 10 % | 24 % | 2 % | 27 Stück |
+
+Training 8, ebenfalls von vorn begonnen, hatte bei Epoche 200 1,3 % geschafft und bei 400 17,2 %; mit anderen Bewegungen
+und anderem Rezept, also nur als Anhalt. In der ersten Fassung dieses Abschnitts standen für CrowdDNA 584 von 2 776 bei
+Epoche 200. Das war falsch gezählt: Der Stil „CrowdAvoidance“ aus 100STYLE war dabei.
+
+**Im Spiel bei Epoche 1 000** (36 Stile, `nbFigure` gesteuert wie in den Vergleichen davor, ohne Stöße): 0,60 Stürze je
+Minute, bei Epoche 230 waren es 16,1. Das fertige Netz von Training 6 stürzt dort nicht. Die Hände sind so weit neben
+der Vorlage wie bei Training 6 (53 gegen 54 mm), die Füße weiter (108 gegen 85 mm), der Ruck ist gleich (162 gegen 158).
+
+**Zu beobachten.** Am schwersten fallen BigSteps (206 von 294 Stücken nicht geschafft), Elated, Drunk, Rushed und
+BentForward. Von CMU scheitern weiter fast alle; sie bekommen bisher 0,4 % der Ziehungen, der Anteil steigt aber, je
+mehr das Netz sonst schafft.
 
 ### Training nur auf flachem Boden (30. Dezember 2026)
 
