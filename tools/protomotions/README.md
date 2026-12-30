@@ -3489,8 +3489,8 @@ Arbeitsordner zuerst leert; `~/nb-t8` steht für den Ordner dieses Repos:
    Der Simulator selbst ist hier am 24. Dezember 2026 neu gebaut. Der davor war vom 16. Dezember und hatte die alten
    Grenzen von Schulter, Handgelenk und Fuß. Dabei fiel auf, dass der Fuß bei gestrecktem Knie an seiner Grenze
    zitterte; das ist im Löser behoben, siehe „Der Fuß zitterte an seiner Grenze“ in `docs/Roadmap.md`. Ein Simulator
-   von 78c2e0e oder davor, seit dem 19. Dezember, hat den Fehler noch. Zuletzt neu gebaut ist er hier am 29. Dezember
-   2026 aus 513e500 (`~/nebenan_train8/libnebenan_sim_513e500.so`, dieselbe Datei wie `libnebenan_sim.so`), mit acht
+   von 78c2e0e oder davor, seit dem 19. Dezember, hat den Fehler noch. Zuletzt neu gebaut ist er hier am 30. Dezember
+   2026 aus 12de6aa (`~/nebenan_train8/libnebenan_sim_12de6aa.so`, dieselbe Datei wie `libnebenan_sim.so`), mit acht
    Teilschritten.
 2. Die Aufnahmen von CMU umrechnen (siehe „Die Aufnahmen von CMU auf der Figur“; die ASF-Dateien liegen neben den
    AMC-Dateien). Hier geschehen am 15. Dezember 2026, mit Rumpf und Hals verteilt; die Bank zum Aufstehen
@@ -3529,12 +3529,20 @@ Arbeitsordner zuerst leert; `~/nb-t8` steht für den Ordner dieses Repos:
      python ~/nb-t8/tools/protomotions/sim/run.py \
      protomotions/train_agent.py --robot-name nebenan --simulator nebenan \
      --experiment-path ~/nb-t8/tools/protomotions/mimic_match8.py --experiment-name nebenan_mimic_t8d \
-     --motion-file ~/nebenan_t8d.pt --num-envs 1024 --batch-size 4096 --headless true
+     --motion-file ~/nebenan_t8d.pt --num-envs 2048 --batch-size 4096 --headless true
    ```
+
+   Seit dem 30. Dezember 2026 stehen hier 2 048 Figuren statt 1 024: Kurze Netze stürzten damit nach gleicher Lernzeit
+   seltener („Fehler und Tempo im Training, zweite Durchsicht“ in `docs/Roadmap.md`). Eine Epoche ist damit doppelt so
+   viel Übung, 5 000 geben so viel wie 10 000 von Training 6. Die Karte ist damit fast voll. Zeigt `nvidia-smi` vor dem
+   Start mehr als 2 000 MiB belegt, mit `--num-envs 1024` starten, ebenso wenn während des Trainings andere Programme
+   die Karte brauchen: Als eine Auswertung sie Mitte Dezember ganz füllte, startete WSL neu („Speicher der Grafikkarte“
+   unten). Umstellen geht später nur unter einem neuen Namen mit `--checkpoint`, denn beim Fortsetzen gelten die
+   gespeicherten Einstellungen.
 
    `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` hält den Zwischenspeicher von PyTorch zusammen, siehe „Speicher
    der Grafikkarte“ unten; auch beim Fortsetzen setzen. Vor dem Start andere Programme auf der Grafikkarte schließen:
-   Das Training braucht bis 8,6 GB, Windows selbst belegt 1 bis 2,2 GB der 12.
+   Das Training braucht bis 9,8 GB (mit 1 024 Figuren 8,9), Windows selbst belegt 1 bis 2,2 GB der 12,3.
 
    Das Experiment und das Python-Paket `nebenan` des Simulators liest ProtoMotions bei jedem Start, auch beim
    Fortsetzen, aus diesem Ordner: Solange das Training läuft, hier nichts an `tools/protomotions` ändern oder es aus
@@ -3581,6 +3589,8 @@ Gemessen wie das Training (1024 Figuren, Stapel 4096) mit einer Epoche und einer
 | sparsam | alle 12 032 von 8d | 7,37 / 9,07 GB | 11,5 GB |
 | sparsam, `expandable_segments` | alle 12 032 von 8d | 7,36 / 7,71 GB | 9,8 GB |
 | ebenso, das Rezept vom 25. Dezember mit drei Haltungen voraus | alle 12 032 von 8d, heutige Daten | 6,74 / 7,23 GB | nicht einzeln gemessen |
+| ebenso, 1 024 Figuren am 30. Dezember, Windows mit 1,9 GB | alle 12 032 von 8d | nicht abgelesen | 10,8 GB |
+| ebenso, 2 048 Figuren | alle 12 032 von 8d | nicht abgelesen | 11,7 GB |
 | wie bisher | alle 12 032 von 8d | – | 12,0 GB, dann stürzte WSL ab |
 
 Die Karte samt etwa 1 bis 1,5 GB von Windows. Alle 38 Werte der Auswertung der beiden Läufe mit CMU (zwei Epochen) und

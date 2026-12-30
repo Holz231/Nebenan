@@ -20410,7 +20410,8 @@ die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/ban
 Auf Wunsch des Nutzers („such nach optimierungen und bugs“). Es zählt für Proto. Gelesen ist alles, was seit der
 Durchsicht vom 24. Dezember an Bibliothek, Simulator, Rezept und Werkzeugen dazukam. Gefunden: eine falsch beschriebene
 Belohnung und eine Grenze, an der das Training auf größeren Rechnern nicht startet. Eine Epoche dauert jetzt rund 11 %
-weniger, und das Netz endet auf das Bit gleich.
+weniger, und das Netz endet auf das Bit gleich. Mit doppelt so vielen Figuren zugleich lernt ein Netz in derselben Zeit
+mehr, so startet 8d jetzt.
 
 **Die Belohnung für Hände und Füße ist dreimal schwächer als beschrieben (Beschreibung berichtigt, Belohnung bleibt).**
 ProtoMotions mittelt die Quadrate über x, y und z, die Beschreibung im Rezept rechnete mit ihrer Summe. Ist eine Hand 10
@@ -20458,6 +20459,39 @@ nicht. Drei Stellen, einzeln gemessen in 96 Epochen, jeweils mit 0,05 s Standard
 
 Alt und neu enden nach sechs Epochen mit 512 Figuren mit demselben Zwischenstand, alle 37 941 541 Zahlen auf das Bit
 gleich.
+
+**Doppelt so viele Figuren zugleich, 2 048 statt 1 024 (im Startbefehl von 8d).** Das meiste an einer Epoche kostet
+gleich viel, egal wie viele Figuren üben. Mit 2 048 gibt sie doppelt so viel Übung und dauert 3,9 statt 3,1 s.
+Verglichen mit gleich viel Übung und mit gleich viel Lernzeit, von Anfang an und von einem Netz mit 510 Epochen aus,
+sonst alles wie oben:
+
+| Netz | Stürze je Minute | andere Steuerung | Hände daneben, mm | Füße, mm | Ruckeln, m/s³ |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 024, 340 Epochen | 8,0, 8,2, 8,2 | 8,4, 8,8, 8,9 | 132, 122, 131 | 190, 169, 174 | 123, 121, 117 |
+| 2 048, gleiche Übung, 170 Epochen | 9,6, 8,7 | 10,2, 10,3 | 121, 135 | 165, 172 | 109, 108 |
+| Mittel gegen 1 024 | **+13 %** | **+18 %** | **0 %** | **−5 %** | **−9 %** |
+| 2 048, gleiche Zeit, 272 Epochen | 3,8, 4,4, 3,3 | 3,8, 4,8, 3,7 | 86, 105, 99 | 139, 157, 166 | 133, 123, 131 |
+| Mittel gegen 1 024 | **−53 %** | **−53 %** | **−24 %** | **−13 %** | **+7 %** |
+| 1 024, 170 weitere | 2,3, 2,3, 1,8 | 2,6, 2,3, 2,0 | 81, 82, 80 | 133, 137, 142 | 148, 148, 149 |
+| 2 048, gleiche Übung, 85 weitere | 2,1 | 2,7 | 88 | 140 | 136 |
+| 2 048, gleiche Zeit, 136 weitere | 1,9, 2,3, 1,9 | 2,1, 2,3, 1,9 | 79, 78, 78 | 142, 132, 135 | 145, 148, 146 |
+| Mittel gegen 1 024 | **−7 %** | **−8 %** | **−3 %** | **−1 %** | **−1 %** |
+
+- **Gleiche Zeit:** Von Anfang an stürzen die Netze nur halb so oft, in allen neun Paaren. So früh lernt ein Netz sehr
+  schnell, da macht mehr Übung viel aus. Bei den länger gelernten sind es noch 7 % weniger, in je sechs von neun Paaren.
+  Das ist ein kleiner Vorsprung: Schon dasselbe Netz, nur anders gerundet, stürzt bis zu 9 % öfter oder seltener. Wie
+  groß der Vorsprung nach Tausenden Epochen ist, zeigen diese Läufe nicht.
+- **Gleiche Übung:** Dann sind 2 048 etwas schlechter, das Netz wird dabei halb so oft erneuert. Der Gewinn kommt allein
+  aus der Zeit.
+- **Ruckeln:** Die erste Regel ließ höchstens 5 % mehr zu, von Anfang an sind es 7 %. Damit war sie nicht erfüllt. Das
+  Ruckeln steigt aber auch mit 1 024, je mehr sie können: 120, 137 und 148 nach 340, 510 und 680 Epochen. Entschieden
+  haben deshalb die drei Paare vom selben Netz aus, mit einer neuen Regel, aufgeschrieben, als eines der drei schon
+  gemessen war: mindestens 5 % weniger Stürze, höchstens 5 % mehr Ruckeln. Dort ruckeln sie 1 % weniger.
+- **Die Zeiten** sind die der Epochen allein auf freiem Rechner. In den Läufen selbst dauerte eine mit 2 048 im Median
+  4,0 bis 4,6 s.
+- **Speicher:** Mit allen Bewegungen von 8d waren höchstens 11,7 von 12,3 GB belegt, 1,9 davon von Windows, zwei
+  Auswertungen mitgemessen. Mit 1 024 sind es 10,8. Belegen Windows und andere Programme mehr als etwa 2 GB, ist 1 024
+  die sichere Wahl. Eine Auswertung dauert etwa 165 statt 200 s.
 
 **Gemessen und nicht gebaut:**
 
