@@ -20417,7 +20417,7 @@ Haltungen, die Vorlage geht der Figur nach. Bis nach der ersten Auswertung waren
 Eine Epoche dauert 2,9 s (Median), mit der Auswertung alle 200 Epochen im Mittel 4,1 s, 10 000 Epochen also gut 11
 Stunden.
 
-**Die ersten 3 000 Epochen.** Anteil der Bewegungen, die das Netz in der Auswertung nicht schafft; „Steuerung“ sind die
+**Die ersten 6 000 Epochen.** Anteil der Bewegungen, die das Netz in der Auswertung nicht schafft; „Steuerung“ sind die
 aufgenommenen Wege aus dem Spiel, „Stile“ die Stücke aus 100STYLE:
 
 | Epoche | alle geschafft | Stile (4 530) nicht | Steuerung (5 040) nicht | CrowdDNA (2 432) nicht | CMU (30) nicht |
@@ -20430,6 +20430,9 @@ aufgenommenen Wege aus dem Spiel, „Stile“ die Stücke aus 100STYLE:
 | 1 400 | 91,7 % | 4 % | 15 % | 1 % | 28 Stück |
 | 2 200 | 95,8 % | 2 % | 8 % | 1 % | 28 Stück |
 | 3 000 | 98,1 % | 1 % | 3 % | 0 % | 27 Stück |
+| 4 000 | 98,6 % | 0 % | 2 % | 0 % | 26 Stück |
+| 5 000 | 99,0 % | 0 % | 2 % | 0 % | 22 Stück |
+| 6 000 | 99,4 % | 0 % | 1 % | 0 % | 19 Stück |
 
 Training 8, ebenfalls von vorn begonnen, hatte bei Epoche 200 1,3 % geschafft und bei 400 17,2 %; mit anderen Bewegungen
 und anderem Rezept, also nur als Anhalt. In der ersten Fassung dieses Abschnitts standen für CrowdDNA 584 von 2 776 bei
@@ -20439,13 +20442,14 @@ Epoche 200. Das war falsch gezählt: Der Stil „CrowdAvoidance“ aus 100STYLE 
 Minute, bei Epoche 230 waren es 16,1. Das fertige Netz von Training 6 stürzt dort nicht. Die Hände sind so weit neben
 der Vorlage wie bei Training 6 (53 gegen 54 mm), die Füße weiter (108 gegen 85 mm), der Ruck ist gleich (162 gegen 158).
 
-**Im Spiel bei Epoche 3 000, auch am Gamepad und mit Stößen.** Stürze je Minute, dazu die Abstände von Händen und Füßen
-zur Vorlage und der Ruck, hier über alle drei Arten zu spielen gemittelt:
+**Im Spiel bei Epoche 3 000 und 6 000, auch am Gamepad und mit Stößen.** Stürze je Minute, dazu die Abstände von Händen
+und Füßen zur Vorlage und der Ruck, hier über alle drei Arten zu spielen gemittelt:
 
 | Netz | zufällig gesteuert | Gamepad | mit Stößen | Hände | Füße | Ruck |
 |---|---|---|---|---|---|---|
 | 8d, Epoche 1 000 | 0,60 | 0,40 | 1,48 | 58 mm | 115 mm | 191 |
 | 8d, Epoche 3 000 | 0,04 | 0 | 0,10 | 46 mm | 97 mm | 194 |
+| 8d, Epoche 6 000 | 0,02 | 0,02 | 0 | 39 mm | 87 mm | 200 |
 | Training 6, fertig | 0 | 0 | 0,02 | 58 mm | 89 mm | 209 |
 
 Um 15:53 hielt das Training für ComfyUI von allein an, um 16:06 machte es weiter; dabei gingen 9 Epochen verloren.
@@ -20456,6 +20460,16 @@ das Netz sonst schafft.
 
 **Bei Epoche 3 000** sind es noch BigSteps (47 von 294) und Drunk (42 von 328), dann mit Abstand Elated (16) und Rushed
 (13). CMU bekommt 1,6 % der Ziehungen.
+
+**Bei Epoche 6 000** steht das Netz im Spiel so sicher wie das fertige von Training 6: Es sind einzelne Stürze in allen
+Messungen zusammen. Hände und Füße sind näher an der Vorlage. Von den 30 Stücken von CMU schafft es 11, bei Epoche 3 000
+waren es 3; sie bekommen 6,9 % der Ziehungen. Von BigSteps scheitern noch 19 von 294 Stücken.
+
+**Offen: Die Füße rutschen mehr als bei Training 6.** Zufällig gesteuert bewegt sich ein Fuß, der stehen soll, im Mittel
+mit 0,122 statt 0,075 m/s, mehr in allen 36 Stilen, am meisten bei Tiptoe, LeanBack und Followed. Im Median steht er bei
+beiden still (0,001 bis 0,002 m/s), es sind also kurze Rutscher, nach einem Wechsel der Steuerung (0,150 gegen 0,107)
+wie sonst (0,108 gegen 0,058). Über die Epochen 1 000, 3 000 und 6 000 stieg der Wert, über alle drei Arten zu spielen,
+von 0,133 über 0,128 auf 0,149. Woran es liegt, ist nicht gemessen; nach dem Training untersuchen.
 
 ### Training nur auf flachem Boden (30. Dezember 2026)
 
