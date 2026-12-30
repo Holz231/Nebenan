@@ -1,65 +1,52 @@
-"""faster.py: what ProtoMotions computes far slower than it could, computed here with the same result, put in its place
-by apply(), which simulator.register() calls. The files of ProtoMotions stay as they are. Checked by test_faster.py."""
+"""faster.py: what ProtoMotions computes slower than it could or for nobody, put right by apply(), which
+simulator.register() calls; a training ends with the same network to the bit. The files of ProtoMotions stay as they
+are. Checked by test_faster.py.
+
+An epoch of 1024 figures is 32 steps of the environment, and most of a step is not the physics but many small calls to
+the graphics card. Measured on 29 December 2026, see docs/Roadmap.md."""
 import torch
 
-from protomotions.utils.rotations import (
-    exp_map_to_quat,
-    matrix_to_quaternion,
-    quat_from_angle_axis,
-    quaternion_to_matrix,
-)
 
-# The columns of the ball joints and of the hinges and the axes of the hinges, for the last map of axes and its device
-_layout = (None, None, None)
-
-
-def _columns(hinge_axes_map, device):
-    global _layout
-    if _layout[0] is hinge_axes_map and _layout[1] == device:
-        return _layout[2]
-    balls, ball_columns, hinges, hinge_columns, axes, start = [], [], [], [], [], 0
-    for place, joint in enumerate(hinge_axes_map.values()):
-        if len(joint) == 3:
-            balls.append(place)
-            ball_columns.append([start, start + 1, start + 2])
-        elif len(joint) == 1:
-            hinges.append(place)
-            hinge_columns.append(start)
-            axes.append(joint[0])
-        else:
-            return None
-        start += len(joint)
-    index = lambda a: torch.tensor(a, dtype=torch.long, device=device)  # noqa: E731
-    parts = (index(balls), index(ball_columns), index(hinges), index(hinge_columns),
-             torch.stack(axes).to(device) if axes else None, start)
-    _layout = (hinge_axes_map, device, parts)
-    return parts
+def unread_rotations(pose, hinge_axes_map, w_last):
+    """In the place of dof_to_local where MimicControl.publish computes mimic.ref_lr with it, the joints of the
+    motion as rotations [n, joints, 4]. No part of ProtoMotions or of an experiment here reads them, but the name has
+    to be there. It holds no numbers now, so whoever reads it one day stops the training at once, see check_for_nans,
+    and does not learn from nonsense. Until 24 December 2026 it was over a third of an epoch, until the 29th,
+    computed for all joints at once, still 5 %."""
+    return pose.new_full((1, 1, 1), float('nan')).expand(pose.shape[0], len(hinge_axes_map), 4)
 
 
-def dof_to_local(pose, hinge_axes_map, w_last):
-    """dof_to_local of protomotions/envs/obs/humanoid.py, the coordinates of the joints [n, dofs] as rotations
-    [n, joints, 4], for all joints at once instead of one after the other. MimicControl.publish computes it for
-    mimic.ref_lr, which no part of ProtoMotions or of an experiment here reads, twice a step of the environment: for
-    1024 figures that was over a third of an epoch"""
-    parts = _columns(hinge_axes_map, pose.device)
-    if parts is None or pose.ndim != 2 or pose.shape[1] != parts[5]:
-        return _original(pose, hinge_axes_map, w_last)
-    balls, ball_columns, hinges, hinge_columns, axes, _ = parts
-    quats = pose.new_empty((pose.shape[0], len(hinge_axes_map), 4))
-    quats[:, balls] = exp_map_to_quat(pose[:, ball_columns], w_last=False)
-    if axes is not None:
-        axes = axes.to(pose.dtype).expand(pose.shape[0], -1, -1)
-        quats[:, hinges] = quat_from_angle_axis(pose[:, hinge_columns], axes, w_last=False)
-    return matrix_to_quaternion(quaternion_to_matrix(quats, w_last=False), w_last=w_last)
+def all_finite(tensors):
+    """Whether every number of these tensors is finite, asked of the graphics card once instead of once for each"""
+    tensors = [t for t in tensors if t is not None and t.numel() > 0]
+    if not tensors:
+        return True
+    return bool(torch.stack([torch.isfinite(t).all().to(tensors[0].device) for t in tensors]).all())
 
 
-_original = None
+def check_for_nans(self, *tensordicts):
+    """BaseAgent.check_for_nans, which finds the name of the one that is not"""
+    if not all_finite([td[key] for td in tensordicts for key in td.keys() if torch.is_tensor(td[key])]):
+        _check_for_nans(self, *tensordicts)
+
+
+def check_state(self):
+    """RobotState.__post_init__, which finds the figures that are not"""
+    if not all_finite([self.rigid_body_pos, self.rigid_body_rot, self.rigid_body_vel, self.rigid_body_ang_vel,
+                       self.dof_pos, self.dof_vel]):
+        _check_state(self)
+
+
+_check_for_nans, _check_state = None, None
 
 
 def apply():
-    global _original
+    global _check_for_nans, _check_state
+    from protomotions.agents.base_agent.agent import BaseAgent
     from protomotions.envs.control import mimic_control
+    from protomotions.simulator.base_simulator.simulator_state import RobotState
 
-    if _original is None:
-        _original = mimic_control.dof_to_local
-        mimic_control.dof_to_local = dof_to_local
+    if _check_state is None:
+        _check_for_nans, _check_state = BaseAgent.check_for_nans, RobotState.__post_init__
+        BaseAgent.check_for_nans, RobotState.__post_init__ = check_for_nans, check_state
+        mimic_control.dof_to_local = unread_rotations

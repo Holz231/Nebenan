@@ -163,7 +163,7 @@ class NebenanSimulator(Simulator):
             vertices[:, 2] += self.terrain.sim_config.height_offset
             ground = dict(friction=float(self.terrain.sim_config.static_friction), vertices=vertices,
                           triangles=np.asarray(self.terrain.triangles).astype(np.int32))
-        self._sim = Sim(library_path(params.library), self.num_envs, worlds=max(1, min(worlds, self.num_envs)), **ground)
+        self._sim = Sim(library_path(params.library), self.num_envs, worlds=worlds, **ground)
         # the factor on the friction of the library each figure has now, see friction_range
         self._friction_factor = np.ones(self.num_envs, np.float32)
         info = self.robot_config.kinematic_info

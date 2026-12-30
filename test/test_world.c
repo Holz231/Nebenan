@@ -5555,6 +5555,46 @@ static int StoreyResidueTest( void )
 	return 0;
 }
 
+// There can be as many worlds at once as Box3D has: a training has one for each core of its computer, and until
+// 30 December 2026 the seventeenth could not be made. Each is its own, and a place is free again when its world is
+// gone.
+static int ManyWorldsTest( void )
+{
+	b3WorldId physicsWorlds[B3_MAX_WORLDS];
+	nbWorldId worlds[B3_MAX_WORLDS];
+	for ( int i = 0; i < B3_MAX_WORLDS; ++i )
+	{
+		b3WorldDef physicsDef = b3DefaultWorldDef();
+		physicsWorlds[i] = b3CreateWorld( &physicsDef );
+		nbWorldDef def = nbDefaultWorldDef();
+		def.physicsWorld = physicsWorlds[i];
+		def.fragmentScale = 1.0f + (float)i;
+		worlds[i] = nbCreateWorld( &def );
+		ENSURE( nbWorld_IsValid( worlds[i] ) );
+	}
+
+	for ( int i = 0; i < B3_MAX_WORLDS; ++i )
+	{
+		ENSURE( nbGetWorldFromId( worlds[i] )->def.fragmentScale == 1.0f + (float)i );
+		nbWorld_Step( worlds[i], 1.0f / 60.0f, 4 );
+	}
+
+	nbWorldId last = worlds[B3_MAX_WORLDS - 1];
+	nbDestroyWorld( last );
+	ENSURE( nbWorld_IsValid( last ) == false );
+	nbWorldDef def = nbDefaultWorldDef();
+	def.physicsWorld = physicsWorlds[B3_MAX_WORLDS - 1];
+	worlds[B3_MAX_WORLDS - 1] = nbCreateWorld( &def );
+	ENSURE( nbWorld_IsValid( worlds[B3_MAX_WORLDS - 1] ) && nbWorld_IsValid( last ) == false );
+
+	for ( int i = 0; i < B3_MAX_WORLDS; ++i )
+	{
+		nbDestroyWorld( worlds[i] );
+		b3DestroyWorld( physicsWorlds[i] );
+	}
+	return 0;
+}
+
 // Whether rubble lies on something that holds without a piece, following the chunks it froze on: the ground, a structure
 // or a moving piece other than that one, see nbIsSupportedWithout
 static bool HoldsWithout( nbWorld* world, int rubbleIndex, int actorIndex )
@@ -8294,6 +8334,7 @@ int WorldTest( void )
 	RUN_TEST( RestTest );
 	RUN_TEST( PartHolderTest );
 	RUN_TEST( SideSupportTest );
+	RUN_TEST( ManyWorldsTest );
 	RUN_TEST( PassCarrierTest );
 	RUN_TEST( MovedCarrierTest );
 	RUN_TEST( DebrisBudgetMovingBelowTest );

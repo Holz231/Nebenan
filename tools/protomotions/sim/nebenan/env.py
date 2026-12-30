@@ -24,7 +24,10 @@ class Sim:
 
     def __init__(self, library, envs, worlds=1, gravity=True, friction=0.0, vertices=None, triangles=None):
         """vertices [n, 3] and triangles [m, 3], counter-clockwise seen from above, are the ground; without them it is
-        flat at height 0. friction is that of the ground, 0 for the one Box3D gives a shape."""
+        flat at height 0. friction is that of the ground, 0 for the one Box3D gives a shape. There are no more worlds
+        than figures and than the library can have at once. The same number of worlds gives the same movement to the
+        bit; with another number, so with another number of figures in a world, some figures that move come to
+        differ."""
         self.lib = ctypes.CDLL(os.path.abspath(library))
         self.lib.nbsim_hertz.restype = ctypes.c_float
         self.lib.nbsim_hertz.argtypes = [ctypes.c_int, ctypes.c_float, ctypes.c_float]
@@ -49,6 +52,8 @@ class Sim:
         self.lib.nbsim_set_friction.argtypes = [ctypes.c_int, INTS, FLOATS]
         self.lib.nbsim_get_friction.argtypes = [ctypes.c_int, FLOATS]
         self.lib.nbsim_create.argtypes = [ctypes.c_int] * 3 + [ctypes.c_float, FLOATS, ctypes.c_int, INTS, ctypes.c_int]
+        most = self.lib.nbsim_most_worlds() if hasattr(self.lib, 'nbsim_most_worlds') else 16
+        worlds = max(1, min(worlds, envs, most))
         self.envs, self.worlds = envs, worlds
         if triangles is None:
             self.dofs = self.lib.nbsim_create(envs, worlds, 1 if gravity else 0, friction, None, 0, None, 0)

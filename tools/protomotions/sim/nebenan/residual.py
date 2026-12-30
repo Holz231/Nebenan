@@ -59,7 +59,9 @@ class ResidualMimicControl(MimicControl):
         the recording, as the library shows them."""
         if self.config.follow:
             reference = self.inputs.reference
-            off = state.rigid_body_pos - reference.poses_at(None, reference.times).rigid_body_pos
+            # the places alone, as poses_at has them, which asks for the rotations and speeds of the motion too
+            places = reference.raw_positions(reference.ids, reference.times)
+            off = state.rigid_body_pos - (places + reference.placement_offset(places, None))
             far = ((off.norm(dim=-1).amax(1) - PULL_NEAR) / (PULL_FAR - PULL_NEAR)).clamp(0.0, 1.0)
             far = far * far * (3.0 - 2.0 * far)
             rate = (1.0 - far) / PULL + far / PULL_SHORT

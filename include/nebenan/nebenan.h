@@ -59,7 +59,7 @@ NB_API int nbGetRecommendedWorkerCount( bool asyncStep );
 /// Default world definition.
 NB_API nbWorldDef nbDefaultWorldDef( void );
 
-/// Create a destruction world for an existing Box3D world.
+/// Create a destruction world for an existing Box3D world. There can be as many at once as Box3D has, B3_MAX_WORLDS.
 NB_API nbWorldId nbCreateWorld( const nbWorldDef* def );
 
 /// Destroy a destruction world and all bodies and shapes it created in the Box3D world.

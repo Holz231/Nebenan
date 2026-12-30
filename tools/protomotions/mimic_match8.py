@@ -6,7 +6,7 @@
   training starts anew, not from a checkpoint.
 - Hands and feet: a part of the reward for the places of the bodies is for the two hands and the two feet, each for
   itself, see compute_ends_rew in sim/nebenan/rewards.py. The reward of ProtoMotions takes the mean over all 19 bodies
-  first, where pelvis and trunk are near all the time and one hand 15 cm off costs 4 %.
+  first, where pelvis and trunk are near all the time and one hand 15 cm off costs 1 %.
 
 - Ground of changing grip: at every reset a figure gets a friction with the ground of 0.5 to 1.25 times that of the
   library, about 0.47 to 1.19 instead of 0.95 at the soles, from wet tiles to rough concrete, see FRICTION and
@@ -129,8 +129,11 @@ FUTURE = SEEN + (10, 20, 30)
 LATER_KEY = 'later_poses'
 CRITIC_KEY = 'critic_future_poses'
 
-# The bodies with a reward of their own, its weight beside the 0.5 of the mean over all bodies, and its coefficient: with
-# -100 a body 10 cm off keeps 37 % of its part, 5 cm off 78 %
+# The bodies with a reward of their own, its weight beside the 0.5 of the mean over all bodies, and its coefficient on
+# the mean of the squares along x, y and z: with -100 a body 5 cm off keeps 92 % of its part, 10 cm off 72 % and 20 cm
+# off 26 %. Until 30 December 2026 it said here 78 % at 5 cm and 37 % at 10, as if on the square of the distance, which
+# would be -300. Networks that learnt with that were no better: hands and feet 1.5 % nearer after 340 epochs and 1 %
+# after 170 more from a network of 510, falls in the steered game 6 % fewer and 7 % more, see docs/Roadmap.md.
 ENDS = ('hand_left', 'hand_right', 'foot_left', 'foot_right')
 ENDS_WEIGHT = 0.3
 ENDS_COEFFICIENT = -100.0

@@ -28,8 +28,8 @@ ist hier nicht gelaufen.
 | `sim/sim_check.c` | prüft sie ohne Python: Ein zweiter Lauf und ein Lauf mit allen Figuren in einer Welt enden bitgleich |
 | `sim/nebenan/env.py` | der Zugang dazu aus Python, braucht nur numpy |
 | `sim/nebenan/simulator.py` | der Simulator `nebenan` für ProtoMotions |
-| `sim/nebenan/faster.py` | rechnet eine Umrechnung von ProtoMotions, die über ein Drittel jeder Epoche kostete, mit demselben Ergebnis schneller; der Simulator setzt sie beim Anmelden ein |
-| `sim/test_faster.py` | stellt sie neben die von ProtoMotions, auf der CPU und der Grafikkarte |
+| `sim/nebenan/faster.py` | spart, was ProtoMotions für niemanden rechnet oder die Grafikkarte unnötig oft fragt, mit demselben Netz am Ende; der Simulator setzt es beim Anmelden ein |
+| `sim/test_faster.py` | prüft, dass niemand das Weggelassene liest und die Prüfungen auf ungültige Zahlen dasselbe melden wie die von ProtoMotions |
 | `sim/nebenan/repeatable.py` | sorgt dafür, dass derselbe Stand beim Training mit demselben Netz endet, auf das Bit: torch wählt die Anordnung einer Summe beim Übersetzen nicht mehr nach der Zeit; der Simulator setzt es beim Anmelden ein |
 | `sim/test_repeatable.py` | prüft das auf der Grafikkarte an zwei Summen |
 | `sim/test_springs.py` | prüft, dass die Federn, die ein Rezept setzt, auch nach dem Fortsetzen eines Trainings und in der Datei des Netzes gelten |
@@ -372,6 +372,11 @@ Grafikkarte von NVIDIA; hier ist sie nur mit einem auf die CPU gezwungenen Train
 Derselbe Stand mit derselben Saat endet auf derselben Grafikkarte mit demselben Netz, auf das Bit, auch nach einer Pause
 (`sim/nebenan/repeatable.py`, seit dem 25. Dezember 2026). Vorher kam eines von zwei Netzen heraus, je nachdem, welche
 Anordnung einer Summe torch beim Übersetzen gerade schneller fand.
+
+Der Simulator legt eine Welt je Prozessorkern an, höchstens 128. Mit einer anderen Zahl von Welten bewegt sich manche
+Figur etwas anders, und das Training endet mit einem anderen Netz. Wer einen Lauf auf einem Rechner mit anders vielen
+Kernen wiederholen will, setzt `worlds` in `NebenanSimParams` auf die Zahl des ersten. Bis zum 30. Dezember 2026
+startete das Training mit mehr als 16 Kernen nicht.
 
 **Geprüft**, auf einer VM mit 4 Kernen, ohne Grafikkarte:
 
@@ -3603,8 +3608,10 @@ gegenüber `mimic_match7.py`, beide für genaueres Folgen:
   Simulator des Checkpoints `residual` hat. Netze der Version 1 laufen unverändert, die Prüfsummen von `TrackFigureTest`
   und `TrackAnimationTest` sind dieselben.
 - **Hände und Füße:** `compute_ends_rew` (`sim/nebenan/rewards.py`), Gewicht 0,3 neben den 0,5 von `gt_rew`, Koeffizient
-  −100, jede der vier für sich: 5 cm daneben lassen einem Körper 78 % seines Teils, 10 cm 37 %. `gt_rew` mittelt zuerst
-  über alle 19 Körper, dort kostet eine Hand 15 cm daneben 4 %.
+  −100, jede der vier für sich: 5 cm daneben lassen einem Körper 92 % seines Teils, 10 cm 72 % und 20 cm 26 %. `gt_rew`
+  mittelt zuerst über alle 19 Körper, dort kostet eine Hand 15 cm daneben 1 %. Bis zum 30. Dezember 2026 standen hier
+  78, 37 und 4 %, das wäre dreimal so streng. Netze, die so streng lernten, waren nicht besser, siehe „Fehler und
+  Tempo im Training, zweite Durchsicht“ in `docs/Roadmap.md`.
 
 Am 25. Dezember 2026 kam die **halbe Dämpfung** dazu (`DAMPING` in `mimic_match8.py`): Die Federn der Gelenke haben die
 halbe Dämpfung von `nebenan.py`, Dämpfungsmaß 3,0 bis 4,7 statt 6,0 bis 9,4. Training 8 lief noch mit der ganzen. Die

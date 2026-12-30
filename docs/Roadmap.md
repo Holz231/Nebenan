@@ -20405,6 +20405,73 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Fehler und Tempo im Training, zweite Durchsicht (30. Dezember 2026)
+
+Auf Wunsch des Nutzers („such nach optimierungen und bugs“). Es zählt für Proto. Gelesen ist alles, was seit der
+Durchsicht vom 24. Dezember an Bibliothek, Simulator, Rezept und Werkzeugen dazukam. Gefunden: eine falsch beschriebene
+Belohnung und eine Grenze, an der das Training auf größeren Rechnern nicht startet. Eine Epoche dauert jetzt rund 11 %
+weniger, und das Netz endet auf das Bit gleich.
+
+**Die Belohnung für Hände und Füße ist dreimal schwächer als beschrieben (Beschreibung berichtigt, Belohnung bleibt).**
+ProtoMotions mittelt die Quadrate über x, y und z, die Beschreibung im Rezept rechnete mit ihrer Summe. Ist eine Hand 10
+cm daneben, behält sie 72 % ihres Teils, nicht 37 %. Das Rezept ist seit dem 12. Dezember so. Ob die gewollte Stärke
+besser wäre (Koeffizient −300 statt −100), haben kurze Netze verglichen, die Regel stand vor den Zahlen fest. 340
+Epochen von Anfang an, und 170 weitere von einem Netz mit 510, je drei Startwerte, im gesteuerten Spiel mit der
+Bibliothek von heute:
+
+| Netz | Stürze je Minute | andere Steuerung | Hände daneben, mm | Füße, mm | Ruckeln, m/s³ |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| **−100 (heute)**, 340 Epochen | 8,0, 8,2, 8,2 | 8,4, 8,8, 8,9 | 132, 122, 131 | 190, 169, 174 | 123, 121, 117 |
+| −300, 340 Epochen | 8,4, 6,9, 7,4 | 8,8, 7,8, 8,4 | 130, 129, 131 | 167, 166, 181 | 121, 125, 115 |
+| Mittel, −300 gegen heute | **−7 %** | **−5 %** | **+1 %** | **−3 %** | **0 %** |
+| **−100 (heute)**, 170 weitere | 2,3, 2,3, 1,8 | 2,6, 2,3, 2,0 | 81, 82, 80 | 133, 137, 142 | 148, 148, 149 |
+| −300, 170 weitere | 1,8, 2,6, 2,5 | 2,0, 2,5, 2,6 | 86, 79, 81 | 144, 134, 123 | 150, 154, 152 |
+| Mittel, −300 gegen heute | **+7 %** | **+6 %** | **+1 %** | **−3 %** | **+3 %** |
+
+**−100 bleibt.** Verlangt waren 5 % genauere Hände und Füße oder 10 % weniger Stürze, beides fehlt. Das erste Paar der
+länger gelernten Netze sah noch nach 20 % weniger Stürzen aus, die zwei nächsten zeigten das Gegenteil: ein Beispiel
+dafür, dass ein Paar allein nichts beweist.
+
+**Das Training startete nur mit höchstens 16 Prozessorkernen (behoben).** Der Simulator legt für jeden Kern eine Welt
+an, die Bibliothek ließ aber höchstens 16 zugleich zu. Auf dem Rechner hier sind es genau 16. Mit 32 Welten meldet er
+„the figures could not be made“, statt zu starten; einen gemieteten Rechner hätte das getroffen. Jetzt gilt die Grenze
+von Box3D, 128 (`NB_MAX_WORLDS` in `src/world.h`, 15 KB je Welt), und der Simulator nimmt nie mehr. Neu sind der Test
+`ManyWorldsTest` und eine Prüfung in `test_sim.py`. Mehr Welten als Kerne sparen hier keine Zeit.
+
+Dabei bestätigte sich, was am 24. Dezember schon auffiel: Teilt sich eine Figur ihre Welt mit anders vielen Figuren,
+endet sie manchmal etwas anders. Derselbe Lauf mit gleich vielen Welten ist auf das Bit gleich. Auf einem Rechner mit
+anders vielen Kernen endet ein Training deshalb mit einem anderen Netz, wenn man die Zahl der Welten nicht festhält
+(`worlds` in `NebenanSimParams`).
+
+**Eine Epoche dauert rund 11 % weniger** (`sim/nebenan/faster.py`, `residual.py`). Gemessen mit 1 024 Figuren in einem
+Lauf, der von Epoche zu Epoche zwischen alt und neu wechselt: In 40 Paaren ist die neue im Mittel 0,37 s kürzer, 3,09
+statt 3,41 s im Median, Standardfehler 0,06 s. Getrennte Läufe streuen um mehr als diesen Unterschied und zeigten ihn
+nicht. Drei Stellen, einzeln gemessen in 96 Epochen, jeweils mit 0,05 s Standardfehler:
+
+- **0,14 s:** Die Gelenkdrehungen, die ProtoMotions zweimal je Schritt bereitstellt und die niemand liest, rechnet jetzt
+  niemand mehr. Weglassen geht nicht, darum stehen an ihrer Stelle ungültige Zahlen. Liest sie doch einmal etwas, hält
+  das Training sofort an, und `test_faster.py` sucht die Quellen danach ab.
+- **0,10 s:** Ob alle Zahlen gültig sind, fragt ProtoMotions die Grafikkarte für jede Größe einzeln. Jetzt ist es eine
+  Frage für alle. Findet sie etwas, sucht die alte Prüfung die Stelle und meldet dasselbe.
+- **0,10 s:** Damit die Bewegung der Figur nachgeht, fragte `residual.py` die Bibliothek der Bewegungen nach allem und
+  nahm nur die Orte. Jetzt fragt es nur nach den Orten.
+
+Alt und neu enden nach sechs Epochen mit 512 Figuren mit demselben Zwischenstand, alle 37 941 541 Zahlen auf das Bit
+gleich.
+
+**Gemessen und nicht gebaut:**
+
+- Die Zahlen des Simulators mit einer Kopie weniger auf die Karte bringen: kein Unterschied, 0,02 s mehr bei 0,05 s
+  Standardfehler.
+- In der Auswertung gleich lange Stücke zusammen spielen: 7 % weniger Schritte, denn fast alle Stücke sind gleich lang.
+- Seltener auswerten. Alle 200 Epochen kostet eine Auswertung bei 8d gut 3 Minuten, rund ein Viertel der Lernzeit. Nach
+  ihr richtet sich aber auch, welche Bewegungen öfter drankommen. Was eine seltenere am Lernen ändert, zeigen kurze
+  Läufe nicht.
+
+Geprüft: 352 Tests unter Linux, MinGW und MSVC mit denselben Prüfsummen, dieselben unter Adress- und Thread-Sanitizer,
+Zufallsszenen, dazu `nebenan_sim_check`, `test_sim.py`, `test_springs.py`, `test_follow.py`, `test_repeatable.py`,
+`test_faster.py` und `smoke_env.py` mit dem Rezept von 8d.
+
 ### Vier ältere Vergleiche ohne das Nachgreifen der Beine nachgemessen: Alle Urteile bleiben (29. Dezember 2026)
 
 Auf Wunsch des Nutzers („miss die vier älteren Vergleiche auch noch nach“). Es zählt für Proto. Dämpfung, Vorausschau,

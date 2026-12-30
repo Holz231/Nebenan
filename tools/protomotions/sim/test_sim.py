@@ -17,6 +17,12 @@ from protomotions.components.pose_lib import (  # noqa: E402
 
 info = extract_kinematic_info(sys.argv[2])
 envs = 64
+# asked for more worlds than there can be, as on a computer with many cores: one for each figure
+sim = Sim(sys.argv[1], envs, worlds=1000, gravity=False)
+sim.step()
+assert sim.worlds == envs, 'a library before 30 December 2026, it has %d worlds at most' % sim.worlds
+print('%d worlds for %d figures' % (sim.worlds, envs))
+sim.close()
 sim = Sim(sys.argv[1], envs, worlds=4, gravity=False)
 print('figures %d, bodies %d, joint coordinates %d, the model has %d' % (envs, sim.bodies, sim.dofs, len(info.dof_names)))
 # a network drives a figure only in a world with the substeps it learnt with, see nbFigure_CheckTracker

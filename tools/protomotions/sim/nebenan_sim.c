@@ -1117,6 +1117,12 @@ NBSIM_API void nbsim_read_envs( int count, const int* envs, float* bodyPos, floa
 	}
 }
 
+// The most worlds there can be at once. A library before 30 December 2026 does not have this and takes 16.
+NBSIM_API int nbsim_most_worlds( void )
+{
+	return B3_MAX_WORLDS;
+}
+
 // The substeps a game takes for a step at that many steps a second, see nbGetSubStepCount
 NBSIM_API int nbsim_substeps( float stepRate )
 {

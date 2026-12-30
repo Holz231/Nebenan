@@ -8,7 +8,9 @@
 
 #include "nebenan/nebenan.h"
 
-#define NB_MAX_WORLDS 16
+// As many worlds at once as Box3D has. Each takes 15 KB here whether it is used or not. Until 30 December 2026 there
+// were 16, too few for a training on a computer with more than 16 cores, which has a world for each.
+#define NB_MAX_WORLDS B3_MAX_WORLDS
 
 // Rubble bodies one thaw brings back to life at most, so a single impact cannot wake a mountain of rubble
 #define NB_MAX_THAW 512

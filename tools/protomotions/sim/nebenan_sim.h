@@ -42,6 +42,7 @@ NBSIM_API void nbsim_joints_within( float* rotations, float* roots, int poseCoun
 NBSIM_API void nbsim_elbows_within( float* rotations, int poseCount, float* result );
 NBSIM_API void nbsim_joints_past( const float* rotations, int poseCount, float* past );
 NBSIM_API void nbsim_momentum( int env, float* out );
+NBSIM_API int nbsim_most_worlds( void );
 NBSIM_API void nbsim_read_world( int world, float seconds, float* bodyPos, float* bodyRot, float* bodyVel, float* bodySpin,
 								 float* bodyForce, float* dofPos, float* dofVel, float* dofForce );
 NBSIM_API void nbsim_read_envs( int count, const int* envs, float* bodyPos, float* bodyRot, float* bodyVel,
