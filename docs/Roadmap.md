@@ -20417,7 +20417,7 @@ Haltungen, die Vorlage geht der Figur nach. Bis nach der ersten Auswertung waren
 Eine Epoche dauert 2,9 s (Median), mit der Auswertung alle 200 Epochen im Mittel 4,1 s, 10 000 Epochen also gut 11
 Stunden.
 
-**Die ersten 1 000 Epochen.** Anteil der Bewegungen, die das Netz in der Auswertung nicht schafft; „Steuerung“ sind die
+**Die ersten 3 000 Epochen.** Anteil der Bewegungen, die das Netz in der Auswertung nicht schafft; „Steuerung“ sind die
 aufgenommenen Wege aus dem Spiel, „Stile“ die Stücke aus 100STYLE:
 
 | Epoche | alle geschafft | Stile (4 530) nicht | Steuerung (5 040) nicht | CrowdDNA (2 432) nicht | CMU (30) nicht |
@@ -20427,6 +20427,9 @@ aufgenommenen Wege aus dem Spiel, „Stile“ die Stücke aus 100STYLE:
 | 600 | 69,1 % | 32 % | 43 % | 2 % | 28 Stück |
 | 800 | 79,6 % | 18 % | 31 % | 2 % | 28 Stück |
 | 1 000 | 85,7 % | 10 % | 24 % | 2 % | 27 Stück |
+| 1 400 | 91,7 % | 4 % | 15 % | 1 % | 28 Stück |
+| 2 200 | 95,8 % | 2 % | 8 % | 1 % | 28 Stück |
+| 3 000 | 98,1 % | 1 % | 3 % | 0 % | 27 Stück |
 
 Training 8, ebenfalls von vorn begonnen, hatte bei Epoche 200 1,3 % geschafft und bei 400 17,2 %; mit anderen Bewegungen
 und anderem Rezept, also nur als Anhalt. In der ersten Fassung dieses Abschnitts standen für CrowdDNA 584 von 2 776 bei
@@ -20436,9 +20439,23 @@ Epoche 200. Das war falsch gezählt: Der Stil „CrowdAvoidance“ aus 100STYLE 
 Minute, bei Epoche 230 waren es 16,1. Das fertige Netz von Training 6 stürzt dort nicht. Die Hände sind so weit neben
 der Vorlage wie bei Training 6 (53 gegen 54 mm), die Füße weiter (108 gegen 85 mm), der Ruck ist gleich (162 gegen 158).
 
-**Zu beobachten.** Am schwersten fallen BigSteps (206 von 294 Stücken nicht geschafft), Elated, Drunk, Rushed und
-BentForward. Von CMU scheitern weiter fast alle; sie bekommen bisher 0,4 % der Ziehungen, der Anteil steigt aber, je
-mehr das Netz sonst schafft.
+**Im Spiel bei Epoche 3 000, auch am Gamepad und mit Stößen.** Stürze je Minute, dazu die Abstände von Händen und Füßen
+zur Vorlage und der Ruck, hier über alle drei Arten zu spielen gemittelt:
+
+| Netz | zufällig gesteuert | Gamepad | mit Stößen | Hände | Füße | Ruck |
+|---|---|---|---|---|---|---|
+| 8d, Epoche 1 000 | 0,60 | 0,40 | 1,48 | 58 mm | 115 mm | 191 |
+| 8d, Epoche 3 000 | 0,04 | 0 | 0,10 | 46 mm | 97 mm | 194 |
+| Training 6, fertig | 0 | 0 | 0,02 | 58 mm | 89 mm | 209 |
+
+Um 15:53 hielt das Training für ComfyUI von allein an, um 16:06 machte es weiter; dabei gingen 9 Epochen verloren.
+
+**Zu beobachten bei Epoche 1 000.** Am schwersten fielen BigSteps (206 von 294 Stücken nicht geschafft), Elated, Drunk,
+Rushed und BentForward. Von CMU scheiterten fast alle; sie bekamen 0,4 % der Ziehungen, der Anteil steigt aber, je mehr
+das Netz sonst schafft.
+
+**Bei Epoche 3 000** sind es noch BigSteps (47 von 294) und Drunk (42 von 328), dann mit Abstand Elated (16) und Rushed
+(13). CMU bekommt 1,6 % der Ziehungen.
 
 ### Training nur auf flachem Boden (30. Dezember 2026)
 
