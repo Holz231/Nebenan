@@ -20405,6 +20405,14 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Training nur auf flachem Boden (30. Dezember 2026)
+
+Entscheidung des Nutzers: Das Training läuft auf flachem Boden, ohne Treppen, Hänge oder Hindernisse, auch nicht in der
+Nähe der Figuren. Es zählt für Proto. Nachgemessen am Rezept von 8d mit 2 048 Figuren: Der Boden ist 280 mal 1 330 m
+groß und überall genau 0 m hoch, Gegenstände gibt es keine. So war es auch bei Training 6 und 8. `mimic_match8.py`
+bricht jetzt beim Start ab, wenn ein anderes Gelände oder eine Szene eingestellt ist. „Treppen, Hänge, Schutt“ ist damit
+kein nächster Schritt mehr.
+
 ### Fehler und Tempo im Training, zweite Durchsicht (30. Dezember 2026)
 
 Auf Wunsch des Nutzers („such nach optimierungen und bugs“). Es zählt für Proto. Gelesen ist alles, was seit der
@@ -21952,7 +21960,7 @@ gemessen“). Der Rest nach dem Zeitpunkt, an dem er möglich ist; Einzelheiten 
 **Nach 8d:**
 
 4. **Aufstehen, Fallen und Auffangen im Netz:** Das ist Training 9.
-5. **Treppen, Hänge, Schutt:** Das Netz sieht den Boden noch nicht.
+5. **Treppen, Hänge, Schutt:** zurückgestellt am 30. Dezember, das Training bleibt auf flachem Boden (Nutzer).
 6. **Blick und Hand zu einem Ziel:** als Eingabe ins Netz, ohne IK.
 7. **Kleineres, schnelleres Netz** und die kleineren Vergleiche.
 
@@ -21968,7 +21976,7 @@ gemessen“). Der Rest nach dem Zeitpunkt, an dem er möglich ist; Einzelheiten 
 | Fallen und Auffangen im Netz (E11) | Heute verlässt eine Figur, die zu weit von ihrer Animation liegt, das Netz und wird schlaff. Das Netz muss lernen, zu fallen, sich abzufangen und selbst aufzustehen. Steht es selbst auf, geht die Animation ihm dabei schon nach, wie im Training (gemessen am 26. Dezember). | mit Training 9 |
 | Clips des Spiels, die weit über den Boden gehen | Unter einem Clip steht die Animation fest, das neue Rezept lernt mit einer, die nachgeht. Im Stehen fehlt nichts, eine Rolle etwa ist nicht gemessen. Bei Bedarf kann die Animation auch unter einem Clip nachgehen, zwei Zeilen in `figure_steer.c`. | mit dem Netz von 8d messen |
 | Weiterlaufen nach dem Auffangen (E2) | Nach dem Auffangen steht die Vorlage 0,1 s still. Läuft sie gleich weiter, stürzt die Figur mit dem Netz von Training 6 ein Fünftel seltener. Gemessen, nicht gebaut („Nach dem Auffangen“). Das zählt für das Spiel mit dem Netz. | ohne Training möglich, der Nutzer entscheidet |
-| Treppen, Hänge, Schutt (F97) | Das Netz sieht den Boden nicht. Weg 2 aus „Die Figur bleibt immer im Netz“: eine Höhenkarte um die Figur als Eingabe, geübt auf dem Gelände von `mlp_complex_terrain.py`. Der Simulator nimmt Gelände schon an. | nach 8d |
+| Treppen, Hänge, Schutt (F97) | Das Netz sieht den Boden nicht. Weg 2 aus „Die Figur bleibt immer im Netz“: eine Höhenkarte um die Figur als Eingabe, geübt auf dem Gelände von `mlp_complex_terrain.py`. Der Simulator nimmt Gelände schon an. Am 30. Dezember vom Nutzer zurückgestellt: Das Training bleibt auf flachem Boden ohne Hindernisse. | nur, wenn der Nutzer es will |
 | Blick und Hand zu einem Ziel | Eine Eingabe „schau dorthin“, keine IK (Entscheidung vom 16. Dezember). Dafür braucht es keine neuen Aufnahmen. | nach 8d |
 | Tritte, Klettern, Springen (E13, E14) | Aufnahmen oder erzeugte Clips mit passender Lizenz. | wenn es sie gibt |
 | Sich befreien, eine Last wegdrücken (E17) | Eigene Aufnahmen des Nutzers. Im Code ist davon nichts mehr. | wenn es sie gibt |

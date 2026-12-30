@@ -81,8 +81,23 @@ _spec = importlib.util.spec_from_file_location('protomotions_mimic_mlp', _path)
 _mimic = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_mimic)
 
-terrain_config = _mimic.terrain_config
-scene_lib_config = _mimic.scene_lib_config
+
+# The training is on flat ground with nothing on it: no stairs, no slopes, no things in the way or near the figures. The
+# user decided so on 30 December 2026. ProtoMotions has it so by default; these two see to it that it stays.
+def terrain_config(args):
+    config = _mimic.terrain_config(args)
+    if config.load_terrain or config.terrain_proportions[-1] != 1.0 or any(config.terrain_proportions[:-1]):
+        raise ValueError('this training is on flat ground alone, terrain_proportions %s' % config.terrain_proportions)
+    return config
+
+
+def scene_lib_config(args):
+    config = _mimic.scene_lib_config(args)
+    if config.scene_file or config.inline_scenes:
+        raise ValueError('this training has nothing on its ground, but a scene is given: %s' % config.scene_file)
+    return config
+
+
 motion_lib_config = _mimic.motion_lib_config
 apply_inference_overrides = _mimic.apply_inference_overrides
 

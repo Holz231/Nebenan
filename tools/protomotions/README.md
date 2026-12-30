@@ -3532,6 +3532,9 @@ Arbeitsordner zuerst leert; `~/nb-t8` steht für den Ordner dieses Repos:
      --motion-file ~/nebenan_t8d.pt --num-envs 2048 --batch-size 4096 --headless true
    ```
 
+   Geübt wird auf flachem Boden, auf dem nichts steht (Entscheidung vom 30. Dezember 2026). Das Rezept bricht ab, wenn
+   ein anderes Gelände oder eine Szene eingestellt ist.
+
    Seit dem 30. Dezember 2026 stehen hier 2 048 Figuren statt 1 024: Kurze Netze stürzten damit nach gleicher Lernzeit
    seltener („Fehler und Tempo im Training, zweite Durchsicht“ in `docs/Roadmap.md`). Eine Epoche ist damit doppelt so
    viel Übung, 5 000 geben so viel wie 10 000 von Training 6. Die Karte ist damit fast voll. Zeigt `nvidia-smi` vor dem
