@@ -73,23 +73,23 @@
 // 8 % of them steered by a gamepad and at random, after hits on the chest and the upper arm as often as before, and
 // without hits not once either way (the network of training 6, 12 banks, two seeds, 12 motions of 30 s). With the
 // network of training 5 and no hits, leaving the arms out had changed the falls both ways. Since the same day the
-// decision after a catch measures the bones against the pose the animation caught, see nbTrackKeep: 540 of 561 falls
-// by NB_TRACK_FAR of a figure that stood upright after hits on the forearm came in that decision, measured against the
-// aim from before the catch, the foot mostly within 0.3 m of the pose caught. After hits of 80 N s at five places the
-// figure stands 2 s later after 1 to 10 percentage points more of them, confirmed on fresh seeds, and without hits it
-// falls as rarely. The feet or legs out of NB_TRACK_FAR, or NB_TRACK_FAR at 1.0 m, helped less or kept figures that
-// lie on the ground longer in the network; see tools/protomotions/README.md. A body caught leaning far over is measured
-// against the aim from before, see NB_TRACK_CATCH_UPRIGHT. A catch starts the NB_TRACK_HOLD
-// seconds anew: a figure the animation catches again and again, its pelvis high, does not fall by that rule. Letting
-// them run on through a catch changed no measure by more than 0.2 percentage points after hits at five places, and
-// nothing without hits: the rule took 0 to 6 of 1100 to 2200 falls, NB_TRACK_FAR and the anchor the others.
+// decision after a catch measures the bones against the pose the animation caught, see nbTrackTakeCatch: 540 of 561
+// falls by NB_TRACK_FAR of a figure that stood upright after hits on the forearm came in that decision, measured
+// against the aim from before the catch, the foot mostly within 0.3 m of the pose caught. After hits of 80 N s at five
+// places the figure stands 2 s later after 1 to 10 percentage points more of them, confirmed on fresh seeds, and
+// without hits it falls as rarely. The feet or legs out of NB_TRACK_FAR, or NB_TRACK_FAR at 1.0 m, helped less or kept
+// figures that lie on the ground longer in the network; see tools/protomotions/README.md. A body caught leaning far
+// over is measured against the aim from before, see NB_TRACK_CATCH_UPRIGHT. A catch starts the NB_TRACK_HOLD seconds
+// anew: a figure the animation catches again and again, its pelvis high, does not fall by that rule. Letting them run
+// on through a catch changed no measure by more than 0.2 percentage points after hits at five places, and nothing
+// without hits: the rule took 0 to 6 of 1100 to 2200 falls, NB_TRACK_FAR and the anchor the others.
 #define NB_TRACK_LOST 0.5f
 #define NB_TRACK_HOLD 0.3f
 #define NB_TRACK_FAR 0.75f
 
 // The decision after a catch measures the bones against the pose caught only where the head of the humanoid stands
 // within 75 degrees of straight above its pelvis, the cosine of that here; a body caught leaning farther over is
-// measured against the aim from before the catch, see nbTrackKeep. The catch takes the pose of the body itself, so
+// measured against the aim from before the catch, see nbTrackTakeCatch. The catch takes the pose of the body itself, so
 // measured against it a falling body was never off, and the animation caught it every 0.1 s until its pelvis was low,
 // see NB_MATCH_CATCH_LOW: it fell late, low and fast. With the network of training 6 after hits of 80 N s at the center
 // of the chest, on the chest the way of the library and on the forearm (12 banks, as by a gamepad and at random, four
@@ -223,8 +223,8 @@ typedef struct nbTrack
 	float lostTime;
 	// How long every bone has stayed within NB_TRACK_CALM_NEAR of where the decision before sent it, see nbTrackCalm
 	float calm;
-	// Whether the animation caught the body since the last decision: then the poses kept ahead are the newest at the
-	// next one, see nbTrackCaught
+	// Whether the animation caught the body since the last decision, see nbTrackCaught: then the poses kept ahead are
+	// forgotten at the next one, see nbTrackTakeCatch
 	bool caught;
 
 	// How much of the turn toward the angles of the animation the joints of trunk and arms take, see nbTrackFollowWeight
@@ -1599,33 +1599,35 @@ void nbTrackKeep( nbFigure* f )
 	track->aheadPulled[at] = track->pulledWay;
 	track->aheadGround[at] = (float)f->frame.p.y;
 	nbFigureFeetDown( f, track->aheadDown[at] );
-	// After a catch the network goes for the pose the animation took from the body at once, not for the poses it had
-	// kept from before, which the body was thrown away from. The bones are measured against that pose in this decision
-	// already, not against where the network sent them before the catch, see NB_TRACK_FAR: measured against the old
-	// aim, the decision right after a catch dropped a figure that the animation had just caught, which was most falls
-	// of a figure that stood upright after a hit. A body caught leaning far over is measured against the old aim, see
-	// NB_TRACK_CATCH_UPRIGHT. What the ghost went after the bones on its way to the catch belongs to the poses that are
-	// gone: until 25 December 2026 it stayed with the newest one, 3.6 cm in the mean, and in the second decision after
-	// a catch the network was shown a pose that stood still as one that went at 0.9 m/s, the mean of 989 catches.
-	if ( track->caught )
-	{
-		track->caught = false;
-		track->aheadPulled[at] = b3Vec3_zero;
-		for ( int k = 0; k < at; ++k )
-		{
-			memcpy( (char*)track->ahead + (size_t)k * row, f->targets, row );
-			track->aheadPulled[k] = b3Vec3_zero;
-			track->aheadGround[k] = track->aheadGround[at];
-			track->aheadDown[k][0] = track->aheadDown[at][0];
-			track->aheadDown[k][1] = track->aheadDown[at][1];
-		}
-		if ( track->animation && track->hasAimed && nbTrackCaughtUpright( f ) )
-		{
-			memcpy( track->aimed, f->targets, row );
-		}
-	}
 	track->moved = 0.0f;
 	track->pulledWay = b3Vec3_zero;
+}
+
+// After a catch the network goes for the pose the animation took from the body and what follows it at once, not for
+// the poses it had kept from before, which the body was thrown away from: they are gone, and the ghost goes ahead
+// anew, see nbGhostGoesOnFromCatch. The bones are measured against the pose caught in this decision already, not
+// against where the network sent them before the catch, see NB_TRACK_FAR: measured against the old aim, the decision
+// right after a catch dropped a figure that the animation had just caught, which was most falls of a figure that
+// stood upright after a hit. A body caught leaning far over is measured against the old aim, see
+// NB_TRACK_CATCH_UPRIGHT. What the ghost went after the bones on its way to the catch belongs to the poses that are
+// gone: until 25 December 2026 it stayed with the newest one, 3.6 cm in the mean, and in the second decision after a
+// catch the network was shown a pose that stood still as one that went at 0.9 m/s, the mean of 989 catches.
+bool nbTrackTakeCatch( nbFigure* f )
+{
+	nbTrack* track = f->track;
+	if ( track == NULL || track->animation == false || track->caught == false )
+	{
+		return false;
+	}
+	track->caught = false;
+	if ( track->hasAimed && nbTrackCaughtUpright( f ) )
+	{
+		memcpy( track->aimed, f->targets, sizeof( b3WorldTransform ) * (size_t)f->boneCount );
+	}
+	track->aheadCount = 0;
+	track->moved = 0.0f;
+	track->pulledWay = b3Vec3_zero;
+	return true;
 }
 
 bool nbTrackShown( const nbFigure* f, int bone, b3WorldTransform* transform, b3Vec3* velocity )

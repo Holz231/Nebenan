@@ -13822,6 +13822,56 @@ static bool nbCanStopTracking( const nbFigure* f )
 	return nbTracksAnimation( f ) && f->steered && f->bank != NULL && f->playing == false && f->matchThrough == false;
 }
 
+// The ghost of a figure goes on by rest seconds, no way for none, and then NB_TRACK_LEAD decisions more in steps of
+// step seconds, so that the network is shown with every pose how the animation goes on from it. Before each of those
+// decisions it keeps its pose, see nbTrackKeep; the one it ends with the caller keeps. False where the ghost lost its
+// ground there: the figure falls.
+static bool nbGhostGoesAhead( nbWorld* world, int index, nbFigure* f, float rest, float step )
+{
+	b3Vec3 up = nbUpOf( world );
+	if ( rest > 0.0f )
+	{
+		nbRunAnimation( world, index, f, rest, up, true );
+		if ( f->state != nb_figureTracked )
+		{
+			return false;
+		}
+		nbTrackAnimationMoved( f, rest );
+	}
+	int steps = b3MaxInt( (int)( nbTrackPeriod( f ) / step + 0.5f ), 1 );
+	for ( int k = 0; k < NB_TRACK_LEAD * steps; ++k )
+	{
+		if ( k % steps == 0 )
+		{
+			nbTrackKeep( f );
+		}
+		nbRunAnimation( world, index, f, step, up, true );
+		if ( f->state != nb_figureTracked )
+		{
+			return false;
+		}
+		nbTrackAnimationMoved( f, step );
+	}
+	return true;
+}
+
+// The ghost caught the body since the last decision and stands where the body is, not ahead of it: it goes on at once
+// by as much as it has to be ahead, as where a network takes a figure over, see nbTrackAnimationOf, in the update of
+// the decision. No catch on the way. False where it lost its ground there: the figure falls.
+// Until 31 December 2026 the ghost went on from the catch only as time did. For a tenth of a second the network went
+// for the pose caught, which it was shown standing still, while the body was moving. After the hits of the buttons of
+// the demo, standing, walking and running after 12 banks, 1440 of each kind, the figure fell with the network of
+// training 8d after 6.5 instead of 12.8 % of 80 N s, after 32.8 instead of 62.6 % of two of 60 N s an eighth of a
+// second apart and after 51.2 instead of 73.9 % of 120 N s, see tools/measure/hits_net.py and docs/Roadmap.md.
+static bool nbGhostGoesOnFromCatch( nbWorld* world, int index, nbFigure* f, float timeStep )
+{
+	float period = nbTrackPeriod( f ), rest = period - timeStep, since = f->matchCaught;
+	f->matchCaught = -( NB_TRACK_LEAD + 1 ) * period;
+	bool stands = nbGhostGoesAhead( world, index, f, rest > 1.0e-4f ? rest : 0.0f, b3MinFloat( timeStep, period ) );
+	f->matchCaught = since;
+	return stands;
+}
+
 // The fewest figures whose networks decide in an update for the workers of the world to think them, F103 E5. A network
 // of six layers of 1024 takes a third of a millisecond, far more than a task costs.
 #define NB_PARALLEL_NETWORKS 2
@@ -13891,6 +13941,11 @@ void nbUpdateFigures( nbWorld* world, float timeStep )
 						break;
 					}
 					nbTrackAnimationMoved( f, timeStep );
+					if ( nbTrackDecidesIn( f, timeStep ) && nbTrackTakeCatch( f ) &&
+						 nbGhostGoesOnFromCatch( world, index, f, timeStep ) == false )
+					{
+						break;
+					}
 				}
 				if ( nbTrackDecidesIn( f, timeStep ) )
 				{
@@ -15084,35 +15139,16 @@ static bool nbTrackAnimationOf( nbWorld* world, nbFigure* f, const nbTracker* tr
 
 	// The bones go where the animation is now in the next step, see nbDriveBodies, so they are a step behind it. The ghost
 	// goes on by what is left of a decision: that pose the bones go after first, one decision ahead as in the training.
-	// Then it goes on NB_TRACK_LEAD decisions more, in steps as long as its last, so that the network is shown with every
-	// pose how the animation goes on from it. A figure whose ghost loses its ground there falls.
+	// Then it goes on NB_TRACK_LEAD decisions more, in steps as long as its last. A figure whose ghost loses its ground
+	// there falls.
 	int index = (int)( f - world->figures.data );
-	float period = nbTrackPeriod( f ), ahead = period - f->animatedStep;
-	if ( ahead > 0.0f )
+	float period = nbTrackPeriod( f );
+	float step = f->animatedStep > 0.0f ? b3MinFloat( f->animatedStep, period ) : 0.5f * period;
+	if ( nbGhostGoesAhead( world, index, f, period - f->animatedStep, step ) == false )
 	{
-		nbRunAnimation( world, index, f, ahead, nbUpOf( world ), true );
-		if ( f->state != nb_figureTracked )
-		{
-			return false;
-		}
-		nbTrackAnimationMoved( f, ahead );
+		return false;
 	}
 	nbTrackKeep( f );
-	float step = f->animatedStep > 0.0f ? b3MinFloat( f->animatedStep, period ) : 0.5f * period;
-	int steps = b3MaxInt( (int)( period / step + 0.5f ), 1 );
-	for ( int k = 0; k < NB_TRACK_LEAD * steps; ++k )
-	{
-		nbRunAnimation( world, index, f, step, nbUpOf( world ), true );
-		if ( f->state != nb_figureTracked )
-		{
-			return false;
-		}
-		nbTrackAnimationMoved( f, step );
-		if ( k % steps == steps - 1 )
-		{
-			nbTrackKeep( f );
-		}
-	}
 	nbTrackDecideNow( f );
 	return true;
 }

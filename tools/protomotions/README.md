@@ -1583,7 +1583,9 @@ Knochen mehr als 0,5 m (`NB_TRACK_LOST`) von dort, wohin das Netz ihn schickte (
 - und blendet von der Haltung des Körpers in dieses Bild über (`nbMatchJump` wie beim Start).
 - Das Netz geht ab seiner nächsten Entscheidung auf die neue Haltung, nicht erst nach den zwei Entscheidungen, die der
   Geist vorausläuft (`nbTrackCaught`). Wie weit er den Knochen bis dahin nachgegangen war, zählt seit dem 25. Dezember
-  2026 nicht mehr mit, siehe „Nach dem Auffangen“ in `docs/Roadmap.md`.
+  2026 nicht mehr mit, siehe „Nach dem Auffangen“ in `docs/Roadmap.md`. Seit dem 31. Dezember läuft der Geist von der
+  aufgefangenen Haltung aus sofort wieder voraus, statt 0,1 s zu stehen. Nach harten Treffern spart das ein Drittel bis
+  die Hälfte der Stürze, siehe „Balance nach Treffern“ ebenda.
 
 Höchstens alle 0,1 s (`NB_MATCH_CATCH_GAP`), und nicht, wo das Becken weniger als 0,6 m über dem Rahmen liegt
 (`NB_MATCH_CATCH_LOW`): Einen Körper am Boden fängt sie nicht auf. Die Regeln für einen Sturz bleiben, wie sie sind.
@@ -2400,7 +2402,7 @@ lag, wie lange das letzte Auffangen (E2) her ist und wie weit er von der Pose li
   vorher, die Figur fange sich mit einem großen Schritt, den die Animation nicht hatte, war falsch.
 
 **Behoben:** In der Entscheidung nach einem Auffangen misst die Bibliothek die Knochen gegen die aufgefangene Pose
-(`nbTrackKeep` in `src/figure_track.c`). Das betrifft nur die Bibliothek; im Training gibt es kein Auffangen.
+(`nbTrackTakeCatch` in `src/figure_track.c`). Das betrifft nur die Bibliothek; im Training gibt es kein Auffangen.
 
 **Gemessen** wie oben: Netz von Training 6, 12 Stile, Saaten 31 und 67, je 12 Bewegungen von 30 s, Treffer von
 80 N·s alle 3 s am Trefferpunkt. Dagegen drei andere Wege: die Füße aus der Sofort-Regel (sie zählen weiter für die

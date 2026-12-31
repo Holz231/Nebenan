@@ -173,7 +173,7 @@
 // 17 % of the hits catching and after 43 and 45 % without, 14 December 2026; since that day a hit acts where it hits,
 // see nbPressHit, and it fell after 34 and 30 % of hits of 80 N s on the chest. The decision after a catch measured
 // the bones against the aim from before it and dropped many a figure just caught; since that day against the pose
-// caught, see nbTrackKeep, and it fell after 28 and 24 % of them. See tools/protomotions/README.md.
+// caught, see nbTrackTakeCatch, and it fell after 28 and 24 % of them. See tools/protomotions/README.md.
 #define NB_MATCH_CATCH_GAP 0.1f
 #define NB_MATCH_CATCH_LOW 0.6f
 

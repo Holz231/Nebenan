@@ -20443,21 +20443,41 @@ liegt im Zufall), rutscht mit 0,078 statt 0,120 m/s, ruckelt mit 172 statt 183, 
 ersten Versuch auf und nach allen in 20 s. Es liegt jetzt in der Demo des Nutzers. Auch nach Training 9 also mitteln,
 nicht `last.ckpt` nehmen; `tools/measure/mean_net.py` mittelt fertige Dateien.
 
-**Gleich weiterlaufen nach dem Auffangen spart ein Drittel bis die Hälfte der Stürze, ohne Training.** Heute steht die
-Vorlage nach dem Auffangen 0,1 s still („Nach dem Auffangen“, 25. Dezember, dort mit Training 6 ein Fünftel weniger
-Stürze). In der Messkopie läuft sie gleich weiter (`after_catch.patch`, `NB_CATCH=1`). Verlangt waren 15 % weniger
-Stürze nach beiden ersten Arten von Treffern:
+**Gleich weiterlaufen nach dem Auffangen spart ein Drittel bis die Hälfte der Stürze, ohne Training.** Bis dahin stand
+die Vorlage nach dem Auffangen 0,1 s still („Nach dem Auffangen“, 25. Dezember, dort mit Training 6 ein Fünftel weniger
+Stürze). In der Messkopie lief sie gleich weiter (`after_catch.patch`, `NB_CATCH=1`). Verlangt waren 15 % weniger Stürze
+nach den ersten beiden Arten von Treffern:
 
-| Treffer, Netz | heute | läuft gleich weiter |
+| Treffer, Netz | vorher | läuft gleich weiter |
 |---|---:|---:|
 | 80 N s, einmal, 8d | 12,8 % | **6,5 %** |
 | 60 N s, zweimal mit 1/8 s Abstand, 8d | 62,6 % | **32,8 %** |
 | 120 N s, einmal, 8d | 73,9 % | **51,2 %** |
 | 80 N s, einmal, Mittel aller acht | 14,1 % | **5,3 %** |
 | 60 N s, zweimal mit 1/8 s Abstand, Mittel aller acht | 63,3 % | **30,7 %** |
+| 60 N s, zweimal mit 1 s Abstand, Mittel aller acht | 3,4 % | 1,3 % |
+| 120 N s, einmal, Mittel aller acht | 73,5 % | 50,7 % |
+| 60 N s, viermal mit je 1/8 s Abstand, Mittel aller acht | 99,6 % | 94,9 % |
 
-**Nicht gebaut,** es ändert, wie sich die Figur nach einem Treffer bewegt; das entscheidet der Nutzer. Empfohlen. Es
-zählt für das Spiel.
+**Gebaut am selben Tag** auf Entscheidung des Nutzers. Das zählt für das Spiel. Bei der Entscheidung nach dem Auffangen
+vergisst `nbTrackTakeCatch` die Haltungen von vorher, und `nbGhostGoesOnFromCatch` lässt die Animation gleich so weit
+vorauslaufen, wie sie dem Körper voraus sein muss, auf demselben Weg wie bei der Übernahme durch ein Netz
+(`nbGhostGoesAhead`). Die drei Haltungen, die das Netz sieht, sind damit sofort die aufgefangene und die beiden danach.
+
+- **Es ist die gemessene Änderung:** Alle 5 760 Treffer der ersten beiden Arten mit beiden Netzen enden wie in der
+  Messkopie. Wo nichts aufgefangen wird, bewegt sich die Figur Bit für Bit wie vorher (253 von 253 Fällen).
+- **Die Bewegung danach ist ruhiger, nicht hektischer:** nach demselben Treffer von 80 N s, wo die Figur beide Male
+  steht und aufgefangen wurde (373 Fälle), ruckelt sie 14 % weniger (1 150 statt 1 340 m/s³ in den 1,6 s danach) und
+  kommt im Mittel 2,04 statt 2,19 m weit. Von 1 152 gleichen Treffern enden 40 statt 109 im Sturz.
+- **Laufen ohne Treffer** bleibt gleich: 0,02 Stürze je Minute in 36 Stilen, am Gamepad und mit den Stößen des Trainings
+  keiner.
+- **Geprüft:** `TrackPosesTest` verlangt, dass dem Netz schon bei der Entscheidung nach dem Auffangen gezeigt wird, wie
+  es weitergeht (0,83 m/s statt 0); mit der Bibliothek davor fällt er durch. Alle 352 Tests laufen unter Linux, MinGW
+  und MSVC mit denselben 51 Prüfsummen, vier davon neu, die der Tests, in denen eine Figur aufgefangen wird. Die
+  Sanitizer melden nichts, und 45 Zufallsszenen ohne Netz laufen in jedem Schritt Bit für Bit wie vorher.
+
+**Dauerfeuer bleibt offen.** Vier Treffer in einer halben Sekunde werfen die Figur weiter fast immer um. Vermutlich
+hilft dagegen nur, es im Training zu üben; gemessen ist das nicht.
 
 **Für Proto der nächste Schritt:** im Training Treffer üben, wie das Spiel sie gibt, also auch mehrere kurz
 hintereinander und bis etwa 150 N s, in kurzen Läufen vom Netz von 8d aus verglichen und mit `hits_net.py` gemessen.
@@ -21687,11 +21707,10 @@ was der Zufall ausmacht.
 
 Mit dem einzigen fertig trainierten Netz, dem von Training 6, stürzt die Figur also ein Fünftel seltener, nach 10 statt
 12 % der Male, die sie aufgefangen wird. Bei den kurz trainierten ist kein Unterschied zu sehen, der über den Zufall
-hinausgeht. **Gebaut ist es nicht:** Es ändert, wie sich die Figur nach einem Stoß bewegt, und das entscheidet der
-Nutzer. Ein Training braucht es nicht, und an Rechenzeit kostet es je Auffangen einmal 28 µs, fünf Schritte der
-Animation mehr (473 statt 445 µs für den Schritt der Welt mit der Entscheidung danach). Nicht gemessen ist, ob das Netz
-von 8d ebenso viel davon hat. Die Kapsel dazu unter den Körper zu setzen hilft nicht, 71 gegen 71 Stürze, wie schon am
-13. Dezember.
+hinausgeht. **Gebaut seit dem 31. Dezember** auf Entscheidung des Nutzers: Das Netz von 8d hat mehr davon, siehe
+„Balance nach Treffern“. Ein Training braucht es nicht, und an Rechenzeit kostet es je Auffangen einmal 28 µs, fünf
+Schritte der Animation mehr (473 statt 445 µs für den Schritt der Welt mit der Entscheidung danach). Die Kapsel dazu
+unter den Körper zu setzen hilft nicht, 71 gegen 71 Stürze, wie schon am 13. Dezember.
 
 ### Nachgehende Vorlage und drei Haltungen voraus sind eingebaut (25. Dezember 2026)
 
@@ -22300,8 +22319,8 @@ in der Tabelle darunter.
 | Korrekturen hinter dem Netz | Gemessen am 29. Dezember mit elf kurzen Netzen: Das Nachgreifen der Beine schadet und ist heraus, damit stürzt die Figur rund ein Fünftel seltener. Das Mitdrehen und das Nachgreifen der Arme helfen und bleiben („Korrekturen hinter dem Netz gemessen“). | mit dem Netz von 8d wiederholen |
 | Fallen und Auffangen im Netz (E11) | Heute verlässt eine Figur, die zu weit von ihrer Animation liegt, das Netz und wird schlaff. Das Netz muss lernen, zu fallen, sich abzufangen und selbst aufzustehen. Steht es selbst auf, geht die Animation ihm dabei schon nach, wie im Training (gemessen am 26. Dezember). | mit Training 9 |
 | Clips des Spiels, die weit über den Boden gehen | Unter einem Clip steht die Animation fest, das neue Rezept lernt mit einer, die nachgeht. Im Stehen fehlt nichts, eine Rolle etwa ist nicht gemessen. Bei Bedarf kann die Animation auch unter einem Clip nachgehen, zwei Zeilen in `figure_steer.c`. | mit dem Netz von 8d messen |
-| Weiterlaufen nach dem Auffangen (E2) | Nach dem Auffangen steht die Vorlage 0,1 s still. Läuft sie gleich weiter, stürzt die Figur mit dem Netz von 8d nach Treffern um ein Drittel bis die Hälfte seltener (80 N s: 6,5 statt 12,8 %, gemessen am 31. Dezember, „Balance nach Treffern“). Empfohlen, nicht gebaut. Das zählt für das Spiel mit dem Netz. | ohne Training möglich, der Nutzer entscheidet |
-| Balance nach harten Treffern | Mehrere Treffer kurz hintereinander und über 80 N s hat das Netz nie geübt: Zweimal 60 N s in 1/8 s werfen es in 63 % der Fälle um („Balance nach Treffern“). Im Training üben und in kurzen Läufen vergleichen. | mit dem Netz von 8d |
+| Weiterlaufen nach dem Auffangen (E2) | Erledigt am 31. Dezember: Nach dem Auffangen läuft die Animation gleich weiter, statt 0,1 s zu stehen. Nach Treffern stürzt die Figur damit um ein Drittel bis die Hälfte seltener (80 N s: 6,5 statt 12,8 %, „Balance nach Treffern“). Das zählt für das Spiel mit dem Netz. | erledigt |
+| Balance nach harten Treffern | Mehrere Treffer kurz hintereinander und über 80 N s hat das Netz nie geübt. Auch mit dem Weiterlaufen nach dem Auffangen werfen zweimal 60 N s in 1/8 s die Figur in 31 % der Fälle um, 120 N s in 51 %, viermal 60 N s in einer halben Sekunde in 95 % („Balance nach Treffern“). Im Training üben und in kurzen Läufen vergleichen. | mit dem Netz von 8d |
 | Treppen, Hänge, Schutt (F97) | Das Netz sieht den Boden nicht. Weg 2 aus „Die Figur bleibt immer im Netz“: eine Höhenkarte um die Figur als Eingabe, geübt auf dem Gelände von `mlp_complex_terrain.py`. Der Simulator nimmt Gelände schon an. Am 30. Dezember vom Nutzer zurückgestellt: Das Training bleibt auf flachem Boden ohne Hindernisse. | nur, wenn der Nutzer es will |
 | Blick und Hand zu einem Ziel | Eine Eingabe „schau dorthin“, keine IK (Entscheidung vom 16. Dezember). Dafür braucht es keine neuen Aufnahmen. | nach 8d |
 | Tritte, Klettern, Springen (E13, E14) | Aufnahmen oder erzeugte Clips mit passender Lizenz. | wenn es sie gibt |
