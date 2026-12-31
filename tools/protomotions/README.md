@@ -3416,6 +3416,11 @@ in `~/v8d/banks`, Ergebnis `nebenan_mimic_t8d`); `~/nb-t8` steht für den Ordner
    python -I ~/nb-t8/tools/measure/getup_net.py $NEBENAN_SIM_LIBRARY ~/nebenan_t9_back.pt --tracker NETZ.bin
    ```
 
+Am Ende nicht `last.ckpt` nehmen, sondern die letzten Stände mitteln: Das Mittel aus vier Ständen von 8d fällt nach
+Treffern von 80 N s in 13 % der Fälle, jeder für sich in 18 bis 29 %. Jeden Stand mit `export_tracker.py` schreiben,
+dann `tools/measure/mean_net.py`; danach mit `hits_net.py` und im Spiel vergleichen („Balance nach Treffern“ in
+`docs/Roadmap.md`).
+
 **Nur für ein Netz, das vom Rücken noch nicht aufsteht,** kommt zwischen 3 und 4 die Vorübung der Rückenlage, 340
 Epochen in höchstens 25 Minuten. Training 9 beginnt dann mit `--checkpoint ~/t9_back.ckpt`:
 

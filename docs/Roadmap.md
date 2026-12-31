@@ -20405,6 +20405,66 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Balance nach Treffern: Gemittelte Netze halten mehr, Weiterlaufen spart viele Stürze (31. Dezember 2026)
+
+**Anlass.** Der Nutzer sah das neue Netz in der Demo: „folgen der animation ist perfekt, balance is kacke wie verbessern
+wir das“. Gemessen mit den vier Treffern der Knöpfe in der Demo (Brust, Brust von der Seite, Gesicht, Unterarm), im
+Stehen, Gehen und Rennen, zwölf Stile, je Zahl 1 440 Fälle (`tools/measure/hits_net.py`). Als Sturz zählt, wer innerhalb
+von 2 s das Netz verliert.
+
+**Wo es hakt,** mit dem Netz von 8d:
+
+| Treffer | Stürze | beim Sturz noch aufrecht |
+|---|---:|---:|
+| 60 N s, zweimal mit 1 s Abstand | 3,4 % | 39 % |
+| 80 N s, einmal | 12,8 % | 24 % |
+| 60 N s, zweimal mit 1/8 s Abstand | 62,6 % | 31 % |
+| 120 N s, einmal | 73,9 % | 21 % |
+| 60 N s, viermal mit je 1/8 s Abstand | 99,6 % | 37 % |
+
+Das Training gibt Treffer von 10 bis 80 N s, frühestens 3 s nach dem letzten. Das Gewehr der Demo gibt mit den Vorgaben
+acht Treffer zu 60 N s in der Sekunde. Treffer kurz hintereinander und über 80 N s hat das Netz also nie geübt. In drei
+von vier Stürzen nach 80 N s kippt die Figur wirklich, die Abstandsregel wirft sie nicht zu früh um.
+
+**Einzelne Stände fallen öfter als ihr Mittel.** Die Regeln standen vor jeder Messung fest (`~/t8/hits/rule.txt`). 80 N
+s, einmal:
+
+| Netz | Stürze |
+|---|---:|
+| Epochen 14 000, 15 000, 16 000, 17 000 von 8d, jede für sich | 20,9 / 28,5 / 17,6 / 18,4 % |
+| ihr Mittel, das fertige Netz von 8d | **12,8 %** |
+| vier Netze, von 8d aus kurz weiter geübt (s2p, o6, o7, w7) | 21,2 / 21,9 / 21,0 / 24,8 % |
+| ihr Mittel | 16,6 % |
+| Mittel aller acht (`~/t8d/keep/t8d_mix.bin`) | 14,1 % |
+
+Der Abzug fürs Rutschen kostet dabei nichts: mit und ohne ihn 19,6 und 19,8 %, nach den Bewegungen von Training 9 21,2
+und 21,8 %. **Das Mittel aller acht ist das beste Netz bisher:** Es hält Treffer so gut wie das von 8d (der Unterschied
+liegt im Zufall), rutscht mit 0,078 statt 0,120 m/s, ruckelt mit 172 statt 183, steht nach 84 statt 82 % der Stürze beim
+ersten Versuch auf und nach allen in 20 s. Es liegt jetzt in der Demo des Nutzers. Auch nach Training 9 also mitteln,
+nicht `last.ckpt` nehmen; `tools/measure/mean_net.py` mittelt fertige Dateien.
+
+**Gleich weiterlaufen nach dem Auffangen spart ein Drittel bis die Hälfte der Stürze, ohne Training.** Heute steht die
+Vorlage nach dem Auffangen 0,1 s still („Nach dem Auffangen“, 25. Dezember, dort mit Training 6 ein Fünftel weniger
+Stürze). In der Messkopie läuft sie gleich weiter (`after_catch.patch`, `NB_CATCH=1`). Verlangt waren 15 % weniger
+Stürze nach beiden ersten Arten von Treffern:
+
+| Treffer, Netz | heute | läuft gleich weiter |
+|---|---:|---:|
+| 80 N s, einmal, 8d | 12,8 % | **6,5 %** |
+| 60 N s, zweimal mit 1/8 s Abstand, 8d | 62,6 % | **32,8 %** |
+| 120 N s, einmal, 8d | 73,9 % | **51,2 %** |
+| 80 N s, einmal, Mittel aller acht | 14,1 % | **5,3 %** |
+| 60 N s, zweimal mit 1/8 s Abstand, Mittel aller acht | 63,3 % | **30,7 %** |
+
+**Nicht gebaut,** es ändert, wie sich die Figur nach einem Treffer bewegt; das entscheidet der Nutzer. Empfohlen. Es
+zählt für das Spiel.
+
+**Für Proto der nächste Schritt:** im Training Treffer üben, wie das Spiel sie gibt, also auch mehrere kurz
+hintereinander und bis etwa 150 N s, in kurzen Läufen vom Netz von 8d aus verglichen und mit `hits_net.py` gemessen.
+Dazu eine zweite Vermutung, nicht gemessen: Die Belohnung zählt nur, wie nah die Figur ihrer Vorlage ist, und ab 0,5 m
+Abstand endet die Episode. Ein großer Ausfallschritt kostet sie also, statt sich zu lohnen; nach einem Treffer könnte
+das Training das für ein, zwei Sekunden lockern.
+
 ### Die Vorübung der Rückenlage bringt dem Netz von 8d wenig und schadet nicht (31. Dezember 2026)
 
 **Frage.** Vor Training 9 übt das Netz nach dem Rezept 340 Epochen lang nur das Aufstehen vom Rücken („Rückenlage“). Das
@@ -22240,7 +22300,8 @@ in der Tabelle darunter.
 | Korrekturen hinter dem Netz | Gemessen am 29. Dezember mit elf kurzen Netzen: Das Nachgreifen der Beine schadet und ist heraus, damit stürzt die Figur rund ein Fünftel seltener. Das Mitdrehen und das Nachgreifen der Arme helfen und bleiben („Korrekturen hinter dem Netz gemessen“). | mit dem Netz von 8d wiederholen |
 | Fallen und Auffangen im Netz (E11) | Heute verlässt eine Figur, die zu weit von ihrer Animation liegt, das Netz und wird schlaff. Das Netz muss lernen, zu fallen, sich abzufangen und selbst aufzustehen. Steht es selbst auf, geht die Animation ihm dabei schon nach, wie im Training (gemessen am 26. Dezember). | mit Training 9 |
 | Clips des Spiels, die weit über den Boden gehen | Unter einem Clip steht die Animation fest, das neue Rezept lernt mit einer, die nachgeht. Im Stehen fehlt nichts, eine Rolle etwa ist nicht gemessen. Bei Bedarf kann die Animation auch unter einem Clip nachgehen, zwei Zeilen in `figure_steer.c`. | mit dem Netz von 8d messen |
-| Weiterlaufen nach dem Auffangen (E2) | Nach dem Auffangen steht die Vorlage 0,1 s still. Läuft sie gleich weiter, stürzt die Figur mit dem Netz von Training 6 ein Fünftel seltener. Gemessen, nicht gebaut („Nach dem Auffangen“). Das zählt für das Spiel mit dem Netz. | ohne Training möglich, der Nutzer entscheidet |
+| Weiterlaufen nach dem Auffangen (E2) | Nach dem Auffangen steht die Vorlage 0,1 s still. Läuft sie gleich weiter, stürzt die Figur mit dem Netz von 8d nach Treffern um ein Drittel bis die Hälfte seltener (80 N s: 6,5 statt 12,8 %, gemessen am 31. Dezember, „Balance nach Treffern“). Empfohlen, nicht gebaut. Das zählt für das Spiel mit dem Netz. | ohne Training möglich, der Nutzer entscheidet |
+| Balance nach harten Treffern | Mehrere Treffer kurz hintereinander und über 80 N s hat das Netz nie geübt: Zweimal 60 N s in 1/8 s werfen es in 63 % der Fälle um („Balance nach Treffern“). Im Training üben und in kurzen Läufen vergleichen. | mit dem Netz von 8d |
 | Treppen, Hänge, Schutt (F97) | Das Netz sieht den Boden nicht. Weg 2 aus „Die Figur bleibt immer im Netz“: eine Höhenkarte um die Figur als Eingabe, geübt auf dem Gelände von `mlp_complex_terrain.py`. Der Simulator nimmt Gelände schon an. Am 30. Dezember vom Nutzer zurückgestellt: Das Training bleibt auf flachem Boden ohne Hindernisse. | nur, wenn der Nutzer es will |
 | Blick und Hand zu einem Ziel | Eine Eingabe „schau dorthin“, keine IK (Entscheidung vom 16. Dezember). Dafür braucht es keine neuen Aufnahmen. | nach 8d |
 | Tritte, Klettern, Springen (E13, E14) | Aufnahmen oder erzeugte Clips mit passender Lizenz. | wenn es sie gibt |
