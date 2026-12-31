@@ -20405,7 +20405,12 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
-### Training 8d läuft (gestartet am 30. Dezember 2026, 13:31)
+### Training 8d fertig: läuft so sicher wie Training 6, genauer, und steht mit dem Netz auf (31. Dezember 2026)
+
+**Ergebnis.** Vom Nutzer am 31. Dezember um 9:28 bei Epoche 17 000 angehalten, begonnen am 30. Dezember um 13:31. Das
+fertige Netz ist das Mittel aus den Epochen 14 000, 15 000, 16 000 und 17 000, `~/t8d/t8d.bin` auf dem PC des Nutzers.
+Im Spiel stürzt es so selten wie Training 6, Hände und Füße sind näher an der Vorlage, und es steht nach jedem
+gemessenen Sturz wieder auf. Training 6 kann das nicht.
 
 Auf das Wort des Nutzers gestartet, von vorn und ohne altes Netz, nach der Anleitung in `tools/protomotions/README.md`
 mit dem Stand feb4b94 und dem Simulator aus 12de6aa. Es zählt für Proto. Es lernt mit 1 024 statt 2 048 Figuren: Vor dem
@@ -20490,6 +20495,31 @@ aufsteht, ist nicht gemessen. Seit Epoche 12 800 scheitern je Auswertung 14 bis 
 und im Spiel ändert sich seit Epoche 6 000 kaum etwas. Mehr Epochen bringen damit nach diesen Messungen fast nichts
 mehr. Ein Fuß, der stehen soll, bewegt sich hier mit 0,102 m/s, der kleinste Wert bisher; ob das bleibt, ist offen, die
 Werte davor schwankten zwischen 0,125 und 0,149.
+
+**Welches Netz das fertige ist.** Nach einer vorher festgelegten Regel: die wenigsten Stürze, bei Gleichstand im Rahmen
+des Zufalls die kleinste Summe aus den Abständen von Händen und Füßen (mm) und dem Rutschen (200 mal m/s). Zufällig
+gesteuert auf zwei Paaren von Saaten, am Gamepad und mit Stößen:
+
+| Netz | zufällig | andere Saaten | Gamepad | mit Stößen | Hände | Füße | Rutschen | Ruck |
+|---|---|---|---|---|---|---|---|---|
+| Mittel aus 14 000 bis 17 000 | 0 | 0 | 0 | 0,02 | 37 mm | 72 mm | 0,120 m/s | 183 |
+| Mittel aus 15 000 bis 17 000 | 0 | 0 | 0 | 0 | 37 mm | 72 mm | 0,129 m/s | 188 |
+| Epoche 17 000 | 0 | 0 | 0 | 0,02 | 38 mm | 76 mm | 0,130 m/s | 204 |
+| Epoche 14 000 | 0,02 | 0,01 | 0 | 0 | 39 mm | 77 mm | 0,102 m/s | 188 |
+
+**Aufstehen im Spiel.** `nebenan_match_check … --getup BANK getup 10` lässt die Figur nach jedem der 36 Stile zehnmal
+fallen, zweimal mit anderen Saaten, und das Netz führt sie beim Aufstehen nach den Aufnahmen von CMU, auf flachem Boden
+ohne Schutt:
+
+| Netz | steht beim ersten Versuch | steht innerhalb von 20 s | Versuche für 360 Stürze |
+|---|---|---|---|
+| 8d, fertig | 82 / 83 % | 100 / 100 % | 427 / 428 |
+| Training 6 | 0 / 0 % | 0 / 0 % | 3 415 / 3 429 |
+
+Im Median steht sie 6,5 s nach dem Sturz. Gelernt hat das Netz es aus nur 30 Stücken von CMU, ohne die Vorübung, die das
+Rezept von Training 9 dafür vorsieht. In den kurzen Läufen vom 28. Dezember kam das beste auf 70 % beim ersten Versuch.
+`nbFigure_SetGetUp` nimmt das Netz fürs Aufstehen schon an. Fallen und sich abfangen lernt es damit nicht, dafür bleibt
+Training 9.
 
 ### Training nur auf flachem Boden (30. Dezember 2026)
 
@@ -22029,6 +22059,10 @@ sind die der heutigen Bibliothek, bis auf höchstens 0,2° an einzelnen Knochen,
 und der Simulator ist auf dem heutigen Stand. Die Federn sind verglichen und bleiben („Federn verglichen“, „Steifigkeit
 verglichen“). Was darüber hinaus fehlt, nachgeführt am 26. Dezember:
 
+**Stand 31. Dezember 2026: Training 8d ist fertig** („Training 8d fertig“). Als Nächstes die Punkte unter „Mit dem Netz
+von 8d“, dazu neu: woher das Rutschen der stehenden Füße kommt, und was von Training 9 noch nötig ist, seit das Netz
+schon aufsteht. Was hier darunter steht, ist der Stand vor dem Training.
+
 **Reihenfolge für Proto, Stand 29. Dezember 2026.** Für 8d fehlt nichts: Daten, Simulator und Rezept sind auf dem
 heutigen Stand. Auch vor 8d ist für Proto nichts mehr offen: Die Zusatzträgheit ist am 29. Dezember zu Ende verglichen
 und bleibt. Dämpfung, Vorausschau, Steifigkeit und die Strafen gegen das Ruckeln sind ohne das Nachgreifen der Beine
@@ -22045,7 +22079,7 @@ gemessen“). Der Rest nach dem Zeitpunkt, an dem er möglich ist; Einzelheiten 
 
 **Nach 8d:**
 
-4. **Aufstehen, Fallen und Auffangen im Netz:** Das ist Training 9.
+4. **Fallen und Auffangen im Netz:** Das ist Training 9. Aufstehen kann das Netz seit 8d.
 5. **Treppen, Hänge, Schutt:** zurückgestellt am 30. Dezember, das Training bleibt auf flachem Boden (Nutzer).
 6. **Blick und Hand zu einem Ziel:** als Eingabe ins Netz, ohne IK.
 7. **Kleineres, schnelleres Netz** und die kleineren Vergleiche.
@@ -22057,7 +22091,7 @@ gemessen“). Der Rest nach dem Zeitpunkt, an dem er möglich ist; Einzelheiten 
 | Ruckeln der Bewegungen | Seit dem 26. Dezember rechnet Box3D mit acht statt vier Teilschritten: Netze, die so lernen, ruckeln 27 % weniger und stürzen nicht öfter („Acht Teilschritte statt vier“). Drei Strafen im Training sind verglichen, keine hilft genug („Ruckeln verglichen“). Mit vier Teilschritten gemessen kam rund ein Fünftel aus den wechselnden Ausgaben für die Beine, und in Training 6 wurde es von Epoche 1 000 bis 10 000 nicht weniger. Offen: ob man den Rest im Spiel sieht, und ob eine Strafe weniger kostet, die erst dazukommt, wenn das Netz sicher steht. | mit dem Netz von 8d |
 | Zusatzträgheit der Gelenke | Erledigt am 29. Dezember: keine und halb so viel sind schlechter. Doppelt so viel ruckelt mit drei Netzen 4,8 % weniger und stürzt gleich oft, zu wenig nach der Regel. 0,02 bleibt („Zusatzträgheit verglichen“). | erledigt |
 | Die Bank im Training | Verglichen am 26. Dezember: Figuren, die im Training wie im Spiel gesteuert werden, bringen in kurzen Läufen keinen Gewinn, von vorn gelernt wie von einem fertigen Netz aus („Steuerung im Training verglichen“). Die Kopie liegt als `live_steering.patch` bereit. | mit dem Netz von 8d noch einmal prüfen |
-| Aufstehen (E11 R3) | Die Bewegungen für Training 9 sind fertig und geprüft (`~/nebenan_t9.pt`), Training und Auswertung passen mit ihnen auf die Grafikkarte. Am 27. Dezember sind sie neu geschrieben, seit die Bibliothek Figuren auf dem Bauch nicht mehr falsch dreht („Aufstehen vom Bauch“). In kurzen Läufen lernt ein Netz damit aufzustehen, aus der Rückenlage nur, wenn es sie zuerst 340 Epochen lang allein übt („Rückenlage“). Das steht seit dem 28. Dezember im Rezept. Es fehlt nur das Training selbst. | nach 8d |
+| Aufstehen (E11 R3) | Die Bewegungen für Training 9 sind fertig und geprüft (`~/nebenan_t9.pt`), Training und Auswertung passen mit ihnen auf die Grafikkarte. Am 27. Dezember sind sie neu geschrieben, seit die Bibliothek Figuren auf dem Bauch nicht mehr falsch dreht („Aufstehen vom Bauch“). In kurzen Läufen lernt ein Netz damit aufzustehen, aus der Rückenlage nur, wenn es sie zuerst 340 Epochen lang allein übt („Rückenlage“). Das steht seit dem 28. Dezember im Rezept. Es fehlt nur das Training selbst. Am 31. Dezember gemessen: Schon das Netz von 8d steht nach jedem von 720 Stürzen auf („Training 8d fertig“). | mit 8d gelernt |
 | Korrekturen hinter dem Netz | Gemessen am 29. Dezember mit elf kurzen Netzen: Das Nachgreifen der Beine schadet und ist heraus, damit stürzt die Figur rund ein Fünftel seltener. Das Mitdrehen und das Nachgreifen der Arme helfen und bleiben („Korrekturen hinter dem Netz gemessen“). | mit dem Netz von 8d wiederholen |
 | Fallen und Auffangen im Netz (E11) | Heute verlässt eine Figur, die zu weit von ihrer Animation liegt, das Netz und wird schlaff. Das Netz muss lernen, zu fallen, sich abzufangen und selbst aufzustehen. Steht es selbst auf, geht die Animation ihm dabei schon nach, wie im Training (gemessen am 26. Dezember). | mit Training 9 |
 | Clips des Spiels, die weit über den Boden gehen | Unter einem Clip steht die Animation fest, das neue Rezept lernt mit einer, die nachgeht. Im Stehen fehlt nichts, eine Rolle etwa ist nicht gemessen. Bei Bedarf kann die Animation auch unter einem Clip nachgehen, zwei Zeilen in `figure_steer.c`. | mit dem Netz von 8d messen |
