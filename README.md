@@ -74,10 +74,10 @@ Jeder Push baut die Demo automatisch mit GitHub Actions.
 3. ZIP entpacken und `nebenan_demo.exe` starten.
 
 **Mit Netz und Stilen, alles in einer Zip:** Das Netz und die Bänke der Stile sind zu groß für das Repository. Das
-Release [Demo mit Netz und Stilen (30. Dezember 2026)](https://github.com/Holz231/Nebenan/releases/tag/demo-daten-2026-12-30)
-hat eine Zip (213 MB) mit der Demo dieses Zweigs (Stand c1b6b3d), dem Netz von Training 6, 36 Stilen, der Bank zum
+Release [Demo mit Netz und Stilen (31. Dezember 2026)](https://github.com/Holz231/Nebenan/releases/tag/demo-daten-2026-12-31)
+hat eine Zip (215 MB) mit der Demo dieses Zweigs (Stand 57fd2d5), dem Netz von Training 8d, 36 Stilen, der Bank zum
 Aufstehen und den Lizenztexten. Entpacken und `Demo starten.cmd` doppelklicken; das startet
-`nebenan_demo.exe --scene 7 --network --track net-t6 --banks banks --bank Neutral`. Eine neuere Demo aus der Action
+`nebenan_demo.exe --scene 7 --network --track net-t8d --banks banks --bank Neutral`. Eine neuere Demo aus der Action
 läuft mit denselben Daten: ihre `nebenan_demo.exe` über die aus der Zip legen.
 
 Das ist ein Release-Build. Die EXE ist nicht signiert. Wenn Windows SmartScreen warnt: **Weitere
@@ -111,7 +111,7 @@ Debug wählen, F5 startet die Demo.
 
 **Netz und Stile fehlen einer selbst gebauten Demo,** sie sind nicht im Repository: Die Szene „Spielfigur“ meldet dann
 „Kein Netz“ und „Kein Stil“. Beide liegen in der Zip des Releases unter „Demo herunterladen“. Neben die gebaute
-`nebenan_demo.exe` gehören `net-t6/tracker.bin` als `protomotions/tracker.bin` und der Ordner `banks`, wie er ist. Die
+`nebenan_demo.exe` gehören `net-t8d/tracker.bin` als `protomotions/tracker.bin` und der Ordner `banks`, wie er ist. Die
 Demo startet im berechneten Gang; **N** (am Gamepad Y) schaltet auf das Netz um, `--scene 7 --network` startet gleich
 damit.
 

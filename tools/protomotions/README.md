@@ -2993,7 +2993,9 @@ dabei. Die Auswertung hält je Bewegung 11 s an Puffern, 25 % mehr als mit 9570 
 
 **Namensnennung:** Mit CrowdDNA trainierte Netze verlangen sie (CC BY 4.0): Urheber Thomas Chatagnon (Inria), DOI
 10.5281/zenodo.10512652, Lizenz CC BY 4.0, die Daten verändert (auf die Figur umgerechnet, gespiegelt, geschnitten,
-der Stoß als Kraft auf die Größe und Masse der Figur umgerechnet).
+der Stoß als Kraft auf die Größe und Masse der Figur umgerechnet). „CrowdDNA“ ist der Kurzname hier im Repository; bei
+Zenodo heißt der Datensatz „Full Body Motion Capture of Single Individuals Following External Perturbations from
+Different Directions“, und so steht er auch in der Zip des Releases vom 31. Dezember 2026.
 
 ## Was bei einem Treffer im Netz noch mitläuft (14. Dezember 2026): gemessen
 
