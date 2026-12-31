@@ -3376,11 +3376,6 @@ die Figur im Spiel nach 86 % der Stürze beim ersten Versuch und nach allen in 2
 allen. Nach dieser Messung braucht das Netz von 8d die erste Stufe nicht: Es hält ungelernte Stücke aus der Rückenlage
 vorher so oft wie danach. Siehe „Der Abzug fürs Rutschen ist eingebaut“ in `docs/Roadmap.md`.
 
-**Mit dem Abzug für rutschende Füße, seit dem 31. Dezember 2026:** Beide Stufen kurz geübt, vom Netz von 8d aus, steht
-die Figur im Spiel nach 86 % der Stürze beim ersten Versuch und nach allen in 20 s, ohne den Abzug nach 85 % und nach
-allen. Nach dieser Messung braucht das Netz von 8d die erste Stufe nicht: Es hält ungelernte Stücke aus der Rückenlage
-vorher so oft wie danach. Siehe „Der Abzug fürs Rutschen ist eingebaut“ in `docs/Roadmap.md`.
-
 **Auf dem PC, wenn Training 8c gut genug ist:**
 
 Die Pfade unten setzen den Neustart von Training 8 unter „Training 8“ voraus (Bewegungen in `~/nebenan_t8d.pt`, Bänke
