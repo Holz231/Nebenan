@@ -3372,9 +3372,9 @@ Netz 340 Epochen lang nur die Stücke, die auf dem Rücken beginnen. In kurzen L
 `~/nebenan_t9_back.pt`: 308 Stücke, 24 Minuten.
 
 **Mit dem Abzug für rutschende Füße, seit dem 31. Dezember 2026:** Beide Stufen kurz geübt, vom Netz von 8d aus, steht
-die Figur im Spiel nach 86 % der Stürze beim ersten Versuch und nach allen in 20 s, ohne den Abzug nach 85 % und nach
-allen. Nach dieser Messung braucht das Netz von 8d die erste Stufe nicht: Es hält ungelernte Stücke aus der Rückenlage
-vorher so oft wie danach. Siehe „Der Abzug fürs Rutschen ist eingebaut“ in `docs/Roadmap.md`.
+die Figur im Spiel nach 85 % der Stürze beim ersten Versuch und nach allen in 20 s. Ohne die erste Stufe sind es 83 %
+und wieder alle, das Laufen ist gleich gut: Für das Netz von 8d ist sie kaum nötig und schadet nicht. Siehe „Die
+Vorübung der Rückenlage bringt dem Netz von 8d wenig“ und „Der Abzug fürs Rutschen ist eingebaut“ in `docs/Roadmap.md`.
 
 **Auf dem PC, wenn Training 8c gut genug ist:**
 

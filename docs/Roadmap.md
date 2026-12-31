@@ -20405,6 +20405,36 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Die Vorübung der Rückenlage bringt dem Netz von 8d wenig und schadet nicht (31. Dezember 2026)
+
+**Frage.** Vor Training 9 übt das Netz nach dem Rezept 340 Epochen lang nur das Aufstehen vom Rücken („Rückenlage“). Das
+war an kurzen Netzen gemessen, die vom Rücken nie aufstanden. Das Netz von 8d kann es schon. Nützt ihm die Vorübung
+noch, und verlernt es dabei etwas vom Laufen? Gemessen auf Nachfrage des Nutzers.
+
+**Gemessen** mit einer vorher festgelegten Regel: von Epoche 17 000 von 8d aus 340 Epochen ein Viertel der Bewegungen
+von Training 9, mit dem Rezept von 625adc0, je zwei Startwerte mit und ohne Vorübung, dazu ein Netz ohne sie mit 680
+Epochen, so vielen wie die anderen mit ihr. Mittel der Netze:
+
+| | mit Vorübung | ohne | ohne, 680 Epochen |
+|---|---|---|---|
+| steht beim ersten Versuch auf, 720 Stürze je Netz | 85,1 % | 82,9 % | 82,6 % |
+| steht innerhalb von 20 s | 100 % | 100 % | 100 % |
+| ungelernte Stücke aus der Rückenlage bis 3,5 s | 82 % | 82 % | 76 % |
+| Stürze je Minute, Mittel aus vier Arten zu spielen | 0,017 | 0,014 | 0,017 |
+| Ruck | 183 | 183 | 179 |
+| Rutschen | 0,057 m/s | 0,057 m/s | 0,052 m/s |
+| Hände, Füße | 40, 69 mm | 39, 69 mm | 39, 70 mm |
+
+**Ergebnis.** Sie schadet dem Laufen nicht: Stürze, Ruck, Rutschen, Hände und Füße bleiben gleich. Sie hilft aber auch
+kaum: Der erste Versuch gelingt um 2,1 Punkte öfter, verlangt waren 3, und so ein Unterschied kommt bei so vielen
+Stürzen in etwa einem von neun Fällen auch durch Zufall vor. Nach der Regel ist sie für das Netz von 8d eine Übung ohne
+belegten Nutzen, empfohlen ist, sie wegzulassen. Das spart höchstens 25 Minuten. **Nicht geändert,** der Nutzer
+entscheidet; für ein Netz, das vom Rücken noch nicht aufsteht, bleibt sie nötig.
+
+**Darauf achten:** Das Netz mit 680 Epochen hält von den ungelernten Stücken aus der Rückenlage weniger, 76 statt 82 %.
+Es ist nur eines, im Spiel steht es so oft auf wie die anderen. In Training 9 also mit `getup_net.py` nachsehen, ob die
+Rückenlage bleibt, wie es die Anleitung schon verlangt. Netze, Regel (`rule2.txt`) und Messwerte liegen in `~/t8/slip9`.
+
 ### Der Abzug fürs Rutschen ist eingebaut, das Aufstehen leidet in Training 9 nicht darunter (31. Dezember 2026)
 
 **Eingebaut** auf Entscheidung des Nutzers („Ja, einbauen“): `SLIP` = 0,3 in `mimic_match8.py`, der Abzug selbst ist
@@ -20434,8 +20464,8 @@ Versuch weiter mit den 72 % rechnen.
 **Nebenbei: Das Netz von 8d braucht die Vorübung der Rückenlage nach dieser Messung nicht.** Es hält die ungelernten
 Stücke schon vorher so oft wie danach. Mehr geht dort kaum: 21 der 140 Stücke verloren alle fünf Netze, bei denen ich
 nachsah, fast immer in den ersten 0,3 s, in denen die Lage der Ragdoll schnell in die Aufnahme übergeht. Die Vorübung
-war an kurzen Netzen gemessen, die aus der Rückenlage nie aufstanden. Ob sie dem Laufen schadet, ist mit dem Netz von 8d
-nicht gemessen; das Rezept von Training 9 bleibt vorerst, wie es ist.
+war an kurzen Netzen gemessen, die aus der Rückenlage nie aufstanden. Ob sie dem Laufen schadet, steht unter „Die
+Vorübung der Rückenlage“.
 
 **Geprüft.** Der neue Test `sim/test_slip.py` rechnet das Rutschen aus den Körpern des Simulators nach, mit den Ecken
 des Fußes aus `nebenan_humanoid.xml`: höchstens 0,0000002 m/s daneben. Netze, Regel und Messwerte liegen in
