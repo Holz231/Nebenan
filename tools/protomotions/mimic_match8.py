@@ -50,6 +50,13 @@
   solved, and the bones jerk. Three networks of 340 epochs that learnt and played with 8 jerk 27 % less than three with
   4, 114 instead of 155 m/s^3 steered at random, and fall 9.8 instead of 10.2 times a minute.
 
+- Feet that do not slip (31 December 2026): every m/s at which a foot slips over the ground that presses on it costs 0.3
+  of the reward, see SLIP and compute_foot_slip in sim/nebenan/rewards.py. Nothing in the reward saw it before, and the
+  network of training 8d dragged its feet as they left the ground. From its epoch 17000 two networks learnt on for 400
+  epochs, one with this and one without: steered in the library the feet of the one slip at 0.054 m/s, those of the
+  other at 0.124, it falls no more often and jerks 10 % less. It gets up at the first try after 72 instead of 78 of 100
+  falls; with the motions of training 9, two more networks, after 86 and 85, see docs/Roadmap.md.
+
 The falls a minute above are as they were counted until 26 December 2026, by about a sixth too many for all networks
 alike, see tools/measure/steered_nets.py. The armature of the joints stays 0.02: a network that learnt with none fell
 far more often, with half and with twice of it none got better, see docs/Roadmap.md.
@@ -70,7 +77,7 @@ from protomotions.envs.terminations.rule import TerminationRule
 from protomotions.simulator.base_simulator.config import DomainRandomizationConfig, PushDomainRandomizationConfig
 
 from nebenan.residual import ResidualMimicControlConfig, residual_action_config
-from nebenan.rewards import compute_ends_rew
+from nebenan.rewards import compute_ends_rew, compute_foot_slip
 from nebenan.terminations import max_body_pos_error_of
 from protomotions.envs.body_selection import BodySelection
 from protomotions.envs.rewards.meta import RewardMeta
@@ -153,6 +160,12 @@ ENDS = ('hand_left', 'hand_right', 'foot_left', 'foot_right')
 ENDS_WEIGHT = 0.3
 ENDS_COEFFICIENT = -100.0
 
+# What a foot that slips costs, for every m/s, see the docstring. The corners of a foot are those of its box in the
+# frame of its body, the same for both, as nebenan_humanoid.xml has them; sim/test_slip.py compares them
+SLIP = 0.3
+FEET = ['foot_left', 'foot_right']
+SOLE = [[x, y, z] for x in (-0.06, 0.0) for y in (-0.05, 0.05) for z in (-0.065, 0.205)]
+
 
 def env_config(robot_cfg, args):
     config = _mimic.env_config(robot_cfg, args)
@@ -176,6 +189,10 @@ def env_config(robot_cfg, args):
     rewards['ends_rew'] = MdpComponent.from_kernel(
         compute_ends_rew, meta=RewardMeta(weight=ENDS_WEIGHT), coefficient=ENDS_COEFFICIENT,
         body_ids=BodySelection.named(*ENDS))
+    rewards['foot_slip'] = MdpComponent.from_kernel(
+        compute_foot_slip, meta=RewardMeta(weight=-SLIP, zero_during_grace_period=True),
+        required_keys={'contact_body_index': FEET, 'contact_partner_index': ['terrain']},
+        body_ids=BodySelection.named(*FEET), body_names=FEET, corners=[SOLE, SOLE])
     return replace(config, control_components=controls, observation_components=observations,
                    termination_components=terminations, reward_components=rewards,
                    action_config=residual_action_config(config.action_config))

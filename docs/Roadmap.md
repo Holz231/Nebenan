@@ -20405,6 +20405,42 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Der Abzug fürs Rutschen ist eingebaut, das Aufstehen leidet in Training 9 nicht darunter (31. Dezember 2026)
+
+**Eingebaut** auf Entscheidung des Nutzers („Ja, einbauen“): `SLIP` = 0,3 in `mimic_match8.py`, der Abzug selbst ist
+`compute_foot_slip` in `sim/nebenan/rewards.py`. Er gilt für jedes Training, das mit diesem Rezept neu beginnt, auch für
+Training 9. An der Bibliothek ist nichts geändert. Drei Epochen damit geben Byte für Byte dasselbe Netz wie die
+Messkopie von „Rutschende Füße“.
+
+**Offen war das Aufstehen.** Am fertigen Netz gelang der erste Versuch mit dem Abzug seltener (72 statt 78 %). Training
+9 übt genau das, also beide Stufen kurz mit und ohne Abzug, die Regel vorher festgelegt: von Epoche 17 000 von 8d aus
+340 Epochen nur die Rückenlage, dann 340 Epochen ein Viertel der Bewegungen von Training 9, je ein Startwert.
+
+| | mit Abzug | ohne | 8d, fertig |
+|---|---|---|---|
+| steht beim ersten Versuch auf, 720 Stürze im Spiel | 86 % | 85 % | 82 % |
+| steht innerhalb von 20 s | 100 % | 100 % | 100 % |
+| Rutschen im Spiel, 36 Stile | 0,058 m/s | 0,155 m/s | 0,120 m/s |
+| Stürze je Minute: zufällig, andere Saaten, Gamepad, mit Stößen | 0,01 / 0,02 / 0 / 0,02 | 0,04 / 0,02 / 0 / 0 | 0 / 0 / 0 / 0,02 |
+| Hände, Füße | 39, 71 mm | 40, 72 mm | 37, 72 mm |
+| Ruck | 179 | 207 | 183 |
+| ungelernte Stücke aus der Rückenlage nach Stufe eins, bis 3,5 s | 84 / 83 % | 84 / 83 % | 84 / 82 % |
+
+**Ergebnis.** Alle drei Bedingungen der Regel sind erfüllt. Mit den Bewegungen von Training 9 kostet der Abzug beim
+Aufstehen nichts, die Füße rutschen 62 % weniger und die Figur ruckelt 14 % weniger. Das ist zugleich der zweite
+Startwert, der den Abzug bestätigt. Wer 8d ohne die Bewegungen von Training 9 weiterlernen lässt, muss beim ersten
+Versuch weiter mit den 72 % rechnen.
+
+**Nebenbei: Das Netz von 8d braucht die Vorübung der Rückenlage nach dieser Messung nicht.** Es hält die ungelernten
+Stücke schon vorher so oft wie danach. Mehr geht dort kaum: 21 der 140 Stücke verloren alle fünf Netze, bei denen ich
+nachsah, fast immer in den ersten 0,3 s, in denen die Lage der Ragdoll schnell in die Aufnahme übergeht. Die Vorübung
+war an kurzen Netzen gemessen, die aus der Rückenlage nie aufstanden. Ob sie dem Laufen schadet, ist mit dem Netz von 8d
+nicht gemessen; das Rezept von Training 9 bleibt vorerst, wie es ist.
+
+**Geprüft.** Der neue Test `sim/test_slip.py` rechnet das Rutschen aus den Körpern des Simulators nach, mit den Ecken
+des Fußes aus `nebenan_humanoid.xml`: höchstens 0,0000002 m/s daneben. Netze, Regel und Messwerte liegen in
+`~/t8/slip9`.
+
 ### Rutschende Füße: der Fuß schleift beim Abheben nach, ein Abzug fürs Rutschen nimmt es weg (31. Dezember 2026)
 
 **Anlass.** Mit dem Netz von 8d rutschen die Füße mehr als mit dem von Training 6, zufällig gesteuert 0,122 gegen 0,075
@@ -20475,9 +20511,9 @@ ohne, je ein Startwert.
 **Ergebnis.** Der Abzug nimmt mehr als die Hälfte des Rutschens weg, das Netz rutscht damit weniger als das von Training
 6. Es stürzt nicht öfter, ist gleich genau und ruckelt 10 % weniger. Alle Bedingungen der Regel sind erfüllt. Der Preis:
 Beim Aufstehen gelingt der erste Versuch seltener, 72 statt 78 % von je 720 Stürzen. Empfohlen für das Rezept von
-Training 9 und zum Weiterlernen von 8d, **nicht eingebaut**, der Nutzer entscheidet. Offen: ob ein zweiter Startwert
-dasselbe zeigt, ob ein kleinerer Abzug das Aufstehen schont, und wie es im Bild aussieht. Netze und Regeln liegen in
-`~/t8/slip`, Messwerte in `~/t8d/feet`.
+Training 9 und zum Weiterlernen von 8d, eingebaut am selben Tag auf Entscheidung des Nutzers, siehe „Der Abzug fürs
+Rutschen ist eingebaut“. Offen: wie es im Bild aussieht. Netze und Regeln liegen in `~/t8/slip`, Messwerte in
+`~/t8d/feet`.
 
 ### Training 8d fertig: läuft so sicher wie Training 6, genauer, und steht mit dem Netz auf (31. Dezember 2026)
 
@@ -22136,8 +22172,8 @@ verglichen“). Was darüber hinaus fehlt, nachgeführt am 26. Dezember:
 
 **Stand 31. Dezember 2026: Training 8d ist fertig** („Training 8d fertig“). Als Nächstes die Punkte unter „Mit dem Netz
 von 8d“, dazu neu: was von Training 9 noch nötig ist, seit das Netz schon aufsteht. Das Rutschen der Füße ist
-untersucht, ein Abzug im Training nimmt mehr als die Hälfte weg („Rutschende Füße“); ob er eingebaut wird, entscheidet
-der Nutzer. Was hier darunter steht, ist der Stand vor dem Training.
+untersucht, ein Abzug im Training nimmt mehr als die Hälfte weg („Rutschende Füße“); er ist im Rezept, auch für Training
+9. Was hier darunter steht, ist der Stand vor dem Training.
 
 **Reihenfolge für Proto, Stand 29. Dezember 2026.** Für 8d fehlt nichts: Daten, Simulator und Rezept sind auf dem
 heutigen Stand. Auch vor 8d ist für Proto nichts mehr offen: Die Zusatzträgheit ist am 29. Dezember zu Ende verglichen

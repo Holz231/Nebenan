@@ -34,6 +34,7 @@ ist hier nicht gelaufen.
 | `sim/test_repeatable.py` | prüft das auf der Grafikkarte an zwei Summen |
 | `sim/test_springs.py` | prüft, dass die Federn, die ein Rezept setzt, auch nach dem Fortsetzen eines Trainings und in der Datei des Netzes gelten |
 | `sim/test_follow.py` | prüft, dass die Bewegung im Training der Figur so nachgeht wie die Animation in der Bibliothek, mit den Zahlen aus deren Quelltext, und dass die Belohnung an der Haltung misst, die das Netz davor sah: `python sim/run.py sim/test_follow.py mimic_match8.py ~/nebenan_t8d.pt`, ohne Grafikkarte |
+| `sim/test_slip.py` | prüft den Abzug für rutschende Füße: rechnet das Rutschen aus den Körpern des Simulators neu, mit den Ecken des Fußes aus `nebenan_humanoid.xml`, und vergleicht es mit dem, was das Training abzieht: `python sim/run.py sim/test_slip.py mimic_match8.py ~/nebenan_t8d.pt`, ohne Grafikkarte |
 | `sim/run.py` | startet ein Skript von ProtoMotions mit diesem Simulator |
 | `sim/test_sim.py`, `sim/rate_sim.py` | stellen die gemeinsame Bibliothek neben die Kinematik von ProtoMotions und messen ihr Tempo |
 | `export_tracker.py` | schreibt das trainierte Netz aus einem Checkpoint als Datei für die Bibliothek (`nbCreateTracker`) und eine Bewegung dazu, und stellt die Rechnung der Bibliothek neben die von ProtoMotions; das Netz darf eine, zwei oder drei Haltungen seiner Bewegung voraus sehen; läuft in dessen Umgebung über `sim/run.py` |
@@ -61,10 +62,10 @@ ist hier nicht gelaufen.
 | `training9.sh` | schreibt die Bewegungen von Training 9 (E11 R3): die von Training 8d und dazu je Stil 20 Stürze der Figur in der Bibliothek, aufgestanden nach der Bank zum Aufstehen aus der Lage, die die Ragdoll einnahm (`nebenan_match_check getup`), gespiegelt und geschnitten |
 | `getup_back.py` | nimmt aus den Bewegungen zum Aufstehen die Stücke heraus, die auf dem Rücken beginnen; Training 9 übt sie zuerst allein. `training9.sh` ruft es auf. Mit `--unseen` kommt ein Drittel der Stürze zum Messen in eine eigene Datei, mit `--learned` keiner, den ein Netz schon gelernt hat |
 | `mimic_match7.py` | das Experiment von Training 7: `mimic_match6.py` mit dem Ende einer Übung erst bei 0,75 m und kräftigeren Stößen |
-| `mimic_match8.py` | das Experiment von Training 8: `mimic_match7.py` mit Korrekturen auf die Animation statt ganzer Gelenkwinkel und einer Belohnung für Hände und Füße, seit dem 25. Dezember 2026 mit halber Dämpfung der Federn, einer Bewegung, die der Figur nachgeht, und drei Haltungen voraus statt einer; bis dahin trainiert bis Epoche 405 |
+| `mimic_match8.py` | das Experiment von Training 8: `mimic_match7.py` mit Korrekturen auf die Animation statt ganzer Gelenkwinkel und einer Belohnung für Hände und Füße, seit dem 25. Dezember 2026 mit halber Dämpfung der Federn, einer Bewegung, die der Figur nachgeht, und drei Haltungen voraus statt einer, seit dem 31. Dezember 2026 mit einem Abzug für rutschende Füße; Training 8d lernte ohne ihn |
 | `sim/nebenan/residual.py` | die Korrektur-Aktion für ProtoMotions: die Steuerung, die dem Simulator die Haltung der Bewegung einen Schritt voraus gibt und die Bewegung mit `follow` der Figur nachgehen lässt wie die Bibliothek ihre Animation, und die Aktion ohne den Versatz der Gelenke |
 | `shared_std.py` | macht einen Checkpoint mit Erkundung je Bewegung für einen Warmstart auf anderen Bewegungen bereit: eine gemeinsame Erkundung, das Mittel der Zeilen |
-| `sim/nebenan/rewards.py` | Belohnungen, die ProtoMotions nicht hat: `compute_ends_rew`, die Lage einzelner Körper wie Hände und Füße je für sich; von `mimic_match8.py` benutzt |
+| `sim/nebenan/rewards.py` | Belohnungen, die ProtoMotions nicht hat: `compute_ends_rew`, die Lage einzelner Körper wie Hände und Füße je für sich, und `compute_foot_slip`, wie schnell Füße rutschen, die der Boden trägt; beide von `mimic_match8.py` benutzt |
 | `sim/nebenan/evaluator.py` | `LeanMimicEvaluator`: die Auswertung von ProtoMotions, die je Bewegung nur die Orte der Körper und die Ausgaben des Netzes hält und keine nachgespielten Bewegungen schreibt, 1,5 statt 6,5 GB auf der Karte für 8d; von `mimic_match8.py` benutzt |
 | `widen_critic.py` | macht einen Checkpoint von `mimic_match.py` für einen Warmstart von `mimic_match6.py` bereit: der Kritiker bekommt Eingaben dazu |
 
@@ -3370,6 +3371,16 @@ Netz 340 Epochen lang nur die Stücke, die auf dem Rücken beginnen. In kurzen L
 `docs/Roadmap.md`. `training9.sh` schreibt diese Stücke mit `getup_back.py` als eigene Datei neben die andere,
 `~/nebenan_t9_back.pt`: 308 Stücke, 24 Minuten.
 
+**Mit dem Abzug für rutschende Füße, seit dem 31. Dezember 2026:** Beide Stufen kurz geübt, vom Netz von 8d aus, steht
+die Figur im Spiel nach 86 % der Stürze beim ersten Versuch und nach allen in 20 s, ohne den Abzug nach 85 % und nach
+allen. Nach dieser Messung braucht das Netz von 8d die erste Stufe nicht: Es hält ungelernte Stücke aus der Rückenlage
+vorher so oft wie danach. Siehe „Der Abzug fürs Rutschen ist eingebaut“ in `docs/Roadmap.md`.
+
+**Mit dem Abzug für rutschende Füße, seit dem 31. Dezember 2026:** Beide Stufen kurz geübt, vom Netz von 8d aus, steht
+die Figur im Spiel nach 86 % der Stürze beim ersten Versuch und nach allen in 20 s, ohne den Abzug nach 85 % und nach
+allen. Nach dieser Messung braucht das Netz von 8d die erste Stufe nicht: Es hält ungelernte Stücke aus der Rückenlage
+vorher so oft wie danach. Siehe „Der Abzug fürs Rutschen ist eingebaut“ in `docs/Roadmap.md`.
+
 **Auf dem PC, wenn Training 8c gut genug ist:**
 
 Die Pfade unten setzen den Neustart von Training 8 unter „Training 8“ voraus (Bewegungen in `~/nebenan_t8d.pt`, Bänke
@@ -3646,10 +3657,18 @@ länger. Netze von davor, die ihre Physik in der Datei tragen, nimmt die Bibliot
 **nicht** eingebaut sind am selben Tag Figuren, die im Training wie im Spiel gesteuert werden („Steuerung im Training
 verglichen“ in `docs/Roadmap.md`).
 
-Drei Dinge sind damit anders. Die Auswertung von ProtoMotions misst an der nachgehenden Bewegung, ihre Zahlen sind mit
-denen früherer Trainings nicht zu vergleichen. Ein solches Netz hält eine Bewegung nicht, die fest in der Welt steht:
-Wer seine Stücke zählt, nimmt `tools/measure/spring_lag.py --follow`. Und ein Netz von Training 8 hat weniger Eingaben
-und lässt sich mit diesem Rezept nicht fortsetzen.
+Am 31. Dezember 2026 kam der **Abzug für rutschende Füße** dazu (`SLIP` in `mimic_match8.py`, `compute_foot_slip` in
+`sim/nebenan/rewards.py`), Entscheidung des Nutzers: Jeder m/s, mit dem ein Fuß über den Boden rutscht, der ihn trägt,
+kostet 0,3 der Belohnung. Vorher sah keine Belohnung das Rutschen, und das Netz von 8d schleift die Füße beim Abheben
+nach. 400 Epochen damit nehmen mehr als die Hälfte weg („Rutschende Füße“ in `docs/Roadmap.md`). Training 8d lief noch
+ohne ihn. Wer 8d unter demselben Namen fortsetzt, lernt weiter ohne: ProtoMotions nimmt dabei die gespeicherten
+Einstellungen. Mit dem Abzug lernt es unter einem neuen `--experiment-name` weiter, mit `--checkpoint` auf
+`results/nebenan_mimic_t8d/last.ckpt` und derselben Bewegungsdatei.
+
+Drei Dinge sind mit den Änderungen vom 25. Dezember anders. Die Auswertung von ProtoMotions misst an der nachgehenden
+Bewegung, ihre Zahlen sind mit denen früherer Trainings nicht zu vergleichen. Ein solches Netz hält eine Bewegung nicht,
+die fest in der Welt steht: Wer seine Stücke zählt, nimmt `tools/measure/spring_lag.py --follow`. Und ein Netz von
+Training 8 hat weniger Eingaben und lässt sich mit diesem Rezept nicht fortsetzen.
 
 Das Netz von Training 7 gibt ganze Winkel aus, ein Warmstart geht nicht: Training 8 beginnt von vorn, auf neu
 geschriebenen Bewegungen (`~/nebenan_t8.pt`, siehe unten). Der Simulator muss aus diesem Stand gebaut sein (`nbsim_set_targets_on`); ein Training,
