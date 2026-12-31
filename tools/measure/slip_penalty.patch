@@ -1,0 +1,83 @@
+diff --git a/tools/protomotions/mimic_match8.py b/tools/protomotions/mimic_match8.py
+index 5d6a30f..a758ac4 100644
+--- a/tools/protomotions/mimic_match8.py
++++ b/tools/protomotions/mimic_match8.py
+@@ -154,6 +154,10 @@ ENDS_WEIGHT = 0.3
+ ENDS_COEFFICIENT = -100.0
+ 
+ 
++# The corners of the box of a foot in the frame of its body, as nebenan_humanoid.xml has it, the same for both feet
++SOLE = [[x, y, z] for x in (-0.06, 0.0) for y in (-0.05, 0.05) for z in (-0.065, 0.205)]
++
++
+ def env_config(robot_cfg, args):
+     config = _mimic.env_config(robot_cfg, args)
+     controls = dict(config.control_components)
+@@ -176,6 +180,15 @@ def env_config(robot_cfg, args):
+     rewards['ends_rew'] = MdpComponent.from_kernel(
+         compute_ends_rew, meta=RewardMeta(weight=ENDS_WEIGHT), coefficient=ENDS_COEFFICIENT,
+         body_ids=BodySelection.named(*ENDS))
++    weight = float(os.environ.get('NB_SLIP', '0'))
++    if weight > 0.0:
++        from nebenan.rewards import compute_foot_slip
++        feet = ['foot_left', 'foot_right']
++        rewards['foot_slip'] = MdpComponent.from_kernel(
++            compute_foot_slip, meta=RewardMeta(weight=-weight, zero_during_grace_period=True),
++            required_keys={'contact_body_index': feet, 'contact_partner_index': ['terrain']},
++            body_ids=BodySelection.named(*feet), body_names=feet, corners=[SOLE, SOLE])
++        print('a penalty of %g on the slipping of the feet' % weight)
+     return replace(config, control_components=controls, observation_components=observations,
+                    termination_components=terminations, reward_components=rewards,
+                    action_config=residual_action_config(config.action_config))
+diff --git a/tools/protomotions/sim/nebenan/rewards.py b/tools/protomotions/sim/nebenan/rewards.py
+index 08d0dfb..dbf8aff 100644
+--- a/tools/protomotions/sim/nebenan/rewards.py
++++ b/tools/protomotions/sim/nebenan/rewards.py
+@@ -1,10 +1,14 @@
+ """Rewards of the experiments of Nebenan that ProtoMotions does not have. Importable as nebenan.rewards where run.py
+ runs ProtoMotions, so that a saved configuration names them by that path and a resumed training finds them again."""
+-from typing import Optional
++from typing import Dict, List, Optional
+ 
+ from torch import Tensor
+ 
++import torch
++
+ from protomotions.envs.context_views import EnvContext
++from protomotions.simulator.base_simulator.contacts import CONTACT_FORCE_THRESHOLD
++from protomotions.utils.rotations import quat_rotate
+ from protomotions.envs.rewards.base import mean_squared_error_exp
+ 
+ 
+@@ -19,3 +23,31 @@ def compute_ends_rew(
+     pelvis and trunk, nearly always close, hide them; one hand far off costs its share however close the rest are."""
+     return mean_squared_error_exp(current_rigid_body_pos, ref_rigid_body_pos, coefficient, indices=body_ids,
+                                   mean_before_exp=False)
++
++
++def compute_foot_slip(
++    body_names: List[str],
++    corners: List[List[List[float]]],
++    body_ids: Optional[Tensor] = None,
++    current_rigid_body_pos: Tensor = EnvContext.current.rigid_body_pos,
++    current_rigid_body_rot: Tensor = EnvContext.current.rigid_body_rot,
++    current_rigid_body_vel: Tensor = EnvContext.current.rigid_body_vel,
++    current_rigid_body_ang_vel: Tensor = EnvContext.current.rigid_body_ang_vel,
++    contact_forces: Tensor = EnvContext.contact_forces,
++    contact_body_index: Dict[str, int] = EnvContext.contact_body_index,
++    contact_partner_index: Dict[str, int] = EnvContext.contact_partner_index,
++) -> Tensor:
++    """How fast the feet slip that the ground presses on, in m/s along the ground, both feet together: the speed of the
++    lowest corner of the sole, at most 3 m/s a foot. Not that of the ankle, which moves as a foot rolls over its
++    toes."""
++    box = torch.tensor(corners, dtype=current_rigid_body_pos.dtype, device=current_rigid_body_pos.device)
++    n, feet, points = current_rigid_body_pos.shape[0], box.shape[0], box.shape[1]
++    turn = current_rigid_body_rot[:, body_ids][:, :, None].expand(n, feet, points, 4)
++    arm = quat_rotate(turn, box[None].expand(n, feet, points, 3), w_last=True)
++    height = current_rigid_body_pos[:, body_ids, None, 2] + arm[..., 2]
++    spin = current_rigid_body_ang_vel[:, body_ids][:, :, None].expand(n, feet, points, 3)
++    speed = (current_rigid_body_vel[:, body_ids][:, :, None] + torch.cross(spin, arm, dim=-1))[..., :2].norm(dim=-1)
++    lowest = speed.gather(2, height.argmin(dim=2, keepdim=True))[..., 0].clamp(max=3.0)
++    rows = [contact_body_index[name] for name in body_names]
++    pressed = contact_forces[:, rows, contact_partner_index['terrain']].norm(dim=-1) > CONTACT_FORCE_THRESHOLD
++    return (lowest * pressed).sum(dim=1)

@@ -20405,6 +20405,80 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Rutschende Füße: der Fuß schleift beim Abheben nach, ein Abzug fürs Rutschen nimmt es weg (31. Dezember 2026)
+
+**Anlass.** Mit dem Netz von 8d rutschen die Füße mehr als mit dem von Training 6, zufällig gesteuert 0,122 gegen 0,075
+m/s. Untersucht auf Wunsch des Nutzers. An Bibliothek und Rezept ist nichts geändert.
+
+**Was der Wert zählt.** `nebenan_match_check` mittelt, wie schnell ein Fuß über den Boden gleitet, solange er ihn
+berührt. Hier stand bisher „ein Fuß, der stehen soll“, das stimmt nicht: Auch Aufsetzen und Abheben zählen mit, und ein
+Fuß, der kaum noch aufliegt, zählt so viel wie einer mit dem ganzen Gewicht.
+
+**Wo es rutscht.** `feet_slip.patch` schreibt für jeden Fuß in jedem Update (1/60 s) mit, wie stark er aufdrückt, wie
+schnell er gleitet und ob die Animation ihn unten hat. 36 Stile, je knapp zwei Minuten: Mit mehr als dem halben Gewicht
+darauf gleitet ein Fuß bei beiden Netzen gleich wenig, 0,011 und 0,013 m/s. 55 % des Rutschens von 8d fallen in die 5 %
+der Updates, in denen er weniger als ein Zehntel des Gewichts trägt. Der Unterschied entsteht beim Abheben. Auf 12 der
+Stile berührt der Fuß von 8d den Boden noch 1,8 Updates lang, nachdem ihn die Animation gehoben hat, der von Training 6
+0,7, und in dieser Zeit entstehen 78 % des Weges, den er mehr rutscht. Er schleift also nach. Dieselben 12 Stile mit
+früheren Ständen:
+
+| Netz | Weg je Bodenkontakt | davon unter Last | über 5 cm | hebt zu spät ab |
+|---|---|---|---|---|
+| Training 6, fertig | 34 mm | 10,7 mm | 2,4 % | 0,7 |
+| 8d, Epoche 1 000 | 77 mm | 27,3 mm | 12,7 % | 2,7 |
+| 8d, Epoche 6 000 | 67 mm | 19,4 mm | 8,9 % | 2,2 |
+| 8d, Epochen 14 000 bis 17 000 | 54 bis 64 mm | 15,2 bis 17,6 mm | 5,8 bis 7,1 % | 1,7 bis 1,8 |
+| 8d, fertig | 58 mm | 15,0 mm | 5,4 % | 1,8 |
+| Training 5, Epoche 1 000 | 102 mm | 40,4 mm | 17,0 % | 2,7 |
+| Training 5, weitere 9 000 Epochen | 55 mm | 15,2 mm | 5,2 % | 1,2 |
+| Training 5, zuletzt | 31 mm | 10,2 mm | 1,9 % | 0,6 |
+
+„Unter Last“ heißt mit mindestens einem Fünftel des Gewichts, „über 5 cm“ ist der Anteil der Bodenkontakte, die unter
+Last so weit rutschen, und „zu spät“ zählt Updates.
+
+**Was es nicht ist.**
+
+- Die Dämpfung der Federn, die in 8d halb so groß ist: Mit der ganzen rutscht das fertige Netz genauso (0,120 statt
+  0,117 m/s) und hebt noch später ab (2,9). Das Netz von Training 6 rutscht mit der halben mehr (0,157 statt 0,094),
+  hebt aber nicht später ab. Beide haben mit der anderen Dämpfung nie gelernt.
+- Die Angabe in den Trainingsdaten, wann ein Fuß am Boden ist. Seit dem 12. Dezember kommt sie von der Sohle (43e7fde).
+  Auf denselben Stücken sagt sie öfter „am Boden“ als die alte (63 statt 41 %) und endet erst, wenn die Sohle schon mit
+  0,4 m/s geht; die alte endete vorher. Das war der stärkste Verdacht. Ein kurzes Netz, das mit der alten lernte, hebt
+  aber genauso spät ab: 3,2 gegen 3,1, 3,4 und 3,5.
+
+**Was es ist, soweit gemessen.** Das Nachschleifen verschwindet mit der Übung. Training 5 begann wie 8d von vorn und hob
+nach 1 000 Epochen genauso spät ab. Das Netz von Training 6 hat über Training 5 rund 31 000 Epochen hinter sich, 8d nur
+17 000. Das erklärt nicht alles: Training 5 hob nach rund 16 000 Epochen nur noch 0,8 Updates zu spät ab, 8d nach 16 000
+noch 1,7. Woher der Rest kommt, ist offen. Das Rezept hat sich seitdem in vielem geändert, und bei Training 5 kamen in
+dieser Zeit neue Bewegungen dazu. Sicher ist: Keine Belohnung im Training sieht das Rutschen. Es gibt nur einen kleinen
+Abzug, wenn ein Fuß den Boden berührt und die Vorlage nicht.
+
+**Ein Abzug fürs Rutschen** (`slip_penalty.patch`): 0,3 je m/s, mit denen die tiefste Ecke eines Fußes geht, der den
+Boden berührt. Von vorn gelernt, 340 Epochen, ein Startwert, rutscht das Netz unter Last 24,9 % weniger als drei ohne.
+Verlangt waren nach der vorher festgelegten Regel 25 %, das zählt also nicht als Beleg. Danach mit neuer, wieder vorher
+festgelegter Regel am fertigen Netz: Von Epoche 17 000 aus lernte es 400 Epochen mit dem Abzug weiter, zum Vergleich 400
+ohne, je ein Startwert.
+
+| | mit Abzug | ohne | 8d, fertig |
+|---|---|---|---|
+| Weg je Bodenkontakt | 26 mm | 59 mm | 58 mm |
+| davon unter Last | 7,9 mm | 16,9 mm | 15,0 mm |
+| über 5 cm | 1,2 % | 7,2 % | 5,4 % |
+| hebt zu spät ab | 1,1 | 1,9 | 1,8 |
+| Rutschen im Spiel, 36 Stile | 0,054 m/s | 0,124 m/s | 0,120 m/s |
+| Stürze je Minute: zufällig, andere Saaten, Gamepad, mit Stößen | 0 / 0,01 / 0 / 0 | 0,02 / 0,02 / 0,04 / 0 | 0 / 0 / 0 / 0,02 |
+| Hände, Füße | 39, 72 mm | 40, 76 mm | 37, 72 mm |
+| Ruck | 171 | 190 | 183 |
+| steht beim ersten Versuch auf | 72 % | 78 % | 82 % |
+| steht innerhalb von 20 s | 99,2 % | 99,9 % | 100 % |
+
+**Ergebnis.** Der Abzug nimmt mehr als die Hälfte des Rutschens weg, das Netz rutscht damit weniger als das von Training
+6. Es stürzt nicht öfter, ist gleich genau und ruckelt 10 % weniger. Alle Bedingungen der Regel sind erfüllt. Der Preis:
+Beim Aufstehen gelingt der erste Versuch seltener, 72 statt 78 % von je 720 Stürzen. Empfohlen für das Rezept von
+Training 9 und zum Weiterlernen von 8d, **nicht eingebaut**, der Nutzer entscheidet. Offen: ob ein zweiter Startwert
+dasselbe zeigt, ob ein kleinerer Abzug das Aufstehen schont, und wie es im Bild aussieht. Netze und Regeln liegen in
+`~/t8/slip`, Messwerte in `~/t8d/feet`.
+
 ### Training 8d fertig: läuft so sicher wie Training 6, genauer, und steht mit dem Netz auf (31. Dezember 2026)
 
 **Ergebnis.** Vom Nutzer am 31. Dezember um 9:28 bei Epoche 17 000 angehalten, begonnen am 30. Dezember um 13:31. Das
@@ -20478,12 +20552,13 @@ das Netz sonst schafft.
 Messungen zusammen. Hände und Füße sind näher an der Vorlage. Von den 30 Stücken von CMU schafft es 11, bei Epoche 3 000
 waren es 3; sie bekommen 6,9 % der Ziehungen. Von BigSteps scheitern noch 19 von 294 Stücken.
 
-**Offen: Die Füße rutschen mehr als bei Training 6.** Zufällig gesteuert bewegt sich ein Fuß, der stehen soll, im Mittel
-mit 0,122 statt 0,075 m/s, mehr in allen 36 Stilen, am meisten bei Tiptoe, LeanBack und Followed. Im Median steht er bei
-beiden still (0,001 bis 0,002 m/s), es sind also kurze Rutscher, nach einem Wechsel der Steuerung (0,150 gegen 0,107)
-wie sonst (0,108 gegen 0,058). Mit der Übung hängt es nicht erkennbar zusammen: Über alle drei Arten zu spielen waren es
-bei den Epochen 1 000, 3 000, 6 000 und 10 000 0,133, 0,128, 0,149 und 0,125 m/s, im Mittel der Netze 0,141, bei
-Training 6 0,090 und 0,095. Woran es liegt, ist nicht gemessen; nach dem Training untersuchen.
+**Offen: Die Füße rutschen mehr als bei Training 6.** Zufällig gesteuert gleitet ein Fuß, der den Boden berührt, im
+Mittel mit 0,122 statt 0,075 m/s, mehr in allen 36 Stilen, am meisten bei Tiptoe, LeanBack und Followed. Im Median steht
+er bei beiden still (0,001 bis 0,002 m/s), es sind also kurze Rutscher, nach einem Wechsel der Steuerung (0,150 gegen
+0,107) wie sonst (0,108 gegen 0,058). Das mittlere Tempo hängt nicht erkennbar mit der Übung zusammen, der Weg je
+Bodenkontakt schon („Rutschende Füße“): Über alle drei Arten zu spielen waren es bei den Epochen 1 000, 3 000, 6 000 und
+10 000 0,133, 0,128, 0,149 und 0,125 m/s, im Mittel der Netze 0,141, bei Training 6 0,090 und 0,095. Untersucht am 31.
+Dezember, siehe „Rutschende Füße“.
 
 **Bei Epoche 10 000** (31. Dezember 2026, 1:17) ändert sich im Spiel kaum noch etwas: einzelne Stürze seit Epoche 6 000,
 die Hände gleich, die Füße etwas näher. Dazu kommen noch Stücke von CMU, 18 von 30 sind geschafft; sie bekommen 13,6 %
@@ -20493,8 +20568,8 @@ der Ziehungen. Das Training läuft weiter, bis der Nutzer es anhält.
 Epoche 12 600 sind es mindestens 26. Das sind geübte Aufnahmen; ob die Figur im Spiel nach einem Sturz mit dem Netz
 aufsteht, ist nicht gemessen. Seit Epoche 12 800 scheitern je Auswertung 14 bis 24 von 12 032 Bewegungen, ohne Trend,
 und im Spiel ändert sich seit Epoche 6 000 kaum etwas. Mehr Epochen bringen damit nach diesen Messungen fast nichts
-mehr. Ein Fuß, der stehen soll, bewegt sich hier mit 0,102 m/s, der kleinste Wert bisher; ob das bleibt, ist offen, die
-Werte davor schwankten zwischen 0,125 und 0,149.
+mehr. Ein Fuß, der den Boden berührt, gleitet hier mit 0,102 m/s, der kleinste Wert bisher; ob das bleibt, ist offen,
+die Werte davor schwankten zwischen 0,125 und 0,149.
 
 **Welches Netz das fertige ist.** Nach einer vorher festgelegten Regel: die wenigsten Stürze, bei Gleichstand im Rahmen
 des Zufalls die kleinste Summe aus den Abständen von Händen und Füßen (mm) und dem Rutschen (200 mal m/s). Zufällig
@@ -22060,8 +22135,9 @@ und der Simulator ist auf dem heutigen Stand. Die Federn sind verglichen und ble
 verglichen“). Was darüber hinaus fehlt, nachgeführt am 26. Dezember:
 
 **Stand 31. Dezember 2026: Training 8d ist fertig** („Training 8d fertig“). Als Nächstes die Punkte unter „Mit dem Netz
-von 8d“, dazu neu: woher das Rutschen der stehenden Füße kommt, und was von Training 9 noch nötig ist, seit das Netz
-schon aufsteht. Was hier darunter steht, ist der Stand vor dem Training.
+von 8d“, dazu neu: was von Training 9 noch nötig ist, seit das Netz schon aufsteht. Das Rutschen der Füße ist
+untersucht, ein Abzug im Training nimmt mehr als die Hälfte weg („Rutschende Füße“); ob er eingebaut wird, entscheidet
+der Nutzer. Was hier darunter steht, ist der Stand vor dem Training.
 
 **Reihenfolge für Proto, Stand 29. Dezember 2026.** Für 8d fehlt nichts: Daten, Simulator und Rezept sind auf dem
 heutigen Stand. Auch vor 8d ist für Proto nichts mehr offen: Die Zusatzträgheit ist am 29. Dezember zu Ende verglichen
