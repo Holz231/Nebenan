@@ -60,7 +60,7 @@ ist hier nicht gelaufen.
 | `vary_npz.py` | spiegelt die Bewegungen eines Ordners links gegen rechts (`--mirror`) und schneidet sie auf Wunsch in Stücke; vom Agenten der Runden (Runde 258), braucht nur numpy |
 | `training8.sh` | schreibt die Bewegungen von Training 8: die von Training 7 neu, ohne die kaputte Stelle von `LimpLeft_BR`, mit den Kontakten der Füße an der Sohle und jede auch gespiegelt |
 | `training9.sh` | schreibt die Bewegungen von Training 9 (E11 R3): die von Training 8d und dazu je Stil 20 Stürze der Figur in der Bibliothek, aufgestanden nach der Bank zum Aufstehen aus der Lage, die die Ragdoll einnahm (`nebenan_match_check getup`), gespiegelt und geschnitten |
-| `getup_back.py` | nimmt aus den Bewegungen zum Aufstehen die Stücke heraus, die auf dem Rücken beginnen; Training 9 übt sie zuerst allein. `training9.sh` ruft es auf. Mit `--unseen` kommt ein Drittel der Stürze zum Messen in eine eigene Datei, mit `--learned` keiner, den ein Netz schon gelernt hat |
+| `getup_back.py` | nimmt aus den Bewegungen zum Aufstehen die Stücke heraus, die auf dem Rücken beginnen: für ein Netz, das von dort noch nicht aufsteht und sie zuerst allein üben muss, und um nachzusehen, ob die Rückenlage im Training bleibt. `training9.sh` ruft es auf. Mit `--unseen` kommt ein Drittel der Stürze zum Messen in eine eigene Datei, mit `--learned` keiner, den ein Netz schon gelernt hat |
 | `mimic_match7.py` | das Experiment von Training 7: `mimic_match6.py` mit dem Ende einer Übung erst bei 0,75 m und kräftigeren Stößen |
 | `mimic_match8.py` | das Experiment von Training 8: `mimic_match7.py` mit Korrekturen auf die Animation statt ganzer Gelenkwinkel und einer Belohnung für Hände und Füße, seit dem 25. Dezember 2026 mit halber Dämpfung der Federn, einer Bewegung, die der Figur nachgeht, und drei Haltungen voraus statt einer, seit dem 31. Dezember 2026 mit einem Abzug für rutschende Füße; Training 8d lernte ohne ihn |
 | `sim/nebenan/residual.py` | die Korrektur-Aktion für ProtoMotions: die Steuerung, die dem Simulator die Haltung der Bewegung einen Schritt voraus gibt und die Bewegung mit `follow` der Figur nachgehen lässt wie die Bibliothek ihre Animation, und die Aktion ohne den Versatz der Gelenke |
@@ -3365,18 +3365,19 @@ nicht. Aus der Bauchlage klappt es schnell, aus der Rückenlage in der Mischung 
 --bank STIL --getup BANK getup 10` im Spiel und `tools/measure/getup_net.py` im Trainings-Simulator, dort getrennt nach
 Rücken, Bauch und Seite.
 
-**Die Rückenlage zuerst, im Rezept seit dem 28. Dezember 2026** (Entscheidung des Nutzers): Vor der Mischung übt das
-Netz 340 Epochen lang nur die Stücke, die auf dem Rücken beginnen. In kurzen Läufen steht die Figur damit im Spiel nach
-99 statt 56 % der Stürze in 20 s wieder, das Laufen ruckelt 6 % mehr. Die Zahlen stehen unter „Rückenlage“ in
-`docs/Roadmap.md`. `training9.sh` schreibt diese Stücke mit `getup_back.py` als eigene Datei neben die andere,
-`~/nebenan_t9_back.pt`: 308 Stücke, 24 Minuten.
+**Die Rückenlage zuerst, im Rezept vom 28. bis zum 31. Dezember 2026,** beides Entscheidungen des Nutzers: Vor der
+Mischung übte das Netz 340 Epochen lang nur die Stücke, die auf dem Rücken beginnen. Kurz gelernte Netze, die von dort
+nie aufstanden, stehen damit im Spiel nach 99 statt 56 % der Stürze in 20 s wieder, das Laufen ruckelt 6 % mehr
+(„Rückenlage“ in `docs/Roadmap.md`). Das Netz von 8d kann es schon, dort hilft die Vorübung kaum und schadet nicht,
+darum ist sie wieder heraus. `training9.sh` schreibt diese Stücke mit `getup_back.py` weiter als eigene Datei neben die
+andere, `~/nebenan_t9_back.pt`: 308 Stücke, 24 Minuten.
 
-**Mit dem Abzug für rutschende Füße, seit dem 31. Dezember 2026:** Beide Stufen kurz geübt, vom Netz von 8d aus, steht
-die Figur im Spiel nach 85 % der Stürze beim ersten Versuch und nach allen in 20 s. Ohne die erste Stufe sind es 83 %
-und wieder alle, das Laufen ist gleich gut: Für das Netz von 8d ist sie kaum nötig und schadet nicht. Siehe „Die
-Vorübung der Rückenlage bringt dem Netz von 8d wenig“ und „Der Abzug fürs Rutschen ist eingebaut“ in `docs/Roadmap.md`.
+**Mit dem Abzug für rutschende Füße, seit dem 31. Dezember 2026:** Kurz geübt, vom Netz von 8d aus und ohne die
+Vorübung, steht die Figur im Spiel nach 83 % der Stürze beim ersten Versuch und nach allen in 20 s. Mit der Vorübung
+sind es 85 % und wieder alle, das Laufen ist gleich gut. Siehe „Die Vorübung der Rückenlage bringt dem Netz von 8d
+wenig“ und „Der Abzug fürs Rutschen ist eingebaut“ in `docs/Roadmap.md`.
 
-**Auf dem PC, wenn Training 8c gut genug ist:**
+**Auf dem PC, mit dem Netz von 8d:**
 
 Die Pfade unten setzen den Neustart von Training 8 unter „Training 8“ voraus (Bewegungen in `~/nebenan_t8d.pt`, Bänke
 in `~/v8d/banks`, Ergebnis `nebenan_mimic_t8d`); `~/nb-t8` steht für den Ordner dieses Repos.
@@ -3402,29 +3403,37 @@ in `~/v8d/banks`, Ergebnis `nebenan_mimic_t8d`); `~/nb-t8` steht für den Ordner
    python -I $T/shared_std.py results/nebenan_mimic_t8d/last.ckpt ~/t9_start.ckpt
    ```
 
-4. Erste Stufe, nur die Rückenlage, 340 Epochen in höchstens 25 Minuten. Danach ist ihr Checkpoint wieder für andere
-   Bewegungen bereit zu machen:
+4. Training 9. `~/nebenan_t9.pushes.json` liegt neben den Bewegungen, die Stöße von CrowdDNA bleiben an:
 
    ```
-   train --experiment-name nebenan_mimic_t9_back --motion-file ~/nebenan_t9_back.pt \
-     --checkpoint ~/t9_start.ckpt --training-max-iterations 340
-   python -I $T/shared_std.py results/nebenan_mimic_t9_back/last.ckpt ~/t9_back.ckpt
+   train --experiment-name nebenan_mimic_t9 --motion-file ~/nebenan_t9.pt --checkpoint ~/t9_start.ckpt
    ```
 
-5. Zweite Stufe, die ganze Mischung. `~/nebenan_t9.pushes.json` liegt daneben, die Stöße von CrowdDNA bleiben an:
+5. Zwischendurch nachsehen, ob die Rückenlage bleibt. In den kurzen Läufen verlernten Netze einen Teil davon wieder. Das
+   Netz eines Checkpoints schreibt `export_tracker.py`; das von 8d hält hier 86 % der Stücke bis 3,5 s:
 
    ```
-   train --experiment-name nebenan_mimic_t9 --motion-file ~/nebenan_t9.pt --checkpoint ~/t9_back.ckpt
+   python -I ~/nb-t8/tools/measure/getup_net.py $NEBENAN_SIM_LIBRARY ~/nebenan_t9_back.pt --tracker NETZ.bin
    ```
 
-Denselben Aufruf noch einmal zu geben setzt eine Stufe fort: Liegt in `results` schon ein `last.ckpt` unter dem Namen,
-geht `--checkpoint` dahinter zurück. Während der zweiten Stufe mit `getup_net.py` nachsehen, ob die Rückenlage bleibt:
-In den kurzen Läufen verlernte das Netz einen Teil davon wieder.
+**Nur für ein Netz, das vom Rücken noch nicht aufsteht,** kommt zwischen 3 und 4 die Vorübung der Rückenlage, 340
+Epochen in höchstens 25 Minuten. Training 9 beginnt dann mit `--checkpoint ~/t9_back.ckpt`:
 
-**Probe am 28. Dezember 2026:** Die Befehle liefen mit einem kurz gelernten Netz anstelle dessen von 8d, die erste Stufe
-vier, die zweite zwei Epochen, beide mit einer ganzen Auswertung. Das Log nennt für die Rückenlage keine Stöße, für die
-Mischung 2 384 von 13 234 Bewegungen mit denen von CrowdDNA. Die zweite Stufe belegt die Karte bis 11 503 von 12 282
-MiB, wenn Windows und offene Programme davon schon 2 950 nehmen: vorher andere Programme schließen.
+```
+train --experiment-name nebenan_mimic_t9_back --motion-file ~/nebenan_t9_back.pt \
+  --checkpoint ~/t9_start.ckpt --training-max-iterations 340
+python -I $T/shared_std.py results/nebenan_mimic_t9_back/last.ckpt ~/t9_back.ckpt
+```
+
+Denselben Aufruf noch einmal zu geben setzt ein Training fort: Liegt in `results` schon ein `last.ckpt` unter dem Namen,
+geht `--checkpoint` dahinter zurück.
+
+**Probe am 28. Dezember 2026:** Die Befehle liefen mit einem kurz gelernten Netz anstelle dessen von 8d, die Vorübung
+vier, Training 9 zwei Epochen, beide mit einer ganzen Auswertung. Das Log nennt für die Rückenlage keine Stöße, für die
+Mischung 2 384 von 13 234 Bewegungen mit denen von CrowdDNA. Training 9 belegt die Karte bis 11 503 von 12 282 MiB, wenn
+Windows und offene Programme davon schon 2 950 nehmen: vorher andere Programme schließen. **Und am 31. Dezember** ohne
+die Vorübung, mit dem Netz von 8d: Die Befehle aus 3 und 4 liefen unter einem eigenen Namen zwei Epochen mit einer
+ganzen Auswertung; die Karte war bis 11 353 MiB belegt.
 
 **Offen:** Ob das Netz Bauch und Kopf so weit beugen kann, wie die Aufnahmen von CMU es verlangen. In der Bank zum
 Aufstehen liegt am 23. Dezember 2026 noch in 4,6 % der Bilder ein Gelenk mehr als 5° über seiner Grenze

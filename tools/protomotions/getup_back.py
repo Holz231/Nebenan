@@ -1,6 +1,7 @@
 """getup_back.py: takes the pieces out of the motions of getting up that begin on the back, to let a network learn them
 alone before the mixture of training 9 (E11 R3 in docs/Roadmap.md): there they are 2 of 100 motions, and no short
-run learned them. training9.sh writes them beside its motion file with this. In the environment of ProtoMotions:
+run learned them. The network of training 8d gets up from there already and needs no such stage (31 December 2026).
+training9.sh writes them beside its motion file with this. In the environment of ProtoMotions:
 
   ~/ProtoMotions/.venv/bin/python -I tools/protomotions/getup_back.py GETUP.pt BACK.pt
       [--unseen UNSEEN.pt] [--learned LEARNED.pt]

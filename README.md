@@ -109,6 +109,12 @@ siehe „Mit Tracy messen“. Statt zu klonen geht auch der ZIP-Download von Git
 ausführen. Danach liegt die Projektmappe `nebenan` im Ordner `build`. In Visual Studio öffnen, oben **Release** statt
 Debug wählen, F5 startet die Demo.
 
+**Netz und Stile fehlen einer selbst gebauten Demo,** sie sind nicht im Repository: Die Szene „Spielfigur“ meldet dann
+„Kein Netz“ und „Kein Stil“. Beide liegen in der Zip des Releases unter „Demo herunterladen“. Neben die gebaute
+`nebenan_demo.exe` gehören `net-t6/tracker.bin` als `protomotions/tracker.bin` und der Ordner `banks`, wie er ist. Die
+Demo startet im berechneten Gang; **N** (am Gamepad Y) schaltet auf das Netz um, `--scene 7 --network` startet gleich
+damit.
+
 **Immer Release zum Messen.** Ein Debug-Build ist 5- bis 20-mal langsamer: ohne Optimierung, ohne Inlining, mit
 Laufzeitprüfungen bei jedem Array-Zugriff. Die Demo zeigt einen Debug-Build rot an.
 

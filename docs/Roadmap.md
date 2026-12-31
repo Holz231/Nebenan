@@ -20428,8 +20428,9 @@ Epochen, so vielen wie die anderen mit ihr. Mittel der Netze:
 **Ergebnis.** Sie schadet dem Laufen nicht: Stürze, Ruck, Rutschen, Hände und Füße bleiben gleich. Sie hilft aber auch
 kaum: Der erste Versuch gelingt um 2,1 Punkte öfter, verlangt waren 3, und so ein Unterschied kommt bei so vielen
 Stürzen in etwa einem von neun Fällen auch durch Zufall vor. Nach der Regel ist sie für das Netz von 8d eine Übung ohne
-belegten Nutzen, empfohlen ist, sie wegzulassen. Das spart höchstens 25 Minuten. **Nicht geändert,** der Nutzer
-entscheidet; für ein Netz, das vom Rücken noch nicht aufsteht, bleibt sie nötig.
+belegten Nutzen, empfohlen ist, sie wegzulassen. Das spart höchstens 25 Minuten. **Herausgenommen** am selben Tag auf
+Entscheidung des Nutzers: Training 9 beginnt gleich mit der Mischung. Für ein Netz, das vom Rücken noch nicht aufsteht,
+bleibt sie nötig, die Befehle dafür stehen weiter in der Anleitung.
 
 **Darauf achten:** Das Netz mit 680 Epochen hält von den ungelernten Stücken aus der Rückenlage weniger, 76 statt 82 %.
 Es ist nur eines, im Spiel steht es so oft auf wie die anderen. In Training 9 also mit `getup_net.py` nachsehen, ob die
@@ -20978,7 +20979,8 @@ läuft wie dieses kurz gelernte.
 Datei neben die Mischung (`~/nebenan_t9_back.pt`, 308 Stücke, 24 Minuten), und die Anleitung hat die Befehle für beide
 Stufen (README von `tools/protomotions`, „Training 9“). Das Skript lief zur Probe ganz durch: Die Mischung kommt Zahl
 für Zahl heraus wie die vom 27. Dezember. Beide Stufen liefen zur Probe ein paar Epochen mit einem kurz gelernten Netz
-anstelle dessen von 8d. Training 9 ist damit nicht gestartet.
+anstelle dessen von 8d. Training 9 ist damit nicht gestartet. **Wieder herausgenommen am 31. Dezember 2026:** Das Netz
+von 8d steht schon vom Rücken auf („Die Vorübung der Rückenlage bringt dem Netz von 8d wenig“).
 
 ### Aufstehen vom Bauch: Die Figur dreht sich nicht mehr über den Boden, Aufsteh-Daten neu (27. Dezember 2026)
 
@@ -22209,9 +22211,10 @@ untersucht, ein Abzug im Training nimmt mehr als die Hälfte weg („Rutschende 
 heutigen Stand. Auch vor 8d ist für Proto nichts mehr offen: Die Zusatzträgheit ist am 29. Dezember zu Ende verglichen
 und bleibt. Dämpfung, Vorausschau, Steifigkeit und die Strafen gegen das Ruckeln sind ohne das Nachgreifen der Beine
 nachgemessen, alle Urteile bleiben. Die Bewegungen für Training 9 sind berichtigt und neu geschrieben („Aufstehen vom
-Bauch“). Auch das Rezept von Training 9 ist fertig, mit der Vorübung der Rückenlage („Rückenlage“). Die Korrekturen
-hinter dem Netz sind gemessen: Das Nachgreifen der Beine schadete und ist heraus („Korrekturen hinter dem Netz
-gemessen“). Der Rest nach dem Zeitpunkt, an dem er möglich ist; Einzelheiten stehen in der Tabelle darunter.
+Bauch“). Auch das Rezept von Training 9 ist fertig, seit dem 31. Dezember ohne die Vorübung der Rückenlage („Die
+Vorübung der Rückenlage“). Die Korrekturen hinter dem Netz sind gemessen: Das Nachgreifen der Beine schadete und ist
+heraus („Korrekturen hinter dem Netz gemessen“). Der Rest nach dem Zeitpunkt, an dem er möglich ist; Einzelheiten stehen
+in der Tabelle darunter.
 
 **Mit dem Netz von 8d:**
 
@@ -22233,7 +22236,7 @@ gemessen“). Der Rest nach dem Zeitpunkt, an dem er möglich ist; Einzelheiten 
 | Ruckeln der Bewegungen | Seit dem 26. Dezember rechnet Box3D mit acht statt vier Teilschritten: Netze, die so lernen, ruckeln 27 % weniger und stürzen nicht öfter („Acht Teilschritte statt vier“). Drei Strafen im Training sind verglichen, keine hilft genug („Ruckeln verglichen“). Mit vier Teilschritten gemessen kam rund ein Fünftel aus den wechselnden Ausgaben für die Beine, und in Training 6 wurde es von Epoche 1 000 bis 10 000 nicht weniger. Offen: ob man den Rest im Spiel sieht, und ob eine Strafe weniger kostet, die erst dazukommt, wenn das Netz sicher steht. | mit dem Netz von 8d |
 | Zusatzträgheit der Gelenke | Erledigt am 29. Dezember: keine und halb so viel sind schlechter. Doppelt so viel ruckelt mit drei Netzen 4,8 % weniger und stürzt gleich oft, zu wenig nach der Regel. 0,02 bleibt („Zusatzträgheit verglichen“). | erledigt |
 | Die Bank im Training | Verglichen am 26. Dezember: Figuren, die im Training wie im Spiel gesteuert werden, bringen in kurzen Läufen keinen Gewinn, von vorn gelernt wie von einem fertigen Netz aus („Steuerung im Training verglichen“). Die Kopie liegt als `live_steering.patch` bereit. | mit dem Netz von 8d noch einmal prüfen |
-| Aufstehen (E11 R3) | Die Bewegungen für Training 9 sind fertig und geprüft (`~/nebenan_t9.pt`), Training und Auswertung passen mit ihnen auf die Grafikkarte. Am 27. Dezember sind sie neu geschrieben, seit die Bibliothek Figuren auf dem Bauch nicht mehr falsch dreht („Aufstehen vom Bauch“). In kurzen Läufen lernt ein Netz damit aufzustehen, aus der Rückenlage nur, wenn es sie zuerst 340 Epochen lang allein übt („Rückenlage“). Das steht seit dem 28. Dezember im Rezept. Es fehlt nur das Training selbst. Am 31. Dezember gemessen: Schon das Netz von 8d steht nach jedem von 720 Stürzen auf („Training 8d fertig“). | mit 8d gelernt |
+| Aufstehen (E11 R3) | Die Bewegungen für Training 9 sind fertig und geprüft (`~/nebenan_t9.pt`), Training und Auswertung passen mit ihnen auf die Grafikkarte. Am 27. Dezember sind sie neu geschrieben, seit die Bibliothek Figuren auf dem Bauch nicht mehr falsch dreht („Aufstehen vom Bauch“). In kurzen Läufen lernt ein Netz damit aufzustehen, aus der Rückenlage nur, wenn es sie zuerst 340 Epochen lang allein übt („Rückenlage“). Das Netz von 8d braucht das nicht, die Vorübung ist seit dem 31. Dezember wieder aus dem Rezept. Es fehlt nur das Training selbst. Am 31. Dezember gemessen: Schon das Netz von 8d steht nach jedem von 720 Stürzen auf („Training 8d fertig“). | mit 8d gelernt |
 | Korrekturen hinter dem Netz | Gemessen am 29. Dezember mit elf kurzen Netzen: Das Nachgreifen der Beine schadet und ist heraus, damit stürzt die Figur rund ein Fünftel seltener. Das Mitdrehen und das Nachgreifen der Arme helfen und bleiben („Korrekturen hinter dem Netz gemessen“). | mit dem Netz von 8d wiederholen |
 | Fallen und Auffangen im Netz (E11) | Heute verlässt eine Figur, die zu weit von ihrer Animation liegt, das Netz und wird schlaff. Das Netz muss lernen, zu fallen, sich abzufangen und selbst aufzustehen. Steht es selbst auf, geht die Animation ihm dabei schon nach, wie im Training (gemessen am 26. Dezember). | mit Training 9 |
 | Clips des Spiels, die weit über den Boden gehen | Unter einem Clip steht die Animation fest, das neue Rezept lernt mit einer, die nachgeht. Im Stehen fehlt nichts, eine Rolle etwa ist nicht gemessen. Bei Bedarf kann die Animation auch unter einem Clip nachgehen, zwei Zeilen in `figure_steer.c`. | mit dem Netz von 8d messen |
