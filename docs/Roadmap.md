@@ -20417,7 +20417,7 @@ Haltungen, die Vorlage geht der Figur nach. Bis nach der ersten Auswertung waren
 Eine Epoche dauert 2,9 s (Median), mit der Auswertung alle 200 Epochen im Mittel 4,1 s, 10 000 Epochen also gut 11
 Stunden.
 
-**Die ersten 6 000 Epochen.** Anteil der Bewegungen, die das Netz in der Auswertung nicht schafft; „Steuerung“ sind die
+**Die ersten 10 000 Epochen.** Anteil der Bewegungen, die das Netz in der Auswertung nicht schafft; „Steuerung“ sind die
 aufgenommenen Wege aus dem Spiel, „Stile“ die Stücke aus 100STYLE:
 
 | Epoche | alle geschafft | Stile (4 530) nicht | Steuerung (5 040) nicht | CrowdDNA (2 432) nicht | CMU (30) nicht |
@@ -20433,6 +20433,8 @@ aufgenommenen Wege aus dem Spiel, „Stile“ die Stücke aus 100STYLE:
 | 4 000 | 98,6 % | 0 % | 2 % | 0 % | 26 Stück |
 | 5 000 | 99,0 % | 0 % | 2 % | 0 % | 22 Stück |
 | 6 000 | 99,4 % | 0 % | 1 % | 0 % | 19 Stück |
+| 8 000 | 99,6 % | 0 % | 0 % | 0 % | 15 Stück |
+| 10 000 | 99,8 % | 0 % | 0 % | 0 % | 12 Stück |
 
 Training 8, ebenfalls von vorn begonnen, hatte bei Epoche 200 1,3 % geschafft und bei 400 17,2 %; mit anderen Bewegungen
 und anderem Rezept, also nur als Anhalt. In der ersten Fassung dieses Abschnitts standen für CrowdDNA 584 von 2 776 bei
@@ -20450,7 +20452,10 @@ und Füßen zur Vorlage und der Ruck, hier über alle drei Arten zu spielen gemi
 | 8d, Epoche 1 000 | 0,60 | 0,40 | 1,48 | 58 mm | 115 mm | 191 |
 | 8d, Epoche 3 000 | 0,04 | 0 | 0,10 | 46 mm | 97 mm | 194 |
 | 8d, Epoche 6 000 | 0,02 | 0,02 | 0 | 39 mm | 87 mm | 200 |
-| Training 6, fertig | 0 | 0 | 0,02 | 58 mm | 89 mm | 209 |
+| 8d, Epoche 10 000 | 0 | 0 | 0,02 | 42 mm | 80 mm | 189 |
+| 8d, Mittel aus 8 000, 9 000 und 10 000 | 0,01 | 0,02 | 0 | 38 mm | 79 mm | 188 |
+| Training 6, Epoche 10 000 | 0 | 0 | 0 | 59 mm | 90 mm | 208 |
+| Training 6, Mittel aus 8 000, 9 000 und 10 000 (Demo) | 0 | 0 | 0,02 | 58 mm | 89 mm | 209 |
 
 Um 15:53 hielt das Training für ComfyUI von allein an, um 16:06 machte es weiter; dabei gingen 9 Epochen verloren.
 
@@ -20468,8 +20473,13 @@ waren es 3; sie bekommen 6,9 % der Ziehungen. Von BigSteps scheitern noch 19 von
 **Offen: Die Füße rutschen mehr als bei Training 6.** Zufällig gesteuert bewegt sich ein Fuß, der stehen soll, im Mittel
 mit 0,122 statt 0,075 m/s, mehr in allen 36 Stilen, am meisten bei Tiptoe, LeanBack und Followed. Im Median steht er bei
 beiden still (0,001 bis 0,002 m/s), es sind also kurze Rutscher, nach einem Wechsel der Steuerung (0,150 gegen 0,107)
-wie sonst (0,108 gegen 0,058). Über die Epochen 1 000, 3 000 und 6 000 stieg der Wert, über alle drei Arten zu spielen,
-von 0,133 über 0,128 auf 0,149. Woran es liegt, ist nicht gemessen; nach dem Training untersuchen.
+wie sonst (0,108 gegen 0,058). Mit der Übung hängt es nicht erkennbar zusammen: Über alle drei Arten zu spielen waren es
+bei den Epochen 1 000, 3 000, 6 000 und 10 000 0,133, 0,128, 0,149 und 0,125 m/s, im Mittel der Netze 0,141, bei
+Training 6 0,090 und 0,095. Woran es liegt, ist nicht gemessen; nach dem Training untersuchen.
+
+**Bei Epoche 10 000** (31. Dezember 2026, 1:17) ändert sich im Spiel kaum noch etwas: einzelne Stürze seit Epoche 6 000,
+die Hände gleich, die Füße etwas näher. Dazu kommen noch Stücke von CMU, 18 von 30 sind geschafft; sie bekommen 13,6 %
+der Ziehungen. Das Training läuft weiter, bis der Nutzer es anhält.
 
 ### Training nur auf flachem Boden (30. Dezember 2026)
 
