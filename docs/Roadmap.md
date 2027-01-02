@@ -20474,11 +20474,11 @@ Vorsprung nach 340 Epochen war also nicht von Dauer, und die gesteuerten Figuren
 9.** Warum sie nach zwei Treffern schlechter stehen, ist nicht untersucht.
 
 **Was nebenbei herauskam: ein Netz, das weniger rutscht.** Das Rezept, wie es ist, hat seit dem 31. Dezember den Abzug
-fürs Rutschen, das Netz der Demo noch nicht. Das Mittel aus beiden (`~/t8d/keep/t8d_mix2.bin`, zur Hälfte das der Demo,
-zu je einem Viertel die zwei Netze von Epoche 1020) gegen das der Demo (`t8d_mix.bin`), in denselben 36 Stilen und mit
-denselben Treffern:
+fürs Rutschen. Das Netz der Demo bis dahin (`t8d_mix.bin`) ist das Mittel aus acht Netzen, nur vier davon haben kurz mit
+ihm geübt. Gemittelt mit den zwei Netzen von Epoche 1020 (`~/t8d/keep/t8d_mix2.bin`, zur Hälfte das bisherige, zu je
+einem Viertel die zwei) gegen das bisherige, in denselben 36 Stilen und mit denselben Treffern:
 
-| | Demo | Mittel aus beiden |
+| | bisher in der Demo | neues Mittel |
 | --- | ---: | ---: |
 | Stürze nach 80 / 2 × 60 / 120 N s, frische Treffer, 2 880 je Zahl | 5,8 / 30,1 / 50,9 % | 6,4 / 27,2 / 48,9 % |
 | Mittel der drei | 28,9 % | **27,5 %** |
@@ -20487,8 +20487,9 @@ denselben Treffern:
 | Hände / Füße daneben | 36,0 / 68,0 mm | 36,6 / 65,1 mm |
 | steht beim ersten Versuch auf | 84,3 % | 84,9 % |
 
-Es steht also mindestens so fest und rutscht 28 % weniger. In der Demo liegt es noch nicht. Die frischen Treffer haben
-die Startwerte 52007 und 91003; gewählt war das Netz vorher, als einziger Versuch dieser Art.
+Es steht also mindestens so fest und rutscht 28 % weniger. Auf Entscheidung des Nutzers liegt es seit dem 2. Januar in
+beiden Ordnern seiner Demo, das bisherige daneben. Das Release vom 31. Dezember hat noch das bisherige. Die frischen
+Treffer haben die Startwerte 52007 und 91003; gewählt war das Netz vorher, als einziger Versuch dieser Art.
 
 **Geprüft.** Ohne die neuen Schalter gibt das Training Byte für Byte dasselbe Netz. Die Treffer kommen, wie sie sollen
 (gezählt: einzelne von 10 bis 150 N s, Serien von zwei bis vier, im Mittel zusammen 105 N s). Was das Training einer
@@ -20534,7 +20535,7 @@ s, einmal:
 Der Abzug fürs Rutschen kostet dabei nichts: mit und ohne ihn 19,6 und 19,8 %, nach den Bewegungen von Training 9 21,2
 und 21,8 %. **Das Mittel aller acht ist das beste Netz bisher:** Es hält Treffer so gut wie das von 8d (der Unterschied
 liegt im Zufall), rutscht mit 0,078 statt 0,120 m/s, ruckelt mit 172 statt 183, steht nach 84 statt 82 % der Stürze beim
-ersten Versuch auf und nach allen in 20 s. Es liegt jetzt in der Demo des Nutzers. Auch nach Training 9 also mitteln,
+ersten Versuch auf und nach allen in 20 s. Es lag bis 2. Januar in der Demo. Auch nach Training 9 also mitteln,
 nicht `last.ckpt` nehmen; `tools/measure/mean_net.py` mittelt fertige Dateien.
 
 **Gleich weiterlaufen nach dem Auffangen spart ein Drittel bis die Hälfte der Stürze, ohne Training.** Bis dahin stand
