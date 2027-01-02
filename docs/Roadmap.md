@@ -20405,6 +20405,71 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
+### Treffer üben: Härtere allein helfen nicht, mit gesteuerten Figuren etwas (2. Januar 2027)
+
+Auf Wunsch des Nutzers („Ja, Treffer üben“). Es zählt für Proto. Das fertige Netz von 8d übte 340 Epochen weiter, einmal
+mit dem Rezept, wie es ist, und zweimal mit anderen Treffern, je mit den Startwerten 6 und 7. Gemessen ist wie in
+„Balance nach Treffern“ mit den Treffern der Demo, 1 440 je Zahl. Die Regel stand vor jedem Lauf fest: mindestens 20 %
+weniger Stürze im Mittel der ersten drei Arten, und jedes Netz besser als jedes heutige. **Keiner der beiden Versuche
+schafft das, gebaut ist nichts.**
+
+| Stürze in % nach | 80 N s | 2 × 60 N s | 120 N s | Mittel der drei | 4 × 60 N s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| **Rezept, wie es ist**, Startwert 6 / 7 | 12,4 / 10,2 | 48,3 / 40,5 | 57,6 / 58,9 | 39,4 / 36,5 | 94,9 / 95,3 |
+| härtere Treffer für alle, 6 / 7 | 11,5 / 12,2 | 52,4 / 45,8 | 62,8 / 62,2 | 42,2 / 40,1 | 98,1 / 96,7 |
+| 30 % gesteuert, nur sie härter getroffen, 6 / 7 | 9,0 / 10,8 | 41,2 / 42,6 | 57,6 / 59,3 | 35,9 / 37,6 | 97,4 / 96,9 |
+| **Rezept, wie es ist**, gemittelt | 8,8 | 40,8 | 56,7 | 35,4 | |
+| härtere Treffer für alle, gemittelt | 9,0 | 44,1 | 57,6 | 36,9 | |
+| 30 % gesteuert, gemittelt | **6,5** | **35,1** | **51,8** | **31,1** | |
+
+Zwei und vier Treffer kommen mit 1/8 s Abstand. „Härter“ heißt: in der Hälfte der Fälle ein Treffer von 10 bis 150 N s
+statt bis 80, in der anderen Hälfte zwei bis vier von je 10 bis 60 N s, 0,1 bis 0,5 s auseinander, alle aus derselben
+Richtung. „Gemittelt“ ist das Mittel der beiden Netze einer Zeile (`mean_net.py`), so wie das Netz der Demo ein Mittel
+ist.
+
+**Warum härtere Treffer allein nichts bringen.** Im Spiel fängt die Animation den Körper auf, wo er mehr als 0,5 m von
+ihr weggerät, und läuft von dort weiter. Das Training kennt kein Auffangen: Der Versuch endet bei 0,5 m. Gemessen:
+
+- Im Spiel wird die Figur nach 98 bis 99 % der Treffer von 120 N s aufgefangen, nach zweimal 60 N s in 91 bis 95 %, nach
+  80 N s in rund der Hälfte. 91 bis 99 % aller Stürze nach Treffern kommen erst danach. Nach 80 N s stürzen von den
+  aufgefangenen 19 bis 24 %, von den anderen höchstens 1,7 %.
+- Im Training beendet ein Treffer von 110 bis 150 N s den Versuch in 79 % der Fälle, mit der Übung in 80 %. Zwischen 80
+  und 110 N s sind es 59 und 52 %. Gelernt hat das Netz also höchstens bei den mittleren, und was nach dem Auffangen
+  kommt, übt es nie.
+- Das Ausprobieren ist nicht eingeschlafen: Die Streuung der Ausgaben steht in allen diesen Läufen noch auf dem
+  Anfangswert des Rezepts (0,055).
+
+**Mit gesteuerten Figuren** ist das Auffangen auch im Training: 307 der 1 024 Figuren steuert die Bibliothek wie im
+Spiel, sie werden aufgefangen und laufen weiter, und nur sie bekommen die härteren Treffer. Alle Aufnahmen bleiben für
+die anderen. Die einzelnen Netze sind damit 3 % besser, das liegt im Zufall: Zwischen den zwei Startwerten liegen bis zu
+8 Punkte. Das gemittelte Netz stürzt 12 % seltener als das gemittelte des heutigen Rezepts, bei allen drei Arten von
+Treffern. Verglichen sind die Mittel erst, nachdem die Regel verfehlt war; es ist ein Hinweis, kein bestandener Versuch.
+
+**Was es nebenbei ändert,** je im Mittel der zwei Netze, in 36 Stilen gesteuert:
+
+| | Stürze je Minute | Hände / Füße daneben, mm | Ruckeln, m/s³ | Rutschen, m/s | steht beim ersten Versuch auf |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| **Rezept, wie es ist** | 0,014 | 39,1 / 69,0 | 183 | 0,057 | 82,9 % |
+| härtere Treffer für alle | 0,012 | 40,7 / 69,4 | 196 | 0,073 | 81,3 % |
+| 30 % gesteuert | 0,006 | 39,9 / 69,8 | 187 | 0,064 | 81,9 % |
+
+Innerhalb von 20 s steht jedes Netz nach jedem Sturz. Härtere Treffer für alle machen das Laufen unruhiger: 7 % mehr
+Ruckeln, 26 % mehr Rutschen. Mit gesteuerten Figuren sind es 2 und 11 %; beim Rutschen ist das knapp mehr als die 10 %,
+die vorher als Schaden festgelegt waren.
+
+**Offen ist, ob längeres Üben mehr bringt.** 340 Epochen sind 2 % von 8d. Dieselben vier Netze (heute und gesteuert,
+Startwerte 6 und 7) üben dafür weiter bis Epoche 1 020. Die Regel steht vorher fest (`~/t8/long/rule.txt`): das
+gemittelte Netz mindestens 20 % seltener im Sturz.
+
+**Geprüft.** Ohne die neuen Schalter gibt das Training Byte für Byte dasselbe Netz. Die Treffer kommen, wie sie sollen
+(gezählt: einzelne von 10 bis 150 N s, Serien von zwei bis vier, im Mittel zusammen 105 N s). Was das Training einer
+gesteuerten Figur zeigt, ist auf 1,5e-5 das, was die Bibliothek im Spiel zeigt, auch mit dem Weiterlaufen nach dem
+Auffangen vom 31. Dezember (`sim/test_live.py`).
+
+**Werkzeug** in `tools/measure`: `harder_hits.patch` sind die härteren Treffer für alle, `live_steering.patch` die
+gesteuerten Figuren, auf den heutigen Stand gebracht, und `hits_net.py` sagt jetzt auch, wie oft die Animation die Figur
+auffängt und wie oft sie danach stürzt.
+
 ### Balance nach Treffern: Gemittelte Netze halten mehr, Weiterlaufen spart viele Stürze (31. Dezember 2026)
 
 **Anlass.** Der Nutzer sah das neue Netz in der Demo: „folgen der animation ist perfekt, balance is kacke wie verbessern
@@ -20476,11 +20541,12 @@ vorauslaufen, wie sie dem Körper voraus sein muss, auf demselben Weg wie bei de
   und MSVC mit denselben 51 Prüfsummen, vier davon neu, die der Tests, in denen eine Figur aufgefangen wird. Die
   Sanitizer melden nichts, und 45 Zufallsszenen ohne Netz laufen in jedem Schritt Bit für Bit wie vorher.
 
-**Dauerfeuer bleibt offen.** Vier Treffer in einer halben Sekunde werfen die Figur weiter fast immer um. Vermutlich
-hilft dagegen nur, es im Training zu üben; gemessen ist das nicht.
+**Dauerfeuer bleibt offen.** Vier Treffer in einer halben Sekunde werfen die Figur weiter fast immer um. Dass Üben
+dagegen hilft, war hier nur vermutet. In kurzen Läufen hilft es nicht, siehe „Treffer üben“ vom 2. Januar 2027.
 
 **Für Proto der nächste Schritt:** im Training Treffer üben, wie das Spiel sie gibt, also auch mehrere kurz
 hintereinander und bis etwa 150 N s, in kurzen Läufen vom Netz von 8d aus verglichen und mit `hits_net.py` gemessen.
+Gemacht am 2. Januar 2027, siehe „Treffer üben“.
 Dazu eine zweite Vermutung, nicht gemessen: Die Belohnung zählt nur, wie nah die Figur ihrer Vorlage ist, und ab 0,5 m
 Abstand endet die Episode. Ein großer Ausfallschritt kostet sie also, statt sich zu lohnen; nach einem Treffer könnte
 das Training das für ein, zwei Sekunden lockern.
@@ -22314,13 +22380,13 @@ in der Tabelle darunter.
 | --- | --- | --- |
 | Ruckeln der Bewegungen | Seit dem 26. Dezember rechnet Box3D mit acht statt vier Teilschritten: Netze, die so lernen, ruckeln 27 % weniger und stürzen nicht öfter („Acht Teilschritte statt vier“). Drei Strafen im Training sind verglichen, keine hilft genug („Ruckeln verglichen“). Mit vier Teilschritten gemessen kam rund ein Fünftel aus den wechselnden Ausgaben für die Beine, und in Training 6 wurde es von Epoche 1 000 bis 10 000 nicht weniger. Offen: ob man den Rest im Spiel sieht, und ob eine Strafe weniger kostet, die erst dazukommt, wenn das Netz sicher steht. | mit dem Netz von 8d |
 | Zusatzträgheit der Gelenke | Erledigt am 29. Dezember: keine und halb so viel sind schlechter. Doppelt so viel ruckelt mit drei Netzen 4,8 % weniger und stürzt gleich oft, zu wenig nach der Regel. 0,02 bleibt („Zusatzträgheit verglichen“). | erledigt |
-| Die Bank im Training | Verglichen am 26. Dezember: Figuren, die im Training wie im Spiel gesteuert werden, bringen in kurzen Läufen keinen Gewinn, von vorn gelernt wie von einem fertigen Netz aus („Steuerung im Training verglichen“). Die Kopie liegt als `live_steering.patch` bereit. | mit dem Netz von 8d noch einmal prüfen |
+| Die Bank im Training | Verglichen am 26. Dezember: Figuren, die im Training wie im Spiel gesteuert werden, bringen in kurzen Läufen keinen Gewinn, von vorn gelernt wie von einem fertigen Netz aus („Steuerung im Training verglichen“). Mit härteren Treffern für die gesteuerten Figuren stürzt das gemittelte Netz nach Treffern 12 % seltener („Treffer üben“, 2. Januar). Die Kopie liegt als `live_steering.patch` bereit. | mit dem Netz von 8d noch einmal prüfen |
 | Aufstehen (E11 R3) | Die Bewegungen für Training 9 sind fertig und geprüft (`~/nebenan_t9.pt`), Training und Auswertung passen mit ihnen auf die Grafikkarte. Am 27. Dezember sind sie neu geschrieben, seit die Bibliothek Figuren auf dem Bauch nicht mehr falsch dreht („Aufstehen vom Bauch“). In kurzen Läufen lernt ein Netz damit aufzustehen, aus der Rückenlage nur, wenn es sie zuerst 340 Epochen lang allein übt („Rückenlage“). Das Netz von 8d braucht das nicht, die Vorübung ist seit dem 31. Dezember wieder aus dem Rezept. Es fehlt nur das Training selbst. Am 31. Dezember gemessen: Schon das Netz von 8d steht nach jedem von 720 Stürzen auf („Training 8d fertig“). | mit 8d gelernt |
 | Korrekturen hinter dem Netz | Gemessen am 29. Dezember mit elf kurzen Netzen: Das Nachgreifen der Beine schadet und ist heraus, damit stürzt die Figur rund ein Fünftel seltener. Das Mitdrehen und das Nachgreifen der Arme helfen und bleiben („Korrekturen hinter dem Netz gemessen“). | mit dem Netz von 8d wiederholen |
 | Fallen und Auffangen im Netz (E11) | Heute verlässt eine Figur, die zu weit von ihrer Animation liegt, das Netz und wird schlaff. Das Netz muss lernen, zu fallen, sich abzufangen und selbst aufzustehen. Steht es selbst auf, geht die Animation ihm dabei schon nach, wie im Training (gemessen am 26. Dezember). | mit Training 9 |
 | Clips des Spiels, die weit über den Boden gehen | Unter einem Clip steht die Animation fest, das neue Rezept lernt mit einer, die nachgeht. Im Stehen fehlt nichts, eine Rolle etwa ist nicht gemessen. Bei Bedarf kann die Animation auch unter einem Clip nachgehen, zwei Zeilen in `figure_steer.c`. | mit dem Netz von 8d messen |
 | Weiterlaufen nach dem Auffangen (E2) | Erledigt am 31. Dezember: Nach dem Auffangen läuft die Animation gleich weiter, statt 0,1 s zu stehen. Nach Treffern stürzt die Figur damit um ein Drittel bis die Hälfte seltener (80 N s: 6,5 statt 12,8 %, „Balance nach Treffern“). Das zählt für das Spiel mit dem Netz. | erledigt |
-| Balance nach harten Treffern | Mehrere Treffer kurz hintereinander und über 80 N s hat das Netz nie geübt. Auch mit dem Weiterlaufen nach dem Auffangen werfen zweimal 60 N s in 1/8 s die Figur in 31 % der Fälle um, 120 N s in 51 %, viermal 60 N s in einer halben Sekunde in 95 % („Balance nach Treffern“). Im Training üben und in kurzen Läufen vergleichen. | mit dem Netz von 8d |
+| Balance nach harten Treffern | Mehrere Treffer kurz hintereinander und über 80 N s hat das Netz nie geübt. Auch mit dem Weiterlaufen nach dem Auffangen werfen zweimal 60 N s in 1/8 s die Figur in 31 % der Fälle um, 120 N s in 51 %, viermal 60 N s in einer halben Sekunde in 95 % („Balance nach Treffern“). Am 2. Januar verglichen („Treffer üben“): Härtere Treffer allein helfen in kurzen Läufen nicht, weil im Training nach dem Auffangen nichts mehr kommt. Mit gesteuerten Figuren im Training stürzt das gemittelte Netz 12 % seltener; ob längeres Üben mehr bringt, wird gemessen. | mit dem Netz von 8d |
 | Treppen, Hänge, Schutt (F97) | Das Netz sieht den Boden nicht. Weg 2 aus „Die Figur bleibt immer im Netz“: eine Höhenkarte um die Figur als Eingabe, geübt auf dem Gelände von `mlp_complex_terrain.py`. Der Simulator nimmt Gelände schon an. Am 30. Dezember vom Nutzer zurückgestellt: Das Training bleibt auf flachem Boden ohne Hindernisse. | nur, wenn der Nutzer es will |
 | Blick und Hand zu einem Ziel | Eine Eingabe „schau dorthin“, keine IK (Entscheidung vom 16. Dezember). Dafür braucht es keine neuen Aufnahmen. | nach 8d |
 | Tritte, Klettern, Springen (E13, E14) | Aufnahmen oder erzeugte Clips mit passender Lizenz. | wenn es sie gibt |

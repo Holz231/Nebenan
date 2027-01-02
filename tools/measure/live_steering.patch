@@ -1,8 +1,8 @@
 diff --git a/src/figure.c b/src/figure.c
-index 43d9ec9..e1472f4 100644
+index 9884ee1..b785f4c 100644
 --- a/src/figure.c
 +++ b/src/figure.c
-@@ -15126,6 +15126,101 @@ static bool nbTrackAnimationOf( nbWorld* world, nbFigure* f, const nbTracker* tr
+@@ -15153,6 +15153,109 @@ static bool nbTrackAnimationOf( nbWorld* world, nbFigure* f, const nbTracker* tr
  	return true;
  }
  
@@ -65,6 +65,8 @@ index 43d9ec9..e1472f4 100644
 +	nbGetWorldFromId( worldId )->figureUpdates += 1;
 +}
 +
++static bool nbGhostGoesOnFromCatch( nbWorld* world, int index, nbFigure* f, float timeStep );
++
 +int nbLearnStep( nbFigureId figureId, float timeStep )
 +{
 +	nbWorld* world;
@@ -82,6 +84,12 @@ index 43d9ec9..e1472f4 100644
 +		return -1;
 +	}
 +	nbTrackAnimationMoved( f, timeStep );
++	// As nbUpdateFigures has it, since 31 December 2026
++	if ( nbTrackDecidesIn( f, timeStep ) && nbTrackTakeCatch( f ) &&
++		 nbGhostGoesOnFromCatch( world, index, f, timeStep ) == false )
++	{
++		return -1;
++	}
 +	if ( nbTrackDecidesIn( f, timeStep ) )
 +	{
 +		float ground = 0.0f;
@@ -105,10 +113,10 @@ index 43d9ec9..e1472f4 100644
  // see nbMatchFromBody, its capsule under the pelvis, F103 E4
  static void nbStopTracked( nbWorld* world, nbFigure* f )
 diff --git a/src/figure.h b/src/figure.h
-index c9de8d9..0cd93d5 100644
+index 4b6182e..4574234 100644
 --- a/src/figure.h
 +++ b/src/figure.h
-@@ -1173,6 +1173,27 @@ void nbFreeTrack( nbFigure* f );
+@@ -1176,6 +1176,27 @@ void nbFreeTrack( nbFigure* f );
  bool nbStartTrackingAnimation( nbFigure* f, const nbTracker* tracker, float ground, bool found );
  void nbTrackAnimationMoved( nbFigure* f, float timeStep );
  void nbTrackKeep( nbFigure* f );
@@ -137,35 +145,34 @@ index c9de8d9..0cd93d5 100644
  bool nbTrackShownOf( nbFigureId figureId, int bone, b3WorldTransform* transform, b3Vec3* velocity );
  bool nbTrackShownPose( const nbFigure* f, int bone, int pose, b3Transform* transform );
 diff --git a/src/figure_track.c b/src/figure_track.c
-index 00987f2..914d597 100644
+index e7c6b50..12a706e 100644
 --- a/src/figure_track.c
 +++ b/src/figure_track.c
 @@ -226,6 +226,8 @@ typedef struct nbTrack
- 	// Whether the animation caught the body since the last decision: then the poses kept ahead are the newest at the
- 	// next one, see nbTrackCaught
+ 	// Whether the animation caught the body since the last decision, see nbTrackCaught: then the poses kept ahead are
+ 	// forgotten at the next one, see nbTrackTakeCatch
  	bool caught;
 +	// Whether the decision now measures the bones against the pose the animation caught them in, see nbTrackKeep
 +	bool aimCaught;
  
  	// How much of the turn toward the angles of the animation the joints of trunk and arms take, see nbTrackFollowWeight
  	float follow;
-@@ -1602,6 +1604,7 @@ void nbTrackKeep( nbFigure* f )
- 		}
- 		track->aheadCount = NB_TRACK_LEAD;
+@@ -1617,9 +1619,14 @@ bool nbTrackTakeCatch( nbFigure* f )
+ 	nbTrack* track = f->track;
+ 	if ( track == NULL || track->animation == false || track->caught == false )
+ 	{
++		if ( track != NULL )
++		{
++			track->aimCaught = false;
++		}
+ 		return false;
  	}
-+	track->aimCaught = false;
- 	int at = track->aheadCount++;
- 	memcpy( (char*)track->ahead + (size_t)at * row, f->targets, row );
- 	track->aheadTime[at] = track->moved;
-@@ -1631,6 +1634,7 @@ void nbTrackKeep( nbFigure* f )
- 		if ( track->animation && track->hasAimed && nbTrackCaughtUpright( f ) )
- 		{
- 			memcpy( track->aimed, f->targets, row );
-+			track->aimCaught = true;
- 		}
- 	}
- 	track->moved = 0.0f;
-@@ -1799,6 +1803,12 @@ void nbTrackCaught( nbFigure* f )
+ 	track->caught = false;
++	track->aimCaught = track->hasAimed && nbTrackCaughtUpright( f );
+ 	if ( track->hasAimed && nbTrackCaughtUpright( f ) )
+ 	{
+ 		memcpy( track->aimed, f->targets, sizeof( b3WorldTransform ) * (size_t)f->boneCount );
+@@ -1792,6 +1799,12 @@ void nbTrackCaught( nbFigure* f )
  	}
  }
  
@@ -179,11 +186,11 @@ index 00987f2..914d597 100644
  {
  	const nbTrack* track = f->track;
 diff --git a/tools/protomotions/mimic_match8.py b/tools/protomotions/mimic_match8.py
-index 8fcb0db..3b0a777 100644
+index 0cf46df..4f79fe1 100644
 --- a/tools/protomotions/mimic_match8.py
 +++ b/tools/protomotions/mimic_match8.py
-@@ -132,6 +132,20 @@ ENDS_WEIGHT = 0.3
- ENDS_COEFFICIENT = -100.0
+@@ -167,6 +167,20 @@ FEET = ['foot_left', 'foot_right']
+ SOLE = [[x, y, z] for x in (-0.06, 0.0) for y in (-0.05, 0.05) for z in (-0.065, 0.205)]
  
  
 +# Measuring copy: the share of the figures steered as in a game, in the place of the recordings of steered figures
@@ -203,18 +210,21 @@ index 8fcb0db..3b0a777 100644
  def env_config(robot_cfg, args):
      config = _mimic.env_config(robot_cfg, args)
      controls = dict(config.control_components)
-@@ -156,6 +170,7 @@ def env_config(robot_cfg, args):
-         body_ids=BodySelection.named(*ENDS))
+@@ -195,6 +209,7 @@ def env_config(robot_cfg, args):
+         body_ids=BodySelection.named(*FEET), body_names=FEET, corners=[SOLE, SOLE])
      return replace(config, control_components=controls, observation_components=observations,
                     termination_components=terminations, reward_components=rewards,
 +                   motion_manager=replace(config.motion_manager, exclude_motion_ids=steered_motions(args)),
                     action_config=residual_action_config(config.action_config))
  
  
-@@ -206,6 +221,9 @@ def configure_robot_and_simulator(robot_cfg, simulator_cfg, args):
+@@ -245,6 +260,12 @@ def configure_robot_and_simulator(robot_cfg, simulator_cfg, args):
      simulator_cfg.sim.friction_range = FRICTION
      simulator_cfg.sim.hit_interval_range = HITS
      simulator_cfg.sim.hit_impulse_range = HIT_IMPULSE
++    if os.environ.get('NB_HARD') == '1':
++        simulator_cfg.sim.hit_live_range = (10.0, 150.0)
++        print('hits of the steered figures: one of 10 to 150 N s, or a series of 2 to 4 of 10 to 60')
 +    simulator_cfg.sim.live_share = LIVE
 +    simulator_cfg.sim.live_banks = LIVE_BANKS
 +    simulator_cfg.sim.live_seed = int(getattr(args, 'seed', 0) or 0)
@@ -234,10 +244,10 @@ index eee19eb..6585058 100644
  	C_STANDARD 17
  	C_STANDARD_REQUIRED YES
 diff --git a/tools/protomotions/sim/match_check.c b/tools/protomotions/sim/match_check.c
-index fd34d25..3bfa428 100644
+index 134f137..24b25fd 100644
 --- a/tools/protomotions/sim/match_check.c
 +++ b/tools/protomotions/sim/match_check.c
-@@ -72,10 +72,11 @@
+@@ -76,10 +76,11 @@
  #include <stdlib.h>
  #include <string.h>
  
@@ -250,7 +260,7 @@ index fd34d25..3bfa428 100644
  #define MOST_UPDATES 200000
  
  // R5: the slides of a standing foot apart for the SWITCH_WINDOW updates after the figure went over to another frame of
-@@ -128,16 +129,6 @@ static float SlipOnGround( b3BodyId foot, b3BodyId ground )
+@@ -132,16 +133,6 @@ static float SlipOnGround( b3BodyId foot, b3BodyId ground )
  	return points > 0 ? sum / (float)points : -1.0f;
  }
  
@@ -267,7 +277,7 @@ index fd34d25..3bfa428 100644
  static Part program[] = {
  	{ "stand", 3.0f, { 0.0f, 0.0f, 0.0f }, 0.0f, true, 0.0f },		{ "walk", 8.0f, { 0.0f, 0.0f, 1.0f }, 0.0f, true, 0.0f },
  	{ "run", 6.0f, { 0.0f, 0.0f, 1.0f }, 0.0f, true, 0.0f },		{ "stop", 3.0f, { 0.0f, 0.0f, 0.0f }, 0.0f, true, 0.0f },
-@@ -302,22 +293,6 @@ static b3Vec3 FootCenter( Scene* s, nbFigureId figure, int foot )
+@@ -306,22 +297,6 @@ static b3Vec3 FootCenter( Scene* s, nbFigureId figure, int foot )
  	return (b3Vec3){ (float)p.x, (float)p.y, (float)p.z };
  }
  
@@ -290,7 +300,7 @@ index fd34d25..3bfa428 100644
  // --toggle ON OFF, F103 E4: the first figure follows its animation with the network ON seconds, then is asked to go
  // back to it every update until it does, see nbFigure_StopTracking, stays animated OFF seconds and follows it with the
  // network again. Jolts: per update the largest change of velocity of a bone between updates (m/s squared), over all
-@@ -792,81 +767,6 @@ static uint32_t Hash( Scene* s )
+@@ -798,81 +773,6 @@ static uint32_t Hash( Scene* s )
  	return h;
  }
  
@@ -372,7 +382,7 @@ index fd34d25..3bfa428 100644
  static int Run( const Part* parts, int count, int threads, uint32_t* hash, bool report )
  {
  	Scene s;
-@@ -1047,54 +947,6 @@ static int Write( const char* path, const float* frames, int count )
+@@ -1053,54 +953,6 @@ static int Write( const char* path, const float* frames, int count )
  }
  
  // The fifth form: motions of the figure steered after the bank at random, for training 5 to learn on
@@ -428,10 +438,10 @@ index fd34d25..3bfa428 100644
  {
  	int steps = (int)( seconds * RATE + 0.5f );
 diff --git a/tools/protomotions/sim/nebenan/env.py b/tools/protomotions/sim/nebenan/env.py
-index 9cf75ce..c441f04 100644
+index f478d40..d0fdb0b 100644
 --- a/tools/protomotions/sim/nebenan/env.py
 +++ b/tools/protomotions/sim/nebenan/env.py
-@@ -172,6 +172,48 @@ class Sim:
+@@ -177,6 +177,48 @@ class Sim:
          self.lib.nbsim_force(len(ids), ids.ctypes.data_as(INTS), bones.ctypes.data_as(INTS), floats(forces),
                               floats(points))
  
@@ -602,7 +612,7 @@ index 0000000..2b3b9b5
 +            self.lent = torch.tensor((steered or [0])[:LENT], device=self.device)
 +        reference.assign(ids, ids=self.lent[ids % len(self.lent)], times=torch.zeros(len(ids), device=self.device))
 diff --git a/tools/protomotions/sim/nebenan/residual.py b/tools/protomotions/sim/nebenan/residual.py
-index 919c772..1e02f29 100644
+index 5b71389..09bad08 100644
 --- a/tools/protomotions/sim/nebenan/residual.py
 +++ b/tools/protomotions/sim/nebenan/residual.py
 @@ -19,6 +19,8 @@ import torch
@@ -614,7 +624,7 @@ index 919c772..1e02f29 100644
  # How the animation of a figure goes after its bones over the ground in the library: by these half-lives in seconds, the
  # first one near and the second one far, mixed as the body farthest from where the decision before sent it goes from the
  # first to the second of these distances in meters, see NB_TRACK_PULL in src/figure_steer.c and nbTrackPullWeight in
-@@ -68,6 +70,8 @@ class ResidualMimicControl(MimicControl):
+@@ -70,6 +72,8 @@ class ResidualMimicControl(MimicControl):
              self.waits[:, :-1] = self.waits[:, 1:].clone()
              self.waits[:, -1] = share[:, None] * off[:, self.inputs.robot.anchor_body_index, :2]
              reference._spawn.respawn_root_offset[:, :2] += self.went
@@ -623,7 +633,7 @@ index 919c772..1e02f29 100644
          return super().advance(state)
  
      def publish(self, env_ids):
-@@ -81,6 +85,8 @@ class ResidualMimicControl(MimicControl):
+@@ -83,6 +87,8 @@ class ResidualMimicControl(MimicControl):
                  places = published[name].clone()
                  places[..., :2] -= went[:, None] if places.ndim == 3 else went
                  published[name] = places
@@ -632,7 +642,7 @@ index 919c772..1e02f29 100644
          reference, rotations = self.inputs.reference, published["mimic.future_rot"][:, 0]
          if env_ids is None:
              self._published = [reference.ids.clone(), reference.times.clone(), rotations.clone()]
-@@ -100,7 +106,7 @@ class ResidualMimicControl(MimicControl):
+@@ -102,7 +108,7 @@ class ResidualMimicControl(MimicControl):
              if torch.equal(ids, reference.ids) and torch.equal(times, reference.times):
                  return rotations
          _, future = self.inputs.reference.current_and_window(None, self.future_time_offsets[:1])
@@ -642,10 +652,24 @@ index 919c772..1e02f29 100644
  
  def residual_action_config(config: ActionConfig) -> ActionConfig:
 diff --git a/tools/protomotions/sim/nebenan/simulator.py b/tools/protomotions/sim/nebenan/simulator.py
-index 2a50948..1a019e5 100644
+index ca2a0c4..d3c1f18 100644
 --- a/tools/protomotions/sim/nebenan/simulator.py
 +++ b/tools/protomotions/sim/nebenan/simulator.py
-@@ -84,6 +84,12 @@ class NebenanSimParams(SimParams):
+@@ -79,11 +79,26 @@ class NebenanSimParams(SimParams):
+     # switches both off.
+     hit_interval_range: Optional[Tuple[float, float]] = None
+     hit_impulse_range: Tuple[float, float] = (10.0, 80.0)
++    # how often, of 1, a series of hits comes in place of the one, as a gun gives them: of hit_series_count hits, each of
++    # hit_series_impulse newton seconds, hit_series_gap seconds apart, all from the same direction, each on a bone and a
++    # spot of its own. The next hit or series comes hit_interval_range after the last hit of it.
++    hit_series_share: float = 0.0
++    # measuring copy: the newton seconds of the hits of steered figures, and series only for them, where given
++    hit_live_range: Optional[Tuple[float, float]] = None
++    hit_series_count: Tuple[int, int] = (2, 4)
++    hit_series_impulse: Tuple[float, float] = (10.0, 60.0)
++    hit_series_gap: Tuple[float, float] = (0.1, 0.5)
+     # the pushes of recordings, E16: the out.json of pushes_of.py, empty for none. A figure that follows a piece of a
+     # motion recorded while a pole pushed the person is pushed as the person was, at the time of the motion, see
      # nebenan/pushes.py. They belong to the motion and come also where the pushes of the domain randomization are off.
      # Needs the control of nebenan.residual, which knows the motion of every figure.
      recorded_pushes: str = ""
@@ -658,7 +682,7 @@ index 2a50948..1a019e5 100644
  
  
  @dataclass
-@@ -173,6 +179,14 @@ class NebenanSimulator(Simulator):
+@@ -173,6 +188,14 @@ class NebenanSimulator(Simulator):
              raise ValueError("the model of the robot is not the humanoid of this library: its bodies or joints are others")
          self._check_model(info)
          self._set_springs(info)
@@ -673,7 +697,7 @@ index 2a50948..1a019e5 100644
  
      def _check_model(self, info) -> None:
          """Puts the first figure into a pose and sets its bodies beside those ProtoMotions computes for the model"""
-@@ -240,6 +254,8 @@ class NebenanSimulator(Simulator):
+@@ -240,6 +263,8 @@ class NebenanSimulator(Simulator):
          else:
              self._apply_control()
              self._sim.step(seconds, params.substeps, self.decimation)
@@ -682,7 +706,7 @@ index 2a50948..1a019e5 100644
  
      def _apply_recorded_pushes(self, seconds) -> None:
          """The forces of the pushes of recordings over the next step of the controller, see recorded_pushes"""
-@@ -281,7 +297,13 @@ class NebenanSimulator(Simulator):
+@@ -281,7 +306,13 @@ class NebenanSimulator(Simulator):
          ids = np.arange(self.num_envs) if env_ids is None else env_ids.detach().cpu().numpy()
          rows = [getattr(new_states, name).detach().cpu().numpy()
                  for name in ("root_pos", "root_rot", "root_vel", "root_ang_vel", "dof_pos", "dof_vel")]
@@ -697,7 +721,7 @@ index 2a50948..1a019e5 100644
          low_high = self.config.sim.friction_range
          if low_high is not None:
              low, high = float(low_high[0]), float(low_high[1])
-@@ -294,6 +316,8 @@ class NebenanSimulator(Simulator):
+@@ -294,6 +325,8 @@ class NebenanSimulator(Simulator):
      # middle of its episode at every evaluation.
  
      def save_backend_state(self):
@@ -706,7 +730,7 @@ index 2a50948..1a019e5 100644
          return {"friction_factor": torch.from_numpy(self._friction_factor.copy())}
  
      def restore_backend_state(self, state) -> None:
-@@ -302,6 +326,8 @@ class NebenanSimulator(Simulator):
+@@ -302,6 +335,8 @@ class NebenanSimulator(Simulator):
          self._friction_factor[:] = state["friction_factor"].numpy()
          if self.config.sim.friction_range is not None:
              self._sim.set_friction(np.arange(self.num_envs), self._friction_factor)
@@ -715,8 +739,95 @@ index 2a50948..1a019e5 100644
  
      def _apply_root_velocity_impulse(self, linear_velocity, angular_velocity, env_ids) -> None:
          self._sim.push(env_ids.detach().cpu().numpy(), linear_velocity.detach().cpu().numpy(),
+@@ -318,13 +353,44 @@ class NebenanSimulator(Simulator):
+             raise ValueError("hits on bones come with the pushes of the domain randomization, and there are none")
+         self._hit_weights = torch.tensor(self._sim.masses(), dtype=torch.float, device=self.device)
+         self._hit_next_time = torch.zeros(self.num_envs, device=self.device)
++        # of the series a figure is in: the hits still to come and their direction
++        self._hits_left = torch.zeros(self.num_envs, dtype=torch.long, device=self.device)
++        self._hit_direction = torch.zeros(self.num_envs, 3, device=self.device)
+         self._schedule_hit(torch.arange(self.num_envs, device=self.device))
+ 
+     def _schedule_hit(self, env_ids) -> None:
+         low, high = (float(v) for v in self.config.sim.hit_interval_range)
++        self._hits_left[env_ids] = 0
+         self._hit_next_time[env_ids] = (self._simulation_time[env_ids] + low +
+                                         (high - low) * torch.rand(len(env_ids), device=self.device))
+ 
++    def _take_series(self, due, direction, size):
++        """Turns some of the hits due into the first of a series, and gives those that go on with one the direction and
++        the size of it. Returns the directions, the sizes and which figures have more hits of their series to come."""
++        sim, count = self.config.sim, len(due)
++        on = self._hits_left[due] > 0
++        starts = ~on & (torch.rand(count, device=self.device) < sim.hit_series_share)
++        low, high = (int(v) for v in sim.hit_series_count)
++        self._hits_left[due] = torch.where(starts, torch.randint(low, high + 1, (count,), device=self.device),
++                                           self._hits_left[due])
++        self._hit_direction[due] = torch.where(on[:, None], self._hit_direction[due], direction)
++        low, high = (float(v) for v in sim.hit_series_impulse)
++        size = torch.where(on | starts, low + (high - low) * torch.rand(count, device=self.device), size)
++        self._hits_left[due] = (self._hits_left[due] - 1).clamp(min=0)
++        return self._hit_direction[due], size, self._hits_left[due] > 0
++
++    def _live_hits(self, due, direction, size):
++        """Measuring copy: single hits of hit_live_range and series, for the steered figures among those due alone"""
++        rows = torch.nonzero(due < self._live.count)[:, 0]
++        more = torch.zeros(len(due), dtype=torch.bool, device=self.device)
++        if len(rows) > 0:
++            low, high = (float(v) for v in self.config.sim.hit_live_range)
++            hard = low + (high - low) * torch.rand(len(rows), device=self.device)
++            share, self.config.sim.hit_series_share = self.config.sim.hit_series_share, 0.5
++            direction[rows], size[rows], more[rows] = self._take_series(due[rows], direction[rows], hard)
++            self.config.sim.hit_series_share = share
++        return size, more
++
+     def _apply_push_if_due(self) -> None:
+         super()._apply_push_if_due()
+         if getattr(self, "_hit_next_time", None) is None or not self._push_enabled:
+@@ -340,17 +406,39 @@ class NebenanSimulator(Simulator):
+         rise = 0.5 * torch.rand(count, device=self.device) - 0.25
+         direction = torch.stack([torch.cos(angle), torch.sin(angle), rise], dim=1)
+         direction = direction / direction.norm(dim=1, keepdim=True)
++        more = None
++        if self.config.sim.hit_series_share > 0.0:
++            direction, size, more = self._take_series(due, direction, size)
++        elif self.config.sim.hit_live_range is not None:
++            size, more = self._live_hits(due, direction, size)
+         across = torch.sqrt(torch.rand(count, device=self.device))
+         turn = 2.0 * math.pi * torch.rand(count, device=self.device)
+         spots = torch.stack([across * torch.cos(turn), across * torch.sin(turn)], dim=1)
+         self._sim.hit(due.cpu().numpy(), bones.cpu().numpy(), (direction * size[:, None]).cpu().numpy(),
+                       spots.cpu().numpy())
+-        self._schedule_hit(due)
++        if more is None:
++            self._schedule_hit(due)
++            return
++        self._schedule_hit(due[~more])
++        low, high = (float(v) for v in self.config.sim.hit_series_gap)
++        self._hit_next_time[due[more]] = (self._simulation_time[due[more]] + low +
++                                          (high - low) * torch.rand(int(more.sum()), device=self.device))
+ 
+     def reset_envs(self, new_states, new_object_states=None, env_ids=None) -> None:
++        live = self._live if self._live is not None and self._live.active else None
++        before = None if live is None or getattr(live, "told", None) is None else live.told[:, 0].copy()
++        times = self._simulation_time.clone()
+         super().reset_envs(new_states, new_object_states, env_ids)
+         if getattr(self, "_hit_next_time", None) is not None and self._push_enabled:
+-            self._schedule_hit(torch.arange(self.num_envs, device=self.device) if env_ids is None else env_ids)
++            ids = torch.arange(self.num_envs, device=self.device) if env_ids is None else env_ids
++            if before is not None:
++                # a steered figure that goes on where it is, caught by its animation, goes on being hit
++                stays = torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
++                stays[:live.count] = torch.from_numpy(live.told[:, 0] == before).to(self.device)
++                on = ids[stays[ids]]
++                self._hit_next_time[on] -= times[on]
++                ids = ids[~stays[ids]]
++            self._schedule_hit(ids)
+ 
+     # reading
+ 
 diff --git a/tools/protomotions/sim/nebenan_sim.c b/tools/protomotions/sim/nebenan_sim.c
-index bcffd97..15c2424 100644
+index 1b5e400..c77fa64 100644
 --- a/tools/protomotions/sim/nebenan_sim.c
 +++ b/tools/protomotions/sim/nebenan_sim.c
 @@ -22,6 +22,9 @@
@@ -830,8 +941,8 @@ index bcffd97..15c2424 100644
  // The targets of the springs of every figure: for each the coordinates of its joints, as the trainer has them
  NBSIM_API void nbsim_set_targets( const float* targets )
  {
-@@ -1117,6 +1165,223 @@ NBSIM_API void nbsim_read_envs( int count, const int* envs, float* bodyPos, floa
- 	}
+@@ -1123,6 +1171,223 @@ NBSIM_API int nbsim_most_worlds( void )
+ 	return B3_MAX_WORLDS;
  }
  
 +// Figures steered after a bank of motions as in a game, the first count of them: the animation of each goes on after its
@@ -1054,7 +1165,7 @@ index bcffd97..15c2424 100644
  // The substeps a game takes for a step at that many steps a second, see nbGetSubStepCount
  NBSIM_API int nbsim_substeps( float stepRate )
  {
-@@ -1142,6 +1407,17 @@ NBSIM_API void nbsim_step_world( int world, float seconds, int substeps, int tim
+@@ -1148,6 +1413,17 @@ NBSIM_API void nbsim_step_world( int world, float seconds, int substeps, int tim
  			}
  		}
  		b3World_Step( s.physics[world], seconds, substeps );

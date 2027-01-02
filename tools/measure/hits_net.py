@@ -55,4 +55,8 @@ for network in args.networks:
     if falls:
         line += '; upright as it fell %.0f %%, %.2f s after' % (100 * sum(r[4] for r in mine) / falls,
                                                               sum(r[7] for r in mine) / falls)
+    caught = sum(r[8] for r in mine) if len(mine[0]) > 8 else 0  # a program built before 2 January 2027 does not say
+    if caught:
+        line += '; its animation caught it after %.0f %% of the hits, and then it fell after %.0f %% of them' % (
+            100 * caught / sum(r[0] for r in mine), 100 * sum(r[9] for r in mine) / caught)
     print(line + '; %d falls without a hit in %.0f min' % (sum(r[2] for r in mine), sum(r[3] for r in mine) / 60))

@@ -6,7 +6,9 @@
 // It is hit again once the network has driven it for 1.5 to 2.5 s. Prints the network, IMPULSE, KIND, SPEED, how often
 // it was hit, how often it fell within 2 s, its other falls, the seconds without a hit, and of the falls: how many
 // began upright (pelvis above 0.8 of its height, chest less than 45 degrees over), and summed the height of the pelvis
-// as a share of that before, the lean of the chest in degrees and the seconds since the hit. hits_net.py adds it up.
+// as a share of that before, the lean of the chest in degrees and the seconds since the hit. Last, after how many of
+// the hits the animation caught the body within those 2 s, see nbFigureInfo::matchCatches, and how many of the falls
+// came after a catch. hits_net.py adds it up.
 #include "nebenan/nebenan.h"
 
 #include "box3d/box3d.h"
@@ -22,7 +24,7 @@
 
 typedef struct Count
 {
-	int hits, falls, others, freeSteps, upright;
+	int hits, falls, others, freeSteps, upright, caughtHits, caughtFalls;
 	double height, lean, since;
 } Count;
 
@@ -101,6 +103,8 @@ static void Play( const nbTracker* tracker, const nbMotionBank* bank, char** arg
 	float driven = 0.0f, since = 9.0f, next = 0.0f, stood = 1.0f, wait = 2.0f;
 	float way = Draw( &seed, -3.14f, 3.14f );
 	nbFigureState before = nb_figureAnimated;
+	int catches = 0;
+	bool caught = false;
 	for ( int i = 0; i < 60 * 600 && ( done < most || since < FALL_WITHIN ); ++i )
 	{
 		nbSteer steer = { { speed * sinf( way ), 0.0f, speed * cosf( way ) }, way, true, false };
@@ -119,6 +123,8 @@ static void Play( const nbTracker* tracker, const nbMotionBank* bank, char** arg
 			stood = (float)at[0].p.y;
 			left = burst;
 			next = since = 0.0f;
+			catches = nbFigure_GetInfo( figure ).matchCatches;
+			caught = false;
 			done += 1;
 			count->hits += 1;
 		}
@@ -135,6 +141,12 @@ static void Play( const nbTracker* tracker, const nbMotionBank* bank, char** arg
 
 		state = nbFigure_GetState( figure );
 		since += STEP;
+		if ( since < FALL_WITHIN && caught == false && state == nb_figureTracked &&
+			 nbFigure_GetInfo( figure ).matchCatches > catches )
+		{
+			caught = true;
+			count->caughtHits += 1;
+		}
 		driven = state == nb_figureTracked ? driven + STEP : 0.0f;
 		bool fell = before == nb_figureTracked && state != nb_figureTracked;
 		if ( fell && since < FALL_WITHIN )
@@ -143,6 +155,7 @@ static void Play( const nbTracker* tracker, const nbMotionBank* bank, char** arg
 			float up = b3RotateVector( at[nb_humanoidChest].q, ( b3Vec3 ){ 0.0f, 1.0f, 0.0f } ).y;
 			float lean = acosf( up > 1.0f ? 1.0f : up ) * 57.29578f, height = (float)at[0].p.y / stood;
 			count->falls += 1;
+			count->caughtFalls += caught;
 			count->upright += height > 0.8f && lean < 45.0f;
 			count->height += height;
 			count->lean += lean;
@@ -181,9 +194,9 @@ int main( int argc, char** argv )
 		free( file );
 	}
 	const char* name = strrchr( argv[1], '/' );
-	printf( "%s %s %s %s %d %d %d %.1f %d %.4f %.3f %.4f\n", name != NULL ? name + 1 : argv[1], argv[2], argv[3], argv[4],
+	printf( "%s %s %s %s %d %d %d %.1f %d %.4f %.3f %.4f %d %d\n", name != NULL ? name + 1 : argv[1], argv[2], argv[3], argv[4],
 			count.hits, count.falls, count.others, count.freeSteps / 60.0, count.upright, count.height, count.lean,
-			count.since );
+			count.since, count.caughtHits, count.caughtFalls );
 	nbDestroyTracker( tracker );
 	free( bytes );
 	return 0;

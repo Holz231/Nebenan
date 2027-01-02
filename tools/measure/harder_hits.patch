@@ -1,0 +1,89 @@
+diff --git a/tools/protomotions/mimic_match8.py b/tools/protomotions/mimic_match8.py
+index 0cf46df..976b9f8 100644
+--- a/tools/protomotions/mimic_match8.py
++++ b/tools/protomotions/mimic_match8.py
+@@ -245,6 +245,10 @@ def configure_robot_and_simulator(robot_cfg, simulator_cfg, args):
+     simulator_cfg.sim.friction_range = FRICTION
+     simulator_cfg.sim.hit_interval_range = HITS
+     simulator_cfg.sim.hit_impulse_range = HIT_IMPULSE
++    if os.environ.get('NB_HARD') == '1':
++        simulator_cfg.sim.hit_impulse_range = (10.0, 150.0)
++        simulator_cfg.sim.hit_series_share = 0.5
++        print('hits: one of 10 to 150 N s, or a series of 2 to 4 of 10 to 60')
+     simulator_cfg.sim.recorded_pushes = recorded_pushes(getattr(args, 'motion_file', None))
+ 
+ 
+diff --git a/tools/protomotions/sim/nebenan/simulator.py b/tools/protomotions/sim/nebenan/simulator.py
+index ca2a0c4..2683e72 100644
+--- a/tools/protomotions/sim/nebenan/simulator.py
++++ b/tools/protomotions/sim/nebenan/simulator.py
+@@ -79,6 +79,13 @@ class NebenanSimParams(SimParams):
+     # switches both off.
+     hit_interval_range: Optional[Tuple[float, float]] = None
+     hit_impulse_range: Tuple[float, float] = (10.0, 80.0)
++    # how often, of 1, a series of hits comes in place of the one, as a gun gives them: of hit_series_count hits, each of
++    # hit_series_impulse newton seconds, hit_series_gap seconds apart, all from the same direction, each on a bone and a
++    # spot of its own. The next hit or series comes hit_interval_range after the last hit of it.
++    hit_series_share: float = 0.0
++    hit_series_count: Tuple[int, int] = (2, 4)
++    hit_series_impulse: Tuple[float, float] = (10.0, 60.0)
++    hit_series_gap: Tuple[float, float] = (0.1, 0.5)
+     # the pushes of recordings, E16: the out.json of pushes_of.py, empty for none. A figure that follows a piece of a
+     # motion recorded while a pole pushed the person is pushed as the person was, at the time of the motion, see
+     # nebenan/pushes.py. They belong to the motion and come also where the pushes of the domain randomization are off.
+@@ -318,13 +325,32 @@ class NebenanSimulator(Simulator):
+             raise ValueError("hits on bones come with the pushes of the domain randomization, and there are none")
+         self._hit_weights = torch.tensor(self._sim.masses(), dtype=torch.float, device=self.device)
+         self._hit_next_time = torch.zeros(self.num_envs, device=self.device)
++        # of the series a figure is in: the hits still to come and their direction
++        self._hits_left = torch.zeros(self.num_envs, dtype=torch.long, device=self.device)
++        self._hit_direction = torch.zeros(self.num_envs, 3, device=self.device)
+         self._schedule_hit(torch.arange(self.num_envs, device=self.device))
+ 
+     def _schedule_hit(self, env_ids) -> None:
+         low, high = (float(v) for v in self.config.sim.hit_interval_range)
++        self._hits_left[env_ids] = 0
+         self._hit_next_time[env_ids] = (self._simulation_time[env_ids] + low +
+                                         (high - low) * torch.rand(len(env_ids), device=self.device))
+ 
++    def _take_series(self, due, direction, size):
++        """Turns some of the hits due into the first of a series, and gives those that go on with one the direction and
++        the size of it. Returns the directions, the sizes and which figures have more hits of their series to come."""
++        sim, count = self.config.sim, len(due)
++        on = self._hits_left[due] > 0
++        starts = ~on & (torch.rand(count, device=self.device) < sim.hit_series_share)
++        low, high = (int(v) for v in sim.hit_series_count)
++        self._hits_left[due] = torch.where(starts, torch.randint(low, high + 1, (count,), device=self.device),
++                                           self._hits_left[due])
++        self._hit_direction[due] = torch.where(on[:, None], self._hit_direction[due], direction)
++        low, high = (float(v) for v in sim.hit_series_impulse)
++        size = torch.where(on | starts, low + (high - low) * torch.rand(count, device=self.device), size)
++        self._hits_left[due] = (self._hits_left[due] - 1).clamp(min=0)
++        return self._hit_direction[due], size, self._hits_left[due] > 0
++
+     def _apply_push_if_due(self) -> None:
+         super()._apply_push_if_due()
+         if getattr(self, "_hit_next_time", None) is None or not self._push_enabled:
+@@ -340,12 +366,21 @@ class NebenanSimulator(Simulator):
+         rise = 0.5 * torch.rand(count, device=self.device) - 0.25
+         direction = torch.stack([torch.cos(angle), torch.sin(angle), rise], dim=1)
+         direction = direction / direction.norm(dim=1, keepdim=True)
++        more = None
++        if self.config.sim.hit_series_share > 0.0:
++            direction, size, more = self._take_series(due, direction, size)
+         across = torch.sqrt(torch.rand(count, device=self.device))
+         turn = 2.0 * math.pi * torch.rand(count, device=self.device)
+         spots = torch.stack([across * torch.cos(turn), across * torch.sin(turn)], dim=1)
+         self._sim.hit(due.cpu().numpy(), bones.cpu().numpy(), (direction * size[:, None]).cpu().numpy(),
+                       spots.cpu().numpy())
+-        self._schedule_hit(due)
++        if more is None:
++            self._schedule_hit(due)
++            return
++        self._schedule_hit(due[~more])
++        low, high = (float(v) for v in self.config.sim.hit_series_gap)
++        self._hit_next_time[due[more]] = (self._simulation_time[due[more]] + low +
++                                          (high - low) * torch.rand(int(more.sum()), device=self.device))
+ 
+     def reset_envs(self, new_states, new_object_states=None, env_ids=None) -> None:
+         super().reset_envs(new_states, new_object_states, env_ids)
