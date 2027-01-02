@@ -20405,7 +20405,7 @@ alle zusätzlichen Stürze. Ob das am Netz liegt, ist offen: Das Netz von Traini
 die alten noch die neuen herausgedrehten Arme gelernt (`nbHumanoidArmsOut` gibt es seit dem 16.). Das Netz von 8d lernt
 die neuen. Mit ihm `catch_spots.sh` auf den Bänken von 4ce2821 (`~/t8/arms3/banks_4ce2821`) und c9cf1fe wiederholen.
 
-### Treffer üben: Härtere allein helfen nicht, mit gesteuerten Figuren etwas (2. Januar 2027)
+### Treffer üben: Weder härtere noch gesteuerte Figuren helfen (2. Januar 2027)
 
 Auf Wunsch des Nutzers („Ja, Treffer üben“). Es zählt für Proto. Das fertige Netz von 8d übte 340 Epochen weiter, einmal
 mit dem Rezept, wie es ist, und zweimal mit anderen Treffern, je mit den Startwerten 6 und 7. Gemessen ist wie in
@@ -20443,7 +20443,7 @@ ihr weggerät, und läuft von dort weiter. Das Training kennt kein Auffangen: De
 Spiel, sie werden aufgefangen und laufen weiter, und nur sie bekommen die härteren Treffer. Alle Aufnahmen bleiben für
 die anderen. Die einzelnen Netze sind damit 3 % besser, das liegt im Zufall: Zwischen den zwei Startwerten liegen bis zu
 8 Punkte. Das gemittelte Netz stürzt 12 % seltener als das gemittelte des heutigen Rezepts, bei allen drei Arten von
-Treffern. Verglichen sind die Mittel erst, nachdem die Regel verfehlt war; es ist ein Hinweis, kein bestandener Versuch.
+Treffern. Verglichen sind die Mittel erst, nachdem die Regel verfehlt war; der Hinweis hielt nicht (unten).
 
 **Was es nebenbei ändert,** je im Mittel der zwei Netze, in 36 Stilen gesteuert:
 
@@ -20457,9 +20457,38 @@ Innerhalb von 20 s steht jedes Netz nach jedem Sturz. Härtere Treffer für alle
 Ruckeln, 26 % mehr Rutschen. Mit gesteuerten Figuren sind es 2 und 11 %; beim Rutschen ist das knapp mehr als die 10 %,
 die vorher als Schaden festgelegt waren.
 
-**Offen ist, ob längeres Üben mehr bringt.** 340 Epochen sind 2 % von 8d. Dieselben vier Netze (heute und gesteuert,
-Startwerte 6 und 7) üben dafür weiter bis Epoche 1 020. Die Regel steht vorher fest (`~/t8/long/rule.txt`): das
-gemittelte Netz mindestens 20 % seltener im Sturz.
+**Länger geübt kehrt es sich um.** 340 Epochen sind 2 % von 8d. Dieselben vier Netze übten deshalb weiter bis Epoche
+1020, nach einer vorher festgelegten Regel (`~/t8/long/rule.txt`): das gemittelte Netz mindestens 20 % seltener im
+Sturz. Es stürzt 8 % **öfter**:
+
+| Stürze in % nach, Epoche 1020 | 80 N s | 2 × 60 N s | 120 N s | Mittel der drei | 4 × 60 N s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| **Rezept, wie es ist**, Startwert 6 / 7 | 10,3 / 9,2 | 34,7 / 36,7 | 51,2 / 60,1 | 32,1 / 35,3 | 92,9 / 95,9 |
+| 30 % gesteuert, nur sie härter getroffen, 6 / 7 | 8,4 / 8,2 | 43,1 / 44,9 | 59,4 / 60,3 | 37,0 / 37,8 | 96,2 / 95,8 |
+| **Rezept, wie es ist**, gemittelt | 8,4 | **30,7** | **53,5** | **30,9** | **93,6** |
+| 30 % gesteuert, gemittelt | **6,3** | 39,3 | 54,6 | 33,4 | 96,6 |
+
+Besser sind die gesteuerten nur nach einzelnen Treffern von 80 N s. Dazu rutschen ihre Füße 15 % mehr (0,057 statt 0,049
+m/s), sie ruckeln 6 % mehr (186 statt 176 m/s³) und stehen seltener beim ersten Versuch auf (78 statt 84 %). **Der
+Vorsprung nach 340 Epochen war also nicht von Dauer, und die gesteuerten Figuren kommen nicht ins Rezept von Training
+9.** Warum sie nach zwei Treffern schlechter stehen, ist nicht untersucht.
+
+**Was nebenbei herauskam: ein Netz, das weniger rutscht.** Das Rezept, wie es ist, hat seit dem 31. Dezember den Abzug
+fürs Rutschen, das Netz der Demo noch nicht. Das Mittel aus beiden (`~/t8d/keep/t8d_mix2.bin`, zur Hälfte das der Demo,
+zu je einem Viertel die zwei Netze von Epoche 1020) gegen das der Demo (`t8d_mix.bin`), in denselben 36 Stilen und mit
+denselben Treffern:
+
+| | Demo | Mittel aus beiden |
+| --- | ---: | ---: |
+| Stürze nach 80 / 2 × 60 / 120 N s, frische Treffer, 2 880 je Zahl | 5,8 / 30,1 / 50,9 % | 6,4 / 27,2 / 48,9 % |
+| Mittel der drei | 28,9 % | **27,5 %** |
+| stehende Füße rutschen | 0,078 m/s | **0,056 m/s** |
+| Ruckeln | 172 m/s³ | 165 m/s³ |
+| Hände / Füße daneben | 36,0 / 68,0 mm | 36,6 / 65,1 mm |
+| steht beim ersten Versuch auf | 84,3 % | 84,9 % |
+
+Es steht also mindestens so fest und rutscht 28 % weniger. In der Demo liegt es noch nicht. Die frischen Treffer haben
+die Startwerte 52007 und 91003; gewählt war das Netz vorher, als einziger Versuch dieser Art.
 
 **Geprüft.** Ohne die neuen Schalter gibt das Training Byte für Byte dasselbe Netz. Die Treffer kommen, wie sie sollen
 (gezählt: einzelne von 10 bis 150 N s, Serien von zwei bis vier, im Mittel zusammen 105 N s). Was das Training einer
@@ -22380,13 +22409,13 @@ in der Tabelle darunter.
 | --- | --- | --- |
 | Ruckeln der Bewegungen | Seit dem 26. Dezember rechnet Box3D mit acht statt vier Teilschritten: Netze, die so lernen, ruckeln 27 % weniger und stürzen nicht öfter („Acht Teilschritte statt vier“). Drei Strafen im Training sind verglichen, keine hilft genug („Ruckeln verglichen“). Mit vier Teilschritten gemessen kam rund ein Fünftel aus den wechselnden Ausgaben für die Beine, und in Training 6 wurde es von Epoche 1 000 bis 10 000 nicht weniger. Offen: ob man den Rest im Spiel sieht, und ob eine Strafe weniger kostet, die erst dazukommt, wenn das Netz sicher steht. | mit dem Netz von 8d |
 | Zusatzträgheit der Gelenke | Erledigt am 29. Dezember: keine und halb so viel sind schlechter. Doppelt so viel ruckelt mit drei Netzen 4,8 % weniger und stürzt gleich oft, zu wenig nach der Regel. 0,02 bleibt („Zusatzträgheit verglichen“). | erledigt |
-| Die Bank im Training | Verglichen am 26. Dezember: Figuren, die im Training wie im Spiel gesteuert werden, bringen in kurzen Läufen keinen Gewinn, von vorn gelernt wie von einem fertigen Netz aus („Steuerung im Training verglichen“). Mit härteren Treffern für die gesteuerten Figuren stürzt das gemittelte Netz nach Treffern 12 % seltener („Treffer üben“, 2. Januar). Die Kopie liegt als `live_steering.patch` bereit. | mit dem Netz von 8d noch einmal prüfen |
+| Die Bank im Training | Verglichen am 26. Dezember: Figuren, die im Training wie im Spiel gesteuert werden, bringen in kurzen Läufen keinen Gewinn, von vorn gelernt wie von einem fertigen Netz aus („Steuerung im Training verglichen“). Auch vom Netz von 8d aus und mit härteren Treffern für sie nicht: Was nach 340 Epochen besser aussah, war nach 1020 schlechter („Treffer üben“, 2. Januar). Die Kopie liegt als `live_steering.patch` bereit. | mit dem Netz von 8d noch einmal prüfen |
 | Aufstehen (E11 R3) | Die Bewegungen für Training 9 sind fertig und geprüft (`~/nebenan_t9.pt`), Training und Auswertung passen mit ihnen auf die Grafikkarte. Am 27. Dezember sind sie neu geschrieben, seit die Bibliothek Figuren auf dem Bauch nicht mehr falsch dreht („Aufstehen vom Bauch“). In kurzen Läufen lernt ein Netz damit aufzustehen, aus der Rückenlage nur, wenn es sie zuerst 340 Epochen lang allein übt („Rückenlage“). Das Netz von 8d braucht das nicht, die Vorübung ist seit dem 31. Dezember wieder aus dem Rezept. Es fehlt nur das Training selbst. Am 31. Dezember gemessen: Schon das Netz von 8d steht nach jedem von 720 Stürzen auf („Training 8d fertig“). | mit 8d gelernt |
 | Korrekturen hinter dem Netz | Gemessen am 29. Dezember mit elf kurzen Netzen: Das Nachgreifen der Beine schadet und ist heraus, damit stürzt die Figur rund ein Fünftel seltener. Das Mitdrehen und das Nachgreifen der Arme helfen und bleiben („Korrekturen hinter dem Netz gemessen“). | mit dem Netz von 8d wiederholen |
 | Fallen und Auffangen im Netz (E11) | Heute verlässt eine Figur, die zu weit von ihrer Animation liegt, das Netz und wird schlaff. Das Netz muss lernen, zu fallen, sich abzufangen und selbst aufzustehen. Steht es selbst auf, geht die Animation ihm dabei schon nach, wie im Training (gemessen am 26. Dezember). | mit Training 9 |
 | Clips des Spiels, die weit über den Boden gehen | Unter einem Clip steht die Animation fest, das neue Rezept lernt mit einer, die nachgeht. Im Stehen fehlt nichts, eine Rolle etwa ist nicht gemessen. Bei Bedarf kann die Animation auch unter einem Clip nachgehen, zwei Zeilen in `figure_steer.c`. | mit dem Netz von 8d messen |
 | Weiterlaufen nach dem Auffangen (E2) | Erledigt am 31. Dezember: Nach dem Auffangen läuft die Animation gleich weiter, statt 0,1 s zu stehen. Nach Treffern stürzt die Figur damit um ein Drittel bis die Hälfte seltener (80 N s: 6,5 statt 12,8 %, „Balance nach Treffern“). Das zählt für das Spiel mit dem Netz. | erledigt |
-| Balance nach harten Treffern | Mehrere Treffer kurz hintereinander und über 80 N s hat das Netz nie geübt. Auch mit dem Weiterlaufen nach dem Auffangen werfen zweimal 60 N s in 1/8 s die Figur in 31 % der Fälle um, 120 N s in 51 %, viermal 60 N s in einer halben Sekunde in 95 % („Balance nach Treffern“). Am 2. Januar verglichen („Treffer üben“): Härtere Treffer allein helfen in kurzen Läufen nicht, weil im Training nach dem Auffangen nichts mehr kommt. Mit gesteuerten Figuren im Training stürzt das gemittelte Netz 12 % seltener; ob längeres Üben mehr bringt, wird gemessen. | mit dem Netz von 8d |
+| Balance nach harten Treffern | Mehrere Treffer kurz hintereinander und über 80 N s hat das Netz nie geübt. Auch mit dem Weiterlaufen nach dem Auffangen werfen zweimal 60 N s in 1/8 s die Figur in 31 % der Fälle um, 120 N s in 51 %, viermal 60 N s in einer halben Sekunde in 95 % („Balance nach Treffern“). Am 2. Januar verglichen („Treffer üben“): Härtere Treffer allein helfen in kurzen Läufen nicht, weil im Training nach dem Auffangen nichts mehr kommt. Mit gesteuerten Figuren im Training, die aufgefangen werden und weiterlaufen, stürzt das gemittelte Netz nach 1020 Epochen 8 % öfter. Nicht gemessen ist, ob es hilft, den Abstand nach einem Treffer kurz zu lockern. | mit dem Netz von 8d |
 | Treppen, Hänge, Schutt (F97) | Das Netz sieht den Boden nicht. Weg 2 aus „Die Figur bleibt immer im Netz“: eine Höhenkarte um die Figur als Eingabe, geübt auf dem Gelände von `mlp_complex_terrain.py`. Der Simulator nimmt Gelände schon an. Am 30. Dezember vom Nutzer zurückgestellt: Das Training bleibt auf flachem Boden ohne Hindernisse. | nur, wenn der Nutzer es will |
 | Blick und Hand zu einem Ziel | Eine Eingabe „schau dorthin“, keine IK (Entscheidung vom 16. Dezember). Dafür braucht es keine neuen Aufnahmen. | nach 8d |
 | Tritte, Klettern, Springen (E13, E14) | Aufnahmen oder erzeugte Clips mit passender Lizenz. | wenn es sie gibt |
